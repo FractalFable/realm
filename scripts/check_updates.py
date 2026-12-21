@@ -56,6 +56,13 @@ def report_packages() -> None:
 
     transitive = 0
     for package in packages:
+        for flag, label in (
+            ("isCurrentAffectedByAdvisory", "ADVISORY"),
+            ("isCurrentRetracted", "RETRACTED"),
+            ("isDiscontinued", "DISCONTINUED"),
+        ):
+            if package.get(flag):
+                print(f"  {label} {package['package']} ({package['kind']})")
         current, upgradable, resolvable, latest = (
             version(package, key)
             for key in ("current", "upgradable", "resolvable", "latest")

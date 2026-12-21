@@ -19,4 +19,4 @@ Model tier policy for implementation, review, and agent-ops work. Concrete model
 - **Do not set `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`**: it overrides every agent's pinned model and would put Tier 4 review on the default.
 - **Quota pressure**: If `opus` is unavailable, drop the main session to `sonnet` but keep Tier 4 `critic` on the strongest available model; if none is available for Tier 4, open the PR and stop for human review.
 - **Unknown provider**: On a non-Claude harness, ask the user once which models map to `haiku` / `sonnet` / `opus`.
-- **Refresh**: When new releases appear, [`agent-improver`](../.claude/agents/agent-improver.md) verifies them via [`web-researcher`](../.claude/agents/web-researcher.md) and presents an Approval Summary before updating this file.
+- **Refresh**: When new releases appear, run the [`update`](../.claude/skills/update/SKILL.md) skill. It verifies them online and asks the user before updating this file's IDs and date; that answer is the approval. Changes to the routing rules still go through [`agent-improver`](../.claude/agents/agent-improver.md).

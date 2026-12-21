@@ -37,7 +37,7 @@ Invoke `agent-improver` **only** when one of these 5 events occurs during a task
 
 Wait for explicit user approval (presenting `Trigger`, `Track & Score`, `Target Files`, and `2–4 Summary Bullets`) before mutating:
 - Behavioral prompts/rules via the **A/B Track**,
-- [`docs/MODEL_ROUTING.md`](MODEL_ROUTING.md) or [`.claude/agents/agent-improver.md`](../.claude/agents/agent-improver.md),
+- [`docs/MODEL_ROUTING.md`](MODEL_ROUTING.md) (for model IDs, the user's pick in the [`update`](../.claude/skills/update/SKILL.md) skill counts) or [`.claude/agents/agent-improver.md`](../.claude/agents/agent-improver.md),
 - [`docs/CONFIG_AND_SECRETS.md`](CONFIG_AND_SECRETS.md), [`.claude/agents/security-auditor.md`](../.claude/agents/security-auditor.md), or Tier 4 rules in [`docs/REVIEW_POLICY.md`](REVIEW_POLICY.md) / [`.claude/agents/critic.md`](../.claude/agents/critic.md).
 
 ## Experiment Log
