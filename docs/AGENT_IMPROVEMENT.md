@@ -10,7 +10,7 @@
 
 ## Lightweight Path (No Subagent)
 
-For a one-off trap (build flag, environment quirk, recurring mistake), append one rule (`<= 3` lines) under `## Learned Constraints` in [`CLAUDE.md`](../CLAUDE.md) directly. Use `agent-improver` only for changes to agent prompts, routing, or review policy.
+Record a lesson as described in [AI Efficiency](AI_EFFICIENCY.md) §4: a check first, then the relevant skill or `AGENTS.md`, then `## Learned Constraints` in [`CLAUDE.md`](../CLAUDE.md). Use `agent-improver` only for changes to agent prompts, routing, or review policy.
 
 ## Strict Trigger Rules (Never Spawn on Clean Runs)
 
@@ -47,3 +47,4 @@ Wait for explicit user approval (presenting `Trigger`, `Track & Score`, `Target 
 | 2026-11-22 | `.agents/**`, `docs/*`, `scripts/check*`, `CLAUDE.md`, `AGENTS.md` | Quiet `--reporter=failures-only`, deterministic hygiene gate, lazy doc reads, Tier 1 pinning, and prompt de-duplication cut cold-start and per-turn tokens without weakening Tier 1–4 guardrails | Repo-wide token & policy audit (user-approved direct rollout) | Baseline 59.7 KB / mandatory turn-1 reads → lean lazy prompts + 0-token hygiene gate | Accepted |
 | 2026-11-22 | `.agents/agents/*`, `docs/*`, `AGENTS.md`, `scripts/*` | Self-contained 0-doc-read subagents, trimmed tool schemas, Argon quota fallback, `--quiet` check.sh, and fast-path hook cut subagent turns and context size ~35% while isolating diff/search noise | Repo-wide token & subagent efficiency overhaul (user-approved) | 76.7 KB total / multi-read subagents → self-contained 1-pass subagents + quiet gate | Accepted |
 | 2026-11-22 | `.claude/**`, `.mcp.json`, `.github/workflows/check.yml`, `docs/*`, `AGENTS.md`, `CLAUDE.md`, `scripts/*` | Port agents/hook to Claude Code; one tiered `critic` (haiku → sonnet → opus by risk) replaces the single-model reviewer; 2-retry circuit breaker and Learned Constraints keep review and self-improvement cheap | Claude Code readiness audit + user-supplied protocol (user-approved) | Antigravity-only agents/hook (inactive in Claude Code) → native `.claude/` config + CI-gated auto-merge | Accepted |
+| 2026-12-21 | `.claude/skills/**`, `scripts/{changes,new_package,preview_app}`, `docs/*`, `AGENTS.md` | Skills for repeated jobs, scripted tiering, and a required `Lesson:` step cut repeated reasoning and make self-improvement happen | Repo and PR audit (user-approved direct rollout, no A/B run) | Prose golden paths, tiers judged by hand, 0 lessons recorded after 3 PRs failed review → on-demand skills, `changes.py`, lessons tied to review failures | Accepted |

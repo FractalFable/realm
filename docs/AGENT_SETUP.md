@@ -7,7 +7,7 @@ This repository targets **Claude Code**. Everything agent-related is committed, 
 | File | Purpose |
 | :--- | :--- |
 | [`CLAUDE.md`](../CLAUDE.md) | Imports `@AGENTS.md`; holds `## Learned Constraints` from self-improvement runs |
-| [`packages/realm_ui/CLAUDE.md`](../packages/realm_ui/CLAUDE.md) | Imports the package's scoped `AGENTS.md` (Claude Code loads nested `CLAUDE.md`, not nested `AGENTS.md`). Add one per new `apps/<app>/` too |
+| `<package or app>/CLAUDE.md` | Imports that folder's `AGENTS.md`, loaded only when work touches it |
 | [`.claude/agents/`](../.claude/agents/) | `critic`, `doc-writer`, `web-researcher`, `security-auditor`, `agent-improver` (each pins its `model`) |
 | [`.claude/hooks/session-start.sh`](../.claude/hooks/session-start.sh) | Cloud-only SessionStart hook: installs the pinned Flutter SDK, links `flutter`/`dart` into `/usr/local/bin`, runs `flutter pub get` when manifests change |
 | [`.flutter-version`](../.flutter-version) | Single Flutter pin shared by CI and the cloud hook (bump `FLUTTER_SHA256` in the hook with it) |
@@ -21,7 +21,7 @@ Personal overrides go in `.claude/settings.local.json` (gitignored).
 
 - **Dart 3.14+ / Flutter 3.50+** on `PATH`. The format hook and the `dart` MCP server silently do nothing without it.
 - **Claude Code cloud sessions** get Flutter from the SessionStart hook (about 2 minutes the first time, instant once the container is cached). For the `dart` MCP server to start on a brand-new container too, set the environment's setup script to `CLAUDE_CODE_REMOTE=true bash .claude/hooks/session-start.sh`.
-- **Skills (optional)**: Put shared Flutter/Dart `SKILL.md` files in `.claude/skills/` so every session and contributor gets them.
+- **Skills** live in [`.claude/skills/`](../.claude/skills/). Add one when the same steps have been worked out twice; a session loads only the description until the skill is used.
 
 ## Opt-In MCPs
 

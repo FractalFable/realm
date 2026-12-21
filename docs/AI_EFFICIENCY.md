@@ -34,16 +34,21 @@ Work on a branch from `develop` (see [Git Workflow](GIT_WORKFLOW.md)); never com
 
 ## 4. Self-Improvement (Only on Friction)
 
-Skip entirely on clean first-pass runs.
+Skip entirely on clean first-pass runs. After a `critic` FAIL, a failed CI run, a user correction, or a fix that took 2 attempts, ask: **could another agent make this mistake again?** If yes, record it in the same PR, in the first place that fits:
 
-- **Lightweight (no subagent)**: On a non-obvious build flag, environment quirk, or recurring mistake, append one rule (`<= 3` lines) under `## Learned Constraints` in [`CLAUDE.md`](../CLAUDE.md), or to the relevant `.claude/skills/` file.
-- **Heavyweight**: Changes to agent prompts, routing, or review policy go through [`agent-improver`](../.claude/agents/agent-improver.md) (A/B track + approval gate), only when one of its 5 triggers fires ([Agent Improvement](AGENT_IMPROVEMENT.md)).
+1. A check in `scripts/check_hygiene.py`, a lint, or a test. It costs no tokens and can't be forgotten.
+2. The skill or package `AGENTS.md` that covers that job.
+3. `## Learned Constraints` in [`CLAUDE.md`](../CLAUDE.md), only if it applies to most tasks, because every session loads it.
+
+Each rule is `<= 3` lines. Replace or delete rules that no longer hold. The PR body states the outcome: `Lesson: <where it was recorded>` or `Lesson: none, <why it can't recur>`.
+
+Changes to agent prompts, routing, or review policy go through [`agent-improver`](../.claude/agents/agent-improver.md) (A/B track + approval gate), only when one of its 5 triggers fires ([Agent Improvement](AGENT_IMPROVEMENT.md)).
 
 ## 5. Commit, PR & Merge
 
 1. Conventional commit (`feat:`, `fix:`, `chore:`, `docs:`).
-2. Push and open a PR against `develop` with a **Verification Evidence** block: exact commands run, test pass counts, runtime/API proof, and the `critic` verdict (or `skipped: Tier 1`). No vague prose.
-3. Tier 1–3: enable CI-gated auto-merge (`gh pr merge --auto --squash`, or `enable_pr_auto_merge` via GitHub MCP). Tier 4: leave open for human sign-off.
+2. Push and open a PR against `develop` with a **Verification Evidence** block: exact commands run, test pass counts, runtime/API proof, the `critic` verdict (or `skipped: Tier 1`), and the `Lesson:` line (§4) if anything failed. No vague prose.
+3. Tier 1–3: enable CI-gated auto-merge ([Git Workflow](GIT_WORKFLOW.md) step 5). Tier 4: leave open for human sign-off.
 4. End the final response with a one-line reminder to run `/clear` before an unrelated task.
 
 ## 6. Token Rules
