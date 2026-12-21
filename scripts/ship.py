@@ -49,6 +49,12 @@ def api(path: str, *args: str) -> dict | list:
     return json.loads(run("gh", "api", path, *args).stdout or "{}")
 
 
+def repo_path() -> str:
+    """API path of this repository, e.g. `repos/owner/name`."""
+    owner, name = REMOTE_RE.search(git("remote", "get-url", "origin")).groups()
+    return f"repos/{owner}/{name}"
+
+
 def rebase() -> None:
     git("fetch", "-q", "origin", "develop")
     result = run("git", "rebase", "-q", "origin/develop", check=False)
@@ -109,8 +115,8 @@ def main() -> int:
     branch = args.branch or git("branch", "--show-current")
     if branch in ("", "develop", "staging", "production"):
         stop("check out a feature branch, or pass --branch")
-    owner, repo = REMOTE_RE.search(git("remote", "get-url", "origin")).groups()
-    repo = f"repos/{owner}/{repo}"
+    repo = repo_path()
+    owner = repo.split("/")[1]
     pulls = f"{repo}/pulls"
 
     open_prs = api(f"{pulls}?state=open&head={owner}:{branch}")
