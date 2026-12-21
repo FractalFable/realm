@@ -21,9 +21,9 @@ Work on a branch from `develop` (see [Git Workflow](GIT_WORKFLOW.md)); never com
 2. **Minimal changes**: Targeted edits, not full-file rewrites. Never weaken or delete test assertions to get green.
 3. **Deterministic gate (hard gate)**: `./scripts/check.sh --quiet` (format, `dart analyze --fatal-infos`, hygiene, `--reporter=failures-only` tests; pass a package path to scope tests). One summary line on pass, full errors on failure. Nothing below runs until it exits `0`. When touching entrypoints, also run the app's build command (e.g. `flutter build web`) and require exit `0`.
 4. **Runtime proof (Tier 2–4)**: Prove the affected flow actually works, then stop background processes:
-   - **Packages** (today's scope): widget/unit tests in `check.sh` are the proof (light + dark, `>= 2` `VenueBranding` seeds).
-   - **Flutter apps**: `integration_test` or Dart MCP `flutter_driver_command` / `widget_inspector` with `get_runtime_errors` empty ([Testing & Debugging](TESTING_AND_DEBUGGING.md) §3). Do **not** use Playwright on Flutter UIs: Flutter Web renders to a canvas, so DOM selectors do not see widgets.
-   - **Backend REST**: `curl` or test-client assertions on status codes and response schemas.
+   - **Packages**: widget/unit tests in `check.sh` are the proof (light + dark, `>= 2` `VenueBranding` seeds).
+   - **Flutter apps**: the [`preview`](../.claude/skills/preview/SKILL.md) skill (`PREVIEW_OK`, plus a look at the screenshot). It drives widgets by their `Semantics(identifier: ...)`; plain Playwright selectors do not see Flutter's canvas. For live state, use the Dart MCP ([Testing & Debugging](TESTING_AND_DEBUGGING.md) §3).
+   - **Backend REST**: `curl` (see `preview`) or test-client assertions on status codes and response schemas.
    - **Non-Flutter web apps**: Playwright MCP, zero console errors.
 5. **`critic` review** per the tier table: brief = goal, tier, `check.sh: PASSED`, `git diff --stat`, truncated verification output (last `<= 30` lines). `critic` reads the diff itself, so never dump a full diff into the main session.
 

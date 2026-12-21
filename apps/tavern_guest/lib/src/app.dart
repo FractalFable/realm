@@ -32,6 +32,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
         );
 
     return MaterialApp(
+      debugShowCheckedModeBanner: false,
       title: bootstrap.branding.name,
       theme: buildRealmTheme(bootstrap.branding),
       darkTheme: buildRealmTheme(bootstrap.branding, brightness: .dark),

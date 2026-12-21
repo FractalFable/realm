@@ -1,0 +1,155 @@
+#!/usr/bin/env node
+// Builds a Flutter app for web, opens it in Chromium, optionally drives it, and
+// saves screenshots. Exits 1 on any console error, uncaught exception, or
+// missing tap target, so it doubles as runtime proof (0 LLM tokens).
+//
+// Usage: node scripts/preview_app.mjs <app> [options]
+//   --tap <id>         Click a Semantics(identifier: ...) node; repeatable, in order
+//   --type <id>=<text> Fill a text field by identifier; repeatable, in order with --tap
+//   --expect <text>    Fail unless this text is in the semantics tree at the end; repeatable
+//   --path <path>      Route to open (default /)
+//   --all              Shoot phone + desktop in light + dark (default: phone light)
+//   --list             Print the identifiers on the page
+//   --no-build         Reuse the previous build
+import { spawnSync } from 'node:child_process';
+import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(fileURLToPath(import.meta.url), '../..');
+const runnable = () =>
+  readdirSync(join(root, 'apps')).filter((d) => existsSync(join(root, 'apps', d, 'web/index.html')));
+
+function fail(message) {
+  console.error(`PREVIEW_FAILED: ${message}`);
+  process.exit(1);
+}
+
+const args = process.argv.slice(2);
+const opts = { steps: [], expect: [], path: '/', all: false, list: false, build: true };
+let app;
+while (args.length) {
+  const arg = args.shift();
+  const value = () => args.shift() ?? fail(`${arg} needs a value`);
+  if (arg === '--tap') opts.steps.push({ id: value() });
+  else if (arg === '--type') {
+    const [id, ...text] = value().split('=');
+    opts.steps.push({ id, text: text.join('=') });
+  } else if (arg === '--expect') opts.expect.push(value());
+  else if (arg === '--path') opts.path = value();
+  else if (arg === '--all') opts.all = true;
+  else if (arg === '--list') opts.list = true;
+  else if (arg === '--no-build') opts.build = false;
+  else if (!arg.startsWith('-') && !app) app = arg;
+  else fail(`unknown argument ${arg}`);
+}
+if (!runnable().includes(app)) fail(`pick an app: ${runnable().join(', ')}`);
+
+let chromium;
+try {
+  ({ chromium } = createRequire(import.meta.url)('playwright'));
+} catch {
+  fail('Playwright not found. Install it once: npm i -g playwright && npx playwright install chromium, then set NODE_PATH to `npm root -g`.');
+}
+
+const appDir = join(root, 'apps', app);
+const webDir = join(appDir, 'build/web');
+if (opts.build) {
+  // Debug mode keeps assertions and layout-overflow errors, which release hides.
+  const build = spawnSync(
+    'flutter',
+    ['build', 'web', '--debug', '--no-web-resources-cdn', '--no-wasm-dry-run'],
+    { cwd: appDir, encoding: 'utf8', shell: process.platform === 'win32' },
+  );
+  if (build.status !== 0) {
+    fail(`build\n${`${build.stdout}${build.stderr}`.split('\n').slice(-30).join('\n')}`);
+  }
+} else if (!existsSync(webDir)) fail('no previous build; drop --no-build');
+
+const types = {
+  '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.json': 'application/json', '.wasm': 'application/wasm', '.css': 'text/css',
+};
+const server = createServer((req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  let file = resolve(join(webDir, path));
+  if (file !== webDir && !file.startsWith(webDir + sep)) return res.writeHead(403).end();
+  if (!existsSync(file) || statSync(file).isDirectory()) {
+    if (extname(file)) return res.writeHead(404).end();
+    file = join(webDir, 'index.html'); // Client-side route.
+  }
+  res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
+  createReadStream(file).pipe(res);
+});
+await new Promise((done) => server.listen(0, '127.0.0.1', done));
+const url = `http://127.0.0.1:${server.address().port}${opts.path}`;
+
+const phone = { name: 'phone', width: 390, height: 844 };
+const desktop = { name: 'desktop', width: 1280, height: 800 };
+const shots = opts.all
+  ? [phone, desktop].flatMap((v) => ['light', 'dark'].map((scheme) => ({ ...v, scheme })))
+  : [{ ...phone, scheme: 'light' }];
+const outDir = join(root, 'build/preview', app);
+mkdirSync(outDir, { recursive: true });
+
+const problems = [];
+const browser = await chromium.launch();
+try {
+  for (const { name, width, height, scheme } of shots) {
+    const label = `${name}-${scheme}`;
+    const page = await browser.newPage({ viewport: { width, height }, colorScheme: scheme });
+    page.on('pageerror', (e) => problems.push(`${label}: ${e.message}`));
+    page.on('console', (m) => {
+      if (m.type() === 'error' || m.text().includes('EXCEPTION CAUGHT')) {
+        problems.push(`${label}: ${m.text().slice(0, 600)}`);
+      }
+    });
+    try {
+      await page.goto(url);
+      // Flutter paints to a canvas; its semantics tree is the DOM we can drive.
+      const enable = page.locator('flt-semantics-placeholder');
+      await enable.waitFor({ state: 'attached', timeout: 45000 });
+      await enable.evaluate((node) => node.click());
+      const node = (id) => page.locator(`[flt-semantics-identifier="${id}"]`).first();
+      await page.locator('flt-semantics').first().waitFor({ state: 'attached', timeout: 10000 });
+      for (const { id, text } of opts.steps) {
+        const target = node(id);
+        await target.waitFor({ state: 'attached', timeout: 5000 }).catch(() => {
+          throw new Error(`identifier not found: ${id} (see --list)`);
+        });
+        if (text === undefined) await target.click({ timeout: 5000 });
+        else {
+          await target.click({ timeout: 5000 });
+          await page.keyboard.insertText(text);
+        }
+        await page.waitForTimeout(300);
+      }
+      await page.waitForTimeout(500);
+      const tree = await page.evaluate(() => {
+        const host = document.querySelector('flt-semantics-host') ?? document.body;
+        const labels = [...host.querySelectorAll('[aria-label]')].map((n) => n.getAttribute('aria-label'));
+        const ids = [...host.querySelectorAll('[flt-semantics-identifier]')].map((n) =>
+          n.getAttribute('flt-semantics-identifier'),
+        );
+        return { text: [host.textContent, ...labels].join('\n'), ids };
+      });
+      for (const text of opts.expect) {
+        if (!tree.text.includes(text)) problems.push(`${label}: text not found: ${text}`);
+      }
+      if (opts.list) console.log(`${label} identifiers: ${[...new Set(tree.ids)].join(', ') || '(none)'}`);
+    } catch (e) {
+      problems.push(`${label}: ${e.message.split('\n')[0]}`);
+    }
+    const file = join(outDir, `${label}.png`);
+    await page.screenshot({ path: file });
+    console.log(file);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  server.close();
+}
+if (problems.length) fail(`${problems.length} problem(s)\n${problems.join('\n')}`);
+console.log(`PREVIEW_OK: ${app}`);

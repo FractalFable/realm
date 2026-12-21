@@ -39,6 +39,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         );
 
     return MaterialApp(
+      debugShowCheckedModeBanner: false,
       title: '${bootstrap.branding.name} Staff',
       theme: buildRealmTheme(bootstrap.branding),
       darkTheme: buildRealmTheme(bootstrap.branding, brightness: .dark),
