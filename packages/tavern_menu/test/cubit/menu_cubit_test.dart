@@ -55,6 +55,15 @@ void main() {
     ],
   );
 
+  test('keeps hiding the allergen after the menu is fetched again', () async {
+    final cubit = MenuCubit(FakeMenuRepository([ok, ok]));
+    addTearDown(cubit.close);
+    await cubit.load();
+    cubit.toggleAvoided(.gluten);
+    await cubit.load();
+    expect(cubit.state, MenuReady(sampleMenu, avoided: const {.gluten}));
+  });
+
   test('offers only allergens on the menu, in legal order', () {
     expect(MenuReady(sampleMenu).menuAllergens, [
       Allergen.gluten,

@@ -90,6 +90,8 @@ T? _tryDecode<T>(
     // ignore: avoid_catching_errors
   } on ArgumentError {
     return null;
+  } on FormatException {
+    return null; // From parsers such as DateTime.parse.
   }
 }
 

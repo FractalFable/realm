@@ -13,7 +13,8 @@ typedef _Json = Map<String, Object?>;
 _Json _identity(_Json json) => json;
 
 String _name(_Json json) => switch (json['name']) {
-  final String name => name,
+  final String name when name != 'unparsable' => name,
+  'unparsable' => throw const FormatException('From a parser.'),
   final other => throw ArgumentError.value(other, 'name'),
 };
 
@@ -94,7 +95,13 @@ void main() {
   });
 
   test('returns an error for an unreadable answer', () async {
-    for (final body in ['', '<html>', '[]', '{"name":5}']) {
+    for (final body in [
+      '',
+      '<html>',
+      '[]',
+      '{"name":5}',
+      '{"name":"unparsable"}',
+    ]) {
       final client = _client((_) async => http.Response(body, 200));
       final result = await _callRename(client);
       expect(
