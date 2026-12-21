@@ -79,10 +79,29 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # Size and review result. After fixing only the PR text, re-run this failed job.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: github.event_name == 'pull_request'
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
+          ./scripts/pr_gate.py "$RUNNER_TEMP/body.md"
+
   # The one status that branch rules require. Add every new job to `needs`.
   check:
     if: always()
-    needs: [tests, flows]
+    needs: [tests, flows, gate]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:

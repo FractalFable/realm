@@ -1,7 +1,11 @@
 """Run with: python3 scripts/test_changes.py"""
 
+import pathlib
+import tempfile
 import unittest
+from unittest import mock
 
+import changes
 from changes import affected_packages, flow_apps, tier_of
 
 
@@ -23,6 +27,7 @@ class TierOf(unittest.TestCase):
             ".claude/skills/update/SKILL.md": 3,
             "docs/REVIEW_POLICY.md": 3,
             "scripts/changes.py": 3,
+            "scripts/pr_gate.py": 3,
             "apps/tavern_server/migrations/0001_menu.sql": 4,
             "apps/tavern_server/lib/src/payments/webhook.dart": 4,
             "packages/realm_crypto/README.md": 4,
@@ -70,6 +75,58 @@ class FlowApps(unittest.TestCase):
         self.assertEqual(
             flow_apps(["scripts/run_flows.mjs"], [], self.servers), ["guest", "staff"]
         )
+
+
+class Fingerprint(unittest.TestCase):
+    """On a real repository: `develop` moves on while `feature` is in review."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = pathlib.Path(folder.name)
+        patch = mock.patch.object(changes, "ROOT", self.root)
+        patch.start()
+        self.addCleanup(patch.stop)
+        changes.git("init", "-q", "-b", "develop")
+        self.commit("a.py", "".join(f"line {i}\n" for i in range(30)))
+        changes.git("checkout", "-q", "-b", "feature")
+
+    def commit(self, path, text):
+        (self.root / path).write_text(text, encoding="utf-8")
+        changes.git("add", "-A")
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+        changes.git(*identity, "-c", "commit.gpgsign=false", "commit", "-qm", "x")
+
+    def id(self):
+        return changes.fingerprint(changes.git("merge-base", "develop", "HEAD").strip())
+
+    def edit_first_line(self, text):
+        lines = (self.root / "a.py").read_text(encoding="utf-8").splitlines(keepends=True)
+        self.commit("a.py", "".join([text, *lines[1:]]))
+
+    def test_same_after_rebase_and_in_the_merge_commit(self):
+        self.edit_first_line("if x: y\n")
+        reviewed = self.id()
+        changes.git("checkout", "-q", "develop")
+        text = (self.root / "a.py").read_text(encoding="utf-8")
+        self.commit("a.py", text.replace("line 29", "other work"))
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+        changes.git("checkout", "-q", "-b", "merged")
+        changes.git(*identity, "-c", "commit.gpgsign=false", "merge", "-q", "feature")
+        self.assertEqual(self.id(), reviewed)
+        changes.git("checkout", "-q", "feature")
+        changes.git(*identity, "-c", "commit.gpgsign=false", "rebase", "-q", "develop")
+        self.assertEqual(self.id(), reviewed)
+
+    def test_changes_with_indentation(self):
+        self.edit_first_line("return x\n")
+        before = self.id()
+        self.edit_first_line("    return x\n")
+        self.assertNotEqual(self.id(), before)
+
+    def test_lockfile_only(self):
+        self.commit("pubspec.lock", "packages: {}\n")
+        self.assertRegex(self.id(), r"\A[0-9a-f]{12}\Z")
 
 
 if __name__ == "__main__":

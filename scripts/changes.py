@@ -4,6 +4,7 @@
     ./scripts/changes.py             # Tier, reviewer, merge rule, size
     ./scripts/changes.py --packages  # Changed packages plus everything that depends on them
     ./scripts/changes.py --flows     # Apps whose flows.json must run (see run_flows.mjs)
+    ./scripts/changes.py --fingerprint  # Id of the committed diff, for the PR's Critic line
 
 RULES below is the source of truth for path tiers (docs/REVIEW_POLICY.md explains
 what each tier means). Content can still raise a tier; it can never lower one.
@@ -12,6 +13,7 @@ what each tier means). Content can still raise a tier; it can never lower one.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import os
 import pathlib
@@ -39,7 +41,7 @@ RULES: list[tuple[int, list[str]]] = [
         "apps/*_server/**", "**/bloc/**", "**/cubit/**", "**/services/**",
         "**/repositories/**", "**/server/**", "**/db/**", "**/pubspec.*", ".claude/**",
         ".mcp.json", ".github/workflows/**", "docs/REVIEW_POLICY.md", "docs/MODEL_ROUTING.md",
-        "scripts/changes.py",
+        "scripts/changes.py", "scripts/pr_gate.py",
     ]),
     (1, ["**/*.md", ".gitignore", "scripts/check*"]),
 ]
@@ -170,13 +172,65 @@ def sensitive_files(base: str, files: dict[str, int]) -> list[str]:
     return hits
 
 
+def fingerprint(base: str) -> str:
+    """Id of the committed diff. Survives a rebase; changes with any edit."""
+    diff = git(
+        "diff", "--no-ext-diff", "--no-color", "--no-renames", "--full-index", "--binary", "-U3",
+        base, "HEAD",
+    )
+    out = subprocess.run(
+        ["git", "patch-id", "--verbatim"],  # --stable alone ignores indentation
+        cwd=ROOT, input=diff, check=True, capture_output=True, text=True,
+    ).stdout
+    return out[:12]
+
+
+@dataclasses.dataclass(frozen=True)
+class Report:
+    tier: int
+    critic: str
+    merge: str
+    because: list[str]
+    files: int
+    lines: int
+    test_lines: int
+
+    @property
+    def too_big(self) -> bool:
+        return self.files > MAX_FILES or self.lines > MAX_LINES
+
+
+def classify(files: dict[str, int]) -> Report:
+    tier = max(tier_of(p) for p in files)
+    critic, merge = ROUTES[tier]
+    if tier == 2 and len(files) < 3:
+        critic = "skip"
+    counted = {p: n for p, n in files.items() if p != "pubspec.lock"}
+    lines = sum(n for p, n in counted.items() if not is_test(p))
+    return Report(
+        tier=tier,
+        critic=critic,
+        merge=merge,
+        because=[p for p in files if tier_of(p) == tier],
+        files=len(counted),
+        lines=lines,
+        test_lines=sum(counted.values()) - lines,
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--packages", action="store_true")
     parser.add_argument("--flows", action="store_true")
+    parser.add_argument("--fingerprint", action="store_true")
     args = parser.parse_args()
 
     base = merge_base()
+    if args.fingerprint:
+        if git("status", "--porcelain"):
+            sys.exit("changes.py: commit first; the fingerprint covers committed work only")
+        print(fingerprint(base))
+        return 0
     files = changed_files(base)
     if args.packages or args.flows:
         names = affected_packages(list(files), workspace_deps())
@@ -188,20 +242,13 @@ def main() -> int:
         print("No changes.")
         return 0
 
-    tier = max(tier_of(p) for p in files)
-    critic, merge = ROUTES[tier]
-    if tier == 2 and len(files) < 3:
-        critic = "skip"
-    top = [p for p in files if tier_of(p) == tier]
-    counted = {p: n for p, n in files.items() if p != "pubspec.lock"}
-    lines = sum(n for p, n in counted.items() if not is_test(p))
-    tests = sum(counted.values()) - lines
-
-    print(f"TIER {tier} | critic: {critic} | merge: {merge}")
-    print(f"because: {', '.join(top[:5])}{f' (+{len(top) - 5} more)' if len(top) > 5 else ''}")
-    print(f"size: {len(counted)} files, {lines} lines + {tests} test lines")
+    r = classify(files)
+    more = f" (+{len(r.because) - 5} more)" if len(r.because) > 5 else ""
+    print(f"TIER {r.tier} | critic: {r.critic} | merge: {r.merge}")
+    print(f"because: {', '.join(r.because[:5])}{more}")
+    print(f"size: {r.files} files, {r.lines} lines + {r.test_lines} test lines")
     warnings = []
-    if len(counted) > MAX_FILES or lines > MAX_LINES:
+    if r.too_big:
         warnings.append(
             f"TOO BIG: split it (limit {MAX_FILES} files, {MAX_LINES} lines without tests)"
         )
