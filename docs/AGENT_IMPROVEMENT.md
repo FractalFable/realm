@@ -19,7 +19,7 @@ Invoke `agent-improver` **only** when one of these 5 events occurs during a task
 2. `critic` finds a recurring defect pattern or false positive.
 3. A build, lint, SDK, or setup command fails due to stale docs/prompts.
 4. A new app, package, stack, or MCP server causes doc/agent drift.
-5. Model catalog availability or quota shifts require updating [`docs/MODEL_ROUTING.md`](MODEL_ROUTING.md).
+5. Model availability or quota shifts change the routing rules in [`docs/MODEL_ROUTING.md`](MODEL_ROUTING.md) (new model IDs go through the `update` skill instead).
 
 *If normal feature work succeeds cleanly, do **not** invoke `agent-improver`.*
 

@@ -32,11 +32,11 @@ List `HELD` packages as "waiting on another package", not as choices. Then wait 
 | :--- | :--- |
 | Models | `docs/MODEL_ROUTING.md` only: IDs and `Last verified` date. Agents use aliases, so their frontmatter stays as is |
 | Flutter SDK | `.flutter-version`, plus `FLUTTER_PINNED` and `FLUTTER_SHA256` in `.claude/hooks/session-start.sh` (the script prints the hash). New minor or major: also the `flutter:` / `sdk:` constraints and the versions in `README.md` and `docs/` |
-| Packages | `flutter pub upgrade <names>` with only the picked packages (no names only if they picked everything); add `--major-versions` for `MAJOR`. Fix code the breaking changes touch |
+| Packages | `flutter pub upgrade <names>` with only the picked packages (leave the names out only if every package was picked and none failed the trial); add `--major-versions` for `MAJOR`. Fix code the breaking changes touch |
 | GitHub Actions | The `uses:` lines in `.github/workflows/` |
 
 Then `grep` `docs/` for the old version numbers and fix statements that are no longer true.
 
 ## 4. Verify and deliver
 
-Run `./scripts/check.sh --quiet`, then `critic` on `sonnet` (Tier 3; Tier 4 rules apply if a crypto, auth, or payment package changed), then open one PR as in `docs/GIT_WORKFLOW.md`. Hand any package marked `ADVISORY` to `security-auditor`. The circuit breaker in `docs/AI_EFFICIENCY.md` applies: after 2 failed fixes, stop and report which item failed, and offer a PR without it.
+If a package is marked `ADVISORY`, have `security-auditor` check it first. Run `./scripts/check.sh --quiet`, then `critic` on `sonnet` (Tier 3; Tier 4 rules apply if a crypto, auth, or payment package changed), then open one PR as in `docs/GIT_WORKFLOW.md`. The circuit breaker in `docs/AI_EFFICIENCY.md` applies: after 2 failed fixes, stop and report which item failed, and offer a PR without it.
