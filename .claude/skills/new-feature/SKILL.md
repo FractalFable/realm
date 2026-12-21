@@ -29,7 +29,7 @@ flutter pub get
 | `cubit/` | One Cubit per screen | Sealed states (`Initial` if needed, `Loading`, `Ready`, `Failure`), no nullable flags. After each `await`, check `isClosed` and drop stale results |
 | `ui/` | Widgets | Colors from `Theme.of(context)`. Each control gets a `ValueKey` and `Semantics(identifier: ...)` with the same name. Design loading, empty, and error states too |
 
-Export only the screen, Cubit, and repository types. Features never import each other. The app wires the providers and the route, and holds no logic.
+Export only the screen, Cubit, and repository types. Features never import each other. The app wires the providers and the route, and holds no logic. Start loading with `unawaited(cubit.load())`; a cascade (`..load()`) fails the `discarded_futures` lint.
 
 `packages/grimoire_notes` shows the package shape, but keep files smaller than its screen.
 

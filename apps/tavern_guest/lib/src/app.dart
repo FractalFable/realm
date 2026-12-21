@@ -1,11 +1,23 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_menu/tavern_menu.dart';
 
 /// Root Flutter web shell for Tavern guests ordering from a table QR link.
 class TavernGuestApp extends StatefulWidget {
   /// Creates a [TavernGuestApp] configured from runtime [bootstrap].
-  const TavernGuestApp({super.key, this.bootstrap, this.themeMode = .system});
+  const TavernGuestApp({
+    required this.menuRepository,
+    super.key,
+    this.bootstrap,
+    this.themeMode = .system,
+  });
+
+  /// Where the menu comes from.
+  final MenuRepository menuRepository;
 
   /// Runtime venue branding and capability flags; defaults to `Example Venue`.
   final VenueBootstrap? bootstrap;
@@ -18,149 +30,69 @@ class TavernGuestApp extends StatefulWidget {
 }
 
 class _TavernGuestAppState extends State<TavernGuestApp> {
-  int _cartCount = 0;
+  late MenuLanguage _language = MenuLanguage.fromCode(
+    WidgetsBinding.instance.platformDispatcher.locale.languageCode,
+  );
 
   @override
   Widget build(BuildContext context) {
-    final bootstrap =
-        widget.bootstrap ??
-        VenueBootstrap(
-          branding: VenueBranding(
-            name: 'Example Venue',
-            primaryColorArgb: 0xFF6B2D5C,
-          ),
-        );
+    final branding =
+        widget.bootstrap?.branding ??
+        VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C);
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: bootstrap.branding.name,
-      theme: buildRealmTheme(bootstrap.branding),
-      darkTheme: buildRealmTheme(bootstrap.branding, brightness: .dark),
+      title: branding.name,
+      theme: buildRealmTheme(branding),
+      darkTheme: buildRealmTheme(branding, brightness: .dark),
       themeMode: widget.themeMode,
-      home: LayoutBuilder(
-        builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 900;
-          return Scaffold(
-            key: const ValueKey('tavern_guest_scaffold'),
-            appBar: AppBar(
-              title: Text(
-                bootstrap.branding.name,
-                key: const ValueKey('tavern_guest_title'),
+      home: Scaffold(
+        key: const ValueKey('tavern_guest_scaffold'),
+        appBar: AppBar(
+          title: Text(branding.name),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: _LanguageButton(
+                language: _language,
+                onChanged: (language) => setState(() => _language = language),
               ),
-              actions: [
-                Semantics(
-                  identifier: 'tavern_guest_cart_button',
-                  label: 'Open cart ($_cartCount items)',
-                  button: true,
-                  child: IconButton(
-                    key: const ValueKey('tavern_guest_cart_button'),
-                    tooltip: 'Open cart',
-                    icon: Badge.count(
-                      count: _cartCount,
-                      child: const Icon(Icons.shopping_bag_outlined),
-                    ),
-                    onPressed: () {},
-                  ),
-                ),
-              ],
             ),
-            body: Padding(
-              padding: const EdgeInsets.all(16),
-              child: isWide
-                  ? Row(
-                      crossAxisAlignment: .start,
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: _MenuPreviewCard(
-                            bootstrap: bootstrap,
-                            onAddSample: () => setState(() => _cartCount++),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: _OrderStatusCard(cartCount: _cartCount),
-                        ),
-                      ],
-                    )
-                  : ListView(
-                      children: [
-                        _MenuPreviewCard(
-                          bootstrap: bootstrap,
-                          onAddSample: () => setState(() => _cartCount++),
-                        ),
-                        const SizedBox(height: 16),
-                        _OrderStatusCard(cartCount: _cartCount),
-                      ],
-                    ),
-            ),
-          );
-        },
+          ],
+        ),
+        body: BlocProvider(
+          create: (_) {
+            final cubit = MenuCubit(widget.menuRepository);
+            unawaited(cubit.load());
+            return cubit;
+          },
+          child: MenuScreen(language: _language),
+        ),
       ),
     );
   }
 }
 
-class _MenuPreviewCard extends StatelessWidget {
-  const _MenuPreviewCard({required this.bootstrap, required this.onAddSample});
+/// Switches to the other language, named in that language.
+class _LanguageButton extends StatelessWidget {
+  const _LanguageButton({required this.language, required this.onChanged});
 
-  final VenueBootstrap bootstrap;
-  final VoidCallback onAddSample;
-
-  @override
-  Widget build(BuildContext context) => Card.outlined(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: .start,
-        mainAxisSize: .min,
-        children: [
-          Text('Menu', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Text(
-            bootstrap.capabilities.aiAssistantEnabled
-                ? 'A2UI pairing assistant ready'
-                : 'Browse drinks and kitchen items',
-          ),
-          const SizedBox(height: 12),
-          Semantics(
-            identifier: 'tavern_guest_add_item_button',
-            label: 'Add sample item to cart',
-            button: true,
-            child: FilledButton.icon(
-              key: const ValueKey('tavern_guest_add_item_button'),
-              onPressed: onAddSample,
-              icon: const Icon(Icons.add),
-              label: const Text('Add item'),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _OrderStatusCard extends StatelessWidget {
-  const _OrderStatusCard({required this.cartCount});
-
-  final int cartCount;
+  final MenuLanguage language;
+  final ValueChanged<MenuLanguage> onChanged;
 
   @override
-  Widget build(BuildContext context) => Card.outlined(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: .start,
-        mainAxisSize: .min,
-        children: [
-          Text('Your Order', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Text(
-            'Items in cart: $cartCount',
-            key: const ValueKey('tavern_guest_cart_summary'),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final (other, label) = switch (language) {
+      .en => (MenuLanguage.sl, 'Slovenščina'),
+      .sl => (MenuLanguage.en, 'English'),
+    };
+    return Semantics(
+      identifier: 'tavern_guest_language_button',
+      child: TextButton(
+        key: const ValueKey('tavern_guest_language_button'),
+        onPressed: () => onChanged(other),
+        child: Text(label),
       ),
-    ),
-  );
+    );
+  }
 }
