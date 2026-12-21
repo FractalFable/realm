@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -33,3 +33,59 @@ jobs:
       - run: flutter --version
       - run: flutter pub get
       - run: ./scripts/check.sh --quiet
+
+  # Runs affected apps in Chrome against their real server, so runtime proof is
+  # measured here instead of claimed in the PR.
+  flows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PREVIEW_CHANNEL: chrome # preinstalled on the runner
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      PLAYWRIGHT_VERSION: 1.63.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          scope= run=true
+          if [[ "$EVENT" == pull_request ]]; then
+            scope=--changed
+            apps="$(./scripts/changes.py --flows)" # its own line, so a failure stops the job
+            [[ -n "$apps" ]] || run=false
+          fi
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "flutter=$(tr -d '[:space:]' < .flutter-version)" >> "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.run == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.plan.outputs.flutter }}
+          cache: true
+      - if: steps.plan.outputs.run == 'true'
+        run: |
+          flutter pub get
+          npm install --global "playwright@$PLAYWRIGHT_VERSION"
+          NODE_PATH="$(npm root -g)" node scripts/run_flows.mjs ${{ steps.plan.outputs.scope }}
+      - if: always() && steps.plan.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: build/preview
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The one status that branch rules require. Add every new job to `needs`.
+  check:
+    if: always()
+    needs: [tests, flows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+    steps:
+      - run: test "$FAILED" = false

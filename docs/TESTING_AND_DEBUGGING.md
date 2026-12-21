@@ -39,6 +39,7 @@ Run from the narrowest check upward, then run [`../scripts/check.sh`](../scripts
 ## 5. New Flutter App Checklist (`apps/<app>/`)
 
 - [ ] `web/index.html` (copy a sibling app's, change the title) and `flutter: uses-material-design: true` in `pubspec.yaml`; without the latter every icon renders as an empty box. Hygiene enforces both.
+- [ ] `flows.json` with at least one flow, so CI runs the app (format in [`run_flows.mjs`](../scripts/run_flows.mjs))
 - [ ] `lib/main_test.dart` (or `kDebugMode`-guarded `enableFlutterDriverExtension()`) + `integration_test` in `dev_dependencies`.
 - [ ] `kDebugMode`-only `ext.realm.getState` service extension (zero secrets/PII).
 - [ ] `ValueKey('...')` and `Semantics(identifier: '...', label: '...')` on interactive elements.

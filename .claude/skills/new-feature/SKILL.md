@@ -38,5 +38,6 @@ Export only the screen, Cubit, and repository types. Features never import each 
 - Cubit tests with `bloc_test` and the fake: every state change, including failure and retry (first time in a package: `dart pub -C packages/<name> add dev:bloc_test`)
 - Widget test: light and dark, 2 branding seeds, phone and desktop sizes, and the four accessibility guidelines (`docs/TESTING_AND_DEBUGGING.md` §2)
 - The `preview` skill: drive the main flow in the real app and look at the screenshot
+- A flow in `apps/<app>/flows.json`, so CI repeats that proof on every PR
 
 Then deliver as in `docs/AI_EFFICIENCY.md` §2 and §5.

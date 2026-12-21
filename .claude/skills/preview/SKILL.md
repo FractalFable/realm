@@ -19,6 +19,10 @@ node scripts/preview_app.mjs <app> --no-build --all             # phone + deskto
 
 - If the app needs its server, start it as below and add `--api http://localhost:8099`.
 
+## Flows that CI repeats
+
+`apps/<app>/flows.json` lists the main flows with the same options. CI runs them for affected apps and blocks the merge if one fails. Add one flow per user-facing feature: the path a user takes, with `--expect` or `--absent` on the result. Run them with `node scripts/run_flows.mjs <app>`, which starts the server too.
+
 ## Servers
 
 ```bash

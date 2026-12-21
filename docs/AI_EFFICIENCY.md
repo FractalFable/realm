@@ -22,6 +22,7 @@ Work on a branch from `develop` (see [Git Workflow](GIT_WORKFLOW.md)); never com
 3. **Deterministic gate (hard gate)**: `./scripts/check.sh --quiet --changed` (format, `dart analyze --fatal-infos`, hygiene, and tests of changed packages plus their dependents). While iterating, pass one package path instead. CI runs every test, so a full local run is not needed. One summary line on pass, full errors on failure. Nothing below runs until it exits `0`. When touching entrypoints, also run the app's build command (e.g. `flutter build web`) and require exit `0`.
 4. **Runtime proof (Tier 2–4)**: Prove the affected flow actually works, then stop background processes:
    - **Packages**: widget/unit tests in `check.sh` are the proof (light + dark, `>= 2` `VenueBranding` seeds).
+   - **App flows**: CI runs `apps/<app>/flows.json` for every affected app in Chrome against its real server ([`run_flows.mjs`](../scripts/run_flows.mjs)) and blocks the merge on failure. Add or update a flow when you add or change a user-facing feature.
    - **Flutter apps**: the [`preview`](../.claude/skills/preview/SKILL.md) skill (`PREVIEW_OK`, plus a look at the screenshot). It drives widgets by their `Semantics(identifier: ...)`; plain Playwright selectors do not see Flutter's canvas. For live state, use the Dart MCP ([Testing & Debugging](TESTING_AND_DEBUGGING.md) §3).
    - **Backend REST**: `curl` (see `preview`) or test-client assertions on status codes and response schemas.
    - **Non-Flutter web apps**: Playwright MCP, zero console errors.
