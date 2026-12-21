@@ -41,6 +41,23 @@ class Money({
 
   static final RegExp _iso4217Pattern = RegExp(r'^[A-Z]{3}$');
 
+  static const _withoutMinorUnit = {
+    'BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', //
+    'RWF', 'UGX', 'UYI', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
+  };
+  static const _withThreeDigits = {
+    'BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND', //
+  };
+
+  /// Decimal places of this currency in ISO 4217, so `minorUnits` of 380 is
+  /// 3.80 EUR but 380 JPY. Display libraries often round differently (they show
+  /// RSD without decimals), so never take the divisor from them.
+  int get decimalDigits => switch (currencyCode) {
+    _ when _withoutMinorUnit.contains(currencyCode) => 0,
+    _ when _withThreeDigits.contains(currencyCode) => 3,
+    _ => 2,
+  };
+
   /// Adds two [Money] amounts of the same currency.
   Money operator +(Money other) {
     _requireSameCurrency(other);
