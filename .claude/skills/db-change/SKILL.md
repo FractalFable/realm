@@ -7,7 +7,7 @@ description: "Adds or changes PostgreSQL tables, columns, or indexes in a Realm 
 
 The background is in `docs/ARCHITECTURE.md` §5. If the migrator is not in `realm_server_kit` yet, build it first in its own PR.
 
-1. **New file** `apps/<app>_server/migrations/NNNN_<slug>.sql`, using the next free number. Never edit a merged migration.
+1. **New file** `apps/<app>_server/migrations/NNNN_<slug>.sql`, using the next free number. Tables owned by a shared server package (such as `realm_auth`) go in that package's own `migrations/`, which run first. Never edit a merged migration.
 2. **Only add.** To drop or rename something, first ship a release that stops using it, then drop it in a later PR. A new `NOT NULL` column needs a default.
 3. **Types**: money is `bigint` minor units plus a currency code, times are `timestamptz`, and text per language is `jsonb`. Put rules in the schema (`CHECK`, `UNIQUE`, foreign keys with an explicit `ON DELETE`), and index foreign keys.
 4. **Large tables**: build indexes with `CREATE INDEX CONCURRENTLY` in a file that starts with `-- realm:no-transaction` and holds only that statement.

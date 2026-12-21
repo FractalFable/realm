@@ -11,6 +11,7 @@ Flutter feature packages get flutter_bloc, material_ui, and realm_ui. Then run
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 
@@ -57,7 +58,7 @@ def main() -> int:
         )
 
     lines = [
-        f"name: {args.name}", f"description: {args.description}", "version: 0.1.0",
+        f"name: {args.name}", f"description: {json.dumps(args.description, ensure_ascii=False)}", "version: 0.1.0",
         "publish_to: none", "", "environment:", "  sdk: ^3.14.0",
     ]
     if args.flutter:

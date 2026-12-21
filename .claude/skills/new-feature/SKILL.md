@@ -25,8 +25,8 @@ flutter pub get
 
 | Path in `lib/src/` | Holds | Rules |
 | :--- | :--- | :--- |
-| `repositories/` | An interface and its real implementation | The only place that does IO. Returns `Result`; expected failures never throw |
-| `cubit/` | One Cubit per screen | Sealed states (`Loading`, `Ready`, `Failure`), no nullable flags. After each `await`, check `isClosed` and drop stale results |
+| `repositories/` | An interface, its real implementation, and a hand-written `Fake<Name>Repository` for tests and previews | The only place that does IO. Returns `Result`; expected failures never throw |
+| `cubit/` | One Cubit per screen | Sealed states (`Initial` if needed, `Loading`, `Ready`, `Failure`), no nullable flags. After each `await`, check `isClosed` and drop stale results |
 | `ui/` | Widgets | Colors from `Theme.of(context)`. Each control gets a `ValueKey` and `Semantics(identifier: ...)` with the same name. Design loading, empty, and error states too |
 
 Export only the screen, Cubit, and repository types. Features never import each other. The app wires the providers and the route, and holds no logic.
@@ -35,7 +35,7 @@ Export only the screen, Cubit, and repository types. Features never import each 
 
 ## 3. Prove it
 
-- Cubit tests: every state change, including failure and retry
+- Cubit tests with `bloc_test` and the fake: every state change, including failure and retry (first time in a package: `dart pub -C packages/<name> add dev:bloc_test`)
 - Widget test: light and dark, 2 branding seeds, phone and desktop sizes, and the four accessibility guidelines (`docs/TESTING_AND_DEBUGGING.md` §2)
 - The `preview` skill: drive the main flow in the real app and look at the screenshot
 

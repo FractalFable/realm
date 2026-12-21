@@ -5,7 +5,7 @@ description: "Adds or changes an HTTP endpoint in a Realm server, with its share
 
 # New endpoint
 
-1. **Contract** in `packages/<app>_protocol`: a DTO as an immutable class with `fromJson`, `toJson`, `==`, and `hashCode`, plus an `Endpoint` constant. Set `requiresAuth: false` only for routes that are meant to be public. Decoding rejects unknown enum values and wrong types. Money is integer minor units plus a currency code.
+1. **Contract** in `packages/<app>_protocol`: a DTO as an immutable class with `fromJson`, `toJson`, `copyWith`, `==`, and `hashCode`, plus an `Endpoint` constant. Set `requiresAuth: false` only for routes that are meant to be public. Decoding rejects unknown enum values and wrong types. Money is integer minor units plus a currency code. Rules for user input are functions in `realm_core` or `<app>_core`, so the Cubit and the server run the same check.
 2. **Server module** in `apps/<app>_server/lib/src/<module>/`:
    - `endpoints/`: register the route, check access, call the service, nothing else
    - `services/`: the logic. Recompute prices, totals, and availability here, and never trust the client's
