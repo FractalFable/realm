@@ -1,0 +1,5 @@
+/// Tavern DTOs and typed endpoints shared by the server and the apps.
+library;
+
+export 'src/menu.dart';
+export 'src/menu_endpoints.dart';
