@@ -1,5 +1,6 @@
 """Run with: python3 scripts/test_ship.py"""
 
+import os
 import pathlib
 import subprocess
 import tempfile
@@ -100,6 +101,7 @@ class Main(unittest.TestCase):
 
     def ship(self, pr, tier=3, *flags):
         calls = []
+        self.bases = []
         report = mock.Mock(tier=tier)
 
         def api(path, *args):
@@ -113,6 +115,7 @@ class Main(unittest.TestCase):
             return {"branch": "feature", "remote": "https://example.com/o/r"}.get(args[0], "")
 
         def run(*cmd, **_):
+            self.bases.append(os.environ.get("REALM_BASE"))
             return mock.Mock(returncode=0, stdout="")
 
         def auto_merge(_repo, number, on):
@@ -125,7 +128,7 @@ class Main(unittest.TestCase):
                 merge_base=mock.Mock(), changed_files=mock.Mock(return_value={"a": 1}),
                 classify=mock.Mock(return_value=report),
             ),
-            mock.patch("sys.argv", argv), mock.patch("builtins.print"),
+            mock.patch("sys.argv", argv), mock.patch.dict("os.environ", REALM_BASE="elsewhere"), mock.patch("builtins.print"),
         ):
             ship.main()
         return calls
@@ -136,11 +139,19 @@ class Main(unittest.TestCase):
     def test_tier_3_merges_itself(self):
         self.assertEqual(self.ship(self.pr()), ["push", "update PR", "auto-merge 7 on"])
 
+    def test_checks_compare_with_develop(self):
+        self.ship(self.pr())
+        self.assertEqual(set(self.bases), {"origin/develop"})
+
     def test_auto_merge_goes_off_before_a_human_only_push(self):
         pr = self.pr(auto_merge={"merge_method": "squash"})
         expected = ["auto-merge 7 off", "push", "update PR"]
         self.assertEqual(self.ship(pr, 4), expected)
         self.assertEqual(self.ship(pr, 3, "--no-merge"), expected)
+
+    def test_tier_4_by_content_waits_for_a_human(self):
+        with mock.patch.object(ship.pathlib.Path, "read_text", return_value="Sensitive lines: Tier 4"):
+            self.assertEqual(self.ship(self.pr()), ["push", "update PR"])
 
     def test_other_base_is_refused(self):
         with self.assertRaisesRegex(SystemExit, "does not target develop"):

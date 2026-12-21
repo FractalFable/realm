@@ -16,12 +16,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import re
 import subprocess
 import sys
 
 from changes import ROOT, changed_files, classify, merge_base
+from pr_gate import is_tier_4
 
 TITLE_RE = re.compile(r"(feat|fix|chore|docs|refactor|test|perf|ci)(\([\w-]+\))?!?: \S")
 REMOTE_RE = re.compile(r"[/:]([\w.-]+)/([\w.-]+?)(?:\.git)?/?\Z")
@@ -101,6 +103,7 @@ def main() -> int:
     if not TITLE_RE.match(args.title):
         stop("the title must be a conventional commit, e.g. `feat: add x`")
     body = args.body.resolve(strict=True)
+    os.environ["REALM_BASE"] = "origin/develop"  # Judge the diff that the PR will show.
     if git("status", "--porcelain"):
         stop("commit your changes first")
     branch = args.branch or git("branch", "--show-current")
@@ -128,7 +131,8 @@ def main() -> int:
     print(run("./scripts/pr_gate.py", str(body)).stdout.strip())
 
     report = classify(files)
-    by_human = args.no_merge or report.tier == 4
+    tier = 4 if is_tier_4(report, body.read_text(encoding="utf-8")) else report.tier
+    by_human = args.no_merge or tier == 4
     if by_human and open_prs and open_prs[0]["auto_merge"]:
         set_auto_merge(repo, open_prs[0]["number"], on=False)  # Before the push, so it can't race.
     git(
@@ -143,10 +147,10 @@ def main() -> int:
     print(f"PR {pr['number']}: {pr['html_url']}")
 
     if by_human:
-        print(f"SHIP_OK: Tier {report.tier}, waits for a human to merge. Report the link.")
+        print(f"SHIP_OK: Tier {tier}, waits for a human to merge. Report the link.")
         return 0
     set_auto_merge(repo, pr["number"], on=True)
-    print(f"SHIP_OK: Tier {report.tier}, merges itself once CI passes")
+    print(f"SHIP_OK: Tier {tier}, merges itself once CI passes")
     return 0
 
 

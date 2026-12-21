@@ -53,7 +53,7 @@ ROUTES = {
 }
 # Hints that a file outside the Tier 4 paths may still be Tier 4 work.
 SENSITIVE_RE = re.compile(
-    r"password|passphrase|secret_?key|api_?key|payment|fiscal|\b(?:create|alter|drop)\s+table\b",
+    r"password|passphrase|client_?secret|(?:secret|api|private)_?key|(?:access|refresh|bearer)_?token|payment|fiscal|\b(?:create|alter|drop)\s+table\b",
     re.IGNORECASE,
 )
 # A change to one of these can break any package.
@@ -169,7 +169,7 @@ def sensitive_files(base: str, files: dict[str, int]) -> list[str]:
         if tier_of(path) == 4 or is_test(path) or not path.endswith((".dart", ".sql")):
             continue
         diff = git("diff", "-U0", base, "--", path)
-        added = [ln for ln in diff.splitlines() if ln.startswith("+")]
+        added = [ln for ln in diff.splitlines() if ln.startswith("+") and not ln.startswith("+++ ")]
         if not diff and (ROOT / path).is_file():
             added = (ROOT / path).read_text(encoding="utf-8").splitlines()
         if any(SENSITIVE_RE.search(ln) for ln in added):

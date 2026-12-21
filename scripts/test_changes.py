@@ -42,6 +42,21 @@ class TierOf(unittest.TestCase):
                 self.assertEqual(tier_of(path), tier)
 
 
+class Sensitive(unittest.TestCase):
+    def test_words(self):
+        for line in ("final clientSecret = x;", "String accessToken", "privateKey", "CREATE TABLE a"):
+            self.assertRegex(line, changes.SENSITIVE_RE)
+        for line in ("primaryKey", "a token of thanks", "ValueKey('x')"):
+            self.assertNotRegex(line, changes.SENSITIVE_RE)
+
+    def test_file_name_is_not_an_added_line(self):
+        path = "packages/x/lib/payment_view.dart"
+        for added, hits in (("+final a = 1;", []), ("+final payment = 1;", [path])):
+            diff = f"--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n{added}\n"
+            with mock.patch.object(changes, "git", return_value=diff):
+                self.assertEqual(changes.sensitive_files("base", {path: 1}), hits)
+
+
 class AffectedPackages(unittest.TestCase):
     deps = {
         "packages/core": set(),
