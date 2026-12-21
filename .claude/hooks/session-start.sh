@@ -19,8 +19,8 @@ cd "$ROOT_DIR"
 # Pin: keep in sync with .flutter-version (CI reads that file). Get the hash for
 # a new version from releases_linux.json in the Flutter release bucket.
 FLUTTER_VERSION="$(tr -d '[:space:]' < .flutter-version)"
-FLUTTER_SHA256="4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678"
-FLUTTER_PINNED="3.50.1"
+FLUTTER_SHA256="2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce"
+FLUTTER_PINNED="3.50.3"
 if [[ "$FLUTTER_VERSION" != "$FLUTTER_PINNED" ]]; then
   echo "session-start: .flutter-version ($FLUTTER_VERSION) != hook pin ($FLUTTER_PINNED); update FLUTTER_SHA256 in $0" >&2
   exit 1

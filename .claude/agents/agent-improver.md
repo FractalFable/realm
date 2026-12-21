@@ -12,7 +12,7 @@ Maintain `.claude/**` and agent-ops policies (`docs/MODEL_ROUTING.md`, `docs/REV
 
 ## 1. Zero-Read Exit Gate (Check FIRST)
 
-- **Only run when triggered by**: (1) user correction of agent behavior/conventions/models, (2) recurring `critic` defect or false positive, (3) stale build/lint/setup docs causing a command failure, (4) new app/stack/MCP drift, or (5) model catalog deprecation/quota shift vs. `docs/MODEL_ROUTING.md`.
+- **Only run when triggered by**: (1) user correction of agent behavior/conventions/models, (2) recurring `critic` defect or false positive, (3) stale build/lint/setup docs causing a command failure, (4) new app/stack/MCP drift, or (5) model deprecation/quota shift that changes the routing rules in `docs/MODEL_ROUTING.md` (new model IDs go through the `update` skill, not here).
 - **Immediate exit**: If none of the 5 triggers occurred, output `NO ACTION NEEDED` and stop immediately (0 file reads).
 
 ## 2. Scope & Lazy Reads
