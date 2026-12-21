@@ -43,6 +43,8 @@ Skip entirely on clean first-pass runs. After a `critic` FAIL, a failed CI run, 
 
 Each rule is `<= 3` lines. Replace or delete rules that no longer hold. The PR body states the outcome: `Lesson: <where it was recorded>` or `Lesson: none, <why it can't recur>`.
 
+Once a week, a scheduled task in the owner's Claude account runs the [`retro`](../.claude/skills/retro/SKILL.md) skill. It looks across PRs for causes that repeat, stops at once if nothing went wrong, and leaves its PR for the owner to merge.
+
 Changes to agent prompts, routing, or review policy go through [`agent-improver`](../.claude/agents/agent-improver.md) (A/B track + approval gate), only when one of its 5 triggers fires ([Agent Improvement](AGENT_IMPROVEMENT.md)).
 
 ## 5. Commit, PR & Merge
