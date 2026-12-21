@@ -1,0 +1,123 @@
+{
+  "categories": [
+    {
+      "id": "drinks",
+      "name": {
+        "en": "Drinks",
+        "sl": "Pijače"
+      },
+      "items": [
+        {
+          "id": "lager",
+          "name": {
+            "en": "House lager",
+            "sl": "Hišno pivo"
+          },
+          "description": {
+            "en": "Crisp and light, 0.5 l",
+            "sl": "Sveže in lahko, 0,5 l"
+          },
+          "price": {
+            "minorUnits": 380,
+            "currencyCode": "EUR"
+          },
+          "allergens": [
+            "gluten"
+          ],
+          "isAvailable": true
+        },
+        {
+          "id": "lemonade",
+          "name": {
+            "en": "Lemonade",
+            "sl": "Limonada"
+          },
+          "price": {
+            "minorUnits": 290,
+            "currencyCode": "EUR"
+          },
+          "allergens": [],
+          "isAvailable": true
+        },
+        {
+          "id": "white-wine",
+          "name": {
+            "en": "White wine",
+            "sl": "Belo vino"
+          },
+          "description": {
+            "en": "Dry, 0.15 l",
+            "sl": "Suho, 0,15 l"
+          },
+          "price": {
+            "minorUnits": 320,
+            "currencyCode": "EUR"
+          },
+          "allergens": [
+            "sulphites"
+          ],
+          "isAvailable": false
+        }
+      ]
+    },
+    {
+      "id": "kitchen",
+      "name": {
+        "en": "Kitchen",
+        "sl": "Kuhinja"
+      },
+      "items": [
+        {
+          "id": "cheese-toastie",
+          "name": {
+            "en": "Cheese toastie",
+            "sl": "Sirov toast"
+          },
+          "description": {
+            "en": "With pickles on the side",
+            "sl": "S kislimi kumaricami"
+          },
+          "price": {
+            "minorUnits": 550,
+            "currencyCode": "EUR"
+          },
+          "allergens": [
+            "gluten",
+            "milk"
+          ],
+          "isAvailable": true
+        },
+        {
+          "id": "tomato-soup",
+          "name": {
+            "en": "Tomato soup",
+            "sl": "Paradižnikova juha"
+          },
+          "price": {
+            "minorUnits": 480,
+            "currencyCode": "EUR"
+          },
+          "allergens": [
+            "celery"
+          ],
+          "isAvailable": true
+        },
+        {
+          "id": "peanuts",
+          "name": {
+            "en": "Roasted peanuts",
+            "sl": "Praženi arašidi"
+          },
+          "price": {
+            "minorUnits": 250,
+            "currencyCode": "EUR"
+          },
+          "allergens": [
+            "peanuts"
+          ],
+          "isAvailable": true
+        }
+      ]
+    }
+  ]
+}

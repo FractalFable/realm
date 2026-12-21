@@ -13,7 +13,14 @@ Future<void> main() async {
   final bootstrap = VenueBootstrap(
     branding: VenueBranding(name: venueName, primaryColorArgb: 0xFF6B2D5C),
   );
-  final app = createTavernServerApp(bootstrap);
+  final menuFile = Platform.environment['TAVERN_MENU_FILE'];
+  final app = createTavernServerApp(
+    bootstrap,
+    menu: menuFile == null
+        ? null
+        : InMemoryMenuRepository.fromFile(File(menuFile)),
+    trustProxy: Platform.environment['TRUST_PROXY'] == 'true',
+  );
   final address =
       (await InternetAddress.lookup(host)).firstOrNull ??
       InternetAddress.loopbackIPv4;
