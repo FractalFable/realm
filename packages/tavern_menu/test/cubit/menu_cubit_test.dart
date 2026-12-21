@@ -1,0 +1,84 @@
+import 'dart:async';
+
+import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_menu/tavern_menu.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../sample_menu.dart';
+
+void main() {
+  final offline = ApiError(code: .networkError, message: 'Offline.');
+  final ok = Future.value(Ok<MenuDto, ApiError>(sampleMenu));
+
+  blocTest<MenuCubit, MenuState>(
+    'loads the menu',
+    build: () => MenuCubit(FakeMenuRepository([ok])),
+    act: (cubit) => cubit.load(),
+    expect: () => [const MenuLoading(), MenuReady(sampleMenu)],
+  );
+
+  blocTest<MenuCubit, MenuState>(
+    'fails, then recovers on retry',
+    build: () =>
+        MenuCubit(FakeMenuRepository([Future.value(Err(offline)), ok])),
+    act: (cubit) async {
+      await cubit.load();
+      await cubit.load();
+    },
+    expect: () => [
+      const MenuLoading(),
+      MenuFailure(offline),
+      const MenuLoading(),
+      MenuReady(sampleMenu),
+    ],
+  );
+
+  blocTest<MenuCubit, MenuState>(
+    'hides items with an avoided allergen, and shows them again',
+    build: () => MenuCubit(FakeMenuRepository([ok])),
+    seed: () => MenuReady(sampleMenu),
+    act: (cubit) => cubit
+      ..toggleAvoided(.gluten)
+      ..toggleAvoided(.gluten),
+    expect: () => [
+      isA<MenuReady>()
+          .having((s) => s.avoided, 'avoided', {Allergen.gluten})
+          .having(
+            (s) => s.visibleCategories.expand((c) => c.items).map((i) => i.id),
+            'visible items',
+            ['lemonade'],
+          ),
+      MenuReady(sampleMenu),
+    ],
+  );
+
+  test('offers only allergens on the menu, in legal order', () {
+    expect(MenuReady(sampleMenu).menuAllergens, [
+      Allergen.gluten,
+      Allergen.milk,
+    ]);
+  });
+
+  test('ignores a slow answer that a newer load replaced', () async {
+    final slow = Completer<ApiResult<MenuDto>>();
+    final cubit = MenuCubit(FakeMenuRepository([slow.future, ok]));
+    addTearDown(cubit.close);
+    final first = cubit.load();
+    await cubit.load();
+    slow.complete(Err(offline));
+    await first;
+    expect(cubit.state, MenuReady(sampleMenu));
+  });
+
+  test('does nothing when closed before the answer arrives', () async {
+    final slow = Completer<ApiResult<MenuDto>>();
+    final cubit = MenuCubit(FakeMenuRepository([slow.future]));
+    final load = cubit.load();
+    await cubit.close();
+    slow.complete(ok);
+    await expectLater(load, completes);
+  });
+}
