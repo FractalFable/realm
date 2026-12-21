@@ -16,22 +16,17 @@ Agents own the delivery loop ([AI Efficiency & Autonomy](AI_EFFICIENCY.md) §5).
 
 1. **Branch**: `<type>/<short-slug>` from an up-to-date `develop` (`feat/`, `fix/`, `docs/`, `chore/`, `refactor/`, `test/`).
 2. **Verify**: `./scripts/changes.py` for the tier and size, `./scripts/check.sh --quiet --changed` passes, then `critic` returns `PASS` where its tier requires it ([Code Review Policy](REVIEW_POLICY.md)).
-3. **Commit & push**: Conventional Commits; `git push -u origin <branch>`.
-4. **Open PR** against `develop` with a **Verification Evidence** block (commands, pass counts, runtime proof, `critic` verdict):
+3. **Ship**: commit, write the PR body (summary, **Verification Evidence**, and the `Critic:` / `Lesson:` lines) to a file, then:
    ```bash
-   gh pr create --base develop --title "<type>: <summary>" --body "<summary + Verification Evidence>"
+   ./scripts/ship.py --title "<type>: <summary>" --body /tmp/pr.md
    ```
-5. **Enable auto-merge** (Tier 1–3 only); GitHub merges once the `check` workflow passes:
-   ```bash
-   gh pr merge --auto --squash --delete-branch
-   ```
-   In Claude Code cloud sessions `gh pr` commands are refused. Create the PR with `gh api repos/<owner>/<repo>/pulls`, then enable auto-merge with `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/ccr/auto_merge -f merge_method=squash`.
-6. **Report** the PR URL; fix and push again if CI fails (counts toward the 2-attempt circuit breaker).
+   [`ship.py`](../scripts/ship.py) rebases on `develop`, runs `check.sh` and the PR gate, pushes, opens or updates the PR, and enables CI-gated auto-merge for Tier 1–3 only. For a stack of PRs, or a session that may push to only one branch (`--branch`), see its header.
+4. **Report** the PR URL; fix and push again if CI fails (counts toward the 2-attempt circuit breaker).
 
 ### One-time repository setup (operator)
 CI-gated auto-merge needs, under GitHub **Settings**: *General → Allow auto-merge*, and a branch protection rule (or ruleset) on `develop` requiring the `check` status check from [`.github/workflows/check.yml`](../.github/workflows/check.yml). Without the required check, `--auto` either fails or merges immediately with no CI gate.
 
-### Do NOT auto-merge (open the PR, then stop and report the link)
+### Do NOT auto-merge (`ship.py --no-merge`, then report the link)
 - `critic` verdict is `NEEDS HUMAN SIGN-OFF` (any **Tier 4** critical/high finding or ambiguity: payments, POS/fiscal, auth, security, BYOK secret storage, production deploys).
 - Behavioral prompt/agent changes gated by [Agent Improvement & Evals](AGENT_IMPROVEMENT.md).
 - Unresolved product ambiguity, or the operator explicitly asked to review before merging.

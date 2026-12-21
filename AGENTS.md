@@ -26,4 +26,5 @@ Multi-app monorepo for **Realm** (Dart & Flutter shared platform + modular backe
 - **Updates**: On "run update agent" (or any ask to check for new models, SDKs, or packages), use the `update` skill (`.claude/skills/update/`).
 - **Subagents** (`.claude/agents/`): `critic` (review), `web-researcher`, `security-auditor`, `doc-writer` (`> 3` files or `> 80` lines). Never spawn `agent-improver` on clean runs.
 - **Deterministic gate first**: `./scripts/check.sh --quiet --changed` must pass before `critic` or any runtime proof; pass `check.sh: PASSED` in the brief.
+- **Ship**: `./scripts/ship.py` checks, pushes, and opens the PR with auto-merge; don't do those steps by hand.
 - **Circuit breaker**: Max 2 fix attempts per failing check or `critic` FAIL, then stop and report.
