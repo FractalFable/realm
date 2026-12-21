@@ -14,7 +14,7 @@ Run from the narrowest check upward, then run [`../scripts/check.sh`](../scripts
 | **3. Preview** | Isolated UI states (no emulator/backend) | `(cd packages/realm_ui && flutter widget-preview start)` + screenshot review | `@Preview` / `@MultiPreview` with `Example Venue` & explicit `Size` (no `dart:io`/`dart:ffi`) |
 | **4. Golden** | Visual regression *(when configured)* | `alchemist` + `flutter_test_config.dart` | Inspect every diff in `failures/*.png` with the Read tool before `--update-goldens` |
 | **5. Runtime** | Web apps (`apps/*`) | `node scripts/preview_app.mjs <app>` ([`preview`](../.claude/skills/preview/SKILL.md) skill) | Real browser: drives controls by `Semantics` identifier, fails on any console error, saves screenshots |
-| **6. Repo Gate** | Full workspace | `./scripts/check.sh --quiet` | Format, `dart analyze`, hygiene, and all package tests |
+| **6. Repo Gate** | Changed packages + dependents | `./scripts/check.sh --quiet --changed` (CI runs everything) | Format, `dart analyze`, hygiene, and tests |
 
 ## 2. Testability & Accessibility Contract (Every Widget/Screen)
 

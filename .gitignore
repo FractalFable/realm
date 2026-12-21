@@ -14,6 +14,9 @@ coverage/
 apps/**/pubspec.lock
 packages/**/pubspec.lock
 
+# Python
+__pycache__/
+
 # IDEs & OS
 *.iml
 .idea/

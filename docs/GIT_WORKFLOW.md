@@ -15,7 +15,7 @@
 Agents own the delivery loop ([AI Efficiency & Autonomy](AI_EFFICIENCY.md) §5). Do not ask the operator for permission to merge Tier 1–3 work.
 
 1. **Branch**: `<type>/<short-slug>` from an up-to-date `develop` (`feat/`, `fix/`, `docs/`, `chore/`, `refactor/`, `test/`).
-2. **Verify**: `./scripts/check.sh --quiet` passes, then `critic` returns `PASS` where its tier requires it ([Code Review Policy](REVIEW_POLICY.md)).
+2. **Verify**: `./scripts/changes.py` for the tier and size, `./scripts/check.sh --quiet --changed` passes, then `critic` returns `PASS` where its tier requires it ([Code Review Policy](REVIEW_POLICY.md)).
 3. **Commit & push**: Conventional Commits; `git push -u origin <branch>`.
 4. **Open PR** against `develop` with a **Verification Evidence** block (commands, pass counts, runtime proof, `critic` verdict):
    ```bash

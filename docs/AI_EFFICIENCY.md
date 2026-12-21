@@ -4,7 +4,7 @@ Autonomous execution, verification, and self-improvement protocol. Goal: nothing
 
 ## 1. Classify Before Acting
 
-Pick one tier from the [Code Review Policy](REVIEW_POLICY.md) path table before running tools (content overrides path; highest file tier wins):
+Estimate the tier before you start, and plan PRs under 500 lines. Once there is a diff, run `./scripts/changes.py`: it prints the tier, `critic` model, merge rule, and size ([Code Review Policy](REVIEW_POLICY.md); content overrides path; highest file tier wins).
 
 | Tier | Examples | Deterministic gate | Runtime proof | `critic` | Merge |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -19,7 +19,7 @@ Work on a branch from `develop` (see [Git Workflow](GIT_WORKFLOW.md)); never com
 
 1. **Reproduce first (bugs only)**: Write a failing test before editing source and note the exact failure output. Keep it as a permanent regression test.
 2. **Minimal changes**: Targeted edits, not full-file rewrites. Never weaken or delete test assertions to get green.
-3. **Deterministic gate (hard gate)**: `./scripts/check.sh --quiet` (format, `dart analyze --fatal-infos`, hygiene, `--reporter=failures-only` tests; pass a package path to scope tests). One summary line on pass, full errors on failure. Nothing below runs until it exits `0`. When touching entrypoints, also run the app's build command (e.g. `flutter build web`) and require exit `0`.
+3. **Deterministic gate (hard gate)**: `./scripts/check.sh --quiet --changed` (format, `dart analyze --fatal-infos`, hygiene, and tests of changed packages plus their dependents). While iterating, pass one package path instead. CI runs every test, so a full local run is not needed. One summary line on pass, full errors on failure. Nothing below runs until it exits `0`. When touching entrypoints, also run the app's build command (e.g. `flutter build web`) and require exit `0`.
 4. **Runtime proof (Tier 2–4)**: Prove the affected flow actually works, then stop background processes:
    - **Packages**: widget/unit tests in `check.sh` are the proof (light + dark, `>= 2` `VenueBranding` seeds).
    - **Flutter apps**: the [`preview`](../.claude/skills/preview/SKILL.md) skill (`PREVIEW_OK`, plus a look at the screenshot). It drives widgets by their `Semantics(identifier: ...)`; plain Playwright selectors do not see Flutter's canvas. For live state, use the Dart MCP ([Testing & Debugging](TESTING_AND_DEBUGGING.md) §3).
