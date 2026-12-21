@@ -42,7 +42,7 @@ run_step() {
 run_step "Checking formatting..." dart format --output=none --set-exit-if-changed .
 run_step "Running workspace static analysis..." dart analyze --fatal-infos
 run_step "Running deterministic hygiene checks..." ./scripts/check_hygiene.py
-run_step "Testing scripts..." python3 scripts/test_changes.py
+run_step "Testing scripts..." python3 -m unittest discover -s scripts -p "test_*.py"
 
 run_tests_in() {
   local dir="${1%/}"
