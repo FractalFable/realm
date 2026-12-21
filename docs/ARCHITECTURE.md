@@ -121,7 +121,7 @@ packages/realm_crypto                   (pure Dart client E2EE crypto, app-neutr
 | `realm_protocol` | `Endpoint` descriptor type, `ApiError`, `Result`, `LiveEvent` envelope, DTOs shared by every app | `realm_core`, `meta` | Flutter, HTTP clients, `dart:io`, any app's packages |
 | `realm_ui` | Theme from `AppBranding` / `VenueBranding`, breakpoints, design-system widgets | `realm_core`, `material_ui` | Network, business logic, any app's packages |
 | `realm_l10n` | ARB files + `flutter gen-l10n` output | Flutter | App-specific copy (comes from the server) |
-| `realm_client` | HTTP + WebSocket client for `Endpoint`s, bootstrap fetch, session storage | `realm_core`, `realm_protocol` | Widgets, any app's packages |
+| `realm_client` | HTTP client for `Endpoint`s (`ApiClient`); later WebSocket, bootstrap fetch, session storage | `realm_core`, `realm_protocol`, `http` | Widgets, any app's packages |
 | `<app>_core` (e.g. `tavern_core`, `grimoire_core`) | App-specific pure-Dart domain types (`Money`, `NoteDocument`, `NoteGraph`, etc.) | `realm_core`, `meta` | Flutter, IO, HTTP, another app's packages |
 | `<app>_protocol` (e.g. `tavern_protocol`, `grimoire_protocol`) | That app's pure-Dart shared DTOs, `Endpoint` constants, live event types | `realm_core`, `realm_protocol`, its own `<app>_core`, `meta` | Flutter, HTTP clients, `dart:io`, another app's packages |
 | `<app>_<feature>` (e.g. `tavern_menu`) | One feature: `lib/src/ui/`, `lib/src/cubit/`, `lib/src/repositories/` | `realm_*` client packages, its own `<app>_*` packages | Another feature package; another app's packages; `api.call` outside `repositories/` |
