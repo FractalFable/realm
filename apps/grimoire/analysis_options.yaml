@@ -1,1 +1,4 @@
+analyzer:
+  exclude:
+    - web/**
 include: package:realm_lints/flutter.yaml

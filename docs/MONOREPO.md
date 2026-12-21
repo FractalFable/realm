@@ -5,8 +5,8 @@ Realm uses **Dart Pub Workspaces** (`sdk: ^3.14.0`, workspace globs from Dart 3.
 ## Directory Layout
 
 - `pubspec.yaml` — Root workspace manifest (`workspace:` globs) and shared `pubspec.lock`.
-- `packages/` — Reusable Dart and Flutter libraries (`realm_lints`, `realm_core`, `realm_ui`).
-- `apps/` — Deployable Flutter apps, Dart servers, and supporting non-Dart tools (reserved via `apps/.gitkeep`).
+- `packages/` — Reusable Dart and Flutter libraries (`realm_*` shared, `tavern_*` and `grimoire_*` per app).
+- `apps/` — Deployable Flutter apps, Dart servers, and supporting non-Dart tools.
 
 Every Dart/Flutter package inside `packages/*` or `apps/*` must include `resolution: workspace` in its `pubspec.yaml` and reference sibling workspace packages by version constraint (e.g. `realm_core: ^0.1.0`) without `path:` overrides.
 
@@ -44,7 +44,7 @@ Shared lint presets live in [`packages/realm_lints`](../packages/realm_lints):
 ## Adding New Packages & Apps
 
 1. **New Dart/Flutter package or app**:
-   - Place under `packages/<name>` or `apps/<name>` (and uncomment `- apps/*` in root [`pubspec.yaml`](../pubspec.yaml) once the first `apps/` Dart/Flutter package is added).
+   - Place under `packages/<name>` or `apps/<name>`.
    - Set `environment: sdk: ^3.14.0` and `resolution: workspace` in its `pubspec.yaml`.
    - Add `realm_lints: ^0.1.0` to `dev_dependencies` and point `analysis_options.yaml` at `package:realm_lints/dart.yaml` or `package:realm_lints/flutter.yaml`.
    - Run `flutter pub get` from the root.

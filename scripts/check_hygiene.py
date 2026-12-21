@@ -16,6 +16,9 @@ MODEL_ID_RE = re.compile(
 )
 WORKSPACE_RES_RE = re.compile(r"^\s*resolution:\s*workspace\s*$", re.MULTILINE)
 LEGACY_GENUI_RE = re.compile(r"^\s*genui\s*:", re.MULTILINE)
+MATERIAL_ICONS_RE = re.compile(
+    r"^\s+uses-material-design:\s*true\s*$", re.MULTILINE
+)
 URL_RE = re.compile(r"https?://", re.IGNORECASE)
 PACKAGE_IMPORT_RE = re.compile(
     r"""^\s*(?:import|export)\s+['"]package:([A-Za-z0-9_]+)/""",
@@ -161,6 +164,21 @@ def check_pubspecs(errors: list[str]) -> None:
                 )
 
 
+def check_flutter_apps(errors: list[str]) -> None:
+    """Flutter apps must be runnable on web and ship the icon font."""
+    for pubspec in sorted(ROOT.glob("apps/*/pubspec.yaml")):
+        text = pubspec.read_text(encoding="utf-8")
+        if "flutter" not in extract_pubspec_dependencies(text):
+            continue
+        rel = pubspec.relative_to(ROOT)
+        if not (pubspec.parent / "web" / "index.html").is_file():
+            errors.append(f"{rel}: Flutter app has no web/index.html")
+        if not MATERIAL_ICONS_RE.search(text):
+            errors.append(
+                f"{rel}: missing 'uses-material-design: true' (icons render as empty boxes)"
+            )
+
+
 def _check_forbidden_edge(
     source_kind: str,
     pkg_name: str,
@@ -246,6 +264,7 @@ def main() -> int:
     errors: list[str] = []
     check_markdown_files(errors)
     check_pubspecs(errors)
+    check_flutter_apps(errors)
     check_import_direction(errors)
     check_dart_lib_urls(errors)
     if errors:

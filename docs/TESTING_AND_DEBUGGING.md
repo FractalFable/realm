@@ -10,10 +10,10 @@ Run from the narrowest check upward, then run [`../scripts/check.sh`](../scripts
 | Layer | Scope | Command / Tool | Required Checks |
 | :--- | :--- | :--- | :--- |
 | **1. Unit** | Pure Dart (`packages/realm_core`) | `./scripts/check.sh --quiet packages/realm_core` | Logic, serialization, endpoint/config resolution |
-| **2. Widget** | Flutter UI (`packages/realm_ui`, future `apps/*`) | `./scripts/check.sh --quiet packages/realm_ui` | Both **light + dark** `Brightness` and `>= 2` `VenueBranding` seeds |
+| **2. Widget** | Flutter UI (`packages/realm_ui`, `apps/*`) | `./scripts/check.sh --quiet packages/realm_ui` | Both **light + dark** `Brightness` and `>= 2` `VenueBranding` seeds |
 | **3. Preview** | Isolated UI states (no emulator/backend) | `(cd packages/realm_ui && flutter widget-preview start)` + screenshot review | `@Preview` / `@MultiPreview` with `Example Venue` & explicit `Size` (no `dart:io`/`dart:ffi`) |
 | **4. Golden** | Visual regression *(when configured)* | `alchemist` + `flutter_test_config.dart` | Inspect every diff in `failures/*.png` with the Read tool before `--update-goldens` |
-| **5. E2E** | Future runnable apps (`apps/*`) | `integration_test` + `flutter_driver` (opt-in: Patrol / Maestro) | End-to-end flows; Patrol for native OS dialogs; Maestro for YAML smoke flows |
+| **5. Runtime** | Web apps (`apps/*`) | `node scripts/preview_app.mjs <app>` ([`preview`](../.claude/skills/preview/SKILL.md) skill) | Real browser: drives controls by `Semantics` identifier, fails on any console error, saves screenshots |
 | **6. Repo Gate** | Full workspace | `./scripts/check.sh --quiet` | Format, `dart analyze`, hygiene, and all package tests |
 
 ## 2. Testability & Accessibility Contract (Every Widget/Screen)
@@ -34,10 +34,11 @@ Run from the narrowest check upward, then run [`../scripts/check.sh`](../scripts
 ## 4. VM Service Debugger & `ext.realm.*` Extensions
 
 - **VM Service RPC (`vm_service`)**: Works on live `flutter run` or paused tests (`dart test --pause-isolates-on-start` / `flutter test --start-paused`). Connect → `callMethod("getVM")` → use `getIsolate`, `addBreakpointWithScriptUri`, `resume`, `getStack`, and `evaluate` / `evaluateInFrame`. (IDE workflows can also use `dart debug_adapter` / `flutter debug-adapter`.)
-- **Realm Debug Extensions (`dart:developer`)**: In future `apps/*`, register `ext.realm.getState` guarded by `kDebugMode` to return JSON with active route, `VenueBranding` summary (`Example Venue`, `HostingMode`), and non-secret UI state. **Never** include BYOK keys, tokens, or PII in service extension payloads. Discover via `listRegisteredServices` and call with `callMethod("ext.realm.getState", ...)`.
+- **Realm Debug Extensions (`dart:developer`)**: In `apps/*`, register `ext.realm.getState` guarded by `kDebugMode` to return JSON with active route, `VenueBranding` summary (`Example Venue`, `HostingMode`), and non-secret UI state. **Never** include BYOK keys, tokens, or PII in service extension payloads. Discover via `listRegisteredServices` and call with `callMethod("ext.realm.getState", ...)`.
 
-## 5. New Flutter App Checklist (Future `apps/<app>/`)
+## 5. New Flutter App Checklist (`apps/<app>/`)
 
+- [ ] `web/index.html` (copy a sibling app's, change the title) and `flutter: uses-material-design: true` in `pubspec.yaml`; without the latter every icon renders as an empty box. Hygiene enforces both.
 - [ ] `lib/main_test.dart` (or `kDebugMode`-guarded `enableFlutterDriverExtension()`) + `integration_test` in `dev_dependencies`.
 - [ ] `kDebugMode`-only `ext.realm.getState` service extension (zero secrets/PII).
 - [ ] `ValueKey('...')` and `Semantics(identifier: '...', label: '...')` on interactive elements.

@@ -223,6 +223,7 @@ class _GrimoireAppState extends State<GrimoireApp> {
     return BlocProvider<GrimoireWorkspaceCubit>.value(
       value: _cubit,
       child: MaterialApp(
+        debugShowCheckedModeBanner: false,
         title: bootstrap.branding.name,
         theme: buildRealmTheme(bootstrap.branding),
         darkTheme: buildRealmTheme(bootstrap.branding, brightness: .dark),
