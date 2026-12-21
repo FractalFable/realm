@@ -7,13 +7,14 @@
 //   --tap <id>         Click a Semantics(identifier: ...) node; repeatable, in order
 //   --type <id>=<text> Fill a text field by identifier; repeatable, in order with --tap
 //   --expect <text>    Fail unless this text is in the semantics tree at the end; repeatable
+//   --api <url>        Forward /api/ to this running server, as Caddy does in production
 //   --path <path>      Route to open (default /)
 //   --all              Shoot phone + desktop in light + dark (default: phone light)
 //   --list             Print the identifiers on the page
 //   --no-build         Reuse the previous build
 import { spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { createRequire } from 'node:module';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +29,7 @@ function fail(message) {
 }
 
 const args = process.argv.slice(2);
-const opts = { steps: [], expect: [], path: '/', all: false, list: false, build: true };
+const opts = { steps: [], expect: [], path: '/', api: null, all: false, list: false, build: true };
 let app;
 while (args.length) {
   const arg = args.shift();
@@ -39,6 +40,7 @@ while (args.length) {
     if (!id || !text.length) fail('--type needs <id>=<text>');
     opts.steps.push({ id, text: text.join('=') });
   } else if (arg === '--expect') opts.expect.push(value());
+  else if (arg === '--api') opts.api = value();
   else if (arg === '--path') opts.path = value();
   else if (arg === '--all') opts.all = true;
   else if (arg === '--list') opts.list = true;
@@ -74,6 +76,15 @@ const types = {
   '.json': 'application/json', '.wasm': 'application/wasm', '.css': 'text/css',
 };
 const server = createServer((req, res) => {
+  if (opts.api && req.url.startsWith('/api/')) {
+    const { host: _, ...headers } = req.headers;
+    const upstream = httpRequest(new URL(req.url, opts.api), { method: req.method, headers }, (r) => {
+      res.writeHead(r.statusCode, r.headers);
+      r.pipe(res);
+    });
+    upstream.on('error', () => res.writeHead(502).end());
+    return req.pipe(upstream);
+  }
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   let file = resolve(join(webDir, path));
   if (file !== webDir && !file.startsWith(webDir + sep)) return res.writeHead(403).end();

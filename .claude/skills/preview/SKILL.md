@@ -17,6 +17,8 @@ node scripts/preview_app.mjs <app> --no-build --all             # phone + deskto
 - `--tap` and `--type` find controls by their `Semantics(identifier: ...)`. If a control is missing from `--list`, add the identifier to the widget instead of clicking coordinates.
 - `PREVIEW_OK` means every step worked with no console errors, exceptions, or layout overflows. It does not judge looks: Read the one or two PNGs in `build/preview/<app>/` that show the change, and check icons, clipping, and contrast. Don't read all four by default, because images cost tokens.
 
+- If the app needs its server, start it as below and add `--api http://localhost:8099`.
+
 ## Servers
 
 ```bash
