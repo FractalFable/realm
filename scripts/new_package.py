@@ -96,6 +96,8 @@ def main() -> int:
         file = target / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(content, encoding="utf-8")
+    for folder in ("lib/src", "test"):
+        (target / folder).mkdir(parents=True, exist_ok=True)
     print(f"Created packages/{args.name}. Next: flutter pub get, then fill in AGENTS.md.")
     return 0
 
