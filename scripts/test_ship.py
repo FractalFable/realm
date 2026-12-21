@@ -99,10 +99,10 @@ class AutoMerge(unittest.TestCase):
 class Main(unittest.TestCase):
     """The order of outside effects, with git, GitHub, and the checks replaced."""
 
-    def ship(self, pr, tier=3, *flags):
+    def ship(self, pr, tier=3, *flags, protected=(), required=("check",)):
         calls = []
         self.bases = []
-        report = mock.Mock(tier=tier)
+        report = mock.Mock(tier=tier, protected=list(protected))
 
         def api(path, *args):
             if "PATCH" in args:
@@ -124,7 +124,8 @@ class Main(unittest.TestCase):
         argv = ["ship.py", "--title", "feat: x", "--body", __file__, *flags]
         with (
             mock.patch.multiple(
-                ship, api=api, git=git, run=run, rebase=mock.Mock(), set_auto_merge=auto_merge,
+                ship, api=api, git=git, run=run, rebase=mock.Mock(),
+                required_checks=mock.Mock(return_value=set(required)), set_auto_merge=auto_merge,
                 merge_base=mock.Mock(), changed_files=mock.Mock(return_value={"a": 1}),
                 classify=mock.Mock(return_value=report),
             ),
@@ -152,6 +153,14 @@ class Main(unittest.TestCase):
     def test_tier_4_by_content_waits_for_a_human(self):
         with mock.patch.object(ship.pathlib.Path, "read_text", return_value="Sensitive lines: Tier 4"):
             self.assertEqual(self.ship(self.pr()), ["push", "update PR"])
+
+    def test_protected_files_wait_for_the_owner(self):
+        paths = ("scripts/changes.py",)
+        self.assertEqual(self.ship(self.pr(), protected=paths), ["push", "update PR"])
+        self.assertEqual(
+            self.ship(self.pr(), protected=paths, required=("check", "guard")),
+            ["push", "update PR", "auto-merge 7 on"],
+        )
 
     def test_other_base_is_refused(self):
         with self.assertRaisesRegex(SystemExit, "does not target develop"):

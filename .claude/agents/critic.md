@@ -20,11 +20,14 @@ Task goal, risk tier, `check.sh: PASSED`, changed file list, and truncated verif
 
 ## Check Strictly For
 
+First take each promise in the goal in turn, and trace one awkward but realistic input through the code to the result (an unusual value, an empty list, a failed or repeated call). Then check the list. Report every defect you find, not only the worst one.
+
 1. Unmet requirements, or claims in the Verification Evidence that the output does not prove.
 2. Logic regressions, unhandled null/error states, edge cases, and weakened or deleted test assertions.
 3. Shared Dart model/DTO mismatches between client and server code.
 4. Security or data-loss risks: E2EE/key handling, BYOK secrets, DB migrations, payment/fiscal payloads, authz, injection.
 5. Realm invariant breaks (brands, hardcoded URLs, secrets in clients).
+6. A second workflow job named `check` or `guard`: it would imitate a required status.
 
 Skip anything `check.sh` already enforces (formatting, lints, links, model-ID placement). No style nitpicks.
 

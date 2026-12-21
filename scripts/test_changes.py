@@ -57,6 +57,20 @@ class Sensitive(unittest.TestCase):
                 self.assertEqual(changes.sensitive_files("base", {path: 1}), hits)
 
 
+class Protected(unittest.TestCase):
+    def test_paths(self):
+        yes = [".github/workflows/check.yml", "scripts/changes.py", ".claude/agents/critic.md",
+               ".claude/settings.json", ".claude/hooks/session-start.sh", "docs/REVIEW_POLICY.md"]
+        no = ["scripts/check_hygiene.py", ".claude/skills/preview/SKILL.md", "docs/A.md",
+              "packages/x/scripts/changes.py", "CLAUDE.md"]
+        report = changes.classify(dict.fromkeys([*yes, *no], 1))
+        self.assertEqual(report.protected, yes)
+
+    def test_workflow_uses_the_same_pattern(self):
+        workflow = (changes.ROOT / ".github/workflows/guard.yml").read_text(encoding="utf-8")
+        self.assertIn(f"PROTECTED: {changes.PROTECTED}\n", workflow)
+
+
 class AffectedPackages(unittest.TestCase):
     deps = {
         "packages/core": set(),
