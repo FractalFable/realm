@@ -36,6 +36,7 @@ while (args.length) {
   if (arg === '--tap') opts.steps.push({ id: value() });
   else if (arg === '--type') {
     const [id, ...text] = value().split('=');
+    if (!id || !text.length) fail('--type needs <id>=<text>');
     opts.steps.push({ id, text: text.join('=') });
   } else if (arg === '--expect') opts.expect.push(value());
   else if (arg === '--path') opts.path = value();
@@ -84,7 +85,7 @@ const server = createServer((req, res) => {
   createReadStream(file).pipe(res);
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${server.address().port}${opts.path}`;
+const url = `http://127.0.0.1:${server.address().port}/#${opts.path}`; // Apps use Flutter's default hash routing.
 
 const phone = { name: 'phone', width: 390, height: 844 };
 const desktop = { name: 'desktop', width: 1280, height: 800 };

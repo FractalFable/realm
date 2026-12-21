@@ -378,15 +378,18 @@ class _VaultSidebar extends StatelessWidget {
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
       children: [
-        TextField(
-          key: const ValueKey('grimoire_search_field'),
-          controller: searchController,
-          decoration: const InputDecoration(
-            labelText: 'Search notes (local RAG)',
-            prefixIcon: Icon(Icons.search),
-            border: OutlineInputBorder(),
+        Semantics(
+          identifier: 'grimoire_search_field',
+          child: TextField(
+            key: const ValueKey('grimoire_search_field'),
+            controller: searchController,
+            decoration: const InputDecoration(
+              labelText: 'Search notes (local RAG)',
+              prefixIcon: Icon(Icons.search),
+              border: OutlineInputBorder(),
+            ),
+            onChanged: onSearchChanged,
           ),
-          onChanged: onSearchChanged,
         ),
         const SizedBox(height: 10),
         FilledButton.tonalIcon(
