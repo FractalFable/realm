@@ -60,7 +60,7 @@ Everything runs on one origin, so apps use the same-origin fallback in `ClientEn
 
 ## 3. Backend: Relic with Typed Endpoints (D3, D5)
 
-**Why Relic**: Relic 2.0.0 (2026-11-12) is a standalone, shelf-style server library from the Serverpod team with typed, RFC-compliant headers, a router, middleware, and WebSockets. It is only an HTTP layer, so it brings none of Serverpod's lock-in. Serve with **`relic_native`**, the Relic 2 adapter on a native HTTP server, which answers about five times the requests per second of the pure-Dart `relic_io` adapter in the Relic benchmarks. Both adapters run the same handlers, router, and middleware, so tests call handlers directly and never depend on the adapter. If the native adapter ever fails to build or run in the container, falling back is one call (`app.serve()` instead of `app.serveNative()`). Handlers stay thin, so changing server library later only touches `lib/src/http/`.
+**Why Relic**: Relic 2 (2.0.0 on 2026-11-12, locked at 2.1.1) is a standalone, shelf-style server library from the Serverpod team with typed, RFC-compliant headers, a router, middleware, and WebSockets. It is only an HTTP layer, so it brings none of Serverpod's lock-in. Serve with **`relic_native`**, the Relic 2 adapter on a native HTTP server, which answers about five times the requests per second of the pure-Dart `relic_io` adapter in the Relic benchmarks. Both adapters run the same handlers, router, and middleware, so tests call handlers directly and never depend on the adapter. If the native adapter ever fails to build or run in the container, falling back is one call (`app.serve()` instead of `app.serveNative()`). Handlers stay thin, so changing server library later only touches `lib/src/http/`.
 
 **Typed endpoints, defined once.** `realm_protocol` provides the `Endpoint` type; each endpoint is a constant in the app's protocol package (here `tavern_protocol`):
 
@@ -170,7 +170,7 @@ Rules:
 - States are plain Dart sealed class unions (`initial | loading | ready | failure`)—no `freezed` codegen. Never use nullable flags such as `isLoading` plus `error`.
 - Cubits talk to repositories only. Repositories return typed results; they do not throw for expected failures.
 - Dependency injection uses `RepositoryProvider`/`BlocProvider` wired in the app. No service locator.
-- Risk to watch: `flutter_bloc` 9.1.1 (2025-05) is the latest release. That is stable, not abandoned, but recheck before 2027.
+- Maintenance: `flutter_bloc` is active again (9.1.2 to 9.1.4 between 2026-11-25 and 2026-12-16, after an 18-month gap).
 
 **Routing: `go_router` with hand-written typed route helpers.** Define small immutable route objects or typed navigation helper methods per app (no `go_router_builder` codegen), so a renamed parameter is still a compile error. Real URLs matter on web: guests arrive from a table QR code link, and browser back/forward and refresh must work. Each app owns its route tree; features expose screens, not routes. The Tavern staff app is built with `--base-href /staff/`.
 

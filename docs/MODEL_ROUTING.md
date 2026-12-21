@@ -1,15 +1,15 @@
 # Model Routing
 
-Model tier policy for implementation, review, and agent-ops work. Concrete model IDs live **only** in this file so upgrading is a single-file change. Agent frontmatter and docs use Claude Code aliases (`haiku`, `sonnet`, `opus`), which always resolve to the latest release of each family.
+Model tier policy for implementation, review, and agent-ops work. Concrete model IDs live **only** in this file so upgrading is a single-file change. Agent frontmatter and docs use Claude Code aliases (`haiku`, `sonnet`, `opus`), which resolve to the latest release of each family that the installed Claude Code knows (Opus 5.6 and Sonnet 5.6 need v2.1.354 or later).
 
-*Last verified: 2026-11-22*
+*Last verified: 2026-12-21*
 
 ## Model Ladder
 
 | Alias | Current model ID | Use for |
 | :--- | :--- | :--- |
-| `opus` | `claude-opus-5-5` | Main session (implementation), Tier 4 `critic`, `security-auditor` |
-| `sonnet` | `claude-sonnet-5-5` | Tier 3 `critic`, `doc-writer`, `agent-improver`, unnamed helpers (`Explore`, `general-purpose`) |
+| `opus` | `claude-opus-5-6` | Main session (implementation), Tier 4 `critic`, `security-auditor` |
+| `sonnet` | `claude-sonnet-5-6` | Tier 3 `critic`, `doc-writer`, `agent-improver`, unnamed helpers (`Explore`, `general-purpose`) |
 | `haiku` | `claude-haiku-5-5` | Tier 2 `critic`, `web-researcher` (read-only, rule-list or digest work) |
 
 ## Rules
