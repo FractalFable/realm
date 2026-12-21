@@ -2,6 +2,24 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('Money knows the ISO 4217 decimal places', () {
+    int digits(String code) =>
+        Money(minorUnits: 1, currencyCode: code).decimalDigits;
+    expect(
+      [
+        for (final c in ['EUR', 'RSD', 'HUF']) digits(c),
+      ],
+      [2, 2, 2],
+    );
+    expect(
+      [
+        for (final c in ['JPY', 'ISK']) digits(c),
+      ],
+      [0, 0],
+    );
+    expect(digits('KWD'), 3);
+  });
+
   group('Money', () {
     test('performs integer minor-unit arithmetic for matching currencies', () {
       final a = Money(minorUnits: 450, currencyCode: 'EUR');
