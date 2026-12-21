@@ -1,0 +1,831 @@
+diff --git a/packages/tavern_menu/AGENTS.md b/packages/tavern_menu/AGENTS.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..b66eceb5a260b0620a3701c5cf1e38975743b3a9
+--- /dev/null
++++ b/packages/tavern_menu/AGENTS.md
+@@ -0,0 +1,8 @@
++# packages/tavern_menu
++
++- **Purpose**: Guest menu: browse, filter by allergen, English and Slovenian.
++- **Allowed deps**: `flutter_bloc`, `intl`, `material_ui`, `meta`, `realm_client`, `realm_protocol`, `realm_ui`, `tavern_core`, `tavern_protocol`.
++- **Public API**: `lib/tavern_menu.dart` (`MenuScreen`, `MenuCubit`, `MenuState`, `MenuRepository`, `ApiMenuRepository`, `FakeMenuRepository`, `MenuLanguage`).
++- **Commands**: `./scripts/check.sh --quiet packages/tavern_menu`.
++- **Invariants**: Every item always shows its allergens, and the filter never hides that list; prices are only displayed here, the server decides them; every text exists in English and Slovenian.
++- **Tier**: at least Tier 2; run `./scripts/changes.py`.
+diff --git a/packages/tavern_menu/CLAUDE.md b/packages/tavern_menu/CLAUDE.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..43c994c2d3617f947bcb5adf1933e21dabe46bb5
+--- /dev/null
++++ b/packages/tavern_menu/CLAUDE.md
+@@ -0,0 +1 @@
++@AGENTS.md
+diff --git a/packages/tavern_menu/analysis_options.yaml b/packages/tavern_menu/analysis_options.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..ff2a5612574336a330b7f9c3727be2e4ef6c8729
+--- /dev/null
++++ b/packages/tavern_menu/analysis_options.yaml
+@@ -0,0 +1 @@
++include: package:realm_lints/flutter.yaml
+diff --git a/packages/tavern_menu/lib/src/cubit/menu_cubit.dart b/packages/tavern_menu/lib/src/cubit/menu_cubit.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..84612abf0d106be8c56da1ceeec3f49ab3aa7698
+--- /dev/null
++++ b/packages/tavern_menu/lib/src/cubit/menu_cubit.dart
+@@ -0,0 +1,112 @@
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:meta/meta.dart';
++import 'package:realm_protocol/realm_protocol.dart';
++import 'package:tavern_core/tavern_core.dart';
++import 'package:tavern_protocol/tavern_protocol.dart';
++
++import '../repositories/menu_repository.dart';
++
++/// What the menu screen shows.
++@immutable
++sealed class MenuState {
++  const MenuState();
++}
++
++/// The menu is on its way.
++final class MenuLoading extends MenuState {
++  /// Creates a loading state.
++  const MenuLoading();
++}
++
++/// The menu could not be fetched.
++final class MenuFailure extends MenuState {
++  /// Creates a failure caused by [error].
++  const MenuFailure(this.error);
++
++  /// Why it failed.
++  final ApiError error;
++
++  @override
++  bool operator ==(Object other) =>
++      other is MenuFailure && other.error == error;
++
++  @override
++  int get hashCode => error.hashCode;
++}
++
++/// The menu, without items that contain an avoided allergen.
++final class MenuReady extends MenuState {
++  /// Creates a ready state for [menu].
++  MenuReady(this.menu, {Set<Allergen> avoided = const {}})
++    : avoided = Set.unmodifiable(avoided);
++
++  /// The full menu from the server.
++  final MenuDto menu;
++
++  /// Allergens the guest wants to avoid.
++  final Set<Allergen> avoided;
++
++  /// Categories that still have items after filtering.
++  late final List<MenuCategoryDto> visibleCategories = [
++    for (final category in menu.categories)
++      if (category.items.where(_isAllowed).toList() case final items
++          when items.isNotEmpty)
++        category.copyWith(items: items),
++  ];
++
++  /// Allergens that appear on the menu, in legal order.
++  late final List<Allergen> menuAllergens = [
++    for (final allergen in Allergen.values)
++      if (menu.categories
++          .expand((category) => category.items)
++          .any((item) => item.allergens.contains(allergen)))
++        allergen,
++  ];
++
++  bool _isAllowed(MenuItemDto item) =>
++      item.allergens.intersection(avoided).isEmpty;
++
++  @override
++  bool operator ==(Object other) =>
++      other is MenuReady &&
++      other.menu == menu &&
++      other.avoided.length == avoided.length &&
++      other.avoided.containsAll(avoided);
++
++  @override
++  int get hashCode => Object.hash(menu, Object.hashAllUnordered(avoided));
++}
++
++/// Loads the menu and filters it by allergen.
++class MenuCubit extends Cubit<MenuState> {
++  /// Creates a cubit that has not loaded anything yet; call [load].
++  MenuCubit(this._repository) : super(const MenuLoading());
++
++  final MenuRepository _repository;
++  int _latestLoad = 0;
++
++  /// Fetches the menu. If called again meanwhile, only the last call counts.
++  Future<void> load() async {
++    final thisLoad = ++_latestLoad;
++    emit(const MenuLoading());
++    final result = await _repository.fetch();
++    if (isClosed || thisLoad != _latestLoad) {
++      return;
++    }
++    emit(result.fold(onOk: MenuReady.new, onErr: MenuFailure.new));
++  }
++
++  /// Starts or stops hiding items that contain [allergen].
++  void toggleAvoided(Allergen allergen) {
++    if (state case MenuReady(:final menu, :final avoided)) {
++      emit(
++        MenuReady(
++          menu,
++          avoided: avoided.contains(allergen)
++              ? avoided.difference({allergen})
++              : {...avoided, allergen},
++        ),
++      );
++    }
++  }
++}
+diff --git a/packages/tavern_menu/lib/src/repositories/menu_repository.dart b/packages/tavern_menu/lib/src/repositories/menu_repository.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..c98b3394a4ad9da10557a3ee0cf24e32b9698e19
+--- /dev/null
++++ b/packages/tavern_menu/lib/src/repositories/menu_repository.dart
+@@ -0,0 +1,34 @@
++import 'package:realm_client/realm_client.dart';
++import 'package:realm_protocol/realm_protocol.dart';
++import 'package:tavern_protocol/tavern_protocol.dart';
++
++/// Where the menu screen gets the menu.
++abstract interface class MenuRepository {
++  /// Fetches the current menu.
++  Future<ApiResult<MenuDto>> fetch();
++}
++
++/// Fetches the menu from the Tavern server.
++final class ApiMenuRepository implements MenuRepository {
++  /// Creates a repository that calls the server through [_api].
++  const ApiMenuRepository(this._api);
++
++  final ApiClient _api;
++
++  @override
++  Future<ApiResult<MenuDto>> fetch() =>
++      _api.call(getMenu, const EmptyPayload());
++}
++
++/// Answers with [results] in order, repeating the last one. For tests.
++final class FakeMenuRepository implements MenuRepository {
++  /// Creates a fake with at least one result.
++  FakeMenuRepository(this.results);
++
++  /// The answers still to give.
++  final List<Future<ApiResult<MenuDto>>> results;
++
++  @override
++  Future<ApiResult<MenuDto>> fetch() =>
++      results.length > 1 ? results.removeAt(0) : results.single;
++}
+diff --git a/packages/tavern_menu/lib/src/ui/menu_screen.dart b/packages/tavern_menu/lib/src/ui/menu_screen.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9f2bd73f3e404f34f1055fd8bef8b884597ec57
+--- /dev/null
++++ b/packages/tavern_menu/lib/src/ui/menu_screen.dart
+@@ -0,0 +1,207 @@
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:tavern_core/tavern_core.dart';
++import 'package:tavern_protocol/tavern_protocol.dart';
++
++import '../cubit/menu_cubit.dart';
++import 'menu_strings.dart';
++
++/// The guest menu. Needs a [MenuCubit] above it.
++class MenuScreen extends StatelessWidget {
++  /// Creates the menu screen in [language].
++  const MenuScreen({required this.language, super.key});
++
++  /// Language for the screen and the venue's own texts.
++  final MenuLanguage language;
++
++  @override
++  Widget build(BuildContext context) => BlocBuilder<MenuCubit, MenuState>(
++    builder: (context, state) => switch (state) {
++      MenuLoading() => Center(
++        child: CircularProgressIndicator(semanticsLabel: language.loading),
++      ),
++      MenuFailure() => _Message(
++        text: language.failed,
++        action: Semantics(
++          identifier: 'tavern_menu_retry_button',
++          child: FilledButton(
++            key: const ValueKey('tavern_menu_retry_button'),
++            onPressed: context.read<MenuCubit>().load,
++            child: Text(language.retry),
++          ),
++        ),
++      ),
++      MenuReady(:final menu) when menu.categories.isEmpty => _Message(
++        text: language.empty,
++      ),
++      MenuReady() => _MenuList(state: state, language: language),
++    },
++  );
++}
++
++class _Message extends StatelessWidget {
++  const _Message({required this.text, this.action});
++
++  final String text;
++  final Widget? action;
++
++  @override
++  Widget build(BuildContext context) => Center(
++    child: Padding(
++      padding: const EdgeInsets.all(24),
++      child: Column(
++        mainAxisSize: .min,
++        spacing: 16,
++        children: [
++          Text(
++            text,
++            textAlign: .center,
++            style: Theme.of(context).textTheme.titleMedium,
++          ),
++          ?action,
++        ],
++      ),
++    ),
++  );
++}
++
++class _MenuList extends StatelessWidget {
++  const _MenuList({required this.state, required this.language});
++
++  final MenuReady state;
++  final MenuLanguage language;
++
++  @override
++  Widget build(BuildContext context) {
++    final categories = state.visibleCategories;
++    return Center(
++      child: ConstrainedBox(
++        constraints: const BoxConstraints(maxWidth: 720),
++        child: ListView(
++          key: const ValueKey('tavern_menu_list'),
++          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
++          children: [
++            if (state.menuAllergens.isNotEmpty)
++              _AllergenFilter(state: state, language: language),
++            if (categories.isEmpty) _Message(text: language.allHidden),
++            for (final category in categories) ...[
++              Padding(
++                padding: const EdgeInsets.only(top: 24, bottom: 4),
++                child: Semantics(
++                  header: true,
++                  child: Text(
++                    category.name.resolve(language.name),
++                    style: Theme.of(context).textTheme.headlineSmall,
++                  ),
++                ),
++              ),
++              for (final item in category.items)
++                _MenuItemTile(
++                  key: ValueKey('tavern_menu_item_${item.id}'),
++                  item: item,
++                  language: language,
++                ),
++            ],
++          ],
++        ),
++      ),
++    );
++  }
++}
++
++class _AllergenFilter extends StatelessWidget {
++  const _AllergenFilter({required this.state, required this.language});
++
++  final MenuReady state;
++  final MenuLanguage language;
++
++  @override
++  Widget build(BuildContext context) {
++    final textTheme = Theme.of(context).textTheme;
++    return Column(
++      crossAxisAlignment: .start,
++      spacing: 8,
++      children: [
++        Text(language.avoid, style: textTheme.titleSmall),
++        Wrap(
++          spacing: 8,
++          runSpacing: 4,
++          children: [
++            for (final allergen in state.menuAllergens)
++              Semantics(
++                identifier: 'tavern_menu_avoid_${allergen.name}',
++                child: FilterChip(
++                  key: ValueKey('tavern_menu_avoid_${allergen.name}'),
++                  label: Text(allergen.label.resolve(language.name)),
++                  selected: state.avoided.contains(allergen),
++                  onSelected: (_) =>
++                      context.read<MenuCubit>().toggleAvoided(allergen),
++                ),
++              ),
++          ],
++        ),
++        Text(language.askStaff, style: textTheme.bodySmall),
++      ],
++    );
++  }
++}
++
++class _MenuItemTile extends StatelessWidget {
++  const _MenuItemTile({required this.item, required this.language, super.key});
++
++  final MenuItemDto item;
++  final MenuLanguage language;
++
++  @override
++  Widget build(BuildContext context) {
++    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
++    final muted = colorScheme.onSurfaceVariant;
++    final titleStyle = textTheme.titleMedium?.copyWith(
++      color: item.isAvailable ? null : muted,
++    );
++    final allergens = [
++      for (final allergen in Allergen.values)
++        if (item.allergens.contains(allergen))
++          allergen.label.resolve(language.name),
++    ];
++    return MergeSemantics(
++      child: Padding(
++        padding: const EdgeInsets.symmetric(vertical: 12),
++        child: Column(
++          crossAxisAlignment: .start,
++          spacing: 2,
++          children: [
++            Row(
++              crossAxisAlignment: .start,
++              spacing: 16,
++              children: [
++                Expanded(
++                  child: Text(
++                    item.name.resolve(language.name),
++                    style: titleStyle,
++                  ),
++                ),
++                Text(
++                  item.isAvailable
++                      ? language.price(item.price)
++                      : language.soldOut,
++                  style: titleStyle,
++                ),
++              ],
++            ),
++            if (item.description case final description?)
++              Text(
++                description.resolve(language.name),
++                style: textTheme.bodyMedium?.copyWith(color: muted),
++              ),
++            if (allergens.isNotEmpty)
++              Text(
++                '${language.contains}: ${allergens.join(', ')}',
++                style: textTheme.bodySmall?.copyWith(color: muted),
++              ),
++          ],
++        ),
++      ),
++    );
++  }
++}
+diff --git a/packages/tavern_menu/lib/src/ui/menu_strings.dart b/packages/tavern_menu/lib/src/ui/menu_strings.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..64764a785ab22085f0de8c3d7161e11c4e1a2b91
+--- /dev/null
++++ b/packages/tavern_menu/lib/src/ui/menu_strings.dart
+@@ -0,0 +1,83 @@
++import 'dart:math';
++
++import 'package:intl/intl.dart';
++import 'package:tavern_core/tavern_core.dart';
++
++/// Languages the guest menu is available in. Its texts move to `realm_l10n`
++/// once that package exists.
++enum MenuLanguage {
++  en(
++    avoid: 'Hide items with',
++    contains: 'Contains',
++    soldOut: 'Sold out',
++    empty: 'The menu is empty right now.',
++    allHidden: 'Everything on the menu contains something you chose to hide.',
++    failed: 'We could not load the menu.',
++    retry: 'Try again',
++    loading: 'Loading the menu',
++    askStaff: 'Allergies? Please also tell our staff.',
++  ),
++  sl(
++    avoid: 'Skrij izdelke, ki vsebujejo',
++    contains: 'Vsebuje',
++    soldOut: 'Razprodano',
++    empty: 'Meni je trenutno prazen.',
++    allHidden: 'Vse na meniju vsebuje nekaj, kar želite skriti.',
++    failed: 'Menija ni bilo mogoče naložiti.',
++    retry: 'Poskusi znova',
++    loading: 'Nalaganje menija',
++    askStaff: 'Imate alergijo? Povejte tudi osebju.',
++  );
++
++  const MenuLanguage({
++    required this.avoid,
++    required this.contains,
++    required this.soldOut,
++    required this.empty,
++    required this.allHidden,
++    required this.failed,
++    required this.retry,
++    required this.loading,
++    required this.askStaff,
++  });
++
++  /// Title of the allergen filter.
++  final String avoid;
++
++  /// Label before an item's allergens.
++  final String contains;
++
++  /// Shown in place of the price.
++  final String soldOut;
++
++  /// Shown when the venue has no menu.
++  final String empty;
++
++  /// Shown when the filter hides every item.
++  final String allHidden;
++
++  /// Shown when loading fails.
++  final String failed;
++
++  /// Label of the retry button.
++  final String retry;
++
++  /// Read aloud while loading.
++  final String loading;
++
++  /// Reminder under the allergen filter.
++  final String askStaff;
++
++  /// The language for a browser's [languageCode], or English.
++  static MenuLanguage fromCode(String languageCode) =>
++      values.asNameMap()[languageCode] ?? en;
++
++  /// Formats [money] the way this language writes it.
++  String price(Money money) {
++    final format = NumberFormat.simpleCurrency(
++      locale: name,
++      name: money.currencyCode,
++    );
++    return format.format(money.minorUnits / pow(10, format.decimalDigits ?? 2));
++  }
++}
+diff --git a/packages/tavern_menu/lib/tavern_menu.dart b/packages/tavern_menu/lib/tavern_menu.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..0bae411135953561be6a9daf30b7f28865267ad2
+--- /dev/null
++++ b/packages/tavern_menu/lib/tavern_menu.dart
+@@ -0,0 +1,7 @@
++/// Guest menu: browse, filter by allergen, English and Slovenian.
++library;
++
++export 'src/cubit/menu_cubit.dart';
++export 'src/repositories/menu_repository.dart';
++export 'src/ui/menu_screen.dart';
++export 'src/ui/menu_strings.dart' show MenuLanguage;
+diff --git a/packages/tavern_menu/pubspec.yaml b/packages/tavern_menu/pubspec.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..13d50d543f70c9b49f3901e5a76dc18eacf96d50
+--- /dev/null
++++ b/packages/tavern_menu/pubspec.yaml
+@@ -0,0 +1,29 @@
++name: tavern_menu
++description: "Guest menu: browse, filter by allergen, English and Slovenian."
++version: 0.1.0
++publish_to: none
++
++environment:
++  sdk: ^3.14.0
++  flutter: ">=3.50.0"
++
++resolution: workspace
++
++dependencies:
++  flutter:
++    sdk: flutter
++  flutter_bloc: ^9.1.1
++  intl: ^0.20.3
++  material_ui: ^1.8.0
++  meta: ^1.17.0
++  realm_client: ^0.1.0
++  realm_protocol: ^0.1.0
++  realm_ui: ^0.1.0
++  tavern_core: ^0.1.0
++  tavern_protocol: ^0.1.0
++
++dev_dependencies:
++  bloc_test: ^10.0.2
++  flutter_test:
++    sdk: flutter
++  realm_lints: ^0.1.0
+diff --git a/packages/tavern_menu/test/cubit/menu_cubit_test.dart b/packages/tavern_menu/test/cubit/menu_cubit_test.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..97310307dec6956acc3612f4a8389394f91fdf8d
+--- /dev/null
++++ b/packages/tavern_menu/test/cubit/menu_cubit_test.dart
+@@ -0,0 +1,84 @@
++import 'dart:async';
++
++import 'package:bloc_test/bloc_test.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:realm_protocol/realm_protocol.dart';
++import 'package:tavern_core/tavern_core.dart';
++import 'package:tavern_menu/tavern_menu.dart';
++import 'package:tavern_protocol/tavern_protocol.dart';
++
++import '../sample_menu.dart';
++
++void main() {
++  final offline = ApiError(code: .networkError, message: 'Offline.');
++  final ok = Future.value(Ok<MenuDto, ApiError>(sampleMenu));
++
++  blocTest<MenuCubit, MenuState>(
++    'loads the menu',
++    build: () => MenuCubit(FakeMenuRepository([ok])),
++    act: (cubit) => cubit.load(),
++    expect: () => [const MenuLoading(), MenuReady(sampleMenu)],
++  );
++
++  blocTest<MenuCubit, MenuState>(
++    'fails, then recovers on retry',
++    build: () =>
++        MenuCubit(FakeMenuRepository([Future.value(Err(offline)), ok])),
++    act: (cubit) async {
++      await cubit.load();
++      await cubit.load();
++    },
++    expect: () => [
++      const MenuLoading(),
++      MenuFailure(offline),
++      const MenuLoading(),
++      MenuReady(sampleMenu),
++    ],
++  );
++
++  blocTest<MenuCubit, MenuState>(
++    'hides items with an avoided allergen, and shows them again',
++    build: () => MenuCubit(FakeMenuRepository([ok])),
++    seed: () => MenuReady(sampleMenu),
++    act: (cubit) => cubit
++      ..toggleAvoided(.gluten)
++      ..toggleAvoided(.gluten),
++    expect: () => [
++      isA<MenuReady>()
++          .having((s) => s.avoided, 'avoided', {Allergen.gluten})
++          .having(
++            (s) => s.visibleCategories.expand((c) => c.items).map((i) => i.id),
++            'visible items',
++            ['lemonade'],
++          ),
++      MenuReady(sampleMenu),
++    ],
++  );
++
++  test('offers only allergens on the menu, in legal order', () {
++    expect(MenuReady(sampleMenu).menuAllergens, [
++      Allergen.gluten,
++      Allergen.milk,
++    ]);
++  });
++
++  test('ignores a slow answer that a newer load replaced', () async {
++    final slow = Completer<ApiResult<MenuDto>>();
++    final cubit = MenuCubit(FakeMenuRepository([slow.future, ok]));
++    addTearDown(cubit.close);
++    final first = cubit.load();
++    await cubit.load();
++    slow.complete(Err(offline));
++    await first;
++    expect(cubit.state, MenuReady(sampleMenu));
++  });
++
++  test('does nothing when closed before the answer arrives', () async {
++    final slow = Completer<ApiResult<MenuDto>>();
++    final cubit = MenuCubit(FakeMenuRepository([slow.future]));
++    final load = cubit.load();
++    await cubit.close();
++    slow.complete(ok);
++    await expectLater(load, completes);
++  });
++}
+diff --git a/packages/tavern_menu/test/sample_menu.dart b/packages/tavern_menu/test/sample_menu.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..401f41d38040e7066796f13025316c3e04592b62
+--- /dev/null
++++ b/packages/tavern_menu/test/sample_menu.dart
+@@ -0,0 +1,41 @@
++import 'package:tavern_core/tavern_core.dart';
++import 'package:tavern_protocol/tavern_protocol.dart';
++
++MenuItemDto _item(
++  String id,
++  String en,
++  String sl, {
++  Set<Allergen> allergens = const {},
++  bool isAvailable = true,
++}) => MenuItemDto(
++  id: id,
++  name: LocalizedText({'en': en, 'sl': sl}),
++  price: Money(minorUnits: 380, currencyCode: 'EUR'),
++  allergens: allergens,
++  isAvailable: isAvailable,
++);
++
++final sampleMenu = MenuDto(
++  categories: [
++    MenuCategoryDto(
++      id: 'drinks',
++      name: LocalizedText({'en': 'Drinks', 'sl': 'Pijače'}),
++      items: [
++        _item('lager', 'Lager', 'Pivo', allergens: const {Allergen.gluten}),
++        _item('lemonade', 'Lemonade', 'Limonada', isAvailable: false),
++      ],
++    ),
++    MenuCategoryDto(
++      id: 'kitchen',
++      name: LocalizedText({'en': 'Kitchen', 'sl': 'Kuhinja'}),
++      items: [
++        _item(
++          'toastie',
++          'Toastie',
++          'Toast',
++          allergens: const {Allergen.milk, Allergen.gluten},
++        ),
++      ],
++    ),
++  ],
++);
+diff --git a/packages/tavern_menu/test/ui/menu_screen_test.dart b/packages/tavern_menu/test/ui/menu_screen_test.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..5435f3f77682bd7e1ab0fe7845b9381c9e581e25
+--- /dev/null
++++ b/packages/tavern_menu/test/ui/menu_screen_test.dart
+@@ -0,0 +1,103 @@
++import 'dart:async';
++
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:realm_protocol/realm_protocol.dart';
++import 'package:realm_ui/realm_ui.dart';
++import 'package:tavern_core/tavern_core.dart';
++import 'package:tavern_menu/tavern_menu.dart';
++import 'package:tavern_protocol/tavern_protocol.dart';
++
++import '../sample_menu.dart';
++
++void main() {
++  Future<void> pump(
++    WidgetTester tester,
++    List<ApiResult<MenuDto>> results, {
++    MenuLanguage language = .en,
++    Brightness brightness = .light,
++    int seed = 0xFF6B2D5C,
++  }) async {
++    final cubit = MenuCubit(
++      FakeMenuRepository([for (final result in results) Future.value(result)]),
++    );
++    addTearDown(cubit.close);
++    unawaited(cubit.load());
++    await tester.pumpWidget(
++      MaterialApp(
++        theme: buildRealmTheme(
++          VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
++          brightness: brightness,
++        ),
++        home: Scaffold(
++          body: BlocProvider.value(
++            value: cubit,
++            child: MenuScreen(language: language),
++          ),
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++  }
++
++  testWidgets('shows prices, allergens, and sold-out items', (tester) async {
++    await pump(tester, [Ok(sampleMenu)]);
++    expect(find.text('Drinks'), findsOneWidget);
++    expect(find.text('€3.80'), findsNWidgets(2));
++    expect(find.text('Contains: Gluten, Milk'), findsOneWidget);
++    expect(find.text('Sold out'), findsOneWidget);
++  });
++
++  testWidgets('speaks Slovenian', (tester) async {
++    await pump(tester, [Ok(sampleMenu)], language: .sl);
++    expect(find.text('Pijače'), findsOneWidget);
++    expect(find.text('3,80\u00A0€'), findsNWidgets(2));
++    expect(find.text('Vsebuje: Gluten, Mleko'), findsOneWidget);
++    expect(find.text('Razprodano'), findsOneWidget);
++  });
++
++  testWidgets('hides items with a chosen allergen', (tester) async {
++    await pump(tester, [Ok(sampleMenu)]);
++    await tester.tap(find.byKey(const ValueKey('tavern_menu_avoid_gluten')));
++    await tester.pumpAndSettle();
++    expect(find.text('Lager'), findsNothing);
++    expect(find.text('Kitchen'), findsNothing);
++    expect(find.text('Lemonade'), findsOneWidget);
++  });
++
++  testWidgets('offers a retry after a failure', (tester) async {
++    await pump(tester, [
++      Err(ApiError(code: .networkError, message: 'Offline.')),
++      Ok(sampleMenu),
++    ]);
++    expect(find.text('We could not load the menu.'), findsOneWidget);
++    await tester.tap(find.byKey(const ValueKey('tavern_menu_retry_button')));
++    await tester.pumpAndSettle();
++    expect(find.text('Lager'), findsOneWidget);
++  });
++
++  testWidgets('explains an empty menu', (tester) async {
++    await pump(tester, [Ok(MenuDto(categories: const []))]);
++    expect(find.text('The menu is empty right now.'), findsOneWidget);
++  });
++
++  for (final (brightness, seed, size) in [
++    (Brightness.light, 0xFF6B2D5C, const Size(390, 844)),
++    (Brightness.dark, 0xFF1B5E20, const Size(1280, 800)),
++  ]) {
++    testWidgets('meets accessibility guidelines, ${brightness.name}', (
++      tester,
++    ) async {
++      final semantics = tester.ensureSemantics();
++      await tester.binding.setSurfaceSize(size);
++      addTearDown(() => tester.binding.setSurfaceSize(null));
++      await pump(tester, [Ok(sampleMenu)], brightness: brightness, seed: seed);
++      await expectLater(tester, meetsGuideline(textContrastGuideline));
++      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
++      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
++      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
++      semantics.dispose();
++    });
++  }
++}
+diff --git a/pubspec.lock b/pubspec.lock
+index 1703c94fa626f21c5b9fce009bd4b33e04d2a66f..fddb3f3a84dc56c1d77795d2a37a39315048eaa2 100644
+--- a/pubspec.lock
++++ b/pubspec.lock
+@@ -57,6 +57,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "9.2.3"
++  bloc_test:
++    dependency: transitive
++    description:
++      name: bloc_test
++      sha256: "9e7cde1161b40601bd94ab89def28ad54cf3f37ef5268d42b54c69deb813bbd5"
++      url: "https://pub.dev"
++    source: hosted
++    version: "10.0.2"
+   boolean_selector:
+     dependency: transitive
+     description:
+@@ -161,6 +169,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "3.2.7"
++  diff_match_patch:
++    dependency: transitive
++    description:
++      name: diff_match_patch
++      sha256: "2efc9e6e8f449d0abe15be240e2c2a3bcd977c8d126cfd70598aee60af35c0a4"
++      url: "https://pub.dev"
++    source: hosted
++    version: "0.4.1"
+   email_validator:
+     dependency: transitive
+     description:
+@@ -389,6 +405,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "2.1.0"
++  mocktail:
++    dependency: transitive
++    description:
++      name: mocktail
++      sha256: "5e1bf53cc7baa8062a33b84424deb61513858ea05c601b8509e683815b5914aa"
++      url: "https://pub.dev"
++    source: hosted
++    version: "1.0.5"
+   nested:
+     dependency: transitive
+     description:

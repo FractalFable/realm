@@ -1,0 +1,68 @@
+diff --git a/packages/tavern_core/AGENTS.md b/packages/tavern_core/AGENTS.md
+index 1fc82d18f71d8a182910087b9092c81f0e8a6a16..ac71738e2c8556008d5bf6cea539b40b2365f0f6 100644
+--- a/packages/tavern_core/AGENTS.md
++++ b/packages/tavern_core/AGENTS.md
+@@ -4,5 +4,5 @@
+ - **Allowed deps**: `meta`, `realm_core` only (no Flutter, no `dart:io`, no HTTP, no `grimoire_*`).
+ - **Public API**: `lib/tavern_core.dart` (`Allergen`, `Money`, `LocalizedText`, `TableCode`, re-exported `Venue*` and `HostingMode`).
+ - **Commands**: `(cd packages/tavern_core && dart test --reporter=failures-only)` and `./scripts/check.sh --quiet`.
+-- **Invariants**: `Allergen` is the EU Annex II list, so never add, drop, or reorder values without a law change; all money arithmetic uses integer minor units (`Money.minorUnits`); table codes are unguessable (`>= 12` URL-safe chars); zero fixed venue brands.
++- **Invariants**: `Allergen` is the EU Annex II list, so never add, drop, or reorder values without a law change; all money arithmetic uses integer minor units (`Money.minorUnits`, divided by `decimalDigits` only for display); table codes are unguessable (`>= 12` URL-safe chars); zero fixed venue brands.
+ - **Tier**: Tier 3 (`packages/tavern_core/**`; money types require careful validation).
+diff --git a/packages/tavern_core/lib/src/money.dart b/packages/tavern_core/lib/src/money.dart
+index a53f887c057efec46faa02be3c3135584b557200..893e2b3988fd0877f88e08488585ff9aaf8dd971 100644
+--- a/packages/tavern_core/lib/src/money.dart
++++ b/packages/tavern_core/lib/src/money.dart
+@@ -41,6 +41,23 @@ class Money({
+ 
+   static final RegExp _iso4217Pattern = RegExp(r'^[A-Z]{3}$');
+ 
++  static const _withoutMinorUnit = {
++    'BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', //
++    'RWF', 'UGX', 'UYI', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
++  };
++  static const _withThreeDigits = {
++    'BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND', //
++  };
++
++  /// Decimal places of this currency in ISO 4217, so `minorUnits` of 380 is
++  /// 3.80 EUR but 380 JPY. Display libraries often round differently (they show
++  /// RSD without decimals), so never take the divisor from them.
++  int get decimalDigits => switch (currencyCode) {
++    _ when _withoutMinorUnit.contains(currencyCode) => 0,
++    _ when _withThreeDigits.contains(currencyCode) => 3,
++    _ => 2,
++  };
++
+   /// Adds two [Money] amounts of the same currency.
+   Money operator +(Money other) {
+     _requireSameCurrency(other);
+diff --git a/packages/tavern_core/test/tavern_core_test.dart b/packages/tavern_core/test/tavern_core_test.dart
+index 171c9565e72ef2b396206ab44c92ef67284a2bd7..dbddc2421d5abaa794e0b443c985569c05016c1c 100644
+--- a/packages/tavern_core/test/tavern_core_test.dart
++++ b/packages/tavern_core/test/tavern_core_test.dart
+@@ -2,6 +2,24 @@ import 'package:tavern_core/tavern_core.dart';
+ import 'package:test/test.dart';
+ 
+ void main() {
++  test('Money knows the ISO 4217 decimal places', () {
++    int digits(String code) =>
++        Money(minorUnits: 1, currencyCode: code).decimalDigits;
++    expect(
++      [
++        for (final c in ['EUR', 'RSD', 'HUF']) digits(c),
++      ],
++      [2, 2, 2],
++    );
++    expect(
++      [
++        for (final c in ['JPY', 'ISK']) digits(c),
++      ],
++      [0, 0],
++    );
++    expect(digits('KWD'), 3);
++  });
++
+   group('Money', () {
+     test('performs integer minor-unit arithmetic for matching currencies', () {
+       final a = Money(minorUnits: 450, currencyCode: 'EUR');

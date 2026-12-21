@@ -29,7 +29,8 @@ Invoke `agent-improver` **only** when one of these 5 events occurs during a task
    - Objective updates: SDK/model table updates, link fixes, CLI command adjustments, or prompt token compression that preserves all invariants.
    - Verify via files, `./scripts/check_hygiene.py`, or [`web-researcher`](../.claude/agents/web-researcher.md) (no A/B eval needed).
 2. **A/B Track (Behavioral Prompt / Policy Changes — Tier 3)**:
-   - Define pass/fail rubric upfront (target fix, non-regression on baseline, conciseness).
+   - For `critic` and the job skills, use the [`evals`](../.claude/skills/evals/SKILL.md) skill: fixed cases built from real bugs.
+   - Otherwise define pass/fail rubric upfront (target fix, non-regression on baseline, conciseness).
    - Run **Variant A (Control)** vs. **Variant B (Candidate via a temporary `Agent` call with the candidate prompt)** on identical input and model.
    - **Promote only strict wins** with zero regressions and no added bloat.
 

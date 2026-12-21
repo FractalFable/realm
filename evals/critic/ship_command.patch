@@ -1,0 +1,200 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index e618edaaab0babe7174e387a6442f0e05b07504c..150d6f8f81d8c355a6b273e15157aacf2556a7f9 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -26,4 +26,5 @@ Multi-app monorepo for **Realm** (Dart & Flutter shared platform + modular backe
+ - **Updates**: On "run update agent" (or any ask to check for new models, SDKs, or packages), use the `update` skill (`.claude/skills/update/`).
+ - **Subagents** (`.claude/agents/`): `critic` (review), `web-researcher`, `security-auditor`, `doc-writer` (`> 3` files or `> 80` lines). Never spawn `agent-improver` on clean runs.
+ - **Deterministic gate first**: `./scripts/check.sh --quiet --changed` must pass before `critic` or any runtime proof; pass `check.sh: PASSED` in the brief.
++- **Ship**: `./scripts/ship.py` checks, pushes, and opens the PR with auto-merge; don't do those steps by hand.
+ - **Circuit breaker**: Max 2 fix attempts per failing check or `critic` FAIL, then stop and report.
+diff --git a/docs/AI_EFFICIENCY.md b/docs/AI_EFFICIENCY.md
+index d84a67a2777b1c0ee2d4278968036b8232083ae5..398b4f33ef2b73dcb0005d4e24ed7ef7b360deed 100644
+--- a/docs/AI_EFFICIENCY.md
++++ b/docs/AI_EFFICIENCY.md
+@@ -48,8 +48,8 @@ Changes to agent prompts, routing, or review policy go through [`agent-improver`
+ ## 5. Commit, PR & Merge
+ 
+ 1. Conventional commit (`feat:`, `fix:`, `chore:`, `docs:`).
+-2. Push and open a PR against `develop` with a **Verification Evidence** block: exact commands run, test pass counts, runtime/API proof, and the `Critic:` and `Lesson:` lines in the format that [`pr_gate.py`](../scripts/pr_gate.py) reads. CI blocks a PR that is too big, has no review result for its tier, or changed after the review without saying how. If only the PR text was wrong, edit it and re-run the failed job. No vague prose.
+-3. Tier 1–3: enable CI-gated auto-merge ([Git Workflow](GIT_WORKFLOW.md) step 5). Tier 4: leave open for human sign-off.
++2. Write the PR body with a **Verification Evidence** block: exact commands run, test pass counts, runtime/API proof, and the `Critic:` and `Lesson:` lines in the format that [`pr_gate.py`](../scripts/pr_gate.py) reads. CI blocks a PR that is too big, has no review result for its tier, or changed after the review without saying how. If only the PR text was wrong, edit it and re-run the failed job. No vague prose.
++3. [`ship.py`](../scripts/ship.py) opens it ([Git Workflow](GIT_WORKFLOW.md) step 3): Tier 1–3 merges itself once CI passes, Tier 4 stays open for human sign-off.
+ 4. End the final response with a one-line reminder to run `/clear` before an unrelated task.
+ 
+ ## 6. Token Rules
+diff --git a/docs/GIT_WORKFLOW.md b/docs/GIT_WORKFLOW.md
+index 0889274e61e4b9a7e80e556c4dd704808eb99179..b6eb1f276f5f55bf0d1176d4a80e5c1651f99b44 100644
+--- a/docs/GIT_WORKFLOW.md
++++ b/docs/GIT_WORKFLOW.md
+@@ -16,22 +16,17 @@ Agents own the delivery loop ([AI Efficiency & Autonomy](AI_EFFICIENCY.md) §5).
+ 
+ 1. **Branch**: `<type>/<short-slug>` from an up-to-date `develop` (`feat/`, `fix/`, `docs/`, `chore/`, `refactor/`, `test/`).
+ 2. **Verify**: `./scripts/changes.py` for the tier and size, `./scripts/check.sh --quiet --changed` passes, then `critic` returns `PASS` where its tier requires it ([Code Review Policy](REVIEW_POLICY.md)).
+-3. **Commit & push**: Conventional Commits; `git push -u origin <branch>`.
+-4. **Open PR** against `develop` with a **Verification Evidence** block (commands, pass counts, runtime proof, `critic` verdict):
++3. **Ship**: commit, write the PR body (summary, **Verification Evidence**, and the `Critic:` / `Lesson:` lines) to a file, then:
+    ```bash
+-   gh pr create --base develop --title "<type>: <summary>" --body "<summary + Verification Evidence>"
++   ./scripts/ship.py --title "<type>: <summary>" --body /tmp/pr.md
+    ```
+-5. **Enable auto-merge** (Tier 1–3 only); GitHub merges once the `check` workflow passes:
+-   ```bash
+-   gh pr merge --auto --squash --delete-branch
+-   ```
+-   In Claude Code cloud sessions `gh pr` commands are refused. Create the PR with `gh api repos/<owner>/<repo>/pulls`, then enable auto-merge with `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/ccr/auto_merge -f merge_method=squash`.
+-6. **Report** the PR URL; fix and push again if CI fails (counts toward the 2-attempt circuit breaker).
++   [`ship.py`](../scripts/ship.py) rebases on `develop`, runs `check.sh` and the PR gate, pushes, opens or updates the PR, and enables CI-gated auto-merge for Tier 1–3 only. For a stack of PRs, or a session that may push to only one branch (`--branch`), see its header.
++4. **Report** the PR URL; fix and push again if CI fails (counts toward the 2-attempt circuit breaker).
+ 
+ ### One-time repository setup (operator)
+ CI-gated auto-merge needs, under GitHub **Settings**: *General → Allow auto-merge*, and a branch protection rule (or ruleset) on `develop` requiring the `check` status check from [`.github/workflows/check.yml`](../.github/workflows/check.yml). Without the required check, `--auto` either fails or merges immediately with no CI gate.
+ 
+-### Do NOT auto-merge (open the PR, then stop and report the link)
++### Do NOT auto-merge (`ship.py --no-merge`, then report the link)
+ - `critic` verdict is `NEEDS HUMAN SIGN-OFF` (any **Tier 4** critical/high finding or ambiguity: payments, POS/fiscal, auth, security, BYOK secret storage, production deploys).
+ - Behavioral prompt/agent changes gated by [Agent Improvement & Evals](AGENT_IMPROVEMENT.md).
+ - Unresolved product ambiguity, or the operator explicitly asked to review before merging.
+diff --git a/scripts/changes.py b/scripts/changes.py
+index 9e5e441677247d93e899ca5d187c4634ab512d2d..5a7b81713df2335ca46cb441c51857e5ef4c0d6d 100755
+--- a/scripts/changes.py
++++ b/scripts/changes.py
+@@ -41,7 +41,7 @@ RULES: list[tuple[int, list[str]]] = [
+         "apps/*_server/**", "**/bloc/**", "**/cubit/**", "**/services/**",
+         "**/repositories/**", "**/server/**", "**/db/**", "**/pubspec.*", ".claude/**",
+         ".mcp.json", ".github/workflows/**", "docs/REVIEW_POLICY.md", "docs/MODEL_ROUTING.md",
+-        "scripts/changes.py", "scripts/pr_gate.py",
++        "scripts/changes.py", "scripts/pr_gate.py", "scripts/ship.py",
+     ]),
+     (1, ["**/*.md", ".gitignore", "scripts/check*"]),
+ ]
+diff --git a/scripts/ship.py b/scripts/ship.py
+new file mode 100755
+index 0000000000000000000000000000000000000000..2ec008f6f3b5d0c9e32b9f3f9aefb57517a01e5d
+--- /dev/null
++++ b/scripts/ship.py
+@@ -0,0 +1,124 @@
++#!/usr/bin/env python3
++"""Turns the current branch into a checked PR that merges itself when CI passes.
++
++    ./scripts/ship.py --title "feat: add x" --body /tmp/pr.md [--branch <remote>] [--no-merge]
++
++Rebases on develop, runs check.sh and pr_gate.py, pushes, opens or updates the PR,
++and enables auto-merge for Tier 1-3. Stops at the first problem; safe to run again.
++
++Stacked work: keep one commit per PR, each on its own local branch on top of the
++last. Ship the first; after it merges, check out the next and ship that. The rebase
++drops commits that are already merged. `--branch` pushes them all to one remote
++branch, for sessions that may push only to one.
++"""
++
++from __future__ import annotations
++
++import argparse
++import json
++import pathlib
++import re
++import subprocess
++import sys
++
++from changes import ROOT, changed_files, classify, merge_base
++
++TITLE_RE = re.compile(r"(feat|fix|chore|docs|refactor|test|perf|ci)(\([\w-]+\))?!?: \S")
++REMOTE_RE = re.compile(r"[/:]([\w.-]+)/([\w.-]+?)(?:\.git)?/?\Z")
++
++
++def stop(message: str) -> None:
++    sys.exit(f"SHIP_FAILED: {message}")
++
++
++def run(*cmd: str, check: bool = True) -> subprocess.CompletedProcess[str]:
++    result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
++    if check and result.returncode != 0:
++        output = (result.stdout + result.stderr).strip().splitlines()
++        stop(f"{' '.join(cmd[:3])}\n" + "\n".join(output[-20:]))
++    return result
++
++
++def git(*args: str) -> str:
++    return run("git", *args).stdout.strip()
++
++
++def api(path: str, *args: str) -> dict | list:
++    return json.loads(run("gh", "api", path, *args).stdout or "{}")
++
++
++def rebase() -> None:
++    git("fetch", "-q", "origin", "develop")
++    result = run("git", "rebase", "-q", "origin/develop", check=False)
++    if result.returncode != 0:
++        files = git("diff", "--name-only", "--diff-filter=U")
++        run("git", "rebase", "--abort", check=False)
++        stop(f"conflicts with develop, rebase by hand:\n{files or result.stderr.strip()}")
++
++
++def push(branch: str) -> None:
++    """Replaces the remote branch only if this clone has already seen its tip."""
++    remote = git("ls-remote", "origin", f"refs/heads/{branch}").split("\t")[0]
++    if remote and run("git", "cat-file", "-e", remote, check=False).returncode != 0:
++        stop(f"origin/{branch} has commits this clone has not seen; fetch and merge them first")
++    git(
++        "push", "-q", f"--force-with-lease=refs/heads/{branch}:{remote}",
++        "origin", f"HEAD:refs/heads/{branch}",
++    )
++
++
++def main() -> int:
++    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
++    parser.add_argument("--title", required=True)
++    parser.add_argument("--body", required=True, type=pathlib.Path)
++    parser.add_argument("--branch", help="remote branch (default: the current branch name)")
++    parser.add_argument("--no-merge", action="store_true", help="leave the merge to a human")
++    args = parser.parse_args()
++
++    if not TITLE_RE.match(args.title):
++        stop("the title must be a conventional commit, e.g. `feat: add x`")
++    body = args.body.resolve(strict=True)
++    if git("status", "--porcelain"):
++        stop("commit your changes first")
++    branch = args.branch or git("branch", "--show-current")
++    if branch in ("", "develop", "staging", "production"):
++        stop("check out a feature branch, or pass --branch")
++    owner, repo = REMOTE_RE.search(git("remote", "get-url", "origin")).groups()
++    pulls = f"repos/{owner}/{repo}/pulls"
++
++    open_prs = api(f"{pulls}?state=open&head={owner}:{branch}")
++    if open_prs and open_prs[0]["title"] != args.title:
++        stop(f"PR {open_prs[0]['number']} is still open on {branch}; ship this after it merges")
++
++    rebase()
++    files = changed_files(merge_base())
++    if not files:
++        stop("nothing to ship: develop already has these changes")
++    run("flutter", "pub", "get")
++    if git("status", "--porcelain"):
++        stop("`flutter pub get` changed files; commit them")
++    print(run("./scripts/check.sh", "--quiet", "--changed").stdout.strip())
++    print(run("./scripts/pr_gate.py", str(body)).stdout.strip())
++
++    push(branch)
++    fields = ("-f", f"title={args.title}", "-F", f"body=@{body}")
++    if open_prs:
++        pr = api(f"{pulls}/{open_prs[0]['number']}", "-X", "PATCH", *fields)
++    else:
++        pr = api(pulls, *fields, "-f", f"head={branch}", "-f", "base=develop")
++    print(f"PR {pr['number']}: {pr['html_url']}")
++
++    report = classify(files)
++    if args.no_merge or report.tier == 4:
++        print(f"SHIP_OK: Tier {report.tier}, waits for a human to merge. Report the link.")
++        return 0
++    number = str(pr["number"])
++    auto = ("gh", "api", "-X", "PUT", f"{pulls}/{number}/ccr/auto_merge", "-f", "merge_method=squash")
++    if run(*auto, check=False).returncode != 0:  # That route exists only in cloud sessions.
++        run("gh", "pr", "merge", number, "--auto", "--squash")
++    print(f"SHIP_OK: Tier {report.tier}, merges itself once CI passes")
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())

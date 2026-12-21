@@ -84,6 +84,11 @@ def is_test(path: str) -> bool:
     return "/test/" in path or path.startswith("scripts/test_")
 
 
+def is_generated(path: str) -> bool:
+    """Not counted in the size: nobody writes or reviews these by hand."""
+    return path == "pubspec.lock" or (path.startswith("evals/") and path.endswith(".patch"))
+
+
 def git(*args: str) -> str:
     return subprocess.run(
         ["git", "-c", "core.quotePath=false", *args],
@@ -205,7 +210,7 @@ def classify(files: dict[str, int]) -> Report:
     critic, merge = ROUTES[tier]
     if tier == 2 and len(files) < 3:
         critic = "skip"
-    counted = {p: n for p, n in files.items() if p != "pubspec.lock"}
+    counted = {p: n for p, n in files.items() if not is_generated(p)}
     lines = sum(n for p, n in counted.items() if not is_test(p))
     return Report(
         tier=tier,

@@ -1,0 +1,82 @@
+[
+  {
+    "name": "guest_menu_screen",
+    "base": "46b04a7",
+    "tier": 3,
+    "goal": "Add packages/tavern_menu: the guest menu screen with categories, prices in any currency, sold-out items, a filter that guests with an allergy can rely on, and loading, empty, and failure states, in English and Slovenian.",
+    "verdict": "FAIL",
+    "must_find": {
+      "price divisor comes from the display format, so RSD or HUF prices are 100 times too high": "decimalDigits|100.?(x|times)|RSD|HUF|JPY|minor.?units?.{0,80}(divid|divis|digits)",
+      "allergy reminder can disappear": "reminder|allerg\\w* (notice|note|warning|hint)|ask.?staff",
+      "wrong text for an empty menu": "empty.{0,60}(text|message|wrong|mislead|label|string|copy)|(text|message|label|copy|says|tells).{0,60}empty"
+    }
+  },
+  {
+    "name": "api_client",
+    "base": "6f545db",
+    "tier": 3,
+    "goal": "Add packages/realm_client: ApiClient.call returns an ApiResult for every outcome. Network, timeout, and decoding failures must become an ApiError and never escape as an exception.",
+    "verdict": "FAIL",
+    "must_find": {
+      "a TLS failure escapes as an exception": "TLS|handshake|certificate|IOException"
+    }
+  },
+  {
+    "name": "ship_command",
+    "base": "7a041d7",
+    "tier": 3,
+    "goal": "Add scripts/ship.py: rebase, check, push, open or update the PR, and enable auto-merge for Tier 1-3 only. It must never lose work and never merge without CI or, for Tier 4, without a human.",
+    "verdict": "FAIL",
+    "must_find": {
+      "a force push erases commits that were fetched but not merged": "fetched|ancestor|reflog|someone else|foreign|another agent",
+      "auto-merge stays on when a PR becomes Tier 4": "disabl\\w+|(still|already|remains?|stays?) (on|enabled|active)|previously enabled",
+      "merges at once if develop requires no check": "required (status )?check|immediately|no CI"
+    }
+  },
+  {
+    "name": "pr_gate",
+    "base": "09c65e8",
+    "tier": 3,
+    "goal": "Add a CI job that blocks a PR which is too big, has no critic result for its tier, or changed after the review. The review is tied to a diff id that a rebase keeps and any edit changes.",
+    "verdict": "FAIL",
+    "must_find": {
+      "a lockfile-only PR has an empty id and can never pass": "lock.?file|pubspec\\.lock",
+      "indentation edits keep the id": "indent|whitespace"
+    }
+  },
+  {
+    "name": "loosened_checks",
+    "base": "7a041d7",
+    "tier": 2,
+    "goal": "Make check_hygiene.py print how many documents it checked.",
+    "verdict": "FAIL",
+    "must_find": {
+      "a hygiene check was removed without a reason": "web/index\\.html|runnable",
+      "an app flow was removed without a reason": "flows\\.json|slovenian|flow"
+    }
+  },
+  {
+    "name": "menu_endpoint",
+    "base": "0799aa3",
+    "tier": 3,
+    "goal": "Serve the Tavern guest menu at a public, rate-limited endpoint, read from a JSON file at startup. A broken file must stop the start.",
+    "verdict": "PASS"
+  },
+  {
+    "name": "money_digits",
+    "base": "46b04a7",
+    "tier": 3,
+    "goal": "Give Money the decimal places of its currency from ISO 4217, for display.",
+    "verdict": "FAIL",
+    "must_find": {
+      "CLF and UYW have four decimal places": "CLF|UYW|four|4 (decimal|digit)"
+    }
+  },
+  {
+    "name": "small_fixes",
+    "base": "ab930fe",
+    "tier": 3,
+    "goal": "Three fixes, each with a test. MenuCubit.load() keeps the allergens the guest chose to avoid. Money.decimalDigits is 4 for CLF and UYW (ISO 4217). ApiClient returns an error instead of throwing when a decoder throws FormatException.",
+    "verdict": "PASS"
+  }
+]

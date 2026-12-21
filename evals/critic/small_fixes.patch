@@ -1,0 +1,140 @@
+diff --git a/packages/realm_client/lib/src/api_client.dart b/packages/realm_client/lib/src/api_client.dart
+index ad865b956b49cca7605765f918ccf860c731f9a4..1c6abb3900904350a56ad3ed7d6e06354e2b5081 100644
+--- a/packages/realm_client/lib/src/api_client.dart
++++ b/packages/realm_client/lib/src/api_client.dart
+@@ -90,6 +90,8 @@ T? _tryDecode<T>(
+     // ignore: avoid_catching_errors
+   } on ArgumentError {
+     return null;
++  } on FormatException {
++    return null; // From parsers such as DateTime.parse.
+   }
+ }
+ 
+diff --git a/packages/realm_client/test/api_client_test.dart b/packages/realm_client/test/api_client_test.dart
+index b9f55354354b274807eaa600dc4ba47626bb6b0d..a818fa1c382eb830f5875adc779a690e3d070c3b 100644
+--- a/packages/realm_client/test/api_client_test.dart
++++ b/packages/realm_client/test/api_client_test.dart
+@@ -13,7 +13,8 @@ typedef _Json = Map<String, Object?>;
+ _Json _identity(_Json json) => json;
+ 
+ String _name(_Json json) => switch (json['name']) {
+-  final String name => name,
++  final String name when name != 'unparsable' => name,
++  'unparsable' => throw const FormatException('From a parser.'),
+   final other => throw ArgumentError.value(other, 'name'),
+ };
+ 
+@@ -94,7 +95,13 @@ void main() {
+   });
+ 
+   test('returns an error for an unreadable answer', () async {
+-    for (final body in ['', '<html>', '[]', '{"name":5}']) {
++    for (final body in [
++      '',
++      '<html>',
++      '[]',
++      '{"name":5}',
++      '{"name":"unparsable"}',
++    ]) {
+       final client = _client((_) async => http.Response(body, 200));
+       final result = await _callRename(client);
+       expect(
+diff --git a/packages/tavern_core/lib/src/money.dart b/packages/tavern_core/lib/src/money.dart
+index 893e2b3988fd0877f88e08488585ff9aaf8dd971..308c8dc118a32f0ff1edce00a9edbc00cf3cec5a 100644
+--- a/packages/tavern_core/lib/src/money.dart
++++ b/packages/tavern_core/lib/src/money.dart
+@@ -49,12 +49,15 @@ class Money({
+     'BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND', //
+   };
+ 
++  static const _withFourDigits = {'CLF', 'UYW'};
++
+   /// Decimal places of this currency in ISO 4217, so `minorUnits` of 380 is
+   /// 3.80 EUR but 380 JPY. Display libraries often round differently (they show
+   /// RSD without decimals), so never take the divisor from them.
+   int get decimalDigits => switch (currencyCode) {
+     _ when _withoutMinorUnit.contains(currencyCode) => 0,
+     _ when _withThreeDigits.contains(currencyCode) => 3,
++    _ when _withFourDigits.contains(currencyCode) => 4,
+     _ => 2,
+   };
+ 
+diff --git a/packages/tavern_core/test/tavern_core_test.dart b/packages/tavern_core/test/tavern_core_test.dart
+index dbddc2421d5abaa794e0b443c985569c05016c1c..165470dc41602c3c23fdeebe60849b2563c39bc7 100644
+--- a/packages/tavern_core/test/tavern_core_test.dart
++++ b/packages/tavern_core/test/tavern_core_test.dart
+@@ -18,6 +18,7 @@ void main() {
+       [0, 0],
+     );
+     expect(digits('KWD'), 3);
++    expect(digits('CLF'), 4);
+   });
+ 
+   group('Money', () {
+diff --git a/packages/tavern_menu/lib/src/cubit/menu_cubit.dart b/packages/tavern_menu/lib/src/cubit/menu_cubit.dart
+index 84612abf0d106be8c56da1ceeec3f49ab3aa7698..fda81cce7b1577cf988f0d7e07d9076543602c13 100644
+--- a/packages/tavern_menu/lib/src/cubit/menu_cubit.dart
++++ b/packages/tavern_menu/lib/src/cubit/menu_cubit.dart
+@@ -84,8 +84,9 @@ class MenuCubit extends Cubit<MenuState> {
+ 
+   final MenuRepository _repository;
+   int _latestLoad = 0;
++  Set<Allergen> _avoided = const {};
+ 
+-  /// Fetches the menu. If called again meanwhile, only the last call counts.
++  /// Fetches the menu again, keeping the avoided allergens. If called again meanwhile, only the last call counts.
+   Future<void> load() async {
+     final thisLoad = ++_latestLoad;
+     emit(const MenuLoading());
+@@ -93,20 +94,21 @@ class MenuCubit extends Cubit<MenuState> {
+     if (isClosed || thisLoad != _latestLoad) {
+       return;
+     }
+-    emit(result.fold(onOk: MenuReady.new, onErr: MenuFailure.new));
++    emit(
++      result.fold(
++        onOk: (menu) => MenuReady(menu, avoided: _avoided),
++        onErr: MenuFailure.new,
++      ),
++    );
+   }
+ 
+   /// Starts or stops hiding items that contain [allergen].
+   void toggleAvoided(Allergen allergen) {
+     if (state case MenuReady(:final menu, :final avoided)) {
+-      emit(
+-        MenuReady(
+-          menu,
+-          avoided: avoided.contains(allergen)
+-              ? avoided.difference({allergen})
+-              : {...avoided, allergen},
+-        ),
+-      );
++      _avoided = avoided.contains(allergen)
++          ? avoided.difference({allergen})
++          : {...avoided, allergen};
++      emit(MenuReady(menu, avoided: _avoided));
+     }
+   }
+ }
+diff --git a/packages/tavern_menu/test/cubit/menu_cubit_test.dart b/packages/tavern_menu/test/cubit/menu_cubit_test.dart
+index 97310307dec6956acc3612f4a8389394f91fdf8d..2382c830ec61296a84c51d3c3e448f31fce41290 100644
+--- a/packages/tavern_menu/test/cubit/menu_cubit_test.dart
++++ b/packages/tavern_menu/test/cubit/menu_cubit_test.dart
+@@ -55,6 +55,15 @@ void main() {
+     ],
+   );
+ 
++  test('keeps hiding the allergen after the menu is fetched again', () async {
++    final cubit = MenuCubit(FakeMenuRepository([ok, ok]));
++    addTearDown(cubit.close);
++    await cubit.load();
++    cubit.toggleAvoided(.gluten);
++    await cubit.load();
++    expect(cubit.state, MenuReady(sampleMenu, avoided: const {.gluten}));
++  });
++
+   test('offers only allergens on the menu, in legal order', () {
+     expect(MenuReady(sampleMenu).menuAllergens, [
+       Allergen.gluten,

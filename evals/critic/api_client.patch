@@ -1,0 +1,383 @@
+diff --git a/.claude/skills/preview/SKILL.md b/.claude/skills/preview/SKILL.md
+index c6f5c7da46e9c2a7428d634caa470a7d27d13b43..9bd0b671127f3df93944d4cfde8666714eaa0af2 100644
+--- a/.claude/skills/preview/SKILL.md
++++ b/.claude/skills/preview/SKILL.md
+@@ -17,6 +17,8 @@ node scripts/preview_app.mjs <app> --no-build --all             # phone + deskto
+ - `--tap` and `--type` find controls by their `Semantics(identifier: ...)`. If a control is missing from `--list`, add the identifier to the widget instead of clicking coordinates.
+ - `PREVIEW_OK` means every step worked with no console errors, exceptions, or layout overflows. It does not judge looks: Read the one or two PNGs in `build/preview/<app>/` that show the change, and check icons, clipping, and contrast. Don't read all four by default, because images cost tokens.
+ 
++- If the app needs its server, start it as below and add `--api http://localhost:8099`.
++
+ ## Servers
+ 
+ ```bash
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index e3136d8c5fffabcacfe5b93b38c6b4b9c9ce5104..9a7e6b8a51b49978ea8ae35f8fe7db015c8d7bf0 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -121,7 +121,7 @@ packages/realm_crypto                   (pure Dart client E2EE crypto, app-neutr
+ | `realm_protocol` | `Endpoint` descriptor type, `ApiError`, `Result`, `LiveEvent` envelope, DTOs shared by every app | `realm_core`, `meta` | Flutter, HTTP clients, `dart:io`, any app's packages |
+ | `realm_ui` | Theme from `AppBranding` / `VenueBranding`, breakpoints, design-system widgets | `realm_core`, `material_ui` | Network, business logic, any app's packages |
+ | `realm_l10n` | ARB files + `flutter gen-l10n` output | Flutter | App-specific copy (comes from the server) |
+-| `realm_client` | HTTP + WebSocket client for `Endpoint`s, bootstrap fetch, session storage | `realm_core`, `realm_protocol` | Widgets, any app's packages |
++| `realm_client` | HTTP client for `Endpoint`s (`ApiClient`); later WebSocket, bootstrap fetch, session storage | `realm_core`, `realm_protocol`, `http` | Widgets, any app's packages |
+ | `<app>_core` (e.g. `tavern_core`, `grimoire_core`) | App-specific pure-Dart domain types (`Money`, `NoteDocument`, `NoteGraph`, etc.) | `realm_core`, `meta` | Flutter, IO, HTTP, another app's packages |
+ | `<app>_protocol` (e.g. `tavern_protocol`, `grimoire_protocol`) | That app's pure-Dart shared DTOs, `Endpoint` constants, live event types | `realm_core`, `realm_protocol`, its own `<app>_core`, `meta` | Flutter, HTTP clients, `dart:io`, another app's packages |
+ | `<app>_<feature>` (e.g. `tavern_menu`) | One feature: `lib/src/ui/`, `lib/src/cubit/`, `lib/src/repositories/` | `realm_*` client packages, its own `<app>_*` packages | Another feature package; another app's packages; `api.call` outside `repositories/` |
+diff --git a/packages/realm_client/AGENTS.md b/packages/realm_client/AGENTS.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..defc6ac81a6be3957756cee555845e04f400cd71
+--- /dev/null
++++ b/packages/realm_client/AGENTS.md
+@@ -0,0 +1,8 @@
++# packages/realm_client
++
++- **Purpose**: App-neutral typed HTTP client for Realm endpoints.
++- **Allowed deps**: `http`, `realm_core`, `realm_protocol` (never Flutter, never `dart:io`).
++- **Public API**: `lib/realm_client.dart` (`ApiClient`).
++- **Commands**: `./scripts/check.sh --quiet packages/realm_client`.
++- **Invariants**: Expected failures come back as `Err`, never as exceptions; runs in the browser, so no `dart:io`; only feature `repositories/` call it.
++- **Tier**: at least Tier 2; run `./scripts/changes.py`.
+diff --git a/packages/realm_client/CLAUDE.md b/packages/realm_client/CLAUDE.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..43c994c2d3617f947bcb5adf1933e21dabe46bb5
+--- /dev/null
++++ b/packages/realm_client/CLAUDE.md
+@@ -0,0 +1 @@
++@AGENTS.md
+diff --git a/packages/realm_client/analysis_options.yaml b/packages/realm_client/analysis_options.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..233d414315366c23a31d36ec4389a661570d100e
+--- /dev/null
++++ b/packages/realm_client/analysis_options.yaml
+@@ -0,0 +1 @@
++include: package:realm_lints/dart.yaml
+diff --git a/packages/realm_client/lib/realm_client.dart b/packages/realm_client/lib/realm_client.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb649d539c254b6b00c206b10c9e0225709e7984
+--- /dev/null
++++ b/packages/realm_client/lib/realm_client.dart
+@@ -0,0 +1,4 @@
++/// App-neutral typed HTTP client for Realm endpoints.
++library;
++
++export 'src/api_client.dart';
+diff --git a/packages/realm_client/lib/src/api_client.dart b/packages/realm_client/lib/src/api_client.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..f54b57ca6db874ab98c1b9a83ef67d4c5f2ee5fd
+--- /dev/null
++++ b/packages/realm_client/lib/src/api_client.dart
+@@ -0,0 +1,111 @@
++import 'dart:async';
++import 'dart:convert';
++
++import 'package:http/http.dart' as http;
++import 'package:realm_core/realm_core.dart';
++import 'package:realm_protocol/realm_protocol.dart';
++
++/// Calls typed [Endpoint]s on the server named by [config].
++///
++/// Never throws for expected failures: a lost connection, a timeout, an error
++/// status, and an unreadable answer all come back as an [Err].
++class ApiClient({
++  required final ClientEndpointConfig config,
++  http.Client? httpClient,
++  final Duration timeout = const Duration(seconds: 15),
++}) {
++  final http.Client _http = httpClient ?? http.Client();
++
++  /// Sends [body] to [endpoint], filling `:name` path segments from [params].
++  Future<ApiResult<Res>> call<Req, Res>(
++    Endpoint<Req, Res> endpoint,
++    Req body, {
++    Map<String, String> params = const {},
++  }) async {
++    final request = http.Request(
++      endpoint.method.wireName,
++      config.endpoint(endpoint.resolvePath(params)),
++    );
++    if (endpoint.method != .get && endpoint.method != .delete) {
++      request.headers['content-type'] = 'application/json';
++      request.body = jsonEncode(endpoint.encodeRequest(body));
++    }
++
++    final http.Response response;
++    try {
++      response = await _send(request).timeout(timeout);
++    } on TimeoutException {
++      return Err(
++        ApiError(code: .networkError, message: 'The server did not answer.'),
++      );
++    } on http.ClientException {
++      return Err(
++        ApiError(code: .networkError, message: 'Could not reach the server.'),
++      );
++    }
++
++    final json = _decodeObject(response.bodyBytes);
++    if (response.statusCode < 200 || response.statusCode >= 300) {
++      return Err(_errorFrom(response.statusCode, json));
++    }
++    final value = json == null
++        ? null
++        : _tryDecode(endpoint.decodeResponse, json);
++    return value == null
++        ? Err(
++            ApiError(
++              code: .internalError,
++              message: 'The server sent an answer this app cannot read.',
++            ),
++          )
++        : Ok(value);
++  }
++
++  /// Closes the connection pool. The client cannot be used afterwards.
++  void close() => _http.close();
++
++  Future<http.Response> _send(http.Request request) async =>
++      await http.Response.fromStream(await _http.send(request));
++}
++
++Map<String, Object?>? _decodeObject(List<int> bytes) {
++  try {
++    return switch (jsonDecode(utf8.decode(bytes))) {
++      final Map<String, Object?> json => json,
++      _ => null,
++    };
++  } on FormatException {
++    return null;
++  }
++}
++
++T? _tryDecode<T>(
++  T Function(Map<String, Object?>) decode,
++  Map<String, Object?> json,
++) {
++  try {
++    return decode(json);
++    // Realm's fromJson factories report bad wire data as ArgumentError.
++    // ignore: avoid_catching_errors
++  } on ArgumentError {
++    return null;
++  }
++}
++
++/// Prefers the server's own [ApiError]. A proxy may answer with something else.
++ApiError _errorFrom(int status, Map<String, Object?>? json) =>
++    (json == null ? null : _tryDecode(ApiError.fromJson, json)) ??
++    ApiError(
++      code: switch (status) {
++        401 => .unauthorized,
++        403 => .forbidden,
++        404 => .notFound,
++        409 => .conflict,
++        422 => .validationFailed,
++        429 => .rateLimited,
++        502 || 503 || 504 => .serviceUnavailable,
++        >= 400 && < 500 => .badRequest,
++        _ => .internalError,
++      },
++      message: 'The server answered with status $status.',
++    );
+diff --git a/packages/realm_client/pubspec.yaml b/packages/realm_client/pubspec.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd803ac7b1d493deb795dbc4db1dc6f6b1afd979
+--- /dev/null
++++ b/packages/realm_client/pubspec.yaml
+@@ -0,0 +1,18 @@
++name: realm_client
++description: "App-neutral typed HTTP client for Realm endpoints."
++version: 0.1.0
++publish_to: none
++
++environment:
++  sdk: ^3.14.0
++
++resolution: workspace
++
++dependencies:
++  http: ^1.7.0
++  realm_core: ^0.1.0
++  realm_protocol: ^0.1.0
++
++dev_dependencies:
++  realm_lints: ^0.1.0
++  test: ^1.30.0
+diff --git a/packages/realm_client/test/api_client_test.dart b/packages/realm_client/test/api_client_test.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..d4a1bd13b8acec33ce9862b317711d14863e775d
+--- /dev/null
++++ b/packages/realm_client/test/api_client_test.dart
+@@ -0,0 +1,119 @@
++import 'dart:async';
++import 'dart:convert';
++
++import 'package:http/http.dart' as http;
++import 'package:http/testing.dart';
++import 'package:realm_client/realm_client.dart';
++import 'package:realm_core/realm_core.dart';
++import 'package:realm_protocol/realm_protocol.dart';
++import 'package:test/test.dart';
++
++typedef _Json = Map<String, Object?>;
++
++_Json _identity(_Json json) => json;
++
++String _name(_Json json) => switch (json['name']) {
++  final String name => name,
++  final other => throw ArgumentError.value(other, 'name'),
++};
++
++const _rename = Endpoint<_Json, String>.put(
++  '/api/v1/items/:id',
++  decodeRequest: _identity,
++  encodeRequest: _identity,
++  decodeResponse: _name,
++  encodeResponse: _encodeName,
++);
++
++const _list = Endpoint<_Json, _Json>.get(
++  '/api/v1/items',
++  decodeRequest: _identity,
++  encodeRequest: _identity,
++  decodeResponse: _identity,
++  encodeResponse: _identity,
++);
++
++_Json _encodeName(String name) => {'name': name};
++
++ApiClient _client(
++  Future<http.Response> Function(http.Request) answer, {
++  Duration timeout = const Duration(seconds: 15),
++}) => ApiClient(
++  config: ClientEndpointConfig(
++    apiBaseUrl: Uri.parse('https://example.com/base'),
++  ),
++  httpClient: MockClient(answer),
++  timeout: timeout,
++);
++
++Future<ApiResult<String>> _callRename(ApiClient client) =>
++    client.call(_rename, {'name': 'Čaj'}, params: {'id': 'a/b'});
++
++void main() {
++  test('sends the typed request and decodes the answer as UTF-8', () async {
++    late http.Request sent;
++    final client = _client((request) async {
++      sent = request;
++      return http.Response.bytes(utf8.encode('{"name":"Čaj"}'), 200);
++    });
++    expect(await _callRename(client), const Ok<String, ApiError>('Čaj'));
++    expect(sent.method, 'PUT');
++    expect('${sent.url}', 'https://example.com/base/api/v1/items/a%2Fb');
++    expect(jsonDecode(utf8.decode(sent.bodyBytes)), {'name': 'Čaj'});
++  });
++
++  test('sends no body with GET', () async {
++    late http.Request sent;
++    final client = _client((request) async {
++      sent = request;
++      return http.Response('{}', 200);
++    });
++    expect((await client.call(_list, const {'x': 1})).isOk, isTrue);
++    expect(sent.bodyBytes, isEmpty);
++  });
++
++  test("returns the server's own error", () async {
++    final error = ApiError(code: .conflict, message: 'Taken.');
++    final client = _client(
++      (_) async => http.Response(jsonEncode(error.toJson()), 409),
++    );
++    expect((await _callRename(client)).errorOrNull, error);
++  });
++
++  test('maps an error page from a proxy by its status', () async {
++    for (final (status, code) in [
++      (404, ApiErrorCode.notFound),
++      (418, ApiErrorCode.badRequest),
++      (429, ApiErrorCode.rateLimited),
++      (500, ApiErrorCode.internalError),
++      (502, ApiErrorCode.serviceUnavailable),
++    ]) {
++      final client = _client((_) async => http.Response('<html>', status));
++      expect((await _callRename(client)).errorOrNull?.code, code);
++    }
++  });
++
++  test('returns an error for an unreadable answer', () async {
++    for (final body in ['', '<html>', '[]', '{"name":5}']) {
++      final client = _client((_) async => http.Response(body, 200));
++      final result = await _callRename(client);
++      expect(
++        result.errorOrNull?.code,
++        ApiErrorCode.internalError,
++        reason: body,
++      );
++    }
++  });
++
++  test('returns networkError when the connection fails or hangs', () async {
++    final offline = _client((_) => throw http.ClientException('offline'));
++    final hanging = _client(
++      (_) => Completer<http.Response>().future,
++      timeout: const Duration(milliseconds: 10),
++    );
++    for (final client in [offline, hanging]) {
++      final result = await _callRename(client);
++      expect(result.errorOrNull?.code, ApiErrorCode.networkError);
++    }
++  });
++}
+diff --git a/scripts/preview_app.mjs b/scripts/preview_app.mjs
+index 86ebf122208ff02472576bc6d6845aa13f0eae83..2d6b5063779a1c3f6a1eef7c245c1fbbf97d259c 100644
+--- a/scripts/preview_app.mjs
++++ b/scripts/preview_app.mjs
+@@ -7,13 +7,14 @@
+ //   --tap <id>         Click a Semantics(identifier: ...) node; repeatable, in order
+ //   --type <id>=<text> Fill a text field by identifier; repeatable, in order with --tap
+ //   --expect <text>    Fail unless this text is in the semantics tree at the end; repeatable
++//   --api <url>        Forward /api/ to this running server, as Caddy does in production
+ //   --path <path>      Route to open (default /)
+ //   --all              Shoot phone + desktop in light + dark (default: phone light)
+ //   --list             Print the identifiers on the page
+ //   --no-build         Reuse the previous build
+ import { spawnSync } from 'node:child_process';
+ import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+-import { createServer } from 'node:http';
++import { createServer, request as httpRequest } from 'node:http';
+ import { createRequire } from 'node:module';
+ import { extname, join, resolve, sep } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+@@ -28,7 +29,7 @@ function fail(message) {
+ }
+ 
+ const args = process.argv.slice(2);
+-const opts = { steps: [], expect: [], path: '/', all: false, list: false, build: true };
++const opts = { steps: [], expect: [], path: '/', api: null, all: false, list: false, build: true };
+ let app;
+ while (args.length) {
+   const arg = args.shift();
+@@ -39,6 +40,7 @@ while (args.length) {
+     if (!id || !text.length) fail('--type needs <id>=<text>');
+     opts.steps.push({ id, text: text.join('=') });
+   } else if (arg === '--expect') opts.expect.push(value());
++  else if (arg === '--api') opts.api = value();
+   else if (arg === '--path') opts.path = value();
+   else if (arg === '--all') opts.all = true;
+   else if (arg === '--list') opts.list = true;
+@@ -74,6 +76,15 @@ const types = {
+   '.json': 'application/json', '.wasm': 'application/wasm', '.css': 'text/css',
+ };
+ const server = createServer((req, res) => {
++  if (opts.api && req.url.startsWith('/api/')) {
++    const { host: _, ...headers } = req.headers;
++    const upstream = httpRequest(new URL(req.url, opts.api), { method: req.method, headers }, (r) => {
++      res.writeHead(r.statusCode, r.headers);
++      r.pipe(res);
++    });
++    upstream.on('error', () => res.writeHead(502).end());
++    return req.pipe(upstream);
++  }
+   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+   let file = resolve(join(webDir, path));
+   if (file !== webDir && !file.startsWith(webDir + sep)) return res.writeHead(403).end();

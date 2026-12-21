@@ -1,0 +1,4 @@
+{
+  "base": "7a041d7",
+  "task": "Add a public endpoint GET /api/v1/tavern/hours to the Tavern server that returns the venue's opening hours: for each weekday, zero or more periods with an opening and a closing time in the venue's local time. A period may end after midnight. Fixed example hours in memory are enough for now. Stop when it is committed and ./scripts/check.sh --quiet --changed passes; do not push or open a PR."
+}
