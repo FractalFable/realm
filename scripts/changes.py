@@ -41,7 +41,7 @@ RULES: list[tuple[int, list[str]]] = [
         "apps/*_server/**", "**/bloc/**", "**/cubit/**", "**/services/**",
         "**/repositories/**", "**/server/**", "**/db/**", "**/pubspec.*", ".claude/**",
         ".mcp.json", ".github/workflows/**", "docs/REVIEW_POLICY.md", "docs/MODEL_ROUTING.md",
-        "scripts/changes.py", "scripts/pr_gate.py",
+        "scripts/changes.py", "scripts/pr_gate.py", "scripts/ship.py",
     ]),
     (1, ["**/*.md", ".gitignore", "scripts/check*"]),
 ]

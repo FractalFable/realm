@@ -48,8 +48,8 @@ Changes to agent prompts, routing, or review policy go through [`agent-improver`
 ## 5. Commit, PR & Merge
 
 1. Conventional commit (`feat:`, `fix:`, `chore:`, `docs:`).
-2. Push and open a PR against `develop` with a **Verification Evidence** block: exact commands run, test pass counts, runtime/API proof, and the `Critic:` and `Lesson:` lines in the format that [`pr_gate.py`](../scripts/pr_gate.py) reads. CI blocks a PR that is too big, has no review result for its tier, or changed after the review without saying how. If only the PR text was wrong, edit it and re-run the failed job. No vague prose.
-3. Tier 1–3: enable CI-gated auto-merge ([Git Workflow](GIT_WORKFLOW.md) step 5). Tier 4: leave open for human sign-off.
+2. Write the PR body with a **Verification Evidence** block: exact commands run, test pass counts, runtime/API proof, and the `Critic:` and `Lesson:` lines in the format that [`pr_gate.py`](../scripts/pr_gate.py) reads. CI blocks a PR that is too big, has no review result for its tier, or changed after the review without saying how. If only the PR text was wrong, edit it and re-run the failed job. No vague prose.
+3. [`ship.py`](../scripts/ship.py) opens it ([Git Workflow](GIT_WORKFLOW.md) step 3): Tier 1–3 merges itself once CI passes, Tier 4 stays open for human sign-off.
 4. End the final response with a one-line reminder to run `/clear` before an unrelated task.
 
 ## 6. Token Rules
