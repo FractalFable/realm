@@ -4,16 +4,18 @@ Agents review each other's work through one read-only subagent, [`critic`](../.c
 
 ## Pre-Review Gate (0 LLM Tokens)
 
-Run [`./scripts/check.sh --quiet`](../scripts/check.sh) (format, `dart analyze --fatal-infos`, hygiene, package tests) **before** `critic` and pass `check.sh: PASSED` in the brief. `critic` never re-runs it and ignores anything it enforces.
+Run [`./scripts/check.sh --quiet --changed`](../scripts/check.sh) (format, `dart analyze --fatal-infos`, hygiene, tests of changed packages and their dependents; CI runs all tests) **before** `critic` and pass `check.sh: PASSED` in the brief. `critic` never re-runs it and ignores anything it enforces.
 
 ## Risk Tiers
 
-| Tier | Risk | Typical Paths | Focus |
+**Run [`./scripts/changes.py`](../scripts/changes.py) to get the tier, `critic` model, merge rule, and diff size.** Its `RULES` list is the source of truth for paths; the table gives examples and what to look for. CI prints the same report on every PR.
+
+| Tier | Risk | Example Paths | Focus |
 | :--- | :--- | :--- | :--- |
 | **Tier 1** | Low | `docs/**` *(non-Tier 3/4)*, `*.md`, `.gitignore`, `scripts/check*`, formatting diffs | Clarity, valid links, lean root `AGENTS.md`, zero fixed venue brands or external project names, no secrets |
 | **Tier 2** | Standard | `packages/realm_ui/**`, `**/widgets/**`, `**/screens/**`, `**/theme/**`, `packages/realm_lints/**`, UI tests | Brand-agnostic theming (`VenueBranding`), no hardcoded `lib/` URLs or client secrets, `ValueKey` + `Semantics`, light/dark tests, widget disposal |
-| **Tier 3** | High | `packages/realm_core/**`, `**/bloc/**`, `**/cubit/**`, `**/services/**`, `**/repositories/**`, `**/server/**`, `**/db/**`, `pubspec.*`, `.claude/**`, `.mcp.json`, `.github/workflows/**`, `docs/REVIEW_POLICY.md`, `docs/MODEL_ROUTING.md` | Domain invariants, edge cases, concurrency/races, reversible migrations, error handling, failure-path tests |
-| **Tier 4** | Critical | `**/payment*/**`, `**/billing/**`, `**/checkout/**`, `**/pos/**`, `**/fiscal*/**`, `**/auth/**`, `**/security/**`, `**/crypto/**`, `docs/CONFIG_AND_SECRETS.md`, `scripts/deploy*`, `compose.production*`, `.claude/agents/security-auditor.md`, `**/migrations/**`, `**/e2ee/**`, key derivation | Adversarial audit: integer-cents/rounding, idempotency/double-charge, authz, AAD-bound AEAD BYOK encryption, masked `keyHint` (`>= 16` chars), injection, rollback safety (+ human sign-off) |
+| **Tier 3** | High | `packages/realm_core/**`, `packages/realm_server_kit/**`, `packages/*_protocol/**`, `apps/*_server/**`, `**/bloc/**`, `**/cubit/**`, `**/services/**`, `**/repositories/**`, `**/server/**`, `**/db/**`, `pubspec.*`, `.claude/**`, `.mcp.json`, `.github/workflows/**`, `docs/REVIEW_POLICY.md`, `docs/MODEL_ROUTING.md` | Domain invariants, edge cases, concurrency/races, reversible migrations, error handling, failure-path tests |
+| **Tier 4** | Critical | `**/payment*/**`, `**/billing/**`, `**/checkout/**`, `**/pos/**`, `**/fiscal*/**`, `**/auth/**`, `**/security/**`, `**/crypto/**`, `docs/CONFIG_AND_SECRETS.md`, `scripts/deploy*`, `compose*.yaml`, `Caddyfile`, `**/integrations/**`, `.claude/agents/security-auditor.md`, `**/migrations/**`, `**/e2ee/**`, key derivation | Adversarial audit: integer-cents/rounding, idempotency/double-charge, authz, AAD-bound AEAD BYOK encryption, masked `keyHint` (`>= 16` chars), injection, rollback safety (+ human sign-off) |
 
 ## Review Routing by Tier
 
@@ -28,10 +30,10 @@ Run [`./scripts/check.sh --quiet`](../scripts/check.sh) (format, `dart analyze -
 
 ## Routing & Token Rules
 
-1. **Content overrides path**: Any file touching payments, fiscalization, authn/authz, E2EE/key handling, BYOK secrets, DB migrations, or financial math promotes to **Tier 4**; shared client/server models (DTOs) promote to **Tier 3**.
-2. **Highest tier wins**: A multi-file diff is reviewed at the tier of its riskiest file, in **1 single pass** (no fan-out). Split diffs `> 15` files or `> 500` lines into smaller PRs instead of fanning out reviewers.
+1. **Content overrides path**: `changes.py` prints `MAYBE TIER 4` when new lines mention secrets, payments, or tables; decide and say why in the PR. Any file touching payments, fiscalization, authn/authz, E2EE/key handling, BYOK secrets, DB migrations, or financial math promotes to **Tier 4**; shared client/server models (DTOs) promote to **Tier 3**.
+2. **Highest tier wins**: A multi-file diff is reviewed at the tier of its riskiest file, in **1 single pass** (no fan-out). When `changes.py` prints `TOO BIG` (`> 15` files or `> 500` lines, not counting tests and the lockfile), split the work into smaller PRs, each passing on its own. If it cannot be split, say why in the PR.
 3. **Diff stays in the critic**: `critic` runs `git diff` itself; the caller sends only the goal, tier, file list (`git diff --stat`), and truncated verification output.
-4. **Delta-only re-reviews, max 2**: After a FAIL, fix, re-run `check.sh --quiet`, and send only the touched files + prior findings. After the 2nd FAIL, stop and report (circuit breaker).
+4. **Delta-only re-reviews, max 2**: After a FAIL, fix, re-run `check.sh --quiet --changed`, and send only the touched files + prior findings. After the 2nd FAIL, stop and report (circuit breaker).
 
 ## Verdicts
 

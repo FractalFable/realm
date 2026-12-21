@@ -5,16 +5,20 @@ set -euo pipefail
 # Usage:
 #   ./scripts/check.sh                     # Full workspace check
 #   ./scripts/check.sh --quiet             # Single-line output on success (prints full errors on failure)
+#   ./scripts/check.sh --quiet --changed   # Tests only changed packages and their dependents
 #   ./scripts/check.sh [--quiet] <pkg_dir> # Scoped test run for one package + workspace format/analyze/hygiene
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 QUIET=0
+CHANGED=0
 TARGETS=()
 for arg in "$@"; do
   case "$arg" in
     -q|--quiet) QUIET=1 ;;
+    --changed) CHANGED=1 ;;
+    -*) echo "check.sh: unknown option $arg" >&2; exit 2 ;;
     *) TARGETS+=("$arg") ;;
   esac
 done
@@ -38,6 +42,7 @@ run_step() {
 run_step "Checking formatting..." dart format --output=none --set-exit-if-changed .
 run_step "Running workspace static analysis..." dart analyze --fatal-infos
 run_step "Running deterministic hygiene checks..." ./scripts/check_hygiene.py
+run_step "Testing scripts..." python3 scripts/test_changes.py
 
 run_tests_in() {
   local dir="${1%/}"
@@ -50,7 +55,13 @@ run_tests_in() {
   fi
 }
 
-if [[ "${#TARGETS[@]}" -gt 0 ]]; then
+if [[ "$CHANGED" -eq 1 ]]; then
+  # Separate assignment, so a failure in changes.py stops the check.
+  changed="$(./scripts/changes.py --packages)"
+  for pkg_dir in $changed; do
+    run_tests_in "$pkg_dir"
+  done
+elif [[ "${#TARGETS[@]}" -gt 0 ]]; then
   for pkg_dir in "${TARGETS[@]}"; do
     run_tests_in "$pkg_dir"
   done
@@ -62,7 +73,13 @@ else
 fi
 
 if [[ "$QUIET" -eq 1 ]]; then
-  echo "CHECK_OK: format, analyze, hygiene, and tests passed."
+  scope="all tests"
+  [[ "${#TARGETS[@]}" -gt 0 ]] && scope="tests in ${TARGETS[*]}"
+  if [[ "$CHANGED" -eq 1 ]]; then
+    scope="tests in ${changed//$'\n'/ }"
+    [[ -n "$changed" ]] || scope="script tests (no package changed)"
+  fi
+  echo "CHECK_OK: format, analyze, hygiene, and ${scope} passed."
 else
   echo "==> All deterministic checks passed!"
 fi
