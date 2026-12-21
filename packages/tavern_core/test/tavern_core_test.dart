@@ -18,6 +18,7 @@ void main() {
       [0, 0],
     );
     expect(digits('KWD'), 3);
+    expect(digits('CLF'), 4);
   });
 
   group('Money', () {

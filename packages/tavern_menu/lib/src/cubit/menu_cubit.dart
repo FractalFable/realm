@@ -84,8 +84,9 @@ class MenuCubit extends Cubit<MenuState> {
 
   final MenuRepository _repository;
   int _latestLoad = 0;
+  Set<Allergen> _avoided = const {};
 
-  /// Fetches the menu. If called again meanwhile, only the last call counts.
+  /// Fetches the menu again, keeping the avoided allergens. If called again meanwhile, only the last call counts.
   Future<void> load() async {
     final thisLoad = ++_latestLoad;
     emit(const MenuLoading());
@@ -93,20 +94,21 @@ class MenuCubit extends Cubit<MenuState> {
     if (isClosed || thisLoad != _latestLoad) {
       return;
     }
-    emit(result.fold(onOk: MenuReady.new, onErr: MenuFailure.new));
+    emit(
+      result.fold(
+        onOk: (menu) => MenuReady(menu, avoided: _avoided),
+        onErr: MenuFailure.new,
+      ),
+    );
   }
 
   /// Starts or stops hiding items that contain [allergen].
   void toggleAvoided(Allergen allergen) {
     if (state case MenuReady(:final menu, :final avoided)) {
-      emit(
-        MenuReady(
-          menu,
-          avoided: avoided.contains(allergen)
-              ? avoided.difference({allergen})
-              : {...avoided, allergen},
-        ),
-      );
+      _avoided = avoided.contains(allergen)
+          ? avoided.difference({allergen})
+          : {...avoided, allergen};
+      emit(MenuReady(menu, avoided: _avoided));
     }
   }
 }
