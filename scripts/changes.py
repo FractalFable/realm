@@ -3,6 +3,7 @@
 
     ./scripts/changes.py             # Tier, reviewer, merge rule, size
     ./scripts/changes.py --packages  # Changed packages plus everything that depends on them
+    ./scripts/changes.py --flows     # Apps whose flows.json must run (see run_flows.mjs)
 
 RULES below is the source of truth for path tiers (docs/REVIEW_POLICY.md explains
 what each tier means). Content can still raise a tier; it can never lower one.
@@ -11,6 +12,7 @@ what each tier means). Content can still raise a tier; it can never lower one.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import pathlib
 import re
@@ -54,6 +56,11 @@ SENSITIVE_RE = re.compile(
 )
 # A change to one of these can break any package.
 GLOBAL_FILES = ("pubspec.yaml", "pubspec.lock", ".flutter-version", "analysis_options.yaml")
+# A change to one of these can break any app flow.
+FLOW_FILES = (
+    "scripts/run_flows.mjs", "scripts/preview_app.mjs", "scripts/changes.py",
+    ".github/workflows/check.yml",
+)
 
 
 def glob_to_regex(glob: str) -> re.Pattern[str]:
@@ -130,6 +137,25 @@ def workspace_deps() -> dict[str, set[str]]:
     }
 
 
+def flow_apps(
+    paths: list[str], affected: list[str], servers: dict[str, str | None]
+) -> list[str]:
+    """`servers` maps each app with flows to the server app it runs against."""
+    if any(p in FLOW_FILES for p in paths):
+        return sorted(servers)
+    return sorted(
+        app for app, server in servers.items()
+        if f"apps/{app}" in affected or f"apps/{server}" in affected
+    )
+
+
+def workspace_flows() -> dict[str, str | None]:
+    return {
+        p.parent.name: json.loads(p.read_text(encoding="utf-8")).get("server", {}).get("app")
+        for p in (ROOT / "apps").glob("*/flows.json")
+    }
+
+
 def sensitive_files(base: str, files: dict[str, int]) -> list[str]:
     hits = []
     for path in files:
@@ -147,12 +173,16 @@ def sensitive_files(base: str, files: dict[str, int]) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--packages", action="store_true")
+    parser.add_argument("--flows", action="store_true")
     args = parser.parse_args()
 
     base = merge_base()
     files = changed_files(base)
-    if args.packages:
-        print("\n".join(affected_packages(list(files), workspace_deps())))
+    if args.packages or args.flows:
+        names = affected_packages(list(files), workspace_deps())
+        if args.flows:
+            names = flow_apps(list(files), names, workspace_flows())
+        print("\n".join(names))
         return 0
     if not files:
         print("No changes.")

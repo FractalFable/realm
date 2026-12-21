@@ -1,0 +1,9 @@
+{
+  "flows": [
+    { "name": "open_workspace", "args": ["--all"] },
+    {
+      "name": "search_without_match",
+      "args": ["--type", "grimoire_search_field=zzz", "--expect", "No notes match"]
+    }
+  ]
+}

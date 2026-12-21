@@ -7,11 +7,14 @@
 //   --tap <id>         Click a Semantics(identifier: ...) node; repeatable, in order
 //   --type <id>=<text> Fill a text field by identifier; repeatable, in order with --tap
 //   --expect <text>    Fail unless this text is in the semantics tree at the end; repeatable
+//   --absent <text>    Fail if this text is in the semantics tree at the end; repeatable
 //   --api <url>        Forward /api/ to this running server, as Caddy does in production
 //   --path <path>      Route to open (default /)
 //   --all              Shoot phone + desktop in light + dark (default: phone light)
 //   --list             Print the identifiers on the page
 //   --no-build         Reuse the previous build
+//   --name <folder>    Save screenshots in build/preview/<app>/<folder>
+// PREVIEW_CHANNEL=chrome uses the installed Chrome instead of Playwright's Chromium.
 import { spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
@@ -29,7 +32,7 @@ function fail(message) {
 }
 
 const args = process.argv.slice(2);
-const opts = { steps: [], expect: [], path: '/', api: null, all: false, list: false, build: true };
+const opts = { steps: [], expect: [], absent: [], path: '/', api: null, name: '', all: false, list: false, build: true };
 let app;
 while (args.length) {
   const arg = args.shift();
@@ -40,7 +43,9 @@ while (args.length) {
     if (!id || !text.length) fail('--type needs <id>=<text>');
     opts.steps.push({ id, text: text.join('=') });
   } else if (arg === '--expect') opts.expect.push(value());
+  else if (arg === '--absent') opts.absent.push(value());
   else if (arg === '--api') opts.api = value();
+  else if (arg === '--name') opts.name = value();
   else if (arg === '--path') opts.path = value();
   else if (arg === '--all') opts.all = true;
   else if (arg === '--list') opts.list = true;
@@ -103,11 +108,11 @@ const desktop = { name: 'desktop', width: 1280, height: 800 };
 const shots = opts.all
   ? [phone, desktop].flatMap((v) => ['light', 'dark'].map((scheme) => ({ ...v, scheme })))
   : [{ ...phone, scheme: 'light' }];
-const outDir = join(root, 'build/preview', app);
+const outDir = join(root, 'build/preview', app, opts.name);
 mkdirSync(outDir, { recursive: true });
 
 const problems = [];
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: process.env.PREVIEW_CHANNEL });
 try {
   for (const { name, width, height, scheme } of shots) {
     const label = `${name}-${scheme}`;
@@ -149,6 +154,9 @@ try {
       });
       for (const text of opts.expect) {
         if (!tree.text.includes(text)) problems.push(`${label}: text not found: ${text}`);
+      }
+      for (const text of opts.absent) {
+        if (tree.text.includes(text)) problems.push(`${label}: text should be gone: ${text}`);
       }
       if (opts.list) console.log(`${label} identifiers: ${[...new Set(tree.ids)].join(', ') || '(none)'}`);
     } catch (e) {

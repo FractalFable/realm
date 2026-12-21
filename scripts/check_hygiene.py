@@ -166,7 +166,7 @@ def check_package_docs(errors: list[str]) -> None:
 
 
 def check_flutter_apps(errors: list[str]) -> None:
-    """Flutter apps must be runnable on web and ship the icon font."""
+    """Flutter apps must run on web, ship the icon font, and have CI flows."""
     for pubspec in sorted(ROOT.glob("apps/*/pubspec.yaml")):
         text = pubspec.read_text(encoding="utf-8")
         if "flutter" not in extract_pubspec_dependencies(text):
@@ -174,6 +174,8 @@ def check_flutter_apps(errors: list[str]) -> None:
         rel = pubspec.relative_to(ROOT)
         if not (pubspec.parent / "web" / "index.html").is_file():
             errors.append(f"{rel}: Flutter app has no web/index.html")
+        if not (pubspec.parent / "flows.json").is_file():
+            errors.append(f"{rel}: Flutter app has no flows.json (see scripts/run_flows.mjs)")
         if not MATERIAL_ICONS_RE.search(text):
             errors.append(
                 f"{rel}: missing 'uses-material-design: true' (icons render as empty boxes)"

@@ -2,7 +2,7 @@
 
 import unittest
 
-from changes import affected_packages, tier_of
+from changes import affected_packages, flow_apps, tier_of
 
 
 class TierOf(unittest.TestCase):
@@ -56,6 +56,20 @@ class AffectedPackages(unittest.TestCase):
 
     def test_lockfile_affects_everything(self):
         self.assertEqual(affected_packages(["pubspec.lock"], self.deps), sorted(self.deps))
+
+
+class FlowApps(unittest.TestCase):
+    servers = {"guest": "server", "staff": None}
+
+    def test_app_or_its_server_changed(self):
+        self.assertEqual(flow_apps([], ["apps/guest"], self.servers), ["guest"])
+        self.assertEqual(flow_apps([], ["apps/server"], self.servers), ["guest"])
+        self.assertEqual(flow_apps(["docs/A.md"], [], self.servers), [])
+
+    def test_runner_change_affects_every_app(self):
+        self.assertEqual(
+            flow_apps(["scripts/run_flows.mjs"], [], self.servers), ["guest", "staff"]
+        )
 
 
 if __name__ == "__main__":
