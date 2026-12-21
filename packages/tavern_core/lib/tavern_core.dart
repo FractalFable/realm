@@ -6,6 +6,7 @@ export 'package:realm_core/realm_core.dart'
         VenueCapabilities,
         VenueConfig;
 
+export 'src/allergen.dart';
 export 'src/localized_text.dart';
 export 'src/money.dart';
 export 'src/table_code.dart';

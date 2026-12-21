@@ -1,0 +1,8 @@
+# packages/tavern_protocol
+
+- **Purpose**: Tavern DTOs and typed endpoints shared by the server and the apps.
+- **Allowed deps**: `meta`, `realm_protocol`, `tavern_core` (never Flutter, never `dart:io`).
+- **Public API**: `lib/tavern_protocol.dart` (`getMenu`, `MenuDto`, `MenuCategoryDto`, `MenuItemDto`).
+- **Commands**: `./scripts/check.sh --quiet packages/tavern_protocol`.
+- **Invariants**: Everything that crosses the wire is defined here once; decoding throws `ArgumentError` naming the bad field; prices are never negative and share one currency per menu; sold-out items stay in the menu with `isAvailable: false`.
+- **Tier**: at least Tier 3; run `./scripts/changes.py`.
