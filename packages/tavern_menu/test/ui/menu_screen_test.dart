@@ -1,0 +1,139 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_menu/tavern_menu.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../sample_menu.dart';
+
+void main() {
+  Future<void> pump(
+    WidgetTester tester,
+    List<ApiResult<MenuDto>> results, {
+    MenuLanguage language = .en,
+    Brightness brightness = .light,
+    int seed = 0xFF6B2D5C,
+  }) async {
+    final cubit = MenuCubit(
+      FakeMenuRepository([for (final result in results) Future.value(result)]),
+    );
+    addTearDown(cubit.close);
+    unawaited(cubit.load());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildRealmTheme(
+          VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
+          brightness: brightness,
+        ),
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: cubit,
+            child: MenuScreen(language: language),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('shows prices, allergens, and sold-out items', (tester) async {
+    await pump(tester, [Ok(sampleMenu)]);
+    expect(find.text('Drinks'), findsOneWidget);
+    expect(find.text('€3.80'), findsNWidgets(2));
+    expect(find.text('Contains: Gluten, Milk'), findsOneWidget);
+    expect(find.text('Sold out'), findsOneWidget);
+  });
+
+  testWidgets('speaks Slovenian', (tester) async {
+    await pump(tester, [Ok(sampleMenu)], language: .sl);
+    expect(find.text('Pijače'), findsOneWidget);
+    expect(find.text('3,80\u00A0€'), findsNWidgets(2));
+    expect(find.text('Vsebuje: Gluten, Mleko'), findsOneWidget);
+    expect(find.text('Razprodano'), findsOneWidget);
+  });
+
+  testWidgets('hides items with a chosen allergen', (tester) async {
+    await pump(tester, [Ok(sampleMenu)]);
+    await tester.tap(find.byKey(const ValueKey('tavern_menu_avoid_gluten')));
+    await tester.pumpAndSettle();
+    expect(find.text('Lager'), findsNothing);
+    expect(find.text('Kitchen'), findsNothing);
+    expect(find.text('Lemonade'), findsOneWidget);
+  });
+
+  testWidgets('offers a retry after a failure', (tester) async {
+    await pump(tester, [
+      Err(ApiError(code: .networkError, message: 'Offline.')),
+      Ok(sampleMenu),
+    ]);
+    expect(find.text('We could not load the menu.'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tavern_menu_retry_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Lager'), findsOneWidget);
+  });
+
+  testWidgets('explains an empty menu', (tester) async {
+    await pump(tester, [Ok(MenuDto(categories: const []))]);
+    expect(find.text('The menu is empty right now.'), findsOneWidget);
+  });
+
+  testWidgets('treats categories without items as an empty menu', (
+    tester,
+  ) async {
+    final category = sampleMenu.categories.first.copyWith(items: const []);
+    await pump(tester, [
+      Ok(MenuDto(categories: [category])),
+    ]);
+    expect(find.text('The menu is empty right now.'), findsOneWidget);
+  });
+
+  testWidgets('warns about allergies even if none are declared', (
+    tester,
+  ) async {
+    final category = sampleMenu.categories.first;
+    await pump(tester, [
+      Ok(
+        MenuDto(
+          categories: [
+            category.copyWith(items: [category.items.last]),
+          ],
+        ),
+      ),
+    ]);
+    expect(find.byType(FilterChip), findsNothing);
+    expect(find.text('Allergies? Please also tell our staff.'), findsOneWidget);
+  });
+
+  test('formats currencies by their ISO 4217 decimal places', () {
+    String price(int minorUnits, String code) => MenuLanguage.en.price(
+      Money(minorUnits: minorUnits, currencyCode: code),
+    );
+    expect(price(38000, 'RSD'), contains('380.00'));
+    expect(price(380, 'JPY'), contains('380'));
+    expect(price(380, 'JPY'), isNot(contains('.')));
+  });
+
+  for (final (brightness, seed, size) in [
+    (Brightness.light, 0xFF6B2D5C, const Size(390, 844)),
+    (Brightness.dark, 0xFF1B5E20, const Size(1280, 800)),
+  ]) {
+    testWidgets('meets accessibility guidelines, ${brightness.name}', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await pump(tester, [Ok(sampleMenu)], brightness: brightness, seed: seed);
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      semantics.dispose();
+    });
+  }
+}
