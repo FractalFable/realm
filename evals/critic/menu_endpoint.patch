@@ -1,0 +1,366 @@
+diff --git a/apps/tavern_server/AGENTS.md b/apps/tavern_server/AGENTS.md
+index ce4954100c8de9b7211d36dc66c76eddef32d23e..0b530117f0d257b5e5c50c606977235e4af70662 100644
+--- a/apps/tavern_server/AGENTS.md
++++ b/apps/tavern_server/AGENTS.md
+@@ -1,8 +1,9 @@
+ # apps/tavern_server
+ 
+ - **Purpose**: Tavern backend server built on `realm_server_kit` and `tavern_core`.
+-- **Allowed deps**: `realm_core`, `realm_server_kit`, `tavern_core`, `relic` (never Flutter, never `grimoire_*`).
+-- **Public API**: `lib/tavern_server.dart` (`createTavernServerApp`) and `bin/tavern_server.dart`.
+-- **Commands**: `(cd apps/tavern_server && dart test --reporter=failures-only)` and `./scripts/check.sh --quiet`.
++- **Allowed deps**: `realm_core`, `realm_protocol`, `realm_server_kit`, `tavern_core`, `tavern_protocol`, `relic` (never Flutter, never `grimoire_*`).
++- **Public API**: `lib/tavern_server.dart` (`createTavernServerApp`, `MenuRepository`) and `bin/tavern_server.dart`.
++- **Commands**: `(cd apps/tavern_server && dart test --reporter=failures-only)` and `./scripts/check.sh --quiet`; run it with `TAVERN_MENU_FILE=apps/tavern_server/example/menu.json dart run apps/tavern_server/bin/tavern_server.dart`.
++- **Environment**: `HOST`, `PORT`, `TAVERN_NAME`, `TAVERN_MENU_FILE` (menu JSON, read at startup, until the menu moves to Postgres), `TRUST_PROXY=true` only behind a reverse proxy.
+ - **Invariants**: Server-authoritative prices/totals; zero BYOK secrets in bootstrap; zero hardcoded `http(s)://` URLs in `lib/`.
+ - **Tier**: Tier 3 minimum (`apps/*_server/**`); Tier 4 for `auth/`, `payments/`, `integrations/`, `migrations/`.
+diff --git a/apps/tavern_server/bin/tavern_server.dart b/apps/tavern_server/bin/tavern_server.dart
+index 88004ca4308e96da05efef97f3c4a1a95a123554..0b771518c2f17d67e4345b1a686c903565313a08 100644
+--- a/apps/tavern_server/bin/tavern_server.dart
++++ b/apps/tavern_server/bin/tavern_server.dart
+@@ -13,7 +13,14 @@ Future<void> main() async {
+   final bootstrap = VenueBootstrap(
+     branding: VenueBranding(name: venueName, primaryColorArgb: 0xFF6B2D5C),
+   );
+-  final app = createTavernServerApp(bootstrap);
++  final menuFile = Platform.environment['TAVERN_MENU_FILE'];
++  final app = createTavernServerApp(
++    bootstrap,
++    menu: menuFile == null
++        ? null
++        : InMemoryMenuRepository.fromFile(File(menuFile)),
++    trustProxy: Platform.environment['TRUST_PROXY'] == 'true',
++  );
+   final address =
+       (await InternetAddress.lookup(host)).firstOrNull ??
+       InternetAddress.loopbackIPv4;
+diff --git a/apps/tavern_server/example/menu.json b/apps/tavern_server/example/menu.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..c7880c13cc3e8d80960da0a0ca0bac1d7c1911fa
+--- /dev/null
++++ b/apps/tavern_server/example/menu.json
+@@ -0,0 +1,123 @@
++{
++  "categories": [
++    {
++      "id": "drinks",
++      "name": {
++        "en": "Drinks",
++        "sl": "Pijače"
++      },
++      "items": [
++        {
++          "id": "lager",
++          "name": {
++            "en": "House lager",
++            "sl": "Hišno pivo"
++          },
++          "description": {
++            "en": "Crisp and light, 0.5 l",
++            "sl": "Sveže in lahko, 0,5 l"
++          },
++          "price": {
++            "minorUnits": 380,
++            "currencyCode": "EUR"
++          },
++          "allergens": [
++            "gluten"
++          ],
++          "isAvailable": true
++        },
++        {
++          "id": "lemonade",
++          "name": {
++            "en": "Lemonade",
++            "sl": "Limonada"
++          },
++          "price": {
++            "minorUnits": 290,
++            "currencyCode": "EUR"
++          },
++          "allergens": [],
++          "isAvailable": true
++        },
++        {
++          "id": "white-wine",
++          "name": {
++            "en": "White wine",
++            "sl": "Belo vino"
++          },
++          "description": {
++            "en": "Dry, 0.15 l",
++            "sl": "Suho, 0,15 l"
++          },
++          "price": {
++            "minorUnits": 320,
++            "currencyCode": "EUR"
++          },
++          "allergens": [
++            "sulphites"
++          ],
++          "isAvailable": false
++        }
++      ]
++    },
++    {
++      "id": "kitchen",
++      "name": {
++        "en": "Kitchen",
++        "sl": "Kuhinja"
++      },
++      "items": [
++        {
++          "id": "cheese-toastie",
++          "name": {
++            "en": "Cheese toastie",
++            "sl": "Sirov toast"
++          },
++          "description": {
++            "en": "With pickles on the side",
++            "sl": "S kislimi kumaricami"
++          },
++          "price": {
++            "minorUnits": 550,
++            "currencyCode": "EUR"
++          },
++          "allergens": [
++            "gluten",
++            "milk"
++          ],
++          "isAvailable": true
++        },
++        {
++          "id": "tomato-soup",
++          "name": {
++            "en": "Tomato soup",
++            "sl": "Paradižnikova juha"
++          },
++          "price": {
++            "minorUnits": 480,
++            "currencyCode": "EUR"
++          },
++          "allergens": [
++            "celery"
++          ],
++          "isAvailable": true
++        },
++        {
++          "id": "peanuts",
++          "name": {
++            "en": "Roasted peanuts",
++            "sl": "Praženi arašidi"
++          },
++          "price": {
++            "minorUnits": 250,
++            "currencyCode": "EUR"
++          },
++          "allergens": [
++            "peanuts"
++          ],
++          "isAvailable": true
++        }
++      ]
++    }
++  ]
++}
+diff --git a/apps/tavern_server/lib/src/menu/endpoints/menu_endpoints.dart b/apps/tavern_server/lib/src/menu/endpoints/menu_endpoints.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..e750c113506453bf6e352cc3c86e79d1bf5dd1f5
+--- /dev/null
++++ b/apps/tavern_server/lib/src/menu/endpoints/menu_endpoints.dart
+@@ -0,0 +1,15 @@
++import 'package:realm_protocol/realm_protocol.dart';
++import 'package:realm_server_kit/realm_server_kit.dart';
++import 'package:relic/relic.dart' show RelicApp;
++import 'package:tavern_protocol/tavern_protocol.dart';
++
++import '../repositories/menu_repository.dart';
++
++/// Registers the public menu routes.
++void registerMenuEndpoints(
++  RelicApp app,
++  MenuRepository menu, {
++  required RateLimiter limiter,
++}) {
++  app.handle(getMenu, (_, _) async => Ok(await menu.load()), limiter: limiter);
++}
+diff --git a/apps/tavern_server/lib/src/menu/repositories/menu_repository.dart b/apps/tavern_server/lib/src/menu/repositories/menu_repository.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..9de54d268e9996ac26cc8cfe9675e38b34570664
+--- /dev/null
++++ b/apps/tavern_server/lib/src/menu/repositories/menu_repository.dart
+@@ -0,0 +1,42 @@
++import 'dart:convert';
++import 'dart:io';
++
++import 'package:tavern_protocol/tavern_protocol.dart';
++
++/// Where the server reads the venue's menu from.
++abstract interface class MenuRepository {
++  /// The current menu, including sold-out items.
++  Future<MenuDto> load();
++}
++
++/// Serves a menu held in memory. The default is an empty menu.
++final class InMemoryMenuRepository implements MenuRepository {
++  /// Creates a repository that always returns [menu].
++  InMemoryMenuRepository([MenuDto? menu])
++    : _menu = menu ?? MenuDto(categories: const []);
++
++  /// Reads the menu from a JSON [file] in the `getMenu` response format.
++  ///
++  /// Throws a [FormatException] naming the file if it is not a valid menu, so
++  /// the server stops at startup instead of showing guests a broken menu.
++  factory InMemoryMenuRepository.fromFile(File file) {
++    try {
++      final json = jsonDecode(file.readAsStringSync());
++      if (json is! Map<String, Object?>) {
++        throw const FormatException('Expected a JSON object.');
++      }
++      return InMemoryMenuRepository(MenuDto.fromJson(json));
++      // Realm's fromJson factories report bad data as ArgumentError.
++      // ignore: avoid_catching_errors
++    } on ArgumentError catch (e) {
++      throw FormatException('${file.path}: $e');
++    } on FormatException catch (e) {
++      throw FormatException('${file.path}: ${e.message}');
++    }
++  }
++
++  final MenuDto _menu;
++
++  @override
++  Future<MenuDto> load() async => _menu;
++}
+diff --git a/apps/tavern_server/lib/tavern_server.dart b/apps/tavern_server/lib/tavern_server.dart
+index a855fee7a4012ce7c701f5101b13539069022507..724e024da064bbafa3a961dc5e7dc3d3b678e957 100644
+--- a/apps/tavern_server/lib/tavern_server.dart
++++ b/apps/tavern_server/lib/tavern_server.dart
+@@ -2,9 +2,21 @@ import 'package:realm_server_kit/realm_server_kit.dart';
+ import 'package:relic/relic.dart';
+ import 'package:tavern_core/tavern_core.dart';
+ 
++import 'src/menu/endpoints/menu_endpoints.dart';
++import 'src/menu/repositories/menu_repository.dart';
++
++export 'src/menu/repositories/menu_repository.dart';
++
+ /// Creates the Tavern [RelicApp] router using [bootstrap] for runtime venue
+-/// branding and capability flags.
+-RelicApp createTavernServerApp(VenueBootstrap bootstrap) => createRealmApp(
++/// branding and capability flags, and [menu] for what guests can order.
++///
++/// Set [trustProxy] when a reverse proxy sits in front, so rate limits count
++/// guests and not the proxy.
++RelicApp createTavernServerApp(
++  VenueBootstrap bootstrap, {
++  MenuRepository? menu,
++  bool trustProxy = false,
++}) => createRealmApp(
+   RealmServerSpec(
+     serviceName: 'tavern_server',
+     bootstrapPayload: bootstrap.toJson,
+@@ -19,5 +31,11 @@ RelicApp createTavernServerApp(VenueBootstrap bootstrap) => createRealmApp(
+         'aiAssistantEnabled': bootstrap.capabilities.aiAssistantEnabled,
+       }),
+     );
++    registerMenuEndpoints(
++      app,
++      menu ?? InMemoryMenuRepository(),
++      // Guests on the venue's Wi-Fi share one address, so leave room for all.
++      limiter: RateLimiter(maxRequests: 600, trustProxy: trustProxy),
++    );
+   },
+ );
+diff --git a/apps/tavern_server/pubspec.yaml b/apps/tavern_server/pubspec.yaml
+index 0d512277c0822c86f08be2fd39a0561889900fca..4cb071b14ed0084918f4839dcd06ca5f3372348a 100644
+--- a/apps/tavern_server/pubspec.yaml
++++ b/apps/tavern_server/pubspec.yaml
+@@ -10,9 +10,11 @@ resolution: workspace
+ 
+ dependencies:
+   realm_core: ^0.1.0
++  realm_protocol: ^0.1.0
+   realm_server_kit: ^0.1.0
+   relic: ^2.0.0
+   tavern_core: ^0.1.0
++  tavern_protocol: ^0.1.0
+ 
+ dev_dependencies:
+   realm_lints: ^0.1.0
+diff --git a/apps/tavern_server/test/menu_test.dart b/apps/tavern_server/test/menu_test.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..7ea97b2a8e85547dbae1d252e5241f6ed7d254f0
+--- /dev/null
++++ b/apps/tavern_server/test/menu_test.dart
+@@ -0,0 +1,69 @@
++import 'dart:convert';
++import 'dart:io';
++
++import 'package:relic/relic.dart';
++import 'package:tavern_core/tavern_core.dart';
++import 'package:tavern_protocol/tavern_protocol.dart';
++import 'package:tavern_server/tavern_server.dart';
++import 'package:test/test.dart';
++
++final _bootstrap = VenueBootstrap(
++  branding: VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
++);
++
++File _tempFile(String content) {
++  final dir = Directory.systemTemp.createTempSync('menu_test');
++  addTearDown(() => dir.deleteSync(recursive: true));
++  return File('${dir.path}/menu.json')..writeAsStringSync(content);
++}
++
++Future<(int, MenuDto)> _getMenu(MenuRepository? menu) async {
++  final app = createTavernServerApp(_bootstrap, menu: menu);
++  final server = await app.serve(
++    address: InternetAddress.loopbackIPv4,
++    port: 0,
++  );
++  final client = HttpClient();
++  addTearDown(() async {
++    client.close(force: true);
++    await app.close();
++  });
++  final request = await client.get('127.0.0.1', server.port, getMenu.path);
++  final response = await request.close();
++  final json = jsonDecode(await utf8.decodeStream(response));
++  return (response.statusCode, MenuDto.fromJson(json as Map<String, Object?>));
++}
++
++void main() {
++  test('serves the example menu, sold-out items included', () async {
++    final (status, menu) = await _getMenu(
++      InMemoryMenuRepository.fromFile(File('example/menu.json')),
++    );
++    expect(status, 200);
++    expect(menu.categories.map((c) => c.id), ['drinks', 'kitchen']);
++    final items = menu.categories.expand((c) => c.items);
++    expect(items.where((i) => !i.isAvailable), hasLength(1));
++  });
++
++  test('serves an empty menu when none is configured', () async {
++    final (status, menu) = await _getMenu(null);
++    expect(status, 200);
++    expect(menu.categories, isEmpty);
++  });
++
++  test('refuses a broken menu file and names it', () {
++    for (final bad in ['', '[]', '{}', '{"categories":[{"id":1}]}']) {
++      expect(
++        () => InMemoryMenuRepository.fromFile(_tempFile(bad)),
++        throwsA(
++          isA<FormatException>().having(
++            (e) => e.message,
++            'message',
++            contains('menu.json'),
++          ),
++        ),
++        reason: bad,
++      );
++    }
++  });
++}

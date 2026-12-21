@@ -1,0 +1,360 @@
+diff --git a/.github/workflows/check.yml b/.github/workflows/check.yml
+index 59494e94a318910411aebbc94cb6169784744708..f1ab4297b7312e60cd5b41d647ebbe21e5901c32 100644
+--- a/.github/workflows/check.yml
++++ b/.github/workflows/check.yml
+@@ -79,10 +79,29 @@ jobs:
+           if-no-files-found: ignore
+           retention-days: 14
+ 
++  # Size and review result. After fixing only the PR text, re-run this failed job.
++  gate:
++    runs-on: ubuntu-latest
++    timeout-minutes: 5
++    permissions:
++      contents: read
++      pull-requests: read
++    env:
++      GH_TOKEN: ${{ github.token }}
++      PR: ${{ github.event.pull_request.number }}
++    steps:
++      - uses: actions/checkout@v7
++        with:
++          fetch-depth: 0
++      - if: github.event_name == 'pull_request'
++        run: |
++          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
++          ./scripts/pr_gate.py "$RUNNER_TEMP/body.md"
++
+   # The one status that branch rules require. Add every new job to `needs`.
+   check:
+     if: always()
+-    needs: [tests, flows]
++    needs: [tests, flows, gate]
+     runs-on: ubuntu-latest
+     timeout-minutes: 5
+     env:
+diff --git a/docs/AI_EFFICIENCY.md b/docs/AI_EFFICIENCY.md
+index 29d8cf1d3966bf19780f1f4fb70688d8e7ca4cbd..d84a67a2777b1c0ee2d4278968036b8232083ae5 100644
+--- a/docs/AI_EFFICIENCY.md
++++ b/docs/AI_EFFICIENCY.md
+@@ -48,7 +48,7 @@ Changes to agent prompts, routing, or review policy go through [`agent-improver`
+ ## 5. Commit, PR & Merge
+ 
+ 1. Conventional commit (`feat:`, `fix:`, `chore:`, `docs:`).
+-2. Push and open a PR against `develop` with a **Verification Evidence** block: exact commands run, test pass counts, runtime/API proof, the `critic` verdict (or `skipped: Tier 1`), and the `Lesson:` line (§4) if anything failed. No vague prose.
++2. Push and open a PR against `develop` with a **Verification Evidence** block: exact commands run, test pass counts, runtime/API proof, and the `Critic:` and `Lesson:` lines in the format that [`pr_gate.py`](../scripts/pr_gate.py) reads. CI blocks a PR that is too big, has no review result for its tier, or changed after the review without saying how. If only the PR text was wrong, edit it and re-run the failed job. No vague prose.
+ 3. Tier 1–3: enable CI-gated auto-merge ([Git Workflow](GIT_WORKFLOW.md) step 5). Tier 4: leave open for human sign-off.
+ 4. End the final response with a one-line reminder to run `/clear` before an unrelated task.
+ 
+diff --git a/docs/REVIEW_POLICY.md b/docs/REVIEW_POLICY.md
+index bab27e00d6344f41323ecc5cf2fcc1724876b265..38f6d6c3b19f5ea8364934540b42ab2ee444a036 100644
+--- a/docs/REVIEW_POLICY.md
++++ b/docs/REVIEW_POLICY.md
+@@ -31,12 +31,12 @@ Run [`./scripts/check.sh --quiet --changed`](../scripts/check.sh) (format, `dart
+ ## Routing & Token Rules
+ 
+ 1. **Content overrides path**: `changes.py` prints `MAYBE TIER 4` when new lines mention secrets, payments, or tables; decide and say why in the PR. Any file touching payments, fiscalization, authn/authz, E2EE/key handling, BYOK secrets, DB migrations, or financial math promotes to **Tier 4**; shared client/server models (DTOs) promote to **Tier 3**.
+-2. **Highest tier wins**: A multi-file diff is reviewed at the tier of its riskiest file, in **1 single pass** (no fan-out). When `changes.py` prints `TOO BIG` (`> 15` files or `> 500` lines, not counting tests and the lockfile), split the work into smaller PRs, each passing on its own. If it cannot be split, say why in the PR.
++2. **Highest tier wins**: A multi-file diff is reviewed at the tier of its riskiest file, in **1 single pass** (no fan-out). When `changes.py` prints `TOO BIG` (`> 15` files or `> 500` lines, not counting tests and the lockfile), split the work into smaller PRs, each passing on its own. If it cannot be split, say why in the PR (`Too big because: <reason>`); CI blocks it otherwise.
+ 3. **Diff stays in the critic**: `critic` runs `git diff` itself; the caller sends only the goal, tier, file list (`git diff --stat`), and truncated verification output.
+ 4. **Delta-only re-reviews, max 2**: After a FAIL, fix, re-run `check.sh --quiet --changed`, and send only the touched files + prior findings. After the 2nd FAIL, stop and report (circuit breaker).
+ 
+ ## Verdicts
+ 
+-- **`PASS`** — merge per the tier table.
++- **`PASS`** — merge per the tier table. Record it in the PR as `Critic: PASS (<model>, round <n>) <id>`, with the id from `./scripts/changes.py --fingerprint` on the reviewed commit. CI checks it ([`pr_gate.py`](../scripts/pr_gate.py)).
+ - **`FAIL`** — any `CRITICAL`/`HIGH`/`MEDIUM` finding; fix and delta re-review (max 2).
+ - **`NEEDS HUMAN SIGN-OFF`** — appended on every Tier 4 review; open the PR and stop.
+diff --git a/scripts/changes.py b/scripts/changes.py
+index 3405c033ae61ddc5110aa70cd0e53d8b76010558..dad034b44d39121493124a803421796ae0f2c095 100755
+--- a/scripts/changes.py
++++ b/scripts/changes.py
+@@ -4,6 +4,7 @@
+     ./scripts/changes.py             # Tier, reviewer, merge rule, size
+     ./scripts/changes.py --packages  # Changed packages plus everything that depends on them
+     ./scripts/changes.py --flows     # Apps whose flows.json must run (see run_flows.mjs)
++    ./scripts/changes.py --fingerprint  # Id of the committed diff, for the PR's Critic line
+ 
+ RULES below is the source of truth for path tiers (docs/REVIEW_POLICY.md explains
+ what each tier means). Content can still raise a tier; it can never lower one.
+@@ -12,6 +13,7 @@ what each tier means). Content can still raise a tier; it can never lower one.
+ from __future__ import annotations
+ 
+ import argparse
++import dataclasses
+ import json
+ import os
+ import pathlib
+@@ -39,7 +41,7 @@ RULES: list[tuple[int, list[str]]] = [
+         "apps/*_server/**", "**/bloc/**", "**/cubit/**", "**/services/**",
+         "**/repositories/**", "**/server/**", "**/db/**", "**/pubspec.*", ".claude/**",
+         ".mcp.json", ".github/workflows/**", "docs/REVIEW_POLICY.md", "docs/MODEL_ROUTING.md",
+-        "scripts/changes.py",
++        "scripts/changes.py", "scripts/pr_gate.py",
+     ]),
+     (1, ["**/*.md", ".gitignore", "scripts/check*"]),
+ ]
+@@ -170,13 +172,65 @@ def sensitive_files(base: str, files: dict[str, int]) -> list[str]:
+     return hits
+ 
+ 
++def fingerprint(base: str) -> str:
++    """Id of the committed diff. Survives a rebase; changes with any edit."""
++    diff = git(
++        "diff", "--no-ext-diff", "--no-color", "--no-renames", "--full-index", "--binary", "-U3",
++        base, "HEAD", "--", ".", ":!pubspec.lock",
++    )
++    out = subprocess.run(
++        ["git", "patch-id", "--stable"],
++        cwd=ROOT, input=diff, check=True, capture_output=True, text=True,
++    ).stdout
++    return out[:12]
++
++
++@dataclasses.dataclass(frozen=True)
++class Report:
++    tier: int
++    critic: str
++    merge: str
++    because: list[str]
++    files: int
++    lines: int
++    test_lines: int
++
++    @property
++    def too_big(self) -> bool:
++        return self.files > MAX_FILES or self.lines > MAX_LINES
++
++
++def classify(files: dict[str, int]) -> Report:
++    tier = max(tier_of(p) for p in files)
++    critic, merge = ROUTES[tier]
++    if tier == 2 and len(files) < 3:
++        critic = "skip"
++    counted = {p: n for p, n in files.items() if p != "pubspec.lock"}
++    lines = sum(n for p, n in counted.items() if not is_test(p))
++    return Report(
++        tier=tier,
++        critic=critic,
++        merge=merge,
++        because=[p for p in files if tier_of(p) == tier],
++        files=len(counted),
++        lines=lines,
++        test_lines=sum(counted.values()) - lines,
++    )
++
++
+ def main() -> int:
+     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+     parser.add_argument("--packages", action="store_true")
+     parser.add_argument("--flows", action="store_true")
++    parser.add_argument("--fingerprint", action="store_true")
+     args = parser.parse_args()
+ 
+     base = merge_base()
++    if args.fingerprint:
++        if git("status", "--porcelain"):
++            sys.exit("changes.py: commit first; the fingerprint covers committed work only")
++        print(fingerprint(base))
++        return 0
+     files = changed_files(base)
+     if args.packages or args.flows:
+         names = affected_packages(list(files), workspace_deps())
+@@ -188,20 +242,13 @@ def main() -> int:
+         print("No changes.")
+         return 0
+ 
+-    tier = max(tier_of(p) for p in files)
+-    critic, merge = ROUTES[tier]
+-    if tier == 2 and len(files) < 3:
+-        critic = "skip"
+-    top = [p for p in files if tier_of(p) == tier]
+-    counted = {p: n for p, n in files.items() if p != "pubspec.lock"}
+-    lines = sum(n for p, n in counted.items() if not is_test(p))
+-    tests = sum(counted.values()) - lines
+-
+-    print(f"TIER {tier} | critic: {critic} | merge: {merge}")
+-    print(f"because: {', '.join(top[:5])}{f' (+{len(top) - 5} more)' if len(top) > 5 else ''}")
+-    print(f"size: {len(counted)} files, {lines} lines + {tests} test lines")
++    r = classify(files)
++    more = f" (+{len(r.because) - 5} more)" if len(r.because) > 5 else ""
++    print(f"TIER {r.tier} | critic: {r.critic} | merge: {r.merge}")
++    print(f"because: {', '.join(r.because[:5])}{more}")
++    print(f"size: {r.files} files, {r.lines} lines + {r.test_lines} test lines")
+     warnings = []
+-    if len(counted) > MAX_FILES or lines > MAX_LINES:
++    if r.too_big:
+         warnings.append(
+             f"TOO BIG: split it (limit {MAX_FILES} files, {MAX_LINES} lines without tests)"
+         )
+diff --git a/scripts/check.sh b/scripts/check.sh
+index 6a57c5b1664f3e691a8acc4d0e7ec0f169faa5a2..901f3541489f849683572e321391ab23ebde64a3 100755
+--- a/scripts/check.sh
++++ b/scripts/check.sh
+@@ -42,7 +42,7 @@ run_step() {
+ run_step "Checking formatting..." dart format --output=none --set-exit-if-changed .
+ run_step "Running workspace static analysis..." dart analyze --fatal-infos
+ run_step "Running deterministic hygiene checks..." ./scripts/check_hygiene.py
+-run_step "Testing scripts..." python3 scripts/test_changes.py
++run_step "Testing scripts..." python3 -m unittest discover -s scripts -p "test_*.py"
+ 
+ run_tests_in() {
+   local dir="${1%/}"
+diff --git a/scripts/pr_gate.py b/scripts/pr_gate.py
+new file mode 100755
+index 0000000000000000000000000000000000000000..3894c078fb5da79afe02a9fc3bfacfef41b257a0
+--- /dev/null
++++ b/scripts/pr_gate.py
+@@ -0,0 +1,82 @@
++#!/usr/bin/env python3
++"""Blocks a PR that is too big or lacks its review result (0 LLM tokens).
++
++    ./scripts/pr_gate.py <pr_body.md>
++
++Lines it reads from the PR body, each on its own line (a leading "- " is fine):
++
++    Critic: PASS (sonnet, round 1) 0123456789ab
++    After review: <what changed since that review>
++    Lesson: <where it was recorded, or "none" and why>
++    Too big because: <why it cannot be split>
++
++The id comes from `./scripts/changes.py --fingerprint` on the reviewed commit. A
++rebase keeps it; an edit changes it, and then `After review:` must say what changed.
++"""
++
++from __future__ import annotations
++
++import pathlib
++import re
++import sys
++
++from changes import (
++    MAX_FILES, MAX_LINES, Report, changed_files, classify, fingerprint, merge_base,
++)
++
++STRENGTH = {"haiku": 1, "sonnet": 2, "opus": 3}
++CRITIC_RE = re.compile(r"PASS \((haiku|sonnet|opus), round (\d+)\) ([0-9a-f]{12})\Z")
++
++
++def field(body: str, name: str) -> str | None:
++    """Value of the last `name: value` line, or None if missing or a <placeholder>."""
++    found = re.findall(rf"^(?:- )?{re.escape(name)}:[ \t]*(\S.*?)[ \t]*\r?$", body, re.MULTILINE)
++    return found[-1] if found and not found[-1].startswith("<") else None
++
++
++def problems(report: Report, print_id: str, body: str) -> list[str]:
++    out = []
++    if report.too_big and not field(body, "Too big because"):
++        out.append(
++            f"{report.files} files and {report.lines} lines (limit {MAX_FILES} and {MAX_LINES}): "
++            "split the PR, or add `Too big because: <reason>`"
++        )
++    if report.critic == "skip":
++        return out
++    line = field(body, "Critic")
++    match = CRITIC_RE.match(line or "")
++    if not match:
++        out.append(
++            f"Tier {report.tier} needs a `critic` review. After it passes, add "
++            f"`Critic: PASS ({report.critic}, round 1) {print_id}`"
++        )
++        return out
++    model, rounds, reviewed = match.groups()
++    if STRENGTH[model] < STRENGTH[report.critic]:
++        out.append(f"Tier {report.tier} needs a {report.critic} review, not {model}")
++    if reviewed != print_id and not field(body, "After review"):
++        out.append(
++            f"the diff changed since the review ({reviewed}, now {print_id}): get a delta "
++            "review, or add `After review: <what changed>` for a trivial edit"
++        )
++    if int(rounds) > 1 and not field(body, "Lesson"):
++        out.append("the first review failed: add a `Lesson:` line (docs/AI_EFFICIENCY.md §4)")
++    return out
++
++
++def main() -> int:
++    if len(sys.argv) != 2:
++        sys.exit("usage: pr_gate.py <pr_body.md>")
++    body = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
++    base = merge_base()
++    files = changed_files(base)
++    found = problems(classify(files), fingerprint(base), body) if files else []
++    for problem in found:
++        print(f"PR_GATE_FAILED: {problem}", file=sys.stderr)
++    if not found:
++        print("PR_GATE_OK")
++    return 1 if found else 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/scripts/test_changes.py b/scripts/test_changes.py
+index e19ef0296ac7d61dfe87d346db9f10bb3c2b5c45..02bab5022e2d9c6fbc98666aa8f2667b0f955364 100644
+--- a/scripts/test_changes.py
++++ b/scripts/test_changes.py
+@@ -23,6 +23,7 @@ class TierOf(unittest.TestCase):
+             ".claude/skills/update/SKILL.md": 3,
+             "docs/REVIEW_POLICY.md": 3,
+             "scripts/changes.py": 3,
++            "scripts/pr_gate.py": 3,
+             "apps/tavern_server/migrations/0001_menu.sql": 4,
+             "apps/tavern_server/lib/src/payments/webhook.dart": 4,
+             "packages/realm_crypto/README.md": 4,
+diff --git a/scripts/test_pr_gate.py b/scripts/test_pr_gate.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..93511b13039a4ad4c70254dd1455a8d805909639
+--- /dev/null
++++ b/scripts/test_pr_gate.py
+@@ -0,0 +1,52 @@
++"""Run with: python3 scripts/test_pr_gate.py"""
++
++import unittest
++
++from changes import classify
++from pr_gate import problems
++
++ID = "0123456789ab"
++OTHER = "ba9876543210"
++TIER3 = classify({"scripts/changes.py": 10})
++
++
++class Problems(unittest.TestCase):
++    def check(self, body, *expected, report=TIER3):
++        found = problems(report, ID, body)
++        self.assertEqual(len(found), len(expected), found)
++        for text, problem in zip(expected, found):
++            self.assertIn(text, problem)
++
++    def test_reviewed(self):
++        self.check(f"Text\n\n- Critic: PASS (sonnet, round 1) {ID}\r\n")
++        self.check(f"Critic: PASS (opus, round 1) {ID}")
++
++    def test_missing_or_failed_review(self):
++        self.check("", "needs a `critic` review")
++        self.check(f"Critic: FAIL (sonnet, round 1) {ID}", "needs a `critic` review")
++        self.check("critic (sonnet): PASS", "needs a `critic` review")
++
++    def test_weaker_model(self):
++        self.check(f"Critic: PASS (haiku, round 1) {ID}", "needs a sonnet review")
++
++    def test_changed_after_review(self):
++        body = f"Critic: PASS (sonnet, round 1) {OTHER}\n"
++        self.check(body, "changed since the review")
++        self.check(body + "After review: <what changed>", "changed since the review")
++        self.check(body + "After review: fixed a typo in a comment")
++
++    def test_failed_first_review_needs_a_lesson(self):
++        body = f"Critic: PASS (sonnet, round 2) {ID}\n"
++        self.check(body, "Lesson:")
++        self.check(body + "Lesson: none, a one-off typo")
++
++    def test_size(self):
++        big = classify({"docs/a.md": 501})
++        self.check("", "split the PR", report=big)
++        self.check("Too big because: generated table", report=big)
++        self.check("", report=classify({"docs/a.md": 500}))
++        self.check("", report=classify({"docs/a.md": 1, "packages/x/test/a_test.dart": 900}))
++
++
++if __name__ == "__main__":
++    unittest.main()
