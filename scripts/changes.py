@@ -29,7 +29,7 @@ RULES: list[tuple[int, list[str]]] = [
         "**/fiscal*/**", "**/auth/**", "**/security/**", "**/crypto/**",
         "**/e2ee/**", "**/migrations/**", "**/integrations/**",
         "packages/realm_auth/**", "packages/realm_vault/**", "packages/realm_crypto/**",
-        "docs/CONFIG_AND_SECRETS.md", "scripts/deploy*", "compose*.yaml", "**/Caddyfile",
+        "docs/CONFIG_AND_SECRETS.md", "scripts/deploy*", "compose*.y*ml", "compose.production*", "**/Caddyfile",
         ".claude/agents/security-auditor.md",
     ]),
     (3, [
@@ -37,6 +37,7 @@ RULES: list[tuple[int, list[str]]] = [
         "apps/*_server/**", "**/bloc/**", "**/cubit/**", "**/services/**",
         "**/repositories/**", "**/server/**", "**/db/**", "**/pubspec.*", ".claude/**",
         ".mcp.json", ".github/workflows/**", "docs/REVIEW_POLICY.md", "docs/MODEL_ROUTING.md",
+        "scripts/changes.py",
     ]),
     (1, ["**/*.md", ".gitignore", "scripts/check*"]),
 ]

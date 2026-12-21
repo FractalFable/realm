@@ -22,11 +22,14 @@ class TierOf(unittest.TestCase):
             "pubspec.lock": 3,
             ".claude/skills/update/SKILL.md": 3,
             "docs/REVIEW_POLICY.md": 3,
+            "scripts/changes.py": 3,
             "apps/tavern_server/migrations/0001_menu.sql": 4,
             "apps/tavern_server/lib/src/payments/webhook.dart": 4,
             "packages/realm_crypto/README.md": 4,
             "docs/CONFIG_AND_SECRETS.md": 4,
             "compose.yaml": 4,
+            "compose.production.yml": 4,
+            "compose.production.env": 4,
             ".claude/agents/security-auditor.md": 4,
         }
         for path, tier in cases.items():
