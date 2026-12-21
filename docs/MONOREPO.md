@@ -43,7 +43,7 @@ Shared lint presets live in [`packages/realm_lints`](../packages/realm_lints):
 
 ## Adding New Packages & Apps
 
-1. **New Dart/Flutter package or app**:
+1. **New Dart/Flutter package**: run `./scripts/new_package.py <name> "<purpose>" [--flutter] [--deps ...]`, which does the steps below. For an app, copy the closest one in `apps/` and follow them by hand:
    - Place under `packages/<name>` or `apps/<name>`.
    - Set `environment: sdk: ^3.14.0` and `resolution: workspace` in its `pubspec.yaml`.
    - Add `realm_lints: ^0.1.0` to `dev_dependencies` and point `analysis_options.yaml` at `package:realm_lints/dart.yaml` or `package:realm_lints/flutter.yaml`.

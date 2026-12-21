@@ -31,14 +31,8 @@ FORBIDDEN_CODEGEN_PACKAGES = {
     "json_serializable",
     "go_router_builder",
 }
-PURE_DART_PACKAGES = {
-    "realm_core",
-    "realm_protocol",
-    "realm_crypto",
-    "realm_server_kit",
-    "grimoire_core",
-    "tavern_core",
-}
+PURE_DART_PACKAGES = {"realm_crypto", "realm_server_kit"}
+PURE_DART_SUFFIXES = ("_core", "_protocol")
 
 
 def iter_markdown_files() -> list[pathlib.Path]:
@@ -164,6 +158,13 @@ def check_pubspecs(errors: list[str]) -> None:
                 )
 
 
+def check_package_docs(errors: list[str]) -> None:
+    """new_package.py leaves TODO lines that must be filled in before merge."""
+    for doc in sorted(ROOT.glob("packages/*/AGENTS.md")):
+        if "TODO:" in doc.read_text(encoding="utf-8"):
+            errors.append(f"{doc.relative_to(ROOT)}: fill in the TODO lines")
+
+
 def check_flutter_apps(errors: list[str]) -> None:
     """Flutter apps must be runnable on web and ship the icon font."""
     for pubspec in sorted(ROOT.glob("apps/*/pubspec.yaml")):
@@ -199,7 +200,8 @@ def _check_forbidden_edge(
         errors.append(
             f"{origin}: Grimoire package '{pkg_name}' must not depend on or import '{target}'"
         )
-    if pkg_name in PURE_DART_PACKAGES and target in {"flutter", "material_ui"}:
+    is_pure = pkg_name in PURE_DART_PACKAGES or pkg_name.endswith(PURE_DART_SUFFIXES)
+    if is_pure and target in {"flutter", "material_ui"}:
         errors.append(
             f"{origin}: pure-Dart package '{pkg_name}' must not depend on or import '{target}'"
         )
@@ -264,6 +266,7 @@ def main() -> int:
     errors: list[str] = []
     check_markdown_files(errors)
     check_pubspecs(errors)
+    check_package_docs(errors)
     check_flutter_apps(errors)
     check_import_direction(errors)
     check_dart_lib_urls(errors)

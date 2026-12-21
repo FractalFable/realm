@@ -25,7 +25,7 @@ Agents own the delivery loop ([AI Efficiency & Autonomy](AI_EFFICIENCY.md) §5).
    ```bash
    gh pr merge --auto --squash --delete-branch
    ```
-   In cloud sessions without `gh`, use the GitHub MCP `enable_pr_auto_merge` tool.
+   In Claude Code cloud sessions `gh pr` commands are refused. Create the PR with `gh api repos/<owner>/<repo>/pulls`, then enable auto-merge with `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/ccr/auto_merge -f merge_method=squash`.
 6. **Report** the PR URL; fix and push again if CI fails (counts toward the 2-attempt circuit breaker).
 
 ### One-time repository setup (operator)

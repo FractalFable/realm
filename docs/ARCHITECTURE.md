@@ -210,11 +210,9 @@ Fast and deterministic first. `./scripts/check.sh` runs every layer that is conf
 
 **Per-package `CLAUDE.md`** (contains `@AGENTS.md`) plus an `AGENTS.md` of at most about 25 lines with these headings: *Purpose* (one line), *Allowed deps*, *Public API* (exported file), *Commands* (test, gen), *Invariants*, *Tier*. [`packages/realm_ui/AGENTS.md`](../packages/realm_ui/AGENTS.md) is the model.
 
-**Golden paths** (the one way):
-- *New feature*: create `packages/<app>_<feature>` with `lib/src/ui/`, `lib/src/cubit/`, `lib/src/repositories/`, and `AGENTS.md` → DTOs and `Endpoint`s in `<app>_protocol` → server endpoint + service + repository → app repository + fake → Cubit + tests → screen with `ValueKey`/`Semantics` + widget test with a11y guidelines ([Testing](TESTING_AND_DEBUGGING.md) §2) → typed route in the app.
-- *New endpoint*: DTOs + `Endpoint` constant in `<app>_protocol` → `endpoints/` registration (thin) → `services/` logic + unit tests → `repositories/` SQL → server test.
-- *Schema change*: new `migrations/NNNN_<slug>.sql` (additive) → update `schema.sql` → repository SQL → server test → rollback plan in the PR (Tier 4).
-- *New BYOK provider*: add to `IntegrationProvider` → adapter in the server `integrations` module → capability flag computed in `bootstrap` → Tier 4 review.
+**Golden paths** (the one way) are skills, so agents load the steps only when they need them: [`new-feature`](../.claude/skills/new-feature/SKILL.md), [`new-endpoint`](../.claude/skills/new-endpoint/SKILL.md), [`db-change`](../.claude/skills/db-change/SKILL.md), and [`preview`](../.claude/skills/preview/SKILL.md) to prove the result. `./scripts/new_package.py` creates the package files.
+
+*New BYOK provider*: add to `IntegrationProvider` → adapter in the server `integrations` module → capability flag computed in `bootstrap` → Tier 4 review.
 
 **Never**: introduce code generation (`build_runner`, `freezed`, `json_serializable`, `go_router_builder`), add a second state or DI library, build SQL with string interpolation, call HTTP directly from a feature, or put a secret in a client package.
 
