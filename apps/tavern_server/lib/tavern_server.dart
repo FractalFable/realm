@@ -11,6 +11,7 @@ import 'src/venue/repositories/venue_repository.dart';
 export 'src/db/tavern_database.dart';
 export 'src/menu/repositories/menu_repository.dart';
 export 'src/menu/repositories/postgres_menu_repository.dart';
+export 'src/venue/repositories/postgres_venue_repository.dart';
 export 'src/venue/repositories/venue_repository.dart';
 
 /// Creates the Tavern [RelicApp] router, serving [venue] and [menu].

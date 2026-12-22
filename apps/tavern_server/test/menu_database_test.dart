@@ -226,6 +226,11 @@ void main() {
         'Imported 2 categories, 6 items.\n',
       ));
 
+      expect(await run(['import-venue', 'example/example_venue.json'], env), (
+        0,
+        'Imported the details of Example Tavern.\n',
+      ));
+
       final server = await start([], env);
       addTearDown(server.kill);
       final line = await server.stdout
@@ -245,6 +250,18 @@ void main() {
       expect(
         MenuDto.fromJson(json as Map<String, Object?>),
         readMenuFile(File('example/menu.json')),
+      );
+      final hoursRequest = await client.get(
+        '127.0.0.1',
+        request.uri.port,
+        getOpeningHours.path,
+      );
+      final hours = await hoursRequest.close();
+      expect(
+        OpeningHoursDto.fromJson(
+          jsonDecode(await utf8.decodeStream(hours)) as Map<String, Object?>,
+        ),
+        readVenueFile(File('example/example_venue.json')).openingHours,
       );
       server.kill();
       expect(await server.exitCode, 0);
@@ -316,6 +333,14 @@ void main() {
         ),
         (
           <String>[],
+          {
+            ...url(postgres.url(unmigrated)),
+            'TAVERN_VENUE_FILE': 'example/example_venue.json',
+          },
+          'import-venue',
+        ),
+        (
+          <String>[],
           url('postgres://user:hunter2@127.0.0.1:${notTls.port}/db'),
           'Handshake',
         ),
@@ -336,6 +361,11 @@ void main() {
           'no-such-host.invalid',
         ),
         (import, const <String, String>{}, 'DATABASE_URL'),
+        (
+          ['import-venue', 'example/example_venue.json'],
+          const <String, String>{},
+          'DATABASE_URL',
+        ),
         (['import-menu', 'no.json'], const <String, String>{}, 'no.json'),
         (
           ['import-menu', brokenMenu.path],
