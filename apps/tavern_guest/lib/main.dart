@@ -11,11 +11,13 @@ void main() {
   final api = ApiClient(
     config: ClientEndpointConfig.resolve(webOrigin: Uri.parse(Uri.base.origin)),
   );
+  final venue = ApiVenueRepository(api);
   runApp(
     VenueGate(
-      repository: ApiVenueRepository(api),
+      repository: venue,
       builder: (_, bootstrap) => TavernGuestApp(
         bootstrap: bootstrap,
+        venueRepository: venue,
         menuRepository: ApiMenuRepository(api),
       ),
     ),

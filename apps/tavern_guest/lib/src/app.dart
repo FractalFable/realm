@@ -12,6 +12,7 @@ class TavernGuestApp extends StatefulWidget {
   /// Creates a [TavernGuestApp] configured from runtime [bootstrap].
   const TavernGuestApp({
     required this.bootstrap,
+    required this.venueRepository,
     required this.menuRepository,
     super.key,
     this.themeMode = .system,
@@ -19,6 +20,9 @@ class TavernGuestApp extends StatefulWidget {
 
   /// Runtime venue branding and capability flags.
   final VenueBootstrap bootstrap;
+
+  /// Where the opening hours come from.
+  final VenueRepository venueRepository;
 
   /// Where the menu comes from.
   final MenuRepository menuRepository;
@@ -59,13 +63,29 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
             ),
           ],
         ),
-        body: BlocProvider(
-          create: (_) {
-            final cubit = MenuCubit(widget.menuRepository);
-            unawaited(cubit.load());
-            return cubit;
-          },
-          child: MenuScreen(language: _language),
+        body: MultiBlocProvider(
+          providers: [
+            BlocProvider(
+              create: (_) {
+                final cubit = OpeningHoursCubit(widget.venueRepository);
+                unawaited(cubit.load());
+                return cubit;
+              },
+            ),
+            BlocProvider(
+              create: (_) {
+                final cubit = MenuCubit(widget.menuRepository);
+                unawaited(cubit.load());
+                return cubit;
+              },
+            ),
+          ],
+          child: Column(
+            children: [
+              OpeningHoursButton(languageCode: _language.name),
+              Expanded(child: MenuScreen(language: _language)),
+            ],
+          ),
         ),
       ),
     );

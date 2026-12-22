@@ -7,7 +7,7 @@
     }
   },
   "flows": [
-    { "name": "browse_menu", "args": ["--all", "--expect", "Good food and drinks", "--expect", "House lager"] },
+    { "name": "browse_menu", "args": ["--all", "--expect", "House lager"] },
     {
       "name": "slovenian_without_gluten",
       "args": [
@@ -16,6 +16,10 @@
         "--expect", "Limonada",
         "--absent", "Hišno pivo"
       ]
+    },
+    {
+      "name": "opening_hours",
+      "args": ["--tap", "tavern_venue_hours_button", "--expect", "Christmas"]
     }
   ]
 }

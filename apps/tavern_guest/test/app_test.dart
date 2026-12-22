@@ -5,6 +5,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_guest/src/app.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_venue/tavern_venue.dart';
 
 final _menu = MenuDto(
   categories: [
@@ -32,6 +33,22 @@ void main() {
     await tester.pumpWidget(
       TavernGuestApp(
         key: UniqueKey(),
+        venueRepository: FakeVenueRepository(
+          openingHours: [
+            Future.value(
+              Ok(
+                OpeningHoursDto(
+                  weekly: {
+                    for (final day in Weekday.values)
+                      day: [
+                        OpeningPeriod.parse(opens: '10:00', closes: '22:00'),
+                      ],
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
         menuRepository: FakeMenuRepository([Future.value(Ok(_menu))]),
         bootstrap: VenueBootstrap(
           branding: VenueBranding(name: name, primaryColorArgb: color),
@@ -68,12 +85,14 @@ void main() {
   testWidgets('shows the menu and switches language', (tester) async {
     await pump(tester);
     expect(find.text('Lemonade'), findsOneWidget);
+    expect(find.text('Open today 10:00–22:00'), findsOneWidget);
     await tester.tap(
       find.byKey(const ValueKey('tavern_guest_language_button')),
     );
     await tester.pumpAndSettle();
     expect(find.text('Limonada'), findsOneWidget);
     expect(find.text('English'), findsOneWidget);
+    expect(find.text('Danes odprto 10:00–22:00'), findsOneWidget);
   });
 
   testWidgets("starts in the browser's language", (tester) async {

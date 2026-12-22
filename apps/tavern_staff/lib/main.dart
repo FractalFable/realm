@@ -1,7 +1,19 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:tavern_venue/tavern_venue.dart';
 
 import 'src/app.dart';
 
 void main() {
-  runApp(const TavernStaffApp());
+  // The reverse proxy serves this app and the API from one origin.
+  final api = ApiClient(
+    config: ClientEndpointConfig.resolve(webOrigin: Uri.parse(Uri.base.origin)),
+  );
+  runApp(
+    VenueGate(
+      repository: ApiVenueRepository(api),
+      builder: (_, bootstrap) => TavernStaffApp(bootstrap: bootstrap),
+    ),
+  );
 }
