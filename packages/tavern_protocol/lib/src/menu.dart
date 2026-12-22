@@ -154,7 +154,7 @@ class const MenuCategoryDto._({
       other is MenuCategoryDto &&
           other.id == id &&
           other.name == name &&
-          _listEquals(other.items, items);
+          listEquals(other.items, items);
 
   @override
   int get hashCode => Object.hash(id, name, Object.hashAll(items));
@@ -205,7 +205,7 @@ class const MenuDto._({required final List<MenuCategoryDto> categories}) {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is MenuDto && _listEquals(other.categories, categories);
+      other is MenuDto && listEquals(other.categories, categories);
 
   @override
   int get hashCode => Object.hashAll(categories);
@@ -217,7 +217,3 @@ class const MenuDto._({required final List<MenuCategoryDto> categories}) {
 String _requireId(String id) => id.trim().isEmpty
     ? throw ArgumentError.value(id, 'id', 'Must not be empty.')
     : id;
-
-bool _listEquals<T>(List<T> a, List<T> b) =>
-    a.length == b.length &&
-    Iterable<int>.generate(a.length).every((i) => a[i] == b[i]);
