@@ -113,6 +113,32 @@ void main() {
         },
         'logoUrl',
       ),
+      for (final (hours, typo) in <(Map<String, Object?>, String)>[
+        (
+          {'weekly': <String, Object?>{}, 'specialDay': <Object?>[]},
+          'specialDay',
+        ),
+        (
+          {
+            'weekly': <String, Object?>{},
+            'specialDays': [
+              {'date': '2026-12-25', 'periods': <Object?>[], 'notes': 'Hi'},
+            ],
+          },
+          'notes',
+        ),
+        (
+          {
+            'weekly': {
+              'monday': [
+                {'opens': '10:00', 'closes': '12:00', 'close': '14:00'},
+              ],
+            },
+          },
+          'close',
+        ),
+      ])
+        ({'branding': branding, 'openingHours': hours}, '"$typo"'),
       for (final color in ['6B2D5C', '#6B2D5', 'red', null, 7024988])
         (
           {

@@ -68,12 +68,34 @@ Venue readVenueFile(File file) => readJsonFile(file, (json) {
     }),
     openingHours: json['openingHours'] == null
         ? null
-        : OpeningHoursDto.fromJson({
-            'specialDays': const <Object?>[],
-            ..._object(json, 'openingHours'),
-          }),
+        : _readHours(_object(json, 'openingHours')),
   );
 });
+
+OpeningHoursDto _readHours(Map<String, Object?> json) {
+  _allowOnly(json, const {'weekly', 'specialDays'});
+  final hours = OpeningHoursDto.fromJson({
+    'specialDays': const <Object?>[],
+    ...json,
+  });
+  // Decoded without errors, so every day and period has the right type.
+  final specialDays = _objects(json['specialDays'] ?? const <Object?>[]);
+  for (final day in specialDays) {
+    _allowOnly(day, const {'date', 'note', 'periods'});
+  }
+  for (final periods in [
+    ..._object(json, 'weekly').values,
+    for (final day in specialDays) day['periods'],
+  ]) {
+    for (final period in _objects(periods)) {
+      _allowOnly(period, const {'opens', 'closes'});
+    }
+  }
+  return hours;
+}
+
+Iterable<Map<String, Object?>> _objects(Object? list) =>
+    (list! as List<Object?>).cast();
 
 void _allowOnly(Map<String, Object?> json, Set<String> allowed) {
   for (final key in json.keys) {
