@@ -17,3 +17,8 @@ List<T> listField<S, T>(
       final other => throw ArgumentError.value(other, key, 'Expected $S.'),
     },
 ];
+
+/// Whether [a] and [b] hold equal elements in the same order.
+bool listEquals<T>(List<T> a, List<T> b) =>
+    a.length == b.length &&
+    Iterable<int>.generate(a.length).every((i) => a[i] == b[i]);

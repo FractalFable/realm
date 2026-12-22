@@ -2,7 +2,7 @@
 
 - **Purpose**: Tavern DTOs and typed endpoints shared by the server and the apps.
 - **Allowed deps**: `meta`, `realm_protocol`, `tavern_core` (never Flutter, never `dart:io`).
-- **Public API**: `lib/tavern_protocol.dart` (`getMenu`, `MenuDto`, `MenuCategoryDto`, `MenuItemDto`).
+- **Public API**: `lib/tavern_protocol.dart` (`getMenu`, `getVenueBootstrap`, `getOpeningHours`, `MenuDto`, `MenuCategoryDto`, `MenuItemDto`, `OpeningHoursDto`, `SpecialDayDto`).
 - **Commands**: `./scripts/check.sh --quiet packages/tavern_protocol`.
-- **Invariants**: Everything that crosses the wire is defined here once; decoding throws `ArgumentError` naming the bad field; prices are never negative and share one currency per menu; sold-out items stay in the menu with `isAvailable: false`.
+- **Invariants**: Everything that crosses the wire is defined here once; decoding throws `ArgumentError` naming the bad field; prices are never negative and share one currency per menu; sold-out items stay in the menu with `isAvailable: false`; opening hours are in the venue's local time and never overlap.
 - **Tier**: at least Tier 3; run `./scripts/changes.py`.
