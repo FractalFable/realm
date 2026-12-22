@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:tavern_menu/tavern_menu.dart';
+import 'package:tavern_venue/tavern_venue.dart';
 
 import 'src/app.dart';
 
@@ -10,5 +11,13 @@ void main() {
   final api = ApiClient(
     config: ClientEndpointConfig.resolve(webOrigin: Uri.parse(Uri.base.origin)),
   );
-  runApp(TavernGuestApp(menuRepository: ApiMenuRepository(api)));
+  runApp(
+    VenueGate(
+      repository: ApiVenueRepository(api),
+      builder: (_, bootstrap) => TavernGuestApp(
+        bootstrap: bootstrap,
+        menuRepository: ApiMenuRepository(api),
+      ),
+    ),
+  );
 }

@@ -1,10 +1,13 @@
 {
   "server": {
     "app": "tavern_server",
-    "env": { "TAVERN_MENU_FILE": "example/menu.json" }
+    "env": {
+      "TAVERN_MENU_FILE": "example/menu.json",
+      "TAVERN_VENUE_FILE": "example/example_venue.json"
+    }
   },
   "flows": [
-    { "name": "browse_menu", "args": ["--all", "--expect", "House lager"] },
+    { "name": "browse_menu", "args": ["--all", "--expect", "Good food and drinks", "--expect", "House lager"] },
     {
       "name": "slovenian_without_gluten",
       "args": [
