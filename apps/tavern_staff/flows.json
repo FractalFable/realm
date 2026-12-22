@@ -1,8 +1,12 @@
 {
+  "server": {
+    "app": "tavern_server",
+    "env": { "TAVERN_VENUE_FILE": "example/example_venue.json" }
+  },
   "flows": [
     {
       "name": "open_board",
-      "args": ["--all", "--tap", "tavern_staff_refresh_button", "--expect", "Orders"]
+      "args": ["--all", "--tap", "tavern_staff_refresh_button", "--expect", "Example Tavern", "--expect", "Orders"]
     }
   ]
 }

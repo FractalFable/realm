@@ -2,12 +2,33 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_venue/tavern_venue.dart';
+
+const _hoursButton = ValueKey('tavern_venue_hours_button');
+
+OpeningPeriod _period(String opens, String closes) =>
+    OpeningPeriod.parse(opens: opens, closes: closes);
+
+final _hours = OpeningHoursDto(
+  weekly: {
+    Weekday.monday: [_period('00:00', '00:00')],
+    Weekday.friday: [_period('10:00', '14:00'), _period('17:00', '02:00')],
+  },
+  specialDays: [
+    SpecialDayDto(date: DateTime.utc(2026, 12, 20)),
+    SpecialDayDto(
+      date: DateTime.utc(2026, 12, 25),
+      note: LocalizedText(const {'en': 'Christmas', 'sl': 'Božič'}),
+    ),
+  ],
+);
 
 final _offline = ApiError(code: .networkError, message: 'Offline.');
 
@@ -59,6 +80,149 @@ final class _LogoResponse extends Fake implements HttpClientResponse {
 }
 
 void main() {
+  Future<void> pumpHours(
+    WidgetTester tester, {
+    ApiResult<OpeningHoursDto>? result,
+    String language = 'en',
+    DateTime? now,
+    DateTime Function()? clock,
+    Brightness brightness = .light,
+    int seed = 0xFF6B2D5C,
+  }) async {
+    final cubit = OpeningHoursCubit(
+      FakeVenueRepository(openingHours: [Future.value(result ?? Ok(_hours))]),
+    );
+    addTearDown(cubit.close);
+    unawaited(cubit.load());
+    final branding = VenueBranding(
+      name: 'Example Venue',
+      primaryColorArgb: seed,
+      tagline: 'Good food and drinks',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        theme: buildRealmTheme(branding, brightness: brightness),
+        home: Scaffold(
+          appBar: AppBar(title: VenueTitle(branding: branding)),
+          body: BlocProvider.value(
+            value: cubit,
+            child: OpeningHoursButton(
+              languageCode: language,
+              clock: clock ?? () => now ?? DateTime(2026, 12, 18, 12),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets("shows today's hours and the whole week", (tester) async {
+    await pumpHours(tester);
+    expect(find.text('Good food and drinks'), findsOneWidget);
+    expect(find.text('Open today 10:00–14:00, 17:00–02:00'), findsOneWidget);
+    await tester.tap(find.byKey(_hoursButton));
+    await tester.pumpAndSettle();
+    expect(find.text('24 hours'), findsOneWidget);
+    expect(find.text('10:00–14:00, 17:00–02:00'), findsOneWidget);
+    expect(find.text('Dec 25, 2026'), findsOneWidget);
+    expect(find.text('Christmas'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('tavern_venue_hours_close_button')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Christmas'), findsNothing);
+  });
+
+  testWidgets('hides special days that have passed', (tester) async {
+    await pumpHours(tester, now: DateTime(2026, 12, 21, 23, 59));
+    expect(find.text('Open today 24 hours'), findsOneWidget);
+    await tester.tap(find.byKey(_hoursButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Dec 20, 2026'), findsNothing);
+    expect(find.text('Dec 25, 2026'), findsOneWidget);
+  });
+
+  testWidgets('speaks Slovenian, also on a special day', (tester) async {
+    await pumpHours(tester, language: 'sl', now: DateTime(2026, 12, 25, 23));
+    expect(find.text('Danes zaprto'), findsOneWidget);
+    await tester.tap(find.byKey(_hoursButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Petek'), findsOneWidget);
+    expect(find.text('25. 12. 2026'), findsOneWidget);
+    expect(find.text('Božič'), findsOneWidget);
+  });
+
+  testWidgets('follows the clock past midnight and closing time', (
+    tester,
+  ) async {
+    var now = DateTime(2026, 12, 18, 23, 59);
+    await pumpHours(tester, clock: () => now);
+    Future<void> expectAt(DateTime time, String label) async {
+      now = time;
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text(label), findsOneWidget, reason: '$time');
+    }
+
+    await expectAt(DateTime(2026, 12, 19), 'Open until 02:00');
+    await expectAt(DateTime(2026, 12, 19, 1, 59), 'Open until 02:00');
+    await expectAt(DateTime(2026, 12, 19, 2), 'Closed today');
+    await tester.tap(find.byKey(_hoursButton));
+    await tester.pumpAndSettle();
+    final saturday = tester.widget<Text>(find.text('Saturday'));
+    expect(saturday.style!.fontWeight, FontWeight.bold);
+  });
+
+  testWidgets('without a normal week, shows only coming special days', (
+    tester,
+  ) async {
+    final onlySpecial = Ok<OpeningHoursDto, ApiError>(
+      _hours.copyWith(weekly: const {}),
+    );
+    await pumpHours(tester, result: onlySpecial);
+    await tester.tap(find.text('Opening hours'));
+    await tester.pumpAndSettle();
+    expect(find.text('Christmas'), findsOneWidget);
+    expect(find.text('Monday'), findsNothing);
+    await pumpHours(tester, result: onlySpecial, now: DateTime(2026, 12, 25));
+    expect(find.text('Closed today'), findsOneWidget);
+    await pumpHours(tester, result: onlySpecial, now: DateTime(2026, 12, 26));
+    expect(find.byKey(_hoursButton), findsNothing);
+  });
+
+  testWidgets('a special night stays until it closes, as the last one', (
+    tester,
+  ) async {
+    final newYear = Ok<OpeningHoursDto, ApiError>(
+      OpeningHoursDto(
+        specialDays: [
+          SpecialDayDto(
+            date: DateTime.utc(2026, 12, 31),
+            periods: [_period('18:00', '02:00')],
+          ),
+        ],
+      ),
+    );
+    await pumpHours(tester, result: newYear, now: DateTime(2027, 1, 1, 0, 30));
+    await tester.tap(find.text('Open until 02:00'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dec 31, 2026'), findsOneWidget);
+    expect(find.text('18:00–02:00'), findsOneWidget);
+    await pumpHours(tester, result: newYear, now: DateTime(2027, 1, 1, 2));
+    expect(find.byKey(_hoursButton), findsNothing);
+  });
+
+  testWidgets('shows nothing without hours', (tester) async {
+    for (final result in [
+      Ok<OpeningHoursDto, ApiError>(OpeningHoursDto()),
+      Err<OpeningHoursDto, ApiError>(_offline),
+    ]) {
+      await pumpHours(tester, result: result);
+      expect(find.byKey(_hoursButton), findsNothing);
+    }
+  });
+
   testWidgets('a logo that does not load leaves the name', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -149,12 +313,10 @@ void main() {
     expect(find.text('Second Venue'), findsOneWidget);
   });
 
-  testWidgets('meets accessibility guidelines, light and dark', (tester) async {
+  testWidgets('meets accessibility guidelines', (tester) async {
     final semantics = tester.ensureSemantics();
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     Future<void> check() async {
-      await tester.pumpAndSettle();
       await expectLater(tester, meetsGuideline(textContrastGuideline));
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
@@ -166,32 +328,22 @@ void main() {
       (Size(1280, 800), Brightness.dark, 0xFF1B5E20),
     ]) {
       await tester.binding.setSurfaceSize(size);
-      tester.platformDispatcher.platformBrightnessTestValue = brightness;
-      final branding = VenueBranding(
-        name: 'Example Venue with a rather long name',
-        primaryColorArgb: seed,
-        tagline: 'Good food and drinks',
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildRealmTheme(branding, brightness: brightness),
-          home: Scaffold(
-            appBar: AppBar(title: VenueTitle(branding: branding)),
-          ),
-        ),
-      );
+      await pumpHours(tester, brightness: brightness, seed: seed);
       await check();
-      await tester.pumpWidget(
-        VenueGate(
-          repository: FakeVenueRepository(
-            bootstraps: [Future.value(Err(_offline))],
-          ),
-          builder: (_, _) => const SizedBox.shrink(),
-        ),
-      );
+      await tester.tap(find.byKey(_hoursButton));
+      await tester.pumpAndSettle();
       await check();
-      await tester.pumpWidget(const SizedBox.shrink());
     }
+    await tester.pumpWidget(
+      VenueGate(
+        repository: FakeVenueRepository(
+          bootstraps: [Future.value(Err(_offline))],
+        ),
+        builder: (_, _) => const SizedBox.shrink(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await check();
     semantics.dispose();
   });
 }

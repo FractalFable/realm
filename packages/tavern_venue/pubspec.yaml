@@ -1,5 +1,5 @@
 name: tavern_venue
-description: "Venue details for every Tavern app: branding at startup."
+description: "Venue details for every Tavern app: branding at startup, opening hours."
 version: 0.1.0
 publish_to: none
 

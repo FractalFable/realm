@@ -4,6 +4,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
 VenueBootstrap _bootstrap(String name) => VenueBootstrap(
@@ -14,6 +15,7 @@ void main() {
   final offline = ApiError(code: .networkError, message: 'Offline.');
   final first = _bootstrap('Example Venue');
   final second = _bootstrap('Second Venue');
+  final hours = OpeningHoursDto();
 
   blocTest<VenueCubit, VenueState>(
     'fails, then recovers on retry',
@@ -49,13 +51,35 @@ void main() {
     expect: () => [const VenueLoading(), VenueReady(second)],
   );
 
+  for (final (name, result, expected)
+      in <(String, ApiResult<OpeningHoursDto>, OpeningHoursState)>[
+        ('loads the hours', Ok(hours), OpeningHoursReady(hours)),
+        ('reports a failure', Err(offline), OpeningHoursFailure(offline)),
+      ]) {
+    blocTest<OpeningHoursCubit, OpeningHoursState>(
+      name,
+      build: () => OpeningHoursCubit(
+        FakeVenueRepository(openingHours: [Future.value(result)]),
+      ),
+      act: (cubit) => cubit.load(),
+      expect: () => [expected],
+    );
+  }
+
   test('closing during a load is harmless', () async {
-    final answer = Completer<ApiResult<VenueBootstrap>>();
-    final cubit = VenueCubit(FakeVenueRepository(bootstraps: [answer.future]));
-    final load = cubit.load();
-    await cubit.close();
-    answer.complete(Ok(first));
-    await load;
-    expect(cubit.state, const VenueLoading());
+    final venue = Completer<ApiResult<VenueBootstrap>>();
+    final open = Completer<ApiResult<OpeningHoursDto>>();
+    final repository = FakeVenueRepository(
+      bootstraps: [venue.future],
+      openingHours: [open.future],
+    );
+    final cubits = (VenueCubit(repository), OpeningHoursCubit(repository));
+    final loads = [cubits.$1.load(), cubits.$2.load()];
+    await cubits.$1.close();
+    await cubits.$2.close();
+    venue.complete(Ok(first));
+    open.complete(Ok(hours));
+    await Future.wait(loads);
+    expect(cubits.$1.state, const VenueLoading());
   });
 }
