@@ -1,43 +1,58 @@
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import 'src/menu/endpoints/menu_endpoints.dart';
 import 'src/menu/repositories/menu_repository.dart';
+import 'src/venue/endpoints/venue_endpoints.dart';
+import 'src/venue/repositories/venue_repository.dart';
 
 export 'src/db/tavern_database.dart';
 export 'src/menu/repositories/menu_repository.dart';
 export 'src/menu/repositories/postgres_menu_repository.dart';
+export 'src/venue/repositories/venue_repository.dart';
 
-/// Creates the Tavern [RelicApp] router using [bootstrap] for runtime venue
-/// branding and capability flags, and [menu] for what guests can order.
+/// Creates the Tavern [RelicApp] router, serving [venue] and [menu].
 ///
-/// Set [trustProxy] when a reverse proxy sits in front, so rate limits count
-/// guests and not the proxy.
-RelicApp createTavernServerApp(
-  VenueBootstrap bootstrap, {
+/// [capabilities] says which optional features are on. Set [trustProxy] when a
+/// reverse proxy sits in front, so rate limits count guests and not the proxy.
+RelicApp createTavernServerApp({
+  VenueRepository? venue,
   MenuRepository? menu,
+  VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
-}) => createRealmApp(
-  RealmServerSpec(
-    serviceName: 'tavern_server',
-    bootstrapPayload: bootstrap.toJson,
-  ),
-  configureRoutes: (app) {
-    app.get(
-      '/api/v1/tavern/status',
-      (_) => jsonOk({
-        'app': 'tavern',
-        'onlineOrderingEnabled': bootstrap.capabilities.onlineOrderingEnabled,
-        'paymentsEnabled': bootstrap.capabilities.paymentsEnabled,
-        'aiAssistantEnabled': bootstrap.capabilities.aiAssistantEnabled,
-      }),
-    );
-    registerMenuEndpoints(
-      app,
-      menu ?? InMemoryMenuRepository(),
-      // Guests on the venue's Wi-Fi share one address, so leave room for all.
-      limiter: RateLimiter(maxRequests: 600, trustProxy: trustProxy),
-    );
-  },
-);
+}) {
+  final venues = venue ?? InMemoryVenueRepository();
+  // Guests on the venue's Wi-Fi share one address, so leave room for all.
+  RateLimiter reads() => RateLimiter(maxRequests: 600, trustProxy: trustProxy);
+  return createRealmApp(
+    RealmServerSpec(
+      serviceName: 'tavern_server',
+      bootstrapPayload: () async => getVenueBootstrap.encodeResponse(
+        VenueBootstrap(
+          branding: (await venues.load()).branding,
+          capabilities: capabilities,
+        ),
+      ),
+      bootstrapLimiter: reads(),
+    ),
+    configureRoutes: (app) {
+      app.get(
+        '/api/v1/tavern/status',
+        (_) => jsonOk({
+          'app': 'tavern',
+          'onlineOrderingEnabled': capabilities.onlineOrderingEnabled,
+          'paymentsEnabled': capabilities.paymentsEnabled,
+          'aiAssistantEnabled': capabilities.aiAssistantEnabled,
+        }),
+      );
+      registerVenueEndpoints(app, venues, limiter: reads());
+      registerMenuEndpoints(
+        app,
+        menu ?? InMemoryMenuRepository(),
+        limiter: reads(),
+      );
+    },
+  );
+}

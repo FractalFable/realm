@@ -216,7 +216,7 @@ void main() {
       final env = {
         'DATABASE_URL': url,
         for (final name in [
-          ...['HOST', 'TAVERN_NAME', 'TAVERN_MENU_FILE'],
+          ...['HOST', 'TAVERN_VENUE_FILE', 'TAVERN_MENU_FILE'],
           ...['MIGRATIONS_DIR', 'DATABASE_URL_FILE'],
         ])
           name: '',

@@ -1,13 +1,23 @@
-import 'package:meta/meta.dart';
-import 'package:relic/relic.dart';
+import 'dart:async';
 
+import 'package:meta/meta.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:relic/relic.dart' hide Result;
+
+import 'endpoint_handler.dart';
 import 'json_response.dart';
+import 'rate_limiter.dart';
 
 /// App-neutral server specification for creating a Realm [RelicApp].
 @immutable
 class RealmServerSpec({
   required final String serviceName,
-  required final Map<String, Object?> Function() bootstrapPayload,
+
+  /// Called for every bootstrap request, so it may read a database.
+  required final FutureOr<Map<String, Object?>> Function() bootstrapPayload,
+
+  /// Limits bootstrap requests per address.
+  final RateLimiter? bootstrapLimiter,
 }) {
   this {
     if (serviceName.trim().isEmpty) {
@@ -31,8 +41,26 @@ RelicApp createRealmApp(
       '/health',
       (_) => jsonOk({'status': 'ok', 'service': spec.serviceName}),
     )
-    ..get('/api/v1/bootstrap', (_) => jsonOk(spec.bootstrapPayload()));
+    ..handle(
+      _bootstrap,
+      (_, _) async => Ok(await spec.bootstrapPayload()),
+      limiter: spec.bootstrapLimiter,
+    );
 
   configureRoutes?.call(app);
   return app;
 }
+
+/// Each app has its own payload type, so this passes the JSON on as it is.
+const _bootstrap = Endpoint<EmptyPayload, Map<String, Object?>>.get(
+  '/api/v1/bootstrap',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: _encodeEmpty,
+  decodeResponse: _same,
+  encodeResponse: _same,
+  requiresAuth: false,
+);
+
+Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
+
+Map<String, Object?> _same(Map<String, Object?> json) => json;
