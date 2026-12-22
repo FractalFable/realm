@@ -19,6 +19,7 @@ dependencies:
   realm_ui: ^0.1.0
   tavern_core: ^0.1.0
   tavern_menu: ^0.1.0
+  tavern_venue: ^0.1.0
 
 dev_dependencies:
   flutter_test:

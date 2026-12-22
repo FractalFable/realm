@@ -5,22 +5,23 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_menu/tavern_menu.dart';
+import 'package:tavern_venue/tavern_venue.dart';
 
 /// Root Flutter web shell for Tavern guests ordering from a table QR link.
 class TavernGuestApp extends StatefulWidget {
   /// Creates a [TavernGuestApp] configured from runtime [bootstrap].
   const TavernGuestApp({
+    required this.bootstrap,
     required this.menuRepository,
     super.key,
-    this.bootstrap,
     this.themeMode = .system,
   });
 
+  /// Runtime venue branding and capability flags.
+  final VenueBootstrap bootstrap;
+
   /// Where the menu comes from.
   final MenuRepository menuRepository;
-
-  /// Runtime venue branding and capability flags; defaults to `Example Venue`.
-  final VenueBootstrap? bootstrap;
 
   /// Theme brightness mode used by [MaterialApp].
   final ThemeMode themeMode;
@@ -36,9 +37,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
 
   @override
   Widget build(BuildContext context) {
-    final branding =
-        widget.bootstrap?.branding ??
-        VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C);
+    final branding = widget.bootstrap.branding;
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -49,7 +48,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
       home: Scaffold(
         key: const ValueKey('tavern_guest_scaffold'),
         appBar: AppBar(
-          title: Text(branding.name),
+          title: VenueTitle(branding: branding),
           actions: [
             Padding(
               padding: const EdgeInsets.only(right: 8),
