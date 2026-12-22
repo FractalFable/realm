@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:postgres/postgres.dart';
+import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 
 import '../menu/repositories/postgres_menu_repository.dart';
@@ -12,24 +13,33 @@ final class TavernDatabase._(final Pool<void> _pool) {
   /// [environment] names, and applies pending migrations. Returns `null` if
   /// neither is set.
   ///
-  /// The migrations come from the folder `MIGRATIONS_DIR`, or
-  /// [defaultMigrations].
+  /// Tavern's migrations come from the folder `MIGRATIONS_DIR`, or
+  /// [defaultMigrations]. Those of `realm_auth`, which run first, come from
+  /// `AUTH_MIGRATIONS_DIR`, or [defaultAuthMigrations].
   static Future<TavernDatabase?> open(
     Map<String, String> environment, {
     required Directory defaultMigrations,
+    required Directory defaultAuthMigrations,
   }) async {
     final url = readSecret(environment, 'DATABASE_URL');
     if (url == null) {
       return null;
     }
-    final folder = switch (environment['MIGRATIONS_DIR']?.trim()) {
-      null || '' => defaultMigrations,
-      final path => Directory(path),
-    };
-    final migrations = MigrationSource.fromDirectory('tavern', folder);
+    Directory folder(String name, Directory fallback) =>
+        switch (environment[name]?.trim()) {
+          null || '' => fallback,
+          final path => Directory(path),
+        };
+    final migrations = [
+      authMigrations(folder('AUTH_MIGRATIONS_DIR', defaultAuthMigrations)),
+      MigrationSource.fromDirectory(
+        'tavern',
+        folder('MIGRATIONS_DIR', defaultMigrations),
+      ),
+    ];
     final pool = openDatabase(url);
     try {
-      await migrate(pool, [migrations]);
+      await migrate(pool, migrations);
     } on Object {
       await pool.close();
       rethrow;

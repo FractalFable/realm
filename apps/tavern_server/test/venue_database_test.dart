@@ -8,6 +8,8 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_server/tavern_server.dart';
 import 'package:test/test.dart';
 
+final _authMigrations = Directory('../../packages/realm_auth/migrations');
+
 OpeningPeriod _period(String opens, String closes) =>
     OpeningPeriod.parse(opens: opens, closes: closes);
 
@@ -23,9 +25,11 @@ void main() {
 
   Future<(TavernDatabase, Pool<void>)> open([String? name]) async {
     final url = postgres.url(name ?? await postgres.createDatabase());
-    final database = await TavernDatabase.open({
-      'DATABASE_URL': url,
-    }, defaultMigrations: Directory('migrations'));
+    final database = await TavernDatabase.open(
+      {'DATABASE_URL': url},
+      defaultMigrations: Directory('migrations'),
+      defaultAuthMigrations: _authMigrations,
+    );
     final pool = openDatabase(url);
     addTearDown(() async {
       await database!.close();
@@ -177,22 +181,27 @@ void main() {
     expect(hours.specialDays.last.periods, hasLength(1));
   });
 
-  test('the migration keeps an existing menu', () async {
+  test('adding the sign-in tables keeps the menu and venue', () async {
     final name = await postgres.createDatabase();
     final old = Directory.systemTemp.createTempSync('migrations_');
     addTearDown(() => old.deleteSync(recursive: true));
-    File('migrations/0001_menu.sql').copySync('${old.path}/0001_menu.sql');
-    final before = await TavernDatabase.open({
-      'DATABASE_URL': postgres.url(name),
-    }, defaultMigrations: old);
+    for (final file in ['0001_menu.sql', '0002_venue.sql']) {
+      File('migrations/$file').copySync('${old.path}/$file');
+    }
+    final pool = openDatabase(postgres.url(name));
+    await migrate(pool, [MigrationSource.fromDirectory('tavern', old)]);
     final menu = readMenuFile(File('example/menu.json'));
-    await before!.menu.replace(menu);
-    await before.close();
-
-    final (database, _) = await open(name);
-    expect(await database.menu.load(), menu);
     final venue = readVenueFile(File('example/example_venue.json'));
-    await database.venue.replace(venue);
+    await PostgresMenuRepository(pool).replace(menu);
+    await PostgresVenueRepository(pool).replace(venue);
+    await pool.close();
+
+    final (database, upgraded) = await open(name);
+    expect(await database.menu.load(), menu);
     expect(await database.venue.load(), venue);
+    final profiles = await upgraded.execute(
+      'SELECT count(*) FROM accounts LEFT JOIN staff_profiles ON id = account_id',
+    );
+    expect(profiles.single.single, 0);
   });
 }
