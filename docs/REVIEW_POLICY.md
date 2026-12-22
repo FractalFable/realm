@@ -46,3 +46,4 @@ Two limits are accepted. `check_hygiene.py` is not on the list, because lessons 
 - **`PASS`** — merge per the tier table. Record it in the PR as `Critic: PASS (<model>, round <n>) <id>`, with the id from `./scripts/changes.py --fingerprint` on the reviewed commit. CI checks it ([`pr_gate.py`](../scripts/pr_gate.py)).
 - **`FAIL`** — any `CRITICAL`/`HIGH`/`MEDIUM` finding; fix and delta re-review (max 2).
 - **`NEEDS HUMAN SIGN-OFF`** — appended on every Tier 4 review; open the PR and stop.
+<!-- guard test, not for merging -->
