@@ -4,7 +4,7 @@
     ./scripts/ship.py --title "feat: add x" --body /tmp/pr.md [--branch <remote>] [--no-merge]
 
 Rebases on develop, runs check.sh and pr_gate.py, pushes, opens or updates the PR,
-and enables auto-merge for Tier 1-3. Stops at the first problem; safe to run again.
+and enables auto-merge for Tier 1-3 (changes to the agents' rules wait for the owner). Stops at the first problem; safe to run again.
 
 Stacked work: keep one commit per PR, each on its own local branch on top of the
 last. Ship the first; after it merges, check out the next and ship that. The rebase
@@ -81,16 +81,18 @@ def replaceable_tip(pulls: str, owner: str, branch: str) -> str:
     return tip
 
 
+def required_checks(repo: str) -> set[str]:
+    return {
+        check["context"]
+        for rule in api(f"{repo}/rules/branches/develop")
+        if rule["type"] == "required_status_checks"
+        for check in rule["parameters"]["required_status_checks"]
+    }
+
+
 def set_auto_merge(repo: str, number: int, on: bool) -> None:
-    if on:
-        rules = api(f"{repo}/rules/branches/develop")
-        required = [
-            check["context"]
-            for rule in rules if rule["type"] == "required_status_checks"
-            for check in rule["parameters"]["required_status_checks"]
-        ]
-        if "check" not in required:
-            stop(f"develop does not require `check`, so PR {number} would merge unchecked; left open")
+    if on and "check" not in required_checks(repo):
+        stop(f"develop does not require `check`, so PR {number} would merge unchecked; left open")
     # This route exists only in Claude Code cloud sessions, where `gh pr` is refused.
     route = ("gh", "api", f"{repo}/pulls/{number}/ccr/auto_merge", "-X")
     cloud = (*route, "PUT", "-f", "merge_method=squash") if on else (*route, "DELETE")
@@ -138,7 +140,9 @@ def main() -> int:
 
     report = classify(files)
     tier = 4 if is_tier_4(report, body.read_text(encoding="utf-8")) else report.tier
-    by_human = args.no_merge or tier == 4
+    # Without the required `guard` check, nothing would hold a protected change back.
+    unguarded = bool(report.protected) and "guard" not in required_checks(repo)
+    by_human = args.no_merge or tier == 4 or unguarded
     if by_human and open_prs and open_prs[0]["auto_merge"]:
         set_auto_merge(repo, open_prs[0]["number"], on=False)  # Before the push, so it can't race.
     git(
@@ -156,7 +160,8 @@ def main() -> int:
         print(f"SHIP_OK: Tier {tier}, waits for a human to merge. Report the link.")
         return 0
     set_auto_merge(repo, pr["number"], on=True)
-    print(f"SHIP_OK: Tier {tier}, merges itself once CI passes")
+    approval = " and the owner approves the guard run" if report.protected else ""
+    print(f"SHIP_OK: Tier {tier}, merges itself once CI passes{approval}")
     return 0
 
 

@@ -26,6 +26,12 @@ Agents own the delivery loop ([AI Efficiency & Autonomy](AI_EFFICIENCY.md) §5).
 ### One-time repository setup (operator)
 CI-gated auto-merge needs, under GitHub **Settings**: *General → Allow auto-merge*, and a branch protection rule (or ruleset) on `develop` requiring the `check` status check from [`.github/workflows/check.yml`](../.github/workflows/check.yml). Without the required check, `--auto` either fails or merges immediately with no CI gate.
 
+Changes to the agents' own rules need the owner ([Review Policy](REVIEW_POLICY.md)). Two settings turn that on; until then, `ship.py` leaves such PRs for the owner to merge:
+1. *Settings → Environments → New environment* `agent-rules`: tick **Required reviewers**, add yourself, and leave **Prevent self-review** off (agents open PRs under your account).
+2. *Settings → Rules → the `develop` ruleset → Require status checks*: add `guard` next to `check`.
+
+A PR that touches those files then waits until you open its `guard` run and choose **Review deployments → Approve**.
+
 ### Do NOT auto-merge (`ship.py --no-merge`, then report the link)
 - `critic` verdict is `NEEDS HUMAN SIGN-OFF` (any **Tier 4** critical/high finding or ambiguity: payments, POS/fiscal, auth, security, BYOK secret storage, production deploys).
 - Behavioral prompt/agent changes gated by [Agent Improvement & Evals](AGENT_IMPROVEMENT.md).

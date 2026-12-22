@@ -35,6 +35,12 @@ Run [`./scripts/check.sh --quiet --changed`](../scripts/check.sh) (format, `dart
 3. **Diff stays in the critic**: `critic` runs `git diff` itself; the caller sends only the goal, tier, file list (`git diff --stat`), and truncated verification output.
 4. **Delta-only re-reviews, max 2**: After a FAIL, fix, re-run `check.sh --quiet --changed`, and send only the touched files + prior findings. After the 2nd FAIL, stop and report (circuit breaker).
 
+## Owner Approval
+
+Agents may not loosen the rules that judge them. A PR that changes a file matched by `PROTECTED` in [`changes.py`](../scripts/changes.py) (CI workflows, this policy, `critic`, `settings.json`, hooks, `evals/`, and the scripts that classify, gate, test, and ship) needs the owner's approval at any tier. [`guard.yml`](../.github/workflows/guard.yml) asks for it. An agent never gives this approval itself, not even through the owner's credentials.
+
+Two limits are accepted. `check_hygiene.py` is not on the list, because lessons add checks there often; `critic` fails a diff that loosens one without a stated reason (the `loosened_checks` eval case). And the guard stops drift, not sabotage: a PR that adds its own workflow job named `guard` or `check` could imitate the status, so `critic` fails that too.
+
 ## Verdicts
 
 - **`PASS`** — merge per the tier table. Record it in the PR as `Critic: PASS (<model>, round <n>) <id>`, with the id from `./scripts/changes.py --fingerprint` on the reviewed commit. CI checks it ([`pr_gate.py`](../scripts/pr_gate.py)).
