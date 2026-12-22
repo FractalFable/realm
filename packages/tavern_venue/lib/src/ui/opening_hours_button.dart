@@ -225,7 +225,7 @@ class _HoursRow extends StatelessWidget {
                 ],
               ),
             ),
-            Flexible(
+            Expanded(
               child: Text(hours, style: style, textAlign: .end),
             ),
           ],
