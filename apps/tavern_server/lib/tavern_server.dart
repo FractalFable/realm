@@ -5,7 +5,9 @@ import 'package:tavern_core/tavern_core.dart';
 import 'src/menu/endpoints/menu_endpoints.dart';
 import 'src/menu/repositories/menu_repository.dart';
 
+export 'src/db/tavern_database.dart';
 export 'src/menu/repositories/menu_repository.dart';
+export 'src/menu/repositories/postgres_menu_repository.dart';
 
 /// Creates the Tavern [RelicApp] router using [bootstrap] for runtime venue
 /// branding and capability flags, and [menu] for what guests can order.

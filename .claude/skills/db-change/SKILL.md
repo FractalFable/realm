@@ -5,12 +5,12 @@ description: "Adds or changes PostgreSQL tables, columns, or indexes in a Realm 
 
 # Database change (always Tier 4)
 
-The background is in `docs/ARCHITECTURE.md` §5. If the migrator is not in `realm_server_kit` yet, build it first in its own PR.
+The background is in `docs/ARCHITECTURE.md` §5. Copy the shape of `apps/tavern_server/migrations/` and its test.
 
 1. **New file** `apps/<app>_server/migrations/NNNN_<slug>.sql`, using the next free number. Tables owned by a shared server package (such as `realm_auth`) go in that package's own `migrations/`, which run first. Never edit a merged migration.
 2. **Only add.** To drop or rename something, first ship a release that stops using it, then drop it in a later PR. A new `NOT NULL` column needs a default.
 3. **Types**: money is `bigint` minor units plus a currency code, times are `timestamptz`, and text per language is `jsonb`. Put rules in the schema (`CHECK`, `UNIQUE`, foreign keys with an explicit `ON DELETE`), and index foreign keys.
 4. **Large tables**: build indexes with `CREATE INDEX CONCURRENTLY` in a file that starts with `-- realm:no-transaction` and holds only that statement.
 5. **Update** the committed `schema.sql` and the repository SQL (named parameters only).
-6. **Test on a real Postgres**: all migrations on an empty database match `schema.sql`; the new one also runs on a database that already has rows; the server still works after the change.
+6. **Test on a real Postgres** with `TestPostgres` (see `apps/tavern_server/test/menu_database_test.dart`): all migrations on an empty database match `schema.sql`; the new one also runs on a database that already has rows; the server still works after the change.
 7. **In the PR**, say how to roll back, and leave it open for human sign-off. Never enable auto-merge.

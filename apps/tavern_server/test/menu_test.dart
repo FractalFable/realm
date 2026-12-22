@@ -37,7 +37,7 @@ Future<(int, MenuDto)> _getMenu(MenuRepository? menu) async {
 void main() {
   test('serves the example menu, sold-out items included', () async {
     final (status, menu) = await _getMenu(
-      InMemoryMenuRepository.fromFile(File('example/menu.json')),
+      InMemoryMenuRepository(readMenuFile(File('example/menu.json'))),
     );
     expect(status, 200);
     expect(menu.categories.map((c) => c.id), ['drinks', 'kitchen']);
@@ -54,7 +54,7 @@ void main() {
   test('refuses a broken menu file and names it', () {
     for (final bad in ['', '[]', '{}', '{"categories":[{"id":1}]}']) {
       expect(
-        () => InMemoryMenuRepository.fromFile(_tempFile(bad)),
+        () => readMenuFile(_tempFile(bad)),
         throwsA(
           isA<FormatException>().having(
             (e) => e.message,

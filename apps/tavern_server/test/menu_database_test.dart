@@ -1,0 +1,367 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:postgres/postgres.dart';
+import 'package:realm_server_kit/realm_server_kit.dart';
+import 'package:realm_server_kit/testing.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_server/tavern_server.dart';
+import 'package:test/test.dart';
+
+final _migrations = Directory('migrations');
+
+MenuItemDto _item(String id, {int cents = 100, String currency = 'EUR'}) =>
+    MenuItemDto(
+      id: id,
+      name: LocalizedText({'en': id}),
+      price: Money(minorUnits: cents, currencyCode: currency),
+    );
+
+MenuDto _menu(Map<String, List<MenuItemDto>> categories) => MenuDto(
+  categories: [
+    for (final MapEntry(:key, :value) in categories.entries)
+      MenuCategoryDto(id: key, name: LocalizedText({'en': key}), items: value),
+  ],
+);
+
+void main() {
+  late TestPostgres postgres;
+  setUpAll(() async => postgres = await TestPostgres.start());
+  tearDownAll(() => postgres.stop());
+
+  /// A migrated database: the app's view of it, and a plain connection pool.
+  Future<(TavernDatabase, Pool<void>, String)> open() async {
+    final url = postgres.url(await postgres.createDatabase());
+    final database = await TavernDatabase.open({
+      'DATABASE_URL': url,
+    }, defaultMigrations: _migrations);
+    final pool = openDatabase(url);
+    addTearDown(() async {
+      await database!.close();
+      await pool.close();
+    });
+    return (database!, pool, url);
+  }
+
+  test('all migrations together match schema.sql', () async {
+    final migrated = await postgres.createDatabase();
+    final written = await postgres.createDatabase();
+    final pools = [
+      openDatabase(postgres.url(migrated)),
+      openDatabase(postgres.url(written)),
+    ];
+    await migrate(pools.first, [
+      MigrationSource.fromDirectory('tavern', _migrations),
+    ]);
+    await pools.last.executeAll(File('schema.sql').readAsStringSync());
+    for (final pool in pools) {
+      await pool.close();
+    }
+    expect(
+      await postgres.dumpSchema(written),
+      await postgres.dumpSchema(migrated),
+      reason: 'Update schema.sql together with the migrations.',
+    );
+  });
+
+  test('a menu comes back exactly as it was stored', () async {
+    final (database, _, _) = await open();
+    expect(await database.menu.load(), _menu({}));
+
+    final example = readMenuFile(File('example/menu.json'));
+    await database.menu.replace(example);
+    expect(await database.menu.load(), example);
+
+    final edge = MenuDto(
+      categories: [
+        ..._menu({
+          'z': [_item('b', cents: 0), _item('a')],
+          'empty': [],
+          'a': [_item('c')],
+        }).categories,
+        MenuCategoryDto(
+          id: "quote ' id",
+          name: LocalizedText({'sl': 'Žganje “č”', 'pt-BR': r'$1 @name'}),
+          items: [_item('all').copyWith(allergens: Allergen.values.toSet())],
+        ),
+      ],
+    );
+    await database.menu.replace(edge);
+    expect(await database.menu.load(), edge);
+
+    final inYen = _menu({
+      'a': [_item('c', currency: 'JPY')],
+    });
+    await database.menu.replace(inYen);
+    expect(await database.menu.load(), inYen);
+    await database.menu.replace(_menu({}));
+    expect(await database.menu.load(), _menu({}));
+  });
+
+  test('a failed import keeps the old menu', () async {
+    final (database, _, _) = await open();
+    final before = _menu({
+      'drinks': [_item('lager')],
+    });
+    await database.menu.replace(before);
+    // Postgres text cannot hold a NUL character.
+    final broken = _menu({
+      'drinks': [_item('stout'), _item('nul\u0000')],
+    });
+    await expectLater(database.menu.replace(broken), throwsA(anything));
+    expect(await database.menu.load(), before);
+  });
+
+  test('two imports at once leave one of them whole', () async {
+    final (database, _, _) = await open();
+    final menus = [
+      for (final name in ['one', 'two'])
+        _menu({
+          name: [_item('lager'), _item(name)],
+        }),
+    ];
+    await Future.wait(menus.map(database.menu.replace));
+    expect(menus, contains(await database.menu.load()));
+  });
+
+  test('the database refuses rows that the app could not show', () async {
+    final (database, pool, _) = await open();
+    await database.menu.replace(
+      _menu({
+        'drinks': [_item('lager')],
+      }),
+    );
+    for (final change in [
+      'price_minor_units = -1',
+      "currency_code = 'USD'",
+      "allergens = '{gluten,shellfish}'",
+      "allergens = '{gluten,NULL}'",
+      "name = '{}'",
+      "name = '[]'",
+      "name = '{\"en\": \" \"}'",
+      "name = '{\"en\": 1}'",
+      "name = '{\"en\": [\"Lager\"]}'",
+      "name = '{\"en\": []}'",
+      "name = '{\"en\": \"\"}'",
+      "name = '{\"en\": \"\u00a0\u3000\"}'",
+      "name = 'null'",
+      "description = '{\"en\": {}}'",
+      r"id = E'\t'",
+      "id = '\u00a0'",
+      "name = '{\"English\": \"Lager\"}'",
+      "id = ' '",
+    ]) {
+      await expectLater(
+        pool.execute('UPDATE menu_items SET $change'),
+        throwsA(isA<ServerException>()),
+        reason: change,
+      );
+    }
+    await expectLater(
+      pool.execute("INSERT INTO menu_currency (code) VALUES ('USD')"),
+      throwsA(isA<ServerException>()),
+    );
+    await expectLater(
+      pool.execute('DELETE FROM menu_categories'),
+      throwsA(isA<ServerException>()),
+    );
+    await pool.execute(
+      "UPDATE menu_items SET allergens = '{milk}', is_available = false, "
+      "name = '{\"en\": \"Lager\", \"pt-BR\": \"Cerveja\"}'",
+    );
+    final item = (await database.menu.load()).categories.single.items.single;
+    expect(item.isAvailable, isFalse);
+  });
+
+  group('the server program', timeout: const Timeout.factor(4), () {
+    late Directory install;
+    late String program;
+
+    // Compiled once and laid out as in a container: starting many copies from
+    // source would compile each of them.
+    setUpAll(() async {
+      install = Directory.systemTemp.createTempSync('tavern_server_');
+      Directory('${install.path}/bin').createSync();
+      final migrations = Directory('${install.path}/migrations')..createSync();
+      for (final file in _migrations.listSync().whereType<File>()) {
+        file.copySync('${migrations.path}/${file.uri.pathSegments.last}');
+      }
+      program = '${install.path}/bin/tavern_server';
+      final result = await Process.run('dart', [
+        ...['compile', 'exe', 'bin/tavern_server.dart', '-o', program],
+      ]);
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+    });
+    tearDownAll(() => install.deleteSync(recursive: true));
+
+    Future<Process> start(List<String> args, Map<String, String> env) =>
+        Process.start(program, args, environment: {'PORT': '0', ...env});
+
+    Future<(int, String)> run(
+      List<String> args,
+      Map<String, String> env,
+    ) async {
+      final process = await start(args, env);
+      final output = await Future.wait([
+        utf8.decodeStream(process.stdout),
+        utf8.decodeStream(process.stderr),
+      ]);
+      return (await process.exitCode, output.join());
+    }
+
+    test('imports a menu file and serves it from the database', () async {
+      final url = postgres.url(await postgres.createDatabase());
+      // Blank settings count as unset.
+      final env = {
+        'DATABASE_URL': url,
+        for (final name in [
+          ...['HOST', 'TAVERN_NAME', 'TAVERN_MENU_FILE'],
+          ...['MIGRATIONS_DIR', 'DATABASE_URL_FILE'],
+        ])
+          name: '',
+      };
+      expect(await run(['import-menu', 'example/menu.json'], env), (
+        0,
+        'Imported 2 categories, 6 items.\n',
+      ));
+
+      final server = await start([], env);
+      addTearDown(server.kill);
+      final line = await server.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .firstWhere((line) => line.contains('listening on'));
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      final request = await client.get(
+        '127.0.0.1',
+        int.parse(line.split(':').last),
+        getMenu.path,
+      );
+      final response = await request.close();
+      final json = jsonDecode(await utf8.decodeStream(response));
+      expect(response.statusCode, 200);
+      expect(
+        MenuDto.fromJson(json as Map<String, Object?>),
+        readMenuFile(File('example/menu.json')),
+      );
+      server.kill();
+      expect(await server.exitCode, 0);
+    });
+
+    test('stops when its port is taken, also with an open database', () async {
+      final taken = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(taken.close);
+      final (code, output) = await run([], {
+        'DATABASE_URL': postgres.url(await postgres.createDatabase()),
+        'PORT': '${taken.port}',
+      }).timeout(const Duration(seconds: 20));
+      expect(code, 1);
+      expect(const LineSplitter().convert(output), hasLength(1));
+      expect(output, contains('${taken.port}'));
+    });
+
+    test('explains a bad setup in one line, without the password', () async {
+      final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final closedPort = closed.port;
+      await closed.close();
+      // Agrees to TLS, then sends something else.
+      final notTls = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(notTls.close);
+      notTls.listen((socket) {
+        var greeted = false;
+        socket.listen((_) {
+          socket.write(greeted ? 'this is not TLS at all' : 'S');
+          greeted = true;
+        }, onError: (_) {});
+      });
+      final unmigrated = await postgres.createDatabase();
+      final brokenMenu = File(
+        '${Directory.systemTemp.createTempSync('menu').path}/menu.json',
+      );
+      addTearDown(() => brokenMenu.parent.deleteSync(recursive: true));
+      brokenMenu.writeAsStringSync(
+        jsonEncode(
+          _menu({
+            'drinks': [_item('nul\u0000')],
+          }).toJson(),
+        ),
+      );
+      const import = ['import-menu', 'example/menu.json'];
+      Map<String, String> url(String value) => {'DATABASE_URL': value};
+      final cases = [
+        (<String>[], url('mysql://user:hunter2@host/db'), 'not valid'),
+        (
+          <String>[],
+          url('postgres://user:hunter2@127.0.0.1:$closedPort/db'),
+          'refused',
+        ),
+        (
+          <String>[],
+          url(
+            postgres
+                .url('postgres')
+                .replaceFirst('postgres@', 'nobody:hunter2@'),
+          ),
+          'nobody',
+        ),
+        (
+          <String>[],
+          {
+            ...url(postgres.url(unmigrated)),
+            'TAVERN_MENU_FILE': 'example/menu.json',
+          },
+          'not both',
+        ),
+        (
+          <String>[],
+          url('postgres://user:hunter2@127.0.0.1:${notTls.port}/db'),
+          'Handshake',
+        ),
+        (
+          <String>[],
+          url('postgres://user:P@hunter2#1@127.0.0.1:$closedPort/db'),
+          'not valid',
+        ),
+        for (final port in ['99999', '-1', 'abc'])
+          (
+            <String>[],
+            {...url(postgres.url(unmigrated)), 'PORT': port},
+            'PORT must be',
+          ),
+        (
+          <String>[],
+          {...url(postgres.url(unmigrated)), 'HOST': 'no-such-host.invalid'},
+          'no-such-host.invalid',
+        ),
+        (import, const <String, String>{}, 'DATABASE_URL'),
+        (['import-menu', 'no.json'], const <String, String>{}, 'no.json'),
+        (
+          ['import-menu', brokenMenu.path],
+          url(postgres.url(await postgres.createDatabase())),
+          'Database error',
+        ),
+      ];
+      final results = await Future.wait([
+        for (final (args, env, _) in cases) run(args, env),
+      ]);
+      for (final (i, (code, output)) in results.indexed) {
+        final expected = cases[i].$3;
+        expect(code, 1, reason: expected);
+        expect(output, contains(expected));
+        expect(output, isNot(contains('hunter2')));
+        final lines = const LineSplitter().convert(output);
+        expect(lines, hasLength(1), reason: output);
+      }
+      expect(
+        await postgres.dumpSchema(unmigrated),
+        isNot(contains('menu_items')),
+        reason: 'A refused start must not change the database.',
+      );
+      final (code, output) = await run(['unknown'], const {});
+      expect(code, 1);
+      expect(output, contains('Usage'));
+    });
+  });
+}
