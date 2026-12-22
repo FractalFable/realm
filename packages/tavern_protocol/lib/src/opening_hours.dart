@@ -74,6 +74,10 @@ class const SpecialDayDto._({
 }
 
 /// When the venue is open, in its own local time.
+///
+/// Periods of the normal week never overlap, and neither do those of special
+/// days. A special day does not cut short a night that began the day before, so
+/// where the two kinds meet they may overlap: the venue is open in both.
 @immutable
 class const OpeningHoursDto._({
   /// Hours of a normal week, in order. A day that is missing is closed.

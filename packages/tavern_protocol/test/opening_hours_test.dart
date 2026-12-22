@@ -48,6 +48,22 @@ void main() {
     expect(OpeningHoursDto().isEmpty, isTrue);
   });
 
+  test('a special day does not cut short the night before', () {
+    final hours = OpeningHoursDto(
+      weekly: {
+        Weekday.friday: [_period('20:00', '05:00')],
+      },
+      specialDays: [
+        SpecialDayDto(
+          date: DateTime.utc(2026, 12, 26),
+          periods: [_period('04:00', '12:00')],
+        ),
+      ],
+    );
+    expect(hours.periodsOn(DateTime(2026, 12, 25)).single.closes, '05:00');
+    expect(hours.periodsOn(DateTime(2026, 12, 26)).single.opens, '04:00');
+  });
+
   test('compares and copies every field', () {
     final day = _hours.specialDays.first;
     expect(day.copyWith(note: () => null).note, isNull);
