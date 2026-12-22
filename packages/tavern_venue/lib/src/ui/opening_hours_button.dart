@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -10,7 +12,7 @@ import 'venue_strings.dart';
 ///
 /// Needs an [OpeningHoursCubit] above it. Takes no space while the hours are
 /// unknown, because guests can do without them.
-class OpeningHoursButton extends StatelessWidget {
+class OpeningHoursButton extends StatefulWidget {
   /// Creates the button in the language [languageCode].
   const OpeningHoursButton({
     required this.languageCode,
@@ -21,47 +23,90 @@ class OpeningHoursButton extends StatelessWidget {
   /// Language of the texts, such as `sl`.
   final String languageCode;
 
-  /// Tells which day it is, for guests at the venue.
+  /// Tells the time, for guests at the venue.
   final DateTime Function() clock;
+
+  @override
+  State<OpeningHoursButton> createState() => _OpeningHoursButtonState();
+}
+
+class _OpeningHoursButtonState extends State<OpeningHoursButton> {
+  late final Timer _everyMinute;
+
+  @override
+  void initState() {
+    super.initState();
+    // Guests leave the menu open, also past midnight and closing time.
+    _everyMinute = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => setState(() {}),
+    );
+  }
+
+  @override
+  void dispose() {
+    _everyMinute.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) =>
       BlocBuilder<OpeningHoursCubit, OpeningHoursState>(
         builder: (context, state) => switch (state) {
-          OpeningHoursReady(:final hours) when !hours.isEmpty => _button(
-            context,
-            hours,
-          ),
+          OpeningHoursReady(:final hours)
+              when hours.weekly.isNotEmpty ||
+                  _upcoming(hours, widget.clock()).isNotEmpty =>
+            _button(context, hours),
           _ => const SizedBox.shrink(),
         },
       );
 
   Widget _button(BuildContext context, OpeningHoursDto hours) {
-    final strings = VenueStrings.fromCode(languageCode);
-    final now = clock();
-    final today = hours.periodsOn(now);
+    final strings = VenueStrings.fromCode(widget.languageCode);
     return Semantics(
       identifier: 'tavern_venue_hours_button',
       child: TextButton.icon(
         key: const ValueKey('tavern_venue_hours_button'),
         icon: const Icon(Icons.schedule),
-        label: Text(
-          today.isEmpty
-              ? strings.closedToday
-              : '${strings.today} ${strings.periods(today)}',
-        ),
+        label: Text(_label(hours, strings, widget.clock())),
         onPressed: () => showDialog<void>(
           context: context,
           builder: (_) => _HoursDialog(
             hours: hours,
             strings: strings,
-            languageCode: languageCode,
-            now: now,
+            languageCode: widget.languageCode,
+            now: widget.clock(),
           ),
         ),
       ),
     );
   }
+}
+
+String _label(OpeningHoursDto hours, VenueStrings strings, DateTime now) {
+  final minute = now.hour * 60 + now.minute;
+  final yesterday = DateTime.utc(now.year, now.month, now.day - 1);
+  for (final period in hours.periodsOn(yesterday)) {
+    if (period.opensAt + period.length - OpeningPeriod.minutesPerDay > minute) {
+      return '${strings.openUntil} ${period.closes}';
+    }
+  }
+  if (hours.weekly.isEmpty && hours.specialDayOn(now) == null) {
+    return strings.title; // Only special days are known, and today is not one.
+  }
+  final today = hours.periodsOn(now);
+  return today.isEmpty
+      ? strings.closedToday
+      : '${strings.today} ${strings.periods(today)}';
+}
+
+/// Special days from today on.
+List<SpecialDayDto> _upcoming(OpeningHoursDto hours, DateTime now) {
+  final today = DateTime.utc(now.year, now.month, now.day);
+  return [
+    for (final day in hours.specialDays)
+      if (!day.date.isBefore(today)) day,
+  ];
 }
 
 class _HoursDialog extends StatelessWidget {
@@ -80,7 +125,7 @@ class _HoursDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final today = DateTime.utc(now.year, now.month, now.day);
-    final upcoming = hours.specialDays.where((d) => !d.date.isBefore(today));
+    final upcoming = _upcoming(hours, now);
     return AlertDialog(
       key: const ValueKey('tavern_venue_hours_dialog'),
       scrollable: true,
@@ -89,12 +134,13 @@ class _HoursDialog extends StatelessWidget {
         crossAxisAlignment: .start,
         mainAxisSize: .min,
         children: [
-          for (final day in Weekday.values)
-            _HoursRow(
-              label: strings.weekday(day),
-              hours: strings.periods(hours.weekly[day] ?? const []),
-              isToday: day == Weekday.of(now),
-            ),
+          if (hours.weekly.isNotEmpty)
+            for (final day in Weekday.values)
+              _HoursRow(
+                label: strings.weekday(day),
+                hours: strings.periods(hours.weekly[day] ?? const []),
+                isToday: day == Weekday.of(now),
+              ),
           if (upcoming.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 16, bottom: 4),

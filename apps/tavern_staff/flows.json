@@ -6,7 +6,7 @@
   "flows": [
     {
       "name": "open_board",
-      "args": ["--all", "--tap", "tavern_staff_refresh_button", "--expect", "Orders"]
+      "args": ["--all", "--tap", "tavern_staff_refresh_button", "--expect", "Example Tavern", "--expect", "Orders"]
     }
   ]
 }

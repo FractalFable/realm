@@ -85,6 +85,7 @@ void main() {
     ApiResult<OpeningHoursDto>? result,
     String language = 'en',
     DateTime? now,
+    DateTime Function()? clock,
     Brightness brightness = .light,
     int seed = 0xFF6B2D5C,
   }) async {
@@ -108,7 +109,7 @@ void main() {
             value: cubit,
             child: OpeningHoursButton(
               languageCode: language,
-              clock: () => now ?? DateTime(2026, 12, 18, 12),
+              clock: clock ?? () => now ?? DateTime(2026, 12, 18, 12),
             ),
           ),
         ),
@@ -151,6 +152,43 @@ void main() {
     expect(find.text('Petek'), findsOneWidget);
     expect(find.text('25. 12. 2026'), findsOneWidget);
     expect(find.text('Božič'), findsOneWidget);
+  });
+
+  testWidgets('follows the clock past midnight and closing time', (
+    tester,
+  ) async {
+    var now = DateTime(2026, 12, 18, 23, 59);
+    await pumpHours(tester, clock: () => now);
+    Future<void> expectAt(DateTime time, String label) async {
+      now = time;
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text(label), findsOneWidget, reason: '$time');
+    }
+
+    await expectAt(DateTime(2026, 12, 19), 'Open until 02:00');
+    await expectAt(DateTime(2026, 12, 19, 1, 59), 'Open until 02:00');
+    await expectAt(DateTime(2026, 12, 19, 2), 'Closed today');
+    await tester.tap(find.byKey(_hoursButton));
+    await tester.pumpAndSettle();
+    final saturday = tester.widget<Text>(find.text('Saturday'));
+    expect(saturday.style!.fontWeight, FontWeight.bold);
+  });
+
+  testWidgets('without a normal week, shows only coming special days', (
+    tester,
+  ) async {
+    final onlySpecial = Ok<OpeningHoursDto, ApiError>(
+      _hours.copyWith(weekly: const {}),
+    );
+    await pumpHours(tester, result: onlySpecial);
+    await tester.tap(find.text('Opening hours'));
+    await tester.pumpAndSettle();
+    expect(find.text('Christmas'), findsOneWidget);
+    expect(find.text('Monday'), findsNothing);
+    await pumpHours(tester, result: onlySpecial, now: DateTime(2026, 12, 25));
+    expect(find.text('Closed today'), findsOneWidget);
+    await pumpHours(tester, result: onlySpecial, now: DateTime(2026, 12, 26));
+    expect(find.byKey(_hoursButton), findsNothing);
   });
 
   testWidgets('shows nothing without hours', (tester) async {

@@ -10,6 +10,7 @@ enum VenueStrings {
     title: 'Opening hours',
     specialDays: 'Special days',
     today: 'Open today',
+    openUntil: 'Open until',
     closedToday: 'Closed today',
     closed: 'Closed',
     allDay: '24 hours',
@@ -26,6 +27,7 @@ enum VenueStrings {
     title: 'Delovni čas',
     specialDays: 'Posebni dnevi',
     today: 'Danes odprto',
+    openUntil: 'Odprto do',
     closedToday: 'Danes zaprto',
     closed: 'Zaprto',
     allDay: '24 ur',
@@ -43,6 +45,7 @@ enum VenueStrings {
     required this.title,
     required this.specialDays,
     required this.today,
+    required this.openUntil,
     required this.closedToday,
     required this.closed,
     required this.allDay,
@@ -67,6 +70,9 @@ enum VenueStrings {
 
   /// Before today's hours.
   final String today;
+
+  /// Before the closing time of a night that began yesterday.
+  final String openUntil;
 
   /// In place of today's hours.
   final String closedToday;
