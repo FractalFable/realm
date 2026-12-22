@@ -1,9 +1,9 @@
 # apps/tavern_server
 
 - **Purpose**: Tavern backend server built on `realm_server_kit` and `tavern_core`.
-- **Allowed deps**: `realm_core`, `realm_protocol`, `realm_server_kit`, `tavern_core`, `tavern_protocol`, `relic` (never Flutter, never `grimoire_*`).
-- **Public API**: `lib/tavern_server.dart` (`createTavernServerApp`, `MenuRepository`) and `bin/tavern_server.dart`.
-- **Commands**: `(cd apps/tavern_server && dart test --reporter=failures-only)` and `./scripts/check.sh --quiet`; run it with `TAVERN_MENU_FILE=apps/tavern_server/example/menu.json dart run apps/tavern_server/bin/tavern_server.dart`.
-- **Environment**: `HOST`, `PORT`, `TAVERN_NAME`, `TAVERN_MENU_FILE` (menu JSON, read at startup, until the menu moves to Postgres), `TRUST_PROXY=true` only behind a reverse proxy.
-- **Invariants**: Server-authoritative prices/totals; zero BYOK secrets in bootstrap; zero hardcoded `http(s)://` URLs in `lib/`.
+- **Allowed deps**: `postgres`, `realm_core`, `realm_protocol`, `realm_server_kit`, `tavern_core`, `tavern_protocol`, `relic` (never Flutter, never `grimoire_*`).
+- **Public API**: `lib/tavern_server.dart` (`createTavernServerApp`, `TavernDatabase`, `MenuRepository`, `readMenuFile`) and `bin/tavern_server.dart`.
+- **Commands**: `(cd apps/tavern_server && dart test --reporter=failures-only)` and `./scripts/check.sh --quiet`; run it without a database with `TAVERN_MENU_FILE=apps/tavern_server/example/menu.json dart run apps/tavern_server/bin/tavern_server.dart`. With `DATABASE_URL` set, `... tavern_server.dart import-menu <file>` replaces the whole menu in the database, sold-out flags included.
+- **Environment**: `HOST`, `PORT`, `TAVERN_NAME`, `DATABASE_URL_FILE` or `DATABASE_URL` (`postgres://user:password@host/name`, TLS unless `?sslmode=disable`), `MIGRATIONS_DIR` (default: `../migrations` from the program), `TAVERN_MENU_FILE` (demo menu JSON, only without a database), `TRUST_PROXY=true` only behind a reverse proxy.
+- **Invariants**: A migration PR also updates `schema.sql`; Server-authoritative prices/totals; zero BYOK secrets in bootstrap; zero hardcoded `http(s)://` URLs in `lib/`.
 - **Tier**: Tier 3 minimum (`apps/*_server/**`); Tier 4 for `auth/`, `payments/`, `integrations/`, `migrations/`.
