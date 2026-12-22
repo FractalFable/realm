@@ -1,0 +1,149 @@
+import 'dart:io';
+
+import 'package:postgres/postgres.dart';
+
+import '../db/database.dart';
+
+/// A throwaway Postgres server for tests, on a free local port.
+///
+/// Needs the Postgres server programs (`apt install postgresql` or
+/// `brew install postgresql@16`), but no running service and no setup.
+/// Postgres 16 is used when it is installed, as in production.
+///
+/// ```dart
+/// late TestPostgres postgres;
+/// setUpAll(() async => postgres = await TestPostgres.start());
+/// tearDownAll(() => postgres.stop());
+/// ```
+class TestPostgres._(
+  final String _bin,
+  final Directory _directory,
+  final int _port,
+) {
+  /// Creates and starts an empty server.
+  static Future<TestPostgres> start() async {
+    final bin = _findPrograms();
+    final directory = Directory.systemTemp.createTempSync('realm_pg_');
+    try {
+      if (_isRoot) {
+        await _run('chown', ['postgres', directory.path]);
+      }
+      final data = '${directory.path}/data';
+      await _run('$bin/initdb', [
+        ...['--pgdata', data, '--username', 'postgres', '--auth', 'trust'],
+        ...['--encoding', 'UTF8', '--locale', 'C', '--no-sync'],
+      ], asServer: true);
+      final port = await _freePort();
+      // Without fsync it is much faster, and nobody needs this data later.
+      final options =
+          '-p $port -c listen_addresses=127.0.0.1 -c fsync=off '
+          '-c unix_socket_directories=';
+      await _run('$bin/pg_ctl', [
+        ...['start', '--wait', '--pgdata', data],
+        ...['--log', '${directory.path}/log', '--options', options],
+      ], asServer: true);
+      return TestPostgres._(bin, directory, port);
+    } on Object {
+      directory.deleteSync(recursive: true);
+      rethrow;
+    }
+  }
+
+  int _databases = 0;
+
+  /// The address of the database [name] on this server.
+  String url(String name) =>
+      'postgres://postgres@127.0.0.1:$_port/$name?sslmode=disable';
+
+  /// Creates an empty database and returns its name for [url] and [dumpSchema].
+  Future<String> createDatabase() async {
+    final name = 'test_${++_databases}';
+    final admin = await Connection.openFromUrl(url('postgres'));
+    await admin.execute('CREATE DATABASE $name');
+    await admin.close();
+    return name;
+  }
+
+  /// Creates an empty database and opens it. Close the pool after the test.
+  Future<Pool<void>> openEmptyDatabase() async =>
+      openDatabase(url(await createDatabase()));
+
+  /// The SQL that `pg_dump` prints for the tables in [database], without
+  /// the migrator's own table.
+  ///
+  /// The format depends on the Postgres version, so compare it only with
+  /// another dump from this server.
+  Future<String> dumpSchema(String database) async {
+    final dump = await _run('$_bin/pg_dump', [
+      ...['--schema-only', '--no-owner', '--no-privileges'],
+      ...['--exclude-table', 'schema_migrations', '--dbname', url(database)],
+    ]);
+    return dump
+        .split('\n')
+        .where((line) => !_dumpNoise.hasMatch(line))
+        .join('\n');
+  }
+
+  /// These lines hold a random token.
+  static final _dumpNoise = RegExp(r'^\\(un)?restrict ');
+
+  /// Stops the server and deletes its data.
+  Future<void> stop() async {
+    await _run('$_bin/pg_ctl', [
+      ...['stop', '--mode', 'immediate', '--pgdata', '${_directory.path}/data'],
+    ], asServer: true);
+    _directory.deleteSync(recursive: true);
+  }
+}
+
+String _findPrograms() {
+  final linux = Directory('/usr/lib/postgresql');
+  final versions = [
+    if (linux.existsSync())
+      for (final entry in linux.listSync()) entry.path.split('/').last,
+  ]..sort((a, b) => (int.tryParse(b) ?? 0).compareTo(int.tryParse(a) ?? 0));
+  final folders = [
+    '/usr/lib/postgresql/16/bin',
+    '/opt/homebrew/opt/postgresql@16/bin',
+    '/usr/local/opt/postgresql@16/bin',
+    for (final version in versions) '/usr/lib/postgresql/$version/bin',
+    ...?Platform.environment['PATH']?.split(':'),
+  ];
+  for (final folder in folders) {
+    if (File('$folder/initdb').existsSync()) {
+      return folder;
+    }
+  }
+  throw StateError(
+    'These tests need the Postgres server programs. Install them with '
+    '`apt install postgresql` or `brew install postgresql@16`.',
+  );
+}
+
+/// Postgres refuses to run as root, which is what cloud agent sessions use.
+final _isRoot = '${Process.runSync('id', ['-u']).stdout}'.trim() == '0';
+
+Future<int> _freePort() async {
+  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final port = socket.port;
+  await socket.close();
+  return port;
+}
+
+Future<String> _run(
+  String program,
+  List<String> arguments, {
+  bool asServer = false,
+}) async {
+  final wrap = asServer && _isRoot;
+  final result = await Process.run(
+    wrap ? 'runuser' : program,
+    wrap ? ['-u', 'postgres', '--', program, ...arguments] : arguments,
+    // The server user may not be allowed into the current folder.
+    workingDirectory: Directory.systemTemp.path,
+  );
+  if (result.exitCode != 0) {
+    throw StateError('$program failed:\n${result.stdout}${result.stderr}');
+  }
+  return '${result.stdout}';
+}
