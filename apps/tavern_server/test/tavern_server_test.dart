@@ -36,7 +36,10 @@ void main() {
           aiAssistantEnabled: true,
         ),
       );
-      final app = createTavernServerApp(bootstrap);
+      final app = createTavernServerApp(
+        venue: InMemoryVenueRepository(Venue(branding: bootstrap.branding)),
+        capabilities: bootstrap.capabilities,
+      );
       final server = await app.serve(
         address: InternetAddress.loopbackIPv4,
         port: 0,

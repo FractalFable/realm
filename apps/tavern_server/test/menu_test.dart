@@ -2,14 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:relic/relic.dart';
-import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_server/tavern_server.dart';
 import 'package:test/test.dart';
-
-final _bootstrap = VenueBootstrap(
-  branding: VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
-);
 
 File _tempFile(String content) {
   final dir = Directory.systemTemp.createTempSync('menu_test');
@@ -18,7 +13,7 @@ File _tempFile(String content) {
 }
 
 Future<(int, MenuDto)> _getMenu(MenuRepository? menu) async {
-  final app = createTavernServerApp(_bootstrap, menu: menu);
+  final app = createTavernServerApp(menu: menu);
   final server = await app.serve(
     address: InternetAddress.loopbackIPv4,
     port: 0,

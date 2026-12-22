@@ -1,7 +1,8 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../../config/json_file.dart';
 
 /// Where the server reads the venue's menu from.
 abstract interface class MenuRepository {
@@ -24,21 +25,5 @@ final class InMemoryMenuRepository implements MenuRepository {
 /// Reads a menu from a JSON [file] in the `getMenu` response format.
 ///
 /// Throws a [FormatException] naming the file if it is missing or not a valid
-/// menu, so a broken menu never reaches guests.
-MenuDto readMenuFile(File file) {
-  try {
-    final json = jsonDecode(file.readAsStringSync());
-    if (json is! Map<String, Object?>) {
-      throw const FormatException('Expected a JSON object.');
-    }
-    return MenuDto.fromJson(json);
-    // Realm's fromJson factories report bad data as ArgumentError.
-    // ignore: avoid_catching_errors
-  } on ArgumentError catch (e) {
-    throw FormatException('${file.path}: $e');
-  } on FormatException catch (e) {
-    throw FormatException('${file.path}: ${e.message}');
-  } on FileSystemException {
-    throw FormatException('${file.path}: cannot read this file.');
-  }
-}
+/// menu.
+MenuDto readMenuFile(File file) => readJsonFile(file, MenuDto.fromJson);

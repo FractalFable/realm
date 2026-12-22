@@ -9,6 +9,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  meta: ^1.17.0
   postgres: ^3.8.0
   realm_core: ^0.1.0
   realm_protocol: ^0.1.0

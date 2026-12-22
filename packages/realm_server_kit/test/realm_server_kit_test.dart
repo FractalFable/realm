@@ -97,5 +97,29 @@ void main() {
         expect(missing.statusCode, 404);
       },
     );
+
+    test('limits bootstrap requests and hides why they fail', () async {
+      final app = createRealmApp(
+        RealmServerSpec(
+          serviceName: 'example_service',
+          bootstrapPayload: () => Future.error(StateError('hunter2')),
+          bootstrapLimiter: RateLimiter(maxRequests: 1),
+        ),
+      );
+      final server = await app.serve(
+        address: InternetAddress.loopbackIPv4,
+        port: 0,
+      );
+      final client = HttpClient();
+      addTearDown(() async {
+        client.close(force: true);
+        await app.close();
+      });
+      final failed = await _get(client, server.port, '/api/v1/bootstrap');
+      expect(failed.statusCode, 500);
+      expect(failed.body, isNot(contains('hunter2')));
+      final limited = await _get(client, server.port, '/api/v1/bootstrap');
+      expect(limited.statusCode, 429);
+    });
   });
 }

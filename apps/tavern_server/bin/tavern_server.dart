@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:postgres/postgres.dart' show PgException;
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart';
-import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_server/tavern_server.dart';
 
 const _usage = '''
@@ -100,12 +99,8 @@ Future<void> _serve() async {
   final address =
       (await InternetAddress.lookup(host)).firstOrNull ??
       InternetAddress.loopbackIPv4;
-  final bootstrap = VenueBootstrap(
-    branding: VenueBranding(
-      name: _setting('TAVERN_NAME') ?? 'Example Venue',
-      primaryColorArgb: 0xFF6B2D5C,
-    ),
-  );
+  final venueFile = _setting('TAVERN_VENUE_FILE');
+  final venue = venueFile == null ? null : readVenueFile(File(venueFile));
 
   final database = await _openDatabase();
   if (database == null) {
@@ -113,7 +108,7 @@ Future<void> _serve() async {
   }
   try {
     final app = createTavernServerApp(
-      bootstrap,
+      venue: InMemoryVenueRepository(venue),
       menu:
           database?.menu ??
           (menuFile == null
