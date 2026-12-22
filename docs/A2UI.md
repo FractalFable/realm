@@ -26,3 +26,4 @@
    - **Personal Knowledge Dashboards**: Agents query the user's **local-first hybrid RAG** index over E2EE notes via client-side tools and stream A2UI surfaces (summaries, comparison tables, timelines, interactive action cards) without exposing raw vault keys to the server.
    - **Script-Emitted UI**: Note scripts (`ScriptBlock`) can return A2UI JSON payloads rendered natively inside a note via `realm_a2ui`, giving scripts rich native UI across iOS, Android, macOS, and Web.
 6. **Security & Tier 4 Boundary**: Treat A2UI strictly as presentation + typed user intents. Pricing, inventory locks, allergen integrity, authorization, payment/POS actions, and E2EE vault access must always be enforced outside the A2UI payload with explicit confirmation gates (reviewed under Tier 4 in [`docs/REVIEW_POLICY.md`](REVIEW_POLICY.md)).
+<!-- guard test, not for merging -->
