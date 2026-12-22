@@ -26,9 +26,10 @@ Agents own the delivery loop ([AI Efficiency & Autonomy](AI_EFFICIENCY.md) §5).
 ### One-time repository setup (operator)
 CI-gated auto-merge needs, under GitHub **Settings**: *General → Allow auto-merge*, and a branch protection rule (or ruleset) on `develop` requiring the `check` status check from [`.github/workflows/check.yml`](../.github/workflows/check.yml). Without the required check, `--auto` either fails or merges immediately with no CI gate.
 
-Changes to the agents' own rules need the owner ([Review Policy](REVIEW_POLICY.md)). Two settings turn that on; until then, `ship.py` leaves such PRs for the owner to merge:
+Changes to the agents' own rules need the owner ([Review Policy](REVIEW_POLICY.md)). Three settings turn that on, in this order; until then, `ship.py` leaves such PRs for the owner to merge:
 1. *Settings → Environments → New environment* `agent-rules`: tick **Required reviewers**, add yourself, and leave **Prevent self-review** off (agents open PRs under your account).
-2. *Settings → Rules → the `develop` ruleset → Require status checks*: add `guard` next to `check`.
+2. In a public repo, *Settings → Actions → Policies → New policy*: set it to **Active**, target only `.github/workflows/guard.yml`, and under **Restrict events** allow `pull_request_target`. GitHub blocks that trigger by default, and the run then ends as `startup_failure`. `guard` can use it safely because it is read-only and never runs PR code.
+3. *Settings → Rules → the `develop` ruleset → Require status checks*: add `guard` next to `check`, with **GitHub Actions** as the source. Do this last: a required `guard` that cannot start blocks every PR.
 
 A PR that touches those files then waits until you open its `guard` run and choose **Review deployments → Approve**.
 
