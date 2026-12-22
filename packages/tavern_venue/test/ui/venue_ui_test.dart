@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +10,53 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
 final _offline = ApiError(code: .networkError, message: 'Offline.');
+
+/// A black PNG of 600 x 40 pixels.
+const _wideLogo =
+    'iVBORw0KGgoAAAANSUhEUgAAAlgAAAAoAQAAAAAKoLmZAAAAGUlEQVR42u3BAQ0AAADCoP'
+    'dPbQ8HFAAA8GIL4AABc5OK+QAAAABJRU5ErkJggg==';
+
+/// Answers every request with [_wideLogo].
+final class _LogoClient extends Fake implements HttpClient {
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async => _LogoRequest();
+}
+
+final class _LogoRequest extends Fake implements HttpClientRequest {
+  @override
+  final HttpHeaders headers = _NoHeaders();
+
+  @override
+  Future<HttpClientResponse> close() async => _LogoResponse();
+}
+
+final class _NoHeaders extends Fake implements HttpHeaders {}
+
+final class _LogoResponse extends Fake implements HttpClientResponse {
+  final List<int> _bytes = base64Decode(_wideLogo);
+
+  @override
+  int get statusCode => 200;
+
+  @override
+  int get contentLength => _bytes.length;
+
+  @override
+  HttpClientResponseCompressionState get compressionState => .notCompressed;
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => Stream.value(_bytes).listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+}
 
 void main() {
   testWidgets('a logo that does not load leaves the name', (tester) async {
@@ -25,6 +74,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('tavern_venue_logo')), findsOneWidget);
     expect(find.text('Example Venue'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a wide logo leaves room for the name on a small phone', (
+    tester,
+  ) async {
+    debugNetworkImageHttpClientProvider = _LogoClient.new;
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            appBar: AppBar(
+              title: VenueTitle(
+                branding: VenueBranding(
+                  name: 'Example Venue',
+                  primaryColorArgb: 0xFF1B5E20,
+                  logoUrl: Uri.parse('https://example.com/wide.png'),
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () {}, child: const Text('Slovenščina')),
+              ],
+            ),
+          ),
+        ),
+      );
+      final image = tester.widget<Image>(find.byType(Image));
+      await precacheImage(image.image, tester.element(find.byType(Image)));
+    });
+    await tester.pumpAndSettle();
+    debugNetworkImageHttpClientProvider = null;
+    final logo = tester.getSize(
+      find.byKey(const ValueKey('tavern_venue_logo')),
+    );
+    final name = tester.getSize(find.text('Example Venue'));
+    expect(logo.width, greaterThan(20));
+    expect(name.width, greaterThan(logo.width));
     expect(tester.takeException(), isNull);
   });
 
