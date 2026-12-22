@@ -83,13 +83,23 @@ class _OpeningHoursButtonState extends State<OpeningHoursButton> {
   }
 }
 
-String _label(OpeningHoursDto hours, VenueStrings strings, DateTime now) {
+/// The period that began yesterday and is still running, if there is one.
+OpeningPeriod? _sinceYesterday(OpeningHoursDto hours, DateTime now) {
   final minute = now.hour * 60 + now.minute;
   final yesterday = DateTime.utc(now.year, now.month, now.day - 1);
-  for (final period in hours.periodsOn(yesterday)) {
-    if (period.opensAt + period.length - OpeningPeriod.minutesPerDay > minute) {
-      return '${strings.openUntil} ${period.closes}';
-    }
+  return hours
+      .periodsOn(yesterday)
+      .where(
+        (period) =>
+            period.opensAt + period.length >
+            OpeningPeriod.minutesPerDay + minute,
+      )
+      .firstOrNull;
+}
+
+String _label(OpeningHoursDto hours, VenueStrings strings, DateTime now) {
+  if (_sinceYesterday(hours, now) case final period?) {
+    return '${strings.openUntil} ${period.closes}';
   }
   if (hours.weekly.isEmpty && hours.specialDayOn(now) == null) {
     return strings.title; // Only special days are known, and today is not one.
@@ -100,12 +110,16 @@ String _label(OpeningHoursDto hours, VenueStrings strings, DateTime now) {
       : '${strings.today} ${strings.periods(today)}';
 }
 
-/// Special days from today on.
+/// Special days that are not over yet.
 List<SpecialDayDto> _upcoming(OpeningHoursDto hours, DateTime now) {
-  final today = DateTime.utc(now.year, now.month, now.day);
+  final first = DateTime.utc(
+    now.year,
+    now.month,
+    now.day - (_sinceYesterday(hours, now) == null ? 0 : 1),
+  );
   return [
     for (final day in hours.specialDays)
-      if (!day.date.isBefore(today)) day,
+      if (!day.date.isBefore(first)) day,
   ];
 }
 

@@ -191,6 +191,28 @@ void main() {
     expect(find.byKey(_hoursButton), findsNothing);
   });
 
+  testWidgets('a special night stays until it closes, as the last one', (
+    tester,
+  ) async {
+    final newYear = Ok<OpeningHoursDto, ApiError>(
+      OpeningHoursDto(
+        specialDays: [
+          SpecialDayDto(
+            date: DateTime.utc(2026, 12, 31),
+            periods: [_period('18:00', '02:00')],
+          ),
+        ],
+      ),
+    );
+    await pumpHours(tester, result: newYear, now: DateTime(2027, 1, 1, 0, 30));
+    await tester.tap(find.text('Open until 02:00'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dec 31, 2026'), findsOneWidget);
+    expect(find.text('18:00–02:00'), findsOneWidget);
+    await pumpHours(tester, result: newYear, now: DateTime(2027, 1, 1, 2));
+    expect(find.byKey(_hoursButton), findsNothing);
+  });
+
   testWidgets('shows nothing without hours', (tester) async {
     for (final result in [
       Ok<OpeningHoursDto, ApiError>(OpeningHoursDto()),
