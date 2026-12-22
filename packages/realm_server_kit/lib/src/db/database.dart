@@ -9,6 +9,9 @@ import 'package:postgres/postgres.dart';
 /// Connects on first use. Throws a [StateError] if [url] is malformed, without
 /// repeating it, because it holds the password.
 Pool<void> openDatabase(String url) {
+  if (!_unambiguous.hasMatch(url)) {
+    throw StateError(_malformed);
+  }
   final separator = url.contains('?') ? '&' : '?';
   try {
     return Pool.withUrl(
@@ -24,6 +27,10 @@ Pool<void> openDatabase(String url) {
     throw StateError(_malformed);
   }
 }
+
+/// Refuses a raw `@`, `/`, `?`, `#` or `\` in the password. Parsing would take
+/// part of the password for the host, and connection errors print the host.
+final _unambiguous = RegExp(r'^postgres(ql)?://([^@/?#\\]*@)?[^@]*$');
 
 const _malformed =
     'The database URL is not valid. Expected '
