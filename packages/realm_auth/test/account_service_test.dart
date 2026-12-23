@@ -314,8 +314,10 @@ void main() {
         ApiErrorCode.validationFailed,
       );
     }
+    expect(await accounts.idleMinutes(), 30);
     await accounts.setIdleMinutes(admin, 120);
     await accounts.setIdleMinutes(admin, 5);
+    expect(await accounts.idleMinutes(), 5);
     now = now.add(const Duration(minutes: 4));
     expect((await auth.resume(started.token))!.details.idleMinutes, 5);
     now = now.add(const Duration(minutes: 5));

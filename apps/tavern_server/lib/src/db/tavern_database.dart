@@ -5,6 +5,8 @@ import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 
 import '../menu/repositories/postgres_menu_repository.dart';
+import '../staff/repositories/staff_repository.dart';
+import '../staff/services/staff_service.dart';
 import '../venue/repositories/postgres_venue_repository.dart';
 
 /// Tavern's Postgres database, with every migration applied.
@@ -57,6 +59,13 @@ final class TavernDatabase._(final Pool<void> _pool) {
   late final AuthService auth = AuthService(
     AuthRepository(_pool),
     OneTimeTokenRepository(_pool),
+  );
+
+  /// The people who work at the venue.
+  late final StaffService staff = StaffService(
+    auth,
+    AccountService(_pool),
+    StaffRepository(_pool),
   );
 
   /// Closes all connections.

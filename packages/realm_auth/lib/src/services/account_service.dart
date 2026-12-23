@@ -132,6 +132,14 @@ WHERE id = @account:uuid'''),
     return const Ok(null);
   });
 
+  /// After how many unused minutes a session ends.
+  Future<int> idleMinutes() async {
+    final rows = await _database.execute(
+      'SELECT idle_minutes FROM auth_settings',
+    );
+    return rows.firstOrNull?[0] as int? ?? 30;
+  }
+
   /// Sets after how many unused minutes a session ends, from 5 to 120.
   Future<ApiResult<void>> setIdleMinutes(
     CurrentSession admin,
