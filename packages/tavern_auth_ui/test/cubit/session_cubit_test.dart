@@ -154,6 +154,53 @@ void main() {
     expect(cubit.state, const SignedIn(boss, name: 'Boss'));
   });
 
+  for (final nameFirst in [true, false]) {
+    test('a new name keeps a newer session, name first: $nameFirst', () async {
+      await cubit.load();
+      final changed = ana.copyWith(idleMinutes: 5);
+      final (name, session) = (Completer<void>(), Completer<void>());
+      repository.delay = name.future;
+      final naming = cubit.refreshName();
+      repository.delay = session.future;
+      final refreshing = cubit.refresh();
+      repository
+        ..name = 'Ana N.'
+        ..session = changed;
+      if (nameFirst) {
+        name.complete();
+        await naming;
+        session.complete();
+      } else {
+        session.complete();
+        await refreshing;
+        name.complete();
+      }
+      await (naming, refreshing).wait;
+      expect(cubit.state, SignedIn(changed, name: 'Ana N.'));
+    });
+  }
+
+  test('a new name does not bring anyone back', () async {
+    await cubit.load();
+    final late = Completer<void>();
+    repository.delay = late.future;
+    final naming = cubit.refreshName();
+    repository.delay = null;
+    final before = repository.session;
+    await cubit.signOut();
+    repository.session = before; // What the server knew when it was asked.
+    late.complete();
+    await naming;
+    expect(cubit.state, const SignedOut());
+  });
+
+  test('keeps the name if it cannot be fetched again', () async {
+    await cubit.load();
+    repository.errors['myProfile'] = [offline];
+    await cubit.refreshName();
+    expect(cubit.state, const SignedIn(ana, name: 'Ana'));
+  });
+
   test('drops an answer that comes after signing out', () async {
     await cubit.load();
     final late = Completer<void>();

@@ -142,6 +142,22 @@ class SessionCubit extends Cubit<SessionState> {
     }
   }
 
+  /// Fetches only the name again, after the person has changed it. What a
+  /// [refresh] finds out meanwhile stays.
+  Future<void> refreshName() async {
+    final turn = _turn;
+    final result = await _repository.myProfile();
+    if (_isStale(turn)) {
+      return;
+    }
+    if ((result, state)
+        case (Ok(value: final profile), SignedIn(:final session))
+        when profile.accountId == session.accountId) {
+      _hasProfile = true;
+      emit(SignedIn(session, name: profile.displayName));
+    }
+  }
+
   /// Ends the session on the server. The person stays signed in if that fails,
   /// because then the session is still there for whoever comes next.
   Future<ApiResult<void>> signOut() =>
