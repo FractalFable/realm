@@ -2,6 +2,8 @@ import 'package:postgres/postgres.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../db/uuid.dart';
+
 /// Reads staff accounts together with their profiles, and writes the profiles.
 ///
 /// It never reads credentials, only whether there is a password.
@@ -18,7 +20,7 @@ class StaffRepository(final Pool<void> _database) {
 
   /// The person with this id, or `null`.
   Future<StaffMemberDto?> find(String accountId) async {
-    if (!_uuid.hasMatch(accountId)) {
+    if (!isUuid(accountId)) {
       return null;
     }
     final rows = await _database.execute(
@@ -37,8 +39,6 @@ VALUES (@account:uuid, @name)
 ON CONFLICT (account_id) DO UPDATE SET display_name = excluded.display_name'''),
         parameters: {'account': accountId, 'name': displayName},
       );
-
-  static final _uuid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
 
   static const _select = '''
 SELECT id::text, display_name, email, role,

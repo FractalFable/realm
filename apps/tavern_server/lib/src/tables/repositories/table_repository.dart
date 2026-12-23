@@ -1,0 +1,120 @@
+import 'package:postgres/postgres.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../../db/uuid.dart';
+
+/// Reads and changes the venue's tables in Postgres.
+class TableRepository(final Pool<void> _database) {
+  /// Every table: by zone, starting with none, then by name.
+  Future<TableListDto> list() async {
+    final rows = await _database.execute(
+      '''
+SELECT id::text, name::text, zone::text, code FROM venue_tables
+ORDER BY zone COLLATE natural_order NULLS FIRST, name COLLATE natural_order, id''',
+    );
+    return TableListDto([
+      for (final row in rows)
+        TableDto(
+          id: row[0]! as String,
+          name: row[1]! as String,
+          zone: row[2] as String?,
+          code: TableCode(value: row[3]! as String),
+        ),
+    ]);
+  }
+
+  /// The table with this [code].
+  Future<ApiResult<GuestTableDto>> find(TableCode code) async {
+    final rows = await _database.execute(
+      Sql.named(
+        'SELECT name::text, zone::text FROM venue_tables WHERE code = @code',
+      ),
+      parameters: {'code': code.value},
+    );
+    return rows.isEmpty
+        ? Err(_notFound)
+        : Ok(
+            GuestTableDto(
+              name: rows.single[0]! as String,
+              zone: rows.single[1] as String?,
+            ),
+          );
+  }
+
+  /// Adds a table with this [code].
+  Future<ApiResult<void>> add({
+    required String name,
+    required String? zone,
+    required TableCode code,
+  }) => _unlessTaken(() async {
+    await _database.execute(
+      Sql.named(
+        'INSERT INTO venue_tables (name, zone, code) '
+        'VALUES (@name:text, @zone:text, @code)',
+      ),
+      parameters: {'name': name, 'zone': zone, 'code': code.value},
+    );
+    return const Ok(null);
+  });
+
+  /// Changes the name and zone of a table.
+  Future<ApiResult<void>> rename(
+    String id, {
+    required String name,
+    required String? zone,
+  }) => _unlessTaken(
+    () => _changeOne(
+      id,
+      'UPDATE venue_tables SET name = @name:text, zone = @zone:text',
+      {'name': name, 'zone': zone},
+    ),
+  );
+
+  /// Gives a table another code.
+  Future<ApiResult<void>> setCode(String id, TableCode code) => _changeOne(
+    id,
+    'UPDATE venue_tables SET code = @code',
+    {'code': code.value},
+  );
+
+  /// Removes a table.
+  Future<ApiResult<void>> delete(String id) =>
+      _changeOne(id, 'DELETE FROM venue_tables');
+
+  Future<ApiResult<void>> _changeOne(
+    String id,
+    String sql, [
+    Map<String, Object?> parameters = const {},
+  ]) async {
+    if (!isUuid(id)) {
+      return Err(_notFound);
+    }
+    final result = await _database.execute(
+      Sql.named('$sql WHERE id = @id:uuid'),
+      parameters: {...parameters, 'id': id},
+    );
+    return result.affectedRows == 0 ? Err(_notFound) : const Ok(null);
+  }
+
+  static Future<ApiResult<void>> _unlessTaken(
+    Future<ApiResult<void>> Function() change,
+  ) async {
+    try {
+      return await change();
+    } on UniqueViolationException catch (e) {
+      if (e.constraintName != 'venue_tables_name_key') {
+        rethrow;
+      }
+      return Err(_taken);
+    }
+  }
+}
+
+final _notFound = ApiError(code: .notFound, message: 'No such table.');
+final _taken = ApiError(
+  code: .conflict,
+  message: 'There is already a table with this name in this zone.',
+  fieldErrors: const {'name': 'taken'},
+);

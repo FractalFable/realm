@@ -9,6 +9,8 @@ import '../menu/repositories/postgres_menu_repository.dart';
 import '../menu/services/menu_edit_service.dart';
 import '../staff/repositories/staff_repository.dart';
 import '../staff/services/staff_service.dart';
+import '../tables/repositories/table_repository.dart';
+import '../tables/services/table_service.dart';
 import '../venue/repositories/postgres_venue_repository.dart';
 
 /// Tavern's Postgres database, with every migration applied.
@@ -74,6 +76,9 @@ final class TavernDatabase._(final Pool<void> _pool) {
     AccountService(_pool),
     StaffRepository(_pool),
   );
+
+  /// The venue's tables.
+  late final TableService tables = TableService(TableRepository(_pool));
 
   /// Closes all connections.
   Future<void> close() => _pool.close();
