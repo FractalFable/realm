@@ -1,0 +1,176 @@
+import 'dart:math';
+
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+/// This package's texts. They move to `realm_l10n` once that package exists.
+enum BoardStrings {
+  en(
+    title: 'Orders',
+    loading: 'Loading the orders',
+    retry: 'Try again',
+    empty: 'No open orders. New ones show up here by themselves.',
+    offline:
+        'No live connection. The board asks for new orders now and then, and '
+        'can be a little behind.',
+    outdated: 'We cannot reach the server. These orders may be out of date.',
+    soundOn: 'Turn the sound off',
+    soundOff: 'Turn the sound on',
+    placed: 'New',
+    accepted: 'In progress',
+    ready: 'Ready',
+    accept: 'Accept',
+    markReady: 'Ready',
+    serve: 'Served',
+    more: 'More',
+    cancelOrder: 'Cancel order',
+    cancelQuestion:
+        'The guest sees that the order was cancelled. You cannot undo this.',
+    keep: 'Keep it',
+    total: 'Total',
+    now: 'Just now',
+    tooLate: 'Someone else has already moved this order on.',
+    gone: 'This order is gone.',
+    unreachable: 'We could not reach the server. Look at the order again.',
+    failed: 'Something went wrong. Try again.',
+  ),
+  sl(
+    title: 'Naročila',
+    loading: 'Nalaganje naročil',
+    retry: 'Poskusi znova',
+    empty: 'Ni odprtih naročil. Nova se tu pokažejo sama.',
+    offline:
+        'Ni žive povezave. Tabla občasno preveri, ali so nova naročila, in '
+        'lahko malo zamuja.',
+    outdated: 'Strežnik ni dosegljiv. Ta naročila so morda zastarela.',
+    soundOn: 'Izklopi zvok',
+    soundOff: 'Vklopi zvok',
+    placed: 'Nova',
+    accepted: 'V pripravi',
+    ready: 'Pripravljena',
+    accept: 'Sprejmi',
+    markReady: 'Pripravljeno',
+    serve: 'Postreženo',
+    more: 'Več',
+    cancelOrder: 'Prekliči naročilo',
+    cancelQuestion:
+        'Gost vidi, da je naročilo preklicano. Tega ni mogoče razveljaviti.',
+    keep: 'Obdrži',
+    total: 'Skupaj',
+    now: 'Pravkar',
+    tooLate: 'To naročilo je že premaknil nekdo drug.',
+    gone: 'Tega naročila ni več.',
+    unreachable: 'Strežnik ni dosegljiv. Znova poglejte naročilo.',
+    failed: 'Nekaj je šlo narobe. Poskusite znova.',
+  );
+
+  const BoardStrings({
+    required this.title,
+    required this.loading,
+    required this.retry,
+    required this.empty,
+    required this.offline,
+    required this.outdated,
+    required this.soundOn,
+    required this.soundOff,
+    required this.placed,
+    required this.accepted,
+    required this.ready,
+    required this.accept,
+    required this.markReady,
+    required this.serve,
+    required this.more,
+    required this.cancelOrder,
+    required this.cancelQuestion,
+    required this.keep,
+    required this.total,
+    required this.now,
+    required this.tooLate,
+    required this.gone,
+    required this.unreachable,
+    required this.failed,
+  });
+
+  final String title;
+  final String loading;
+  final String retry;
+  final String empty;
+  final String offline;
+  final String outdated;
+
+  /// On the button while the sound is on.
+  final String soundOn;
+
+  /// On the button while the sound is off.
+  final String soundOff;
+  final String placed;
+  final String accepted;
+  final String ready;
+  final String accept;
+  final String markReady;
+  final String serve;
+  final String more;
+  final String cancelOrder;
+  final String cancelQuestion;
+  final String keep;
+  final String total;
+  final String now;
+  final String tooLate;
+  final String gone;
+  final String unreachable;
+  final String failed;
+
+  /// The texts in the language of the device, or in English.
+  static BoardStrings of(BuildContext context) =>
+      values.asNameMap()[View.of(context)
+          .platformDispatcher
+          .locale
+          .languageCode] ??
+      en;
+
+  /// Names a table, such as `Table 12, Terrace`.
+  String table(GuestTableDto table) => [
+    switch (this) {
+      en => 'Table ${table.name}',
+      sl => 'Miza ${table.name}',
+    },
+    ?table.zone,
+  ].join(', ');
+
+  /// Names an order by its [number].
+  String order(int number) => switch (this) {
+    en => 'Order $number',
+    sl => 'Naročilo $number',
+  };
+
+  /// Says how long ago an order came in.
+  String age(Duration age) => switch (age.inMinutes) {
+    < 1 => now,
+    final minutes when minutes < 60 => switch (this) {
+      en => '$minutes min ago',
+      sl => 'pred $minutes min',
+    },
+    final minutes => switch (this) {
+      en => '${minutes ~/ 60} h ${minutes % 60} min ago',
+      sl => 'pred ${minutes ~/ 60} h ${minutes % 60} min',
+    },
+  };
+
+  /// What to tell the waiter about [error].
+  String explain(ApiError error) => switch (error.code) {
+    .networkError || .serviceUnavailable => unreachable,
+    .conflict => tooLate,
+    .notFound => gone,
+    _ => failed,
+  };
+
+  /// Formats [money] the way this language writes it.
+  String price(Money money) => NumberFormat.simpleCurrency(
+    locale: name,
+    name: money.currencyCode,
+    decimalDigits: money.decimalDigits,
+  ).format(money.minorUnits / pow(10, money.decimalDigits));
+}
