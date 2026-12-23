@@ -4,7 +4,9 @@ import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 
+import '../menu/repositories/menu_edit_repository.dart';
 import '../menu/repositories/postgres_menu_repository.dart';
+import '../menu/services/menu_edit_service.dart';
 import '../staff/repositories/staff_repository.dart';
 import '../staff/services/staff_service.dart';
 import '../venue/repositories/postgres_venue_repository.dart';
@@ -51,6 +53,11 @@ final class TavernDatabase._(final Pool<void> _pool) {
 
   /// The venue's menu.
   late final PostgresMenuRepository menu = PostgresMenuRepository(_pool);
+
+  /// Changes the menu.
+  late final MenuEditService menuEditing = MenuEditService(
+    MenuEditRepository(_pool),
+  );
 
   /// The venue's name, branding and opening hours.
   late final PostgresVenueRepository venue = PostgresVenueRepository(_pool);
