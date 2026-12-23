@@ -13,4 +13,4 @@ The background is in `docs/ARCHITECTURE.md` §5. Copy the shape of `apps/tavern_
 4. **Large tables**: build indexes with `CREATE INDEX CONCURRENTLY` in a file that starts with `-- realm:no-transaction` and holds only that statement.
 5. **Update** the committed `schema.sql` and the repository SQL (named parameters only).
 6. **Test on a real Postgres** with `TestPostgres` (see `apps/tavern_server/test/menu_database_test.dart`): all migrations on an empty database match `schema.sql`; the new one also runs on a database that already has rows; the server still works after the change.
-7. **In the PR**, say how to roll back, and leave it open for human sign-off. Never enable auto-merge.
+7. **In the PR**, say how to roll back.

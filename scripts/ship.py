@@ -4,7 +4,7 @@
     ./scripts/ship.py --title "feat: add x" --body /tmp/pr.md [--branch <remote>] [--no-merge]
 
 Rebases on develop, runs check.sh and pr_gate.py, pushes, opens or updates the PR,
-and enables auto-merge for Tier 1-3 (changes to the agents' rules wait for the owner). Stops at the first problem; safe to run again.
+and enables auto-merge. Stops at the first problem; safe to run again.
 
 Stacked work: keep one commit per PR, each on its own local branch on top of the
 last. Ship the first; after it merges, check out the next and ship that. The rebase
@@ -105,7 +105,7 @@ def main() -> int:
     parser.add_argument("--title", required=True)
     parser.add_argument("--body", required=True, type=pathlib.Path)
     parser.add_argument("--branch", help="remote branch (default: the current branch name)")
-    parser.add_argument("--no-merge", action="store_true", help="leave the merge to a human")
+    parser.add_argument("--no-merge", action="store_true", help="leave the merge to the owner")
     args = parser.parse_args()
 
     if not TITLE_RE.match(args.title):
@@ -140,10 +140,7 @@ def main() -> int:
 
     report = classify(files)
     tier = 4 if is_tier_4(report, body.read_text(encoding="utf-8")) else report.tier
-    # Without the required `guard` check, nothing would hold a protected change back.
-    unguarded = bool(report.protected) and "guard" not in required_checks(repo)
-    by_human = args.no_merge or tier == 4 or unguarded
-    if by_human and open_prs and open_prs[0]["auto_merge"]:
+    if args.no_merge and open_prs and open_prs[0]["auto_merge"]:
         set_auto_merge(repo, open_prs[0]["number"], on=False)  # Before the push, so it can't race.
     git(
         "push", "-q", f"--force-with-lease=refs/heads/{branch}:{tip}",
@@ -156,12 +153,11 @@ def main() -> int:
         pr = api(pulls, *fields, "-f", f"head={branch}", "-f", "base=develop")
     print(f"PR {pr['number']}: {pr['html_url']}")
 
-    if by_human:
-        print(f"SHIP_OK: Tier {tier}, waits for a human to merge. Report the link.")
+    if args.no_merge:
+        print(f"SHIP_OK: Tier {tier}, waits for the owner to merge. Report the link.")
         return 0
     set_auto_merge(repo, pr["number"], on=True)
-    approval = " and the owner approves the guard run" if report.protected else ""
-    print(f"SHIP_OK: Tier {tier}, merges itself once CI passes{approval}")
+    print(f"SHIP_OK: Tier {tier}, merges itself once CI passes")
     return 0
 
 

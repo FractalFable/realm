@@ -99,10 +99,10 @@ class AutoMerge(unittest.TestCase):
 class Main(unittest.TestCase):
     """The order of outside effects, with git, GitHub, and the checks replaced."""
 
-    def ship(self, pr, tier=3, *flags, protected=(), required=("check",)):
+    def ship(self, pr, tier=3, *flags):
         calls = []
         self.bases = []
-        report = mock.Mock(tier=tier, protected=list(protected))
+        report = mock.Mock(tier=tier)
 
         def api(path, *args):
             if "PATCH" in args:
@@ -125,7 +125,7 @@ class Main(unittest.TestCase):
         with (
             mock.patch.multiple(
                 ship, api=api, git=git, run=run, rebase=mock.Mock(),
-                required_checks=mock.Mock(return_value=set(required)), set_auto_merge=auto_merge,
+                set_auto_merge=auto_merge,
                 merge_base=mock.Mock(), changed_files=mock.Mock(return_value={"a": 1}),
                 classify=mock.Mock(return_value=report),
             ),
@@ -137,30 +137,18 @@ class Main(unittest.TestCase):
     def pr(self, base="develop", auto_merge=None):
         return {"number": 7, "title": "feat: x", "base": {"ref": base}, "auto_merge": auto_merge}
 
-    def test_tier_3_merges_itself(self):
-        self.assertEqual(self.ship(self.pr()), ["push", "update PR", "auto-merge 7 on"])
+    def test_every_tier_merges_itself(self):
+        for tier in (1, 2, 3, 4):
+            self.assertEqual(self.ship(self.pr(), tier), ["push", "update PR", "auto-merge 7 on"])
 
     def test_checks_compare_with_develop(self):
         self.ship(self.pr())
         self.assertEqual(set(self.bases), {"origin/develop"})
 
-    def test_auto_merge_goes_off_before_a_human_only_push(self):
+    def test_no_merge_turns_auto_merge_off_before_the_push(self):
         pr = self.pr(auto_merge={"merge_method": "squash"})
         expected = ["auto-merge 7 off", "push", "update PR"]
-        self.assertEqual(self.ship(pr, 4), expected)
-        self.assertEqual(self.ship(pr, 3, "--no-merge"), expected)
-
-    def test_tier_4_by_content_waits_for_a_human(self):
-        with mock.patch.object(ship.pathlib.Path, "read_text", return_value="Sensitive lines: Tier 4"):
-            self.assertEqual(self.ship(self.pr()), ["push", "update PR"])
-
-    def test_protected_files_wait_for_the_owner(self):
-        paths = ("scripts/changes.py",)
-        self.assertEqual(self.ship(self.pr(), protected=paths), ["push", "update PR"])
-        self.assertEqual(
-            self.ship(self.pr(), protected=paths, required=("check", "guard")),
-            ["push", "update PR", "auto-merge 7 on"],
-        )
+        self.assertEqual(self.ship(pr, 4, "--no-merge"), expected)
 
     def test_other_base_is_refused(self):
         with self.assertRaisesRegex(SystemExit, "does not target develop"):

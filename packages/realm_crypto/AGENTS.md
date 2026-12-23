@@ -5,4 +5,4 @@
 - **Public API**: `lib/realm_crypto.dart` (`RealmCipherSuite`, `SealedPayload`, `RealmAeadCipher`, `encodeCanonicalAad`, `RealmKeyDerivation`, `RealmCryptoException`).
 - **Commands**: `(cd packages/realm_crypto && dart test --reporter=failures-only)` and `./scripts/check.sh --quiet`.
 - **Invariants**: All crypto lives under `lib/src/crypto/`; mandatory fresh random nonces and canonical length-prefixed AAD binding; zero secret/key logging.
-- **Tier**: **Tier 4 (Critical)** — requires `security-auditor`, `critic`, and human sign-off (`NEEDS HUMAN SIGN-OFF`).
+- **Tier**: **Tier 4 (Critical)** — requires `security-auditor` and `critic`.

@@ -1,67 +1,17 @@
 name: guard
 
-# The owner approves changes to the rules that judge agents' work. This runs the
-# version on develop, never the PR's, and never checks out PR code, so a PR cannot
-# switch it off. Setup: docs/GIT_WORKFLOW.md.
+# Always passes. It used to hold changes to the agents' rules until the owner approved
+# them; the owner ended that on 2026-12-23. The develop ruleset still requires a check
+# named `guard`, so remove it there before deleting this file.
 on:
   pull_request_target:
     branches: [develop]
 
-permissions:
-  actions: read # reads the environment's protection rules
-  pull-requests: read
-
-concurrency:
-  group: guard-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+permissions: {}
 
 jobs:
-  detect:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      protected: ${{ steps.files.outputs.protected }}
-    env:
-      GH_TOKEN: ${{ github.token }}
-      PR: ${{ github.event.pull_request.number }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      COUNT: ${{ github.event.pull_request.changed_files }}
-      # Same as PROTECTED in scripts/changes.py; a test compares them.
-      PROTECTED: ^(\.github/|evals/|\.claude/(settings\.json|hooks/|agents/critic\.md)|docs/REVIEW_POLICY\.md|scripts/(changes\.py|pr_gate\.py|ship\.py|check\.sh|run_flows\.mjs|preview_app\.mjs|evals\.py|post_edit_format\.sh))
-    steps:
-      - id: files
-        run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
-            --jq '.[] | .filename, (.previous_filename // empty)' > files.txt
-          # An old run that is re-run would judge today's files for yesterday's commit.
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)" == "$HEAD_SHA" ]] \
-            || { echo "::error::The PR has newer commits; use their run"; exit 1; }
-          protected=false
-          # GitHub lists at most 3000 files; treat anything longer as protected.
-          if grep -E "$PROTECTED" files.txt || (( COUNT >= 3000 )); then protected=true; fi
-          echo "protected=$protected" >> "$GITHUB_OUTPUT"
-      - if: steps.files.outputs.protected == 'true'
-        name: The approval step must really ask someone
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/environments/agent-rules" \
-            --jq '.protection_rules[].type' | grep -qx required_reviewers \
-            || { echo "::error::Environment agent-rules has no required reviewer (docs/GIT_WORKFLOW.md)"; exit 1; }
-
-  approval:
-    needs: detect
-    if: needs.detect.outputs.protected == 'true'
-    environment: agent-rules
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - run: echo "Approved by the owner."
-
   guard:
-    if: always()
-    needs: [detect, approval]
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      OK: ${{ needs.detect.result == 'success' && (needs.approval.result == 'success' || (needs.detect.outputs.protected == 'false' && needs.approval.result == 'skipped')) }}
     steps:
-      - run: test "$OK" = true
+      - run: echo "No owner approval needed."

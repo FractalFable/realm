@@ -70,7 +70,7 @@ def problems(
     if sensitive and report.tier < 4 and not field(body, "Sensitive lines"):
         out.append(
             f"new lines mention secrets, payments, or tables in {', '.join(sensitive[:5])}: add "
-            "`Sensitive lines: Tier 4` (opus review, a human merges) or `Sensitive lines: <why harmless>`"
+            "`Sensitive lines: Tier 4` (opus review) or `Sensitive lines: <why harmless>`"
         )
     scores = fields(body, "Evals")
     for name in evals:
