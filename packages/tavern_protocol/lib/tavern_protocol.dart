@@ -8,4 +8,6 @@ export 'src/menu_endpoints.dart';
 export 'src/opening_hours.dart';
 export 'src/staff.dart';
 export 'src/staff_endpoints.dart';
+export 'src/tables.dart';
+export 'src/tables_endpoints.dart';
 export 'src/venue_endpoints.dart';

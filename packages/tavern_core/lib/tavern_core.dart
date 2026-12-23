@@ -13,3 +13,4 @@ export 'src/menu_rules.dart';
 export 'src/money.dart';
 export 'src/opening_period.dart';
 export 'src/table_code.dart';
+export 'src/table_rules.dart';

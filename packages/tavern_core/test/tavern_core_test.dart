@@ -78,6 +78,12 @@ void main() {
       expect(TableCode.fromJson(code.toJson()), equals(code));
     });
 
+    test('random codes hold 128 bits and differ', () {
+      final codes = {for (var i = 0; i < 1000; i++) TableCode.random()};
+      expect(codes, hasLength(1000));
+      expect(codes.first.value, hasLength(22));
+    });
+
     test('rejects short, numeric-only, or unsafe table codes', () {
       for (final invalid in [
         '',
