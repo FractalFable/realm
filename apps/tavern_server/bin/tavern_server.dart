@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:postgres/postgres.dart' show PgException;
+import 'package:realm_core/realm_core.dart' show parseHttpUri;
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart';
 import 'package:tavern_server/tavern_server.dart';
@@ -11,7 +12,10 @@ Usage:
   tavern_server                      Starts the server.
   tavern_server import-menu <file>   Replaces the whole menu with a JSON file.
   tavern_server import-venue <file>  Replaces the venue's name, branding and
-                                     opening hours with a JSON file.''';
+                                     opening hours with a JSON file.
+  tavern_server reset-admin          Signs every admin out, takes their
+                                     passwords, and prints a link to set up a
+                                     new one.''';
 
 Future<void> main(List<String> args) async {
   try {
@@ -19,6 +23,7 @@ Future<void> main(List<String> args) async {
       [] => _serve(),
       ['import-menu', final file] => _importMenu(File(file)),
       ['import-venue', final file] => _importVenue(File(file)),
+      ['reset-admin'] => _resetAdmin(),
       _ => throw const FormatException(_usage),
     };
   } on FormatException catch (e) {
@@ -72,16 +77,16 @@ Future<TavernDatabase?> _openDatabase() => TavernDatabase.open(
   ),
 );
 
-/// Runs [import] on the database, which has to be configured.
-Future<void> _import(
-  Future<void> Function(TavernDatabase database) import,
+/// Runs [command] on the database, which has to be configured.
+Future<void> _withDatabase(
+  Future<void> Function(TavernDatabase database) command,
 ) async {
   final database = await _openDatabase();
   if (database == null) {
-    throw StateError('Set DATABASE_URL or DATABASE_URL_FILE to import a file.');
+    throw StateError('Set DATABASE_URL or DATABASE_URL_FILE for this command.');
   }
   try {
-    await import(database);
+    await command(database);
   } finally {
     await database.close();
   }
@@ -89,7 +94,7 @@ Future<void> _import(
 
 Future<void> _importMenu(File file) async {
   final menu = readMenuFile(file);
-  await _import((database) => database.menu.replace(menu));
+  await _withDatabase((database) => database.menu.replace(menu));
   final items = menu.categories.expand((category) => category.items);
   stdout.writeln(
     'Imported ${menu.categories.length} categories, ${items.length} items.',
@@ -98,8 +103,62 @@ Future<void> _importMenu(File file) async {
 
 Future<void> _importVenue(File file) async {
   final venue = readVenueFile(file);
-  await _import((database) => database.venue.replace(venue));
+  await _withDatabase((database) => database.venue.replace(venue));
   stdout.writeln('Imported the details of ${venue.branding.name}.');
+}
+
+Future<void> _resetAdmin() async {
+  // Before anyone is signed out.
+  final publicUrl = _readPublicUrl();
+  await _withDatabase((database) async {
+    final token = await database.auth.resetAdmins();
+    stdout.writeln(
+      'Every admin is signed out, and their passwords no longer work.\n'
+      '${_setupHint(token, publicUrl)}',
+    );
+  });
+}
+
+/// Where people reach this server, or `null` if the operator has not said.
+Uri? _readPublicUrl() {
+  final text = _setting('PUBLIC_URL');
+  if (text == null) {
+    return null;
+  }
+  try {
+    final url = parseHttpUri(
+      text,
+      'PUBLIC_URL',
+      allowFragment: false,
+      allowQuery: false,
+    );
+    // The apps and their cookies need the root of the address.
+    if (url.path.isEmpty || url.path == '/') {
+      return url;
+    }
+    // Realm's validation reports a bad value this way.
+    // ignore: avoid_catching_errors
+  } on ArgumentError {
+    // Explained below.
+  }
+  throw StateError(
+    'PUBLIC_URL must be the address of this server without a path, such as '
+    'https://example.com, not "$text".',
+  );
+}
+
+const _venueHint =
+    'No venue details yet, so guests see a placeholder. Add them with '
+    '`tavern_server import-venue <file>`.';
+
+/// The token is behind the `#`, which browsers never send to a server.
+String _setupHint(String token, Uri? publicUrl) {
+  final path = '/staff/#/setup/$token';
+  return publicUrl == null
+      ? 'To create the admin account, open this path at the address of this '
+            'server within an hour: $path'
+      : 'To create the admin account, open this link within an hour: '
+            '${publicUrl.resolve(path)}';
 }
 
 Future<void> _serve() async {
@@ -122,6 +181,7 @@ Future<void> _serve() async {
     }
   }
   final port = _readPort();
+  final publicUrl = _readPublicUrl();
   final host = _setting('HOST') ?? '127.0.0.1';
   final address =
       (await InternetAddress.lookup(host)).firstOrNull ??
@@ -142,16 +202,18 @@ Future<void> _serve() async {
           (menuFile == null
               ? null
               : InMemoryMenuRepository(readMenuFile(File(menuFile)))),
+      auth: database?.auth,
       trustProxy: _setting('TRUST_PROXY') == 'true',
     );
+    final setupToken = await database?.auth.newSetupToken();
     await _serveUntilStopped(
       app,
       address,
       port,
-      hint: needsVenue
-          ? 'No venue details yet, so guests see a placeholder. Add them with '
-                '`tavern_server import-venue <file>`.'
-          : null,
+      hints: [
+        if (needsVenue) _venueHint,
+        if (setupToken != null) _setupHint(setupToken, publicUrl),
+      ],
     );
   } finally {
     // Open connections would keep the program running after a failed start.
@@ -163,15 +225,13 @@ Future<void> _serveUntilStopped(
   RelicApp app,
   InternetAddress address,
   int port, {
-  String? hint,
+  required List<String> hints,
 }) async {
   final server = await app.serve(address: address, port: port);
   stdout.writeln(
     'tavern_server listening on ${address.address}:${server.port}',
   );
-  if (hint != null) {
-    stdout.writeln(hint);
-  }
+  hints.forEach(stdout.writeln);
 
   final shutdown = Completer<void>();
   final subs = <StreamSubscription<ProcessSignal>>[

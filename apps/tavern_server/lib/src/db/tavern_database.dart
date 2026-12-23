@@ -53,6 +53,12 @@ final class TavernDatabase._(final Pool<void> _pool) {
   /// The venue's name, branding and opening hours.
   late final PostgresVenueRepository venue = PostgresVenueRepository(_pool);
 
+  /// Signs staff in and out.
+  late final AuthService auth = AuthService(
+    AuthRepository(_pool),
+    OneTimeTokenRepository(_pool),
+  );
+
   /// Closes all connections.
   Future<void> close() => _pool.close();
 }

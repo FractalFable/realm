@@ -1,3 +1,4 @@
+import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -16,11 +17,13 @@ export 'src/venue/repositories/venue_repository.dart';
 
 /// Creates the Tavern [RelicApp] router, serving [venue] and [menu].
 ///
+/// Staff can sign in only with [auth], which needs a database.
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
   VenueRepository? venue,
   MenuRepository? menu,
+  AuthService? auth,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
 }) {
@@ -54,6 +57,9 @@ RelicApp createTavernServerApp({
         menu ?? InMemoryMenuRepository(),
         limiter: reads(),
       );
+      if (auth != null) {
+        registerAuthEndpoints(app, auth, trustProxy: trustProxy);
+      }
     },
   );
 }
