@@ -6,6 +6,8 @@ export 'src/menu_editing.dart';
 export 'src/menu_editing_endpoints.dart';
 export 'src/menu_endpoints.dart';
 export 'src/opening_hours.dart';
+export 'src/orders.dart';
+export 'src/orders_endpoints.dart';
 export 'src/staff.dart';
 export 'src/staff_endpoints.dart';
 export 'src/tables.dart';

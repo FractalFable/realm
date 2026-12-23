@@ -12,5 +12,7 @@ export 'src/localized_text.dart';
 export 'src/menu_rules.dart';
 export 'src/money.dart';
 export 'src/opening_period.dart';
+export 'src/order_rules.dart';
+export 'src/order_token.dart';
 export 'src/table_code.dart';
 export 'src/table_rules.dart';

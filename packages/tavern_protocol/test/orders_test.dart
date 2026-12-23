@@ -1,0 +1,102 @@
+import 'dart:convert';
+
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:test/test.dart';
+
+Money _eur(int cents) => Money(minorUnits: cents, currencyCode: 'EUR');
+
+final _order = OrderDto(
+  id: 'o1',
+  number: 7,
+  table: const GuestTableDto(name: '12', zone: 'Terrace'),
+  status: .placed,
+  placedAt: DateTime.utc(2030, 1, 2, 3, 4),
+  lines: [
+    OrderLineDto(
+      name: LocalizedText(const {'en': 'Lager', 'sl': 'Pivo'}),
+      quantity: 2,
+      unitPrice: _eur(380),
+    ),
+  ],
+  note: 'No ice',
+  total: _eur(760),
+);
+
+final _request = PlaceOrderRequest(
+  tableCode: .random(),
+  token: .random(),
+  items: [OrderItemRequest(itemId: 'lager', quantity: 2)],
+  note: 'No ice',
+  expectedTotal: _eur(760),
+);
+
+Map<String, Object?> _wire(Map<String, Object?> json) =>
+    jsonDecode(jsonEncode(json)) as Map<String, Object?>;
+
+Matcher _refuses(String field) =>
+    throwsA(isA<ArgumentError>().having((e) => e.name, 'name', field));
+
+void main() {
+  test('an order survives the trip', () {
+    final list = OrderListDto([_order, _order.withStatus(.ready)]);
+    final sent = OrderListDto.fromJson(_wire(list.toJson()));
+    expect(sent, list);
+    expect(sent.hashCode, list.hashCode);
+    expect(_order.withStatus(.ready), isNot(_order));
+  });
+
+  test('a damaged order names the field', () {
+    for (final (field, value) in [
+      ('number', '7'),
+      ('status', 'lost'),
+      ('placedAt', 'soon'),
+      ('lines', null),
+    ]) {
+      expect(
+        () => OrderDto.fromJson({..._order.toJson(), field: value}),
+        _refuses(field),
+      );
+    }
+  });
+
+  test('requests survive the trip', () {
+    final sent = placeOrder.decodeRequest(_wire(_request.toJson()));
+    expect(sent.tableCode, _request.tableCode);
+    expect(sent.token, _request.token);
+    expect(sent.items, _request.items);
+    expect((sent.note, sent.expectedTotal), ('No ice', _eur(760)));
+    final mine = MyOrdersRequest([_request.token]);
+    expect(MyOrdersRequest.fromJson(_wire(mine.toJson())).tokens, mine.tokens);
+    final status = SetOrderStatusRequest.fromJson(
+      _wire(const SetOrderStatusRequest('o1', status: .served).toJson()),
+    );
+    expect((status.id, status.status), ('o1', OrderStatus.served));
+  });
+
+  test('refuses an order that makes no sense', () {
+    Map<String, Object?> item(String id, Object quantity) => {
+      'itemId': id,
+      'quantity': quantity,
+    };
+    for (final (items, field) in [
+      (<Object>[], 'items'),
+      ([item('a', 1), item('a', 1)], 'items'),
+      ([for (var i = 0; i <= maxOrderLines; i++) item('$i', 1)], 'items'),
+      ([item('a', 0)], 'quantity'),
+      ([item('a', -1)], 'quantity'),
+      ([item('a', maxOrderQuantity + 1)], 'quantity'),
+      ([item('a', 1.5)], 'quantity'),
+    ]) {
+      expect(
+        () =>
+            PlaceOrderRequest.fromJson({..._request.toJson(), 'items': items}),
+        _refuses(field),
+      );
+    }
+    expect(
+      () => MyOrdersRequest(List.generate(21, (_) => .random())),
+      _refuses('tokens'),
+    );
+  });
+}
