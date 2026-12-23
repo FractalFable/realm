@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:postgres/postgres.dart';
+import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:realm_server_kit/testing.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -10,6 +11,7 @@ import 'package:tavern_server/tavern_server.dart';
 import 'package:test/test.dart';
 
 final _migrations = Directory('migrations');
+final _authMigrations = Directory('../../packages/realm_auth/migrations');
 
 MenuItemDto _item(String id, {int cents = 100, String currency = 'EUR'}) =>
     MenuItemDto(
@@ -33,9 +35,11 @@ void main() {
   /// A migrated database: the app's view of it, and a plain connection pool.
   Future<(TavernDatabase, Pool<void>, String)> open() async {
     final url = postgres.url(await postgres.createDatabase());
-    final database = await TavernDatabase.open({
-      'DATABASE_URL': url,
-    }, defaultMigrations: _migrations);
+    final database = await TavernDatabase.open(
+      {'DATABASE_URL': url},
+      defaultMigrations: _migrations,
+      defaultAuthMigrations: _authMigrations,
+    );
     final pool = openDatabase(url);
     addTearDown(() async {
       await database!.close();
@@ -52,6 +56,7 @@ void main() {
       openDatabase(postgres.url(written)),
     ];
     await migrate(pools.first, [
+      authMigrations(_authMigrations),
       MigrationSource.fromDirectory('tavern', _migrations),
     ]);
     await pools.last.executeAll(File('schema.sql').readAsStringSync());
@@ -196,7 +201,15 @@ void main() {
     tearDownAll(() => install.deleteSync(recursive: true));
 
     Future<Process> start(List<String> args, Map<String, String> env) =>
-        Process.start(program, args, environment: {'PORT': '0', ...env});
+        Process.start(
+          program,
+          args,
+          environment: {
+            'PORT': '0',
+            'AUTH_MIGRATIONS_DIR': _authMigrations.path,
+            ...env,
+          },
+        );
 
     Future<(int, String)> run(
       List<String> args,

@@ -66,6 +66,10 @@ Future<TavernDatabase?> _openDatabase() => TavernDatabase.open(
   defaultMigrations: Directory.fromUri(
     Platform.script.resolve('../migrations/'),
   ),
+  // Only right in this repository. A container sets AUTH_MIGRATIONS_DIR.
+  defaultAuthMigrations: Directory.fromUri(
+    Platform.script.resolve('../../../packages/realm_auth/migrations/'),
+  ),
 );
 
 /// Runs [import] on the database, which has to be configured.
