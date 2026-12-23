@@ -1,0 +1,127 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:tavern_auth_ui/tavern_auth_ui.dart';
+import 'package:tavern_core/tavern_core.dart';
+
+/// The frame around every section of the staff app.
+class StaffShell extends StatefulWidget {
+  /// Creates a shell for the venue in [bootstrap].
+  const StaffShell({required this.bootstrap, super.key});
+
+  /// Branding and what the venue offers.
+  final VenueBootstrap bootstrap;
+
+  @override
+  State<StaffShell> createState() => _StaffShellState();
+}
+
+class _StaffShellState extends State<StaffShell> {
+  int _selected = 0;
+
+  static const _sections = <({String key, String label, IconData icon})>[
+    (key: 'orders', label: 'Orders', icon: Icons.receipt_long_outlined),
+    (key: 'bills', label: 'Bills', icon: Icons.point_of_sale_outlined),
+    (key: 'menu', label: 'Menu', icon: Icons.restaurant_menu_outlined),
+    (key: 'settings', label: 'Settings', icon: Icons.tune_outlined),
+  ];
+
+  void _select(int index) => setState(() => _selected = index);
+
+  @override
+  Widget build(BuildContext context) {
+    final active = _sections[_selected];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isExpanded = constraints.maxWidth >= 1024;
+        return Scaffold(
+          key: const ValueKey('tavern_staff_scaffold'),
+          appBar: AppBar(
+            title: Text(
+              '${widget.bootstrap.branding.name} — Staff',
+              key: const ValueKey('tavern_staff_title'),
+            ),
+            actions: [
+              Semantics(
+                identifier: 'tavern_staff_refresh_button',
+                label: 'Refresh board',
+                button: true,
+                child: IconButton(
+                  key: const ValueKey('tavern_staff_refresh_button'),
+                  tooltip: 'Refresh board',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () {},
+                ),
+              ),
+            ],
+            bottom: const SignedInBar(),
+          ),
+          body: Row(
+            children: [
+              if (isExpanded)
+                NavigationRail(
+                  key: const ValueKey('tavern_staff_rail'),
+                  selectedIndex: _selected,
+                  onDestinationSelected: _select,
+                  labelType: .all,
+                  destinations: [
+                    for (final section in _sections)
+                      NavigationRailDestination(
+                        icon: Icon(section.icon),
+                        label: Text(section.label),
+                      ),
+                  ],
+                ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    children: [
+                      Text(
+                        active.label,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 12),
+                      Card.outlined(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: .start,
+                            children: [
+                              Text(
+                                'Online Ordering: '
+                                '${widget.bootstrap.capabilities.onlineOrderingEnabled ? "Enabled" : "Off"}',
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'A2UI Copilot: '
+                                '${widget.bootstrap.capabilities.aiAssistantEnabled ? "Ready" : "Configure BYOK key"}',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          bottomNavigationBar: isExpanded
+              ? null
+              : NavigationBar(
+                  key: const ValueKey('tavern_staff_nav_bar'),
+                  selectedIndex: _selected,
+                  onDestinationSelected: _select,
+                  destinations: [
+                    for (final section in _sections)
+                      NavigationDestination(
+                        icon: Icon(section.icon),
+                        label: section.label,
+                      ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}

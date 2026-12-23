@@ -1,6 +1,7 @@
 import 'package:realm_auth/realm_auth.dart';
+import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
-import 'package:relic/relic.dart';
+import 'package:relic/relic.dart' hide Result;
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -64,6 +65,12 @@ RelicApp createTavernServerApp({
       if (staff != null) {
         registerAuthEndpoints(app, staff.auth, trustProxy: trustProxy);
         registerStaffEndpoints(app, staff);
+      } else {
+        // The staff app then shows its sign-in form, which says what is missing.
+        app.handleSignIn(
+          resumeSession,
+          (_, _) => const Ok(Reply(ResumedSessionDto(null))),
+        );
       }
     },
   );

@@ -71,7 +71,9 @@ class _NeutralApp extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: _theme(.light),
     darkTheme: _theme(.dark),
-    home: Scaffold(
+    // Without a navigator, because that would replace the address that the real
+    // app needs, such as an invite link.
+    builder: (_, _) => Scaffold(
       body: Center(
         child: Padding(padding: const EdgeInsets.all(24), child: child),
       ),

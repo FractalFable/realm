@@ -94,6 +94,10 @@ void registerAuthEndpoints(
       );
       return await _enter(auth, request, result);
     })
+    ..handleSignIn(resumeSession, (request, _) async {
+      final current = await anyone.authenticate(request);
+      return Ok(Reply(ResumedSessionDto(current.valueOrNull?.details)));
+    })
     ..handleAs(getSession, anyone, (_, current, _) => Ok(current.details))
     ..handleAs(
       confirmPassword,

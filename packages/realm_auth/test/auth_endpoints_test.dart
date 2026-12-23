@@ -93,6 +93,24 @@ void main() {
     password: 'kava ob petih',
   );
 
+  test('a browser finds its session again, or that there is none', () async {
+    await addAccount(database());
+    final jar = <String, String>{};
+    Future<Object?> resume(Map<String, String> jar) async {
+      final (status, json) = await call(resumeSession, none, jar);
+      expect(status, 200);
+      return ResumedSessionDto.fromJson(json).session?.email;
+    }
+
+    expect(await resume(jar), isNull);
+    await call(signIn, ana, jar);
+    expect(await resume(jar), 'ana@example.com');
+    final stolen = {...jar};
+    await call(signOut, none, jar);
+    expect(await resume(jar), isNull);
+    expect(await resume(stolen), isNull);
+  });
+
   test('the cookies carry a session from sign-in to sign-out', () async {
     await addAccount(database());
     final jar = <String, String>{};
