@@ -1,0 +1,54 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../cubit/table_cubit.dart';
+import 'order_strings.dart';
+
+/// Names the guest's table, or says why they cannot order. Needs a [TableCubit]
+/// above it.
+class TableNotice extends StatelessWidget {
+  /// Creates the notice in the language [languageCode].
+  const TableNotice({required this.languageCode, super.key});
+
+  /// Language of the texts, such as `sl`.
+  final String languageCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = OrderStrings.fromCode(languageCode);
+    return BlocBuilder<TableCubit, TableState>(
+      builder: (context, state) {
+        final text = switch (state) {
+          TableLoading() => null,
+          TableFound(:final table) => strings.table(table),
+          TableUnknown() => strings.unknownTable,
+          TableFailure() => strings.tableFailed,
+        };
+        if (text == null) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Column(
+            children: [
+              Text(
+                text,
+                key: const ValueKey('tavern_order_table_notice'),
+                textAlign: .center,
+              ),
+              if (state is TableFailure)
+                Semantics(
+                  identifier: 'tavern_order_table_retry_button',
+                  child: TextButton(
+                    key: const ValueKey('tavern_order_table_retry_button'),
+                    onPressed: context.read<TableCubit>().load,
+                    child: Text(strings.retry),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
