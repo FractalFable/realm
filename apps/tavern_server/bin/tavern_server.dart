@@ -202,7 +202,7 @@ Future<void> _serve() async {
           (menuFile == null
               ? null
               : InMemoryMenuRepository(readMenuFile(File(menuFile)))),
-      auth: database?.auth,
+      staff: database?.staff,
       trustProxy: _setting('TRUST_PROXY') == 'true',
     );
     final setupToken = await database?.auth.newSetupToken();

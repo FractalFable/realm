@@ -6,24 +6,28 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import 'src/menu/endpoints/menu_endpoints.dart';
 import 'src/menu/repositories/menu_repository.dart';
+import 'src/staff/endpoints/staff_endpoints.dart';
+import 'src/staff/services/staff_service.dart';
 import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
 
 export 'src/db/tavern_database.dart';
 export 'src/menu/repositories/menu_repository.dart';
 export 'src/menu/repositories/postgres_menu_repository.dart';
+export 'src/staff/repositories/staff_repository.dart';
+export 'src/staff/services/staff_service.dart';
 export 'src/venue/repositories/postgres_venue_repository.dart';
 export 'src/venue/repositories/venue_repository.dart';
 
 /// Creates the Tavern [RelicApp] router, serving [venue] and [menu].
 ///
-/// Staff can sign in only with [auth], which needs a database.
+/// Staff can sign in only with [staff], which needs a database.
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
   VenueRepository? venue,
   MenuRepository? menu,
-  AuthService? auth,
+  StaffService? staff,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
 }) {
@@ -57,8 +61,9 @@ RelicApp createTavernServerApp({
         menu ?? InMemoryMenuRepository(),
         limiter: reads(),
       );
-      if (auth != null) {
-        registerAuthEndpoints(app, auth, trustProxy: trustProxy);
+      if (staff != null) {
+        registerAuthEndpoints(app, staff.auth, trustProxy: trustProxy);
+        registerStaffEndpoints(app, staff);
       }
     },
   );

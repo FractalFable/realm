@@ -4,4 +4,6 @@ library;
 export 'src/menu.dart';
 export 'src/menu_endpoints.dart';
 export 'src/opening_hours.dart';
+export 'src/staff.dart';
+export 'src/staff_endpoints.dart';
 export 'src/venue_endpoints.dart';
