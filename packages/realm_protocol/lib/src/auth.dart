@@ -79,6 +79,33 @@ class const SessionDto({
   String toString() => 'SessionDto(${toJson()})';
 }
 
+/// The session that a browser has, or none.
+@immutable
+class const ResumedSessionDto(
+  /// Who is signed in, or `null`.
+  final SessionDto? session,
+) {
+  /// Decodes a [ResumedSessionDto] from JSON.
+  factory ResumedSessionDto.fromJson(Map<String, Object?> json) =>
+      ResumedSessionDto(switch (_field<Map<String, Object?>?>(
+        json,
+        'session',
+      )) {
+        null => null,
+        final session => SessionDto.fromJson(session),
+      });
+
+  /// Serializes this answer to JSON.
+  Map<String, Object?> toJson() => {'session': session?.toJson()};
+
+  @override
+  bool operator ==(Object other) =>
+      other is ResumedSessionDto && other.session == session;
+
+  @override
+  int get hashCode => session.hashCode;
+}
+
 /// Asks to sign in.
 ///
 /// Like every request here that holds a password, it is only ever sent, so it
@@ -213,6 +240,18 @@ const signOut = Endpoint<EmptyPayload, EmptyPayload>.post(
   requiresAuth: false,
 );
 
+/// `POST /api/v1/auth/resume`: continues the session of this browser, if there
+/// is one. For when an app starts, because nobody being signed in is no error
+/// then.
+const resumeSession = Endpoint<EmptyPayload, ResumedSessionDto>.post(
+  '/api/v1/auth/resume',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: _encodeEmpty,
+  decodeResponse: ResumedSessionDto.fromJson,
+  encodeResponse: _encodeResumed,
+  requiresAuth: false,
+);
+
 /// `GET /api/v1/auth/session`: who is signed in.
 const getSession = Endpoint<EmptyPayload, SessionDto>.get(
   '/api/v1/auth/session',
@@ -253,6 +292,8 @@ String _secret(Map<String, Object?> json, String key) => switch (json[key]) {
 };
 
 Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
+
+Map<String, Object?> _encodeResumed(ResumedSessionDto value) => value.toJson();
 
 Map<String, Object?> _encodeSession(SessionDto value) => value.toJson();
 

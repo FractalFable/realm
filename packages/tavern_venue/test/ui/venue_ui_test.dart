@@ -294,6 +294,8 @@ void main() {
       ),
     );
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    // A navigator would reset the address, and the app could not open a link.
+    expect(find.byType(Navigator), findsNothing);
     await tester.pumpAndSettle();
     expect(find.text('We could not reach the server.'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tavern_venue_retry_button')));

@@ -24,6 +24,13 @@ void main() {
       );
     }
     expect(_session.copyWith(isElevated: true), isNot(_session));
+    for (final resumed in [
+      const ResumedSessionDto(null),
+      const ResumedSessionDto(_session),
+    ]) {
+      final json = resumeSession.encodeResponse(resumed);
+      expect(resumeSession.decodeResponse(json), resumed);
+    }
   });
 
   test('a damaged session names the field', () {
@@ -96,6 +103,7 @@ void main() {
       expect(signOut.requiresAuth, isFalse);
       expect(completeSetup.requiresAuth, isFalse);
       expect(acceptInvite.requiresAuth, isFalse);
+      expect(resumeSession.requiresAuth, isFalse);
       expect(getSession.requiresAuth, isTrue);
       expect(confirmPassword.requiresAuth, isTrue);
       expect(changePassword.requiresAuth, isTrue);

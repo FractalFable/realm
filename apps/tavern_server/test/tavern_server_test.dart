@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:relic/relic.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:relic/relic.dart' hide Result, SameSite;
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_server/tavern_server.dart';
 import 'package:test/test.dart';
@@ -75,4 +76,27 @@ void main() {
       );
     },
   );
+
+  test('without a database, nobody is signed in', () async {
+    final app = createTavernServerApp();
+    final server = await app.serve(
+      address: InternetAddress.loopbackIPv4,
+      port: 0,
+    );
+    final client = HttpClient();
+    addTearDown(() async {
+      client.close(force: true);
+      await app.close();
+    });
+    final request = await client.post(
+      '127.0.0.1',
+      server.port,
+      resumeSession.path,
+    );
+    request.headers.set('sec-fetch-site', 'same-origin');
+    request.write('{}');
+    final response = await request.close();
+    expect(response.statusCode, 200);
+    expect(jsonDecode(await utf8.decodeStream(response)), {'session': null});
+  });
 }

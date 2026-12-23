@@ -5,8 +5,12 @@
   },
   "flows": [
     {
-      "name": "open_board",
-      "args": ["--all", "--tap", "tavern_staff_refresh_button", "--expect", "Example Tavern", "--expect", "Orders"]
+      "name": "sign_in_without_database",
+      "args": ["--all", "--type", "tavern_auth_email_field=ana@example.com", "--type", "tavern_auth_password_field=kava ob petih", "--expect", "Example Tavern", "--expect", "Sign in", "--absent", "Orders"]
+    },
+    {
+      "name": "invite_link",
+      "args": ["--path", "/invite/example-token", "--type", "tavern_auth_newPassword_field=short", "--tap", "tavern_auth_submit_button", "--expect", "Use at least 12 characters."]
     }
   ]
 }
