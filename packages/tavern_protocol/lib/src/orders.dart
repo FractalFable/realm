@@ -1,0 +1,265 @@
+import 'package:meta/meta.dart';
+import 'package:tavern_core/tavern_core.dart';
+
+import 'json_fields.dart';
+import 'tables.dart';
+
+/// How many of one menu item a guest wants.
+@immutable
+class OrderItemRequest({
+  required final String itemId,
+  required final int quantity,
+}) {
+  this {
+    if (quantity < 1 || quantity > maxOrderQuantity) {
+      throw ArgumentError.value(quantity, 'quantity', 'Out of range.');
+    }
+  }
+
+  /// Decodes an [OrderItemRequest] from JSON.
+  factory OrderItemRequest.fromJson(Map<String, Object?> json) =>
+      OrderItemRequest(
+        itemId: field(json, 'itemId'),
+        quantity: field(json, 'quantity'),
+      );
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {'itemId': itemId, 'quantity': quantity};
+
+  @override
+  bool operator ==(Object other) =>
+      other is OrderItemRequest &&
+      other.itemId == itemId &&
+      other.quantity == quantity;
+
+  @override
+  int get hashCode => Object.hash(itemId, quantity);
+}
+
+/// A guest's order, as their app sends it.
+@immutable
+class PlaceOrderRequest({
+  /// From the QR code on the table.
+  required final TableCode tableCode,
+
+  /// Made by the app. Sending the same one again never orders twice.
+  required final OrderToken token,
+  required List<OrderItemRequest> items,
+
+  /// What the guest wrote for the staff, or `null`.
+  required final String? note,
+
+  /// What the app showed as the total. The server computes its own, and refuses
+  /// the order if they differ, so that nobody pays more than they saw.
+  required final Money expectedTotal,
+}) {
+  this {
+    if (items.isEmpty || items.length > maxOrderLines) {
+      throw ArgumentError.value(items.length, 'items', 'Out of range.');
+    }
+    if (items.map((item) => item.itemId).toSet().length != items.length) {
+      throw ArgumentError('Name each item once.', 'items');
+    }
+  }
+
+  /// Decodes a [PlaceOrderRequest] from JSON.
+  factory PlaceOrderRequest.fromJson(Map<String, Object?> json) =>
+      PlaceOrderRequest(
+        tableCode: TableCode.fromJson(json['tableCode']),
+        token: OrderToken.fromJson(json['token']),
+        items: listField(json, 'items', OrderItemRequest.fromJson),
+        note: field(json, 'note'),
+        expectedTotal: Money.fromJson(field(json, 'expectedTotal')),
+      );
+
+  /// What to bring, each item once.
+  final List<OrderItemRequest> items = List.unmodifiable(items);
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'tableCode': tableCode.toJson(),
+    'token': token.toJson(),
+    'items': [for (final item in items) item.toJson()],
+    'note': ?note,
+    'expectedTotal': expectedTotal.toJson(),
+  };
+}
+
+/// One item in an order, with the name and price it had at that time.
+@immutable
+class const OrderLineDto({
+  required final LocalizedText name,
+  required final int quantity,
+  required final Money unitPrice,
+}) {
+  /// Decodes an [OrderLineDto] from JSON.
+  factory OrderLineDto.fromJson(Map<String, Object?> json) => OrderLineDto(
+    name: LocalizedText.fromJson(field(json, 'name')),
+    quantity: field(json, 'quantity'),
+    unitPrice: Money.fromJson(field(json, 'unitPrice')),
+  );
+
+  /// Serializes this line to JSON.
+  Map<String, Object?> toJson() => {
+    'name': name.toJson(),
+    'quantity': quantity,
+    'unitPrice': unitPrice.toJson(),
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is OrderLineDto &&
+      other.name == name &&
+      other.quantity == quantity &&
+      other.unitPrice == unitPrice;
+
+  @override
+  int get hashCode => Object.hash(name, quantity, unitPrice);
+}
+
+/// An order, as staff and the guest who placed it see it.
+@immutable
+class OrderDto({
+  required final String id,
+
+  /// Short, for talking about it. It counts up over all tables.
+  required final int number,
+
+  /// The table as it was called when the order came in.
+  required final GuestTableDto table,
+  required final OrderStatus status,
+  required final DateTime placedAt,
+  required List<OrderLineDto> lines,
+  required final String? note,
+
+  /// Computed by the server.
+  required final Money total,
+}) {
+  /// Decodes an [OrderDto] from JSON.
+  factory OrderDto.fromJson(Map<String, Object?> json) => OrderDto(
+    id: field(json, 'id'),
+    number: field(json, 'number'),
+    table: GuestTableDto.fromJson(field(json, 'table')),
+    status: OrderStatus.fromName(field(json, 'status')),
+    placedAt:
+        DateTime.tryParse(field(json, 'placedAt')) ??
+        (throw ArgumentError.value(
+          json['placedAt'],
+          'placedAt',
+          'Expected a time.',
+        )),
+    lines: listField(json, 'lines', OrderLineDto.fromJson),
+    note: field(json, 'note'),
+    total: Money.fromJson(field(json, 'total')),
+  );
+
+  /// In the order in which the guest saw them.
+  final List<OrderLineDto> lines = List.unmodifiable(lines);
+
+  /// Serializes this order to JSON.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'number': number,
+    'table': table.toJson(),
+    'status': status.name,
+    'placedAt': placedAt.toUtc().toIso8601String(),
+    'lines': [for (final line in lines) line.toJson()],
+    'note': ?note,
+    'total': total.toJson(),
+  };
+
+  /// Copies this order with another status.
+  OrderDto withStatus(OrderStatus status) => OrderDto(
+    id: id,
+    number: number,
+    table: table,
+    status: status,
+    placedAt: placedAt,
+    lines: lines,
+    note: note,
+    total: total,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is OrderDto &&
+      other.id == id &&
+      other.number == number &&
+      other.table == table &&
+      other.status == status &&
+      other.placedAt.isAtSameMomentAs(placedAt) &&
+      listEquals(other.lines, lines) &&
+      other.note == note &&
+      other.total == total;
+
+  @override
+  int get hashCode => Object.hash(id, status, Object.hashAll(lines));
+
+  @override
+  String toString() => 'OrderDto(#$number, ${status.name})';
+}
+
+/// Several orders, oldest first.
+@immutable
+class OrderListDto(List<OrderDto> orders) {
+  /// Decodes an [OrderListDto] from JSON.
+  factory OrderListDto.fromJson(Map<String, Object?> json) =>
+      OrderListDto(listField(json, 'orders', OrderDto.fromJson));
+
+  /// Oldest first.
+  final List<OrderDto> orders = List.unmodifiable(orders);
+
+  /// Serializes this list to JSON.
+  Map<String, Object?> toJson() => {
+    'orders': [for (final order in orders) order.toJson()],
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is OrderListDto && listEquals(other.orders, orders);
+
+  @override
+  int get hashCode => Object.hashAll(orders);
+}
+
+/// Asks for the orders that belong to these tokens. Unknown ones are left out.
+@immutable
+class MyOrdersRequest(List<OrderToken> tokens) {
+  this {
+    if (tokens.length > maxTokens) {
+      throw ArgumentError.value(tokens.length, 'tokens', 'Too many.');
+    }
+  }
+
+  /// Decodes a [MyOrdersRequest] from JSON.
+  factory MyOrdersRequest.fromJson(Map<String, Object?> json) =>
+      MyOrdersRequest(listField(json, 'tokens', OrderToken.fromJson));
+
+  /// The most tokens in one request.
+  static const maxTokens = 20;
+
+  /// What the guest's app has kept.
+  final List<OrderToken> tokens = List.unmodifiable(tokens);
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'tokens': [for (final token in tokens) token.toJson()],
+  };
+}
+
+/// Moves an order on.
+@immutable
+class const SetOrderStatusRequest(
+  final String id, {
+  required final OrderStatus status,
+}) {
+  /// Decodes a [SetOrderStatusRequest] from JSON.
+  factory SetOrderStatusRequest.fromJson(Map<String, Object?> json) =>
+      SetOrderStatusRequest(
+        field(json, 'id'),
+        status: OrderStatus.fromName(field(json, 'status')),
+      );
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {'id': id, 'status': status.name};
+}

@@ -1,0 +1,61 @@
+import 'package:realm_protocol/realm_protocol.dart';
+
+import 'orders.dart';
+
+/// `POST /api/v1/orders`: a guest orders to their table. Anyone who has the
+/// table's code can call this.
+///
+/// A `conflict` means that the menu has changed since the guest saw it: fetch it
+/// again and show what is different.
+const placeOrder = Endpoint<PlaceOrderRequest, OrderDto>.post(
+  '/api/v1/orders',
+  requiresAuth: false,
+  decodeRequest: PlaceOrderRequest.fromJson,
+  encodeRequest: _encodePlace,
+  decodeResponse: OrderDto.fromJson,
+  encodeResponse: _encodeOrder,
+);
+
+/// `POST /api/v1/orders/mine`: how a guest's own orders are doing. The tokens
+/// are in the body to keep them out of access logs.
+const getMyOrders = Endpoint<MyOrdersRequest, OrderListDto>.post(
+  '/api/v1/orders/mine',
+  requiresAuth: false,
+  decodeRequest: MyOrdersRequest.fromJson,
+  encodeRequest: _encodeMine,
+  decodeResponse: OrderListDto.fromJson,
+  encodeResponse: _encodeList,
+);
+
+/// `GET /api/v1/orders/open`: every order that is neither served nor cancelled.
+/// This and all below are for everyone who is signed in.
+const getOpenOrders = Endpoint<EmptyPayload, OrderListDto>.get(
+  '/api/v1/orders/open',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: _encodeEmpty,
+  decodeResponse: OrderListDto.fromJson,
+  encodeResponse: _encodeList,
+);
+
+/// `POST /api/v1/orders/status`: moves an order on. A `conflict` means that
+/// someone else was faster.
+const setOrderStatus = Endpoint<SetOrderStatusRequest, EmptyPayload>.post(
+  '/api/v1/orders/status',
+  decodeRequest: SetOrderStatusRequest.fromJson,
+  encodeRequest: _encodeStatus,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
+Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
+
+Map<String, Object?> _encodePlace(PlaceOrderRequest value) => value.toJson();
+
+Map<String, Object?> _encodeOrder(OrderDto value) => value.toJson();
+
+Map<String, Object?> _encodeMine(MyOrdersRequest value) => value.toJson();
+
+Map<String, Object?> _encodeList(OrderListDto value) => value.toJson();
+
+Map<String, Object?> _encodeStatus(SetOrderStatusRequest value) =>
+    value.toJson();
