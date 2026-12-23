@@ -8,3 +8,5 @@ export 'src/repositories/guest_order_repository.dart';
 export 'src/storage/memory_store.dart'
     if (dart.library.js_interop) 'src/storage/browser_store.dart';
 export 'src/storage/order_token_store.dart';
+export 'src/ui/quantity_buttons.dart';
+export 'src/ui/table_notice.dart';
