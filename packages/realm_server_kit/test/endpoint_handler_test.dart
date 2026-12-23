@@ -31,6 +31,33 @@ const _private = Endpoint<_Json, _Json>.get(
   encodeResponse: _identity,
 );
 
+const _change = Endpoint<_Json, _Json>.post(
+  '/change',
+  decodeRequest: _requireName,
+  encodeRequest: _identity,
+  decodeResponse: _identity,
+  encodeResponse: _identity,
+);
+
+const _enter = Endpoint<_Json, _Json>.post(
+  '/enter',
+  decodeRequest: _requireName,
+  encodeRequest: _identity,
+  decodeResponse: _identity,
+  encodeResponse: _identity,
+  requiresAuth: false,
+);
+
+/// Lets in whoever says who they are.
+class _ByHeader implements Authenticator<String> {
+  @override
+  Future<ApiResult<String>> authenticate(Request request) async =>
+      switch (request.headers['x-user']?.single) {
+        final user? => Ok(user),
+        null => Err(ApiError(code: .unauthorized, message: 'Sign in.')),
+      };
+}
+
 void main() {
   late RelicApp app;
   late HttpClient client;
@@ -129,10 +156,169 @@ void main() {
     expect((await post(body, forwardedFor: '192.0.2.2')).$1, 429);
   });
 
-  test('refuses to register an endpoint that needs sign-in', () {
+  test('refuses to register an endpoint the wrong way round', () {
     expect(
       () => RelicApp().handle(_private, (_, body) => Ok(body)),
       throwsUnsupportedError,
     );
+    expect(
+      () => RelicApp().handleSignIn(
+        _private,
+        (_, body) => Ok(Reply(body)),
+        limiter: RateLimiter(maxRequests: 1),
+      ),
+      throwsUnsupportedError,
+    );
+    expect(
+      () => RelicApp().handleAs(_echo, _ByHeader(), (_, _, body) => Ok(body)),
+      throwsUnsupportedError,
+    );
+  });
+
+  group('with sign-in', () {
+    setUp(() async {
+      app = RelicApp()
+        ..handleAs(_private, _ByHeader(), (_, user, _) => Ok({'user': user}))
+        ..handleAs(
+          _change,
+          _ByHeader(),
+          (_, user, body) => Ok({'user': user, ...body}),
+        )
+        ..handleSignIn(_enter, (_, body) {
+          if (body['name'] == 'crash') {
+            throw StateError('broken');
+          }
+          final headers = Headers.build(
+            (headers) => headers['set-cookie'] = ['a=1', 'b=2'],
+          );
+          return Ok(Reply(body, headers: headers));
+        }, limiter: RateLimiter(maxRequests: 40));
+      final server = await app.serve(
+        address: InternetAddress.loopbackIPv4,
+        port: 0,
+      );
+      port = server.port;
+      client = HttpClient();
+      addTearDown(() async {
+        client.close(force: true);
+        await app.close();
+      });
+    });
+
+    Future<(HttpClientResponse, _Json)> send(
+      String method,
+      String path, {
+      Map<String, String> headers = const {},
+      String body = '{"name":"x"}',
+    }) async {
+      final request = await client.open(method, '127.0.0.1', port, path);
+      headers.forEach(request.headers.set);
+      if (method != 'GET') {
+        request.write(body);
+      }
+      final response = await request.close();
+      final text = await utf8.decodeStream(response);
+      return (response, jsonDecode(text) as _Json);
+    }
+
+    const same = {'sec-fetch-site': 'same-origin'};
+
+    test('a handler learns who sent the request', () async {
+      final (read, who) = await send(
+        'GET',
+        '/private',
+        headers: {'x-user': 'a'},
+      );
+      expect(read.statusCode, 200);
+      expect(who, {'user': 'a'});
+      expect(read.headers.value('cache-control'), 'no-store');
+      final (_, changed) = await send(
+        'POST',
+        '/change',
+        headers: {'x-user': 'a', ...same},
+      );
+      expect(changed, {'user': 'a', 'name': 'x'});
+    });
+
+    test('others get 401, before their input is looked at', () async {
+      expect((await send('GET', '/private')).$1.statusCode, 401);
+      final (response, _) = await send(
+        'POST',
+        '/change',
+        headers: same,
+        body: 'not json',
+      );
+      expect(response.statusCode, 401);
+    });
+
+    test('changes have to come from the same origin', () async {
+      final host = '127.0.0.1:$port';
+      for (final (headers, status) in [
+        (same, 200),
+        ({'origin': 'http://$host'}, 200),
+        ({'origin': 'https://$host'}, 200),
+        ({'origin': 'https://example.com', 'host': 'example.com'}, 200),
+        ({'origin': 'https://example.com', 'host': 'example.com:443'}, 200),
+        (<String, String>{}, 403),
+        ({'origin': 'null'}, 403),
+        ({'origin': 'http:'}, 403),
+        ({'origin': 'https://'}, 403),
+        ({'origin': 'http://$host', 'host': ''}, 403),
+        ({'origin': 'http://127.0.0.1'}, 403),
+        ({'origin': 'http://127.0.0.1:1'}, 403),
+        ({'origin': 'ftp://$host'}, 403),
+        ({'origin': 'https://evil.example.com', 'host': 'example.com'}, 403),
+        ({'sec-fetch-site': 'same-site', 'origin': 'http://$host'}, 403),
+        ({'sec-fetch-site': 'cross-site', 'origin': 'http://$host'}, 403),
+        ({'sec-fetch-site': 'none'}, 403),
+      ]) {
+        for (final path in ['/change', '/enter']) {
+          final (response, _) = await send(
+            'POST',
+            path,
+            headers: {'x-user': 'a', ...headers},
+          );
+          expect(response.statusCode, status, reason: '$path $headers');
+        }
+      }
+    });
+
+    test('signing in sets cookies and takes only small bodies', () async {
+      final (response, _) = await send('POST', '/enter', headers: same);
+      expect(response.headers['set-cookie'], ['a=1', 'b=2']);
+      expect(response.headers.value('cache-control'), 'no-store');
+      final (large, _) = await send(
+        'POST',
+        '/enter',
+        headers: same,
+        body: '{"name":"${'x' * 5000}"}',
+      );
+      expect(large.statusCode, 413);
+    });
+
+    test('no answer may stay in a shared browser', () async {
+      final seen = <int>{};
+      for (final body in [
+        '{"name":"x"}',
+        '{',
+        '{"name":"crash"}',
+        'x' * 5000,
+      ]) {
+        final (response, _) = await send(
+          'POST',
+          '/enter',
+          headers: same,
+          body: body,
+        );
+        seen.add(response.statusCode);
+        expect(response.headers.value('cache-control'), 'no-store');
+      }
+      for (var i = 0; i < 40; i++) {
+        final (response, _) = await send('POST', '/enter');
+        seen.add(response.statusCode);
+        expect(response.headers.value('cache-control'), 'no-store');
+      }
+      expect(seen, {200, 400, 413, 500, 403, 429});
+    });
   });
 }

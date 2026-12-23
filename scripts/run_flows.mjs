@@ -23,6 +23,7 @@ const specs = new Map(
 );
 
 const servers = new Set();
+const compiled = new Set();
 process.on('exit', () => servers.forEach((server) => server.kill()));
 
 function fail(message) {
@@ -54,9 +55,14 @@ async function startServer({ app, env = {} }) {
   const cwd = join(root, 'apps', app);
   // Compiled, so that stopping this process stops the server itself.
   const exe = join(root, 'build', app);
-  mkdirSync(join(root, 'build'), { recursive: true });
-  const compile = spawnSync('dart', ['compile', 'exe', `bin/${app}.dart`, '-o', exe], { cwd, encoding: 'utf8' });
-  if (compile.status !== 0) fail(`${app} does not compile\n${compile.stdout}${compile.stderr}`);
+  // Only once: another app may already run this server, and Linux does not let
+  // anyone write to a program that runs.
+  if (!compiled.has(app)) {
+    mkdirSync(join(root, 'build'), { recursive: true });
+    const compile = spawnSync('dart', ['compile', 'exe', `bin/${app}.dart`, '-o', exe], { cwd, encoding: 'utf8' });
+    if (compile.status !== 0) fail(`${app} does not compile\n${compile.stdout}${compile.stderr}`);
+    compiled.add(app);
+  }
 
   const port = await freePort();
   const child = spawn(exe, [], { cwd, env: { ...process.env, ...env, HOST: '127.0.0.1', PORT: `${port}` } });

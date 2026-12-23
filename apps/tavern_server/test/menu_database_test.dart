@@ -280,6 +280,59 @@ void main() {
       expect(await server.exitCode, 0);
     });
 
+    test('prints a setup link until there is an admin', () async {
+      final env = {
+        'DATABASE_URL': postgres.url(await postgres.createDatabase()),
+      };
+      final link = RegExp(r'(\S*)/staff/#/setup/([A-Za-z0-9_-]{43})\n');
+      Future<String> outputOf(Map<String, String> more) async {
+        final server = await start([], {...env, ...more});
+        final output = StringBuffer();
+        final done = server.stdout
+            .transform(utf8.decoder)
+            .forEach(output.write);
+        while (!'$output'.contains('No venue details')) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        server.kill();
+        await done;
+        return '$output';
+      }
+
+      expect(link.firstMatch(await outputOf({}))![1], isEmpty);
+      final output = await outputOf({'PUBLIC_URL': 'https://example.com'});
+      final match = link.firstMatch(output)!;
+      expect(match[1], 'https://example.com');
+
+      final database = (await TavernDatabase.open(
+        env,
+        defaultMigrations: _migrations,
+        defaultAuthMigrations: _authMigrations,
+      ))!;
+      addTearDown(database.close);
+      final admin = await database.auth.completeSetup(
+        token: match[2]!,
+        email: 'ana@example.com',
+        password: 'kava ob petih',
+      );
+      expect(admin.isOk, isTrue);
+      expect(await outputOf({}), isNot(contains('setup')));
+
+      final (code, reset) = await run(['reset-admin'], env);
+      expect(code, 0);
+      expect(reset, matches(link));
+      expect(await database.auth.resume(admin.valueOrNull!.token), isNull);
+
+      for (final url in ['example.com', 'https://example.com/tavern']) {
+        final (failed, reason) = await run(
+          ['reset-admin'],
+          {...env, 'PUBLIC_URL': url},
+        );
+        expect(failed, 1);
+        expect(reason, startsWith('PUBLIC_URL must be'));
+      }
+    });
+
     test('stops when its port is taken, also with an open database', () async {
       final taken = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(taken.close);
