@@ -10,9 +10,15 @@ class SessionAuthenticator._(
   final AuthService _auth, {
   final bool _onlyAdmin = false,
   final bool _onlyConfirmed = false,
+  final bool _inBackground = false,
 }) implements Authenticator<CurrentSession> {
   /// Everyone who is signed in.
   SessionAuthenticator.anyone(AuthService auth) : this._(auth);
+
+  /// Everyone who is signed in, for what the app asks by itself. It does not
+  /// keep the session alive when nobody is there.
+  SessionAuthenticator.inBackground(AuthService auth)
+    : this._(auth, inBackground: true);
 
   /// Admins.
   SessionAuthenticator.admin(AuthService auth) : this._(auth, onlyAdmin: true);
@@ -27,7 +33,11 @@ class SessionAuthenticator._(
     final token = _cookie(request, _sessionCookie);
     final current = token == null
         ? null
-        : await _auth.resume(token, asAdmin: _onlyConfirmed);
+        : await _auth.resume(
+            token,
+            asAdmin: _onlyConfirmed,
+            inBackground: _inBackground,
+          );
     if (current == null) {
       return Err(sessionEnded);
     }

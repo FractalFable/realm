@@ -122,12 +122,14 @@ ON CONFLICT (token_hash, account_id) DO UPDATE
 
   /// Who the session belongs to, or `null` if it has ended.
   ///
-  /// Counts as use, so the idle time starts again. With [asAdmin], so does the
-  /// idle time of a confirmed password.
+  /// Counts as use, so the idle time starts again, unless it happens
+  /// [inBackground]. With [asAdmin], so does the idle time of a confirmed
+  /// password.
   Future<SessionDto?> useSession(
     Uint8List idHash,
     DateTime now, {
     bool asAdmin = false,
+    bool inBackground = false,
   }) async {
     final rows = await _database.execute(
       Sql.named('''
@@ -144,12 +146,18 @@ WITH settings AS (
     AND s.expires_at > @now:timestamptz
     AND s.last_used_at > @now:timestamptz - make_interval(mins => idle_minutes)
 )
-UPDATE sessions s SET last_used_at = @now:timestamptz,
+UPDATE sessions s SET last_used_at = CASE WHEN @inBackground:boolean
+    THEN s.last_used_at ELSE @now:timestamptz END,
   elevated_last_used_at = CASE WHEN @asAdmin:boolean AND u.is_elevated
     THEN @now:timestamptz ELSE s.elevated_last_used_at END
 FROM usable u WHERE s.id_hash = u.id_hash
 RETURNING u.id::text, u.email, u.role, u.idle_minutes, u.is_elevated'''),
-      parameters: {'id': idHash, 'now': now, 'asAdmin': asAdmin},
+      parameters: {
+        'id': idHash,
+        'now': now,
+        'asAdmin': asAdmin,
+        'inBackground': inBackground,
+      },
     );
     return switch (rows.firstOrNull) {
       null => null,

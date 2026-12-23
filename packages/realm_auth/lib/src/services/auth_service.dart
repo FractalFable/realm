@@ -183,13 +183,19 @@ class AuthService(
       _repository.endSession(hashSecretToken(token));
 
   /// The session with this [token], or `null` if it has ended. This counts as
-  /// use of the session, and with [asAdmin] of the confirmed password too.
-  Future<CurrentSession?> resume(String token, {bool asAdmin = false}) async {
+  /// use of the session, unless the app asks [inBackground], and with [asAdmin]
+  /// as use of the confirmed password too.
+  Future<CurrentSession?> resume(
+    String token, {
+    bool asAdmin = false,
+    bool inBackground = false,
+  }) async {
     final idHash = hashSecretToken(token);
     final session = await _repository.useSession(
       idHash,
       _clock(),
       asAdmin: asAdmin,
+      inBackground: inBackground,
     );
     return session == null ? null : CurrentSession(idHash, session);
   }
