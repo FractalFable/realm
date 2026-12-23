@@ -9,10 +9,13 @@ import 'menu_strings.dart';
 /// The guest menu. Needs a [MenuCubit] above it.
 class MenuScreen extends StatelessWidget {
   /// Creates the menu screen in [language].
-  const MenuScreen({required this.language, super.key});
+  const MenuScreen({required this.language, super.key, this.itemAction});
 
   /// Language for the screen and the venue's own texts.
   final MenuLanguage language;
+
+  /// Builds what a guest can do with an item that is not sold out, if anything.
+  final Widget Function(MenuItemDto item)? itemAction;
 
   @override
   Widget build(BuildContext context) => BlocBuilder<MenuCubit, MenuState>(
@@ -34,7 +37,11 @@ class MenuScreen extends StatelessWidget {
       MenuReady(:final menu)
           when menu.categories.every((category) => category.items.isEmpty) =>
         _Message(text: language.empty),
-      MenuReady() => _MenuList(state: state, language: language),
+      MenuReady() => _MenuList(
+        state: state,
+        language: language,
+        itemAction: itemAction,
+      ),
     },
   );
 }
@@ -66,10 +73,15 @@ class _Message extends StatelessWidget {
 }
 
 class _MenuList extends StatelessWidget {
-  const _MenuList({required this.state, required this.language});
+  const _MenuList({
+    required this.state,
+    required this.language,
+    required this.itemAction,
+  });
 
   final MenuReady state;
   final MenuLanguage language;
+  final Widget Function(MenuItemDto item)? itemAction;
 
   @override
   Widget build(BuildContext context) {
@@ -103,12 +115,15 @@ class _MenuList extends StatelessWidget {
                   ),
                 ),
               ),
-              for (final item in category.items)
+              for (final item in category.items) ...[
                 _MenuItemTile(
                   key: ValueKey('tavern_menu_item_${item.id}'),
                   item: item,
                   language: language,
                 ),
+                if (itemAction case final build? when item.isAvailable)
+                  Align(alignment: .centerRight, child: build(item)),
+              ],
             ],
           ],
         ),

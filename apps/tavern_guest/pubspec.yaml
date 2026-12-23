@@ -18,6 +18,7 @@ dependencies:
   realm_core: ^0.1.0
   realm_ui: ^0.1.0
   tavern_core: ^0.1.0
+  tavern_guest_order: ^0.1.0
   tavern_menu: ^0.1.0
   tavern_venue: ^0.1.0
 

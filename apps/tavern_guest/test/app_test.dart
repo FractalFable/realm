@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_guest/src/app.dart';
+import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_venue/tavern_venue.dart';
@@ -29,6 +30,10 @@ void main() {
     String name = 'Example Venue',
     int color = 0xFF6B2D5C,
     ThemeMode themeMode = .light,
+    bool onlineOrdering = false,
+    String? tableCode,
+    GuestOrderRepository? orders,
+    List<MenuDto>? menus,
   }) async {
     await tester.pumpWidget(
       TavernGuestApp(
@@ -49,9 +54,17 @@ void main() {
             ),
           ],
         ),
-        menuRepository: FakeMenuRepository([Future.value(Ok(_menu))]),
+        menuRepository: FakeMenuRepository([
+          for (final menu in menus ?? [_menu]) Future.value(Ok(menu)),
+        ]),
+        orderRepository: orders ?? FakeGuestOrderRepository(),
+        orderTokens: .inMemory(),
+        tableCode: tableCode,
         bootstrap: VenueBootstrap(
           branding: VenueBranding(name: name, primaryColorArgb: color),
+          capabilities: VenueCapabilities(
+            onlineOrderingEnabled: onlineOrdering,
+          ),
         ),
         themeMode: themeMode,
       ),
@@ -100,6 +113,80 @@ void main() {
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     await pump(tester);
     expect(find.text('Limonada'), findsOneWidget);
+  });
+
+  test('finds the code of a table in the address', () {
+    for (final (address, code) in [
+      ('https://example.com/t/abc', 'abc'),
+      ('https://example.com/t/abc#/', 'abc'),
+      ('https://example.com/', null),
+      ('https://example.com/t', null),
+      ('https://example.com/x/abc', null),
+    ]) {
+      expect(tableCodeIn(Uri.parse(address)), code, reason: address);
+    }
+  });
+
+  const add = ValueKey('tavern_order_add_lemonade');
+
+  testWidgets('orders only from a table, where the venue takes orders', (
+    tester,
+  ) async {
+    await pump(tester, onlineOrdering: true);
+    expect(find.byKey(add), findsNothing);
+    await pump(tester, tableCode: 'code-of-the-table');
+    expect(find.byKey(add), findsNothing);
+    final old = FakeGuestOrderRepository()
+      ..errors.add(ApiError(code: .notFound, message: 'Old.'));
+    await pump(
+      tester,
+      onlineOrdering: true,
+      tableCode: 'code-of-an-old-card',
+      orders: old,
+    );
+    expect(old.errors, isEmpty);
+    expect(find.byKey(add), findsNothing);
+    expect(find.text('Lemonade'), findsOneWidget);
+  });
+
+  testWidgets('shows the new price after the menu changed, then orders', (
+    tester,
+  ) async {
+    final orders = FakeGuestOrderRepository();
+    final dearer = MenuDto(
+      categories: [
+        for (final category in _menu.categories)
+          category.copyWith(
+            items: [
+              for (final item in category.items)
+                item.copyWith(
+                  price: Money(minorUnits: 300, currencyCode: 'EUR'),
+                ),
+            ],
+          ),
+      ],
+    );
+    await pump(
+      tester,
+      onlineOrdering: true,
+      tableCode: 'code-of-the-table',
+      orders: orders,
+      menus: [_menu, dearer],
+    );
+    Future<void> tap(String key) async {
+      await tester.tap(find.byKey(ValueKey('tavern_order_$key')));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('add_lemonade');
+    await tap('cart_button');
+    orders.errors.add(ApiError(code: .conflict, message: 'Changed.'));
+    await tap('place_button');
+    expect(find.text('Total: €3.00'), findsOneWidget);
+    await tap('place_button');
+    expect(orders.requests.last.expectedTotal.minorUnits, 300);
+    expect(find.text('Order 1: Sent'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('meets accessibility guidelines on phone and desktop', (

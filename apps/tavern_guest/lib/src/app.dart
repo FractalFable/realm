@@ -4,8 +4,16 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_venue/tavern_venue.dart';
+
+/// The code of the table in [address], such as `/t/<code>` from a QR card, or
+/// `null` for a guest who did not scan one.
+String? tableCodeIn(Uri address) => switch (address.pathSegments) {
+  ['t', final code, ...] => code,
+  _ => null,
+};
 
 /// Root Flutter web shell for Tavern guests ordering from a table QR link.
 class TavernGuestApp extends StatefulWidget {
@@ -14,6 +22,9 @@ class TavernGuestApp extends StatefulWidget {
     required this.bootstrap,
     required this.venueRepository,
     required this.menuRepository,
+    required this.orderRepository,
+    required this.orderTokens,
+    required this.tableCode,
     super.key,
     this.themeMode = .system,
   });
@@ -26,6 +37,15 @@ class TavernGuestApp extends StatefulWidget {
 
   /// Where the menu comes from.
   final MenuRepository menuRepository;
+
+  /// Where orders go, if the venue takes them.
+  final GuestOrderRepository orderRepository;
+
+  /// Remembers the guest's orders.
+  final OrderTokenStore orderTokens;
+
+  /// The scanned code. Without one, guests can only look at the menu.
+  final String? tableCode;
 
   /// Theme brightness mode used by [MaterialApp].
   final ThemeMode themeMode;
@@ -41,8 +61,39 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
 
   @override
   Widget build(BuildContext context) {
-    final branding = widget.bootstrap.branding;
+    final VenueBootstrap(:branding, :capabilities) = widget.bootstrap;
+    // Above the navigator, so that every page of an order finds them.
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (_) {
+            final cubit = OpeningHoursCubit(widget.venueRepository);
+            unawaited(cubit.load());
+            return cubit;
+          },
+        ),
+        BlocProvider(
+          create: (_) {
+            final cubit = MenuCubit(widget.menuRepository);
+            unawaited(cubit.load());
+            return cubit;
+          },
+        ),
+      ],
+      child: switch (widget.tableCode) {
+        final code? when capabilities.onlineOrderingEnabled => _Ordering(
+          repository: widget.orderRepository,
+          tokens: widget.orderTokens,
+          tableCode: code,
+          child: _app(branding, canOrder: true),
+        ),
+        _ => _app(branding, canOrder: false),
+      },
+    );
+  }
 
+  Widget _app(VenueBranding branding, {required bool canOrder}) {
+    final languageCode = _language.name;
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: branding.name,
@@ -63,33 +114,83 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
             ),
           ],
         ),
-        body: MultiBlocProvider(
-          providers: [
-            BlocProvider(
-              create: (_) {
-                final cubit = OpeningHoursCubit(widget.venueRepository);
-                unawaited(cubit.load());
-                return cubit;
-              },
-            ),
-            BlocProvider(
-              create: (_) {
-                final cubit = MenuCubit(widget.menuRepository);
-                unawaited(cubit.load());
-                return cubit;
-              },
-            ),
-          ],
-          child: Column(
-            children: [
-              OpeningHoursButton(languageCode: _language.name),
-              Expanded(child: MenuScreen(language: _language)),
+        body: Column(
+          children: [
+            OpeningHoursButton(languageCode: languageCode),
+            if (canOrder) ...[
+              TableNotice(languageCode: languageCode),
+              MyOrdersBar(languageCode: languageCode),
             ],
-          ),
+            Expanded(
+              child: MenuScreen(
+                language: _language,
+                itemAction: canOrder
+                    ? (item) => QuantityButtons(
+                        item: item,
+                        languageCode: languageCode,
+                      )
+                    : null,
+              ),
+            ),
+            if (canOrder) CartBar(languageCode: languageCode),
+          ],
         ),
       ),
     );
   }
+}
+
+/// Provides what ordering needs, and keeps the cart in step with the menu.
+/// Needs a [MenuCubit] above it.
+class _Ordering extends StatelessWidget {
+  const _Ordering({
+    required this.repository,
+    required this.tokens,
+    required this.tableCode,
+    required this.child,
+  });
+
+  final GuestOrderRepository repository;
+  final OrderTokenStore tokens;
+  final String tableCode;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MultiBlocProvider(
+    providers: [
+      BlocProvider(
+        create: (_) {
+          final cubit = TableCubit(repository, code: tableCode);
+          unawaited(cubit.load());
+          return cubit;
+        },
+      ),
+      BlocProvider(
+        lazy: false,
+        create: (_) {
+          final cubit = MyOrdersCubit(repository, tokens);
+          unawaited(cubit.refresh());
+          return cubit;
+        },
+      ),
+      BlocProvider(
+        create: (context) => CartCubit(
+          repository,
+          tokens,
+          onPlaced: context.read<MyOrdersCubit>().add,
+          onMenuChanged: () => unawaited(context.read<MenuCubit>().load()),
+        ),
+      ),
+    ],
+    child: BlocListener<MenuCubit, MenuState>(
+      listener: (context, state) {
+        if (state case MenuReady(:final menu)) {
+          context.read<CartCubit>().updateMenu(menu);
+        }
+      },
+      child: child,
+    ),
+  );
 }
 
 /// Switches to the other language, named in that language.
