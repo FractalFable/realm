@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
+import 'package:tavern_protocol/tavern_protocol.dart' show ordersChangedEvent;
 
 import '../menu/repositories/menu_edit_repository.dart';
 import '../menu/repositories/postgres_menu_repository.dart';
@@ -83,7 +84,13 @@ final class TavernDatabase._(final Pool<void> _pool) {
   late final TableService tables = TableService(TableRepository(_pool));
 
   /// What guests order.
-  late final OrderService orders = OrderService(OrderRepository(_pool));
+  late final OrderService orders = OrderService(
+    OrderRepository(_pool),
+    onChanged: () => live.publish(ordersChangedEvent),
+  );
+
+  /// Tells the staff's screens about changes.
+  final LiveHub live = LiveHub();
 
   /// Closes all connections.
   Future<void> close() => _pool.close();

@@ -40,7 +40,8 @@ void registerOrderEndpoints(
     )
     ..handleAs(
       getOpenOrders,
-      anyone,
+      // The board asks again by itself after every change.
+      SessionAuthenticator.inBackground(auth),
       (_, _, _) async => Ok(await orders.open()),
     )
     ..handleAs(

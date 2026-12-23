@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show WebSocketException;
+
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:realm_server_kit/testing.dart';
@@ -287,5 +291,49 @@ void main() {
       await query("SELECT encode(token_hash, 'escape') FROM orders"),
       isNot(contains(body.token.value)),
     );
+  });
+
+  test('a board that nobody touches does not keep a session alive', () async {
+    const lastUse =
+        'SELECT last_used_at FROM sessions s JOIN accounts a ON a.id = '
+        "s.account_id WHERE a.email = 'ana@example.com'";
+    final order = (await place(request())).valueOrNull!;
+    final before = await query(lastUse);
+    await open();
+    await (await venue.waiter.listen()).close();
+    expect(await query(lastUse), before);
+    await move(order.id, .accepted);
+    expect(await query(lastUse), isNot(before));
+  });
+
+  test('tells the staff at once when orders change', () async {
+    await expectLater(venue.guest.listen(), throwsA(isA<WebSocketException>()));
+    await expectLater(
+      venue.waiter.listen(site: 'cross-site'),
+      throwsA(isA<WebSocketException>()),
+    );
+    final socket = await venue.waiter.listen();
+    final events = StreamIterator(
+      socket.map(
+        (text) => LiveEvent.fromJson(
+          jsonDecode(text as String) as Map<String, Object?>,
+        ).type,
+      ),
+    );
+    Future<String> next() async {
+      expect(await events.moveNext(), isTrue);
+      return events.current;
+    }
+
+    expect(await next(), LiveEvent.heartbeat);
+    final order = (await place(request())).valueOrNull!;
+    expect(await next(), ordersChangedEvent);
+    expect(await open(), [order]); // It is stored by the time staff hear.
+
+    expectCode(await place(request(total: 1)), .conflict); // Nothing changed.
+    expect((await move(order.id, .ready)).isOk, isTrue);
+    expect(await next(), ordersChangedEvent);
+    expect((await open()).single.status, OrderStatus.ready);
+    await socket.close();
   });
 }
