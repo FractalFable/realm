@@ -2,15 +2,13 @@ import 'dart:io';
 
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/testing.dart';
-import 'package:relic/relic.dart' hide Result, SameSite;
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_server/tavern_server.dart';
 import 'package:test/test.dart';
 
 import 'browser.dart';
-
-const _password = 'kava ob petih';
+import 'open_venue.dart';
 
 LocalizedText _en(String text) => LocalizedText({'en': text});
 
@@ -41,60 +39,8 @@ void main() {
   late Browser boss;
   late Browser waiter;
   setUp(() async {
-    database = (await TavernDatabase.open(
-      {'DATABASE_URL': postgres.url(await postgres.createDatabase())},
-      defaultMigrations: Directory('migrations'),
-      defaultAuthMigrations: Directory('../../packages/realm_auth/migrations'),
-    ))!;
-    await database.menu.replace(readMenuFile(File('example/menu.json')));
-    final app = createTavernServerApp(
-      menu: database.menu,
-      staff: database.staff,
-      menuEditing: database.menuEditing,
-    );
-    final server = await app.serve(
-      address: InternetAddress.loopbackIPv4,
-      port: 0,
-    );
-    addTearDown(() async {
-      await app.close();
-      await database.close();
-    });
-    Browser open() {
-      final browser = Browser(server.port);
-      addTearDown(browser.close);
-      return browser;
-    }
-
-    guest = open();
-    boss = open();
-    waiter = open();
-    await boss.call(
-      completeSetup,
-      CompleteSetupRequest(
-        token: (await database.auth.newSetupToken())!,
-        email: 'boss@example.com',
-        password: _password,
-      ),
-    );
-    await boss.call(
-      confirmPassword,
-      const ConfirmPasswordRequest(password: _password),
-    );
-    final invite = await boss.call(
-      addStaff,
-      const AddStaffRequest(
-        displayName: 'Ana',
-        email: 'ana@example.com',
-        role: .member,
-      ),
-    );
-    await waiter.call(
-      acceptInvite,
-      AcceptInviteRequest(
-        token: invite.valueOrNull!.token,
-        password: _password,
-      ),
+    (:database, databaseUrl: _, :guest, :boss, :waiter) = await openVenue(
+      postgres,
     );
   });
 

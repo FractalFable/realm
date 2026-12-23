@@ -1,0 +1,86 @@
+import 'dart:io';
+
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_server_kit/testing.dart';
+import 'package:relic/relic.dart' hide Result, SameSite;
+import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_server/tavern_server.dart';
+import 'package:test/test.dart';
+
+import 'browser.dart';
+
+const _password = 'kava ob petih';
+
+/// A running server with the example menu, and people who use it: a guest, an
+/// admin, and a waiter called Ana.
+typedef OpenVenue = ({
+  TavernDatabase database,
+  String databaseUrl,
+  Browser guest,
+  Browser boss,
+  Browser waiter,
+});
+
+/// Starts a server on a new database. It stops after the test.
+Future<OpenVenue> openVenue(TestPostgres postgres) async {
+  final databaseUrl = postgres.url(await postgres.createDatabase());
+  final database = (await TavernDatabase.open(
+    {'DATABASE_URL': databaseUrl},
+    defaultMigrations: Directory('migrations'),
+    defaultAuthMigrations: Directory('../../packages/realm_auth/migrations'),
+  ))!;
+  await database.menu.replace(readMenuFile(File('example/menu.json')));
+  final app = createTavernServerApp(
+    menu: database.menu,
+    staff: database.staff,
+    menuEditing: database.menuEditing,
+    tables: database.tables,
+  );
+  final server = await app.serve(
+    address: InternetAddress.loopbackIPv4,
+    port: 0,
+  );
+  addTearDown(() async {
+    await app.close();
+    await database.close();
+  });
+  Browser open() {
+    final browser = Browser(server.port);
+    addTearDown(browser.close);
+    return browser;
+  }
+
+  final boss = open();
+  await boss.call(
+    completeSetup,
+    CompleteSetupRequest(
+      token: (await database.auth.newSetupToken())!,
+      email: 'boss@example.com',
+      password: _password,
+    ),
+  );
+  await boss.call(
+    confirmPassword,
+    const ConfirmPasswordRequest(password: _password),
+  );
+  final invite = await boss.call(
+    addStaff,
+    const AddStaffRequest(
+      displayName: 'Ana',
+      email: 'ana@example.com',
+      role: .member,
+    ),
+  );
+  final waiter = open();
+  await waiter.call(
+    acceptInvite,
+    AcceptInviteRequest(token: invite.valueOrNull!.token, password: _password),
+  );
+  return (
+    database: database,
+    databaseUrl: databaseUrl,
+    guest: open(),
+    boss: boss,
+    waiter: waiter,
+  );
+}
