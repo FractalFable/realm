@@ -7,6 +7,8 @@ import 'package:realm_server_kit/realm_server_kit.dart';
 import '../menu/repositories/menu_edit_repository.dart';
 import '../menu/repositories/postgres_menu_repository.dart';
 import '../menu/services/menu_edit_service.dart';
+import '../orders/repositories/order_repository.dart';
+import '../orders/services/order_service.dart';
 import '../staff/repositories/staff_repository.dart';
 import '../staff/services/staff_service.dart';
 import '../tables/repositories/table_repository.dart';
@@ -79,6 +81,9 @@ final class TavernDatabase._(final Pool<void> _pool) {
 
   /// The venue's tables.
   late final TableService tables = TableService(TableRepository(_pool));
+
+  /// What guests order.
+  late final OrderService orders = OrderService(OrderRepository(_pool));
 
   /// Closes all connections.
   Future<void> close() => _pool.close();

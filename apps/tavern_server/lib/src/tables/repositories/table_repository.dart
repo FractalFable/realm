@@ -79,9 +79,17 @@ ORDER BY zone COLLATE natural_order NULLS FIRST, name COLLATE natural_order, id'
     {'code': code.value},
   );
 
-  /// Removes a table.
-  Future<ApiResult<void>> delete(String id) =>
-      _changeOne(id, 'DELETE FROM venue_tables');
+  /// Removes a table, unless it has an open bill.
+  Future<ApiResult<void>> delete(String id) async {
+    try {
+      return await _changeOne(id, 'DELETE FROM venue_tables');
+    } on ServerException catch (e) {
+      if (e.constraintName != 'bills_open_table') {
+        rethrow;
+      }
+      return Err(_inUse);
+    }
+  }
 
   Future<ApiResult<void>> _changeOne(
     String id,
@@ -113,6 +121,11 @@ ORDER BY zone COLLATE natural_order NULLS FIRST, name COLLATE natural_order, id'
 }
 
 final _notFound = ApiError(code: .notFound, message: 'No such table.');
+final _inUse = ApiError(
+  code: .conflict,
+  message: 'This table has an open bill.',
+  fieldErrors: const {'bill': 'open'},
+);
 final _taken = ApiError(
   code: .conflict,
   message: 'There is already a table with this name in this zone.',
