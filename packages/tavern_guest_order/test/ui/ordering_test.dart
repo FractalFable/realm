@@ -1,0 +1,217 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_guest_order/tavern_guest_order.dart';
+
+import '../sample.dart';
+
+void main() {
+  late FakeGuestOrderRepository repository;
+  late CartCubit cart;
+  setUp(() => repository = FakeGuestOrderRepository());
+
+  Finder key(String name) => find.byKey(ValueKey('tavern_order_$name'));
+
+  Future<void> pump(
+    WidgetTester tester, {
+    String language = 'en',
+    Brightness brightness = .light,
+  }) async {
+    final tokens = OrderTokenStore.inMemory();
+    final orders = MyOrdersCubit(repository, tokens);
+    cart = CartCubit(
+      repository,
+      tokens,
+      onPlaced: orders.add,
+      onMenuChanged: () {},
+    );
+    final table = TableCubit(repository, code: code.value);
+    addTearDown(cart.close);
+    addTearDown(orders.close);
+    addTearDown(table.close);
+    unawaited(table.load());
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        key: UniqueKey(),
+        providers: [
+          BlocProvider.value(value: cart),
+          BlocProvider.value(value: orders),
+          BlocProvider.value(value: table),
+        ],
+        child: MaterialApp(
+          theme: buildRealmTheme(
+            VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
+            brightness: brightness,
+          ),
+          home: Scaffold(
+            body: Column(
+              children: [
+                TableNotice(languageCode: language),
+                MyOrdersBar(languageCode: language),
+                QuantityButtons(item: lager, languageCode: language),
+                QuantityButtons(item: soup, languageCode: language),
+                const Spacer(),
+                CartBar(languageCode: language),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, String name) async {
+    await tester.tap(key(name));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('orders, and shows how the order is doing', (tester) async {
+    await pump(tester);
+    expect(find.text('Table 12, Terrace'), findsOneWidget);
+    expect(key('cart_button'), findsNothing);
+    await tap(tester, 'add_Lager');
+    await tap(tester, 'more_Lager');
+    await tap(tester, 'add_Soup');
+    await tap(tester, 'less_Soup');
+    expect(find.text('View order (2)  €7.60'), findsOneWidget);
+
+    await tap(tester, 'cart_button');
+    await tester.enterText(key('note_field'), 'No ice');
+    // The note is still there after a look at the menu.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, 'cart_button');
+    expect(find.text('No ice'), findsOneWidget);
+    await tap(tester, 'place_button');
+    expect(repository.requests.single.note, 'No ice');
+    expect(find.text('Order 1: Sent'), findsOneWidget);
+    expect(find.text('2 × Lager'), findsOneWidget);
+
+    repository.orders.updateAll((_, order) => order.withStatus(.served));
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pumpAndSettle();
+    expect(find.text('Order 1: Served'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(key('mine_button'), findsOneWidget);
+    expect(key('cart_button'), findsNothing);
+  });
+
+  testWidgets('only sends the same order again after a lost answer', (
+    tester,
+  ) async {
+    repository.errors.add(offline);
+    await pump(tester);
+    await tap(tester, 'table_retry_button');
+    repository
+      ..losesAnswer = true
+      ..errors.add(offline);
+    await tap(tester, 'add_Lager');
+    await tap(tester, 'cart_button');
+    await tap(tester, 'place_button');
+    expect(key('message'), findsOneWidget);
+    expect(key('place_button'), findsNothing);
+    expect(tester.widget<IconButton>(key('more_Lager')).onPressed, isNull);
+    await tap(tester, 'retry_button');
+    expect(find.text('Order 1: Sent'), findsOneWidget);
+    expect(repository.orders, hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('says why an order was refused', (tester) async {
+    await pump(tester, language: 'sl');
+    await tap(tester, 'add_Lager');
+    await tap(tester, 'cart_button');
+    for (final (ApiErrorCode code, String text) in [
+      (.conflict, 'Meni se je spremenil'),
+      (.notFound, 'Koda vaše mize ne velja več'),
+      (.validationFailed, 'Tega naročila nismo mogli sprejeti'),
+    ]) {
+      repository.errors.add(ApiError(code: code, message: 'No.'));
+      await tap(tester, 'place_button');
+      expect(find.textContaining(text), findsOneWidget);
+    }
+    // Everything in it is sold out by now.
+    cart.updateMenu(sampleMenu([]));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Tega naročila'), findsOneWidget);
+    expect(key('place_button'), findsNothing);
+  });
+
+  testWidgets('waits for the answer, and refuses a long note', (tester) async {
+    await pump(tester);
+    await tap(tester, 'add_Lager');
+    await tap(tester, 'cart_button');
+    await tester.enterText(key('note_field'), 'x' * (maxOrderNoteLength + 1));
+    await tester.pump();
+    FilledButton place() => tester.widget(key('place_button'));
+    expect(find.text('The note is too long.'), findsOneWidget);
+    expect(place().onPressed, isNull);
+    await tester.enterText(key('note_field'), '');
+    await tester.pump();
+
+    final answer = Completer<void>();
+    repository.delay = answer.future;
+    await tester.tap(key('place_button'));
+    await tester.pump();
+    expect(place().onPressed, isNull);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    // The guest goes on reading the menu, and stays there.
+    await tester.pageBack();
+    await tester.pump(const Duration(seconds: 1));
+    answer.complete();
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(key('mine_button'), findsOneWidget);
+    expect(key('mine_list'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('cannot order with an old code', (tester) async {
+    repository.errors.add(ApiError(code: .notFound, message: 'Old.'));
+    await pump(tester);
+    expect(find.textContaining('no longer valid'), findsOneWidget);
+    expect(key('add_Lager'), findsNothing);
+    cart.setQuantity(lager, 1);
+    await tester.pumpAndSettle();
+    await tap(tester, 'cart_button');
+    expect(find.textContaining('no longer valid'), findsOneWidget);
+    expect(tester.widget<FilledButton>(key('place_button')).onPressed, isNull);
+    await tap(tester, 'less_Lager');
+    expect(find.textContaining('no longer valid'), findsOneWidget);
+    expect(find.text('Your order is empty.'), findsOneWidget);
+  });
+
+  testWidgets('meets accessibility guidelines, light and dark', (tester) async {
+    final semantics = tester.ensureSemantics();
+    Future<void> check() async {
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    }
+
+    for (final brightness in Brightness.values) {
+      await pump(tester, brightness: brightness);
+      await tap(tester, 'add_Lager');
+      await check();
+      await tap(tester, 'cart_button');
+      repository.errors.add(menuChanged);
+      await tap(tester, 'place_button');
+      await check();
+      await tap(tester, 'place_button');
+      await check();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await check();
+    }
+    await tester.pumpWidget(const SizedBox());
+    semantics.dispose();
+  });
+}
