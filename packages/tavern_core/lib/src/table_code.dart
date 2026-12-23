@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:meta/meta.dart';
 
 /// Unguessable URL-safe QR table code (`>= 12` characters from `[A-Za-z0-9_-]`)
@@ -12,6 +15,13 @@ class TableCode({required final String value}) {
         'Table code must be 12..64 URL-safe characters and not numeric-only.',
       );
     }
+  }
+
+  /// A new code from 128 random bits, which nobody can guess.
+  factory TableCode.random() {
+    final random = Random.secure();
+    final bytes = List.generate(16, (_) => random.nextInt(256));
+    return TableCode(value: base64Url.encode(bytes).replaceAll('=', ''));
   }
 
   /// Decodes and validates a [TableCode] from a JSON string.
