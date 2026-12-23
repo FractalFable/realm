@@ -1,9 +1,14 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_staff/src/app.dart';
+import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 
 final _venue = VenueBootstrap(
   branding: VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
@@ -19,11 +24,23 @@ FakeAuthRepository _signedIn() => FakeAuthRepository(
   name: 'Ana',
 );
 
+const _boss = StaffMemberDto(
+  accountId: 'a1',
+  displayName: 'Ana',
+  email: 'ana@example.com',
+  role: .admin,
+  status: .active,
+);
+
 void main() {
   testWidgets('only staff who are signed in see the app', (tester) async {
     final staff = _signedIn();
     await tester.pumpWidget(
-      TavernStaffApp(bootstrap: _venue, authRepository: staff),
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: staff,
+        staffRepository: FakeStaffRepository(const []),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Ana'), findsOneWidget);
@@ -46,7 +63,11 @@ void main() {
         tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
       );
       await tester.pumpWidget(
-        TavernStaffApp(bootstrap: _venue, authRepository: staff),
+        TavernStaffApp(
+          bootstrap: _venue,
+          authRepository: staff,
+          staffRepository: FakeStaffRepository(const []),
+        ),
       );
       await tester.pumpAndSettle();
       final email = find.byKey(const ValueKey('tavern_auth_email_field'));
@@ -76,10 +97,119 @@ void main() {
       ..defaultRouteNameTestValue = address;
     addTearDown(dispatcher.clearDefaultRouteNameTestValue);
     await tester.pumpWidget(
-      TavernStaffApp(bootstrap: _venue, authRepository: staff),
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: staff,
+        staffRepository: FakeStaffRepository(const []),
+      ),
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('admins manage accounts after confirming the password', (
+    tester,
+  ) async {
+    final auth = _signedIn();
+    final staff = FakeStaffRepository(const [_boss]);
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: auth,
+        staffRepository: staff,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Staff'), findsNothing); // Not for everyone.
+
+    auth.session = auth.session!.copyWith(role: .admin);
+    final context = tester.element(key('tavern_staff_scaffold'));
+    await context.read<SessionCubit>().refresh();
+    await tester.pumpAndSettle();
+    await tap(find.text('Staff'));
+    await tester.enterText(key('tavern_auth_password_field'), 'kava ob petih');
+    await tap(key('tavern_auth_submit_button'));
+    expect(find.text('Ana · You · Admin'), findsOneWidget);
+
+    await tap(key('tavern_staff_admin_menu_a1'));
+    await tap(key('tavern_staff_admin_rename'));
+    await tester.enterText(key('tavern_staff_admin_name_field'), 'Ana N.');
+    auth.name = 'Ana N.';
+    await tap(key('tavern_staff_admin_save_button'));
+    final name = tester.widget<Text>(key('tavern_auth_signed_in_name'));
+    expect(name.data, 'Ana N.');
+
+    // The server no longer counts the password.
+    auth.session = auth.session!.copyWith(isElevated: false);
+    staff.errors.add(ApiError(code: .forbidden, message: 'Confirm.'));
+    await tap(key('tavern_staff_admin_add_button'));
+    await tester.enterText(key('tavern_staff_admin_name_field'), 'Bor');
+    await tester.enterText(
+      key('tavern_staff_admin_email_field'),
+      'bor@example.com',
+    );
+    await tap(key('tavern_staff_admin_save_button'));
+    expect(key('tavern_staff_admin_add_dialog'), findsNothing);
+    expect(key('tavern_auth_password_field'), findsOneWidget);
+
+    // Someone else has taken the role away.
+    auth.session = auth.session!.copyWith(role: .member);
+    await context.read<SessionCubit>().refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Staff'), findsNothing);
+    expect(find.text('Settings'), findsWidgets);
+  });
+
+  testWidgets('an own change counts, also after leaving the section', (
+    tester,
+  ) async {
+    final auth = _signedIn();
+    auth.session = auth.session!.copyWith(role: .admin, isElevated: true);
+    final staff = FakeStaffRepository(const [_boss], idleMinutes: 60);
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: auth,
+        staffRepository: staff,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final sessions = tester
+        .element(key('tavern_staff_scaffold'))
+        .read<SessionCubit>();
+    SignedIn state() => sessions.state as SignedIn;
+    await tap(find.text('Staff'));
+
+    auth.session = auth.session!.copyWith(idleMinutes: 5);
+    await tap(key('tavern_staff_admin_idle_menu'));
+    await tap(find.text('5 min').last);
+    expect(state().session.idleMinutes, 5);
+
+    // The answer comes when the section is gone.
+    final late = Completer<void>();
+    staff.delay = late.future;
+    await tap(key('tavern_staff_admin_menu_a1'));
+    await tap(key('tavern_staff_admin_rename'));
+    await tester.enterText(key('tavern_staff_admin_name_field'), 'Ana N.');
+    auth.name = 'Ana N.';
+    await tap(key('tavern_staff_admin_save_button'));
+    await tap(find.text('Orders'));
+    late.complete();
+    await tester.pumpAndSettle();
+    expect(state().name, 'Ana N.');
+    expect(state().session.idleMinutes, 5);
+  });
 
   testWidgets('a second link in the same tab starts anew', (tester) async {
     final staff = FakeAuthRepository();
@@ -131,6 +261,7 @@ void main() {
         key: const ValueKey(1),
         bootstrap: first,
         authRepository: _signedIn(),
+        staffRepository: FakeStaffRepository(const []),
         themeMode: .light,
       ),
     );
@@ -147,6 +278,7 @@ void main() {
         key: const ValueKey(2),
         bootstrap: second,
         authRepository: _signedIn(),
+        staffRepository: FakeStaffRepository(const []),
         themeMode: .dark,
       ),
     );
@@ -169,6 +301,7 @@ void main() {
         TavernStaffApp(
           bootstrap: _venue,
           authRepository: _signedIn(),
+          staffRepository: FakeStaffRepository(const []),
           themeMode: .light,
         ),
       );
