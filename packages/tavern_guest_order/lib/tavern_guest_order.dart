@@ -1,6 +1,8 @@
 /// Guest ordering for Tavern: cart, placing an order, and how it is doing.
 library;
 
+export 'src/cubit/cart_cubit.dart';
+export 'src/cubit/my_orders_cubit.dart';
 export 'src/cubit/table_cubit.dart';
 export 'src/repositories/guest_order_repository.dart';
 export 'src/storage/memory_store.dart'

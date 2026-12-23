@@ -1,0 +1,265 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:meta/meta.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../repositories/guest_order_repository.dart';
+import '../storage/order_token_store.dart';
+
+/// What a guest wants to order.
+@immutable
+class Cart {
+  /// Creates a cart with [quantities] of items, in the order they were added.
+  Cart([Map<MenuItemDto, int> quantities = const {}])
+    : quantities = Map.unmodifiable(quantities);
+
+  /// How many of each item. Never zero.
+  final Map<MenuItemDto, int> quantities;
+
+  /// Whether there is nothing in it.
+  bool get isEmpty => quantities.isEmpty;
+
+  /// How many pieces there are in all.
+  int get count => quantities.values.fold(0, (sum, quantity) => sum + quantity);
+
+  /// How many of the item with this [id] there are.
+  int quantityOf(String id) => quantities.entries
+      .where((entry) => entry.key.id == id)
+      .fold(0, (sum, entry) => sum + entry.value);
+
+  /// What it costs, or `null` if it is empty. The server has the last word.
+  Money? get total => isEmpty
+      ? null
+      : Money(
+          minorUnits: quantities.entries.fold(
+            0,
+            (sum, entry) => sum + entry.key.price.minorUnits * entry.value,
+          ),
+          currencyCode: quantities.keys.first.price.currencyCode,
+        );
+
+  /// This cart with [quantity] of [item].
+  Cart withQuantity(MenuItemDto item, int quantity) => Cart({
+    for (final MapEntry(key: old, value: count) in quantities.entries)
+      if (old.id != item.id) old: count else if (quantity > 0) item: quantity,
+    if (quantity > 0 && quantityOf(item.id) == 0) item: quantity,
+  });
+
+  /// This cart with the names and prices of [menu], without what is sold out.
+  Cart withMenu(MenuDto menu) {
+    final items = {
+      for (final category in menu.categories)
+        for (final item in category.items)
+          if (item.isAvailable) item.id: item,
+    };
+    return Cart({
+      for (final MapEntry(key: old, value: count) in quantities.entries)
+        ?items[old.id]: count,
+    });
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Cart &&
+      other.quantities.length == quantities.length &&
+      quantities.entries.every(
+        (entry) => other.quantities[entry.key] == entry.value,
+      );
+
+  @override
+  int get hashCode => Object.hashAllUnordered(quantities.keys);
+}
+
+/// The cart, and how sending it went.
+@immutable
+sealed class CartState {
+  const CartState(this.cart);
+
+  /// What the guest wants.
+  final Cart cart;
+
+  /// Whether the guest can change the cart now.
+  bool get canChange => this is CartOpen || this is CartRefused;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CartState &&
+      other.runtimeType == runtimeType &&
+      other.cart == cart;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, cart);
+}
+
+/// The guest is still choosing.
+final class CartOpen extends CartState {
+  /// Creates an open state.
+  const CartOpen(super.cart);
+}
+
+/// The order is on its way.
+final class CartSending extends CartState {
+  /// Creates a sending state.
+  const CartSending(super.cart);
+}
+
+/// The server did not take the order, because of [error].
+final class CartRefused extends CartState {
+  /// Creates a refused state.
+  const CartRefused(super.cart, this.error);
+
+  /// Why the server refused.
+  final ApiError error;
+
+  @override
+  bool operator ==(Object other) =>
+      super == other && other is CartRefused && other.error == error;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, error);
+}
+
+/// There was no answer, so nobody knows whether the order arrived. The cart
+/// stays as it is until [CartCubit.retry] has found out.
+final class CartUnsure extends CartState {
+  /// Creates an unsure state.
+  const CartUnsure(super.cart);
+}
+
+/// Collects what a guest wants, and orders it.
+class CartCubit extends Cubit<CartState> {
+  /// Creates a cubit with an empty cart.
+  ///
+  /// It calls [onPlaced] with every order that the server took, and
+  /// [onMenuChanged] when the menu is no longer what the guest sees.
+  CartCubit(
+    this._repository,
+    this._tokens, {
+    required this.onPlaced,
+    required this.onMenuChanged,
+  }) : super(CartOpen(Cart()));
+
+  final GuestOrderRepository _repository;
+  final OrderTokenStore _tokens;
+
+  /// Called with every order that the server took.
+  final void Function(OrderDto order) onPlaced;
+
+  /// Called when the menu has to be fetched again.
+  final void Function() onMenuChanged;
+
+  /// What the guest wrote for the staff. It belongs to the cart, so it stays
+  /// when a page closes, and changes only while the cart can.
+  String get note => _note;
+  set note(String text) {
+    if (state.canChange) {
+      _note = text;
+    }
+  }
+
+  String _note = '';
+  PlaceOrderRequest? _sent;
+  MenuDto? _menu;
+
+  /// Changes how many of [item] the guest wants, as far as one order allows.
+  void setQuantity(MenuItemDto item, int quantity) {
+    final cart = state.cart;
+    final isNew = cart.quantityOf(item.id) == 0;
+    if (state.canChange &&
+        quantity <= maxOrderQuantity &&
+        !(isNew && cart.quantities.length >= maxOrderLines)) {
+      emit(CartOpen(cart.withQuantity(item, quantity)));
+    }
+  }
+
+  /// Takes over what [menu] says about the items in the cart.
+  void updateMenu(MenuDto menu) {
+    _menu = menu;
+    final cart = state.cart.withMenu(menu);
+    switch (state) {
+      case CartOpen():
+        emit(CartOpen(cart));
+      case CartRefused(:final error):
+        emit(CartRefused(cart, error)); // The guest still has to read why.
+      case CartSending() || CartUnsure():
+        break; // What was sent has to stay the same until it is refused.
+    }
+  }
+
+  /// Orders what is in the cart to the table with this [code]. Returns whether
+  /// the server took it.
+  Future<bool> send(TableCode code) async {
+    final cart = state.cart;
+    final total = cart.total;
+    if (!state.canChange || total == null) {
+      return false;
+    }
+    return await _send(
+      PlaceOrderRequest(
+        tableCode: code,
+        token: .random(),
+        items: [
+          for (final MapEntry(key: item, value: quantity)
+              in cart.quantities.entries)
+            OrderItemRequest(itemId: item.id, quantity: quantity),
+        ],
+        note: normalizeOrderNote(note),
+        expectedTotal: total,
+      ),
+    );
+  }
+
+  /// Sends the same order again after there was no answer. It never orders
+  /// twice. Returns whether the server took it.
+  Future<bool> retry() async {
+    final sent = _sent;
+    return state is CartUnsure &&
+        sent != null &&
+        await _send(sent, isRetry: true);
+  }
+
+  Future<bool> _send(PlaceOrderRequest request, {bool isRetry = false}) async {
+    final cart = state.cart;
+    _sent = request;
+    // Before sending: if the page closes now, the guest still finds the order.
+    _tokens.add(request.token);
+    emit(CartSending(cart));
+    final result = await _repository.place(request);
+    switch (result) {
+      case Ok(:final value):
+        _note = '';
+        if (!isClosed) {
+          emit(CartOpen(Cart()));
+          onPlaced(value);
+        }
+      case Err(:final error) when _isDefinite(error):
+        // After a retry, an earlier try may still have arrived.
+        if (!isRetry) {
+          _tokens.remove(request.token);
+        }
+        if (!isClosed) {
+          final menu = _menu;
+          emit(CartRefused(menu == null ? cart : cart.withMenu(menu), error));
+          if (error.code == .conflict) {
+            onMenuChanged();
+          }
+        }
+      case Err():
+        if (!isClosed) {
+          emit(CartUnsure(cart));
+        }
+    }
+    return result.isOk;
+  }
+
+  /// Whether the server has said no, and not only failed to say yes. Being told
+  /// to slow down says nothing about an earlier try of the same order.
+  static bool _isDefinite(ApiError error) => switch (error.code) {
+    .networkError ||
+    .serviceUnavailable ||
+    .internalError ||
+    .rateLimited => false,
+    _ => true,
+  };
+}
