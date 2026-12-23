@@ -6,6 +6,7 @@ import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import 'menu_editing.dart';
+import 'order_board.dart';
 import 'staff_accounts.dart';
 import 'table_editing.dart';
 
@@ -38,6 +39,11 @@ class _StaffShellState extends State<StaffShell> {
 
   void _select(int index) => setState(() => _selected = index);
 
+  static Widget _icon(({String key, String label, IconData icon}) section) =>
+      section.key == 'orders'
+      ? OrdersIcon(icon: section.icon)
+      : Icon(section.icon);
+
   @override
   Widget build(BuildContext context) {
     final session = context.watch<SessionCubit>().state;
@@ -46,112 +52,102 @@ class _StaffShellState extends State<StaffShell> {
     // Someone who is no longer an admin has fewer sections.
     final selected = min(_selected, sections.length - 1);
     final active = sections[selected];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isExpanded = constraints.maxWidth >= 1024;
-        return Scaffold(
-          key: const ValueKey('tavern_staff_scaffold'),
-          appBar: AppBar(
-            title: Text(
-              '${widget.bootstrap.branding.name} — Staff',
-              key: const ValueKey('tavern_staff_title'),
-            ),
-            actions: [
-              Semantics(
-                identifier: 'tavern_staff_refresh_button',
-                label: 'Refresh board',
-                button: true,
-                child: IconButton(
-                  key: const ValueKey('tavern_staff_refresh_button'),
-                  tooltip: 'Refresh board',
-                  icon: const Icon(Icons.refresh),
-                  onPressed: () {},
-                ),
+    return OrderListener(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isExpanded = constraints.maxWidth >= 1024;
+          return Scaffold(
+            key: const ValueKey('tavern_staff_scaffold'),
+            appBar: AppBar(
+              title: Text(
+                '${widget.bootstrap.branding.name} — Staff',
+                key: const ValueKey('tavern_staff_title'),
               ),
-            ],
-            bottom: const SignedInBar(),
-          ),
-          body: Row(
-            children: [
-              if (isExpanded)
-                NavigationRail(
-                  key: const ValueKey('tavern_staff_rail'),
-                  selectedIndex: selected,
-                  onDestinationSelected: _select,
-                  labelType: .all,
-                  destinations: [
-                    for (final section in sections)
-                      NavigationRailDestination(
-                        icon: Semantics(
-                          identifier: 'tavern_staff_nav_${section.key}',
-                          child: Icon(section.icon),
+              bottom: const SignedInBar(),
+            ),
+            body: Row(
+              children: [
+                if (isExpanded)
+                  NavigationRail(
+                    key: const ValueKey('tavern_staff_rail'),
+                    selectedIndex: selected,
+                    onDestinationSelected: _select,
+                    labelType: .all,
+                    destinations: [
+                      for (final section in sections)
+                        NavigationRailDestination(
+                          icon: Semantics(
+                            identifier: 'tavern_staff_nav_${section.key}',
+                            child: _icon(section),
+                          ),
+                          label: Text(section.label),
                         ),
-                        label: Text(section.label),
+                    ],
+                  ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: switch (active.key) {
+                      'orders' => const OrderBoardSection(),
+                      'menu' => const MenuEditing(),
+                      'tables' => TableEditing(
+                        venueName: widget.bootstrap.branding.name,
                       ),
-                  ],
-                ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: switch (active.key) {
-                    'menu' => const MenuEditing(),
-                    'tables' => TableEditing(
-                      venueName: widget.bootstrap.branding.name,
-                    ),
-                    'staff' => const StaffAccounts(),
-                    _ => Column(
-                      crossAxisAlignment: .start,
-                      children: [
-                        Text(
-                          active.label,
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: 12),
-                        Card.outlined(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: .start,
-                              children: [
-                                Text(
-                                  'Online Ordering: '
-                                  '${widget.bootstrap.capabilities.onlineOrderingEnabled ? "Enabled" : "Off"}',
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'A2UI Copilot: '
-                                  '${widget.bootstrap.capabilities.aiAssistantEnabled ? "Ready" : "Configure BYOK key"}',
-                                ),
-                              ],
+                      'staff' => const StaffAccounts(),
+                      _ => Column(
+                        crossAxisAlignment: .start,
+                        children: [
+                          Text(
+                            active.label,
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                          const SizedBox(height: 12),
+                          Card.outlined(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: .start,
+                                children: [
+                                  Text(
+                                    'Online Ordering: '
+                                    '${widget.bootstrap.capabilities.onlineOrderingEnabled ? "Enabled" : "Off"}',
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'A2UI Copilot: '
+                                    '${widget.bootstrap.capabilities.aiAssistantEnabled ? "Ready" : "Configure BYOK key"}',
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  },
-                ),
-              ),
-            ],
-          ),
-          bottomNavigationBar: isExpanded
-              ? null
-              : NavigationBar(
-                  key: const ValueKey('tavern_staff_nav_bar'),
-                  selectedIndex: selected,
-                  onDestinationSelected: _select,
-                  destinations: [
-                    for (final section in sections)
-                      NavigationDestination(
-                        icon: Semantics(
-                          identifier: 'tavern_staff_nav_${section.key}',
-                          child: Icon(section.icon),
-                        ),
-                        label: section.label,
+                        ],
                       ),
-                  ],
+                    },
+                  ),
                 ),
-        );
-      },
+              ],
+            ),
+            bottomNavigationBar: isExpanded
+                ? null
+                : NavigationBar(
+                    key: const ValueKey('tavern_staff_nav_bar'),
+                    selectedIndex: selected,
+                    onDestinationSelected: _select,
+                    destinations: [
+                      for (final section in sections)
+                        NavigationDestination(
+                          icon: Semantics(
+                            identifier: 'tavern_staff_nav_${section.key}',
+                            child: _icon(section),
+                          ),
+                          label: section.label,
+                        ),
+                    ],
+                  ),
+          );
+        },
+      ),
     );
   }
 }

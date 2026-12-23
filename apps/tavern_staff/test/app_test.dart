@@ -7,8 +7,10 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
+import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_staff/src/app.dart';
+import 'package:tavern_staff/src/order_board.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 
@@ -62,6 +64,7 @@ void main() {
         staffRepository: FakeStaffRepository(const []),
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -91,6 +94,7 @@ void main() {
           staffRepository: FakeStaffRepository(const []),
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
+          orderRepository: FakeOrderBoardRepository(),
         ),
       );
       await tester.pumpAndSettle();
@@ -127,6 +131,7 @@ void main() {
         staffRepository: FakeStaffRepository(const []),
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -150,6 +155,7 @@ void main() {
         staffRepository: staff,
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -206,6 +212,7 @@ void main() {
         staffRepository: FakeStaffRepository(const []),
         menuRepository: menu,
         tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -243,6 +250,7 @@ void main() {
         staffRepository: FakeStaffRepository(const []),
         menuRepository: _menu(),
         tableRepository: tables,
+        orderRepository: FakeOrderBoardRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -281,6 +289,7 @@ void main() {
         staffRepository: staff,
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -308,6 +317,97 @@ void main() {
     await tester.pumpAndSettle();
     expect(state().name, 'Ana N.');
     expect(state().session.idleMinutes, 5);
+  });
+
+  OrderDto order(int number) => OrderDto(
+    id: 'o$number',
+    number: number,
+    table: const GuestTableDto(name: '12', zone: null),
+    status: .placed,
+    placedAt: DateTime.now(),
+    lines: [
+      OrderLineDto(
+        name: LocalizedText(const {'en': 'House lager'}),
+        quantity: 1,
+        unitPrice: Money(minorUnits: 380, currencyCode: 'EUR'),
+      ),
+    ],
+    note: null,
+    total: Money(minorUnits: 380, currencyCode: 'EUR'),
+  );
+
+  testWidgets('new orders show up in every section, until sign-out', (
+    tester,
+  ) async {
+    final orders = FakeOrderBoardRepository([order(1)]);
+    addTearDown(orders.close);
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: _signedIn(),
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: orders,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Table 12'), findsOneWidget);
+    await tester.tap(find.text('Menu'));
+    await tester.pumpAndSettle();
+    orders
+      ..orders = [order(1), order(2)]
+      ..sayChanged();
+    await tester.pumpAndSettle();
+    final badge = find.byKey(const ValueKey('tavern_staff_new_orders'));
+    expect(
+      find.descendant(of: badge, matching: find.text('2')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('tavern_auth_sign_out_button')));
+    await tester.pumpAndSettle();
+    expect(orders.isListening, isFalse);
+  });
+
+  testWidgets('rings for a new order while the sound is on', (tester) async {
+    final orders = FakeOrderBoardRepository();
+    addTearDown(orders.close);
+    var rings = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RepositoryProvider<OrderBoardRepository>.value(
+            value: orders,
+            child: BlocProvider(
+              create: (_) => SessionCubit(_signedIn()),
+              child: OrderListener(
+                onRing: () => rings++,
+                child: const OrderBoardSection(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> arrive(int number) async {
+      orders
+        ..orders = [...orders.orders, order(number)]
+        ..sayChanged();
+      await tester.pumpAndSettle();
+    }
+
+    final sound = find.byKey(const ValueKey('tavern_board_sound_button'));
+    await arrive(1);
+    expect(rings, 1);
+    await tester.tap(sound);
+    await tester.pumpAndSettle();
+    await arrive(2);
+    expect(rings, 1);
+    await tester.tap(sound); // It rings once to show how it sounds.
+    await tester.pumpAndSettle();
+    await arrive(3);
+    expect(rings, 3);
   });
 
   testWidgets('a second link in the same tab starts anew', (tester) async {
@@ -363,6 +463,7 @@ void main() {
         staffRepository: FakeStaffRepository(const []),
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
         themeMode: .light,
       ),
     );
@@ -382,6 +483,7 @@ void main() {
         staffRepository: FakeStaffRepository(const []),
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
         themeMode: .dark,
       ),
     );
@@ -407,6 +509,7 @@ void main() {
           staffRepository: FakeStaffRepository(const []),
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
+          orderRepository: FakeOrderBoardRepository(),
           themeMode: .light,
         ),
       );
