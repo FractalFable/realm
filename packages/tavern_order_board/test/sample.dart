@@ -1,0 +1,28 @@
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+final noon = DateTime.utc(2030, 1, 1, 12);
+
+OrderDto sampleOrder(
+  int number, {
+  OrderStatus status = .placed,
+  String? note,
+}) => OrderDto(
+  id: 'o$number',
+  number: number,
+  table: GuestTableDto(name: '$number', zone: 'Terrace'),
+  status: status,
+  placedAt: noon,
+  lines: [
+    OrderLineDto(
+      name: LocalizedText(const {'en': 'House lager', 'sl': 'Hišno pivo'}),
+      quantity: 2,
+      unitPrice: Money(minorUnits: 380, currencyCode: 'EUR'),
+    ),
+  ],
+  note: note,
+  total: Money(minorUnits: 760, currencyCode: 'EUR'),
+);
+
+final offline = ApiError(code: .networkError, message: 'Offline.');
