@@ -5,16 +5,20 @@ import 'package:relic/relic.dart' hide Result;
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import 'src/menu/endpoints/menu_edit_endpoints.dart';
 import 'src/menu/endpoints/menu_endpoints.dart';
 import 'src/menu/repositories/menu_repository.dart';
+import 'src/menu/services/menu_edit_service.dart';
 import 'src/staff/endpoints/staff_endpoints.dart';
 import 'src/staff/services/staff_service.dart';
 import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
 
 export 'src/db/tavern_database.dart';
+export 'src/menu/repositories/menu_edit_repository.dart';
 export 'src/menu/repositories/menu_repository.dart';
 export 'src/menu/repositories/postgres_menu_repository.dart';
+export 'src/menu/services/menu_edit_service.dart';
 export 'src/staff/repositories/staff_repository.dart';
 export 'src/staff/services/staff_service.dart';
 export 'src/venue/repositories/postgres_venue_repository.dart';
@@ -22,13 +26,15 @@ export 'src/venue/repositories/venue_repository.dart';
 
 /// Creates the Tavern [RelicApp] router, serving [venue] and [menu].
 ///
-/// Staff can sign in only with [staff], which needs a database.
+/// Staff can sign in only with [staff], which needs a database, and can then
+/// change the menu with [menuEditing].
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
   VenueRepository? venue,
   MenuRepository? menu,
   StaffService? staff,
+  MenuEditService? menuEditing,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
 }) {
@@ -65,6 +71,9 @@ RelicApp createTavernServerApp({
       if (staff != null) {
         registerAuthEndpoints(app, staff.auth, trustProxy: trustProxy);
         registerStaffEndpoints(app, staff);
+        if (menuEditing != null) {
+          registerMenuEditEndpoints(app, menuEditing, staff.auth);
+        }
       } else {
         // The staff app then shows its sign-in form, which says what is missing.
         app.handleSignIn(
