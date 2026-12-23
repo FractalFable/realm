@@ -14,10 +14,8 @@ class TierOf(unittest.TestCase):
         cases = {
             "docs/TESTING_AND_DEBUGGING.md": 1,
             "README.md": 1,
-            "scripts/check.sh": 1,
             "packages/realm_ui/lib/src/realm_theme.dart": 2,
             "packages/tavern_menu/lib/src/ui/menu_screen.dart": 2,
-            "scripts/preview_app.mjs": 2,
             "packages/realm_core/lib/src/app_branding.dart": 3,
             "packages/tavern_protocol/lib/src/menu.dart": 3,
             "packages/tavern_menu/lib/src/cubit/menu_cubit.dart": 3,
@@ -57,18 +55,17 @@ class Sensitive(unittest.TestCase):
                 self.assertEqual(changes.sensitive_files("base", {path: 1}), hits)
 
 
-class Protected(unittest.TestCase):
-    def test_paths(self):
-        yes = [".github/workflows/check.yml", "scripts/changes.py", ".claude/agents/critic.md",
-               ".claude/settings.json", ".claude/hooks/session-start.sh", "docs/REVIEW_POLICY.md"]
-        no = ["scripts/check_hygiene.py", ".claude/skills/preview/SKILL.md", "docs/A.md",
-              "packages/x/scripts/changes.py", "CLAUDE.md"]
-        report = changes.classify(dict.fromkeys([*yes, *no], 1))
-        self.assertEqual(report.protected, yes)
-
-    def test_workflow_uses_the_same_pattern(self):
-        workflow = (changes.ROOT / ".github/workflows/guard.yml").read_text(encoding="utf-8")
-        self.assertIn(f"PROTECTED: {changes.PROTECTED}\n", workflow)
+class RulesForAgents(unittest.TestCase):
+    def test_a_change_is_always_reviewed(self):
+        for path in (
+            ".github/workflows/check.yml", ".github/actions/setup/action.yml", ".claude/settings.json", ".claude/hooks/session-start.sh",
+            ".claude/agents/critic.md", "docs/REVIEW_POLICY.md", "evals/critic/cases.json",
+            "scripts/changes.py", "scripts/pr_gate.py", "scripts/ship.py", "scripts/check.sh",
+            "scripts/check_hygiene.py", "scripts/run_flows.mjs", "scripts/preview_app.mjs",
+            "scripts/evals.py", "scripts/post_edit_format.sh",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(changes.classify({path: 1}).critic, "sonnet")
 
 
 class AffectedPackages(unittest.TestCase):

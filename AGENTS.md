@@ -16,7 +16,7 @@ Multi-app monorepo for **Realm** (Dart & Flutter shared platform + modular backe
 - [Code Review Policy](docs/REVIEW_POLICY.md) — Tier 1–4 path table, which tiers get `critic`, and on which model.
 - [Agent Improvement & Evals](docs/AGENT_IMPROVEMENT.md) — Read only when one of the 5 drift/failure triggers fires for `agent-improver`.
 - [Agent & MCP Setup](docs/AGENT_SETUP.md) — Read only when a required MCP/plugin is missing or onboarding a new IDE/stack.
-- [Git Workflow & Branching](docs/GIT_WORKFLOW.md) — Branch from `develop`; open PRs and enable CI-gated auto-merge for Tier 1–3 only.
+- [Git Workflow & Branching](docs/GIT_WORKFLOW.md) — Branch from `develop`; open PRs that merge themselves once CI passes.
 
 ## Core Conventions
 - **Zero fixed brands or hardcoded `lib/` URLs**: Use neutral placeholders (`Example Venue`, `example.com`); never ship BYOK secrets in clients.

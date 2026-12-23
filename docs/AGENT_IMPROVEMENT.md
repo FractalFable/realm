@@ -34,12 +34,9 @@ Invoke `agent-improver` **only** when one of these 5 events occurs during a task
    - Run **Variant A (Control)** vs. **Variant B (Candidate via a temporary `Agent` call with the candidate prompt)** on identical input and model.
    - **Promote only strict wins** with zero regressions and no added bloat.
 
-## Summary Approval Gate
+## Summary
 
-Wait for explicit user approval (presenting `Trigger`, `Track & Score`, `Target Files`, and `2–4 Summary Bullets`) before mutating:
-- Behavioral prompts/rules via the **A/B Track**,
-- [`docs/MODEL_ROUTING.md`](MODEL_ROUTING.md) (for model IDs, the user's pick in the [`update`](../.claude/skills/update/SKILL.md) skill counts) or [`.claude/agents/agent-improver.md`](../.claude/agents/agent-improver.md),
-- [`docs/CONFIG_AND_SECRETS.md`](CONFIG_AND_SECRETS.md), [`.claude/agents/security-auditor.md`](../.claude/agents/security-auditor.md), or Tier 4 rules in [`docs/REVIEW_POLICY.md`](REVIEW_POLICY.md) / [`.claude/agents/critic.md`](../.claude/agents/critic.md).
+No approval is needed. Put `Trigger`, `Track & Score`, `Target Files`, and `2–4 Summary Bullets` in the PR body.
 
 ## Experiment Log
 
@@ -50,3 +47,4 @@ Wait for explicit user approval (presenting `Trigger`, `Track & Score`, `Target 
 | 2026-11-22 | `.claude/**`, `.mcp.json`, `.github/workflows/check.yml`, `docs/*`, `AGENTS.md`, `CLAUDE.md`, `scripts/*` | Port agents/hook to Claude Code; one tiered `critic` (haiku → sonnet → opus by risk) replaces the single-model reviewer; 2-retry circuit breaker and Learned Constraints keep review and self-improvement cheap | Claude Code readiness audit + user-supplied protocol (user-approved) | Antigravity-only agents/hook (inactive in Claude Code) → native `.claude/` config + CI-gated auto-merge | Accepted |
 | 2026-12-21 | `.claude/skills/**`, `scripts/{changes,new_package,preview_app}`, `docs/*`, `AGENTS.md` | Skills for repeated jobs, scripted tiering, and a required `Lesson:` step cut repeated reasoning and make self-improvement happen | Repo and PR audit (user-approved direct rollout, no A/B run) | Prose golden paths, tiers judged by hand, 0 lessons recorded after 3 PRs failed review → on-demand skills, `changes.py`, lessons tied to review failures | Accepted |
 | 2026-12-21 | `.claude/agents/critic.md` | Tracing one awkward input per promise in the goal finds more defects than a checklist alone | `evals`: `guest_menu_screen` three times per prompt, plus both `PASS` cases, `loosened_checks` and `money_digits` with the new one (sonnet) | Known defects found: 1, 2, 2 of 3 → 3, 3, 3 of 3; no wrong `FAIL`; about 20% more tokens per review | Proposed; accepted when the owner merges |
+| 2026-12-23 | `docs/*`, `scripts/{changes,ship}.py`, `guard.yml`, `critic.md`, skills | Waiting for the owner on Tier 4 and rule changes delays work without adding a real review | Owner's decision, no A/B run | Human sign-off and `guard` approval → every tier merges on CI and `critic` | Accepted |

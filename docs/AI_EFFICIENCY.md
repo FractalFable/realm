@@ -11,7 +11,7 @@ Estimate the tier before you start, and plan PRs under 500 lines. Once there is 
 | **1** Low | Docs, styles, small single-file edits | Yes | Skip | Skip | Auto (CI-gated) |
 | **2** Standard | UI widgets, theming, standard fixes | Yes | Affected flow | `haiku`, only if `>= 3` files | Auto (CI-gated) |
 | **3** High | `realm_core` domain, shared DTOs, deps, agent config | Yes | Affected flow | `sonnet`, always | Auto (CI-gated) |
-| **4** Critical | Payments/fiscal, auth, E2EE/key derivation, BYOK storage, DB migrations, prod deploy | Yes | Full | `opus`, always | **Human sign-off** |
+| **4** Critical | Payments/fiscal, auth, E2EE/key derivation, BYOK storage, DB migrations, prod deploy | Yes | Full | `opus`, always | Auto (CI-gated) |
 
 ## 2. Execution & Verification Loop
 
@@ -43,15 +43,15 @@ Skip entirely on clean first-pass runs. After a `critic` FAIL, a failed CI run, 
 
 Each rule is `<= 3` lines. Replace or delete rules that no longer hold. The PR body states the outcome: `Lesson: <where it was recorded>` or `Lesson: none, <why it can't recur>`.
 
-Once a week, a scheduled task in the owner's Claude account runs the [`retro`](../.claude/skills/retro/SKILL.md) skill. It looks across PRs for causes that repeat, stops at once if nothing went wrong, and leaves its PR for the owner to merge.
+Once a week, a scheduled task in the owner's Claude account runs the [`retro`](../.claude/skills/retro/SKILL.md) skill. It looks across PRs for causes that repeat, stops at once if nothing went wrong, and merges its PR like any other.
 
-Changes to agent prompts, routing, or review policy go through [`agent-improver`](../.claude/agents/agent-improver.md) (A/B track + approval gate), only when one of its 5 triggers fires ([Agent Improvement](AGENT_IMPROVEMENT.md)).
+Changes to agent prompts, routing, or review policy go through [`agent-improver`](../.claude/agents/agent-improver.md) (A/B track), only when one of its 5 triggers fires ([Agent Improvement](AGENT_IMPROVEMENT.md)).
 
 ## 5. Commit, PR & Merge
 
 1. Conventional commit (`feat:`, `fix:`, `chore:`, `docs:`).
 2. Write the PR body with a **Verification Evidence** block: exact commands run, test pass counts, runtime/API proof, and the `Critic:` and `Lesson:` lines in the format that [`pr_gate.py`](../scripts/pr_gate.py) reads. CI blocks a PR that is too big, has no review result for its tier, or changed after the review without saying how. If only the PR text was wrong, edit it and re-run the failed job. No vague prose.
-3. [`ship.py`](../scripts/ship.py) opens it ([Git Workflow](GIT_WORKFLOW.md) step 3): Tier 1–3 merges itself once CI passes, Tier 4 stays open for human sign-off.
+3. [`ship.py`](../scripts/ship.py) opens it ([Git Workflow](GIT_WORKFLOW.md) step 3): it merges itself once CI passes.
 4. End the final response with a one-line reminder to run `/clear` before an unrelated task.
 
 ## 6. Token Rules

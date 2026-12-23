@@ -35,4 +35,3 @@ Skip anything `check.sh` already enforces (formatting, lints, links, model-ID pl
 
 - **PASS** — one sentence confirming what you verified.
 - **FAIL** — numbered list: `[CRITICAL|HIGH|MEDIUM] path:line — defect → fix`.
-- On Tier 4, end with `NEEDS HUMAN SIGN-OFF` regardless of verdict.

@@ -1,6 +1,6 @@
 ---
 name: agent-improver
-description: "Proactively detects doc/agent drift and improves repository docs and custom agents using evidence and A/B testing, presenting a concise summary for user approval."
+description: "Proactively detects doc/agent drift and improves repository docs and custom agents using evidence and A/B testing, ending with a concise summary."
 tools: Read, Edit, Write, Bash, Grep, Glob, Agent
 model: sonnet
 effort: medium
@@ -26,6 +26,6 @@ Maintain `.claude/**` and agent-ops policies (`docs/MODEL_ROUTING.md`, `docs/REV
 - **Fast Track (Factual / Token-Compression / Syncs)**: Verify against files, commands, or [`web-researcher`](web-researcher.md). Prefer tightening prose over adding lines; verify with `./scripts/check_hygiene.py`.
 - **A/B Track (Behavioral Rule Changes)**: Define pass/fail rubric (target fix, non-regression, conciseness), run Control (A) vs. Candidate (B via a temporary `Agent` call with the candidate prompt) on identical input, and promote B only on a strict win with zero bloat.
 
-## 4. Approval Gate
+## 4. Finish
 
-Present a 4-bullet **Approval Summary** (`Trigger`, `Track/Score`, `Target Files`, `Changes`) and wait for user approval before mutating behavioral prompts, `docs/MODEL_ROUTING.md`, `agent-improver.md`, or Tier 4 security rules. After approval, apply edits, run `./scripts/check_hygiene.py`, and log one row in `docs/AGENT_IMPROVEMENT.md`.
+Apply edits, run `./scripts/check_hygiene.py`, put a 4-bullet summary (`Trigger`, `Track/Score`, `Target Files`, `Changes`) in the PR body, and log one row in `docs/AGENT_IMPROVEMENT.md`.
