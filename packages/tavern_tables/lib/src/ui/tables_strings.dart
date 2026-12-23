@@ -27,6 +27,7 @@ enum TablesStrings {
     invalidName: 'Enter up to $maxTableNameLength characters.',
     taken: 'There is already a table with this name in this area.',
     blocked: 'The browser blocked the new tab. Allow pop-ups for this page, and try again.',
+    openBill: 'This table still has an open bill, so it has to stay.',
     gone: 'This table is gone. Look at the list again.',
     unreachable: 'We could not reach the server. Try again.',
     failed: 'Something went wrong. Try again.',
@@ -55,6 +56,7 @@ enum TablesStrings {
     invalidName: 'Vnesite največ $maxTableNameLength znakov.',
     taken: 'V tem območju že obstaja miza s tem imenom.',
     blocked: 'Brskalnik je preprečil nov zavihek. Dovolite pojavna okna za to stran in poskusite znova.',
+    openBill: 'Ta miza ima še odprt račun, zato mora ostati.',
     gone: 'Te mize ni več. Znova poglejte seznam.',
     unreachable: 'Strežnik ni dosegljiv. Poskusite znova.',
     failed: 'Nekaj je šlo narobe. Poskusite znova.',
@@ -83,6 +85,7 @@ enum TablesStrings {
     required this.invalidName,
     required this.taken,
     required this.blocked,
+    required this.openBill,
     required this.gone,
     required this.unreachable,
     required this.failed,
@@ -110,6 +113,7 @@ enum TablesStrings {
   final String invalidName;
   final String taken;
   final String blocked;
+  final String openBill;
   final String gone;
   final String unreachable;
   final String failed;
@@ -125,6 +129,7 @@ enum TablesStrings {
   /// What to tell the admin about [error].
   String explain(ApiError error) => switch (error.code) {
     .networkError || .serviceUnavailable => unreachable,
+    .conflict when error.fieldErrors.containsKey('bill') => openBill,
     .conflict => taken,
     .notFound => gone,
     _ => failed,

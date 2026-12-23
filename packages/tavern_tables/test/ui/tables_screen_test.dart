@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_tables/src/ui/tables_strings.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 
 import '../sample_tables.dart';
@@ -83,6 +84,18 @@ void main() {
     expect(_key('edit_dialog'), findsNothing);
     final added = repository.tables.last;
     expect((added.name, added.zone), ('3', 'Terrace'));
+  });
+
+  test('tells a name that is taken from a bill that is open', () {
+    ApiError conflict(Map<String, String> fields) =>
+        ApiError(code: .conflict, message: 'No.', fieldErrors: fields);
+    for (final strings in TablesStrings.values) {
+      expect(strings.explain(conflict(const {'name': 'taken'})), strings.taken);
+      expect(
+        strings.explain(conflict(const {'bill': 'open'})),
+        strings.openBill,
+      );
+    }
   });
 
   testWidgets('takes a table out of its zone, and keeps its code', (
