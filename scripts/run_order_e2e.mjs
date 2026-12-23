@@ -1,0 +1,235 @@
+#!/usr/bin/env node
+// The one path that has to work: an admin sets up the venue and a table, a guest
+// orders from the QR link, the staff see it at once, and the guest sees how it
+// goes. Real apps, real server, and an empty Postgres that is gone afterwards.
+//
+// Usage: node scripts/run_order_e2e.mjs [--no-build]
+// `--no-build` uses the web builds that are there, such as those of
+// run_flows.mjs, and builds only what is missing. Needs the Postgres programs,
+// as the server tests do. Saves screenshots in build/preview/order_e2e.
+import { execFileSync, spawn } from 'node:child_process';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { createServer, request as httpRequest } from 'node:http';
+import { createRequire } from 'node:module';
+import { createServer as createNetServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(fileURLToPath(import.meta.url), '../..');
+const serverDir = join(root, 'apps/tavern_server');
+const { chromium } = createRequire(import.meta.url)('playwright');
+const cleanUp = [];
+
+const freePort = () =>
+  new Promise((done) => {
+    const probe = createNetServer().listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => done(port));
+    });
+  });
+
+/** Starts an empty Postgres and returns its address. */
+async function startPostgres() {
+  const versions = '/usr/lib/postgresql';
+  const bin = existsSync(versions)
+    ? join(versions, readdirSync(versions).sort((a, b) => b - a)[0], 'bin')
+    : execFileSync('pg_config', ['--bindir'], { encoding: 'utf8' }).trim();
+  const dir = mkdtempSync(join(tmpdir(), 'realm_e2e_'));
+  cleanUp.push(() => rmSync(dir, { recursive: true, force: true }));
+  // Postgres refuses to run as root, which is who runs this in a container.
+  const isRoot = process.getuid?.() === 0;
+  if (isRoot) execFileSync('chown', ['postgres', dir]);
+  const run = (program, args) => {
+    const command = [join(bin, program), ...args];
+    if (isRoot) command.unshift('runuser', '-u', 'postgres', '--');
+    execFileSync(command[0], command.slice(1), { cwd: dir, stdio: 'ignore' });
+  };
+  const data = join(dir, 'data');
+  const port = await freePort();
+  run('initdb', ['--pgdata', data, '--username', 'postgres', '--auth', 'trust', '--encoding', 'UTF8', '--locale', 'C']);
+  run('pg_ctl', [
+    'start', '--wait', '--pgdata', data, '--log', join(dir, 'log'),
+    '--options', `-p ${port} -c listen_addresses=127.0.0.1 -c fsync=off -c unix_socket_directories=`,
+  ]);
+  cleanUp.push(() => run('pg_ctl', ['stop', '--pgdata', data, '--mode', 'immediate']));
+  return `postgres://postgres@127.0.0.1:${port}/postgres?sslmode=disable`;
+}
+
+/** Starts Tavern's server and returns its port and the admin's setup token. */
+async function startTavern(databaseUrl) {
+  mkdirSync(join(root, 'build'), { recursive: true });
+  const exe = join(root, 'build/tavern_server_e2e');
+  execFileSync('dart', ['compile', 'exe', 'bin/tavern_server.dart', '-o', exe], { cwd: serverDir, stdio: 'ignore' });
+  const port = await freePort();
+  const env = {
+    ...process.env,
+    HOST: '127.0.0.1',
+    PORT: `${port}`,
+    DATABASE_URL: databaseUrl,
+    MIGRATIONS_DIR: join(serverDir, 'migrations'),
+    AUTH_MIGRATIONS_DIR: join(root, 'packages/realm_auth/migrations'),
+    ONLINE_ORDERING: 'true',
+  };
+  const options = { cwd: serverDir, env, stdio: ['ignore', 'pipe', 'inherit'] };
+  execFileSync(exe, ['import-menu', 'example/menu.json'], options);
+  execFileSync(exe, ['import-venue', 'example/example_venue.json'], options);
+  const server = spawn(exe, [], options);
+  cleanUp.push(() => server.kill());
+  let log = '';
+  return await new Promise((done, failed) => {
+    server.on('exit', () => failed(new Error(`the server stopped\n${log}`)));
+    server.stdout.on('data', (chunk) => {
+      log += chunk;
+      const token = log.match(/\/setup\/(\S+)/)?.[1];
+      if (token) done({ port, token });
+    });
+  });
+}
+
+const types = {
+  '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.json': 'application/json', '.wasm': 'application/wasm', '.css': 'text/css',
+};
+
+/** Serves the web build of `app`, and passes /api/ on, as Caddy does. */
+async function serveApp(app, apiPort) {
+  const dir = join(root, 'apps', app, 'build/web');
+  if (!process.argv.includes('--no-build') || !existsSync(join(dir, 'index.html'))) {
+    execFileSync('flutter', ['build', 'web', '--debug', '--no-web-resources-cdn', '--no-wasm-dry-run'], {
+      cwd: join(root, 'apps', app),
+      stdio: 'ignore',
+    });
+  }
+  const forward = (req) =>
+    httpRequest({ host: '127.0.0.1', port: apiPort, path: req.url, method: req.method, headers: req.headers });
+  const server = createServer((req, res) => {
+    if (req.url.startsWith('/api/')) {
+      const upstream = forward(req);
+      upstream.on('response', (r) => r.pipe(res.writeHead(r.statusCode, r.headers)));
+      upstream.on('error', () => res.writeHead(502).end());
+      return req.pipe(upstream);
+    }
+    let file = resolve(join(dir, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
+    if (!file.startsWith(dir + sep) || !existsSync(file) || statSync(file).isDirectory()) {
+      if (extname(file)) return res.writeHead(404).end();
+      file = join(dir, 'index.html'); // Such as /t/<code>.
+    }
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
+    createReadStream(file).pipe(res);
+  });
+  server.on('upgrade', (req, socket) => {
+    const upstream = forward(req);
+    socket.on('error', () => upstream.destroy());
+    upstream.on('error', () => socket.destroy());
+    upstream.on('response', () => socket.destroy()); // The server said no.
+    upstream.on('upgrade', (r, live, head) => {
+      const headers = Object.entries(r.headers).map(([name, value]) => `${name}: ${value}\r\n`);
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\n${headers.join('')}\r\n`);
+      socket.write(head);
+      live.on('error', () => socket.destroy()).pipe(socket);
+      socket.on('close', () => live.destroy()).pipe(live);
+    });
+    upstream.end();
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+const problems = [];
+
+/** Opens `url` for `who`, with helpers that find things as a screen reader does. */
+async function open(browser, who, url, viewport) {
+  const page = await browser.newPage({ viewport, locale: 'en-GB' });
+  page.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.text().includes('EXCEPTION CAUGHT')) problems.push(`${who}: ${m.text().slice(0, 600)}`);
+  });
+  await page.goto(url);
+  const enable = page.locator('flt-semantics-placeholder');
+  await enable.waitFor({ state: 'attached', timeout: 45000 });
+  await enable.evaluate((node) => node.click());
+  const find = (id) => page.locator(`[flt-semantics-identifier="${id}"]`).first();
+  const act = async (id, run) => {
+    await find(id).click({ timeout: 10000 }).catch(() => {
+      throw new Error(`${who}: cannot tap ${id}`);
+    });
+    await run?.();
+    await page.waitForTimeout(300); // Until a page or a dialog has slid in.
+  };
+  return {
+    page,
+    tap: (id) => act(id),
+    type: (id, text) => act(id, () => page.keyboard.insertText(text)),
+    sees: (text, timeout = 10000) =>
+      page
+        .waitForFunction(
+          (wanted) => {
+            const host = document.querySelector('flt-semantics-host');
+            const labels = [...host.querySelectorAll('[aria-label]')].map((n) => n.getAttribute('aria-label'));
+            return [host.textContent, ...labels].join('\n').includes(wanted);
+          },
+          text,
+          { timeout },
+        )
+        .catch(() => {
+          throw new Error(`${who}: does not see "${text}"`);
+        }),
+  };
+}
+
+const outDir = join(root, 'build/preview/order_e2e');
+mkdirSync(outDir, { recursive: true });
+let browser;
+let pages = {};
+try {
+  const { port, token } = await startTavern(await startPostgres());
+  const guestUrl = await serveApp('tavern_guest', port);
+  const staffUrl = await serveApp('tavern_staff', port);
+  browser = await chromium.launch({ channel: process.env.PREVIEW_CHANNEL });
+
+  const staff = await open(browser, 'staff', `${staffUrl}/#/setup/${token}`, { width: 1280, height: 800 });
+  pages.staff = staff.page;
+  await staff.type('tavern_auth_email_field', 'ana@example.com');
+  await staff.type('tavern_auth_newPassword_field', 'kava ob petih');
+  await staff.tap('tavern_auth_submit_button');
+  await staff.sees('No open orders');
+  await staff.tap('tavern_staff_nav_tables');
+  await staff.tap('tavern_tables_add_button');
+  await staff.type('tavern_tables_name_field', '12');
+  await staff.tap('tavern_tables_save_button');
+  await staff.sees('12');
+  const { tables } = await staff.page.evaluate(() => fetch('/api/v1/tables').then((r) => r.json()));
+  await staff.tap('tavern_staff_nav_orders');
+
+  const guest = await open(browser, 'guest', `${guestUrl}/t/${tables[0].code}`, { width: 390, height: 844 });
+  pages.guest = guest.page;
+  await guest.sees('Table 12');
+  await guest.tap('tavern_order_add_lager');
+  await guest.tap('tavern_order_more_lager');
+  await guest.tap('tavern_order_cart_button');
+  await guest.type('tavern_order_note_field', 'No ice');
+  await guest.tap('tavern_order_place_button');
+  await guest.sees('Order 1: Sent');
+
+  // Much sooner than the 20 seconds after which the board asks by itself.
+  await staff.sees('2 × House lager', 5000);
+  await staff.sees('No ice');
+  await staff.page.screenshot({ path: join(outDir, 'staff.png') });
+  await staff.tap('tavern_board_next_1');
+  await staff.sees('In progress (1)');
+  await guest.sees('Order 1: Being prepared', 20000); // It asks every 15 seconds.
+  await guest.page.screenshot({ path: join(outDir, 'guest.png') });
+  if (problems.length) throw new Error(problems.join('\n'));
+  console.log('ORDER_E2E_OK: a guest ordered, and the staff moved it on');
+} catch (e) {
+  for (const [who, page] of Object.entries(pages)) {
+    await page.screenshot({ path: join(outDir, `failed_${who}.png`) }).catch(() => {});
+  }
+  console.error(`ORDER_E2E_FAILED: ${[e.message, ...problems].join('\n')}`);
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  for (const step of cleanUp.reverse()) step();
+  process.exit(); // The servers here would keep Node alive.
+}
