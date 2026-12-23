@@ -157,6 +157,14 @@ class const LiveEvent._({
     );
   }
 
+  /// The [type] of the event that only says that the connection works. The
+  /// server sends it at once, and then every [heartbeatInterval].
+  static const heartbeat = 'heartbeat';
+
+  /// How often a client hears something. If it hears nothing for a good deal
+  /// longer, the connection is dead, which a browser does not notice by itself.
+  static const heartbeatInterval = Duration(seconds: 25);
+
   /// Serializes this live event to JSON.
   Map<String, Object?> toJson() => {
     'type': type,

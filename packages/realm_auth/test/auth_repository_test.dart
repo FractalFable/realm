@@ -27,8 +27,13 @@ void main() {
     int session,
     Duration after, {
     bool asAdmin = false,
-  }) =>
-      repository.useSession(_hash(session), start.add(after), asAdmin: asAdmin);
+    bool inBackground = false,
+  }) => repository.useSession(
+    _hash(session),
+    start.add(after),
+    asAdmin: asAdmin,
+    inBackground: inBackground,
+  );
   Future<void> sql(String statement) => database().execute(statement);
 
   test('finds accounts by address and by id', () async {
@@ -173,6 +178,15 @@ void main() {
     await repository.endSession(_hash(1));
     expect(await use(1, Duration.zero), isNull);
     expect(await use(2, Duration.zero), isNotNull);
+  });
+
+  test('what the app asks by itself does not extend a session', () async {
+    await begin(await addAccount(database()), 1);
+    Future<SessionDto?> ask(int minutes) =>
+        use(1, Duration(minutes: minutes), inBackground: true);
+    expect(await ask(20), isNotNull);
+    expect(await ask(29), isNotNull);
+    expect(await ask(30), isNull);
   });
 
   test('a browser is known to those who used it, for 180 days', () async {
