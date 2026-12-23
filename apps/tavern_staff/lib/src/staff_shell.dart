@@ -7,6 +7,7 @@ import 'package:tavern_core/tavern_core.dart';
 
 import 'menu_editing.dart';
 import 'staff_accounts.dart';
+import 'table_editing.dart';
 
 /// The frame around every section of the staff app.
 class StaffShell extends StatefulWidget {
@@ -31,6 +32,7 @@ class _StaffShellState extends State<StaffShell> {
   ];
 
   static const _forAdmins = <({String key, String label, IconData icon})>[
+    (key: 'tables', label: 'Tables', icon: Icons.table_bar_outlined),
     (key: 'staff', label: 'Staff', icon: Icons.groups_outlined),
   ];
 
@@ -41,7 +43,7 @@ class _StaffShellState extends State<StaffShell> {
     final session = context.watch<SessionCubit>().state;
     final isAdmin = session is SignedIn && session.session.role == .admin;
     final sections = [..._forEveryone, if (isAdmin) ..._forAdmins];
-    // Someone who is no longer an admin has one section less.
+    // Someone who is no longer an admin has fewer sections.
     final selected = min(_selected, sections.length - 1);
     final active = sections[selected];
     return LayoutBuilder(
@@ -93,6 +95,9 @@ class _StaffShellState extends State<StaffShell> {
                   padding: const EdgeInsets.all(16),
                   child: switch (active.key) {
                     'menu' => const MenuEditing(),
+                    'tables' => TableEditing(
+                      venueName: widget.bootstrap.branding.name,
+                    ),
                     'staff' => const StaffAccounts(),
                     _ => Column(
                       crossAxisAlignment: .start,
