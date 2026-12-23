@@ -10,6 +10,7 @@ import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_staff/src/app.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
+import 'package:tavern_tables/tavern_tables.dart';
 
 final _venue = VenueBootstrap(
   branding: VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
@@ -60,6 +61,7 @@ void main() {
         authRepository: staff,
         staffRepository: FakeStaffRepository(const []),
         menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
       ),
     );
     await tester.pumpAndSettle();
@@ -88,6 +90,7 @@ void main() {
           authRepository: staff,
           staffRepository: FakeStaffRepository(const []),
           menuRepository: _menu(),
+          tableRepository: FakeTableRepository(const []),
         ),
       );
       await tester.pumpAndSettle();
@@ -123,6 +126,7 @@ void main() {
         authRepository: staff,
         staffRepository: FakeStaffRepository(const []),
         menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
       ),
     );
     await tester.pumpAndSettle();
@@ -145,6 +149,7 @@ void main() {
         authRepository: auth,
         staffRepository: staff,
         menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
       ),
     );
     await tester.pumpAndSettle();
@@ -200,6 +205,7 @@ void main() {
         authRepository: auth,
         staffRepository: FakeStaffRepository(const []),
         menuRepository: menu,
+        tableRepository: FakeTableRepository(const []),
       ),
     );
     await tester.pumpAndSettle();
@@ -216,6 +222,44 @@ void main() {
     await tester.tap(key('available_lager'));
     await tester.pumpAndSettle();
     expect(key('item_menu_lager'), findsOneWidget);
+  });
+
+  testWidgets('admins add tables, and leave when the role is gone', (
+    tester,
+  ) async {
+    final auth = _signedIn();
+    auth.session = auth.session!.copyWith(role: .admin);
+    final tables = FakeTableRepository(const []);
+    Finder key(String name) => find.byKey(ValueKey('tavern_tables_$name'));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: auth,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: tables,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(find.text('Tables'));
+    await tap(key('add_button'));
+    await tester.enterText(key('name_field'), '12');
+    await tap(key('save_button'));
+    expect(tables.tables.single.name, '12');
+    expect(find.text('12'), findsOneWidget);
+
+    auth.session = auth.session!.copyWith(role: .member);
+    tables.errors.add(ApiError(code: .forbidden, message: 'No.'));
+    await tap(key('add_button'));
+    await tester.enterText(key('name_field'), '13');
+    await tap(key('save_button'));
+    expect(key('edit_dialog'), findsNothing);
+    expect(find.text('Tables'), findsNothing);
   });
 
   testWidgets('an own change counts, also after leaving the section', (
@@ -236,6 +280,7 @@ void main() {
         authRepository: auth,
         staffRepository: staff,
         menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
       ),
     );
     await tester.pumpAndSettle();
@@ -317,6 +362,7 @@ void main() {
         authRepository: _signedIn(),
         staffRepository: FakeStaffRepository(const []),
         menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
         themeMode: .light,
       ),
     );
@@ -335,6 +381,7 @@ void main() {
         authRepository: _signedIn(),
         staffRepository: FakeStaffRepository(const []),
         menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
         themeMode: .dark,
       ),
     );
@@ -359,6 +406,7 @@ void main() {
           authRepository: _signedIn(),
           staffRepository: FakeStaffRepository(const []),
           menuRepository: _menu(),
+          tableRepository: FakeTableRepository(const []),
           themeMode: .light,
         ),
       );
