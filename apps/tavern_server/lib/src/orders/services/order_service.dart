@@ -8,7 +8,12 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import '../repositories/order_repository.dart';
 
 /// Takes orders from guests, and lets staff move them on.
-class OrderService(final OrderRepository _orders) {
+class OrderService(
+  final OrderRepository _orders, {
+
+  /// Called after every change is stored, such as to tell the staff's screens.
+  final void Function()? _onChanged,
+}) {
   /// Places an order at the prices that are on the menu now.
   Future<ApiResult<OrderDto>> place(PlaceOrderRequest request) async {
     final note = normalizeOrderNote(request.note ?? '');
@@ -21,12 +26,13 @@ class OrderService(final OrderRepository _orders) {
         ),
       );
     }
-    return await _orders.place(
+    final result = await _orders.place(
       request,
       tokenHash: _hash(request.token),
       note: note,
       check: (items) => _check(request, items),
     );
+    return _announced(result);
   }
 
   /// The orders that belong to a guest's tokens.
@@ -40,7 +46,16 @@ class OrderService(final OrderRepository _orders) {
   Future<ApiResult<void>> setStatus(
     SetOrderStatusRequest request, {
     required String accountId,
-  }) => _orders.setStatus(request.id, request.status, accountId: accountId);
+  }) async => _announced(
+    await _orders.setStatus(request.id, request.status, accountId: accountId),
+  );
+
+  ApiResult<T> _announced<T>(ApiResult<T> result) {
+    if (result.isOk) {
+      _onChanged?.call();
+    }
+    return result;
+  }
 
   /// Refuses items that the guest cannot have, or not at the price they saw.
   static ApiError? _check(PlaceOrderRequest request, List<OrderedItem> items) {

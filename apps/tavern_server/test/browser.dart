@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 /// A browser with its own cookies.
 class Browser(final int _port) {
@@ -20,10 +21,7 @@ class Browser(final int _port) {
       endpoint.path,
     );
     request.headers.set('sec-fetch-site', 'same-origin');
-    request.headers.set(
-      'cookie',
-      _cookies.entries.map((e) => '${e.key}=${e.value}').join('; '),
-    );
+    request.headers.set('cookie', _cookieHeader);
     if (endpoint.method != .get) {
       request.add(utf8.encode(jsonEncode(endpoint.encodeRequest(body))));
     }
@@ -37,6 +35,15 @@ class Browser(final int _port) {
         ? Ok(endpoint.decodeResponse(json))
         : Err(ApiError.fromJson(json));
   }
+
+  /// Listens for live events, from a page of [site].
+  Future<WebSocket> listen({String site = 'same-origin'}) => WebSocket.connect(
+    'ws://127.0.0.1:$_port$liveUpdatesPath',
+    headers: {'sec-fetch-site': site, 'cookie': _cookieHeader},
+  );
+
+  String get _cookieHeader =>
+      _cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
 
   /// Drops all connections.
   void close() => _client.close(force: true);

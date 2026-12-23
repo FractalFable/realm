@@ -37,6 +37,7 @@ export 'src/venue/repositories/venue_repository.dart';
 /// Staff can sign in only with [staff], which needs a database, and can then
 /// change the menu with [menuEditing], and the [tables].
 /// Guests can place [orders] if [capabilities] has online ordering turned on.
+/// Their screens hear about changes through [live].
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
@@ -46,6 +47,7 @@ RelicApp createTavernServerApp({
   MenuEditService? menuEditing,
   TableService? tables,
   OrderService? orders,
+  LiveHub? live,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
 }) {
@@ -87,6 +89,13 @@ RelicApp createTavernServerApp({
         }
         if (tables != null) {
           registerTableEndpoints(app, tables, staff.auth, limiter: reads());
+        }
+        if (live != null) {
+          app.serveLive(
+            liveUpdatesPath,
+            live,
+            SessionAuthenticator.inBackground(staff.auth),
+          );
         }
         if (orders != null) {
           registerOrderEndpoints(

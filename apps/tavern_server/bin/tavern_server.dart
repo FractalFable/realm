@@ -207,6 +207,7 @@ Future<void> _serve() async {
       menuEditing: database?.menuEditing,
       tables: database?.tables,
       orders: database?.orders,
+      live: database?.live,
       capabilities: VenueCapabilities(
         // Off by default, because staff cannot close a table's bill yet.
         onlineOrderingEnabled:

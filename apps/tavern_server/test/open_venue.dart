@@ -40,6 +40,7 @@ Future<OpenVenue> openVenue(
     menuEditing: database.menuEditing,
     tables: database.tables,
     orders: database.orders,
+    live: database.live,
     capabilities: VenueCapabilities(onlineOrderingEnabled: onlineOrdering),
   );
   final server = await app.serve(
