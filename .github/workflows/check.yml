@@ -51,14 +51,16 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          scope= run=true
+          scope= run=true orders=true
           if [[ "$EVENT" == pull_request ]]; then
             scope=--changed
             apps="$(./scripts/changes.py --flows)" # its own line, so a failure stops the job
             [[ -n "$apps" ]] || run=false
+            grep -q "^tavern_" <<< "$apps" || orders=false
           fi
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
           echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "orders=$orders" >> "$GITHUB_OUTPUT"
           echo "flutter=$(tr -d '[:space:]' < .flutter-version)" >> "$GITHUB_OUTPUT"
       - if: steps.plan.outputs.run == 'true'
         uses: subosito/flutter-action@v2
@@ -71,6 +73,9 @@ jobs:
           flutter pub get
           npm install --global "playwright@$PLAYWRIGHT_VERSION"
           NODE_PATH="$(npm root -g)" node scripts/run_flows.mjs ${{ steps.plan.outputs.scope }}
+      # From the QR code to the staff's board, with a database.
+      - if: steps.plan.outputs.orders == 'true'
+        run: NODE_PATH="$(npm root -g)" node scripts/run_order_e2e.mjs --no-build
       - if: always() && steps.plan.outputs.run == 'true'
         uses: actions/upload-artifact@v7
         with:

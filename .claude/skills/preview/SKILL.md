@@ -21,7 +21,7 @@ node scripts/preview_app.mjs <app> --no-build --all             # phone + deskto
 
 ## Flows that CI repeats
 
-`apps/<app>/flows.json` lists the main flows with the same options. CI runs them for affected apps and blocks the merge if one fails. Add one flow per user-facing feature: the path a user takes, with `--expect` or `--absent` on the result. Run them with `node scripts/run_flows.mjs <app>`, which starts the server too.
+`apps/<app>/flows.json` lists the main flows with the same options. CI runs them for affected apps and blocks the merge if one fails. Add one flow per user-facing feature: the path a user takes, with `--expect` or `--absent` on the result. Run them with `node scripts/run_flows.mjs <app>`, which starts the server too. These flows have no database. `node scripts/run_order_e2e.mjs` has one, and goes from a new venue to a guest's order on the staff's board: extend it when you change that path.
 
 ## Servers
 

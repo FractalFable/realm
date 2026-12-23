@@ -62,6 +62,7 @@ class RulesForAgents(unittest.TestCase):
             ".claude/agents/critic.md", "docs/REVIEW_POLICY.md", "evals/critic/cases.json",
             "scripts/changes.py", "scripts/pr_gate.py", "scripts/ship.py", "scripts/check.sh",
             "scripts/check_hygiene.py", "scripts/run_flows.mjs", "scripts/preview_app.mjs",
+            "scripts/run_order_e2e.mjs",
             "scripts/evals.py", "scripts/post_edit_format.sh",
         ):
             with self.subTest(path=path):

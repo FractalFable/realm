@@ -44,7 +44,7 @@ RULES: list[tuple[int, list[str]]] = [
         # What judges the agents' work: a change always gets a review.
         "scripts/changes.py", "scripts/pr_gate.py", "scripts/ship.py", "scripts/check.sh",
         "scripts/check_hygiene.py", "scripts/run_flows.mjs", "scripts/preview_app.mjs",
-        "scripts/evals.py", "scripts/post_edit_format.sh", "evals/**",
+        "scripts/run_order_e2e.mjs", "scripts/evals.py", "scripts/post_edit_format.sh", "evals/**",
     ]),
     (1, ["**/*.md", ".gitignore", "scripts/check_updates.py"]),
 ]
@@ -63,7 +63,8 @@ SENSITIVE_RE = re.compile(
 GLOBAL_FILES = ("pubspec.yaml", "pubspec.lock", ".flutter-version", "analysis_options.yaml")
 # A change to one of these can break any app flow.
 FLOW_FILES = (
-    "scripts/run_flows.mjs", "scripts/preview_app.mjs", "scripts/changes.py",
+    "scripts/run_flows.mjs", "scripts/run_order_e2e.mjs", "scripts/preview_app.mjs",
+    "scripts/changes.py",
     ".github/workflows/check.yml",
 )
 
