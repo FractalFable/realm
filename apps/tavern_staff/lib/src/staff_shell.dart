@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
+import 'menu_editing.dart';
 import 'staff_accounts.dart';
 
 /// The frame around every section of the staff app.
@@ -79,7 +80,10 @@ class _StaffShellState extends State<StaffShell> {
                   destinations: [
                     for (final section in sections)
                       NavigationRailDestination(
-                        icon: Icon(section.icon),
+                        icon: Semantics(
+                          identifier: 'tavern_staff_nav_${section.key}',
+                          child: Icon(section.icon),
+                        ),
                         label: Text(section.label),
                       ),
                   ],
@@ -87,37 +91,39 @@ class _StaffShellState extends State<StaffShell> {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: active.key == 'staff'
-                      ? const StaffAccounts()
-                      : Column(
-                          crossAxisAlignment: .start,
-                          children: [
-                            Text(
-                              active.label,
-                              style: Theme.of(context).textTheme.headlineSmall,
-                            ),
-                            const SizedBox(height: 12),
-                            Card.outlined(
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  crossAxisAlignment: .start,
-                                  children: [
-                                    Text(
-                                      'Online Ordering: '
-                                      '${widget.bootstrap.capabilities.onlineOrderingEnabled ? "Enabled" : "Off"}',
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      'A2UI Copilot: '
-                                      '${widget.bootstrap.capabilities.aiAssistantEnabled ? "Ready" : "Configure BYOK key"}',
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
+                  child: switch (active.key) {
+                    'menu' => const MenuEditing(),
+                    'staff' => const StaffAccounts(),
+                    _ => Column(
+                      crossAxisAlignment: .start,
+                      children: [
+                        Text(
+                          active.label,
+                          style: Theme.of(context).textTheme.headlineSmall,
                         ),
+                        const SizedBox(height: 12),
+                        Card.outlined(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: .start,
+                              children: [
+                                Text(
+                                  'Online Ordering: '
+                                  '${widget.bootstrap.capabilities.onlineOrderingEnabled ? "Enabled" : "Off"}',
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'A2UI Copilot: '
+                                  '${widget.bootstrap.capabilities.aiAssistantEnabled ? "Ready" : "Configure BYOK key"}',
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  },
                 ),
               ),
             ],
@@ -131,7 +137,10 @@ class _StaffShellState extends State<StaffShell> {
                   destinations: [
                     for (final section in sections)
                       NavigationDestination(
-                        icon: Icon(section.icon),
+                        icon: Semantics(
+                          identifier: 'tavern_staff_nav_${section.key}',
+                          child: Icon(section.icon),
+                        ),
                         label: section.label,
                       ),
                   ],

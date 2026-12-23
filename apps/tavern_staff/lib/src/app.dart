@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
@@ -18,6 +19,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.bootstrap,
     required this.authRepository,
     required this.staffRepository,
+    required this.menuRepository,
     super.key,
     this.themeMode = .system,
   });
@@ -30,6 +32,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Manages staff accounts.
   final StaffRepository staffRepository;
+
+  /// Reads and changes the menu.
+  final MenuAdminRepository menuRepository;
 
   /// Theme brightness mode used by [MaterialApp].
   final ThemeMode themeMode;
@@ -83,6 +88,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
       providers: [
         RepositoryProvider.value(value: widget.authRepository),
         RepositoryProvider.value(value: widget.staffRepository),
+        RepositoryProvider.value(value: widget.menuRepository),
       ],
       child: BlocProvider(
         create: (_) {

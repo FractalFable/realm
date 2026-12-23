@@ -39,7 +39,47 @@ class Money({
     return Money(minorUnits: minorUnits, currencyCode: currencyCode);
   }
 
+  /// Reads an amount that a person typed, such as `3.80`, `3,8` or `3`, or
+  /// returns `null` if it is anything else. More decimal places than the
+  /// currency has are refused, because `1.200` could also mean 1200.
+  static Money? tryParse(String text, {required String currencyCode}) {
+    final digits = Money(
+      minorUnits: 0,
+      currencyCode: currencyCode,
+    ).decimalDigits;
+    final match = _typedAmount.firstMatch(text.trim());
+    final decimals = match?[2] ?? '';
+    if (match == null || decimals.length > digits) {
+      return null;
+    }
+    return Money(
+      minorUnits: int.parse('${match[1]}${decimals.padRight(digits, '0')}'),
+      currencyCode: currencyCode,
+    );
+  }
+
+  // Few enough digits to stay exact in a browser.
+  static final RegExp _typedAmount = RegExp(r'^(\d{1,10})(?:[.,](\d{1,4}))?$');
+
   static final RegExp _iso4217Pattern = RegExp(r'^[A-Z]{3}$');
+
+  /// Whether [code] is a currency that people pay with, by ISO 4217. The other
+  /// checks accept any three letters, so that old data stays readable.
+  static bool isCurrency(String code) => _currencies.contains(code);
+
+  static final Set<String> _currencies = {
+    ...'AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB '
+            'BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF '
+            'DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD '
+            'HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF '
+            'KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT '
+            'MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN '
+            'PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP '
+            'SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS '
+            'UAH UGX USD UYU UZS VED VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR '
+            'ZMW ZWG'
+        .split(' '),
+  };
 
   static const _withoutMinorUnit = {
     'BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', //
@@ -60,6 +100,17 @@ class Money({
     _ when _withFourDigits.contains(currencyCode) => 4,
     _ => 2,
   };
+
+  /// This amount without the currency, such as `3.80`. [tryParse] reads it.
+  String get decimalText {
+    final digits = decimalDigits;
+    final text = minorUnits.abs().toString().padLeft(digits + 1, '0');
+    final split = text.length - digits;
+    final sign = minorUnits < 0 ? '-' : '';
+    return digits == 0
+        ? '$sign$text'
+        : '$sign${text.substring(0, split)}.${text.substring(split)}';
+  }
 
   /// Adds two [Money] amounts of the same currency.
   Money operator +(Money other) {
