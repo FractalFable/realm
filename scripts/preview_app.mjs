@@ -10,6 +10,7 @@
 //   --absent <text>    Fail if this text is in the semantics tree at the end; repeatable
 //   --api <url>        Forward /api/ to this running server, as Caddy does in production
 //   --path <path>      Route to open (default /)
+//   --page <path>      Path of the page itself, before the #, as in a QR link (default /)
 //   --all              Shoot phone + desktop in light + dark (default: phone light)
 //   --list             Print the identifiers on the page
 //   --no-build         Reuse the previous build
@@ -32,7 +33,7 @@ function fail(message) {
 }
 
 const args = process.argv.slice(2);
-const opts = { steps: [], expect: [], absent: [], path: '/', api: null, name: '', all: false, list: false, build: true };
+const opts = { steps: [], expect: [], absent: [], page: '/', path: '/', api: null, name: '', all: false, list: false, build: true };
 let app;
 while (args.length) {
   const arg = args.shift();
@@ -47,6 +48,7 @@ while (args.length) {
   else if (arg === '--api') opts.api = value();
   else if (arg === '--name') opts.name = value();
   else if (arg === '--path') opts.path = value();
+  else if (arg === '--page') opts.page = value();
   else if (arg === '--all') opts.all = true;
   else if (arg === '--list') opts.list = true;
   else if (arg === '--no-build') opts.build = false;
@@ -101,7 +103,7 @@ const server = createServer((req, res) => {
   createReadStream(file).pipe(res);
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${server.address().port}/#${opts.path}`; // Apps use Flutter's default hash routing.
+const url = `http://127.0.0.1:${server.address().port}${opts.page}#${opts.path}`; // Apps use Flutter's default hash routing.
 
 const phone = { name: 'phone', width: 390, height: 844 };
 const desktop = { name: 'desktop', width: 1280, height: 800 };
