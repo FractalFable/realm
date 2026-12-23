@@ -1,0 +1,309 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_menu_admin/tavern_menu_admin.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../sample_menu.dart';
+
+Finder _key(String name) => find.byKey(ValueKey('tavern_menu_admin_$name'));
+
+void main() {
+  late FakeMenuAdminRepository repository;
+  setUp(() => repository = FakeMenuAdminRepository(sampleMenu));
+
+  Future<void> pump(
+    WidgetTester tester, {
+    bool isAdmin = true,
+    Brightness brightness = .light,
+    int seed = 0xFF6B2D5C,
+    Size size = const Size(390, 844),
+  }) async {
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final cubit = MenuAdminCubit(repository, onRefused: () {});
+    addTearDown(cubit.close);
+    unawaited(cubit.load());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildRealmTheme(
+          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+          brightness: brightness,
+        ),
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: cubit,
+            child: MenuAdminScreen(isAdmin: isAdmin),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, String name) async {
+    await tester.ensureVisible(_key(name));
+    await tester.pumpAndSettle();
+    await tester.tap(_key(name));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> type(WidgetTester tester, String field, String text) =>
+      tester.enterText(_key('${field}_field'), text);
+
+  List<MenuItemDto> items([int category = 0]) =>
+      repository.menu.categories[category].items;
+
+  testWidgets('staff only see the menu and the sold-out switches', (
+    tester,
+  ) async {
+    await pump(tester, isAdmin: false);
+    expect(find.text('House lager'), findsOneWidget);
+    expect(find.text('€3.80 · Gluten'), findsOneWidget);
+    expect(find.text('Sold out'), findsOneWidget);
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+    expect(_key('add_category_button'), findsNothing);
+
+    await tap(tester, 'available_lager');
+    expect(items().first.isAvailable, isFalse);
+    expect(find.text('Sold out'), findsNWidgets(2));
+  });
+
+  testWidgets('a switch jumps back if the server says no', (tester) async {
+    await pump(tester, isAdmin: false);
+    final answer = Completer<void>();
+    repository
+      ..errors.add(offline)
+      ..delay = answer.future;
+    await tap(tester, 'available_lager');
+    bool isOn() => tester.widget<Switch>(_key('available_lager')).value;
+    expect(isOn(), isFalse);
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(isOn(), isTrue);
+    expect(find.textContaining('could not reach'), findsOneWidget);
+  });
+
+  testWidgets('adds an item, once the form is right', (tester) async {
+    await pump(tester);
+    await tap(tester, 'category_menu_food');
+    await tap(tester, 'addItem');
+    await type(tester, 'price', '1.200');
+    await tap(tester, 'save_button');
+    expect(find.text('Enter a name in at least one language.'), findsWidgets);
+    expect(find.text('Enter a price such as 4.55.'), findsOneWidget);
+
+    await type(tester, 'name_sl', ' Juha ');
+    await type(tester, 'price', '4,5');
+    await tap(tester, 'allergen_celery');
+    repository.errors.add(offline);
+    await tap(tester, 'save_button');
+    expect(_key('error'), findsOneWidget);
+    await tap(tester, 'save_button');
+    expect(_key('save_dialog'), findsNothing);
+    final soup = items(1).single;
+    expect(soup.name, LocalizedText(const {'sl': 'Juha'}));
+    expect(soup.price, Money(minorUnits: 450, currencyCode: 'EUR'));
+    expect(soup.allergens, {Allergen.celery});
+    expect(soup.description, isNull);
+  });
+
+  testWidgets('saving an unchanged item changes nothing', (tester) async {
+    repository.menu = MenuDto(
+      categories: [
+        for (final category in sampleMenu.categories)
+          category.copyWith(
+            items: [
+              for (final item in category.items)
+                item.copyWith(isAvailable: false),
+            ],
+          ),
+      ],
+    );
+    final before = repository.menu;
+    await pump(tester);
+    await tap(tester, 'item_menu_lager');
+    await tap(tester, 'edit');
+    await tap(tester, 'save_button');
+    expect(_key('save_dialog'), findsNothing);
+    expect(repository.menu, before); // Also the German name.
+  });
+
+  testWidgets('keeps the currency of the menu, also an old one', (
+    tester,
+  ) async {
+    final old = lager.copyWith(
+      price: Money(minorUnits: 380, currencyCode: 'HRK'),
+    );
+    repository.menu = MenuDto(
+      categories: [
+        sampleMenu.categories.first.copyWith(items: [old]),
+      ],
+    );
+    await pump(tester);
+    await tap(tester, 'item_menu_lager');
+    await tap(tester, 'edit');
+    await type(tester, 'price', '4');
+    await tap(tester, 'save_button');
+    expect(items().single.price, Money(minorUnits: 400, currencyCode: 'HRK'));
+  });
+
+  testWidgets('moves an item to another category', (tester) async {
+    await pump(tester);
+    await tap(tester, 'item_menu_lager');
+    await tap(tester, 'edit');
+    await tap(tester, 'category_field');
+    await tester.tap(find.text('Food').last);
+    await tester.pumpAndSettle();
+    await tap(tester, 'save_button');
+    expect(items(), [lemonade]);
+    expect(items(1), [lager]);
+  });
+
+  testWidgets('an open menu stays with its item when others move', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tap(tester, 'item_menu_lager');
+    await repository.moveItem(const .new('lager', isUp: false));
+    unawaited(
+      tester.element(_key('item_menu_lager')).read<MenuAdminCubit>().refresh(),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'delete');
+    await tap(tester, 'confirm_button');
+    expect(items(), [lemonade]);
+  });
+
+  testWidgets('a tap next to the form keeps what is typed', (tester) async {
+    await pump(tester);
+    await tap(tester, 'add_category_button');
+    await type(tester, 'name_en', 'Wine');
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.text('Wine'), findsOneWidget);
+  });
+
+  testWidgets('moves and deletes items', (tester) async {
+    await pump(tester);
+    await tap(tester, 'item_menu_lager');
+    expect(_key('up'), findsNothing);
+    await tap(tester, 'down');
+    expect(items(), [lemonade, lager]);
+
+    await tap(tester, 'item_menu_lager');
+    await tap(tester, 'delete');
+    await tap(tester, 'cancel_button');
+    expect(items(), hasLength(2));
+    await tap(tester, 'item_menu_lager');
+    await tap(tester, 'delete');
+    await tap(tester, 'confirm_button');
+    expect(items(), [lemonade]);
+  });
+
+  testWidgets('adds, renames, moves, and deletes categories', (tester) async {
+    await pump(tester);
+    await tap(tester, 'add_category_button');
+    await type(tester, 'name_en', 'Wine');
+    await tap(tester, 'save_button');
+    final id = repository.menu.categories.last.id;
+    await tap(tester, 'category_menu_$id');
+    await tap(tester, 'edit');
+    await type(tester, 'name_en', 'x' * 121);
+    await tap(tester, 'save_button');
+    expect(find.text('Enter up to 120 characters.'), findsOneWidget);
+    await type(tester, 'name_en', 'Wines');
+    await tap(tester, 'save_button');
+    await tap(tester, 'category_menu_$id');
+    await tap(tester, 'up');
+    expect(
+      [for (final c in repository.menu.categories) c.name.resolve('en')],
+      ['Drinks', 'Wines', 'Food'],
+    );
+    await tap(tester, 'category_menu_$id');
+    await tap(tester, 'delete');
+    await tap(tester, 'confirm_button');
+    await tap(tester, 'category_menu_drinks');
+    await tap(tester, 'delete');
+    expect(find.textContaining('Delete the items'), findsOneWidget);
+    expect(repository.menu, sampleMenu);
+  });
+
+  testWidgets('starts an empty menu, in any currency', (tester) async {
+    repository.menu = MenuDto(categories: const []);
+    await pump(tester);
+    expect(find.textContaining('Start with a category'), findsOneWidget);
+    await tap(tester, 'add_category_button');
+    await type(tester, 'name_en', 'Drinks');
+    await tap(tester, 'save_button');
+    await tap(tester, 'category_menu_${repository.menu.categories.single.id}');
+    await tap(tester, 'addItem');
+    await type(tester, 'name_en', 'Sake');
+    await type(tester, 'currency', 'yen');
+    await tap(tester, 'save_button');
+    expect(find.text('Enter three letters, such as EUR.'), findsOneWidget);
+    await type(tester, 'currency', 'jpy');
+    await type(tester, 'price', '4.50');
+    await tap(tester, 'save_button');
+    expect(find.text('Enter a price such as 4.'), findsOneWidget);
+    await type(tester, 'price', '900');
+    await tap(tester, 'save_button');
+    expect(items().single.price, Money(minorUnits: 900, currencyCode: 'JPY'));
+  });
+
+  testWidgets('can retry, and says when a refresh fails', (tester) async {
+    repository.errors.add(offline);
+    await pump(tester);
+    await tap(tester, 'retry_button');
+    expect(find.text('House lager'), findsOneWidget);
+    repository.errors.add(offline);
+    await tap(tester, 'refresh_button');
+    expect(find.textContaining('could not reach'), findsOneWidget);
+    expect(find.text('House lager'), findsOneWidget);
+  });
+
+  testWidgets('speaks Slovenian', (tester) async {
+    tester.platformDispatcher.localeTestValue = const Locale('sl');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    await pump(tester);
+    expect(find.text('Hišno pivo'), findsOneWidget);
+    await tap(tester, 'item_menu_lager');
+    await tap(tester, 'edit');
+    expect(find.text('3,80'), findsOneWidget);
+  });
+
+  for (final (brightness, seed, size) in const [
+    (Brightness.light, 0xFF6B2D5C, Size(390, 844)),
+    (Brightness.dark, 0xFF1B5E20, Size(1280, 800)),
+    (Brightness.dark, 0xFF6B2D5C, Size(320, 568)),
+  ]) {
+    testWidgets('is accessible, ${brightness.name} at $size', (tester) async {
+      final semantics = tester.ensureSemantics();
+      Future<void> check() async {
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      }
+
+      await pump(tester, brightness: brightness, seed: seed, size: size);
+      await check();
+      await tap(tester, 'item_menu_lemonade');
+      await check();
+      await tap(tester, 'edit');
+      await type(tester, 'name_en', '');
+      await tap(tester, 'save_button'); // Shows an error.
+      await check();
+      await tap(tester, 'cancel_button');
+      await tap(tester, 'item_menu_lemonade');
+      await tap(tester, 'delete');
+      await check();
+      semantics.dispose();
+    });
+  }
+}

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_staff/src/app.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
@@ -24,6 +25,24 @@ FakeAuthRepository _signedIn() => FakeAuthRepository(
   name: 'Ana',
 );
 
+FakeMenuAdminRepository _menu() => FakeMenuAdminRepository(
+  MenuDto(
+    categories: [
+      MenuCategoryDto(
+        id: 'drinks',
+        name: LocalizedText(const {'en': 'Drinks'}),
+        items: [
+          MenuItemDto(
+            id: 'lager',
+            name: LocalizedText(const {'en': 'House lager'}),
+            price: Money(minorUnits: 380, currencyCode: 'EUR'),
+          ),
+        ],
+      ),
+    ],
+  ),
+);
+
 const _boss = StaffMemberDto(
   accountId: 'a1',
   displayName: 'Ana',
@@ -40,6 +59,7 @@ void main() {
         bootstrap: _venue,
         authRepository: staff,
         staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
       ),
     );
     await tester.pumpAndSettle();
@@ -67,6 +87,7 @@ void main() {
           bootstrap: _venue,
           authRepository: staff,
           staffRepository: FakeStaffRepository(const []),
+          menuRepository: _menu(),
         ),
       );
       await tester.pumpAndSettle();
@@ -101,6 +122,7 @@ void main() {
         bootstrap: _venue,
         authRepository: staff,
         staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
       ),
     );
     await tester.pumpAndSettle();
@@ -122,6 +144,7 @@ void main() {
         bootstrap: _venue,
         authRepository: auth,
         staffRepository: staff,
+        menuRepository: _menu(),
       ),
     );
     await tester.pumpAndSettle();
@@ -165,6 +188,36 @@ void main() {
     expect(find.text('Settings'), findsWidgets);
   });
 
+  testWidgets('everyone marks items as sold out, and admins edit the menu', (
+    tester,
+  ) async {
+    final auth = _signedIn();
+    final menu = _menu();
+    Finder key(String name) => find.byKey(ValueKey('tavern_menu_admin_$name'));
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: auth,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: menu,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('available_lager'));
+    await tester.pumpAndSettle();
+    expect(menu.menu.categories.single.items.single.isAvailable, isFalse);
+    expect(key('item_menu_lager'), findsNothing);
+
+    // The server refuses something, because the role has changed.
+    auth.session = auth.session!.copyWith(role: .admin);
+    menu.errors.add(ApiError(code: .forbidden, message: 'No.'));
+    await tester.tap(key('available_lager'));
+    await tester.pumpAndSettle();
+    expect(key('item_menu_lager'), findsOneWidget);
+  });
+
   testWidgets('an own change counts, also after leaving the section', (
     tester,
   ) async {
@@ -182,6 +235,7 @@ void main() {
         bootstrap: _venue,
         authRepository: auth,
         staffRepository: staff,
+        menuRepository: _menu(),
       ),
     );
     await tester.pumpAndSettle();
@@ -262,6 +316,7 @@ void main() {
         bootstrap: first,
         authRepository: _signedIn(),
         staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
         themeMode: .light,
       ),
     );
@@ -279,6 +334,7 @@ void main() {
         bootstrap: second,
         authRepository: _signedIn(),
         staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
         themeMode: .dark,
       ),
     );
@@ -302,6 +358,7 @@ void main() {
           bootstrap: _venue,
           authRepository: _signedIn(),
           staffRepository: FakeStaffRepository(const []),
+          menuRepository: _menu(),
           themeMode: .light,
         ),
       );

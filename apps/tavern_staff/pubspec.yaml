@@ -20,6 +20,7 @@ dependencies:
   realm_ui: ^0.1.0
   tavern_auth_ui: ^0.1.0
   tavern_core: ^0.1.0
+  tavern_menu_admin: ^0.1.0
   tavern_staff_admin: ^0.1.0
   tavern_venue: ^0.1.0
 
