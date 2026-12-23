@@ -9,6 +9,8 @@ import 'src/menu/endpoints/menu_edit_endpoints.dart';
 import 'src/menu/endpoints/menu_endpoints.dart';
 import 'src/menu/repositories/menu_repository.dart';
 import 'src/menu/services/menu_edit_service.dart';
+import 'src/orders/endpoints/order_endpoints.dart';
+import 'src/orders/services/order_service.dart';
 import 'src/staff/endpoints/staff_endpoints.dart';
 import 'src/staff/services/staff_service.dart';
 import 'src/tables/endpoints/table_endpoints.dart';
@@ -21,6 +23,8 @@ export 'src/menu/repositories/menu_edit_repository.dart';
 export 'src/menu/repositories/menu_repository.dart';
 export 'src/menu/repositories/postgres_menu_repository.dart';
 export 'src/menu/services/menu_edit_service.dart';
+export 'src/orders/repositories/order_repository.dart';
+export 'src/orders/services/order_service.dart';
 export 'src/staff/repositories/staff_repository.dart';
 export 'src/staff/services/staff_service.dart';
 export 'src/tables/repositories/table_repository.dart';
@@ -32,6 +36,7 @@ export 'src/venue/repositories/venue_repository.dart';
 ///
 /// Staff can sign in only with [staff], which needs a database, and can then
 /// change the menu with [menuEditing], and the [tables].
+/// Guests can place [orders] if [capabilities] has online ordering turned on.
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
@@ -40,6 +45,7 @@ RelicApp createTavernServerApp({
   StaffService? staff,
   MenuEditService? menuEditing,
   TableService? tables,
+  OrderService? orders,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
 }) {
@@ -81,6 +87,16 @@ RelicApp createTavernServerApp({
         }
         if (tables != null) {
           registerTableEndpoints(app, tables, staff.auth, limiter: reads());
+        }
+        if (orders != null) {
+          registerOrderEndpoints(
+            app,
+            orders,
+            staff.auth,
+            canPlace: capabilities.onlineOrderingEnabled,
+            reads: reads(),
+            trustProxy: trustProxy,
+          );
         }
       } else {
         // The staff app then shows its sign-in form, which says what is missing.

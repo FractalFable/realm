@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/testing.dart';
 import 'package:relic/relic.dart' hide Result, SameSite;
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_server/tavern_server.dart';
 import 'package:test/test.dart';
@@ -22,7 +23,10 @@ typedef OpenVenue = ({
 });
 
 /// Starts a server on a new database. It stops after the test.
-Future<OpenVenue> openVenue(TestPostgres postgres) async {
+Future<OpenVenue> openVenue(
+  TestPostgres postgres, {
+  bool onlineOrdering = true,
+}) async {
   final databaseUrl = postgres.url(await postgres.createDatabase());
   final database = (await TavernDatabase.open(
     {'DATABASE_URL': databaseUrl},
@@ -35,6 +39,8 @@ Future<OpenVenue> openVenue(TestPostgres postgres) async {
     staff: database.staff,
     menuEditing: database.menuEditing,
     tables: database.tables,
+    orders: database.orders,
+    capabilities: VenueCapabilities(onlineOrderingEnabled: onlineOrdering),
   );
   final server = await app.serve(
     address: InternetAddress.loopbackIPv4,

@@ -1,0 +1,74 @@
+import 'dart:typed_data';
+
+import 'package:realm_auth/realm_auth.dart' show hashSecretToken;
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../repositories/order_repository.dart';
+
+/// Takes orders from guests, and lets staff move them on.
+class OrderService(final OrderRepository _orders) {
+  /// Places an order at the prices that are on the menu now.
+  Future<ApiResult<OrderDto>> place(PlaceOrderRequest request) async {
+    final note = normalizeOrderNote(request.note ?? '');
+    if (note != null && !isOrderNoteShort(note)) {
+      return Err(
+        ApiError(
+          code: .validationFailed,
+          message: 'A note can have up to $maxOrderNoteLength characters.',
+          fieldErrors: const {'note': 'invalid'},
+        ),
+      );
+    }
+    return await _orders.place(
+      request,
+      tokenHash: _hash(request.token),
+      note: note,
+      check: (items) => _check(request, items),
+    );
+  }
+
+  /// The orders that belong to a guest's tokens.
+  Future<OrderListDto> mine(MyOrdersRequest request) =>
+      _orders.withTokens(request.tokens.map(_hash).toList());
+
+  /// Every order that staff still have to do something about.
+  Future<OrderListDto> open() => _orders.open();
+
+  /// Moves an order on, for the staff member with this [accountId].
+  Future<ApiResult<void>> setStatus(
+    SetOrderStatusRequest request, {
+    required String accountId,
+  }) => _orders.setStatus(request.id, request.status, accountId: accountId);
+
+  /// Refuses items that the guest cannot have, or not at the price they saw.
+  static ApiError? _check(PlaceOrderRequest request, List<OrderedItem> items) {
+    if (items.length != request.items.length ||
+        items.any((item) => !item.isAvailable)) {
+      return _soldOut;
+    }
+    final expected = request.expectedTotal;
+    final total = items.fold(
+      0,
+      (sum, item) => sum + item.quantity * item.price.minorUnits,
+    );
+    return total == expected.minorUnits &&
+            items.first.price.currencyCode == expected.currencyCode
+        ? null
+        : _otherPrice;
+  }
+
+  static Uint8List _hash(OrderToken token) => hashSecretToken(token.value);
+}
+
+final _soldOut = ApiError(
+  code: .conflict,
+  message: 'Something in this order is not available any more.',
+  fieldErrors: const {'items': 'unavailable'},
+);
+final _otherPrice = ApiError(
+  code: .conflict,
+  message: 'The prices have changed.',
+  fieldErrors: const {'items': 'price'},
+);

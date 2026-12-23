@@ -1,0 +1,281 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:postgres/postgres.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../../db/uuid.dart';
+
+/// An item as it is on the menu now, with how many of it a guest wants.
+typedef OrderedItem = ({
+  String id,
+  LocalizedText name,
+  Money price,
+  bool isAvailable,
+  int quantity,
+});
+
+/// Stores orders and the bills they belong to in Postgres.
+class OrderRepository(final Pool<void> _database) {
+  /// Stores an order, unless there is one with this token already: then that
+  /// one is the answer.
+  ///
+  /// [check] sees the items as the menu has them now, without those that are
+  /// gone, and says what is wrong.
+  Future<ApiResult<OrderDto>> place(
+    PlaceOrderRequest request, {
+    required Uint8List tokenHash,
+    required String? note,
+    required ApiError? Function(List<OrderedItem> items) check,
+  }) => _database.runTx((tx) async {
+    // The same order sent twice at once waits here, whatever its table is.
+    await tx.execute(
+      Sql.named('SELECT pg_advisory_xact_lock(@key:int8)'),
+      parameters: {'key': ByteData.sublistView(tokenHash).getInt64(0)},
+    );
+    // One order at a time for each table, so that it gets one open bill.
+    final tables = await tx.execute(
+      Sql.named('''
+SELECT id::text, name::text, zone::text FROM venue_tables
+WHERE code = @code FOR NO KEY UPDATE'''),
+      parameters: {'code': request.tableCode.value},
+    );
+    // Also if the code has changed since the first try.
+    final known = await _read(tx, 'token_hash = @hash:bytea', {
+      'hash': tokenHash,
+    });
+    if (known.isNotEmpty) {
+      return Ok(known.single);
+    }
+    if (tables.isEmpty) {
+      return Err(_noTable);
+    }
+    final [tableId as String, tableName as String, tableZone as String?] =
+        tables.single;
+
+    final items = await _items(tx, request.items);
+    if (check(items) case final error?) {
+      return Err(error);
+    }
+    final currency = items.first.price.currencyCode;
+    final billId = await _openBill(tx, tableId, currency);
+    if (billId == null) {
+      return Err(_otherCurrency);
+    }
+
+    final rows = await tx.execute(
+      Sql.named('''
+INSERT INTO orders (bill_id, table_name, table_zone, token_hash, note)
+VALUES (@bill:uuid, @name:text, @zone:text, @hash:bytea, @note:text)
+RETURNING id::text'''),
+      parameters: {
+        'bill': billId,
+        'name': tableName,
+        'zone': tableZone,
+        'hash': tokenHash,
+        'note': note,
+      },
+    );
+    final orderId = rows.single.first! as String;
+    await tx.execute(
+      Sql.named('''
+INSERT INTO order_lines
+  (order_id, position, item_id, name, quantity, unit_price_minor_units)
+SELECT @order:uuid, position - 1, item_id, name::jsonb, quantity, price
+FROM unnest(@ids:_text, @names:_text, @quantities:_int4, @prices:_int8)
+  WITH ORDINALITY AS lines (item_id, name, quantity, price, position)'''),
+      parameters: {
+        'order': orderId,
+        'ids': [for (final item in items) item.id],
+        'names': [for (final item in items) jsonEncode(item.name.toJson())],
+        'quantities': [for (final item in items) item.quantity],
+        'prices': [for (final item in items) item.price.minorUnits],
+      },
+    );
+    final placed = await _read(tx, 'id = @id:uuid', {'id': orderId});
+    return Ok(placed.single);
+  });
+
+  /// The items of [wanted] that are on the menu, in the same order.
+  static Future<List<OrderedItem>> _items(
+    TxSession tx,
+    List<OrderItemRequest> wanted,
+  ) async {
+    final rows = await tx.execute(
+      Sql.named('''
+SELECT id::text, name, price_minor_units, currency_code, is_available
+FROM menu_items WHERE id = ANY(@ids:_text)'''),
+      parameters: {
+        // Postgres cannot even look for a NUL character.
+        'ids': [
+          for (final item in wanted)
+            if (!item.itemId.contains('\u0000')) item.itemId,
+        ],
+      },
+    );
+    final byId = {for (final row in rows) row.first! as String: row};
+    return [
+      for (final OrderItemRequest(:itemId, :quantity) in wanted)
+        if (byId[itemId] case final row?)
+          (
+            id: itemId,
+            name: _text(row[1]),
+            price: Money(
+              minorUnits: row[2]! as int,
+              currencyCode: row[3]! as String,
+            ),
+            isAvailable: row[4]! as bool,
+            quantity: quantity,
+          ),
+    ];
+  }
+
+  /// The id of the table's open bill, or `null` if that has another currency.
+  static Future<String?> _openBill(
+    TxSession tx,
+    String tableId,
+    String currency,
+  ) async {
+    // The lock keeps the bill open until the order is on it.
+    final open = await tx.execute(
+      Sql.named('''
+SELECT id::text, currency_code FROM bills
+WHERE table_id = @table:uuid AND closed_at IS NULL FOR NO KEY UPDATE'''),
+      parameters: {'table': tableId},
+    );
+    if (open.isNotEmpty) {
+      return open.single[1] == currency ? open.single.first! as String : null;
+    }
+    final added = await tx.execute(
+      Sql.named('''
+INSERT INTO bills (table_id, currency_code)
+VALUES (@table:uuid, @currency:text) RETURNING id::text'''),
+      parameters: {'table': tableId, 'currency': currency},
+    );
+    return added.single.first! as String;
+  }
+
+  /// The orders with these token hashes, oldest first.
+  Future<OrderListDto> withTokens(List<List<int>> hashes) async => OrderListDto(
+    await _read(_database, 'token_hash = ANY(@hashes:_bytea)', {
+      'hashes': hashes,
+    }),
+  );
+
+  /// Every order that is neither served nor cancelled, oldest first.
+  Future<OrderListDto> open() async => OrderListDto(
+    await _read(_database, "status NOT IN ('served', 'cancelled')", const {}),
+  );
+
+  /// Moves an order on, and remembers that [accountId] did it.
+  Future<ApiResult<void>> setStatus(
+    String id,
+    OrderStatus status, {
+    required String accountId,
+  }) async {
+    if (!isUuid(id)) {
+      return Err(_notFound);
+    }
+    return await _database.runTx((tx) async {
+      final rows = await tx.execute(
+        Sql.named('SELECT status FROM orders WHERE id = @id:uuid FOR UPDATE'),
+        parameters: {'id': id},
+      );
+      if (rows.isEmpty) {
+        return Err(_notFound);
+      }
+      final now = OrderStatus.fromName(rows.single.first! as String);
+      if (!now.canBecome(status)) {
+        return Err(_tooLate);
+      }
+      await tx.execute(
+        Sql.named('UPDATE orders SET status = @status WHERE id = @id:uuid'),
+        parameters: {'id': id, 'status': status.name},
+      );
+      await tx.execute(
+        Sql.named('''
+INSERT INTO order_status_changes (order_id, status, account_id)
+VALUES (@id:uuid, @status, @account:uuid)'''),
+        parameters: {'id': id, 'status': status.name, 'account': accountId},
+      );
+      return const Ok(null);
+    });
+  }
+
+  /// Reads the orders that match [where], oldest first.
+  static Future<List<OrderDto>> _read(
+    Session session,
+    String where,
+    Map<String, Object?> parameters,
+  ) async {
+    // One statement, so an order never comes without its lines.
+    final rows = await session.execute(
+      Sql.named('''
+SELECT o.id::text, o.number, o.status, o.note::text, o.placed_at,
+  o.table_name::text, o.table_zone::text, b.currency_code,
+  l.name, l.quantity, l.unit_price_minor_units
+FROM (SELECT * FROM orders WHERE $where) o
+JOIN bills b ON b.id = o.bill_id
+JOIN order_lines l ON l.order_id = o.id
+ORDER BY o.number, l.position'''),
+      parameters: parameters,
+    );
+    final byId = <String, List<ResultRow>>{};
+    for (final row in rows) {
+      (byId[row.first! as String] ??= []).add(row);
+    }
+    return byId.values.map(_order).toList();
+  }
+
+  static OrderDto _order(List<ResultRow> rows) {
+    final first = rows.first;
+    Money money(int minorUnits) =>
+        Money(minorUnits: minorUnits, currencyCode: first[7]! as String);
+    final lines = [
+      for (final row in rows)
+        OrderLineDto(
+          name: _text(row[8]),
+          quantity: row[9]! as int,
+          unitPrice: money(row[10]! as int),
+        ),
+    ];
+    return OrderDto(
+      id: first[0]! as String,
+      number: first[1]! as int,
+      status: .fromName(first[2]! as String),
+      note: first[3] as String?,
+      placedAt: first[4]! as DateTime,
+      table: GuestTableDto(
+        name: first[5]! as String,
+        zone: first[6] as String?,
+      ),
+      lines: lines,
+      total: money(
+        lines.fold(
+          0,
+          (sum, line) => sum + line.quantity * line.unitPrice.minorUnits,
+        ),
+      ),
+    );
+  }
+}
+
+LocalizedText _text(Object? json) =>
+    LocalizedText.fromJson(json! as Map<String, Object?>);
+
+final _noTable = ApiError(
+  code: .notFound,
+  message: 'This code does not belong to a table any more.',
+);
+final _notFound = ApiError(code: .notFound, message: 'No such order.');
+final _tooLate = ApiError(
+  code: .conflict,
+  message: 'The order is already further than that.',
+);
+final _otherCurrency = ApiError(
+  code: .conflict,
+  message: 'This table has an open bill in another currency.',
+  fieldErrors: const {'bill': 'currency'},
+);

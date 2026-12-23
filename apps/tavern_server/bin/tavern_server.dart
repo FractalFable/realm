@@ -5,6 +5,7 @@ import 'package:postgres/postgres.dart' show PgException;
 import 'package:realm_core/realm_core.dart' show parseHttpUri;
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart';
+import 'package:tavern_core/tavern_core.dart' show VenueCapabilities;
 import 'package:tavern_server/tavern_server.dart';
 
 const _usage = '''
@@ -205,6 +206,12 @@ Future<void> _serve() async {
       staff: database?.staff,
       menuEditing: database?.menuEditing,
       tables: database?.tables,
+      orders: database?.orders,
+      capabilities: VenueCapabilities(
+        // Off by default, because staff cannot close a table's bill yet.
+        onlineOrderingEnabled:
+            database != null && _setting('ONLINE_ORDERING') == 'true',
+      ),
       trustProxy: _setting('TRUST_PROXY') == 'true',
     );
     final setupToken = await database?.auth.newSetupToken();
