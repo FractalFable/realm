@@ -97,7 +97,7 @@ final class FakeMenuAdminRepository implements MenuAdminRepository {
   Future<ApiResult<void>> _change(
     List<MenuCategoryDto> Function(List<MenuCategoryDto> categories) change,
   ) => _answer(() {
-    menu = MenuDto(categories: change([...menu.categories]));
+    menu = menu.copyWith(categories: change([...menu.categories]));
     return const Ok(null);
   });
 
@@ -147,6 +147,7 @@ final class FakeMenuAdminRepository implements MenuAdminRepository {
       price: request.price,
       allergens: request.allergens,
       isAvailable: old?.isAvailable ?? true,
+      optionGroupIds: old?.optionGroupIds ?? const [],
     );
     return _changeItems((category) {
       final isHere = category.id == request.categoryId;

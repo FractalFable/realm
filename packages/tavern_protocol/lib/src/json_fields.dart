@@ -20,6 +20,14 @@ List<T> listField<S, T>(
     },
 ];
 
+/// Like [listField], but empty if [key] is missing, such as in what an app from
+/// before there was such a field sends.
+List<T> listFieldOrEmpty<S, T>(
+  Map<String, Object?> json,
+  String key,
+  T Function(S element) decode,
+) => json[key] == null ? const [] : listField(json, key, decode);
+
 /// Reads `station`, or `null` if there is none.
 PrepStation? stationField(Map<String, Object?> json) =>
     switch (field<String?>(json, 'station')) {
