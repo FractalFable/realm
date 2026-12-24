@@ -9,8 +9,9 @@ import '../cubit/paid_bills_cubit.dart';
 import 'bill_controls.dart';
 import 'bill_dialogs.dart';
 import 'bills_strings.dart';
+import 'refund_dialog.dart';
 
-/// Shows the bills that are paid, to undo a payment.
+/// Shows the bills that are paid, to undo a payment or to record a refund.
 /// Needs a [BillsCubit] above [context].
 Future<void> showPaidBills(BuildContext context) {
   final bills = context.read<BillsCubit>();
@@ -63,6 +64,18 @@ class _PaidBillsViewState extends State<PaidBillsView> {
         _notice = error == null
             ? strings.reopened(payment.amount)
             : strings.explainReversal(error);
+      });
+    }
+  }
+
+  Future<void> _refund(PaymentDto payment) async {
+    final bills = context.read<PaidBillsCubit>();
+    setState(() => _notice = null);
+    final notice = await showRefund(context, bills: bills, payment: payment);
+    if (mounted) {
+      setState(() {
+        _isError = false;
+        _notice = notice;
       });
     }
   }
@@ -136,6 +149,9 @@ class _PaidBillsViewState extends State<PaidBillsView> {
                   onUndo: state.isBusy
                       ? null
                       : (payment) => unawaited(_undo(payment, strings)),
+                  onRefund: state.isBusy
+                      ? null
+                      : (payment) => unawaited(_refund(payment)),
                 ),
               if (state.paid?.hasMore ?? false)
                 Center(
@@ -167,6 +183,7 @@ class _PaidBillCard extends StatelessWidget {
     required this.bill,
     required this.strings,
     required this.onUndo,
+    required this.onRefund,
     super.key,
   });
 
@@ -175,6 +192,7 @@ class _PaidBillCard extends StatelessWidget {
 
   /// `null` while nobody may change anything.
   final ValueChanged<PaymentDto>? onUndo;
+  final ValueChanged<PaymentDto>? onRefund;
 
   @override
   Widget build(BuildContext context) {
@@ -232,6 +250,15 @@ class _PaidBillCard extends StatelessWidget {
               key: key,
               onPressed: onUndo == null ? null : () => onUndo!(payment),
               child: Text(strings.undo),
+            ),
+          ),
+        if (payment.left.minorUnits > 0)
+          control(
+            'refund_${payment.id}',
+            (key) => TextButton(
+              key: key,
+              onPressed: onRefund == null ? null : () => onRefund!(payment),
+              child: Text(strings.refund),
             ),
           ),
       ],

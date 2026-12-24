@@ -495,9 +495,45 @@ try {
   if (bills.length) throw new Error(`the bill is still open: ${JSON.stringify(bills)}`);
   await staff.page.screenshot({ path: join(outDir, 'paid.png') });
 
+  // The cash was a wrong tap, so the bill opens again and is paid once more.
+  const lastPaid = () =>
+    staff.page.evaluate(() =>
+      fetch('/api/v1/bills/paid', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+        .then((r) => r.json())
+        .then(({ bills }) => bills[0]?.payments ?? []),
+    );
+  const [, cash] = await lastPaid();
+  await staff.tap('tavern_bills_paid_button');
+  await staff.sees('Undo');
+  await staff.page.screenshot({ path: join(outDir, 'paid_bills.png') });
+  await staff.tap(`tavern_bills_undo_${cash.id}`);
+  await staff.page.screenshot({ path: join(outDir, 'undo.png') });
+  await staff.tap('tavern_bills_confirm_button');
+  await staff.sees('The bill is open again.');
+  await staff.tap('tavern_bills_paid_close_button');
+  await staff.tap('tavern_bills_open_40');
+  await staff.sees('−€3.80');
+  await staff.page.screenshot({ path: join(outDir, 'reopened.png') });
+  await staff.tap('tavern_bills_cash_button');
+  await staff.tap('tavern_bills_confirm_button');
+  await staff.sees('No open bills');
+  // The other guest gets some of the money back.
+  const [card] = await lastPaid();
+  await staff.tap('tavern_bills_paid_button');
+  await staff.tap(`tavern_bills_refund_${card.id}`);
+  await staff.type('tavern_bills_refund_amount_field', '1');
+  await staff.type('tavern_bills_refund_reason_field', 'Warm beer');
+  await staff.page.screenshot({ path: join(outDir, 'refund.png') });
+  await staff.tap('tavern_bills_refund_save_button');
+  await staff.sees('Refund recorded: €1.00, Card.');
+  await staff.sees('Given back: €1.00');
+  await staff.page.screenshot({ path: join(outDir, 'refunded.png') });
+  await staff.tap('tavern_bills_paid_close_button');
+
   // The shift ends: count the cash, and look at the report on paper.
   await staff.tap('tavern_staff_nav_cash');
   await staff.sees('Cash taken');
+  await staff.sees('Given back by card');
   await staff.page.screenshot({ path: join(outDir, 'cash_open.png') });
   await staff.tap('tavern_cash_count_button');
   await staff.type('tavern_cash_float_field', '100');
