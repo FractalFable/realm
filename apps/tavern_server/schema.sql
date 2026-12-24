@@ -331,3 +331,31 @@ CREATE TABLE integration_credential_changes (
 
 CREATE INDEX integration_credential_changes_account_id_idx
   ON integration_credential_changes (account_id);
+
+-- Money that staff took for a bill. The currency is on the bill.
+CREATE TABLE payment_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  -- Made by the staff app, so that sending a payment again adds nothing.
+  key text NOT NULL UNIQUE CHECK (key ~ '^[A-Za-z0-9_-]{22}$'),
+  bill_id uuid NOT NULL REFERENCES bills (id) ON DELETE RESTRICT,
+  method text NOT NULL CHECK (method IN ('cash', 'card')),
+  amount_minor_units bigint NOT NULL CHECK (amount_minor_units > 0),
+  -- Who took it. Accounts are disabled, not deleted.
+  account_id uuid NOT NULL REFERENCES accounts (id) ON DELETE RESTRICT,
+  recorded_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX payment_events_bill_id_idx ON payment_events (bill_id);
+CREATE INDEX payment_events_account_id_idx ON payment_events (account_id);
+
+-- Rows are only added, whatever the program tries.
+CREATE FUNCTION refuse_payment_change() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'payment_events is append-only';
+END
+$$;
+
+CREATE TRIGGER payment_events_append_only
+  BEFORE UPDATE OR DELETE OR TRUNCATE ON payment_events
+  FOR EACH STATEMENT EXECUTE FUNCTION refuse_payment_change();

@@ -1,0 +1,26 @@
+import 'package:realm_auth/realm_auth.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_server_kit/realm_server_kit.dart';
+import 'package:relic/relic.dart' show RelicApp;
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../services/bill_service.dart';
+
+/// Registers the routes for bills, for everyone who works here.
+void registerBillEndpoints(RelicApp app, BillService bills, AuthService auth) {
+  app
+    ..handleAs(
+      getOpenBills,
+      // The screen asks again by itself after every change.
+      SessionAuthenticator.inBackground(auth),
+      (_, _, _) async => Ok(await bills.open()),
+    )
+    ..handleAs(
+      recordPayment,
+      SessionAuthenticator.anyone(auth),
+      (_, current, body) async => (await bills.pay(
+        body,
+        accountId: current.details.accountId,
+      )).map((_) => const EmptyPayload()),
+    );
+}

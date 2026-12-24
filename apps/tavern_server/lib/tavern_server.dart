@@ -5,6 +5,8 @@ import 'package:relic/relic.dart' hide Result;
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import 'src/bills/endpoints/bill_endpoints.dart';
+import 'src/bills/services/bill_service.dart';
 import 'src/integrations/endpoints/integration_endpoints.dart';
 import 'src/integrations/services/integration_service.dart';
 import 'src/menu/endpoints/menu_edit_endpoints.dart';
@@ -22,6 +24,8 @@ import 'src/tables/services/table_service.dart';
 import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
 
+export 'src/bills/repositories/bill_repository.dart';
+export 'src/bills/services/bill_service.dart';
 export 'src/db/tavern_database.dart';
 export 'src/integrations/integration_settings.dart';
 export 'src/integrations/services/integration_service.dart';
@@ -45,7 +49,8 @@ export 'src/venue/repositories/venue_repository.dart';
 /// Staff can sign in only with [staff], which needs a database, and can then
 /// change the menu with [menuEditing], the [tables], the [shifts], and the API
 /// keys in [integrations].
-/// Guests can place [orders] if [capabilities] has online ordering turned on.
+/// Guests can place [orders] if [capabilities] has online ordering turned on,
+/// and staff take payments for their [bills].
 /// Their screens hear about changes through [live].
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
@@ -56,6 +61,7 @@ RelicApp createTavernServerApp({
   MenuEditService? menuEditing,
   TableService? tables,
   OrderService? orders,
+  BillService? bills,
   ShiftService? shifts,
   IntegrationService? integrations,
   LiveHub? live,
@@ -113,6 +119,9 @@ RelicApp createTavernServerApp({
             live,
             SessionAuthenticator.inBackground(staff.auth),
           );
+        }
+        if (bills != null) {
+          registerBillEndpoints(app, bills, staff.auth);
         }
         if (orders != null) {
           registerOrderEndpoints(

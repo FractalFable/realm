@@ -3,8 +3,11 @@ import 'dart:io';
 import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
-import 'package:tavern_protocol/tavern_protocol.dart' show ordersChangedEvent;
+import 'package:tavern_protocol/tavern_protocol.dart'
+    show billsChangedEvent, ordersChangedEvent;
 
+import '../bills/repositories/bill_repository.dart';
+import '../bills/services/bill_service.dart';
 import '../integrations/integration_settings.dart';
 import '../integrations/repositories/integration_repository.dart';
 import '../integrations/services/integration_service.dart';
@@ -98,6 +101,12 @@ final class TavernDatabase._(
   late final OrderService orders = OrderService(
     OrderRepository(_pool),
     onChanged: () => live.publish(ordersChangedEvent),
+  );
+
+  /// What the tables still have to pay.
+  late final BillService bills = BillService(
+    BillRepository(_pool),
+    onPaid: () => live.publish(billsChangedEvent),
   );
 
   /// Who works when.
