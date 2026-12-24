@@ -7,6 +7,7 @@ void main() {
       const capabilities = VenueCapabilities();
 
       expect(capabilities.aiAssistantEnabled, isFalse);
+      expect(capabilities.eventsEnabled, isFalse);
       expect(capabilities.onlineOrderingEnabled, isFalse);
       expect(capabilities.paymentsEnabled, isFalse);
     });
@@ -23,6 +24,10 @@ void main() {
       final updated = capabilities.copyWith(onlineOrderingEnabled: true);
       expect(updated.onlineOrderingEnabled, isTrue);
       expect(updated, isNot(equals(capabilities)));
+
+      final withEvents = capabilities.copyWith(eventsEnabled: true);
+      expect(VenueCapabilities.fromJson(withEvents.toJson()), withEvents);
+      expect(withEvents, isNot(equals(capabilities)));
 
       expect(
         () => VenueCapabilities.fromJson({'aiAssistantEnabled': 'yes'}),
