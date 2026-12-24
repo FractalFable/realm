@@ -29,6 +29,11 @@ enum IntegrationsStrings {
     replace: 'Replace key',
     delete: 'Delete key',
     key: 'API key',
+    clientId: 'Client ID (CID)',
+    paymentKey: 'Payment key',
+    testAccount: 'This is a test account. No real money moves.',
+    from: 'From your account at',
+    missing: 'This is missing.',
     replaceText: 'The key that is saved now is lost.',
     deleteText: 'What needs this key stops working. You can add a key again.',
     show: 'Show key',
@@ -65,6 +70,11 @@ enum IntegrationsStrings {
     replace: 'Zamenjaj ključ',
     delete: 'Izbriši ključ',
     key: 'Ključ API',
+    clientId: 'ID stranke (CID)',
+    paymentKey: 'Plačilni ključ (Payment key)',
+    testAccount: 'To je testni račun. Pravi denar se ne premika.',
+    from: 'Iz vašega računa pri ponudniku',
+    missing: 'To manjka.',
     replaceText: 'Zdaj shranjeni ključ bo izgubljen.',
     deleteText:
         'Kar potrebuje ta ključ, bo nehalo delovati. Ključ lahko znova dodate.',
@@ -98,6 +108,11 @@ enum IntegrationsStrings {
     required this.replace,
     required this.delete,
     required this.key,
+    required this.clientId,
+    required this.paymentKey,
+    required this.testAccount,
+    required this.from,
+    required this.missing,
     required this.replaceText,
     required this.deleteText,
     required this.show,
@@ -129,6 +144,11 @@ enum IntegrationsStrings {
   final String replace;
   final String delete;
   final String key;
+  final String clientId;
+  final String paymentKey;
+  final String testAccount;
+  final String from;
+  final String missing;
   final String replaceText;
   final String deleteText;
   final String show;

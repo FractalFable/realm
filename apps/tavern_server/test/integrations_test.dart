@@ -150,6 +150,19 @@ FROM integration_credentials c''');
     expect(await venue.database.integrations.keyFor(.payments), 'x' * 4096);
   });
 
+  test('hints only at the last part of a key', () async {
+    final venue = await open();
+    for (final (last, hint) in [
+      ('b7Qx', null),
+      ('0123456789abcde', null),
+      ('0123456789abcd==', '...cd=='),
+    ]) {
+      final key = ServiceKey('example', ['42', 'x' * 20, last]).encode();
+      expect((await save(venue.boss, key: key)).isOk, isTrue);
+      expect(payments(await list(venue)).status.keyHint, hint);
+    }
+  });
+
   test('a key in the server settings wins, and cannot be changed', () async {
     final venue = await open({
       'REALM_MASTER_KEY': _masterKey(1),

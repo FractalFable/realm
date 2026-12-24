@@ -115,6 +115,45 @@ void main() {
     expect(repository.lastKey, 'new-key');
   });
 
+  testWidgets('asks for every part of a payment key', (tester) async {
+    await pump(tester);
+    await tap(tester, 'edit_payments');
+    await tap(tester, 'confirm_button');
+    expect(find.text('This is missing.'), findsNWidgets(3));
+    bool isHidden(String name) => tester
+        .widget<EditableText>(
+          find.descendant(of: _key(name), matching: find.byType(EditableText)),
+        )
+        .obscureText;
+    expect(isHidden('client_id_field'), isFalse);
+    expect(isHidden('payment_key_field'), isTrue);
+    expect(isHidden('api_key_field'), isTrue);
+    await tap(tester, 'show_button');
+    expect(isHidden('payment_key_field'), isFalse);
+    await tester.enterText(_key('client_id_field'), ' 42 ');
+    await tester.enterText(_key('api_key_field'), 'example-key');
+    for (final damaged in ['a b', 'a\u200Bb']) {
+      await tester.enterText(_key('payment_key_field'), damaged);
+      await tap(tester, 'confirm_button');
+      expect(find.textContaining('Paste the whole key'), findsOneWidget);
+    }
+    expect(repository.lastKey, isNull);
+    await tester.enterText(_key('payment_key_field'), 'a:b');
+    repository.errors.add(offline);
+    await tap(tester, 'confirm_button');
+    expect(find.textContaining('could not reach'), findsOneWidget);
+    await tap(tester, 'confirm_button');
+    expect(repository.lastKey, 'besteron:42:a%3Ab:example-key');
+
+    await tap(tester, 'edit_payments');
+    await tester.enterText(_key('client_id_field'), '42');
+    await tester.enterText(_key('payment_key_field'), 'a');
+    await tester.enterText(_key('api_key_field'), 'b');
+    await tap(tester, 'test_switch');
+    await tap(tester, 'confirm_button');
+    expect(repository.lastKey, 'besteron-test:42:a:b');
+  });
+
   testWidgets('sends once, and stays open meanwhile', (tester) async {
     await pump(tester);
     await tap(tester, 'edit_aiLlm');

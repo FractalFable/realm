@@ -85,13 +85,14 @@ final class FakeIntegrationRepository implements IntegrationRepository {
       _answer(() {
         final key = normalizeApiKey(request.key)!;
         lastKey = key;
+        final secret = ServiceKey.tryParse(key)?.parts.last ?? key;
         _entries[request.provider] = IntegrationDto(
           status: IntegrationKeyStatus(
             provider: request.provider,
             source: .encryptedVault,
-            keyHint: key.length < 16
+            keyHint: secret.length < 16
                 ? null
-                : '...${key.substring(key.length - 4)}',
+                : '...${secret.substring(secret.length - 4)}',
             updatedAt: DateTime.utc(2030, 1, 2, 12),
           ),
         );
