@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_protocol/realm_protocol.dart';
@@ -20,6 +21,24 @@ class FakeBillRepository implements BillRepository {
 
   /// What guests paid online although it was not due.
   List<MoneyBackDto> moneyBack = [];
+
+  /// The paid bills, the newest first. Bills that are paid here join them.
+  List<PaidBillDto> paidBills = [];
+
+  /// How many paid bills one answer has.
+  int paidPageSize = 30;
+
+  /// Every refund that the app has sent, also those that failed.
+  final List<RefundPaymentRequest> refunds = [];
+
+  /// The refunds that count, by their key.
+  final Map<PaymentKey, RefundPaymentRequest> _refunded = {};
+
+  /// The payments that somebody has undone, by their id.
+  final Set<int> _undone = {};
+
+  /// The open bills from before they were paid, by their id.
+  final Map<String, BillDto> _closed = {};
 
   /// The errors for the next calls, whatever they are. Nothing happens then.
   final List<ApiError> errors = [];
@@ -93,7 +112,9 @@ class FakeBillRepository implements BillRepository {
     sent.add(request);
     return _change(() {
       if (recorded.containsKey(request.key)) {
-        return null;
+        return _undone.contains(_idOf(request.key))
+            ? _refusedReversal('key', 'undone')
+            : null;
       }
       final bill = _find((bill) => bill.id == request.billId);
       if (bill == null) {
@@ -111,7 +132,12 @@ class FakeBillRepository implements BillRepository {
         );
       }
       recorded[request.key] = request;
-      final paid = PaymentDto(method: request.method, amount: request.amount);
+      final paid = PaymentDto(
+        method: request.method,
+        amount: request.amount,
+        id: _idOf(request.key),
+        canUndo: true,
+      );
       _put(bill, payments: [...bill.payments, paid]);
       return null;
     });
@@ -187,6 +213,129 @@ class FakeBillRepository implements BillRepository {
     return null;
   });
 
+  @override
+  Future<ApiResult<PaidBillsDto>> fetchPaid({String? after}) async {
+    final queue = fetchErrors.isEmpty ? errors : fetchErrors;
+    final error = queue.isEmpty ? null : queue.removeAt(0);
+    final older = after == null
+        ? paidBills
+        : paidBills.skipWhile((bill) => bill.id != after).skip(1);
+    final page = PaidBillsDto(
+      bills: [...older.take(paidPageSize)],
+      hasMore: older.length > paidPageSize,
+    );
+    await delay;
+    return error == null ? Ok(page) : Err(error);
+  }
+
+  @override
+  Future<ApiResult<void>> undoPayment(int id) => _change(() {
+    if (_undone.contains(id)) {
+      return null; // Doing so twice is no mistake.
+    }
+    bool isIt(PaymentDto payment) => payment.id == id;
+    final open = _find((bill) => bill.payments.any(isIt));
+    final paid = paidBills.where((bill) => bill.payments.any(isIt)).firstOrNull;
+    final payments = open?.payments ?? paid?.payments;
+    if (payments == null) {
+      return _noPayment;
+    }
+    if (!payments.firstWhere(isIt).canUndo) {
+      return _refusedReversal('payment', 'counted');
+    }
+    final others = [
+      for (final payment in payments)
+        if (!isIt(payment)) payment,
+    ];
+    if (open != null) {
+      _undone.add(id);
+      _put(open, payments: others);
+      return null;
+    }
+    final before = _closed[paid!.id];
+    if (before != null && _find((b) => b.table == before.table) != null) {
+      return _refusedReversal('table', 'taken');
+    }
+    _undone.add(id);
+    paidBills = [...paidBills]..remove(paid);
+    if (before != null) {
+      bills = [...bills, before];
+      _put(before, payments: others);
+    }
+    return null;
+  });
+
+  @override
+  Future<ApiResult<void>> refund(RefundPaymentRequest request) {
+    refunds.add(request);
+    return _change(() {
+      if (_refunded[request.key] case final known?) {
+        final isSame =
+            jsonEncode(known.toJson()) == jsonEncode(request.toJson());
+        return isSame ? null : _refusedReversal('key', 'taken');
+      }
+      final bill = paidBills
+          .where((bill) => bill.payments.any((p) => p.id == request.paymentId))
+          .firstOrNull;
+      final payment = bill?.payments.firstWhere(
+        (payment) => payment.id == request.paymentId,
+      );
+      if (bill == null || payment == null) {
+        final isOpen = bills.any(
+          (bill) => bill.payments.any((p) => p.id == request.paymentId),
+        );
+        return isOpen ? _refusedReversal('bill', 'open') : _noPayment;
+      }
+      if (!payment.method.refundMethods.contains(request.method)) {
+        return _refusedReversal('method', 'other');
+      }
+      if (request.amount.currencyCode != payment.amount.currencyCode ||
+          request.amount.minorUnits > payment.left.minorUnits) {
+        return _refusedReversal('amount', 'left');
+      }
+      _refunded[request.key] = request;
+      paidBills = [
+        for (final other in paidBills)
+          if (other != bill)
+            other
+          else
+            PaidBillDto(
+              id: bill.id,
+              table: bill.table,
+              closedAt: bill.closedAt,
+              total: bill.total,
+              payments: [
+                for (final other in bill.payments)
+                  PaymentDto(
+                    method: other.method,
+                    amount: other.amount,
+                    id: other.id,
+                    refunded: other == payment
+                        ? other.amount - other.left + request.amount
+                        : other.refunded,
+                  ),
+              ],
+            ),
+      ];
+      return null;
+    });
+  }
+
+  /// The id of the payment with this [key].
+  int _idOf(PaymentKey key) => 1000 + recorded.keys.toList().indexOf(key);
+
+  static final ApiError _noPayment = ApiError(
+    code: .notFound,
+    message: 'No such payment.',
+    fieldErrors: const {'payment': 'unknown'},
+  );
+
+  static ApiError _refusedReversal(String field, String reason) => ApiError(
+    code: .conflict,
+    message: 'That cannot be done.',
+    fieldErrors: {field: reason},
+  );
+
   static final ApiError _paymentsConflict = ApiError(
     code: .conflict,
     message: 'There are part payments.',
@@ -225,6 +374,19 @@ class FakeBillRepository implements BillRepository {
       for (final other in bills)
         if (other.id != bill.id) other else if (due.minorUnits > 0) changed,
     ];
+    if (due.minorUnits == 0 && newPayments.isNotEmpty) {
+      _closed[bill.id] = changed;
+      paidBills = [
+        PaidBillDto(
+          id: bill.id,
+          table: changed.table.table,
+          closedAt: bill.openedAt.add(const Duration(hours: 1)),
+          total: total,
+          payments: newPayments,
+        ),
+        ...paidBills,
+      ];
+    }
   }
 
   @override
