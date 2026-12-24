@@ -138,7 +138,13 @@ void main() {
     }
   });
 
-  test('a payment from an older server can be read', () {
+  test('undoing a payment survives the trip', () {
+    final json = _wire(const UndoPaymentRequest(5).toJson());
+    expect(undoPayment.decodeRequest(json).paymentId, 5);
+    expect(
+      () => UndoPaymentRequest.fromJson({'paymentId': '5'}),
+      _refuses('paymentId'),
+    );
     // An older server says less.
     final old = {..._bill.payments.single.toJson()}
       ..remove('id')

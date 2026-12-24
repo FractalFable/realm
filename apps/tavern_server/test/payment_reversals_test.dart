@@ -184,6 +184,156 @@ INSERT INTO order_lines
       await pay(700);
     });
 
+    Future<List<PaidBillDto>> paid() async => (await venue.waiter.call(
+      getPaidBills,
+      const PaidBillsRequest(),
+    )).valueOrNull!.bills;
+    Future<ApiResult<void>> undo(int? id) =>
+        venue.waiter.call(undoPayment, UndoPaymentRequest(id!));
+    void expectRefused(ApiResult<void> result, Map<String, String> why) {
+      expect(result.errorOrNull?.code, ApiErrorCode.conflict);
+      expect(result.errorOrNull?.fieldErrors, why);
+    }
+
+    test('undoing a part payment makes it due again, once', () async {
+      await pay(300);
+      await pay(200, .card);
+      final [cash, card] = (await bill()).payments;
+      expect((cash.canUndo, card.canUndo), (true, true));
+      final results = await Future.wait([undo(card.id), undo(card.id)]);
+      expect(results.map((result) => result.isOk), [true, true]);
+      final open = await bill();
+      expect(open.due, _eur(700));
+      expect(open.payments, [cash]);
+    });
+
+    test('undoing the last payment opens the bill again', () async {
+      await pay(400, .card);
+      await pay(600);
+      final closed = (await paid()).single;
+      expect((closed.table.name, closed.total), ('1', _eur(1000)));
+      final queued = await pool.execute('SELECT status FROM fiscal_receipts');
+      expect(queued.single, ['queued']);
+
+      expect((await undo(closed.payments.last.id)).isOk, isTrue);
+      expect(await paid(), isEmpty);
+      final open = await bill();
+      expect((open.id, open.due), (closed.id, _eur(600)));
+      expect(await pool.execute('SELECT 1 FROM fiscal_receipts'), isEmpty);
+      // The till never heard of it.
+      expect(await pool.execute('SELECT 1 FROM fiscal_corrections'), isEmpty);
+
+      await pay(600, .card);
+      final sale = await FiscalQueueRepository(pool).sale(closed.id);
+      expect(sale.sale!.payments, [(methodId: '2', amount: 1000)]);
+      expect((await paid()).single.payments, hasLength(2));
+    });
+
+    test('a receipt in the till has to be cancelled there', () async {
+      await pay(1000);
+      final payment = (await paid()).single.payments.single;
+      for (final changes in [
+        "status = 'sending'",
+        "status = 'stopped', problem = 'unclear'",
+        "status = 'created', till_id = 'sale-1'",
+      ]) {
+        await pool.execute('UPDATE fiscal_receipts SET $changes');
+        expectRefused(await undo(payment.id), {'receipt': 'pending'});
+        expect(await paid(), hasLength(1));
+      }
+      await pool.execute(
+        "UPDATE fiscal_receipts SET status = 'issued', issuer_code = 'zoi', "
+        "office_code = 'eor', finished_at = now()",
+      );
+      expect((await undo(payment.id)).isOk, isTrue);
+      expect(
+        (await pool.execute(
+          'SELECT kind, amount_minor_units, till_id, issuer_code, office_code, '
+          'done_at FROM fiscal_corrections',
+        )).single,
+        ['undo', 1000, 'sale-1', 'zoi', 'eor', null],
+      );
+      // The next payment gets a receipt of its own.
+      await pay(1000, .card);
+      final next = await pool.execute(
+        'SELECT status, till_id FROM fiscal_receipts',
+      );
+      expect(next.single, ['queued', null]);
+    });
+
+    test('a worker that has the receipt finds it gone', () async {
+      await pay(1000);
+      final queue = FiscalQueueRepository(pool);
+      final claim = (await queue.claim())!;
+      await undo((await paid()).single.payments.single.id);
+      expect(await queue.startSending(claim), isNull);
+      await pay(1000);
+      expect(await queue.startSending(claim), isNull);
+      expect((await queue.claim())!.attempts, 1);
+    });
+
+    test('money that has moved or was counted cannot be undone', () async {
+      await pay(300);
+      final counted = (await bill()).payments.single;
+      final takings = await venue.waiter.call(getOpenTakings, _none);
+      final own = takings.valueOrNull!.own!;
+      final report = await venue.waiter.call(
+        saveCashReport,
+        SaveCashReportRequest(
+          scope: .own,
+          lastPaymentId: own.lastPaymentId,
+          cash: own.cash,
+          card: own.card,
+          openingFloat: _eur(0),
+          counted: _eur(300),
+          note: null,
+        ),
+      );
+      expect(report.isOk, isTrue);
+      expect((await bill()).payments.single.canUndo, isFalse);
+      expectRefused(await undo(counted.id), {'payment': 'counted'});
+
+      await pay(200);
+      await reverse('refund', 50);
+      expectRefused(await undo((await bill()).payments.last.id), {
+        'payment': 'refunded',
+      });
+
+      await pool.execute('''
+INSERT INTO payment_events (key, bill_id, method, amount_minor_units)
+  SELECT repeat('o', 22), id, 'online', 100 FROM bills''');
+      final online = (await bill()).payments.last;
+      expect((online.method, online.canUndo), (PaymentMethod.online, false));
+      expectRefused(await undo(online.id), {'payment': 'online'});
+      expect((await bill()).due, _eur(400));
+
+      expect((await undo(999999)).errorOrNull?.code, ApiErrorCode.notFound);
+      // Not a payment, but the refund.
+      expect(
+        (await undo(online.id! - 1)).errorOrNull?.code,
+        ApiErrorCode.notFound,
+      );
+      final guest = await venue.guest.call(
+        undoPayment,
+        UndoPaymentRequest(counted.id!),
+      );
+      expect(guest.errorOrNull?.code, ApiErrorCode.unauthorized);
+    });
+
+    test('a bill does not open where others sit, or without a table', () async {
+      await pay(1000);
+      final closed = (await paid()).single;
+      final payment = closed.payments.single;
+      await pool.execute('''
+INSERT INTO bills (table_id, currency_code)
+  SELECT id, 'EUR' FROM venue_tables WHERE name = '1' ''');
+      expectRefused(await undo(payment.id), {'table': 'taken'});
+      await pool.execute('DELETE FROM bills WHERE closed_at IS NULL');
+      await pool.execute("DELETE FROM venue_tables WHERE name = '1'");
+      expectRefused(await undo(payment.id), {'table': 'gone'});
+      expect(await paid(), [closed]);
+    });
+
     test('says what was paid, and what can be undone', () async {
       await pay(400, .card);
       await reverse('undo', 400);

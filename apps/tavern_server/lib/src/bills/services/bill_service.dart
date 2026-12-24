@@ -3,14 +3,19 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../repositories/bill_move_repository.dart';
 import '../repositories/bill_repository.dart';
+import '../repositories/payment_undo_repository.dart';
 
 /// Shows staff the open bills, takes payments for them, and moves them.
 class BillService(
   final BillRepository _bills,
-  final BillMoveRepository _moves, {
+  final BillMoveRepository _moves,
+  final PaymentUndoRepository _undos, {
 
   /// Called after a payment is stored, such as to tell the staff's screens.
   final void Function()? _onPaid,
+
+  /// Called after a payment was undone, which can also change receipts.
+  final void Function()? _onUndone,
 
   /// Called after orders have moved to another table.
   final void Function()? _onMoved,
@@ -28,6 +33,15 @@ class BillService(
   /// The bills that are paid, the last one first.
   Future<PaidBillsDto> paid(PaidBillsRequest request) =>
       _bills.paid(after: request.after);
+
+  /// Notes for [accountId] that a payment never happened.
+  Future<ApiResult<void>> undoPayment(
+    UndoPaymentRequest request, {
+    required String accountId,
+  }) async => _announced(
+    await _undos.undo(request.paymentId, accountId: accountId),
+    _onUndone,
+  );
 
   /// Notes that a guest has got their money back from [accountId].
   Future<ApiResult<void>> finishMoneyBack(
