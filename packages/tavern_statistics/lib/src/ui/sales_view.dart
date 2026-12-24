@@ -3,9 +3,10 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/sales_period.dart';
+import 'sales_chart.dart';
 import 'statistics_strings.dart';
 
-/// The figures and best sellers of [period], in one currency at a time.
+/// The figures, charts and best sellers of [period], in one currency at a time.
 class SalesView extends StatefulWidget {
   /// Creates the view.
   const SalesView({required this.period, required this.statistics, super.key});
@@ -38,6 +39,7 @@ class _SalesViewState extends State<SalesView> {
       (sales) => sales.currencyCode == _currency,
       orElse: () => currencies.first,
     );
+    final period = widget.period;
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 12,
@@ -56,6 +58,46 @@ class _SalesViewState extends State<SalesView> {
             ),
           ),
         _figures(theme, strings, sales),
+        // Guests can pay for an order from before.
+        if (!sales.days.any((day) => day.orders > 0))
+          Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(strings.empty, textAlign: .center),
+          )
+        else ...[
+          if (period.length != .day)
+            SalesChart(
+              id: 'days',
+              title: strings.byDay,
+              currencyCode: sales.currencyCode,
+              columns: [
+                for (final (i, day) in period.days.indexed)
+                  (
+                    name: strings.dayName(day),
+                    tick: switch (period.length) {
+                      .month => i % 5 == 0 ? '${day.day}' : null,
+                      _ => strings.weekdays[i].substring(0, 3),
+                    },
+                    sales: sales.days[i],
+                  ),
+              ],
+            ),
+          SalesChart(
+            id: 'hours',
+            title: strings.byHour,
+            currencyCode: sales.currencyCode,
+            columns: [
+              for (final (i, sales) in sales.hours.indexed)
+                (
+                  name: strings.hourName((SalesPeriod.startHour + i) % 24),
+                  tick: i % 4 == 0
+                      ? '${(SalesPeriod.startHour + i) % 24}:00'
+                      : null,
+                  sales: sales,
+                ),
+            ],
+          ),
+        ],
         if (sales.items.isNotEmpty) _items(theme, strings, sales),
         Text(
           strings.explanation,
