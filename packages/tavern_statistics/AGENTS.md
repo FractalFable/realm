@@ -1,0 +1,8 @@
+# packages/tavern_statistics
+
+- **Purpose**: How much the venue sells, for Tavern's admins.
+- **Allowed deps**: `flutter_bloc`, `material_ui`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`, `tavern_core`, `tavern_protocol`.
+- **Public API**: `lib/tavern_statistics.dart` (`StatisticsCubit`, `SalesPeriod`, `StatisticsRepository`, `ApiStatisticsRepository`, `FakeStatisticsRepository`).
+- **Commands**: `./scripts/check.sh --quiet packages/tavern_statistics`.
+- **Invariants**: The server adds up all sums, and lets only admins see them; a day starts at 5:00 in the time zone of the device, so the hours after midnight belong to the evening before; an answer for a period that is no longer shown is dropped.
+- **Tier**: at least Tier 2; run `./scripts/changes.py`.
