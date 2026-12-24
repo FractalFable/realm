@@ -73,6 +73,7 @@ void main() {
           'paymentsEnabled': false,
           'aiAssistantEnabled': true,
           'eventsEnabled': false,
+          'itemOptionsEnabled': false,
         }),
       );
     },

@@ -222,6 +222,7 @@ Future<void> _serve() async {
   final venue = venueFile == null ? null : readVenueFile(File(venueFile));
   final besteronStandIn = _readStandIn();
   final isOrderingOn = _readSwitch('ONLINE_ORDERING', ifUnset: true);
+  final areOptionsOn = _readSwitch('ITEM_OPTIONS', ifUnset: true);
   final hasEvents = _readSwitch('EVENTS', ifUnset: true);
 
   final database = await _openDatabase(publicUrl: publicUrl);
@@ -263,6 +264,7 @@ Future<void> _serve() async {
         // On by default. Without a database there is nowhere to keep anything.
         eventsEnabled: database != null && hasEvents,
         onlineOrderingEnabled: database != null && isOrderingOn,
+        itemOptionsEnabled: areOptionsOn,
       ),
       trustProxy: _setting('TRUST_PROXY') == 'true',
     );

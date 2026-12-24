@@ -180,6 +180,7 @@ RelicApp createTavernServerApp({
       registerMenuEndpoints(
         app,
         menu ?? InMemoryMenuRepository(),
+        hasOptions: capabilities.itemOptionsEnabled,
         limiter: reads(),
       );
       if (payOnline != null) {
