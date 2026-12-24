@@ -7,6 +7,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../sample.dart';
 
@@ -101,6 +102,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(key('mine_button'), findsOneWidget);
     expect(key('cart_button'), findsNothing);
+  });
+
+  testWidgets('names the options of an order', (tester) async {
+    await pump(tester);
+    await tap(tester, 'add_Lager');
+    await tap(tester, 'cart_button');
+    await tap(tester, 'place_button');
+    repository.orders.updateAll(
+      (_, order) => OrderDto(
+        id: order.id,
+        number: order.number,
+        table: order.table,
+        status: order.status,
+        placedAt: order.placedAt,
+        lines: [
+          OrderLineDto(
+            name: lager.name,
+            quantity: 1,
+            unitPrice: lager.price,
+            options: [lager.name, soup.name],
+          ),
+        ],
+        note: null,
+        total: order.total,
+      ),
+    );
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pumpAndSettle();
+    expect(find.text('Lager, Soup'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('only sends the same order again after a lost answer', (

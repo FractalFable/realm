@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_bills/src/ui/bills_strings.dart';
 import 'package:tavern_bills/tavern_bills.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../sample.dart';
 import 'pump_bills.dart';
@@ -45,6 +47,42 @@ void main() {
     await tap(tester, 'move_to_2');
     expect(tables(), '2');
     expect(repository.bills.single.orders, hasLength(3));
+  });
+
+  testWidgets('names what the guest picked', (tester) async {
+    final OrderDto(:id, :number, :table, :status, :placedAt, :lines, :total) =
+        sampleOrder(1);
+    final order = OrderDto(
+      id: id,
+      number: number,
+      table: table,
+      status: status,
+      placedAt: placedAt,
+      lines: [
+        OrderLineDto(
+          name: lines.first.name,
+          quantity: lines.first.quantity,
+          unitPrice: lines.first.unitPrice,
+          options: [
+            LocalizedText(const {'en': 'With lime'}),
+            LocalizedText(const {'en': 'No foam'}),
+          ],
+        ),
+        lines.last,
+      ],
+      note: null,
+      total: total,
+    );
+    repository = FakeBillRepository(
+      bills: [
+        sampleBill('1', orders: [order]),
+      ],
+      tables: [sampleTable('1')],
+    );
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    expect(find.text('3 × House lager\nWith lime, No foam'), findsOneWidget);
+    expect(find.text('1 × Soup'), findsOneWidget);
   });
 
   testWidgets('moves one order, and closes after the last one', (tester) async {

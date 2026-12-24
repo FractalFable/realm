@@ -10,6 +10,7 @@ TicketDto sampleTicket(
   int minutesAgo = 5,
   String? note,
   bool hasRecipe = false,
+  List<LocalizedText> options = const [],
 }) => TicketDto(
   orderId: 'o$number',
   number: number,
@@ -22,9 +23,15 @@ TicketDto sampleTicket(
       name: LocalizedText(const {'en': 'Soup of the day', 'sl': 'Juha dneva'}),
       quantity: 2,
       hasRecipe: hasRecipe,
+      options: options,
     ),
   ],
   note: note,
 );
+
+final sampleOptions = [
+  LocalizedText(const {'en': 'Extra bread', 'sl': 'Dodaten kruh'}),
+  LocalizedText(const {'en': 'Cream', 'sl': 'Smetana'}),
+];
 
 final offline = ApiError(code: .networkError, message: 'Offline.');

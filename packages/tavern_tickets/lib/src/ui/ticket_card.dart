@@ -124,9 +124,23 @@ class TicketCard extends StatelessWidget {
 
   Widget _line(BuildContext context, int index, TicketLineDto line) {
     final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
-    final text = Text(
-      '${line.quantity} × ${line.name.resolve(strings.name)}',
-      style: textTheme.titleLarge,
+    final text = Column(
+      crossAxisAlignment: .start,
+      children: [
+        Text(
+          '${line.quantity} × ${line.name.resolve(strings.name)}',
+          style: textTheme.titleLarge,
+        ),
+        // Each on its own line, because nobody may miss one.
+        for (final option in line.options)
+          Padding(
+            padding: const EdgeInsets.only(left: 24),
+            child: Text(
+              '+ ${option.resolve(strings.name)}',
+              style: textTheme.titleMedium,
+            ),
+          ),
+      ],
     );
     if (!line.hasRecipe) {
       return text;

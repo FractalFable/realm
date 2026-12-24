@@ -8,6 +8,7 @@ OrderDto sampleOrder(
   int number, {
   OrderStatus status = .placed,
   String? note,
+  List<LocalizedText> options = const [],
 }) => OrderDto(
   id: 'o$number',
   number: number,
@@ -19,6 +20,7 @@ OrderDto sampleOrder(
       name: LocalizedText(const {'en': 'House lager', 'sl': 'Hišno pivo'}),
       quantity: 2,
       unitPrice: Money(minorUnits: 380, currencyCode: 'EUR'),
+      options: options,
     ),
   ],
   note: note,

@@ -76,6 +76,20 @@ void main() {
     expect(find.textContaining('No open orders'), findsOneWidget);
   });
 
+  testWidgets('says what the guest picked', (tester) async {
+    repository = FakeOrderBoardRepository([
+      sampleOrder(
+        1,
+        options: [
+          LocalizedText(const {'en': 'With lime'}),
+          LocalizedText(const {'en': 'No foam'}),
+        ],
+      ),
+    ]);
+    await pump(tester);
+    expect(find.text('With lime, No foam'), findsOneWidget);
+  });
+
   testWidgets('can skip to served, and cancels only after a question', (
     tester,
   ) async {
