@@ -19,6 +19,7 @@ export 'src/online_payments_endpoints.dart';
 export 'src/opening_hours.dart';
 export 'src/orders.dart';
 export 'src/orders_endpoints.dart';
+export 'src/paid_bills.dart';
 export 'src/push.dart';
 export 'src/push_endpoints.dart';
 export 'src/recipes.dart';

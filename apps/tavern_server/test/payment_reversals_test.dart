@@ -184,8 +184,66 @@ INSERT INTO order_lines
       await pay(700);
     });
 
+    test('says what was paid, and what can be undone', () async {
+      await pay(400, .card);
+      await reverse('undo', 400);
+      await pay(300, .card);
+      await reverse('refund', 50);
+      expect((await bill()).payments.single.canUndo, isFalse);
+      await pay(700);
+      final paid = await venue.waiter.call(
+        getPaidBills,
+        const PaidBillsRequest(),
+      );
+      final one = paid.valueOrNull!.bills.single;
+      expect((one.table.name, one.total), ('1', _eur(1000)));
+      expect(
+        [for (final p in one.payments) (p.method, p.amount, p.canUndo)],
+        [
+          (PaymentMethod.card, _eur(300), false),
+          (PaymentMethod.cash, _eur(700), true),
+        ],
+      );
+      final guest = await venue.guest.call(
+        getPaidBills,
+        const PaidBillsRequest(),
+      );
+      expect(guest.errorOrNull?.code, ApiErrorCode.unauthorized);
+    });
+
+    test('paid bills come in pages, the last one first', () async {
+      const count = BillRepository.paidPageSize + 2;
+      await pool.execute('DELETE FROM order_lines');
+      await pool.execute('DELETE FROM orders');
+      await pool.execute('DELETE FROM bills');
+      await pool.executeAll('''
+INSERT INTO bills (currency_code, opened_at, closed_at)
+  SELECT 'EUR', '2030-01-01', '2030-01-01'::timestamptz + n * interval '1 hour'
+  FROM generate_series(1, $count) n;
+INSERT INTO orders (bill_id, table_name, token_hash)
+  SELECT id, 'T', sha256(id::text::bytea) FROM bills;
+INSERT INTO payment_events (key, bill_id, method, amount_minor_units)
+  SELECT left(translate(id::text, '-', ''), 22), id, 'online', 100 FROM bills;
+INSERT INTO bills (currency_code, closed_at) VALUES ('EUR', now());''');
+      Future<PaidBillsDto> page(String? after) async =>
+          (await venue.waiter.call(
+            getPaidBills,
+            PaidBillsRequest(after: after),
+          )).valueOrNull!;
+      final first = await page(null);
+      final second = await page(first.bills.last.id);
+      expect((first.hasMore, second.hasMore), (true, false));
+      final times = [
+        for (final bill in [...first.bills, ...second.bills]) bill.closedAt,
+      ];
+      expect(times, hasLength(count));
+      expect(times, [...times]..sort((a, b) => b.compareTo(a)));
+      expect((await page('nonsense')).bills, isEmpty);
+    });
+
     test('the database refuses rows that make no sense', () async {
       await pay(300);
+      await expectLater(reverse('undo', 100), throwsA(isA<ServerException>()));
       await reverse('undo', 300);
       await expectLater(reverse('undo', 300), throwsA(isA<ServerException>()));
       await expectLater(reverse('refund', 1), throwsA(isA<ServerException>()));

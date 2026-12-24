@@ -119,7 +119,8 @@ FROM menu_categories LIMIT 1'''),
 
     expect((await pay(two.id, 1000, method: .card)).isOk, isTrue);
     final part = (await bills()).last;
-    expect(part.payments, [PaymentDto(method: .card, amount: _money(1000))]);
+    final paid = part.payments.single;
+    expect((paid.method, paid.amount), (PaymentMethod.card, _money(1000)));
     expect((part.total, part.due), (_money(1260), _money(260)));
     expect((await pay(two.id, 260)).isOk, isTrue);
     expect(await bills(), [one]);

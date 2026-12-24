@@ -1,6 +1,7 @@
 import 'package:realm_protocol/realm_protocol.dart';
 
 import 'bills.dart';
+import 'paid_bills.dart';
 
 /// `GET /api/v1/bills/open`: every bill that is not paid yet. This and all
 /// below are for everyone who is signed in.
@@ -65,6 +66,20 @@ const finishMoneyBack = Endpoint<FinishMoneyBackRequest, EmptyPayload>.post(
   decodeResponse: EmptyPayload.fromJson,
   encodeResponse: _encodeEmpty,
 );
+
+/// `POST /api/v1/bills/paid`: the bills that are paid, some at a time.
+const getPaidBills = Endpoint<PaidBillsRequest, PaidBillsDto>.post(
+  '/api/v1/bills/paid',
+  decodeRequest: PaidBillsRequest.fromJson,
+  encodeRequest: _encodePaidRequest,
+  decodeResponse: PaidBillsDto.fromJson,
+  encodeResponse: _encodePaid,
+);
+
+Map<String, Object?> _encodePaidRequest(PaidBillsRequest value) =>
+    value.toJson();
+
+Map<String, Object?> _encodePaid(PaidBillsDto value) => value.toJson();
 
 Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
 
