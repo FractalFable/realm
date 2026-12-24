@@ -5,6 +5,8 @@ import 'package:relic/relic.dart' hide Result;
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import 'src/assistant/endpoints/assistant_endpoints.dart';
+import 'src/assistant/services/assistant_service.dart';
 import 'src/bills/endpoints/bill_endpoints.dart';
 import 'src/bills/services/bill_service.dart';
 import 'src/calls/endpoints/table_call_endpoints.dart';
@@ -49,6 +51,8 @@ export 'src/assistant/llm/chat_completions_llm.dart';
 export 'src/assistant/llm/llm_key.dart';
 export 'src/assistant/llm/llm_provider.dart';
 export 'src/assistant/lookups/assistant_lookups.dart';
+export 'src/assistant/services/assistant_service.dart';
+export 'src/assistant/services/assistant_tools.dart';
 export 'src/bills/repositories/bill_move_repository.dart';
 export 'src/bills/repositories/bill_repository.dart';
 export 'src/bills/repositories/payment_undo_repository.dart';
@@ -121,7 +125,8 @@ export 'src/venue/repositories/venue_repository.dart';
 /// orders and calls through [push].
 /// Admins publish [events] and photos, if [capabilities] has them turned on.
 /// Admins see in [statistics] how much the venue sells. Orders take from the
-/// [stock], if the venue counts any.
+/// [stock], if the venue counts any. Staff can ask the [assistant] once the
+/// venue has a key for a language model.
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
@@ -143,6 +148,7 @@ RelicApp createTavernServerApp({
   StatisticsRepository? statistics,
   StockService? stock,
   OnlinePaymentService? onlinePayments,
+  AssistantService? assistant,
   LiveHub? live,
   PushService? push,
   VenueCapabilities capabilities = const VenueCapabilities(),
@@ -152,9 +158,12 @@ RelicApp createTavernServerApp({
   // Guests on the venue's Wi-Fi share one address, so leave room for all.
   RateLimiter reads() => RateLimiter(maxRequests: 600, trustProxy: trustProxy);
   final payOnline = capabilities.onlineOrderingEnabled ? onlinePayments : null;
-  Future<VenueCapabilities> currentCapabilities() async => payOnline == null
-      ? capabilities
-      : capabilities.copyWith(paymentsEnabled: await payOnline.isAvailable());
+  final askable = staff == null ? null : assistant;
+  Future<VenueCapabilities> currentCapabilities() async =>
+      capabilities.copyWith(
+        paymentsEnabled: await payOnline?.isAvailable(),
+        aiAssistantEnabled: await askable?.isAvailable(),
+      );
   return createRealmApp(
     RealmServerSpec(
       serviceName: 'tavern_server',
@@ -225,6 +234,9 @@ RelicApp createTavernServerApp({
         }
         if (statistics != null) {
           registerStatisticsEndpoints(app, statistics, staff.auth);
+        }
+        if (assistant != null) {
+          registerAssistantEndpoints(app, assistant, staff.auth);
         }
         if (stock != null) {
           registerStockEndpoints(app, stock, staff.auth);

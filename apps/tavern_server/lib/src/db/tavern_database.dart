@@ -14,6 +14,9 @@ import 'package:tavern_protocol/tavern_protocol.dart'
         tableCallsChangedEvent,
         tablesChangedEvent;
 
+import '../assistant/llm/llm_key.dart';
+import '../assistant/lookups/assistant_lookups.dart';
+import '../assistant/services/assistant_service.dart';
 import '../bills/repositories/bill_move_repository.dart';
 import '../bills/repositories/bill_repository.dart';
 import '../bills/repositories/payment_undo_repository.dart';
@@ -255,6 +258,23 @@ final class TavernDatabase._(
   late final StockService stock = StockService(
     StockRepository(_pool),
     onChanged: () => live.publish(stockChangedEvent),
+  );
+
+  /// Answers questions of staff.
+  late final AssistantService assistant = AssistantService(
+    loadKey: () => integrations.keyFor(.aiLlm),
+    open: (key) => openLlm(key, client: _client),
+    lookups: AssistantLookups(
+      menu: menu.load,
+      stock: stock.load,
+      recipes: recipes.load,
+      bills: bills.open,
+      calls: calls.open,
+      sales: statistics.sales,
+    ),
+    menu: menu.load,
+    stock: stock.load,
+    onError: (error) => stderr.writeln('Assistant: ${error.reason}'),
   );
 
   /// Lets guests pay online. Tests can set a [besteronStandIn].
