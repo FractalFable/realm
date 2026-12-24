@@ -11,6 +11,8 @@ import 'src/menu/repositories/menu_repository.dart';
 import 'src/menu/services/menu_edit_service.dart';
 import 'src/orders/endpoints/order_endpoints.dart';
 import 'src/orders/services/order_service.dart';
+import 'src/shifts/endpoints/shift_endpoints.dart';
+import 'src/shifts/services/shift_service.dart';
 import 'src/staff/endpoints/staff_endpoints.dart';
 import 'src/staff/services/staff_service.dart';
 import 'src/tables/endpoints/table_endpoints.dart';
@@ -25,6 +27,8 @@ export 'src/menu/repositories/postgres_menu_repository.dart';
 export 'src/menu/services/menu_edit_service.dart';
 export 'src/orders/repositories/order_repository.dart';
 export 'src/orders/services/order_service.dart';
+export 'src/shifts/repositories/shift_repository.dart';
+export 'src/shifts/services/shift_service.dart';
 export 'src/staff/repositories/staff_repository.dart';
 export 'src/staff/services/staff_service.dart';
 export 'src/tables/repositories/table_repository.dart';
@@ -35,7 +39,7 @@ export 'src/venue/repositories/venue_repository.dart';
 /// Creates the Tavern [RelicApp] router, serving [venue] and [menu].
 ///
 /// Staff can sign in only with [staff], which needs a database, and can then
-/// change the menu with [menuEditing], and the [tables].
+/// change the menu with [menuEditing], the [tables], and the [shifts].
 /// Guests can place [orders] if [capabilities] has online ordering turned on.
 /// Their screens hear about changes through [live].
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
@@ -47,6 +51,7 @@ RelicApp createTavernServerApp({
   MenuEditService? menuEditing,
   TableService? tables,
   OrderService? orders,
+  ShiftService? shifts,
   LiveHub? live,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
@@ -89,6 +94,9 @@ RelicApp createTavernServerApp({
         }
         if (tables != null) {
           registerTableEndpoints(app, tables, staff.auth, limiter: reads());
+        }
+        if (shifts != null) {
+          registerShiftEndpoints(app, shifts, staff.auth);
         }
         if (live != null) {
           app.serveLive(
