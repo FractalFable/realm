@@ -138,7 +138,11 @@ class _StaffShellState extends State<StaffShell> {
       // Last, so that the others stay where they are when it appears.
       if (context.watch<FiscalReceiptsCubit>().state
           case FiscalReceiptsReady(:final all)
-          when all.isOn || all.receipts.isNotEmpty)
+          when all.isOn ||
+              all.receipts.isNotEmpty ||
+              all.corrections.isNotEmpty ||
+              // Nobody is thrown out after the last correction.
+              _selected == _receipts.key)
         _receipts,
     ];
     // Someone who is no longer an admin starts again.

@@ -16,6 +16,9 @@ abstract interface class FiscalRepository {
   /// Stops sending a bill, because staff take care of it in the till.
   Future<ApiResult<void>> finishByHand(FiscalReceiptByHandRequest request);
 
+  /// Says that staff have made the correction [id] in the till.
+  Future<ApiResult<void>> finishCorrection(int id);
+
   /// Fetches the settings, and what the till offers.
   Future<ApiResult<FiscalSetupDto>> setup();
 
@@ -50,6 +53,10 @@ final class ApiFiscalRepository implements FiscalRepository {
       _api.call(finishFiscalReceiptByHand, request);
 
   @override
+  Future<ApiResult<void>> finishCorrection(int id) =>
+      _api.call(finishFiscalCorrection, FinishFiscalCorrectionRequest(id));
+
+  @override
   Future<ApiResult<FiscalSetupDto>> setup() =>
       _api.call(getFiscalSetup, const EmptyPayload());
 
@@ -71,6 +78,7 @@ class FakeFiscalRepository implements FiscalRepository {
   FakeFiscalRepository({
     this.isOn = true,
     this.all = const [],
+    this.corrections = const [],
     FiscalSetupDto? setup,
     MenuDto? menu,
   }) : currentSetup =
@@ -92,6 +100,9 @@ class FakeFiscalRepository implements FiscalRepository {
 
   /// The receipts as they are now.
   List<FiscalReceiptDto> all;
+
+  /// What staff still have to correct in the till.
+  List<FiscalCorrectionDto> corrections;
 
   /// The settings as they are now, and what the till offers.
   FiscalSetupDto currentSetup;
@@ -151,8 +162,18 @@ class FakeFiscalRepository implements FiscalRepository {
   ];
 
   @override
-  Future<ApiResult<FiscalReceiptsDto>> receipts() =>
-      _answer(() => FiscalReceiptsDto(isOn: isOn, receipts: all));
+  Future<ApiResult<FiscalReceiptsDto>> receipts() => _answer(
+    () =>
+        FiscalReceiptsDto(isOn: isOn, receipts: all, corrections: corrections),
+  );
+
+  @override
+  Future<ApiResult<void>> finishCorrection(int id) => _answer(() {
+    corrections = [
+      for (final other in corrections)
+        if (other.id != id) other,
+    ];
+  });
 
   @override
   Future<ApiResult<void>> retry(RetryFiscalReceiptRequest request) =>

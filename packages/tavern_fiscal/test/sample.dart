@@ -18,6 +18,21 @@ FiscalReceiptDto sampleReceipt(
   detail: detail,
 );
 
+/// Something about 12.50 euros to correct in the till.
+FiscalCorrectionDto sampleCorrection(
+  int id,
+  FiscalCorrectionKind kind, {
+  String? officeCode = 'eor-1',
+}) => FiscalCorrectionDto(
+  id: id,
+  kind: kind,
+  billId: '0123456789',
+  tableName: 'Terrace $id',
+  amount: Money(minorUnits: 1250, currencyCode: 'EUR'),
+  createdAt: DateTime(2026, 12, 24, 18, 5),
+  officeCode: officeCode,
+);
+
 /// A menu with a beer, a wine and a soup.
 final sampleMenu = MenuDto(
   categories: [

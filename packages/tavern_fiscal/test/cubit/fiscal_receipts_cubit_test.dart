@@ -111,6 +111,21 @@ void main() {
     expect(ready().needsStaff, 0);
   });
 
+  test('a correction needs staff until somebody has made it', () async {
+    repository.corrections = [sampleCorrection(1, .undo)];
+    await cubit.refresh();
+    expect(ready().needsStaff, 2);
+    final correction = ready().all.corrections.single;
+    repository.errors.add(offline);
+    expect(await cubit.finishCorrection(correction), offline);
+    expect(ready().needsStaff, 2);
+    final first = cubit.finishCorrection(correction);
+    expect(ready().busy, {'correction 1'});
+    expect(await first, isNull);
+    expect(ready().needsStaff, 1);
+    expect(ready().busy, isEmpty);
+  });
+
   test('says why a change failed, and fetches what is true now', () async {
     await cubit.refresh();
     final conflict = ApiError(code: .conflict, message: 'Changed');
