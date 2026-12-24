@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // The one path that has to work: an admin sets up the venue and a table, a guest
 // orders from the QR link, the staff see it at once, the guest sees how it goes,
-// asks for the bill, moves to another table, and pays. Then the admin plans a
-// shift, saves an API key, and gets a notification. Real apps, real server, and an empty Postgres that
-// is gone afterwards.
+// asks for the bill, moves to another table, and pays. Then the admin counts
+// the cash, plans a shift, saves an API key, and gets a notification. Real
+// apps, real server, and an empty Postgres that is gone afterwards.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -356,6 +356,26 @@ try {
   if (bills.length) throw new Error(`the bill is still open: ${JSON.stringify(bills)}`);
   await staff.page.screenshot({ path: join(outDir, 'paid.png') });
 
+  // The shift ends: count the cash, and look at the report on paper.
+  await staff.tap('tavern_staff_nav_cash');
+  await staff.sees('Cash taken');
+  await staff.page.screenshot({ path: join(outDir, 'cash_open.png') });
+  await staff.tap('tavern_cash_count_button');
+  await staff.type('tavern_cash_float_field', '100');
+  await staff.type('tavern_cash_counted_field', '103.30');
+  await staff.sees('-€0.50');
+  await staff.page.screenshot({ path: join(outDir, 'cash_count.png') });
+  await staff.tap('tavern_cash_save_button');
+  await staff.sees('Cash report 1');
+  await staff.page.screenshot({ path: join(outDir, 'cash_report.png') });
+  const paper = staff.page.waitForEvent('popup');
+  await staff.tap('tavern_cash_print_button');
+  await (await paper).getByText('Cash report 1').waitFor({ timeout: 10000 });
+  await (await paper).screenshot({ path: join(outDir, 'cash_paper.png') });
+  await (await paper).close();
+  await staff.tap('tavern_cash_close_button');
+  await staff.sees('There is nothing to count');
+
   await staff.tap('tavern_staff_nav_shifts');
   await staff.tap('tavern_shifts_types_button');
   await staff.tap('tavern_shifts_add_type_button');
@@ -408,7 +428,7 @@ try {
   await staff.sees('Add table');
   if (problems.length) throw new Error(problems.join('\n'));
 
-  console.log('ORDER_E2E_OK: a guest ordered, called, moved, and paid, and the admin planned a shift, saved an API key, and got notifications');
+  console.log('ORDER_E2E_OK: a guest ordered, called, moved, and paid, and the admin counted the cash, planned a shift, saved an API key, and got notifications');
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {
     await page.screenshot({ path: join(outDir, `failed_${who}.png`) }).catch(() => {});

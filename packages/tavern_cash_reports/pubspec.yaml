@@ -17,7 +17,9 @@ dependencies:
   material_ui: ^1.8.0
   meta: ^1.17.0
   realm_client: ^0.1.0
+  realm_core: ^0.1.0
   realm_protocol: ^0.1.0
+  realm_ui: ^0.1.0
   tavern_core: ^0.1.0
   tavern_protocol: ^0.1.0
 

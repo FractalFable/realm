@@ -3,3 +3,4 @@ library;
 
 export 'src/cubit/cash_reports_cubit.dart';
 export 'src/repositories/cash_report_repository.dart';
+export 'src/ui/cash_reports_screen.dart';
