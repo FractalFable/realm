@@ -22,11 +22,11 @@ typedef OrderedItem = ({
 /// Stores orders and the bills they belong to in Postgres.
 class OrderRepository(final Pool<void> _database) {
   /// Stores an order, unless there is one with this token already: then that
-  /// one is the answer.
+  /// one is the answer, and not new.
   ///
   /// [check] sees the items as the menu has them now, without those that are
   /// gone, and says what is wrong.
-  Future<ApiResult<OrderDto>> place(
+  Future<ApiResult<({OrderDto order, bool isNew})>> place(
     PlaceOrderRequest request, {
     required Uint8List tokenHash,
     required String? note,
@@ -49,7 +49,7 @@ WHERE code = @code FOR NO KEY UPDATE'''),
       'hash': tokenHash,
     });
     if (known.isNotEmpty) {
-      return Ok(known.single);
+      return Ok((order: known.single, isNew: false));
     }
     if (tables.isEmpty) {
       return Err(_noTable);
@@ -101,7 +101,7 @@ FROM unnest(@ids:_text, @names:_text, @quantities:_int4, @prices:_int8,
       },
     );
     final placed = await _read(tx, 'id = @id:uuid', {'id': orderId});
-    return Ok(placed.single);
+    return Ok((order: placed.single, isNew: true));
   });
 
   /// The items of [wanted] that are on the menu, in the same order.

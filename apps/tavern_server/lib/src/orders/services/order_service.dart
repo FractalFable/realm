@@ -13,6 +13,10 @@ class OrderService(
 
   /// Called after every change is stored, such as to tell the staff's screens.
   final void Function()? _onChanged,
+
+  /// Called after a new order is stored, but not when a guest's app sends the
+  /// same one again.
+  final void Function(OrderDto order)? _onPlaced,
 }) {
   /// Places an order at the prices that are on the menu now.
   Future<ApiResult<OrderDto>> place(PlaceOrderRequest request) async {
@@ -32,7 +36,10 @@ class OrderService(
       note: note,
       check: (items) => _check(request, items),
     );
-    return _announced(result);
+    if (result case Ok(value: (:final order, isNew: true))) {
+      _onPlaced?.call(order);
+    }
+    return _announced(result).map((placed) => placed.order);
   }
 
   /// The orders that belong to a guest's tokens.
