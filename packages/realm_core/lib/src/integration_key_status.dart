@@ -22,6 +22,21 @@ enum IntegrationProvider {
   }
 }
 
+/// The longest API key that the server saves, in characters.
+const int maxApiKeyLength = 4096;
+
+/// Removes the space that copying adds around [text]. Returns `null` if the rest
+/// cannot be an API key: it is empty, too long, or has other characters than
+/// printable ASCII, such as a space or a line break.
+String? normalizeApiKey(String text) {
+  final key = text.trim();
+  return key.length <= maxApiKeyLength && _apiKeyPattern.hasMatch(key)
+      ? key
+      : null;
+}
+
+final RegExp _apiKeyPattern = RegExp(r'^[\x21-\x7E]+$');
+
 /// Storage source backing an operator integration credential on the backend.
 enum KeySource {
   unconfigured,
