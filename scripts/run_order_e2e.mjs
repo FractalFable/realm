@@ -4,8 +4,9 @@
 // asks for the bill, moves to another table, and pays. Then the admin counts the
 // cash, plans a shift, looks at the statistics, and saves the keys for online
 // payments, and the guest pays the next bill on the website. At last the admin gets
-// a notification. Real apps, real server, an empty Postgres that is gone
-// afterwards, and something that plays Besteron.
+// a notification, connects a pretend till, and sends a receipt again that it
+// refused. Real apps, real server, an empty Postgres that is gone afterwards, and
+// something that plays Besteron.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -141,6 +142,28 @@ async function startBesteron(guestUrl) {
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   return `http://127.0.0.1:${server.address().port}`;
+}
+
+/** Pretends to be eBlagajna. It refuses the first sale. */
+async function startTill() {
+  const sales = [];
+  const answers = {
+    token: { access_token: 'example-token', expires_in: 3600 },
+    articles: { results: [{ id: 42, name: 'House lager' }, { id: 43, name: 'Other' }] },
+    payment_methods: { results: [{ payment_method_id: 1, name: 'Cash' }, { payment_method_id: 2, name: 'Card' }] },
+    orders: { results: [{ id: 'sale-1' }] },
+  };
+  const server = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const what = new URL(req.url, 'http://x').pathname.split('/').pop();
+    if (what === 'orders') sales.push(JSON.parse(body));
+    const isRefused = what === 'orders' && sales.length === 1;
+    res.writeHead(isRefused ? 400 : 200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(isRefused ? { error: 'Example reason' } : (answers[what] ?? { additional: { zoi: 'z', eor: 'e' } })));
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  return { address: `http://127.0.0.1:${server.address().port}`, sales };
 }
 
 const types = {
@@ -520,6 +543,55 @@ try {
   await getNotified(staff);
   await staff.page.screenshot({ path: join(outDir, 'notifications.png') });
 
+  if (!deployed) {
+    const till = await startTill();
+    await staff.tap('tavern_staff_api_keys');
+    await staff.tap('tavern_integrations_edit_posFiscal');
+    await staff.type('tavern_integrations_server_field', till.address);
+    await staff.type('tavern_integrations_business_id_field', 'venue-1');
+    await staff.type('tavern_integrations_client_id_field', 'example-client');
+    await staff.type('tavern_integrations_client_secret_field', 'example-secret-1234567');
+    await staff.page.screenshot({ path: join(outDir, 'till_key.png') });
+    await staff.tap('tavern_integrations_confirm_button');
+    await staff.sees('Ends in 4567');
+    await staff.tap('tavern_staff_settings_back');
+    await staff.tap('tavern_staff_till');
+    await staff.tap('tavern_fiscal_cash');
+    await staff.tap('tavern_fiscal_cash_1');
+    await staff.tap('tavern_fiscal_card');
+    await staff.tap('tavern_fiscal_card_2');
+    await staff.tap('tavern_fiscal_match');
+    await staff.sees('Found 1');
+    await staff.tap('tavern_fiscal_on');
+    await staff.page.screenshot({ path: join(outDir, 'till_setup.png') });
+    await staff.tap('tavern_fiscal_save');
+    await staff.sees('Send real sales from now on?');
+    await staff.page.screenshot({ path: join(outDir, 'till_warning.png') });
+    await staff.tap('tavern_fiscal_confirm');
+    await staff.sees('Saved');
+
+    await guest.tap('tavern_order_add_lager');
+    await guest.tap('tavern_order_cart_button');
+    await guest.tap('tavern_order_place_button');
+    await guest.sees('Order 3: Sent');
+    await staff.tap('tavern_staff_nav_bills');
+    await staff.tap('tavern_bills_open_12');
+    await staff.tap('tavern_bills_cash_button');
+    await staff.tap('tavern_bills_confirm_button');
+    await staff.sees('Fiscal receipts that need you: 1');
+    await staff.page.screenshot({ path: join(outDir, 'receipt_notice.png') });
+    await staff.tap('tavern_staff_fiscal_notice');
+    await staff.sees('The till refused this bill.');
+    await staff.page.screenshot({ path: join(outDir, 'receipt_refused.png') });
+    await staff.page.locator('[flt-semantics-identifier^="tavern_fiscal_retry_"]').click();
+    await staff.sees('Issued');
+    await staff.page.screenshot({ path: join(outDir, 'receipt_issued.png') });
+    const [{ payments, articles }] = till.sales.slice(-1);
+    if (till.sales.length !== 2 || payments[0].payment_id !== 1 || articles[0].article_id !== 42) {
+      throw new Error(`the till got ${JSON.stringify(till.sales)}`);
+    }
+  }
+
   // On a phone, the sections that do not fit are behind a button.
   await staff.page.setViewportSize({ width: 390, height: 844 });
   await staff.tap('tavern_staff_nav_more');
@@ -529,8 +601,8 @@ try {
   await staff.sees('Add table');
   if (problems.length) throw new Error(problems.join('\n'));
 
-  const online = deployed ? '' : ', also online';
-  console.log(`ORDER_E2E_OK: a guest ordered, called, moved, and paid${online}, and the admin counted the cash, planned a shift, saved API keys, and got notifications`);
+  const [online, till] = deployed ? ['', ''] : [', also online', ', and the till made a receipt'];
+  console.log(`ORDER_E2E_OK: a guest ordered, called, moved, and paid${online}, and the admin counted the cash, planned a shift, saved API keys, and got notifications${till}`);
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {
     await page.screenshot({ path: join(outDir, `failed_${who}.png`) }).catch(() => {});

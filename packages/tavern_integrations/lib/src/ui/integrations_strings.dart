@@ -32,6 +32,10 @@ enum IntegrationsStrings {
     delete: 'Delete key',
     key: 'API key',
     clientId: 'Client ID (CID)',
+    serverAddress: 'Server address',
+    businessId: 'Business ID',
+    appClientId: 'Client ID',
+    clientSecret: 'Client secret',
     paymentKey: 'Payment key',
     testAccount: 'This is a test account. No real money moves.',
     from: 'From your account at',
@@ -75,6 +79,10 @@ enum IntegrationsStrings {
     delete: 'Izbriši ključ',
     key: 'Ključ API',
     clientId: 'ID stranke (CID)',
+    serverAddress: 'Naslov strežnika',
+    businessId: 'ID poslovne enote',
+    appClientId: 'ID odjemalca',
+    clientSecret: 'Skrivnost odjemalca',
     paymentKey: 'Plačilni ključ (Payment key)',
     testAccount: 'To je testni račun. Pravi denar se ne premika.',
     from: 'Iz vašega računa pri ponudniku',
@@ -113,6 +121,10 @@ enum IntegrationsStrings {
     required this.delete,
     required this.key,
     required this.clientId,
+    required this.serverAddress,
+    required this.businessId,
+    required this.appClientId,
+    required this.clientSecret,
     required this.paymentKey,
     required this.testAccount,
     required this.from,
@@ -149,6 +161,10 @@ enum IntegrationsStrings {
   final String delete;
   final String key;
   final String clientId;
+  final String serverAddress;
+  final String businessId;
+  final String appClientId;
+  final String clientSecret;
   final String paymentKey;
   final String testAccount;
   final String from;

@@ -7,11 +7,13 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
 
+import 'fiscal_receipts.dart';
+
 /// The settings section: notifications on this device, what the venue offers
-/// and, for admins, its API keys.
+/// and, for admins, its API keys and its till.
 class SettingsSection extends StatefulWidget {
-  /// Creates the section. It needs an [IntegrationRepository] and a
-  /// [NotificationsCubit] above it.
+  /// Creates the section. It needs an [IntegrationRepository], a
+  /// `FiscalRepository` and a [NotificationsCubit] above it.
   const SettingsSection({
     required this.capabilities,
     required this.isAdmin,
@@ -28,13 +30,16 @@ class SettingsSection extends StatefulWidget {
   State<SettingsSection> createState() => _SettingsSectionState();
 }
 
+/// What only admins can open here.
+enum _Page { keys, till }
+
 class _SettingsSectionState extends State<SettingsSection> {
-  bool _showsKeys = false;
+  _Page? _page;
 
   @override
   Widget build(BuildContext context) {
     final capabilities = widget.capabilities;
-    if (_showsKeys && widget.isAdmin) {
+    if (_page case final page? when widget.isAdmin) {
       return Column(
         crossAxisAlignment: .start,
         children: [
@@ -44,10 +49,15 @@ class _SettingsSectionState extends State<SettingsSection> {
               key: const ValueKey('tavern_staff_settings_back'),
               icon: const Icon(Icons.arrow_back),
               label: const Text('Settings'),
-              onPressed: () => setState(() => _showsKeys = false),
+              onPressed: () => setState(() => _page = null),
             ),
           ),
-          const Expanded(child: ApiKeys()),
+          Expanded(
+            child: switch (page) {
+              .keys => const ApiKeys(),
+              .till => const TillSetup(),
+            },
+          ),
         ],
       );
     }
@@ -75,21 +85,43 @@ class _SettingsSectionState extends State<SettingsSection> {
             ),
           ),
         ),
-        if (widget.isAdmin)
-          Semantics(
-            identifier: 'tavern_staff_api_keys',
-            child: ListTile(
-              key: const ValueKey('tavern_staff_api_keys'),
-              leading: const Icon(Icons.key_outlined),
-              title: const Text('API keys'),
-              subtitle: const Text('For payments, email and other services'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => setState(() => _showsKeys = true),
-            ),
+        if (widget.isAdmin) ...[
+          _link(
+            .keys,
+            id: 'tavern_staff_api_keys',
+            icon: Icons.key_outlined,
+            title: 'API keys',
+            subtitle: 'For payments, email and other services',
           ),
+          _link(
+            .till,
+            id: 'tavern_staff_till',
+            icon: Icons.receipt_outlined,
+            title: 'Till',
+            subtitle: 'Fiscal receipts for paid bills',
+          ),
+        ],
       ],
     );
   }
+
+  Widget _link(
+    _Page page, {
+    required String id,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) => Semantics(
+    identifier: id,
+    child: ListTile(
+      key: ValueKey(id),
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => setState(() => _page = page),
+    ),
+  );
 }
 
 /// The API keys, once the admin has confirmed their password.

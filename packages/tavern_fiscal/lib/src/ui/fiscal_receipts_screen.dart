@@ -128,7 +128,10 @@ class _ReceiptCard extends StatelessWidget {
               spacing: 12,
               children: [
                 Expanded(
-                  child: Text(receipt.tableName, style: textTheme.titleMedium),
+                  child: Text(
+                    strings.table(receipt.tableName),
+                    style: textTheme.titleMedium,
+                  ),
                 ),
                 Text(strings.price(total), style: textTheme.titleMedium),
               ],

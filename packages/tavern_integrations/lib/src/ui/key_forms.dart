@@ -44,6 +44,7 @@ class KeyForm {
   /// The form for [provider], or `null` if it has a single key.
   static KeyForm? of(IntegrationProvider provider) => switch (provider) {
     .payments => _besteron,
+    .posFiscal => _eblagajna,
     _ => null,
   };
 }
@@ -56,5 +57,20 @@ final _besteron = KeyForm(
     KeyField('client_id', (strings) => strings.clientId, isSecret: false),
     KeyField('payment_key', (strings) => strings.paymentKey),
     KeyField('api_key', (strings) => strings.key),
+  ],
+);
+
+final _eblagajna = KeyForm(
+  service: 'eBlagajna',
+  name: 'eblagajna',
+  fields: [
+    KeyField(
+      'server',
+      (strings) => '${strings.serverAddress} (api.eblagajna.com)',
+      isSecret: false,
+    ),
+    KeyField('business_id', (strings) => strings.businessId, isSecret: false),
+    KeyField('client_id', (strings) => strings.appClientId, isSecret: false),
+    KeyField('client_secret', (strings) => strings.clientSecret),
   ],
 );

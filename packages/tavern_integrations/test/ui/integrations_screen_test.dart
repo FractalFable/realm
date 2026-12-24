@@ -154,6 +154,22 @@ void main() {
     expect(repository.lastKey, 'besteron-test:42:a:b');
   });
 
+  testWidgets('asks for everything that the till needs', (tester) async {
+    await pump(tester);
+    await tap(tester, 'edit_posFiscal');
+    expect(_key('test_switch'), findsNothing);
+    for (final (field, text) in [
+      ('server', 'till.example.com'),
+      ('business_id', '7'),
+      ('client_id', 'c'),
+      ('client_secret', 's:1'),
+    ]) {
+      await tester.enterText(_key('${field}_field'), text);
+    }
+    await tap(tester, 'confirm_button');
+    expect(repository.lastKey, 'eblagajna:till.example.com:7:c:s%3A1');
+  });
+
   testWidgets('sends once, and stays open meanwhile', (tester) async {
     await pump(tester);
     await tap(tester, 'edit_aiLlm');

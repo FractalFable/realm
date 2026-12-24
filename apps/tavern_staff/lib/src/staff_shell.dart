@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_fiscal/tavern_fiscal.dart';
 
 import 'bill_closing.dart';
 import 'cash_up.dart';
+import 'fiscal_receipts.dart';
 import 'menu_editing.dart';
 import 'order_board.dart';
 import 'settings.dart';
@@ -29,7 +31,7 @@ class StaffShell extends StatefulWidget {
 }
 
 class _StaffShellState extends State<StaffShell> {
-  int _selected = 0;
+  String _selected = _forEveryone.first.key;
   final _more = MenuController();
 
   /// How many buttons fit at the bottom of a phone.
@@ -50,7 +52,14 @@ class _StaffShellState extends State<StaffShell> {
     (key: 'statistics', label: 'Statistics', icon: Icons.bar_chart_outlined),
   ];
 
-  void _select(int index) => setState(() => _selected = index);
+  /// Only if the till makes receipts, or has made some.
+  static const _Section _receipts = (
+    key: 'receipts',
+    label: 'Receipts',
+    icon: Icons.receipt_outlined,
+  );
+
+  void _select(_Section section) => setState(() => _selected = section.key);
 
   static Widget _icon(_Section section) => Semantics(
     identifier: 'tavern_staff_nav_${section.key}',
@@ -74,7 +83,7 @@ class _StaffShellState extends State<StaffShell> {
         onDestinationSelected: (index) {
           if (index < direct) {
             _more.close();
-            _select(index);
+            _select(sections[index]);
           } else {
             _more.isOpen ? _more.close() : _more.open();
           }
@@ -87,11 +96,11 @@ class _StaffShellState extends State<StaffShell> {
               icon: MenuAnchor(
                 controller: _more,
                 menuChildren: [
-                  for (final (index, section) in sections.indexed.skip(direct))
+                  for (final section in sections.skip(direct))
                     MenuItemButton(
                       key: ValueKey('tavern_staff_more_${section.key}'),
                       leadingIcon: _icon(section),
-                      onPressed: () => _select(index),
+                      onPressed: () => _select(section),
                       child: Text(section.label),
                     ),
                 ],
@@ -108,80 +117,103 @@ class _StaffShellState extends State<StaffShell> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => OrderListener(
+    child: BillKeeper(
+      child: FiscalKeeper(child: Builder(builder: _frame)),
+    ),
+  );
+
+  Widget _frame(BuildContext context) {
     final session = context.watch<SessionCubit>().state;
     final isAdmin = session is SignedIn && session.session.role == .admin;
-    final sections = [..._forEveryone, if (isAdmin) ..._forAdmins];
-    // Someone who is no longer an admin has fewer sections.
-    final selected = min(_selected, sections.length - 1);
+    final sections = [
+      ..._forEveryone,
+      if (isAdmin) ..._forAdmins,
+      // Last, so that the others stay where they are when it appears.
+      if (context.watch<FiscalReceiptsCubit>().state
+          case FiscalReceiptsReady(:final all)
+          when all.isOn || all.receipts.isNotEmpty)
+        _receipts,
+    ];
+    // Someone who is no longer an admin starts again.
+    final selected = max(
+      sections.indexWhere((section) => section.key == _selected),
+      0,
+    );
     final active = sections[selected];
-    return OrderListener(
-      child: BillKeeper(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isExpanded = constraints.maxWidth >= 1024;
-            return Scaffold(
-              key: const ValueKey('tavern_staff_scaffold'),
-              appBar: AppBar(
-                title: Text(
-                  '${widget.bootstrap.branding.name} — Staff',
-                  key: const ValueKey('tavern_staff_title'),
-                ),
-                bottom: const SignedInBar(),
-              ),
-              body: Row(
-                children: [
-                  if (isExpanded)
-                    NavigationRail(
-                      key: const ValueKey('tavern_staff_rail'),
-                      selectedIndex: selected,
-                      onDestinationSelected: _select,
-                      labelType: .all,
-                      scrollable: true,
-                      destinations: [
-                        for (final section in sections)
-                          NavigationRailDestination(
-                            icon: _icon(section),
-                            label: Text(section.label),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isExpanded = constraints.maxWidth >= 1024;
+        return Scaffold(
+          key: const ValueKey('tavern_staff_scaffold'),
+          appBar: AppBar(
+            title: Text(
+              '${widget.bootstrap.branding.name} — Staff',
+              key: const ValueKey('tavern_staff_title'),
+            ),
+            bottom: const SignedInBar(),
+          ),
+          body: Column(
+            children: [
+              if (active != _receipts)
+                FiscalNotice(onOpen: () => _select(_receipts)),
+              Expanded(
+                child: Row(
+                  children: [
+                    if (isExpanded)
+                      NavigationRail(
+                        key: const ValueKey('tavern_staff_rail'),
+                        selectedIndex: selected,
+                        onDestinationSelected: (index) =>
+                            _select(sections[index]),
+                        labelType: .all,
+                        scrollable: true,
+                        destinations: [
+                          for (final section in sections)
+                            NavigationRailDestination(
+                              icon: _icon(section),
+                              label: Text(section.label),
+                            ),
+                        ],
+                      ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: switch (active.key) {
+                          'receipts' => const FiscalReceiptsScreen(),
+                          'orders' => const OrderBoardSection(),
+                          'bills' => const BillsScreen(),
+                          'menu' => const MenuEditing(),
+                          'shifts' => const ShiftSchedule(),
+                          'cash' => CashUp(
+                            venueName: widget.bootstrap.branding.name,
                           ),
-                      ],
+                          'tables' => TableEditing(
+                            venueName: widget.bootstrap.branding.name,
+                          ),
+                          'staff' => const StaffAccounts(),
+                          'statistics' => const Statistics(),
+                          'settings' => SettingsSection(
+                            capabilities: widget.bootstrap.capabilities,
+                            isAdmin: isAdmin,
+                          ),
+                          _ => Text(
+                            active.label,
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                        },
+                      ),
                     ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: switch (active.key) {
-                        'orders' => const OrderBoardSection(),
-                        'bills' => const BillsScreen(),
-                        'menu' => const MenuEditing(),
-                        'shifts' => const ShiftSchedule(),
-                        'cash' => CashUp(
-                          venueName: widget.bootstrap.branding.name,
-                        ),
-                        'tables' => TableEditing(
-                          venueName: widget.bootstrap.branding.name,
-                        ),
-                        'staff' => const StaffAccounts(),
-                        'statistics' => const Statistics(),
-                        'settings' => SettingsSection(
-                          capabilities: widget.bootstrap.capabilities,
-                          isAdmin: isAdmin,
-                        ),
-                        _ => Text(
-                          active.label,
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                      },
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              bottomNavigationBar: isExpanded
-                  ? null
-                  : _bottomBar(sections, selected),
-            );
-          },
-        ),
-      ),
+            ],
+          ),
+          bottomNavigationBar: isExpanded
+              ? null
+              : _bottomBar(sections, selected),
+        );
+      },
     );
   }
 }
