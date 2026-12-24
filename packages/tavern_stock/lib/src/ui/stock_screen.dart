@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/stock_cubit.dart';
+import 'count_dialogs.dart';
 import 'stock_controls.dart';
 import 'stock_strings.dart';
 
@@ -172,6 +173,25 @@ class _StockCard extends StatelessWidget {
                 ],
               ),
             ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (item.isPoured)
+                  _button(
+                    'open',
+                    strings.openNext,
+                    () => _openNext(context, strings),
+                    isMain: item.needsNext,
+                  ),
+                _button(
+                  'receive',
+                  strings.receive,
+                  () => showDelivery(context, item),
+                ),
+                _button('count', strings.count, () => showCount(context, item)),
+              ],
+            ),
           ],
         ),
       ),
@@ -198,6 +218,44 @@ class _StockCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Text(text, style: TextStyle(color: front)),
       ),
+    );
+  }
+
+  Widget _button(
+    String id,
+    String label,
+    VoidCallback onPressed, {
+    bool isMain = false,
+  }) => stockControl('${id}_${item.id}', (key) {
+    // Every card has the same buttons, so they also say what they are for.
+    final text = Text(label, semanticsLabel: '$label: ${item.name}');
+    return isMain
+        ? FilledButton(key: key, onPressed: onPressed, child: text)
+        : OutlinedButton(key: key, onPressed: onPressed, child: text);
+  });
+
+  Future<void> _openNext(BuildContext context, StockStrings strings) async {
+    // What it says now, also if the numbers change while the question is open.
+    final level = item.level;
+    if (!item.needsNext) {
+      final isSure = await confirmStock(
+        context,
+        title: strings.openNextTitle,
+        text: [
+          item.name,
+          if (level.openMl > 0)
+            '${strings.whatIsLeft} ${strings.aboutLitres(level.openMl)}',
+          if (level.inStock <= 0) strings.noneLeft,
+        ].join('\n'),
+        yes: strings.openNext,
+      );
+      if (!isSure || !context.mounted) {
+        return;
+      }
+    }
+    await tellIfFailed(
+      context,
+      (stock) => stock.openNext(item.id, inStock: level.inStock),
     );
   }
 }

@@ -14,6 +14,20 @@ enum StockStrings {
     out: 'Out of stock',
     changeIt: 'Should be empty',
     low: 'Running low',
+    count: 'Count',
+    receive: 'Delivery',
+    openNext: 'Open next',
+    openNextTitle: 'Open the next one?',
+    whatIsLeft: 'What is left in the open one is no longer counted:',
+    noneLeft: 'No full one should be left. Open one anyway?',
+    save: 'Save',
+    cancel: 'Cancel',
+    piecesNow: 'How many are there?',
+    fullNow: 'Full ones, without the open one',
+    openNow: 'Left in the open one (litres)',
+    cameNow: 'How many came?',
+    invalidCount: 'A whole number, such as 24',
+    invalidLitres: 'Such as 0.5',
     taken: 'There is already something with this name.',
     changed: 'A colleague was faster. Look at the numbers again.',
     itemGone: 'One of these items is no longer on the menu. Remove it and save again.',
@@ -32,6 +46,20 @@ enum StockStrings {
     out: 'Zmanjkalo',
     changeIt: 'Moral bi biti prazen',
     low: 'Zmanjkuje',
+    count: 'Preštej',
+    receive: 'Dostava',
+    openNext: 'Odpri naslednjega',
+    openNextTitle: 'Odprem naslednjega?',
+    whatIsLeft: 'Kar je ostalo v odprtem, se ne šteje več:',
+    noneLeft: 'Polnega ne bi smelo biti več. Vseeno odprem?',
+    save: 'Shrani',
+    cancel: 'Prekliči',
+    piecesNow: 'Koliko jih je?',
+    fullNow: 'Polni, brez odprtega',
+    openNow: 'Ostanek v odprtem (litrov)',
+    cameNow: 'Koliko jih je prišlo?',
+    invalidCount: 'Celo število, na primer 24',
+    invalidLitres: 'Na primer 0,5',
     taken: 'Nekaj s tem imenom že obstaja.',
     changed: 'Nekdo je bil hitrejši. Znova poglejte številke.',
     itemGone: 'Nečesa od tega ni več na meniju. Odstranite in shranite znova.',
@@ -51,6 +79,20 @@ enum StockStrings {
     required this.out,
     required this.changeIt,
     required this.low,
+    required this.count,
+    required this.receive,
+    required this.openNext,
+    required this.openNextTitle,
+    required this.whatIsLeft,
+    required this.noneLeft,
+    required this.save,
+    required this.cancel,
+    required this.piecesNow,
+    required this.fullNow,
+    required this.openNow,
+    required this.cameNow,
+    required this.invalidCount,
+    required this.invalidLitres,
     required this.taken,
     required this.changed,
     required this.itemGone,
@@ -69,6 +111,20 @@ enum StockStrings {
   final String out;
   final String changeIt;
   final String low;
+  final String count;
+  final String receive;
+  final String openNext;
+  final String openNextTitle;
+  final String whatIsLeft;
+  final String noneLeft;
+  final String save;
+  final String cancel;
+  final String piecesNow;
+  final String fullNow;
+  final String openNow;
+  final String cameNow;
+  final String invalidCount;
+  final String invalidLitres;
   final String taken;
   final String changed;
   final String itemGone;
