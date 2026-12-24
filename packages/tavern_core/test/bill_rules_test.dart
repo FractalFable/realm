@@ -29,4 +29,11 @@ void main() {
     }
     expect(() => PaymentMethod.fromName('gold'), throwsArgumentError);
   });
+
+  test('names of an online payment status are checked', () {
+    for (final status in OnlinePaymentStatus.values) {
+      expect(OnlinePaymentStatus.fromName(status.name), status);
+    }
+    expect(() => OnlinePaymentStatus.fromName('lost'), throwsArgumentError);
+  });
 }
