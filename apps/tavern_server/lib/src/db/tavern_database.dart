@@ -25,6 +25,8 @@ import '../staff/repositories/staff_repository.dart';
 import '../staff/services/staff_service.dart';
 import '../tables/repositories/table_repository.dart';
 import '../tables/services/table_service.dart';
+import '../tickets/repositories/ticket_repository.dart';
+import '../tickets/services/ticket_service.dart';
 import '../venue/repositories/postgres_venue_repository.dart';
 
 /// Tavern's Postgres database, with every migration applied.
@@ -107,6 +109,12 @@ final class TavernDatabase._(
   /// What guests order.
   late final OrderService orders = OrderService(
     OrderRepository(_pool),
+    onChanged: () => live.publish(ordersChangedEvent),
+  );
+
+  /// What the bar and the kitchen have to make.
+  late final TicketService tickets = TicketService(
+    TicketRepository(_pool),
     onChanged: () => live.publish(ordersChangedEvent),
   );
 
