@@ -66,7 +66,7 @@ Future<BillTableDto?> pickTable(
   );
 }
 
-/// Asks whether to record a payment, because nobody can undo that.
+/// Asks whether to record a payment.
 Future<bool> confirmPayment(
   BuildContext context, {
   required PaymentMethod method,
@@ -87,6 +87,43 @@ Future<bool> confirmPayment(
             key: key,
             onPressed: () => Navigator.pop(context, true),
             child: Text(strings.take(amount)),
+          ),
+        ),
+      ],
+    ),
+  );
+  return isSure ?? false;
+}
+
+/// Asks whether [payment] never happened. The bill opens again if it [isPaid].
+Future<bool> confirmUndo(
+  BuildContext context,
+  PaymentDto payment, {
+  required bool isPaid,
+}) async {
+  final strings = BillsStrings.of(context);
+  final isSure = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      title: Text(strings.undoQuestion(payment)),
+      content: SizedBox(
+        width: 400,
+        child: Text(
+          [
+            strings.undoOnly,
+            if (isPaid) strings.undoReopens else strings.undoOpen,
+          ].join('\n\n'),
+        ),
+      ),
+      actions: [
+        _cancelButton(context, strings),
+        control(
+          'confirm_button',
+          (key) => FilledButton(
+            key: key,
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(strings.undo),
           ),
         ),
       ],

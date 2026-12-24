@@ -143,6 +143,24 @@ class _BillViewState extends State<BillView> {
     });
   }
 
+  /// Undoes [payment], which never happened.
+  Future<void> _undo(PaymentDto payment) async {
+    if (!await confirmUndo(context, payment, isPaid: false) || !mounted) {
+      return;
+    }
+    final strings = BillsStrings.of(context);
+    await _run((bills) async {
+      final error = await bills.undo(_bill, payment);
+      return (
+        text: error == null
+            ? strings.undone(payment.amount)
+            : strings.explainReversal(error),
+        isError: error != null,
+        closes: false,
+      );
+    });
+  }
+
   /// Moves [order], or the whole bill.
   Future<void> _move([OrderDto? order]) async {
     final strings = BillsStrings.of(context);
@@ -322,13 +340,26 @@ class _BillViewState extends State<BillView> {
         ..._order(context, state, order, strings),
       const Divider(),
       _row(strings.total, _bill.total, strings, style: textTheme.titleMedium),
-      for (final payment in _bill.payments)
+      for (final payment in _bill.payments) ...[
         _row(
           strings.method(payment.method),
           payment.amount,
           strings,
           sign: '−',
         ),
+        if (payment.canUndo)
+          Align(
+            alignment: .centerRight,
+            child: control(
+              'undo_${payment.id}',
+              (key) => TextButton(
+                key: key,
+                onPressed: _isActing ? null : () => unawaited(_undo(payment)),
+                child: Text(strings.undo),
+              ),
+            ),
+          ),
+      ],
       const SizedBox(height: 16),
       control(
         'move_button',
