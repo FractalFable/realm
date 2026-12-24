@@ -119,6 +119,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
             OpeningHoursButton(languageCode: languageCode),
             if (canOrder) ...[
               TableNotice(languageCode: languageCode),
+              TableCallButtons(languageCode: languageCode),
               MyOrdersBar(languageCode: languageCode),
             ],
             Expanded(
@@ -165,6 +166,7 @@ class _Ordering extends StatelessWidget {
           return cubit;
         },
       ),
+      BlocProvider(create: (_) => TableCallsCubit(repository)),
       BlocProvider(
         lazy: false,
         create: (_) {
@@ -182,12 +184,23 @@ class _Ordering extends StatelessWidget {
         ),
       ),
     ],
-    child: BlocListener<MenuCubit, MenuState>(
-      listener: (context, state) {
-        if (state case MenuReady(:final menu)) {
-          context.read<CartCubit>().updateMenu(menu);
-        }
-      },
+    child: MultiBlocListener(
+      listeners: [
+        BlocListener<MenuCubit, MenuState>(
+          listener: (context, state) {
+            if (state case MenuReady(:final menu)) {
+              context.read<CartCubit>().updateMenu(menu);
+            }
+          },
+        ),
+        BlocListener<TableCubit, TableState>(
+          listener: (context, _) {
+            if (context.read<TableCubit>().code case final code?) {
+              unawaited(context.read<TableCallsCubit>().watch(code));
+            }
+          },
+        ),
+      ],
       child: child,
     ),
   );

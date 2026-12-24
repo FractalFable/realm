@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // The one path that has to work: an admin sets up the venue and a table, a guest
 // orders from the QR link, the staff see it at once, the guest sees how it goes,
-// moves to another table, and pays. Then the admin plans a shift and saves an API
-// key. Real apps, real server, and an empty Postgres that is gone afterwards.
+// asks for the bill, moves to another table, and pays. Then the admin plans a
+// shift and saves an API key. Real apps, real server, and an empty Postgres that
+// is gone afterwards.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -263,6 +264,16 @@ try {
   await staff.tap('tavern_staff_back_button');
   await staff.sees('Ready (1)');
 
+  await guest.page.getByRole('button', { name: 'Back' }).click();
+  await guest.page.waitForTimeout(500); // Until the menu has slid in.
+  await guest.tap('tavern_order_ask_bill_button');
+  await guest.sees('The bill is on the way');
+  await guest.page.screenshot({ path: join(outDir, 'guest_called.png') });
+  await staff.sees('Asks for the bill', 5000);
+  await staff.page.screenshot({ path: join(outDir, 'staff_called.png') });
+  await staff.tap('tavern_calls_done_12_bill');
+  await guest.sees('Ask for the bill', 20000); // It asks every 15 seconds.
+
   await staff.tap('tavern_staff_nav_bills');
   await staff.tap('tavern_bills_open_12');
   await staff.tap('tavern_bills_move_button');
@@ -323,7 +334,7 @@ try {
   await staff.sees('Ends in 6789');
   await staff.page.screenshot({ path: join(outDir, 'api_keys.png') });
   if (problems.length) throw new Error(problems.join('\n'));
-  console.log('ORDER_E2E_OK: a guest ordered, moved, and paid, and the admin planned a shift and saved an API key');
+  console.log('ORDER_E2E_OK: a guest ordered, called, moved, and paid, and the admin planned a shift and saved an API key');
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {
     await page.screenshot({ path: join(outDir, `failed_${who}.png`) }).catch(() => {});

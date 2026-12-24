@@ -14,6 +14,12 @@ abstract interface class GuestOrderRepository {
 
   /// Fetches the orders that belong to [tokens].
   Future<ApiResult<OrderListDto>> fetch(List<OrderToken> tokens);
+
+  /// Calls the staff to the table. Doing so again is one call.
+  Future<ApiResult<void>> callStaff(TableCode code, TableCallKind kind);
+
+  /// Fetches what the table has called for, and nobody has finished yet.
+  Future<ApiResult<MyTableCallsDto>> fetchCalls(TableCode code);
 }
 
 /// Talks to the Tavern server.
@@ -34,6 +40,14 @@ final class ApiGuestOrderRepository implements GuestOrderRepository {
   @override
   Future<ApiResult<OrderListDto>> fetch(List<OrderToken> tokens) =>
       _api.call(getMyOrders, MyOrdersRequest(tokens));
+
+  @override
+  Future<ApiResult<void>> callStaff(TableCode code, TableCallKind kind) => _api
+      .call(protocol.callStaff, CallStaffRequest(tableCode: code, kind: kind));
+
+  @override
+  Future<ApiResult<MyTableCallsDto>> fetchCalls(TableCode code) =>
+      _api.call(getMyTableCalls, MyTableCallsRequest(code));
 }
 
 /// Keeps orders in memory. For tests and previews.
@@ -52,16 +66,26 @@ class FakeGuestOrderRepository implements GuestOrderRepository {
   /// Every request that came in.
   final List<PlaceOrderRequest> requests = [];
 
-  /// The errors for the next calls, whatever they are.
+  /// What the table has called the staff for.
+  final Set<TableCallKind> calls = {};
+
+  /// The errors for the next requests about the table or orders.
   final List<ApiError> errors = [];
 
-  /// Whether the next order arrives although its answer is an error.
+  /// The errors for the next requests about [calls].
+  final List<ApiError> callErrors = [];
+
+  /// Whether the next order or call arrives although its answer is an error.
   bool losesAnswer = false;
 
   /// Answers wait for this, if it is set.
   Future<void>? delay;
 
-  Future<ApiResult<T>> _answer<T>(T Function() run) async {
+  Future<ApiResult<T>> _answer<T>(
+    T Function() run, [
+    List<ApiError>? callErrors,
+  ]) async {
+    final errors = callErrors ?? this.errors;
     final error = errors.isEmpty ? null : errors.removeAt(0);
     await delay;
     return error == null ? Ok(run()) : Err(error);
@@ -108,4 +132,17 @@ class FakeGuestOrderRepository implements GuestOrderRepository {
         if (tokens.contains(token)) order,
     ]),
   );
+
+  @override
+  Future<ApiResult<void>> callStaff(TableCode code, TableCallKind kind) {
+    if (losesAnswer) {
+      losesAnswer = false;
+      calls.add(kind);
+    }
+    return _answer<void>(() => calls.add(kind), callErrors);
+  }
+
+  @override
+  Future<ApiResult<MyTableCallsDto>> fetchCalls(TableCode code) =>
+      _answer(() => MyTableCallsDto(calls), callErrors);
 }

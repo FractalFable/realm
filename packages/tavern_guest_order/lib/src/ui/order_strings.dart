@@ -35,6 +35,13 @@ enum OrderStrings {
         'Please ask our staff.',
     tableFailed: 'We could not find your table, so you cannot order yet.',
     retry: 'Try again',
+    callWaiter: 'Call the waiter',
+    waiterComes: 'The waiter is on the way',
+    askForBill: 'Ask for the bill',
+    billComes: 'The bill is on the way',
+    calledTooOften:
+        'You have called several times already. Please wait a minute.',
+    callFailed: 'We could not reach our staff. Please try again.',
   ),
   sl(
     add: 'Dodaj',
@@ -63,6 +70,12 @@ enum OrderStrings {
         'Obrnite se na osebje.',
     tableFailed: 'Vaše mize nismo našli, zato še ne morete naročiti.',
     retry: 'Poskusi znova',
+    callWaiter: 'Pokliči natakarja',
+    waiterComes: 'Natakar prihaja',
+    askForBill: 'Prosi za račun',
+    billComes: 'Račun prihaja',
+    calledTooOften: 'Klicali ste že večkrat. Počakajte minuto.',
+    callFailed: 'Osebja nismo mogli poklicati. Poskusite znova.',
   );
 
   const OrderStrings({
@@ -86,6 +99,12 @@ enum OrderStrings {
     required this.unknownTable,
     required this.tableFailed,
     required this.retry,
+    required this.callWaiter,
+    required this.waiterComes,
+    required this.askForBill,
+    required this.billComes,
+    required this.calledTooOften,
+    required this.callFailed,
   });
 
   /// Label of the button that puts an item in the cart.
@@ -148,6 +167,24 @@ enum OrderStrings {
   /// Label of the button that looks for the table again.
   final String retry;
 
+  /// Label of the button that calls the waiter.
+  final String callWaiter;
+
+  /// Label of the same button until the waiter has been there.
+  final String waiterComes;
+
+  /// Label of the button that asks for the bill.
+  final String askForBill;
+
+  /// Label of the same button until the bill has come.
+  final String billComes;
+
+  /// Shown when the server holds the table back for a while.
+  final String calledTooOften;
+
+  /// Shown when a call failed for any other reason.
+  final String callFailed;
+
   /// The texts for [languageCode], or the English ones.
   static OrderStrings fromCode(String languageCode) =>
       values.asNameMap()[languageCode] ?? en;
@@ -191,6 +228,19 @@ enum OrderStrings {
   String more(String item) => switch (this) {
     en => 'One more: $item',
     sl => 'En več: $item',
+  };
+
+  /// Label of the button for a call of this [kind].
+  String call(TableCallKind kind, {required bool isOpen}) => switch (kind) {
+    .waiter => isOpen ? waiterComes : callWaiter,
+    .bill => isOpen ? billComes : askForBill,
+  };
+
+  /// Says why a call did not reach the staff.
+  String explainCall(ApiError error) => switch (error.code) {
+    .rateLimited => calledTooOften,
+    .notFound => tableGone,
+    _ => callFailed,
   };
 
   /// Says why the server refused an order.
