@@ -34,7 +34,7 @@ class IntegrationService(
         status: IntegrationKeyStatus(
           provider: provider,
           source: .environment,
-          keyHint: maskedKeyHint(key),
+          keyHint: _hint(key),
         ),
       );
     }
@@ -86,7 +86,7 @@ class IntegrationService(
     await _keys.save(
       provider,
       await vault.seal(await _label(provider), key),
-      hint: maskedKeyHint(key),
+      hint: _hint(key),
       accountId: accountId,
     );
     return const Ok(null);
@@ -127,6 +127,11 @@ class IntegrationService(
     }
     return unreadable;
   }
+
+  /// Of the last part alone if [key] has several, or a short secret would show
+  /// because its account number makes the whole key long.
+  static String? _hint(String key) =>
+      maskedKeyHint(ServiceKey.tryParse(key)?.parts.last ?? key);
 
   Future<String?> _open(SavedKey saved) async {
     try {

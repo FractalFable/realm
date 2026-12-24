@@ -6,6 +6,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import '../cubit/integrations_cubit.dart';
 import 'integrations_strings.dart';
 import 'key_dialogs.dart';
+import 'key_forms.dart';
 
 /// Which outside services have an API key, for admins to change.
 ///
@@ -152,6 +153,7 @@ class _IntegrationTile extends StatelessWidget {
                       ? () => askApiKey(
                           context,
                           title: '$edit: $name',
+                          form: KeyForm.of(provider),
                           isReplacing: status.isConfigured && !isUnreadable,
                           send: (key) => cubit.save(provider, key),
                         )

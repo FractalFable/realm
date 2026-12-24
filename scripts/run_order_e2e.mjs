@@ -328,7 +328,9 @@ try {
   await staff.type('tavern_auth_password_field', 'kava ob petih');
   await staff.tap('tavern_auth_submit_button');
   await staff.tap('tavern_integrations_edit_payments');
-  await staff.type('tavern_integrations_key_field', 'example-key-0123456789');
+  await staff.type('tavern_integrations_client_id_field', '42');
+  await staff.type('tavern_integrations_payment_key_field', 'example-key-9876543210');
+  await staff.type('tavern_integrations_api_key_field', 'example-key-0123456789');
   await staff.tap('tavern_integrations_confirm_button');
   await staff.sees('Ends in 6789');
   await staff.page.screenshot({ path: join(outDir, 'api_keys.png') });
