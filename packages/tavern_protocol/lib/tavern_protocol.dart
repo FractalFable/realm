@@ -21,6 +21,8 @@ export 'src/orders.dart';
 export 'src/orders_endpoints.dart';
 export 'src/push.dart';
 export 'src/push_endpoints.dart';
+export 'src/recipes.dart';
+export 'src/recipes_endpoints.dart';
 export 'src/shifts.dart';
 export 'src/shifts_endpoints.dart';
 export 'src/staff.dart';
