@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import 'menu_admin_strings.dart';
 
@@ -275,12 +276,18 @@ class MenuTextField extends StatelessWidget {
   );
 }
 
-/// Asks for the name of a category, and saves it with [send].
-Future<void> askCategoryName(
+/// Sends the name of a category, and who makes the items in it.
+typedef SendCategory = Future<ApiResult<void>> Function(
+  LocalizedText name,
+  PrepStation station,
+);
+
+/// Asks for the details of a category, and saves them with [send].
+Future<void> editMenuCategory(
   BuildContext context, {
   required String title,
-  required Future<ApiResult<void>> Function(LocalizedText name) send,
-  LocalizedText? current,
+  required SendCategory send,
+  MenuCategoryDto? current,
 }) => showDialog(
   context: context,
   barrierDismissible: false, // A stray tap would lose what is typed.
@@ -295,15 +302,16 @@ class _CategoryDialog extends StatefulWidget {
   });
 
   final String title;
-  final LocalizedText? current;
-  final Future<ApiResult<void>> Function(LocalizedText name) send;
+  final MenuCategoryDto? current;
+  final SendCategory send;
 
   @override
   State<_CategoryDialog> createState() => _CategoryDialogState();
 }
 
 class _CategoryDialogState extends State<_CategoryDialog> {
-  late final _name = TextEditors(widget.current);
+  late final _name = TextEditors(widget.current?.name);
+  late PrepStation _station = widget.current?.station ?? .bar;
 
   @override
   void dispose() {
@@ -312,9 +320,40 @@ class _CategoryDialogState extends State<_CategoryDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => SaveDialog(
-    title: widget.title,
-    fields: nameFields(MenuAdminStrings.of(context), _name),
-    send: () => widget.send(_name.value!),
-  );
+  Widget build(BuildContext context) {
+    final strings = MenuAdminStrings.of(context);
+    return SaveDialog(
+      title: widget.title,
+      fields: [
+        ...nameFields(strings, _name),
+        Semantics(
+          identifier: 'tavern_menu_admin_station_field',
+          child: DropdownButtonFormField<PrepStation>(
+            key: const ValueKey('tavern_menu_admin_station_field'),
+            initialValue: _station,
+            isExpanded: true,
+            decoration: InputDecoration(
+              border: const OutlineInputBorder(),
+              labelText: strings.station,
+            ),
+            items: [
+              for (final station in PrepStation.values)
+                DropdownMenuItem(
+                  value: station,
+                  child: Semantics(
+                    identifier: 'tavern_menu_admin_station_${station.name}',
+                    child: Text(switch (station) {
+                      .bar => strings.bar,
+                      .kitchen => strings.kitchen,
+                    }),
+                  ),
+                ),
+            ],
+            onChanged: (station) => _station = station ?? _station,
+          ),
+        ),
+      ],
+      send: () => widget.send(_name.value!, _station),
+    );
+  }
 }

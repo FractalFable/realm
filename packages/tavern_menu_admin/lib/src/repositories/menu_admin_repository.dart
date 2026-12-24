@@ -20,7 +20,7 @@ abstract interface class MenuAdminRepository {
   /// Deletes an item.
   Future<ApiResult<void>> deleteItem(String id);
 
-  /// Adds or renames a category.
+  /// Adds or changes a category.
   Future<ApiResult<void>> saveCategory(SaveMenuCategoryRequest request);
 
   /// Moves a category.
@@ -183,13 +183,14 @@ final class FakeMenuAdminRepository implements MenuAdminRepository {
         (categories) => [
           for (final category in categories)
             if (category.id == request.id)
-              category.copyWith(name: request.name)
+              category.copyWith(name: request.name, station: request.station)
             else
               category,
           if (request.id == null)
             MenuCategoryDto(
               id: 'new-${++_added}',
               name: request.name,
+              station: request.station ?? .bar,
               items: const [],
             ),
         ],
