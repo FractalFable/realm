@@ -72,7 +72,7 @@ void main() {
     );
   });
 
-  test('fetches after a connect and after both kinds of events', () async {
+  test('fetches after a connect and after each kind of event', () async {
     await connect();
     expect((due(), cubit.state.isLive), ('1:3180 2:1590', true));
     final before = repository.fetches;
@@ -89,6 +89,10 @@ void main() {
       ..sayChanged(ordersChangedEvent);
     await pumpEventQueue();
     expect(due(), '');
+    final empty = repository.fetches;
+    repository.sayChanged(tablesChangedEvent);
+    await pumpEventQueue();
+    expect(repository.fetches, empty + 1);
     await cubit.close();
     expect(repository.isListening, isFalse);
   });

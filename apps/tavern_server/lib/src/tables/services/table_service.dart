@@ -8,8 +8,8 @@ import '../repositories/table_repository.dart';
 class TableService(
   final TableRepository _tables, {
 
-  /// Called after a table has another name, or is gone, such as to tell the
-  /// staff's screens.
+  /// Called after a table is new, has another name, zone or spot, or is gone,
+  /// such as to tell the staff's screens.
   final void Function()? _onChanged,
 }) {
   /// Every table, with its code.
@@ -37,7 +37,9 @@ class TableService(
       );
     }
     return switch (request.id) {
-      null => await _tables.add(name: name, zone: zone, code: .random()),
+      null => _announced(
+        await _tables.add(name: name, zone: zone, code: .random()),
+      ),
       final id => _announced(await _tables.rename(id, name: name, zone: zone)),
     };
   }
@@ -54,7 +56,7 @@ class TableService(
       );
     }
     await _tables.setSpots(request.spots);
-    return const Ok(null);
+    return _announced(const Ok(null));
   }
 
   /// Makes the printed code of a table useless, and gives it another one.

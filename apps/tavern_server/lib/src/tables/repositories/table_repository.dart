@@ -23,18 +23,30 @@ ORDER BY zone COLLATE natural_order NULLS FIRST, name COLLATE natural_order, id'
           name: row[1]! as String,
           zone: row[2] as String?,
           code: TableCode(value: row[3]! as String),
-          spot: row[4] == null
-              ? null
-              : TableSpot(
-                  x: row[4]! as int,
-                  y: row[5]! as int,
-                  width: row[6]! as int,
-                  height: row[7]! as int,
-                  shape: .fromName(row[8]! as String),
-                ),
+          spot: spotFrom(row.sublist(4)),
         ),
     ]);
   }
+
+  /// The spot in the columns `plan_x`, `plan_y`, `plan_width`, `plan_height`
+  /// and `plan_shape`, or `null` for a table that is not on the plan.
+  static TableSpot? spotFrom(List<Object?> columns) => switch (columns) {
+    [
+      final int x,
+      final int y,
+      final int width,
+      final int height,
+      final String shape,
+    ] =>
+      TableSpot(
+        x: x,
+        y: y,
+        width: width,
+        height: height,
+        shape: .fromName(shape),
+      ),
+    _ => null,
+  };
 
   /// The table with this [code].
   Future<ApiResult<GuestTableDto>> find(TableCode code) async {

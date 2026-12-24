@@ -210,6 +210,14 @@ void main() {
       SaveTableRequest(id: table.id, name: 'Terrace', zone: null),
     );
     await next();
+    await venue.database.tables.savePlan(
+      SavePlanRequest({table.id: const TableSpot(x: 0, y: 0)}),
+    );
+    await next();
+    await venue.database.tables.save(
+      const SaveTableRequest(id: null, name: 'New', zone: null),
+    );
+    await next();
     await venue.database.tables.delete(table.id);
     await next();
     // Whatever was said too much would come before this.
@@ -217,7 +225,8 @@ void main() {
     await next();
     expect(heard, [
       LiveEvent.heartbeat,
-      for (var i = 0; i < 4; i++) tableCallsChangedEvent,
+      for (var i = 0; i < 2; i++) tableCallsChangedEvent,
+      for (var i = 0; i < 4; i++) tablesChangedEvent,
       'end',
     ]);
     await socket.close();

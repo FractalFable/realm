@@ -145,7 +145,10 @@ class BillsCubit extends Cubit<BillsState> {
         case LiveLost():
           _emit(isLive: false);
         case LiveReceived(:final event):
-          if (event.type case ordersChangedEvent || billsChangedEvent) {
+          if (event.type
+              case ordersChangedEvent ||
+                  billsChangedEvent ||
+                  tablesChangedEvent) {
             unawaited(refresh());
           }
       }

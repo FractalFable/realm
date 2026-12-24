@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import 'json_fields.dart';
+import 'table_spot_json.dart';
 
 /// A table as admins see it, with the code that its QR card holds.
 ///
@@ -28,7 +29,7 @@ class const TableDto({
     name: field(json, 'name'),
     zone: field(json, 'zone'),
     code: TableCode.fromJson(json['code']),
-    spot: _spotField(json),
+    spot: spotField(json),
   );
 
   /// Serializes this table to JSON.
@@ -37,7 +38,7 @@ class const TableDto({
     'name': name,
     'zone': ?zone,
     'code': code.toJson(),
-    'spot': ?_spotJson(spot),
+    'spot': ?spotJson(spot),
   };
 
   /// Copies this table with some values replaced.
@@ -119,7 +120,7 @@ class SavePlanRequest(Map<String, TableSpot?> spots) {
           listField<Map<String, Object?>, MapEntry<String, TableSpot?>>(
             json,
             'tables',
-            (table) => MapEntry(field(table, 'id'), _spotField(table)),
+            (table) => MapEntry(field(table, 'id'), spotField(table)),
           ),
         ),
       );
@@ -131,7 +132,7 @@ class SavePlanRequest(Map<String, TableSpot?> spots) {
   Map<String, Object?> toJson() => {
     'tables': [
       for (final MapEntry(key: id, value: spot) in spots.entries)
-        {'id': id, 'spot': ?_spotJson(spot)},
+        {'id': id, 'spot': ?spotJson(spot)},
     ],
   };
 }
@@ -178,25 +179,3 @@ class const GuestTableDto({
   @override
   int get hashCode => Object.hash(name, zone);
 }
-
-TableSpot? _spotField(Map<String, Object?> json) =>
-    switch (field<Map<String, Object?>?>(json, 'spot')) {
-      null => null,
-      final spot => TableSpot(
-        x: field(spot, 'x'),
-        y: field(spot, 'y'),
-        width: field(spot, 'width'),
-        height: field(spot, 'height'),
-        shape: TableShape.fromName(field(spot, 'shape')),
-      ),
-    };
-
-Map<String, Object?>? _spotJson(TableSpot? spot) => spot == null
-    ? null
-    : {
-        'x': spot.x,
-        'y': spot.y,
-        'width': spot.width,
-        'height': spot.height,
-        'shape': spot.shape.name,
-      };

@@ -73,6 +73,21 @@ void main() {
     expect(sent.bills.single.isPayingOnline, isTrue);
   });
 
+  test('staff learn where a table is on the floor plan', () {
+    const spot = TableSpot(x: 1, y: 2, width: 4, height: 5, shape: .round);
+    final placed = BillTableDto(id: 't1', table: _table.table, spot: spot);
+    final sent = BillTableDto.fromJson(_wire(placed.toJson()));
+    expect(sent, placed);
+    expect(sent.hashCode, placed.hashCode);
+    expect(sent.spot, spot);
+    expect(sent, isNot(_table));
+    expect(BillTableDto.fromJson(_wire(_table.toJson())).spot, isNull);
+    expect(
+      () => BillTableDto.fromJson({..._table.toJson(), 'spot': 5}),
+      _refuses('spot'),
+    );
+  });
+
   test('money to give back survives the trip', () {
     final sent = finishMoneyBack.decodeRequest(
       _wire(const FinishMoneyBackRequest('m1').toJson()),

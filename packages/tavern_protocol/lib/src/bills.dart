@@ -3,6 +3,7 @@ import 'package:tavern_core/tavern_core.dart';
 
 import 'json_fields.dart';
 import 'orders.dart';
+import 'table_spot_json.dart';
 import 'tables.dart';
 
 /// A table as every staff member sees it: without its code.
@@ -10,22 +11,33 @@ import 'tables.dart';
 class const BillTableDto({
   required final String id,
   required final GuestTableDto table,
+
+  /// Where it is on the floor plan of its zone, or `null` if it is not there.
+  final TableSpot? spot,
 }) {
   /// Decodes a [BillTableDto] from JSON.
   factory BillTableDto.fromJson(Map<String, Object?> json) => BillTableDto(
     id: field(json, 'id'),
     table: GuestTableDto.fromJson(field(json, 'table')),
+    spot: spotField(json),
   );
 
   /// Serializes this table to JSON.
-  Map<String, Object?> toJson() => {'id': id, 'table': table.toJson()};
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'table': table.toJson(),
+    'spot': ?spotJson(spot),
+  };
 
   @override
   bool operator ==(Object other) =>
-      other is BillTableDto && other.id == id && other.table == table;
+      other is BillTableDto &&
+      other.id == id &&
+      other.table == table &&
+      other.spot == spot;
 
   @override
-  int get hashCode => Object.hash(id, table);
+  int get hashCode => Object.hash(id, table, spot);
 }
 
 /// Money that a guest has paid for a bill.
