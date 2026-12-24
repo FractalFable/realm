@@ -52,7 +52,7 @@ class _Receipts extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = FiscalStrings.of(context);
     final texts = Theme.of(context).textTheme;
-    final FiscalReceiptsDto(:isOn, :receipts) = state.all;
+    final FiscalReceiptsDto(:isOn, :receipts, :corrections) = state.all;
     final groups = [
       (strings.waitsForYou, receipts.where((r) => r.needsStaff)),
       (strings.underWay, receipts.where((r) => !r.needsStaff && !r.isFinished)),
@@ -81,7 +81,24 @@ class _Receipts extends StatelessWidget {
                   ),
                 if (!isOn)
                   Text(strings.off, key: const ValueKey('tavern_fiscal_off')),
-                if (isOn && receipts.isEmpty) Text(strings.empty),
+                if (isOn && receipts.isEmpty && corrections.isEmpty)
+                  Text(strings.empty),
+                if (corrections.isNotEmpty) ...[
+                  Semantics(
+                    header: true,
+                    child: Text(strings.toCorrect, style: texts.titleMedium),
+                  ),
+                  for (final correction in corrections)
+                    _CorrectionCard(
+                      key: ValueKey(
+                        'tavern_fiscal_correction_${correction.id}',
+                      ),
+                      correction: correction,
+                      isBusy: state.busy.contains(
+                        FiscalReceiptsReady.correctionKey(correction),
+                      ),
+                    ),
+                ],
                 for (final (title, group) in groups)
                   if (group.isNotEmpty) ...[
                     Semantics(
@@ -104,6 +121,94 @@ class _Receipts extends StatelessWidget {
   }
 }
 
+class _CorrectionCard extends StatelessWidget {
+  const _CorrectionCard({
+    required this.correction,
+    required this.isBusy,
+    super.key,
+  });
+
+  final FiscalCorrectionDto correction;
+  final bool isBusy;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = FiscalStrings.of(context);
+    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final FiscalCorrectionDto(:id, :kind, :billId, :officeCode) = correction;
+    return Card.outlined(
+      margin: .zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: .stretch,
+          spacing: 8,
+          children: [
+            Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: Text(
+                    strings.table(correction.tableName),
+                    style: textTheme.titleMedium,
+                  ),
+                ),
+                Text(
+                  strings.price(correction.amount),
+                  style: textTheme.titleMedium,
+                ),
+              ],
+            ),
+            Text(_time(correction.createdAt)),
+            Text(
+              strings.correction(kind),
+              style: TextStyle(color: colorScheme.error),
+            ),
+            Text(
+              [
+                strings.comment(billId),
+                if (officeCode != null)
+                  strings.officeCode(officeCode)
+                else if (kind == .undo)
+                  strings.notTheNewer,
+              ].join('\n'),
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Semantics(
+                identifier: 'tavern_fiscal_corrected_$id',
+                child: OutlinedButton(
+                  key: ValueKey('tavern_fiscal_corrected_$id'),
+                  onPressed: isBusy ? null : () => _finish(context),
+                  child: Text(strings.corrected),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _finish(BuildContext context) async {
+    final strings = FiscalStrings.of(context);
+    final cubit = context.read<FiscalReceiptsCubit>();
+    final messenger = ScaffoldMessenger.of(context);
+    if (await _confirm(
+      context,
+      title: strings.correctedTitle,
+      text: strings.correctedText,
+      yes: strings.corrected,
+    )) {
+      _tell(messenger, strings, await cubit.finishCorrection(correction));
+    }
+  }
+}
+
+/// Such as `2026-12-24 18:05`.
+String _time(DateTime time) =>
+    time.toLocal().toIso8601String().substring(0, 16).replaceFirst('T', ' ');
+
 class _ReceiptCard extends StatelessWidget {
   const _ReceiptCard({required this.receipt, required this.isBusy, super.key});
 
@@ -115,7 +220,6 @@ class _ReceiptCard extends StatelessWidget {
     final strings = FiscalStrings.of(context);
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
     final FiscalReceiptDto(:total, :status, :problem, :detail) = receipt;
-    final closed = receipt.closedAt.toLocal().toIso8601String();
     return Card.outlined(
       margin: .zero,
       child: Padding(
@@ -137,7 +241,7 @@ class _ReceiptCard extends StatelessWidget {
               ],
             ),
             Text(
-              '${closed.substring(0, 10)} ${closed.substring(11, 16)}'
+              '${_time(receipt.closedAt)}'
               '${receipt.needsStaff ? '' : ' · ${strings.status(status)}'}',
             ),
             if (problem != null)
@@ -219,51 +323,51 @@ class _ReceiptCard extends StatelessWidget {
       _tell(messenger, strings, await cubit.finishByHand(receipt));
     }
   }
-
-  static void _tell(
-    ScaffoldMessengerState messenger,
-    FiscalStrings strings,
-    ApiError? error,
-  ) {
-    if (error != null && messenger.mounted) {
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(strings.explain(error))));
-    }
-  }
-
-  static Future<bool> _confirm(
-    BuildContext context, {
-    required String title,
-    required String text,
-    required String yes,
-  }) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          key: const ValueKey('tavern_fiscal_dialog'),
-          scrollable: true,
-          title: Text(title),
-          content: Text(text),
-          actions: [
-            Semantics(
-              identifier: 'tavern_fiscal_cancel',
-              child: TextButton(
-                key: const ValueKey('tavern_fiscal_cancel'),
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(FiscalStrings.of(context).cancel),
-              ),
-            ),
-            Semantics(
-              identifier: 'tavern_fiscal_confirm',
-              child: FilledButton(
-                key: const ValueKey('tavern_fiscal_confirm'),
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(yes),
-              ),
-            ),
-          ],
-        ),
-      ) ??
-      false;
 }
+
+void _tell(
+  ScaffoldMessengerState messenger,
+  FiscalStrings strings,
+  ApiError? error,
+) {
+  if (error != null && messenger.mounted) {
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(strings.explain(error))));
+  }
+}
+
+Future<bool> _confirm(
+  BuildContext context, {
+  required String title,
+  required String text,
+  required String yes,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('tavern_fiscal_dialog'),
+        scrollable: true,
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          Semantics(
+            identifier: 'tavern_fiscal_cancel',
+            child: TextButton(
+              key: const ValueKey('tavern_fiscal_cancel'),
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(FiscalStrings.of(context).cancel),
+            ),
+          ),
+          Semantics(
+            identifier: 'tavern_fiscal_confirm',
+            child: FilledButton(
+              key: const ValueKey('tavern_fiscal_confirm'),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(yes),
+            ),
+          ),
+        ],
+      ),
+    ) ??
+    false;

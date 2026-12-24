@@ -700,6 +700,35 @@ void main() {
       await tap(find.text('Cash up'));
       expect(key('tavern_staff_fiscal_notice'), findsNothing);
 
+      // The till was on once, and a receipt from then has to be cancelled.
+      fiscal
+        ..corrections = [
+          FiscalCorrectionDto(
+            id: 1,
+            kind: .undo,
+            billId: 'b0',
+            tableName: 'Terrace 4',
+            amount: Money(minorUnits: 1250, currencyCode: 'EUR'),
+            createdAt: DateTime(2026, 12, 24, 18),
+          ),
+        ]
+        ..sayChanged();
+      await tester.pumpAndSettle();
+      await tap(key('tavern_staff_fiscal_notice'));
+      await tester.ensureVisible(key('tavern_fiscal_corrected_1'));
+      await tester.pumpAndSettle();
+      await tap(key('tavern_fiscal_corrected_1'));
+      await tap(key('tavern_fiscal_confirm'));
+      expect(fiscal.corrections, isEmpty);
+      // The section stays until they leave it.
+      expect(find.text('Orders'), findsOneWidget);
+      await tap(find.text('Orders'));
+      expect(find.text('Receipts'), findsNothing);
+      await tap(find.text('More'));
+      expect(find.text('Receipts'), findsNothing);
+      await tap(find.text('More'));
+      expect(key('tavern_staff_fiscal_notice'), findsNothing);
+
       fiscal
         ..isOn = true
         ..all = [

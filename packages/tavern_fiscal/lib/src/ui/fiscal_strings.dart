@@ -63,6 +63,17 @@ enum FiscalStrings {
         'before you do anything in the till.',
     unreachable: 'We could not reach the server. Try again.',
     failed: 'Something went wrong. Try again.',
+    toCorrect: 'Correct this in the till',
+    undone: 'Staff undid a payment, but the till had made the receipt already. Cancel that receipt in the till. The bill gets a new one once it is paid.',
+    refunded: 'The guest got this money back. Cancel this amount of the receipt in the till.',
+    notTheNewer:
+        'Staff took this receipt over, so its code is not known here. The bill '
+        'can have a newer receipt by now, with the same comment. Do not cancel '
+        'that one.',
+    corrected: 'Done in the till',
+    correctedTitle: 'Have you corrected this in the till?',
+    correctedText:
+        'Tavern then takes it off the list. It changes nothing in the till.',
   ),
   sl(
     title: 'Davčni računi',
@@ -121,6 +132,16 @@ enum FiscalStrings {
         'enkrat, preden kaj naredite v blagajni.',
     unreachable: 'Strežnik ni dosegljiv. Poskusite znova.',
     failed: 'Nekaj je šlo narobe. Poskusite znova.',
+    toCorrect: 'Popravite v blagajni',
+    undone: 'Osebje je razveljavilo plačilo, blagajna pa je račun že izdala. Stornirajte ga v blagajni. Ko bo plačano, dobi miza nov račun.',
+    refunded: 'Gost je dobil ta denar nazaj. V blagajni stornirajte ta znesek računa.',
+    notTheNewer:
+        'Ta račun je prevzelo osebje, zato njegova oznaka tukaj ni znana. Miza '
+        'ima lahko že novejši račun z isto opombo. Tistega ne stornirajte.',
+    corrected: 'Urejeno v blagajni',
+    correctedTitle: 'Ste to popravili v blagajni?',
+    correctedText:
+        'Tavern to potem umakne s seznama. V blagajni ne spremeni ničesar.',
   );
 
   const FiscalStrings({
@@ -159,6 +180,13 @@ enum FiscalStrings {
     required this.changed,
     required this.unreachable,
     required this.failed,
+    required this.toCorrect,
+    required this.undone,
+    required this.refunded,
+    required this.notTheNewer,
+    required this.corrected,
+    required this.correctedTitle,
+    required this.correctedText,
   });
 
   final String title;
@@ -196,6 +224,15 @@ enum FiscalStrings {
   final String changed;
   final String unreachable;
   final String failed;
+  final String toCorrect;
+  final String undone;
+  final String refunded;
+
+  /// Shown for a cancelled receipt without a code.
+  final String notTheNewer;
+  final String corrected;
+  final String correctedTitle;
+  final String correctedText;
 
   /// The texts in the language of the device, or in English.
   static FiscalStrings of(BuildContext context) =>
@@ -230,6 +267,27 @@ enum FiscalStrings {
     .mixedPayment => mixedPayment,
     .refused => refused,
     .unclear => unclear,
+  };
+
+  /// What to correct in the till, and why.
+  String correction(FiscalCorrectionKind kind) => switch (kind) {
+    .undo => undone,
+    .refund => refunded,
+  };
+
+  /// How to find the sale of a bill in the till.
+  String comment(String billId) {
+    final comment = 'Tavern ${String.fromCharCodes(billId.runes.take(8))}';
+    return switch (this) {
+      en => 'Comment in the till: $comment',
+      sl => 'Opomba v blagajni: $comment',
+    };
+  }
+
+  /// The tax office's code on the receipt.
+  String officeCode(String code) => switch (this) {
+    en => 'Code of the tax office (EOR): $code',
+    sl => 'Oznaka davčne uprave (EOR): $code',
   };
 
   /// What to tell staff about [error].

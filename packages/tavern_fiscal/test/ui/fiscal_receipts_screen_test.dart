@@ -28,6 +28,44 @@ void main() {
     expect(key('off'), findsOneWidget);
   });
 
+  testWidgets('says what to correct in the till until it is done', (
+    tester,
+  ) async {
+    final repository = FakeFiscalRepository(
+      corrections: [
+        sampleCorrection(1, .undo),
+        sampleCorrection(2, .refund, officeCode: null),
+      ],
+    );
+    await checkEverywhere(
+      tester,
+      () => screen(repository),
+      () => tap(tester, 'corrected_1'),
+    );
+    // Without the dialog in front of them.
+    await checkEverywhere(tester, () => screen(repository));
+    await tap(tester, 'corrected_1');
+    await tap(tester, 'cancel');
+    expect(repository.corrections, hasLength(2));
+    expect(find.textContaining('Tavern 01234567\n'), findsOneWidget);
+    expect(find.textContaining('eor-1'), findsOneWidget);
+    expect(find.textContaining('Do not cancel that one'), findsNothing);
+    await tap(tester, 'corrected_1');
+    await tap(tester, 'confirm');
+    expect(repository.corrections.single.id, 2);
+    expect(key('correction_1'), findsNothing);
+  });
+
+  testWidgets('warns about a newer receipt if the old one has no code', (
+    tester,
+  ) async {
+    final repository = FakeFiscalRepository(
+      corrections: [sampleCorrection(1, .undo, officeCode: null)],
+    );
+    await checkEverywhere(tester, () => screen(repository));
+    expect(find.textContaining('Do not cancel that one'), findsOneWidget);
+  });
+
   testWidgets('sends a refused sale again at once', (tester) async {
     final repository = FakeFiscalRepository(
       all: [sampleReceipt('1', problem: .refused, detail: 'No such price')],

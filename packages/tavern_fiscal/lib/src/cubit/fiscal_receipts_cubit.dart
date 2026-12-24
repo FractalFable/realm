@@ -51,11 +51,17 @@ final class FiscalReceiptsReady extends FiscalReceiptsState {
   /// Whether the last fetch failed.
   final bool isOutdated;
 
-  /// The bills whose receipt somebody here is changing right now.
+  /// The bills whose receipt somebody here is changing right now, and the
+  /// [correctionKey] of each correction.
   final Set<String> busy;
 
-  /// How many receipts wait for a staff member.
-  int get needsStaff => all.receipts.where((r) => r.needsStaff).length;
+  /// What a correction is called in [busy].
+  static String correctionKey(FiscalCorrectionDto correction) =>
+      'correction ${correction.id}';
+
+  /// How many receipts and corrections wait for a staff member.
+  int get needsStaff =>
+      all.receipts.where((r) => r.needsStaff).length + all.corrections.length;
 
   @override
   bool operator ==(Object other) =>
@@ -164,22 +170,29 @@ class FiscalReceiptsCubit extends Cubit<FiscalReceiptsState> {
     ),
   );
 
-  /// Runs [send], and fetches the receipts after it. Does nothing if this
-  /// receipt is busy already, such as after a double tap.
+  /// Says that staff have made [correction] in the till. Returns why it failed,
+  /// or `null`.
+  Future<ApiError?> finishCorrection(FiscalCorrectionDto correction) => _change(
+    FiscalReceiptsReady.correctionKey(correction),
+    () => _repository.finishCorrection(correction.id),
+  );
+
+  /// Runs [send], and fetches the receipts after it. Does nothing if what [key]
+  /// names is busy already, such as after a double tap.
   Future<ApiError?> _change(
-    String billId,
+    String key,
     Future<ApiResult<void>> Function() send,
   ) async {
-    if (isClosed || _busy.contains(billId)) {
+    if (isClosed || _busy.contains(key)) {
       return null;
     }
-    _setBusy({..._busy, billId});
+    _setBusy({..._busy, key});
     final result = await send();
     _checkRefused(result);
     // Also after an error: a colleague may have been faster.
     await refresh();
     if (!isClosed) {
-      _setBusy(_busy.difference({billId}));
+      _setBusy(_busy.difference({key}));
     }
     return result.errorOrNull;
   }
