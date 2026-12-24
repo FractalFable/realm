@@ -13,6 +13,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_bloc: ^9.1.1
+  intl: ^0.20.3
   material_ui: ^1.8.0
   meta: ^1.17.0
   realm_client: ^0.1.0
