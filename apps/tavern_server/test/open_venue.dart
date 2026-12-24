@@ -50,6 +50,7 @@ Future<OpenVenue> openVenue(
     cashReports: database.cashReports,
     shifts: database.shifts,
     integrations: database.integrations,
+    fiscal: database.fiscal,
     calls: database.calls,
     live: database.live,
     push: database.push,

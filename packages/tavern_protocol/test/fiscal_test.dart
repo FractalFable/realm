@@ -76,9 +76,19 @@ void main() {
     );
     expect((retry.billId, retry.version, retry.isNotInTill), ('b1', 7, true));
     final byHand = FiscalReceiptByHandRequest.fromJson(
-      const FiscalReceiptByHandRequest('b1').toJson(),
+      const FiscalReceiptByHandRequest('b1', version: 7).toJson(),
     );
-    expect(byHand.billId, 'b1');
+    expect((byHand.billId, byHand.version), ('b1', 7));
+    final save = SaveFiscalSettingsRequest.fromJson(
+      _json(
+        SaveFiscalSettingsRequest(
+          _settings(article: '43'),
+          before: _settings(),
+        ),
+      ),
+    );
+    expect(save.settings, _settings(article: '43'));
+    expect(save.before, _settings());
   });
 
   test('refuses what makes no sense', () {

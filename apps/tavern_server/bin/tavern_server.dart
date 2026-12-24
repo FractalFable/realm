@@ -231,6 +231,7 @@ Future<void> _serve() async {
       cashReports: database?.cashReports,
       shifts: database?.shifts,
       integrations: database?.integrations,
+      fiscal: database?.fiscal,
       calls: database?.calls,
       live: database?.live,
       push: database?.push,
@@ -245,6 +246,7 @@ Future<void> _serve() async {
     // Now, so that the operator can remove an older master key after this.
     await database?.push.key();
     final setupToken = await database?.auth.newSetupToken();
+    database?.fiscalWorker.start();
     await _serveUntilStopped(
       app,
       address,
@@ -256,6 +258,8 @@ Future<void> _serve() async {
       ],
     );
   } finally {
+    // First, so that the till's answer to a sale is not lost.
+    await database?.fiscalWorker.stop();
     // Open connections would keep the program running after a failed start.
     await database?.close();
   }

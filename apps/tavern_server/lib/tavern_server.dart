@@ -11,6 +11,8 @@ import 'src/calls/endpoints/table_call_endpoints.dart';
 import 'src/calls/services/table_call_service.dart';
 import 'src/cash_reports/endpoints/cash_report_endpoints.dart';
 import 'src/cash_reports/services/cash_report_service.dart';
+import 'src/fiscal/endpoints/fiscal_endpoints.dart';
+import 'src/fiscal/services/fiscal_service.dart';
 import 'src/integrations/endpoints/integration_endpoints.dart';
 import 'src/integrations/services/integration_service.dart';
 import 'src/menu/endpoints/menu_edit_endpoints.dart';
@@ -42,9 +44,12 @@ export 'src/cash_reports/services/cash_report_service.dart';
 export 'src/db/tavern_database.dart';
 export 'src/fiscal/eblagajna/eblagajna_client.dart';
 export 'src/fiscal/eblagajna/eblagajna_provider.dart';
+export 'src/fiscal/eblagajna/eblagajna_till.dart';
 export 'src/fiscal/fiscal_receipt.dart';
 export 'src/fiscal/pos_fiscal_provider.dart';
 export 'src/fiscal/repositories/fiscal_queue_repository.dart';
+export 'src/fiscal/repositories/fiscal_repository.dart';
+export 'src/fiscal/services/fiscal_service.dart';
 export 'src/fiscal/services/fiscal_worker.dart';
 export 'src/integrations/integration_settings.dart';
 export 'src/integrations/services/integration_service.dart';
@@ -78,6 +83,7 @@ export 'src/venue/repositories/venue_repository.dart';
 /// and staff take payments for their [bills] and move them to other tables.
 /// At the end of a shift they count what they took in [cashReports].
 /// With online ordering, guests can also send [calls] to the staff.
+/// The venue's till makes receipts for them, which staff follow in [fiscal].
 /// The bar and the kitchen see their part of the orders in [tickets].
 /// Their screens hear about changes through [live], and their phones about new
 /// orders and calls through [push].
@@ -95,6 +101,7 @@ RelicApp createTavernServerApp({
   CashReportService? cashReports,
   ShiftService? shifts,
   IntegrationService? integrations,
+  FiscalService? fiscal,
   TableCallService? calls,
   LiveHub? live,
   PushService? push,
@@ -142,6 +149,9 @@ RelicApp createTavernServerApp({
         }
         if (shifts != null) {
           registerShiftEndpoints(app, shifts, staff.auth);
+        }
+        if (fiscal != null) {
+          registerFiscalEndpoints(app, fiscal, staff.auth);
         }
         if (integrations != null) {
           registerIntegrationEndpoints(app, integrations, staff.auth);

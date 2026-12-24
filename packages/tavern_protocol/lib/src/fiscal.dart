@@ -22,8 +22,9 @@ class const FiscalReceiptDto({
   /// Why it is late, or what staff have to do.
   final FiscalProblem? problem,
 
-  /// What the till said about the [problem], in its own language. For
-  /// [FiscalProblem.articles], the ids of the items.
+  /// More about the [problem], such as what the till said, in its own language.
+  /// For [FiscalProblem.articles] the ids of the items, cut off if they are
+  /// many.
   final String? detail,
 }) {
   /// Decodes a [FiscalReceiptDto] from JSON.
@@ -145,15 +146,25 @@ class const RetryFiscalReceiptRequest(
   };
 }
 
-/// Says that staff have made the receipt of a bill in the till themselves.
+/// Says that staff take care of a bill in the till themselves, so that it is not
+/// sent any more. They must not make a receipt there before this is accepted.
 @immutable
-class const FiscalReceiptByHandRequest(final String billId) {
+class const FiscalReceiptByHandRequest(
+  final String billId, {
+
+  /// The version of the receipt that the staff member decided about. If the
+  /// till has been asked again since, it may have the sale by now.
+  required final int version,
+}) {
   /// Decodes a [FiscalReceiptByHandRequest] from JSON.
   factory FiscalReceiptByHandRequest.fromJson(Map<String, Object?> json) =>
-      FiscalReceiptByHandRequest(field(json, 'billId'));
+      FiscalReceiptByHandRequest(
+        field(json, 'billId'),
+        version: field(json, 'version'),
+      );
 
   /// Serializes this request to JSON.
-  Map<String, Object?> toJson() => {'billId': billId};
+  Map<String, Object?> toJson() => {'billId': billId, 'version': version};
 }
 
 /// Something that the till has: an article, or a way to pay.
@@ -240,6 +251,29 @@ class FiscalSettingsDto({
   @override
   int get hashCode =>
       Object.hash(isOn, cashMethodId, cardMethodId, articleIds.length);
+}
+
+/// Replaces the settings.
+@immutable
+class const SaveFiscalSettingsRequest(
+  final FiscalSettingsDto settings, {
+
+  /// The settings that the admin has seen and changed. If there are others by
+  /// now, they have to look again.
+  required final FiscalSettingsDto before,
+}) {
+  /// Decodes a [SaveFiscalSettingsRequest] from JSON.
+  factory SaveFiscalSettingsRequest.fromJson(Map<String, Object?> json) =>
+      SaveFiscalSettingsRequest(
+        FiscalSettingsDto.fromJson(field(json, 'settings')),
+        before: FiscalSettingsDto.fromJson(field(json, 'before')),
+      );
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'settings': settings.toJson(),
+    'before': before.toJson(),
+  };
 }
 
 /// The settings, and what the till offers to choose from.
