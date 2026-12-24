@@ -10,6 +10,7 @@ import 'package:tavern_protocol/tavern_protocol.dart'
         billsChangedEvent,
         fiscalChangedEvent,
         ordersChangedEvent,
+        stockChangedEvent,
         tableCallsChangedEvent;
 
 import '../bills/repositories/bill_move_repository.dart';
@@ -46,6 +47,8 @@ import '../shifts/services/shift_service.dart';
 import '../staff/repositories/staff_repository.dart';
 import '../staff/services/staff_service.dart';
 import '../statistics/repositories/statistics_repository.dart';
+import '../stock/repositories/stock_repository.dart';
+import '../stock/services/stock_service.dart';
 import '../tables/repositories/table_repository.dart';
 import '../tables/services/table_service.dart';
 import '../tickets/repositories/ticket_repository.dart';
@@ -230,6 +233,12 @@ final class TavernDatabase._(
 
   /// How much the venue sells.
   late final StatisticsRepository statistics = StatisticsRepository(_pool);
+
+  /// What the venue counts, such as kegs and bottles.
+  late final StockService stock = StockService(
+    StockRepository(_pool),
+    onChanged: () => live.publish(stockChangedEvent),
+  );
 
   /// Lets guests pay online. Tests can set a [besteronStandIn].
   OnlinePaymentService onlinePayments({Uri? besteronStandIn}) =>
