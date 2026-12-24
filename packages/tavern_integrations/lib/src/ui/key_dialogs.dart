@@ -6,14 +6,14 @@ import 'integrations_strings.dart';
 import 'key_forms.dart';
 
 /// Asks for an API key and saves it with [send]. The dialog stays open until
-/// that works, so that an error does not lose what was pasted. With a [form],
-/// it asks for all of its fields.
+/// that works, so that an error does not lose what was pasted. With [forms], it
+/// asks for all fields of one of them.
 Future<void> askApiKey(
   BuildContext context, {
   required String title,
   required bool isReplacing,
   required Future<ApiResult<Object?>> Function(String key) send,
-  KeyForm? form,
+  List<KeyForm> forms = const [],
 }) => showDialog(
   context: context,
   barrierDismissible: false,
@@ -21,7 +21,7 @@ Future<void> askApiKey(
     title: title,
     isReplacing: isReplacing,
     send: send,
-    form: form,
+    forms: forms,
   ),
 );
 
@@ -46,13 +46,13 @@ class _KeyDialog extends StatefulWidget {
     required this.isReplacing,
     required this.send,
     this.isDeleting = false,
-    this.form,
+    this.forms = const [],
   });
 
   final String title;
   final bool isReplacing;
   final bool isDeleting;
-  final KeyForm? form;
+  final List<KeyForm> forms;
   final Future<ApiResult<Object?>> Function(String key) send;
 
   @override
@@ -61,10 +61,16 @@ class _KeyDialog extends StatefulWidget {
 
 class _KeyDialogState extends State<_KeyDialog> {
   final _formKey = GlobalKey<FormState>();
-  late final List<TextEditingController> _texts = [
-    for (final _ in widget.form?.fields ?? const [null])
-      TextEditingController(),
-  ];
+  late KeyForm? _form = widget.forms.firstOrNull;
+
+  /// What was typed into each form, so that a key goes only to its own service.
+  late final Map<KeyForm?, List<TextEditingController>> _typed = {
+    for (final form in widget.forms.isEmpty ? const [null] : widget.forms)
+      form: [
+        for (final _ in form?.fields ?? const [null]) TextEditingController(),
+      ],
+  };
+  List<TextEditingController> get _texts => _typed[_form]!;
   bool _isTest = false;
   bool _isHidden = true;
   bool _isBusy = false;
@@ -72,14 +78,14 @@ class _KeyDialogState extends State<_KeyDialog> {
 
   @override
   void dispose() {
-    for (final text in _texts) {
+    for (final text in _typed.values.expand((texts) => texts)) {
       text.dispose();
     }
     super.dispose();
   }
 
   /// What was typed, as the one text that the server saves.
-  String get _key => switch (widget.form) {
+  String get _key => switch (_form) {
     null => _texts.single.text,
     KeyForm(:final name, :final testName) => ServiceKey(
       _isTest ? testName ?? name : name,
@@ -179,7 +185,7 @@ class _KeyDialogState extends State<_KeyDialog> {
   }
 
   List<Widget> _fields(IntegrationsStrings strings) {
-    final form = widget.form;
+    final form = _form;
     if (form == null) {
       return [
         _field(
@@ -195,11 +201,15 @@ class _KeyDialogState extends State<_KeyDialog> {
       ];
     }
     return [
+      if (widget.forms.length > 1) _serviceButton(form),
       Text('${strings.from} ${form.service}'),
+      if (form.note case final note?) Text(note(strings)),
       for (final (index, field) in form.fields.indexed)
         _field(
           strings,
           _texts[index],
+          // Or a field would keep the error of the one in the other form.
+          key: ObjectKey(field),
           id: field.id,
           label: field.label(strings),
           isSecret: field.isSecret,
@@ -207,8 +217,8 @@ class _KeyDialogState extends State<_KeyDialog> {
           validator: (text) => (text ?? '').trim().isEmpty
               ? strings.missing
               : normalizeApiKey(text!) == null
-              ? strings.invalidKey
-              : null,
+              ? (field.isSecret ? strings.invalidKey : strings.invalidText)
+              : field.check?.call(strings, text),
           // One button for all of them.
           trailing: field == form.fields.lastWhere((field) => field.isSecret)
               ? _showButton(strings)
@@ -230,6 +240,30 @@ class _KeyDialogState extends State<_KeyDialog> {
     ];
   }
 
+  Widget _serviceButton(KeyForm selected) => SegmentedButton<KeyForm>(
+    key: const ValueKey('tavern_integrations_service_button'),
+    segments: [
+      for (final form in widget.forms)
+        ButtonSegment(
+          value: form,
+          label: Semantics(
+            identifier: 'tavern_integrations_service_${form.name}',
+            child: Text(
+              form.service,
+              key: ValueKey('tavern_integrations_service_${form.name}'),
+            ),
+          ),
+        ),
+    ],
+    selected: {selected},
+    onSelectionChanged: _isBusy
+        ? null
+        : (forms) => setState(() {
+            _form = forms.single;
+            _error = null;
+          }),
+  );
+
   Widget _field(
     IntegrationsStrings strings,
     TextEditingController text, {
@@ -237,9 +271,11 @@ class _KeyDialogState extends State<_KeyDialog> {
     required String label,
     required bool autofocus,
     required FormFieldValidator<String> validator,
+    Key? key,
     bool isSecret = true,
     Widget? trailing,
   }) => Row(
+    key: key,
     crossAxisAlignment: .start,
     spacing: 4,
     children: [
