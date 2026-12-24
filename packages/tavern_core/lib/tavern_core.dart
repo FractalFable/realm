@@ -8,6 +8,7 @@ export 'package:realm_core/realm_core.dart'
 
 export 'src/allergen.dart';
 export 'src/bill_rules.dart';
+export 'src/cash_report_rules.dart';
 export 'src/display_name.dart';
 export 'src/localized_text.dart';
 export 'src/menu_rules.dart';
