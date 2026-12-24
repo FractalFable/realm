@@ -6,6 +6,7 @@ import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
 /// The code of the table in [address], such as `/t/<code>` from a QR card, or
@@ -24,6 +25,7 @@ class TavernGuestApp extends StatefulWidget {
     required this.menuRepository,
     required this.orderRepository,
     required this.orderTokens,
+    required this.openPaymentPage,
     required this.tableCode,
     super.key,
     this.themeMode = .system,
@@ -43,6 +45,9 @@ class TavernGuestApp extends StatefulWidget {
 
   /// Remembers the guest's orders.
   final OrderTokenStore orderTokens;
+
+  /// Leaves the app, so that the guest can pay.
+  final void Function(Uri page) openPaymentPage;
 
   /// The scanned code. Without one, guests can only look at the menu.
   final String? tableCode;
@@ -84,6 +89,9 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
         final code? when capabilities.onlineOrderingEnabled => _Ordering(
           repository: widget.orderRepository,
           tokens: widget.orderTokens,
+          openPaymentPage: capabilities.paymentsEnabled
+              ? widget.openPaymentPage
+              : null,
           tableCode: code,
           child: _app(branding, canOrder: true),
         ),
@@ -121,6 +129,8 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
               TableNotice(languageCode: languageCode),
               TableCallButtons(languageCode: languageCode),
               MyOrdersBar(languageCode: languageCode),
+              if (widget.bootstrap.capabilities.paymentsEnabled)
+                BillBar(languageCode: languageCode),
             ],
             Expanded(
               child: MenuScreen(
@@ -147,12 +157,16 @@ class _Ordering extends StatelessWidget {
   const _Ordering({
     required this.repository,
     required this.tokens,
+    required this.openPaymentPage,
     required this.tableCode,
     required this.child,
   });
 
   final GuestOrderRepository repository;
   final OrderTokenStore tokens;
+
+  /// Or `null` if guests cannot pay online.
+  final void Function(Uri page)? openPaymentPage;
   final String tableCode;
   final Widget child;
 
@@ -175,6 +189,15 @@ class _Ordering extends StatelessWidget {
           return cubit;
         },
       ),
+      if (openPaymentPage case final open?)
+        BlocProvider(
+          lazy: false,
+          create: (_) {
+            final cubit = BillCubit(repository, tokens, open: open);
+            unawaited(cubit.refresh());
+            return cubit;
+          },
+        ),
       BlocProvider(
         create: (context) => CartCubit(
           repository,
@@ -193,6 +216,12 @@ class _Ordering extends StatelessWidget {
             }
           },
         ),
+        if (openPaymentPage != null)
+          BlocListener<MyOrdersCubit, List<OrderDto>>(
+            // Also when nothing is new, because others at the table order too.
+            listener: (context, _) =>
+                unawaited(context.read<BillCubit>().refresh()),
+          ),
         BlocListener<TableCubit, TableState>(
           listener: (context, _) {
             if (context.read<TableCubit>().code case final code?) {

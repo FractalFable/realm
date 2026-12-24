@@ -22,6 +22,7 @@ void main() {
         menuRepository: ApiMenuRepository(api),
         orderRepository: ApiGuestOrderRepository(api),
         orderTokens: openOrderTokenStore(),
+        openPaymentPage: openPaymentPage,
         tableCode: tableCodeIn(Uri.base),
       ),
     ),

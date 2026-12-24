@@ -25,12 +25,15 @@ final _menu = MenuDto(
 );
 
 void main() {
+  final pages = <Uri>[];
   Future<void> pump(
     WidgetTester tester, {
     String name = 'Example Venue',
     int color = 0xFF6B2D5C,
     ThemeMode themeMode = .light,
     bool onlineOrdering = false,
+    bool payments = false,
+    OrderTokenStore? tokens,
     String? tableCode,
     GuestOrderRepository? orders,
     List<MenuDto>? menus,
@@ -58,12 +61,14 @@ void main() {
           for (final menu in menus ?? [_menu]) Future.value(Ok(menu)),
         ]),
         orderRepository: orders ?? FakeGuestOrderRepository(),
-        orderTokens: .inMemory(),
+        orderTokens: tokens ?? .inMemory(),
+        openPaymentPage: pages.add,
         tableCode: tableCode,
         bootstrap: VenueBootstrap(
           branding: VenueBranding(name: name, primaryColorArgb: color),
           capabilities: VenueCapabilities(
             onlineOrderingEnabled: onlineOrdering,
+            paymentsEnabled: payments,
           ),
         ),
         themeMode: themeMode,
@@ -93,6 +98,38 @@ void main() {
     expect(find.text('Second Venue'), findsOneWidget);
     expect(scheme(tester).brightness, Brightness.dark);
     expect(scheme(tester).primary, isNot(light.primary));
+  });
+
+  testWidgets('offers to pay online only if the venue takes it', (
+    tester,
+  ) async {
+    final orders = FakeGuestOrderRepository()
+      ..bill = GuestBillDto(
+        total: Money(minorUnits: 290, currencyCode: 'EUR'),
+        due: Money(minorUnits: 290, currencyCode: 'EUR'),
+      );
+    final tokens = OrderTokenStore.inMemory()..add(.random());
+    final bar = find.byKey(const ValueKey('tavern_order_bill_button'));
+    for (final payments in [false, true]) {
+      await pump(
+        tester,
+        onlineOrdering: true,
+        payments: payments,
+        tableCode: 'code-of-the-table',
+        orders: orders,
+        tokens: tokens,
+      );
+      expect(bar, payments ? findsOneWidget : findsNothing);
+    }
+    await tester.tap(bar);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('tavern_order_email_field')),
+      'guest@example.com',
+    );
+    await tester.tap(find.byKey(const ValueKey('tavern_order_pay_button')));
+    await tester.pumpAndSettle();
+    expect(pages, [Uri.https('example.com', '/pay')]);
   });
 
   testWidgets('shows the menu and switches language', (tester) async {
