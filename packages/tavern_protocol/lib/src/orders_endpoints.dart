@@ -38,7 +38,8 @@ const getOpenOrders = Endpoint<EmptyPayload, OrderListDto>.get(
 );
 
 /// `POST /api/v1/orders/status`: moves an order on. A `conflict` means that
-/// someone else was faster.
+/// someone else was faster, or, with `payments` in its field errors, that the
+/// order cannot be cancelled because guests have already paid for it.
 const setOrderStatus = Endpoint<SetOrderStatusRequest, EmptyPayload>.post(
   '/api/v1/orders/status',
   decodeRequest: SetOrderStatusRequest.fromJson,
