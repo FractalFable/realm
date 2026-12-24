@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
+import 'package:tavern_cash_reports/tavern_cash_reports.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
@@ -35,6 +36,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.shiftRepository,
     required this.integrationRepository,
     required this.billRepository,
+    required this.cashReportRepository,
     required this.notificationRepository,
     required this.pushDevice,
     super.key,
@@ -70,6 +72,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Shows bills, takes payments for them, and moves them.
   final BillRepository billRepository;
+
+  /// Takes what staff count at the end of a shift.
+  final CashReportRepository cashReportRepository;
 
   /// Tells the server which device to notify.
   final NotificationRepository notificationRepository;
@@ -169,6 +174,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.shiftRepository),
         RepositoryProvider.value(value: widget.integrationRepository),
         RepositoryProvider.value(value: widget.billRepository),
+        RepositoryProvider.value(value: widget.cashReportRepository),
       ],
       child: MultiBlocProvider(
         providers: [

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
+import 'package:tavern_cash_reports/tavern_cash_reports.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
@@ -73,6 +74,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -101,6 +103,7 @@ void main() {
     final server = FakeNotificationRepository();
     await tester.pumpWidget(
       TavernStaffApp(
+        cashReportRepository: FakeCashReportRepository(),
         bootstrap: _venue,
         authRepository: staff,
         staffRepository: FakeStaffRepository(const []),
@@ -144,6 +147,7 @@ void main() {
     final server = FakeNotificationRepository();
     await tester.pumpWidget(
       TavernStaffApp(
+        cashReportRepository: FakeCashReportRepository(),
         bootstrap: _venue,
         authRepository: staff,
         staffRepository: FakeStaffRepository(const []),
@@ -189,6 +193,7 @@ void main() {
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
           ticketRepository: FakeTicketRepository(),
+          cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
@@ -232,6 +237,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -262,6 +268,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -270,7 +277,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('More'), findsNothing); // Not for everyone.
+    await tap(find.text('More'));
+    expect(find.text('Staff'), findsNothing); // Not for everyone.
+    await tap(find.text('More'));
 
     auth.session = auth.session!.copyWith(role: .admin);
     final context = tester.element(key('tavern_staff_scaffold'));
@@ -307,7 +316,8 @@ void main() {
     auth.session = auth.session!.copyWith(role: .member);
     await context.read<SessionCubit>().refresh();
     await tester.pumpAndSettle();
-    expect(find.text('More'), findsNothing);
+    await tap(find.text('More'));
+    expect(find.text('Staff'), findsNothing);
     expect(find.text('Settings'), findsWidgets);
   });
 
@@ -326,6 +336,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -370,6 +381,7 @@ void main() {
         tableRepository: tables,
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -393,6 +405,59 @@ void main() {
     await tap(key('save_button'));
     expect(key('edit_dialog'), findsNothing);
     expect(find.text('Tables'), findsNothing);
+  });
+
+  testWidgets('everyone counts their cash', (tester) async {
+    final takings = TakingsDto(
+      people: [
+        PersonTakingsDto(
+          accountId: 'a1',
+          displayName: 'Ana',
+          payments: 1,
+          cash: Money(minorUnits: 380, currencyCode: 'EUR'),
+          card: Money(minorUnits: 0, currencyCode: 'EUR'),
+        ),
+      ],
+      firstAt: DateTime(2030),
+      lastAt: DateTime(2030),
+      lastPaymentId: 1,
+    );
+    final reports = FakeCashReportRepository(
+      open: OpenTakingsDto(own: takings, everyone: takings),
+    );
+    await tester.pumpWidget(
+      TavernStaffApp(
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
+        billRepository: FakeBillRepository(),
+        bootstrap: _venue,
+        authRepository: _signedIn(),
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
+        shiftRepository: FakeShiftRepository(),
+        cashReportRepository: reports,
+        integrationRepository: FakeIntegrationRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cash up'));
+    await tester.pumpAndSettle();
+    Finder key(String name) => find.byKey(ValueKey('tavern_cash_$name'));
+    await tester.ensureVisible(key('count_button'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('count_button'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('float_field'), '100');
+    await tester.enterText(key('counted_field'), '103.80');
+    await tester.tap(key('save_button'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cash report 1'), findsOneWidget);
+    expect(reports.reports.single.difference.minorUnits, 0);
   });
 
   testWidgets('everyone sees the shifts, and admins plan them', (tester) async {
@@ -420,6 +485,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: shifts,
         integrationRepository: FakeIntegrationRepository(),
       ),
@@ -464,11 +530,13 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: integrations,
       ),
     );
     await tester.pumpAndSettle();
+    await tap(find.text('More'));
     await tap(find.text('Settings'));
     expect(key('tavern_staff_api_keys'), findsNothing); // Not for everyone.
 
@@ -516,6 +584,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -582,6 +651,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: orders,
         ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -641,6 +711,7 @@ void main() {
     await tester.pumpWidget(
       TavernStaffApp(
         integrationRepository: FakeIntegrationRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         bootstrap: _venue,
         authRepository: _signedIn(),
@@ -758,6 +829,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: tickets,
         billRepository: FakeBillRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         shiftRepository: FakeShiftRepository(),
@@ -906,6 +978,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -932,6 +1005,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -968,6 +1042,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -1030,6 +1105,7 @@ void main() {
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
           ticketRepository: FakeTicketRepository(),
+          cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),

@@ -7,6 +7,7 @@ import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import 'bill_closing.dart';
+import 'cash_up.dart';
 import 'menu_editing.dart';
 import 'order_board.dart';
 import 'settings.dart';
@@ -38,6 +39,7 @@ class _StaffShellState extends State<StaffShell> {
     (key: 'bills', label: 'Bills', icon: Icons.point_of_sale_outlined),
     (key: 'menu', label: 'Menu', icon: Icons.restaurant_menu_outlined),
     (key: 'shifts', label: 'Shifts', icon: Icons.calendar_month_outlined),
+    (key: 'cash', label: 'Cash up', icon: Icons.payments_outlined),
     (key: 'settings', label: 'Settings', icon: Icons.tune_outlined),
   ];
 
@@ -150,6 +152,9 @@ class _StaffShellState extends State<StaffShell> {
                         'bills' => const BillsScreen(),
                         'menu' => const MenuEditing(),
                         'shifts' => const ShiftSchedule(),
+                        'cash' => CashUp(
+                          venueName: widget.bootstrap.branding.name,
+                        ),
                         'tables' => TableEditing(
                           venueName: widget.bootstrap.branding.name,
                         ),
