@@ -15,13 +15,17 @@ final _receipt = FiscalReceiptDto(
   detail: 'Article 7 is disabled.',
 );
 
-FiscalSettingsDto _settings({bool isOn = true, String article = '42'}) =>
-    FiscalSettingsDto(
-      isOn: isOn,
-      cashMethodId: '1',
-      cardMethodId: '2',
-      articleIds: {'beer': article},
-    );
+FiscalSettingsDto _settings({
+  bool isOn = true,
+  String article = '42',
+  String? online,
+}) => FiscalSettingsDto(
+  onlineMethodId: online,
+  isOn: isOn,
+  cashMethodId: '1',
+  cardMethodId: '2',
+  articleIds: {'beer': article},
+);
 
 Map<String, Object?> _json(Object value) =>
     jsonDecode(jsonEncode(value)) as Map<String, Object?>;
@@ -64,6 +68,9 @@ void main() {
     expect(decoded, setup(_settings()));
     expect(decoded.hashCode, setup(_settings()).hashCode);
     expect(decoded, isNot(setup(_settings(isOn: false))));
+    final online = _settings(online: '3');
+    expect(online, isNot(_settings()));
+    expect(FiscalSettingsDto.fromJson(_json(online)), online);
     expect(decoded, isNot(setup(_settings(article: '43'))));
     expect(decoded.lastSalesDay, DateTime.utc(2026, 12, 23));
     expect(decoded.withSettings(_settings()), decoded);

@@ -424,6 +424,9 @@ CREATE TABLE fiscal_settings (
   is_on boolean NOT NULL DEFAULT false,
   cash_method_id text CHECK (cash_method_id ~ '^[!-~]{1,64}$'),
   card_method_id text CHECK (card_method_id ~ '^[!-~]{1,64}$'),
+  -- For money that guests paid online. Without it, bills with such payments wait
+  -- for staff.
+  online_method_id text CHECK (online_method_id ~ '^[!-~]{1,64}$'),
   CHECK (
     NOT is_on OR (cash_method_id IS NOT NULL AND card_method_id IS NOT NULL)
   )

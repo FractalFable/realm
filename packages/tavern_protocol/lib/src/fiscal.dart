@@ -200,6 +200,10 @@ class FiscalSettingsDto({
   required final String? cashMethodId,
   required final String? cardMethodId,
   required Map<String, String> articleIds,
+
+  /// The till's id for money that guests paid online. Without it, bills with
+  /// such payments wait for staff.
+  final String? onlineMethodId,
 }) {
   this {
     if (isOn && (cashMethodId == null || cardMethodId == null)) {
@@ -213,6 +217,7 @@ class FiscalSettingsDto({
         isOn: field(json, 'isOn'),
         cashMethodId: field(json, 'cashMethodId'),
         cardMethodId: field(json, 'cardMethodId'),
+        onlineMethodId: field(json, 'onlineMethodId'),
         articleIds: {
           for (final MapEntry(:key, :value) in field<Map<String, Object?>>(
             json,
@@ -236,6 +241,7 @@ class FiscalSettingsDto({
     'isOn': isOn,
     'cashMethodId': cashMethodId,
     'cardMethodId': cardMethodId,
+    'onlineMethodId': onlineMethodId,
     'articleIds': articleIds,
   };
 
@@ -245,12 +251,18 @@ class FiscalSettingsDto({
       other.isOn == isOn &&
       other.cashMethodId == cashMethodId &&
       other.cardMethodId == cardMethodId &&
+      other.onlineMethodId == onlineMethodId &&
       other.articleIds.length == articleIds.length &&
       other.articleIds.entries.every((e) => articleIds[e.key] == e.value);
 
   @override
-  int get hashCode =>
-      Object.hash(isOn, cashMethodId, cardMethodId, articleIds.length);
+  int get hashCode => Object.hash(
+    isOn,
+    cashMethodId,
+    cardMethodId,
+    onlineMethodId,
+    articleIds.length,
+  );
 }
 
 /// Replaces the settings.

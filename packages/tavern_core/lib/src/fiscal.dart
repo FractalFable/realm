@@ -40,7 +40,8 @@ enum FiscalProblem {
   /// The till's articles for some items are not known.
   articles,
 
-  /// Part of the bill was paid online.
+  /// Some of it or all was paid online, and what the till calls that is not
+  /// known.
   mixedPayment,
 
   /// The till said no.

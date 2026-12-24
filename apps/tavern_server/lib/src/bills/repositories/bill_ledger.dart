@@ -87,8 +87,8 @@ FROM order_lines WHERE order_id = @order:uuid'''),
 /// Closes a locked bill if nothing is due. One that costs nothing at all stays
 /// open until its orders are served.
 ///
-/// If the venue's till makes the receipts, this also queues one, unless all was
-/// paid online, where the payment service makes it.
+/// If the venue's till makes the receipts, this also queues one. The payment
+/// service makes none, so that goes for money from online too.
 Future<void> closeIfSettled(TxSession tx, String billId) async {
   final (:total, :paid, :isWaiting) = await balanceOf(tx, billId);
   // More is paid than due only if an older server cancelled a paid order.
@@ -104,10 +104,8 @@ WITH closed AS (
 )
 INSERT INTO fiscal_receipts (bill_id)
 SELECT closed.id FROM closed, fiscal_settings
-WHERE is_on AND EXISTS (
-  SELECT 1 FROM payment_events p
-  WHERE p.bill_id = closed.id AND p.method IN ('cash', 'card')
-)'''),
+WHERE is_on
+  AND EXISTS (SELECT 1 FROM payment_events p WHERE p.bill_id = closed.id)'''),
     parameters: {'bill': billId},
   );
 }

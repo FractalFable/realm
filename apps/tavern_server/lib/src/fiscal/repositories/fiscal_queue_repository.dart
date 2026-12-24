@@ -66,13 +66,13 @@ RETURNING bill_id::text, status, attempts, till_id, next_attempt_at'''),
       final parameters = {'bill': billId};
       final bills = await tx.execute(
         Sql.named('''
-SELECT b.currency_code, s.cash_method_id, s.card_method_id,
+SELECT b.currency_code, s.cash_method_id, s.card_method_id, s.online_method_id,
   (SELECT concat_ws(' ', table_zone::text, table_name::text) FROM orders
    WHERE bill_id = b.id ORDER BY number DESC LIMIT 1)
 FROM bills b, fiscal_settings s WHERE b.id = @bill:uuid'''),
         parameters: parameters,
       );
-      final [currency, cash, card, table] = bills.single;
+      final [currency, cash, card, online, table] = bills.single;
       if (cash == null || card == null) {
         return (
           sale: null,
@@ -80,7 +80,8 @@ FROM bills b, fiscal_settings s WHERE b.id = @bill:uuid'''),
           detail: 'The ways to pay are not set up.',
         );
       }
-      final payments = <FiscalPayment>[];
+      // One amount for each id, because an admin can choose the same one twice.
+      final amounts = <String, int>{};
       for (final row in await tx.execute(
         Sql.named('''
 SELECT method, sum(amount_minor_units)::int8 FROM payment_events
@@ -90,6 +91,7 @@ WHERE bill_id = @bill:uuid GROUP BY method ORDER BY method'''),
         final methodId = switch (row[0]) {
           'cash' => cash,
           'card' => card,
+          'online' => online,
           _ => null,
         };
         if (methodId == null) {
@@ -99,7 +101,11 @@ WHERE bill_id = @bill:uuid GROUP BY method ORDER BY method'''),
             detail: null,
           );
         }
-        payments.add((methodId: methodId as String, amount: row[1]! as int));
+        amounts.update(
+          methodId as String,
+          (amount) => amount + (row[1]! as int),
+          ifAbsent: () => row[1]! as int,
+        );
       }
       final lines = <FiscalLine>[];
       final unknown = <String>{};
@@ -134,7 +140,7 @@ ORDER BY min(o.number), min(l.position)'''),
         );
       }
       final total = lines.fold(0, (sum, line) => sum + line.total);
-      if (lines.isEmpty || total != payments.fold(0, (s, p) => s + p.amount)) {
+      if (lines.isEmpty || total != amounts.values.fold(0, (s, a) => s + a)) {
         // Only an older server could take more than the price.
         return (
           sale: null,
@@ -148,7 +154,10 @@ ORDER BY min(o.number), min(l.position)'''),
           reference: 'Tavern ${billId.substring(0, 8)}',
           currencyCode: currency! as String,
           lines: lines,
-          payments: payments,
+          payments: [
+            for (final MapEntry(:key, :value) in amounts.entries)
+              (methodId: key, amount: value),
+          ],
         ),
         problem: null,
         detail: null,

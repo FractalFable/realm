@@ -84,6 +84,7 @@ class FiscalService(
     final ids = [
       ?settings.cashMethodId,
       ?settings.cardMethodId,
+      ?settings.onlineMethodId,
       ...settings.articleIds.values,
     ];
     if (!ids.every(_id.hasMatch) ||

@@ -149,17 +149,19 @@ WHERE bill_id = @bill:uuid'''),
 
   Future<FiscalSettingsDto> _settings(Session session, [String? lock]) async {
     final rows = await session.execute(
-      'SELECT is_on, cash_method_id, card_method_id FROM fiscal_settings '
+      'SELECT is_on, cash_method_id, card_method_id, online_method_id '
+      'FROM fiscal_settings '
       '${lock ?? ''}',
     );
     final articles = await session.execute(
       'SELECT item_id::text, article_id FROM fiscal_articles',
     );
-    final [isOn, cash, card] = rows.single;
+    final [isOn, cash, card, online] = rows.single;
     return FiscalSettingsDto(
       isOn: isOn! as bool,
       cashMethodId: cash as String?,
       cardMethodId: card as String?,
+      onlineMethodId: online as String?,
       articleIds: {
         for (final row in articles) row[0]! as String: row[1]! as String,
       },
@@ -181,11 +183,13 @@ WHERE bill_id = @bill:uuid'''),
     await tx.execute(
       Sql.named('''
 UPDATE fiscal_settings
-SET is_on = @isOn, cash_method_id = @cash, card_method_id = @card'''),
+SET is_on = @isOn, cash_method_id = @cash, card_method_id = @card,
+  online_method_id = @online'''),
       parameters: {
         'isOn': settings.isOn,
         'cash': settings.cashMethodId,
         'card': settings.cardMethodId,
+        'online': settings.onlineMethodId,
       },
     );
     await tx.execute(
@@ -209,7 +213,10 @@ UPDATE fiscal_receipts
 SET status = 'queued', problem = NULL, problem_detail = NULL, attempts = 0,
   next_attempt_at = clock_timestamp()
 WHERE status = 'queued'
-  OR (status = 'stopped' AND problem IN ('articles', 'credentials'))''');
+  OR (
+    status = 'stopped'
+    AND problem IN ('articles', 'credentials', 'mixedPayment')
+  )''');
     return const Ok(null);
   });
 }
