@@ -189,6 +189,31 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('calls the waiter only from a table that takes orders', (
+    tester,
+  ) async {
+    const button = ValueKey('tavern_order_call_waiter_button');
+    await pump(tester, onlineOrdering: true);
+    expect(find.byKey(button), findsNothing);
+    await pump(tester, tableCode: 'code-of-the-table');
+    expect(find.byKey(button), findsNothing);
+
+    final orders = FakeGuestOrderRepository()..calls.add(.bill);
+    await pump(
+      tester,
+      onlineOrdering: true,
+      tableCode: 'code-of-the-table',
+      orders: orders,
+    );
+    // Somebody else at the table asked for it.
+    expect(find.text('The bill is on the way'), findsOneWidget);
+    await tester.tap(find.byKey(button));
+    await tester.pumpAndSettle();
+    expect(orders.calls, TableCallKind.values.toSet());
+    expect(find.text('The waiter is on the way'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('meets accessibility guidelines on phone and desktop', (
     tester,
   ) async {
@@ -196,7 +221,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     for (final size in const [Size(390, 844), Size(1280, 800)]) {
       await tester.binding.setSurfaceSize(size);
-      await pump(tester);
+      await pump(tester, onlineOrdering: true, tableCode: 'code-of-the-table');
       await expectLater(tester, meetsGuideline(textContrastGuideline));
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
