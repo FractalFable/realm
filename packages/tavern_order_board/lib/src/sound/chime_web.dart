@@ -4,7 +4,7 @@ import 'package:web/web.dart';
 
 AudioContext? _context;
 
-/// Plays a short sound for a new order: two notes, the second one higher.
+/// Plays a short sound for a new order or call: two notes, the second higher.
 ///
 /// A browser stays silent until somebody has tapped on the page once.
 void playChime() {

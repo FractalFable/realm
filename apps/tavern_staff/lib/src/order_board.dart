@@ -5,9 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
 
-/// Listens for orders in every section of the app, so that a new one rings
-/// also while somebody edits the menu. It needs an [OrderBoardRepository] above
-/// it.
+/// Listens for orders and calls in every section of the app, so that a new one
+/// rings also while somebody edits the menu. It needs an [OrderBoardRepository]
+/// above it.
 class OrderListener extends StatefulWidget {
   /// Creates the listener around [child].
   const OrderListener({
@@ -44,7 +44,7 @@ class _OrderListenerState extends State<OrderListener> {
       final sessions = context.read<SessionCubit>();
       return OrderBoardCubit(
         context.read<OrderBoardRepository>(),
-        onNewOrder: () {
+        onArrival: () {
           if (_isSoundOn) {
             widget.onRing();
           }
@@ -86,18 +86,18 @@ class OrderBoardSection extends StatelessWidget {
   }
 }
 
-/// The icon of the orders section, with how many orders are new.
+/// The icon of the orders section, with how many new orders and calls wait.
 class OrdersIcon extends StatelessWidget {
   /// Creates the icon.
   const OrdersIcon({required this.icon, super.key});
 
-  /// What it looks like without new orders.
+  /// What it looks like while nothing waits.
   final IconData icon;
 
   @override
   Widget build(BuildContext context) =>
       BlocSelector<OrderBoardCubit, OrderBoard, int>(
-        selector: (board) => board.newOrders,
+        selector: (board) => board.waiting,
         builder: (_, count) => Badge.count(
           key: const ValueKey('tavern_staff_new_orders'),
           count: count,

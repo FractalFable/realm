@@ -8,9 +8,10 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import '../cubit/order_board_cubit.dart';
 import 'board_strings.dart';
 import 'order_card.dart';
+import 'table_call_strip.dart';
 
-/// Every open order, by what has to happen next. Needs an [OrderBoardCubit]
-/// above it.
+/// Guests who call, and every open order by what has to happen next. Needs an
+/// [OrderBoardCubit] above it.
 class OrderBoardScreen extends StatefulWidget {
   /// Creates the board.
   const OrderBoardScreen({
@@ -20,7 +21,7 @@ class OrderBoardScreen extends StatefulWidget {
     this.clock = DateTime.now,
   });
 
-  /// Whether a new order rings.
+  /// Whether a new order or call rings.
   final bool isSoundOn;
 
   /// Called when the waiter turns the sound on or off.
@@ -98,6 +99,13 @@ class _OrderBoardScreenState extends State<OrderBoardScreen> {
                 ),
               ),
             ),
+          TableCallStrip(
+            calls: board.calls ?? const [],
+            now: widget.clock(),
+            finishing: board.moving,
+            strings: strings,
+            onDone: (call) => unawaited(_finish(call, strings)),
+          ),
           Expanded(child: _body(board, strings)),
         ],
       ),
@@ -196,15 +204,22 @@ class _OrderBoardScreenState extends State<OrderBoardScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final error = await context.read<OrderBoardCubit>().move(order, status);
     if (error != null) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              '${strings.order(order.number)}: ${strings.explain(error)}',
-            ),
-          ),
-        );
+      _say(
+        messenger,
+        '${strings.order(order.number)}: ${strings.explain(error)}',
+      );
     }
   }
+
+  Future<void> _finish(TableCallDto call, BoardStrings strings) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final error = await context.read<OrderBoardCubit>().finish(call);
+    if (error != null) {
+      _say(messenger, '${strings.table(call.table)}: ${strings.callFailed}');
+    }
+  }
+
+  static void _say(ScaffoldMessengerState messenger, String text) => messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
 }

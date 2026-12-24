@@ -5,6 +5,7 @@ import 'package:realm_client/realm_client.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../sample.dart';
 
@@ -18,7 +19,7 @@ void main() {
     rings = refusals = 0;
     cubit = OrderBoardCubit(
       repository,
-      onNewOrder: () => rings++,
+      onArrival: () => rings++,
       onRefused: () => refusals++,
     );
     addTearDown(repository.close);
@@ -122,6 +123,60 @@ void main() {
     repository.errors.add(ended);
     await cubit.refresh();
     expect(refusals, 1);
+    await cubit.close();
+  });
+
+  test('rings once for each new call, but not for the first load', () async {
+    repository.calls = [sampleCall(1)];
+    await connect();
+    expect(cubit.state.calls, [sampleCall(1)]);
+    expect(rings, 0);
+    expect((cubit.state.newOrders, cubit.state.waiting), (1, 2));
+
+    repository.calls = [sampleCall(1), sampleCall(2, kind: .bill)];
+    for (var i = 0; i < 2; i++) {
+      repository.sayChanged(tableCallsChangedEvent);
+      await pumpEventQueue();
+    }
+    expect((cubit.state.waiting, rings), (3, 1));
+    repository.sayChanged(billsChangedEvent); // Not about this board.
+    final before = repository.fetches;
+    await pumpEventQueue();
+    expect(repository.fetches, before);
+    await cubit.close();
+  });
+
+  test('finishes a call once, also if its table is gone', () async {
+    repository.calls = [sampleCall(1), sampleCall(2), sampleCall(3)];
+    await connect();
+    final [first, second, third] = cubit.state.calls!;
+    final finishing = cubit.finish(first);
+    expect(cubit.state.moving, {first.id});
+    expect(await cubit.finish(first), isNull); // A double tap.
+    expect(await finishing, isNull);
+    expect(cubit.state.calls, [second, third]);
+
+    repository.callErrors.add(offline);
+    expect(await cubit.finish(second), offline);
+    expect(cubit.state.calls, [second, third]);
+    repository.callErrors.add(ApiError(code: .notFound, message: 'Gone.'));
+    expect(await cubit.finish(second), isNull);
+    expect(cubit.state.moving, isEmpty);
+    await cubit.close();
+  });
+
+  test('still shows new orders if only the calls fail', () async {
+    repository.calls = [sampleCall(1)];
+    await connect();
+    repository
+      ..callErrors.add(offline)
+      ..orders = [sampleOrder(1), sampleOrder(2)]
+      ..sayChanged();
+    await pumpEventQueue();
+    expect((numbers(), cubit.state.error), ('1 2', offline));
+    expect(cubit.state.calls, [sampleCall(1)]);
+    await cubit.refresh();
+    expect((cubit.state.error, rings), (null, 1));
     await cubit.close();
   });
 }

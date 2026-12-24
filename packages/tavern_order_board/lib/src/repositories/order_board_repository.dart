@@ -5,7 +5,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
-/// What staff do with orders.
+/// What staff do with orders, and with guests who call them.
 abstract interface class OrderBoardRepository {
   /// Fetches every order that somebody still has to do something about, oldest
   /// first.
@@ -13,6 +13,12 @@ abstract interface class OrderBoardRepository {
 
   /// Moves an order on.
   Future<ApiResult<void>> setStatus(String id, OrderStatus status);
+
+  /// Fetches every open call from a table, oldest first.
+  Future<ApiResult<TableCallListDto>> fetchCalls();
+
+  /// Takes a call off the list. Also fine if a colleague was faster.
+  Future<ApiResult<void>> finishCall(String id);
 
   /// Says when to fetch again. The connection lasts as long as somebody
   /// listens.
@@ -35,20 +41,34 @@ final class ApiOrderBoardRepository implements OrderBoardRepository {
       _api.call(setOrderStatus, SetOrderStatusRequest(id, status: status));
 
   @override
+  Future<ApiResult<TableCallListDto>> fetchCalls() =>
+      _api.call(getOpenTableCalls, const EmptyPayload());
+
+  @override
+  Future<ApiResult<void>> finishCall(String id) =>
+      _api.call(finishTableCall, FinishTableCallRequest(id));
+
+  @override
   Stream<LiveSignal> listen() =>
       LiveConnection(config: _api.config, path: liveUpdatesPath).signals;
 }
 
 /// Keeps orders in memory. For tests and previews.
 class FakeOrderBoardRepository implements OrderBoardRepository {
-  /// Creates a fake with [orders].
-  FakeOrderBoardRepository([this.orders = const []]);
+  /// Creates a fake with [orders] and [calls].
+  FakeOrderBoardRepository([this.orders = const [], this.calls = const []]);
 
   /// The open orders as they are now.
   List<OrderDto> orders;
 
-  /// The errors for the next calls, whatever they are.
+  /// The guests who are waiting for somebody now.
+  List<TableCallDto> calls;
+
+  /// The errors for the next requests about orders, whatever they are.
   final List<ApiError> errors = [];
+
+  /// The errors for the next requests about [calls].
+  final List<ApiError> callErrors = [];
 
   /// Answers wait for this, if it is set.
   Future<void>? delay;
@@ -64,21 +84,21 @@ class FakeOrderBoardRepository implements OrderBoardRepository {
   /// Sends [signal] to whoever listens.
   void say(LiveSignal signal) => _live.add(signal);
 
-  /// Says that orders have changed, as the server does.
-  void sayChanged() => say(
+  /// Says that orders have changed, or what [type] is about, like the server.
+  void sayChanged([String type = ordersChangedEvent]) => say(
     LiveReceived(
-      LiveEvent(
-        type: ordersChangedEvent,
-        eventId: '1',
-        occurredAt: DateTime.now(),
-      ),
+      LiveEvent(type: type, eventId: '1', occurredAt: DateTime.now()),
     ),
   );
 
   /// Ends the connection.
   Future<void> close() => _live.close();
 
-  Future<ApiResult<T>> _answer<T>(T Function() run) async {
+  Future<ApiResult<T>> _answer<T>(
+    T Function() run, [
+    List<ApiError>? callErrors,
+  ]) async {
+    final errors = callErrors ?? this.errors;
     final error = errors.isEmpty ? null : errors.removeAt(0);
     final value = error == null ? run() : null;
     await delay;
@@ -102,6 +122,19 @@ class FakeOrderBoardRepository implements OrderBoardRepository {
               order.withStatus(status),
         ];
       });
+
+  @override
+  Future<ApiResult<TableCallListDto>> fetchCalls() =>
+      _answer(() => TableCallListDto(calls), callErrors);
+
+  @override
+  Future<ApiResult<void>> finishCall(String id) => _answer<void>(
+    () => calls = [
+      for (final call in calls)
+        if (call.id != id) call,
+    ],
+    callErrors,
+  );
 
   @override
   Stream<LiveSignal> listen() => _live.stream;

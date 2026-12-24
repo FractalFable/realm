@@ -25,4 +25,12 @@ OrderDto sampleOrder(
   total: Money(minorUnits: 760, currencyCode: 'EUR'),
 );
 
+TableCallDto sampleCall(int number, {TableCallKind kind = .waiter}) =>
+    TableCallDto(
+      id: 'c$number',
+      kind: kind,
+      table: GuestTableDto(name: '$number', zone: null),
+      calledAt: noon,
+    );
+
 final offline = ApiError(code: .networkError, message: 'Offline.');
