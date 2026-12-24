@@ -4,3 +4,8 @@ const liveUpdatesPath = '/api/v1/ws';
 /// The type of the event that says that open orders have changed. It says no
 /// more: the app then fetches them again.
 const ordersChangedEvent = 'orders.changed';
+
+/// The type of the event that says that open bills have changed in a way that
+/// leaves the orders as they were, such as a payment. Fetch them again after
+/// [ordersChangedEvent] too.
+const billsChangedEvent = 'bills.changed';

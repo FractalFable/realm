@@ -1,0 +1,62 @@
+import 'package:realm_protocol/realm_protocol.dart';
+
+import 'bills.dart';
+
+/// `GET /api/v1/bills/open`: every bill that is not paid yet. This and all
+/// below are for everyone who is signed in.
+const getOpenBills = Endpoint<EmptyPayload, OpenBillsDto>.get(
+  '/api/v1/bills/open',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: _encodeEmpty,
+  decodeResponse: OpenBillsDto.fromJson,
+  encodeResponse: _encodeBills,
+);
+
+/// `POST /api/v1/bills/pay`: records money that a guest has paid.
+///
+/// A `conflict` means that less than this is due, because the bill has changed
+/// or somebody else has closed it. Nothing is recorded then. A payment that was
+/// recorded before is a success, also if the bill is closed by now.
+const recordPayment = Endpoint<RecordPaymentRequest, EmptyPayload>.post(
+  '/api/v1/bills/pay',
+  decodeRequest: RecordPaymentRequest.fromJson,
+  encodeRequest: _encodePayment,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
+/// `POST /api/v1/bills/move`: moves a bill to another table. If that has an
+/// open bill, the two become one.
+///
+/// A `conflict` names the reason in its field errors: `payments` if both have
+/// part payments, so one of them has to be paid first, or `bill` if the other
+/// one has another currency.
+const moveBill = Endpoint<MoveToTableRequest, EmptyPayload>.post(
+  '/api/v1/bills/move',
+  decodeRequest: MoveToTableRequest.fromJson,
+  encodeRequest: _encodeMove,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
+/// `POST /api/v1/bills/move-order`: moves one order to another table's bill.
+///
+/// A `conflict` names the reason in its field errors: `payments` if the guests
+/// have already paid more than what would stay on the bill, or `bill` if the
+/// other table's bill has another currency.
+const moveOrder = Endpoint<MoveToTableRequest, EmptyPayload>.post(
+  '/api/v1/bills/move-order',
+  decodeRequest: MoveToTableRequest.fromJson,
+  encodeRequest: _encodeMove,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
+Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
+
+Map<String, Object?> _encodeBills(OpenBillsDto value) => value.toJson();
+
+Map<String, Object?> _encodePayment(RecordPaymentRequest value) =>
+    value.toJson();
+
+Map<String, Object?> _encodeMove(MoveToTableRequest value) => value.toJson();
