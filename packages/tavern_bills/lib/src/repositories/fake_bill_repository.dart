@@ -1,0 +1,210 @@
+import 'dart:async';
+
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import 'bill_repository.dart';
+
+/// Keeps bills in memory. For tests and previews.
+class FakeBillRepository implements BillRepository {
+  /// Creates a fake with [bills] at some of the [tables].
+  FakeBillRepository({this.bills = const [], this.tables = const []});
+
+  /// The open bills as they are now.
+  List<BillDto> bills;
+
+  /// Every table of the venue.
+  List<BillTableDto> tables;
+
+  /// The errors for the next calls, whatever they are. Nothing happens then.
+  final List<ApiError> errors = [];
+
+  /// How many of the next changes happen without their answer arriving.
+  int lostAnswers = 0;
+
+  /// Answers wait for this, if it is set.
+  Future<void>? delay;
+
+  /// How often the bills were fetched.
+  int fetches = 0;
+
+  /// Every payment that the app has sent, also those that failed.
+  final List<RecordPaymentRequest> sent = [];
+
+  /// The payments that count, by their key.
+  final Map<PaymentKey, RecordPaymentRequest> recorded = {};
+
+  final StreamController<LiveSignal> _live = StreamController.broadcast();
+
+  /// Whether somebody listens.
+  bool get isListening => _live.hasListener;
+
+  /// Sends [signal] to whoever listens.
+  void say(LiveSignal signal) => _live.add(signal);
+
+  /// Says that bills have changed, as the server does.
+  void sayChanged([String type = billsChangedEvent]) => say(
+    LiveReceived(
+      LiveEvent(type: type, eventId: '1', occurredAt: DateTime.now()),
+    ),
+  );
+
+  /// Ends the connection.
+  Future<void> close() => _live.close();
+
+  Future<ApiResult<void>> _change(ApiError? Function() run) async {
+    final isLost = errors.isEmpty && lostAnswers > 0;
+    final error = errors.isEmpty ? run() : errors.removeAt(0);
+    if (isLost) {
+      lostAnswers--;
+    }
+    await delay;
+    return switch (error) {
+      _ when isLost => Err(ApiError(code: .networkError, message: 'Lost.')),
+      final error? => Err(error),
+      null => const Ok(null),
+    };
+  }
+
+  @override
+  Future<ApiResult<OpenBillsDto>> fetch() async {
+    fetches++;
+    final error = errors.isEmpty ? null : errors.removeAt(0);
+    final open = OpenBillsDto(bills: bills, tables: tables);
+    await delay;
+    return error == null ? Ok(open) : Err(error);
+  }
+
+  @override
+  Future<ApiResult<void>> pay(RecordPaymentRequest request) {
+    sent.add(request);
+    return _change(() {
+      if (recorded.containsKey(request.key)) {
+        return null;
+      }
+      final bill = _find((bill) => bill.id == request.billId);
+      if (bill == null) {
+        return ApiError(
+          code: .notFound,
+          message: 'No such bill.',
+          fieldErrors: const {'bill': 'unknown'},
+        );
+      }
+      if (request.amount.minorUnits > bill.due.minorUnits) {
+        return ApiError(
+          code: .conflict,
+          message: 'Less is due.',
+          fieldErrors: const {'amount': 'due'},
+        );
+      }
+      recorded[request.key] = request;
+      final paid = PaymentDto(method: request.method, amount: request.amount);
+      _put(bill, payments: [...bill.payments, paid]);
+      return null;
+    });
+  }
+
+  @override
+  Future<ApiResult<void>> moveBill(String id, String tableId) => _change(() {
+    final bill = _find((bill) => bill.id == id);
+    final table = _table(tableId);
+    if (bill == null || table == null) {
+      return ApiError(code: .notFound, message: 'No such bill or table.');
+    }
+    final other = _find((bill) => bill.table.id == tableId);
+    if (other == null || other == bill) {
+      _put(bill, table: table);
+    } else if (bill.payments.isNotEmpty && other.payments.isNotEmpty) {
+      return _paymentsConflict;
+    } else {
+      // A payment never changes its bill, so the one that has some stays.
+      final (keep, drop) = bill.payments.isEmpty
+          ? (other, bill)
+          : (bill, other);
+      bills = [...bills]..remove(drop);
+      _put(
+        keep,
+        table: table,
+        orders: [...other.orders, ...bill.orders],
+        payments: [...other.payments, ...bill.payments],
+      );
+    }
+    return null;
+  });
+
+  @override
+  Future<ApiResult<void>> moveOrder(String id, String tableId) => _change(() {
+    final bill = _find((bill) => bill.orders.any((order) => order.id == id));
+    final table = _table(tableId);
+    if (bill == null || table == null) {
+      return ApiError(code: .notFound, message: 'No such order or table.');
+    }
+    final order = bill.orders.firstWhere((order) => order.id == id);
+    if (order.total.minorUnits > bill.due.minorUnits) {
+      return _paymentsConflict;
+    }
+    _put(bill, orders: [...bill.orders]..remove(order));
+    final other = _find((bill) => bill.table.id == tableId);
+    if (other == null) {
+      bills = [
+        ...bills,
+        BillDto(
+          id: 'bill of ${order.id}',
+          table: table,
+          openedAt: order.placedAt,
+          orders: [order],
+          payments: const [],
+          total: order.total,
+          due: order.total,
+        ),
+      ];
+    } else {
+      _put(other, orders: [...other.orders, order]);
+    }
+    return null;
+  });
+
+  static final ApiError _paymentsConflict = ApiError(
+    code: .conflict,
+    message: 'There are part payments.',
+    fieldErrors: const {'payments': 'paid'},
+  );
+
+  BillDto? _find(bool Function(BillDto bill) test) =>
+      bills.where(test).firstOrNull;
+
+  BillTableDto? _table(String id) =>
+      tables.where((table) => table.id == id).firstOrNull;
+
+  /// Changes a part of [bill], and closes it once nothing is due.
+  void _put(
+    BillDto bill, {
+    BillTableDto? table,
+    List<OrderDto>? orders,
+    List<PaymentDto>? payments,
+  }) {
+    final nothing = Money(minorUnits: 0, currencyCode: bill.due.currencyCode);
+    final newOrders = orders ?? bill.orders;
+    final newPayments = payments ?? bill.payments;
+    final total = newOrders.fold(nothing, (sum, order) => sum + order.total);
+    final due = newPayments.fold(total, (sum, paid) => sum - paid.amount);
+    final changed = BillDto(
+      id: bill.id,
+      table: table ?? bill.table,
+      openedAt: bill.openedAt,
+      orders: newOrders,
+      payments: newPayments,
+      total: total,
+      due: due,
+    );
+    bills = [
+      for (final other in bills)
+        if (other.id != bill.id) other else if (due.minorUnits > 0) changed,
+    ];
+  }
+
+  @override
+  Stream<LiveSignal> listen() => _live.stream;
+}
