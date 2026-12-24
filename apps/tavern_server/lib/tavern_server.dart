@@ -33,6 +33,8 @@ import 'src/staff/endpoints/staff_endpoints.dart';
 import 'src/staff/services/staff_service.dart';
 import 'src/statistics/endpoints/statistics_endpoints.dart';
 import 'src/statistics/repositories/statistics_repository.dart';
+import 'src/stock/endpoints/stock_endpoints.dart';
+import 'src/stock/services/stock_service.dart';
 import 'src/tables/endpoints/table_endpoints.dart';
 import 'src/tables/services/table_service.dart';
 import 'src/tickets/endpoints/ticket_endpoints.dart';
@@ -82,6 +84,8 @@ export 'src/shifts/services/shift_service.dart';
 export 'src/staff/repositories/staff_repository.dart';
 export 'src/staff/services/staff_service.dart';
 export 'src/statistics/repositories/statistics_repository.dart';
+export 'src/stock/repositories/stock_repository.dart';
+export 'src/stock/services/stock_service.dart';
 export 'src/tables/repositories/table_repository.dart';
 export 'src/tables/services/table_service.dart';
 export 'src/tickets/repositories/ticket_repository.dart';
@@ -104,7 +108,8 @@ export 'src/venue/repositories/venue_repository.dart';
 /// The bar and the kitchen see their part of the orders in [tickets].
 /// Their screens hear about changes through [live], and their phones about new
 /// orders and calls through [push].
-/// Admins see in [statistics] how much the venue sells.
+/// Admins see in [statistics] how much the venue sells. Staff count the
+/// [stock].
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
@@ -123,6 +128,7 @@ RelicApp createTavernServerApp({
   FiscalService? fiscal,
   TableCallService? calls,
   StatisticsRepository? statistics,
+  StockService? stock,
   OnlinePaymentService? onlinePayments,
   LiveHub? live,
   PushService? push,
@@ -195,6 +201,9 @@ RelicApp createTavernServerApp({
         }
         if (statistics != null) {
           registerStatisticsEndpoints(app, statistics, staff.auth);
+        }
+        if (stock != null) {
+          registerStockEndpoints(app, stock, staff.auth);
         }
         if (live != null) {
           app.serveLive(
