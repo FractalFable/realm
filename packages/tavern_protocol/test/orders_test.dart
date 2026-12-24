@@ -99,4 +99,52 @@ void main() {
       _refuses('tokens'),
     );
   });
+
+  test('one item can come with different options', () {
+    OrderItemRequest coffee(Set<String> options) =>
+        OrderItemRequest(itemId: 'coffee', quantity: 1, optionIds: options);
+    PlaceOrderRequest order(List<OrderItemRequest> items) => PlaceOrderRequest(
+      tableCode: .random(),
+      token: .random(),
+      items: items,
+      note: null,
+      expectedTotal: Money(minorUnits: 200, currencyCode: 'EUR'),
+    );
+    final request = order([
+      coffee(const {'oat', 'shot'}),
+      coffee(const {'oat'}),
+      coffee(const {}),
+    ]);
+    final json =
+        jsonDecode(jsonEncode(request.toJson())) as Map<String, Object?>;
+    expect(PlaceOrderRequest.fromJson(json).items, request.items);
+    expect(coffee(const {}).toJson(), isNot(contains('optionIds')));
+    expect(
+      () => order([
+        coffee(const {'oat', 'shot'}),
+        coffee(const {'shot', 'oat'}),
+      ]),
+      throwsArgumentError,
+    );
+    expect(
+      () => coffee({for (var i = 0; i <= 300; i++) '$i'}),
+      throwsArgumentError,
+    );
+  });
+
+  test('a line of an order names its options', () {
+    final line = OrderLineDto(
+      name: LocalizedText({'en': 'Coffee'}),
+      quantity: 1,
+      unitPrice: Money(minorUnits: 240, currencyCode: 'EUR'),
+      options: [
+        LocalizedText({'en': 'Oat milk'}),
+      ],
+    );
+    final json = jsonDecode(jsonEncode(line.toJson())) as Map<String, Object?>;
+    expect(OrderLineDto.fromJson(json), line);
+    final old = OrderLineDto.fromJson(json..remove('options'));
+    expect(old.options, isEmpty);
+    expect(old, isNot(line));
+  });
 }

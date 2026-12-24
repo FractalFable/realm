@@ -317,6 +317,9 @@ CREATE TABLE order_lines (
   unit_price_minor_units bigint NOT NULL CHECK (unit_price_minor_units >= 0),
   station text NOT NULL DEFAULT 'bar'
     CHECK (station IN ('bar', 'kitchen')),
+  -- What the guest picked, such as [{"id": "oat", "name": {"en": "Oat milk"},
+  -- "priceMinorUnits": 40}]. The unit price has these prices in it already.
+  options jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(options) = 'array'),
   PRIMARY KEY (order_id, position)
 );
 

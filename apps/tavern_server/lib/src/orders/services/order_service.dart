@@ -18,8 +18,12 @@ class OrderService(
   /// same one again.
   final void Function(OrderDto order)? _onPlaced,
 }) {
-  /// Places an order at the prices that are on the menu now.
-  Future<ApiResult<OrderDto>> place(PlaceOrderRequest request) async {
+  /// Places an order at the prices that are on the menu now. Without
+  /// [hasOptions], items have no choices and extras.
+  Future<ApiResult<OrderDto>> place(
+    PlaceOrderRequest request, {
+    required bool hasOptions,
+  }) async {
     final note = normalizeOrderNote(request.note ?? '');
     if (note != null && !isOrderNoteShort(note)) {
       return Err(
@@ -34,6 +38,7 @@ class OrderService(
       request,
       tokenHash: _hash(request.token),
       note: note,
+      hasOptions: hasOptions,
       check: (items) => _check(request, items),
     );
     if (result case Ok(value: (:final order, isNew: true))) {
@@ -64,7 +69,8 @@ class OrderService(
     return result;
   }
 
-  /// Refuses items that the guest cannot have, or not at the price they saw.
+  /// Refuses items that the guest cannot have, or not like that or at the price
+  /// they saw.
   static ApiError? _check(PlaceOrderRequest request, List<OrderedItem> items) {
     if (items.length != request.items.length ||
         items.any((item) => !item.isAvailable)) {

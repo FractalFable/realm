@@ -6,13 +6,14 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../services/order_service.dart';
 
-/// Registers the routes for orders. Guests place them if [canPlace], and look
-/// at their own. Everyone who works here sees them all and moves them on.
+/// Registers the routes for orders. Guests place them if [canPlace], with
+/// choices and extras if the venue [hasOptions], and look at their own. Everyone who works here sees them all and moves them on.
 void registerOrderEndpoints(
   RelicApp app,
   OrderService orders,
   AuthService auth, {
   required bool canPlace,
+  required bool hasOptions,
   required RateLimiter reads,
   required bool trustProxy,
 }) {
@@ -25,10 +26,9 @@ void registerOrderEndpoints(
     app.handle(
       placeOrder,
       (_, body) async => perTable.allowKey(body.tableCode.value)
-          ? await orders.place(body)
+          ? await orders.place(body, hasOptions: hasOptions)
           : Err(_tooMany),
       limiter: perAddress,
-      maxBodyBytes: 16 * 1024,
     );
   }
   app

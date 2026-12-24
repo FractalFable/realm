@@ -271,6 +271,7 @@ RelicApp createTavernServerApp({
             orders,
             staff.auth,
             canPlace: capabilities.onlineOrderingEnabled,
+            hasOptions: capabilities.itemOptionsEnabled,
             reads: reads(),
             trustProxy: trustProxy,
           );

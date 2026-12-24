@@ -4,13 +4,19 @@ import 'package:tavern_core/tavern_core.dart';
 import 'json_fields.dart';
 import 'tables.dart';
 
-/// How many of one menu item a guest wants.
+/// How many of one menu item a guest wants, all with the same options.
 @immutable
 class OrderItemRequest({
   required final String itemId,
   required final int quantity,
+
+  /// The ids of the options that the guest picked, in any order.
+  Set<String> optionIds = const {},
 }) {
   this {
+    if (optionIds.length > maxOptionGroupsPerItem * maxOptionsPerGroup) {
+      throw ArgumentError.value(optionIds.length, 'optionIds', 'Too many.');
+    }
     if (quantity < 1 || quantity > maxOrderQuantity) {
       throw ArgumentError.value(quantity, 'quantity', 'Out of range.');
     }
@@ -21,19 +27,36 @@ class OrderItemRequest({
       OrderItemRequest(
         itemId: field(json, 'itemId'),
         quantity: field(json, 'quantity'),
+        optionIds: listFieldOrEmpty<String, String>(
+          json,
+          'optionIds',
+          (id) => id,
+        ).toSet(),
       );
 
+  /// What the guest picked.
+  final Set<String> optionIds = Set.unmodifiable(optionIds);
+
+  /// Whether [other] is the same item with the same options.
+  bool isLike(OrderItemRequest other) =>
+      other.itemId == itemId &&
+      other.optionIds.length == optionIds.length &&
+      other.optionIds.containsAll(optionIds);
+
   /// Serializes this request to JSON.
-  Map<String, Object?> toJson() => {'itemId': itemId, 'quantity': quantity};
+  Map<String, Object?> toJson() => {
+    'itemId': itemId,
+    'quantity': quantity,
+    if (optionIds.isNotEmpty) 'optionIds': [...optionIds],
+  };
 
   @override
   bool operator ==(Object other) =>
-      other is OrderItemRequest &&
-      other.itemId == itemId &&
-      other.quantity == quantity;
+      other is OrderItemRequest && isLike(other) && other.quantity == quantity;
 
   @override
-  int get hashCode => Object.hash(itemId, quantity);
+  int get hashCode =>
+      Object.hash(itemId, quantity, Object.hashAllUnordered(optionIds));
 }
 
 /// A guest's order, as their app sends it.
@@ -57,8 +80,11 @@ class PlaceOrderRequest({
     if (items.isEmpty || items.length > maxOrderLines) {
       throw ArgumentError.value(items.length, 'items', 'Out of range.');
     }
-    if (items.map((item) => item.itemId).toSet().length != items.length) {
-      throw ArgumentError('Name each item once.', 'items');
+    if (items.any((item) => items.where(item.isLike).length > 1)) {
+      throw ArgumentError(
+        'Name each item once with the same options.',
+        'items',
+      );
     }
   }
 
@@ -72,7 +98,7 @@ class PlaceOrderRequest({
         expectedTotal: Money.fromJson(field(json, 'expectedTotal')),
       );
 
-  /// What to bring, each item once.
+  /// What to bring, each item once with the same options.
   final List<OrderItemRequest> items = List.unmodifiable(items);
 
   /// Serializes this request to JSON.
@@ -90,13 +116,19 @@ class PlaceOrderRequest({
 class const OrderLineDto({
   required final LocalizedText name,
   required final int quantity,
+
+  /// With what the options add.
   required final Money unitPrice,
+
+  /// What the guest picked, in the order of the menu.
+  final List<LocalizedText> options = const [],
 }) {
   /// Decodes an [OrderLineDto] from JSON.
   factory OrderLineDto.fromJson(Map<String, Object?> json) => OrderLineDto(
     name: LocalizedText.fromJson(field(json, 'name')),
     quantity: field(json, 'quantity'),
     unitPrice: Money.fromJson(field(json, 'unitPrice')),
+    options: listFieldOrEmpty(json, 'options', LocalizedText.fromJson),
   );
 
   /// Serializes this line to JSON.
@@ -104,6 +136,7 @@ class const OrderLineDto({
     'name': name.toJson(),
     'quantity': quantity,
     'unitPrice': unitPrice.toJson(),
+    'options': [for (final option in options) option.toJson()],
   };
 
   @override
@@ -111,10 +144,12 @@ class const OrderLineDto({
       other is OrderLineDto &&
       other.name == name &&
       other.quantity == quantity &&
-      other.unitPrice == unitPrice;
+      other.unitPrice == unitPrice &&
+      listEquals(other.options, options);
 
   @override
-  int get hashCode => Object.hash(name, quantity, unitPrice);
+  int get hashCode =>
+      Object.hash(name, quantity, unitPrice, Object.hashAll(options));
 }
 
 /// An order, as staff and the guest who placed it see it.

@@ -8,13 +8,17 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../../bills/repositories/bill_ledger.dart';
 import '../../db/uuid.dart';
+import '../../menu/repositories/option_groups.dart';
 import '../../stock/repositories/stock_ledger.dart';
 
 /// An item as it is on the menu now, with how many of it a guest wants.
 typedef OrderedItem = ({
   String id,
   LocalizedText name,
+
+  /// Of one piece, with what the options add.
   Money price,
+  List<MenuOptionDto> options,
   bool isAvailable,
   int quantity,
   PrepStation station,
@@ -26,11 +30,13 @@ class OrderRepository(final Pool<void> _database) {
   /// one is the answer, and not new.
   ///
   /// [check] sees the items as the menu has them now, without those that are
-  /// gone, and says what is wrong.
+  /// gone or that guests cannot have with these options, and says what is wrong.
+  /// Without [hasOptions], items have no choices and extras.
   Future<ApiResult<({OrderDto order, bool isNew})>> place(
     PlaceOrderRequest request, {
     required Uint8List tokenHash,
     required String? note,
+    required bool hasOptions,
     required ApiError? Function(List<OrderedItem> items) check,
   }) => _database.runTx((tx) async {
     // The same order sent twice at once waits here, whatever its table is.
@@ -58,7 +64,7 @@ WHERE code = @code FOR NO KEY UPDATE'''),
     final [tableId as String, tableName as String, tableZone as String?] =
         tables.single;
 
-    final items = await _items(tx, request.items);
+    final items = await _items(tx, request.items, hasOptions: hasOptions);
     if (check(items) case final error?) {
       return Err(error);
     }
@@ -83,15 +89,16 @@ RETURNING id::text'''),
     );
     final orderId = rows.single.first! as String;
     await tx.execute(
-      Sql.named(
-        '''
+      Sql.named('''
 INSERT INTO order_lines
-  (order_id, position, item_id, name, quantity, unit_price_minor_units, station)
-SELECT @order:uuid, position - 1, item_id, name::jsonb, quantity, price, station
+  (order_id, position, item_id, name, quantity, unit_price_minor_units, station,
+  options)
+SELECT @order:uuid, position - 1, item_id, name::jsonb, quantity, price, station,
+  options::jsonb
 FROM unnest(@ids:_text, @names:_text, @quantities:_int4, @prices:_int8,
-    @stations:_text)
-  WITH ORDINALITY AS lines (item_id, name, quantity, price, station, position)''',
-      ),
+    @stations:_text, @options:_text)
+  WITH ORDINALITY AS lines
+    (item_id, name, quantity, price, station, options, position)'''),
       parameters: {
         'order': orderId,
         'ids': [for (final item in items) item.id],
@@ -99,6 +106,17 @@ FROM unnest(@ids:_text, @names:_text, @quantities:_int4, @prices:_int8,
         'quantities': [for (final item in items) item.quantity],
         'prices': [for (final item in items) item.price.minorUnits],
         'stations': [for (final item in items) item.station.name],
+        'options': [
+          for (final item in items)
+            jsonEncode([
+              for (final option in item.options)
+                {
+                  'id': option.id,
+                  'name': option.name.toJson(),
+                  'priceMinorUnits': option.price.minorUnits,
+                },
+            ]),
+        ],
       },
     );
     await takeStock(tx, orderId); // Last, because of the order of locks.
@@ -106,11 +124,13 @@ FROM unnest(@ids:_text, @names:_text, @quantities:_int4, @prices:_int8,
     return Ok((order: placed.single, isNew: true));
   });
 
-  /// The items of [wanted] that are on the menu, in the same order.
+  /// The items of [wanted] that are on the menu and can have these options, in
+  /// the same order.
   static Future<List<OrderedItem>> _items(
     TxSession tx,
-    List<OrderItemRequest> wanted,
-  ) async {
+    List<OrderItemRequest> wanted, {
+    required bool hasOptions,
+  }) async {
     final rows = await tx.execute(
       Sql.named('''
 SELECT i.id::text, i.name, i.price_minor_units, i.currency_code,
@@ -126,16 +146,34 @@ WHERE i.id = ANY(@ids:_text)'''),
       },
     );
     final byId = {for (final row in rows) row.first! as String: row};
+    final groups = {
+      if (hasOptions)
+        for (final group in await readOptionGroups(tx)) group.id: group,
+    };
+    final groupIds = hasOptions
+        ? await readItemGroups(tx)
+        : const <String, List<String>>{};
+    List<MenuOptionDto>? pick(String itemId, Set<String> optionIds) =>
+        pickOptions([
+          for (final id in groupIds[itemId] ?? const <String>[]) ?groups[id],
+        ], optionIds);
     return [
-      for (final OrderItemRequest(:itemId, :quantity) in wanted)
-        if (byId[itemId] case final row?)
+      for (final OrderItemRequest(:itemId, :quantity, :optionIds) in wanted)
+        if ((byId[itemId], pick(itemId, optionIds)) case (
+          final row?,
+          final options?,
+        ))
           (
             id: itemId,
             name: _text(row[1]),
             price: Money(
-              minorUnits: row[2]! as int,
+              minorUnits: options.fold(
+                row[2]! as int,
+                (sum, option) => sum + option.price.minorUnits,
+              ),
               currencyCode: row[3]! as String,
             ),
+            options: options,
             isAvailable: row[4]! as bool,
             quantity: quantity,
             station: .fromName(row[5]! as String),
@@ -237,7 +275,7 @@ VALUES (@id:uuid, @status, @account:uuid)'''),
       Sql.named('''
 SELECT o.id::text, o.number, o.status, o.note::text, o.placed_at,
   o.table_name::text, o.table_zone::text, b.currency_code,
-  l.name, l.quantity, l.unit_price_minor_units, b.id::text
+  l.name, l.quantity, l.unit_price_minor_units, b.id::text, l.options
 FROM (SELECT * FROM orders WHERE $where) o
 JOIN bills b ON b.id = o.bill_id
 JOIN order_lines l ON l.order_id = o.id
@@ -264,6 +302,7 @@ ORDER BY o.number, l.position'''),
           name: _text(row[8]),
           quantity: row[9]! as int,
           unitPrice: money(row[10]! as int),
+          options: optionNames(row[12]),
         ),
     ];
     return OrderDto(
@@ -286,6 +325,12 @@ ORDER BY o.number, l.position'''),
     );
   }
 }
+
+/// The names of the options that a line of an order has in the database.
+List<LocalizedText> optionNames(Object? json) => [
+  for (final option in json! as List<Object?>)
+    _text((option! as Map<String, Object?>)['name']),
+];
 
 LocalizedText _text(Object? json) =>
     LocalizedText.fromJson(json! as Map<String, Object?>);
