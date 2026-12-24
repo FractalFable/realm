@@ -9,6 +9,7 @@ import 'package:tavern_server/tavern_server.dart';
 import 'package:test/test.dart';
 
 import 'browser.dart';
+import 'old_menu.dart';
 import 'open_venue.dart';
 
 const _none = EmptyPayload();
@@ -161,8 +162,7 @@ void main() {
           ),
         ))!;
     final before = await open(old);
-    final menu = readMenuFile(File('example/menu.json'));
-    await before.menu.replace(menu);
+    final menu = await insertOldMenu(url);
     await before.close();
 
     final after = await open(Directory('migrations'));

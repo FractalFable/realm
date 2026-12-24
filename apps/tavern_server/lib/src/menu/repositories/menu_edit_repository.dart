@@ -95,24 +95,27 @@ VALUES (gen_random_uuid()::text, @categoryId:text, $end, @name:jsonb,
     (tx) => _changeOne(tx, 'DELETE FROM menu_items WHERE id = @id', {'id': id}),
   );
 
-  /// Adds or renames a category.
+  /// Adds or changes a category.
   Future<ApiResult<void>> saveCategory(SaveMenuCategoryRequest category) =>
       _edit((tx) {
-        final name = category.name.toJson();
+        final values = {
+          'name': category.name.toJson(),
+          'station': category.station?.name,
+        };
         return switch (category.id) {
           final id? => _changeOne(
             tx,
-            'UPDATE menu_categories SET name = @name:jsonb WHERE id = @id',
-            {'id': id, 'name': name},
-          ),
-          null => _changeOne(
-            tx,
             '''
-INSERT INTO menu_categories (id, position, name)
-SELECT gen_random_uuid()::text, coalesce(max(position) + 1, 0), @name:jsonb
-FROM menu_categories''',
-            {'name': name},
+UPDATE menu_categories SET name = @name:jsonb,
+  station = coalesce(@station:text, station)
+WHERE id = @id''',
+            {...values, 'id': id},
           ),
+          null => _changeOne(tx, '''
+INSERT INTO menu_categories (id, position, name, station)
+SELECT gen_random_uuid()::text, coalesce(max(position) + 1, 0), @name:jsonb,
+  coalesce(@station:text, 'bar')
+FROM menu_categories''', values),
         };
       });
 

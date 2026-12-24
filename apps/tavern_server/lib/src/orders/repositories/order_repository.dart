@@ -16,6 +16,7 @@ typedef OrderedItem = ({
   Money price,
   bool isAvailable,
   int quantity,
+  PrepStation station,
 });
 
 /// Stores orders and the bills they belong to in Postgres.
@@ -81,18 +82,22 @@ RETURNING id::text'''),
     );
     final orderId = rows.single.first! as String;
     await tx.execute(
-      Sql.named('''
+      Sql.named(
+        '''
 INSERT INTO order_lines
-  (order_id, position, item_id, name, quantity, unit_price_minor_units)
-SELECT @order:uuid, position - 1, item_id, name::jsonb, quantity, price
-FROM unnest(@ids:_text, @names:_text, @quantities:_int4, @prices:_int8)
-  WITH ORDINALITY AS lines (item_id, name, quantity, price, position)'''),
+  (order_id, position, item_id, name, quantity, unit_price_minor_units, station)
+SELECT @order:uuid, position - 1, item_id, name::jsonb, quantity, price, station
+FROM unnest(@ids:_text, @names:_text, @quantities:_int4, @prices:_int8,
+    @stations:_text)
+  WITH ORDINALITY AS lines (item_id, name, quantity, price, station, position)''',
+      ),
       parameters: {
         'order': orderId,
         'ids': [for (final item in items) item.id],
         'names': [for (final item in items) jsonEncode(item.name.toJson())],
         'quantities': [for (final item in items) item.quantity],
         'prices': [for (final item in items) item.price.minorUnits],
+        'stations': [for (final item in items) item.station.name],
       },
     );
     final placed = await _read(tx, 'id = @id:uuid', {'id': orderId});
@@ -106,8 +111,10 @@ FROM unnest(@ids:_text, @names:_text, @quantities:_int4, @prices:_int8)
   ) async {
     final rows = await tx.execute(
       Sql.named('''
-SELECT id::text, name, price_minor_units, currency_code, is_available
-FROM menu_items WHERE id = ANY(@ids:_text)'''),
+SELECT i.id::text, i.name, i.price_minor_units, i.currency_code,
+  i.is_available, c.station
+FROM menu_items i JOIN menu_categories c ON c.id = i.category_id
+WHERE i.id = ANY(@ids:_text)'''),
       parameters: {
         // Postgres cannot even look for a NUL character.
         'ids': [
@@ -129,6 +136,7 @@ FROM menu_items WHERE id = ANY(@ids:_text)'''),
             ),
             isAvailable: row[4]! as bool,
             quantity: quantity,
+            station: .fromName(row[5]! as String),
           ),
     ];
   }
@@ -176,21 +184,31 @@ SELECT status, bill_id::text FROM orders WHERE id = @id:uuid FOR UPDATE'''),
           return Err(_paid);
         }
       }
-      await tx.execute(
-        Sql.named('UPDATE orders SET status = @status WHERE id = @id:uuid'),
-        parameters: {'id': id, 'status': status.name},
-      );
-      await tx.execute(
-        Sql.named('''
-INSERT INTO order_status_changes (order_id, status, account_id)
-VALUES (@id:uuid, @status, @account:uuid)'''),
-        parameters: {'id': id, 'status': status.name, 'account': accountId},
-      );
+      await saveStatus(tx, id, status, accountId: accountId);
       if (status.isFinal) {
         await closeIfSettled(tx, billId);
       }
       return const Ok(null);
     });
+  }
+
+  /// Stores the new [status] of a locked order, and that [accountId] chose it.
+  static Future<void> saveStatus(
+    TxSession tx,
+    String id,
+    OrderStatus status, {
+    required String accountId,
+  }) async {
+    await tx.execute(
+      Sql.named('UPDATE orders SET status = @status WHERE id = @id:uuid'),
+      parameters: {'id': id, 'status': status.name},
+    );
+    await tx.execute(
+      Sql.named('''
+INSERT INTO order_status_changes (order_id, status, account_id)
+VALUES (@id:uuid, @status, @account:uuid)'''),
+      parameters: {'id': id, 'status': status.name, 'account': accountId},
+    );
   }
 
   static Future<List<OrderDto>> _read(

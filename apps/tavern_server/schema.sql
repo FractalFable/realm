@@ -91,7 +91,10 @@ CREATE TABLE menu_currency (
 CREATE TABLE menu_categories (
   id menu_id PRIMARY KEY,
   position integer NOT NULL,
-  name localized_text NOT NULL
+  name localized_text NOT NULL,
+  -- Who makes what is in it: the names of PrepStation in tavern_core.
+  station text NOT NULL DEFAULT 'bar'
+    CHECK (station IN ('bar', 'kitchen'))
 );
 
 CREATE TABLE menu_items (
@@ -248,6 +251,8 @@ CREATE TABLE order_lines (
   name localized_text NOT NULL,
   quantity integer NOT NULL CHECK (quantity BETWEEN 1 AND 50),
   unit_price_minor_units bigint NOT NULL CHECK (unit_price_minor_units >= 0),
+  station text NOT NULL DEFAULT 'bar'
+    CHECK (station IN ('bar', 'kitchen')),
   PRIMARY KEY (order_id, position)
 );
 
@@ -377,3 +382,15 @@ CREATE INDEX table_calls_finished_by_idx ON table_calls (finished_by);
 -- Pressing the button twice is one call.
 CREATE UNIQUE INDEX table_calls_one_open_idx ON table_calls (table_id, kind)
   WHERE finished_at IS NULL;
+
+-- The stations that have made their part of an order.
+CREATE TABLE order_finished_parts (
+  order_id uuid NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  station text NOT NULL CHECK (station IN ('bar', 'kitchen')),
+  account_id uuid REFERENCES accounts (id) ON DELETE SET NULL,
+  finished_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (order_id, station)
+);
+
+CREATE INDEX order_finished_parts_account_id_idx
+  ON order_finished_parts (account_id);

@@ -16,17 +16,21 @@ final class PostgresMenuRepository(final Pool<void> _database)
     // One statement, so a menu that is being replaced is never half read.
     final rows = await _database.execute('''
 SELECT c.id AS category_id, c.name AS category_name,
+  c.station,
   i.id, i.name, i.description, i.price_minor_units, i.currency_code,
   i.allergens, i.is_available
 FROM menu_categories c
 LEFT JOIN menu_items i ON i.category_id = c.id
 ORDER BY c.position, c.id, i.position, i.id''');
-    final names = <String, LocalizedText>{};
+    final categories = <String, (LocalizedText, PrepStation)>{};
     final items = <String, List<MenuItemDto>>{};
     for (final row in rows) {
       final columns = row.toColumnMap();
       final categoryId = columns['category_id']! as String;
-      names[categoryId] ??= _text(columns['category_name']);
+      categories[categoryId] ??= (
+        _text(columns['category_name']),
+        .fromName(columns['station']! as String),
+      );
       final inCategory = items[categoryId] ??= [];
       if (columns['id'] != null) {
         inCategory.add(_item(columns));
@@ -34,8 +38,14 @@ ORDER BY c.position, c.id, i.position, i.id''');
     }
     return MenuDto(
       categories: [
-        for (final MapEntry(key: id, value: name) in names.entries)
-          MenuCategoryDto(id: id, name: name, items: items[id]!),
+        for (final MapEntry(key: id, value: (name, station))
+            in categories.entries)
+          MenuCategoryDto(
+            id: id,
+            name: name,
+            station: station,
+            items: items[id]!,
+          ),
       ],
     );
   }
@@ -57,12 +67,13 @@ ORDER BY c.position, c.id, i.position, i.id''');
     for (final (position, category) in menu.categories.indexed) {
       await tx.execute(
         Sql.named('''
-INSERT INTO menu_categories (id, position, name)
-VALUES (@id, @position, @name:jsonb)'''),
+INSERT INTO menu_categories (id, position, name, station)
+VALUES (@id, @position, @name:jsonb, @station:text)'''),
         parameters: {
           'id': category.id,
           'position': position,
           'name': category.name.toJson(),
+          'station': category.station.name,
         },
       );
       for (final (position, item) in category.items.indexed) {
