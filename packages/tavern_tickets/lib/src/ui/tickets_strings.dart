@@ -20,6 +20,7 @@ enum TicketsStrings {
     done: 'Done',
     now: 'Just now',
     late: 'Waiting long',
+    recipe: 'Recipe',
     tooLate: 'It was cancelled, or is ready already.',
     unreachable: 'We could not reach the server. Look at the order again.',
     failed: 'Something went wrong. Try again.',
@@ -39,6 +40,7 @@ enum TicketsStrings {
     done: 'Končano',
     now: 'Pravkar',
     late: 'Dolgo čaka',
+    recipe: 'Recept',
     tooLate: 'Naročilo je preklicano ali že pripravljeno.',
     unreachable: 'Strežnik ni dosegljiv. Znova poglejte naročilo.',
     failed: 'Nekaj je šlo narobe. Poskusite znova.',
@@ -57,6 +59,7 @@ enum TicketsStrings {
     required this.done,
     required this.now,
     required this.late,
+    required this.recipe,
     required this.tooLate,
     required this.unreachable,
     required this.failed,
@@ -80,6 +83,9 @@ enum TicketsStrings {
 
   /// Says what the warning icon means.
   final String late;
+
+  /// Says what a line with a recipe opens.
+  final String recipe;
   final String tooLate;
   final String unreachable;
   final String failed;

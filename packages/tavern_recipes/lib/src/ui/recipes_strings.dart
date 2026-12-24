@@ -13,6 +13,7 @@ enum RecipesStrings {
     clearSearch: 'Clear the search',
     noMatch: 'No recipe has this.',
     empty: 'There are no recipes yet.',
+    noneForItem: 'There is no recipe for this any more.',
     emptyAdmin: 'There are no recipes yet. Add the first one, so that everyone makes it the same way.',
     actions: 'Change',
     add: 'Add recipe',
@@ -58,6 +59,7 @@ enum RecipesStrings {
     clearSearch: 'Počisti iskanje',
     noMatch: 'Tega nima noben recept.',
     empty: 'Receptov še ni.',
+    noneForItem: 'Za to ni več recepta.',
     emptyAdmin:
         'Receptov še ni. Dodajte prvega, da bodo vsi pripravljali enako.',
     actions: 'Spremeni',
@@ -105,6 +107,7 @@ enum RecipesStrings {
     required this.clearSearch,
     required this.noMatch,
     required this.empty,
+    required this.noneForItem,
     required this.emptyAdmin,
     required this.actions,
     required this.add,
@@ -147,6 +150,7 @@ enum RecipesStrings {
   final String clearSearch;
   final String noMatch;
   final String empty;
+  final String noneForItem;
   final String emptyAdmin;
   final String actions;
   final String add;

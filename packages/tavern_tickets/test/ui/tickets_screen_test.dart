@@ -7,6 +7,7 @@ import 'package:realm_client/realm_client.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
 
 import '../sample.dart';
@@ -20,6 +21,7 @@ void main() {
     Brightness brightness = .light,
     int seed = 0xFF6B2D5C,
     ValueChanged<bool>? onSoundChanged,
+    ValueChanged<TicketLineDto>? onOpenRecipe,
   }) async {
     final cubit = TicketsCubit(
       repository,
@@ -41,6 +43,7 @@ void main() {
             child: TicketsScreen(
               isSoundOn: true,
               onSoundChanged: onSoundChanged ?? (_) {},
+              onOpenRecipe: onOpenRecipe ?? (_) {},
               clock: () => noon,
             ),
           ),
@@ -166,10 +169,24 @@ void main() {
     expect(isOn, isFalse);
   });
 
+  testWidgets('only a line with a recipe opens it', (tester) async {
+    repository.tickets = [sampleTicket(1), sampleTicket(2, hasRecipe: true)];
+    final opened = <String>[];
+    await pump(tester, onOpenRecipe: (line) => opened.add(line.itemId));
+    expect(key('recipe_1_0'), findsNothing);
+    await tap(tester, 'recipe_2_0');
+    expect(opened, ['soup']);
+    expect(find.text('Kitchen (2)'), findsOneWidget);
+  });
+
   testWidgets('meets accessibility guidelines on phone and desktop', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
+    repository.tickets = [
+      ...repository.tickets,
+      sampleTicket(4, hasRecipe: true),
+    ];
     addTearDown(() => tester.binding.setSurfaceSize(null));
     for (final size in const [Size(390, 844), Size(1280, 800)]) {
       await tester.binding.setSurfaceSize(size);
