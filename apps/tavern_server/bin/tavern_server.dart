@@ -52,6 +52,17 @@ String? _setting(String name) {
   return value.isEmpty ? null : value;
 }
 
+/// Reads a setting that is `true` or `false`. A typing mistake must not turn
+/// something on or off unnoticed.
+bool _readSwitch(String name, {required bool ifUnset}) => switch (_setting(
+  name,
+)) {
+  null => ifUnset,
+  'true' => true,
+  'false' => false,
+  final other => throw StateError('$name must be true or false, not "$other".'),
+};
+
 int _readPort() {
   final text = _setting('PORT') ?? '8080';
   final port = int.tryParse(text);
@@ -194,6 +205,7 @@ Future<void> _serve() async {
       (await InternetAddress.lookup(host)).firstOrNull ??
       InternetAddress.loopbackIPv4;
   final venue = venueFile == null ? null : readVenueFile(File(venueFile));
+  final isOrderingOn = _readSwitch('ONLINE_ORDERING', ifUnset: true);
 
   final database = await _openDatabase();
   if (database == null) {
@@ -220,9 +232,8 @@ Future<void> _serve() async {
       calls: database?.calls,
       live: database?.live,
       capabilities: VenueCapabilities(
-        // Off by default, because staff cannot close a table's bill yet.
-        onlineOrderingEnabled:
-            database != null && _setting('ONLINE_ORDERING') == 'true',
+        // On by default. Without a database there is nowhere to keep an order.
+        onlineOrderingEnabled: database != null && isOrderingOn,
       ),
       trustProxy: _setting('TRUST_PROXY') == 'true',
     );

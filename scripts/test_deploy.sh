@@ -14,7 +14,7 @@ for path in .env secrets backups branding import; do
   [[ ! -e "$path" ]] || fail "deploy/tavern/$path is already there"
 done
 export COMPOSE_PROJECT_NAME=tavern_test
-export DOMAIN=localhost ONLINE_ORDERING=true
+export DOMAIN=localhost
 # As the README says for a machine without IPv6.
 [[ -e /proc/sys/net/ipv6 ]] || export IPV6=false
 

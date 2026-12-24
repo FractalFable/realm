@@ -74,7 +74,6 @@ async function startTavern(databaseUrl) {
     DATABASE_URL: databaseUrl,
     MIGRATIONS_DIR: join(serverDir, 'migrations'),
     AUTH_MIGRATIONS_DIR: join(root, 'packages/realm_auth/migrations'),
-    ONLINE_ORDERING: 'true',
     REALM_MASTER_KEY: randomBytes(32).toString('base64'),
   };
   const options = { cwd: serverDir, env, stdio: ['ignore', 'pipe', 'inherit'] };

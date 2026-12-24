@@ -36,7 +36,7 @@ services:
     environment:
       DATABASE_URL_FILE: /run/secrets/database_url
       REALM_MASTER_KEY_FILE: /run/secrets/realm_master_key
-      ONLINE_ORDERING: ${ONLINE_ORDERING:-false}
+      ONLINE_ORDERING: ${ONLINE_ORDERING:-true}
       PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}
       # Right because only Caddy can reach this service.
       TRUST_PROXY: "true"
