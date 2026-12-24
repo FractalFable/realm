@@ -63,6 +63,7 @@ Future<OpenVenue> openVenue(
     fiscal: database.fiscal,
     calls: database.calls,
     onlinePayments: onlinePayments,
+    assistant: database.assistant,
     live: database.live,
     push: database.push,
     capabilities: VenueCapabilities(
