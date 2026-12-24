@@ -6,6 +6,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import '../cubit/tables_cubit.dart';
 import '../print/table_cards.dart';
 import '../repositories/table_repository.dart';
+import 'floor_plan_dialog.dart';
 import 'table_dialogs.dart';
 import 'tables_strings.dart';
 
@@ -99,6 +100,16 @@ class TablesScreen extends StatelessWidget {
                   onPressed: () => _refresh(context),
                 ),
               ),
+              if (tables.isNotEmpty)
+                _button(
+                  'plan_button',
+                  (key) => OutlinedButton.icon(
+                    key: key,
+                    icon: const Icon(Icons.map_outlined),
+                    label: Text(strings.floorPlan),
+                    onPressed: () => _editPlan(context, tables),
+                  ),
+                ),
               if (tables.isNotEmpty)
                 _button(
                   'print_all_button',
@@ -228,6 +239,15 @@ class TablesScreen extends StatelessWidget {
       table: table,
       zones: {for (final table in tables) ?table.zone}.toList(),
       send: (request) => cubit.change((tables) => tables.save(request)),
+    );
+  }
+
+  Future<void> _editPlan(BuildContext context, List<TableDto> tables) {
+    final cubit = context.read<TablesCubit>();
+    return editFloorPlan(
+      context,
+      tables: tables,
+      send: (request) => cubit.change((tables) => tables.savePlan(request)),
     );
   }
 

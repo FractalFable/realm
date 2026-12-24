@@ -11,6 +11,9 @@ abstract interface class TableRepository {
   /// Adds or changes a table.
   Future<ApiResult<void>> save(SaveTableRequest request);
 
+  /// Puts tables on the floor plan, or takes them off.
+  Future<ApiResult<void>> savePlan(SavePlanRequest request);
+
   /// Gives a table another code, so that the printed one stops working.
   Future<ApiResult<void>> renewCode(String id);
 
@@ -32,6 +35,10 @@ final class ApiTableRepository implements TableRepository {
   @override
   Future<ApiResult<void>> save(SaveTableRequest request) =>
       _api.call(saveTable, request);
+
+  @override
+  Future<ApiResult<void>> savePlan(SavePlanRequest request) =>
+      _api.call(saveFloorPlan, request);
 
   @override
   Future<ApiResult<void>> renewCode(String id) =>
@@ -72,12 +79,37 @@ class FakeTableRepository implements TableRepository {
 
   @override
   Future<ApiResult<void>> save(SaveTableRequest request) => _answer(() {
-    TableDto saved(String id, TableCode code) =>
-        TableDto(id: id, name: request.name, zone: request.zone, code: code);
+    TableDto saved(String id, TableCode code, [TableSpot? spot]) => TableDto(
+      id: id,
+      name: request.name,
+      zone: request.zone,
+      code: code,
+      spot: spot,
+    );
     tables = [
       for (final table in tables)
-        if (table.id == request.id) saved(table.id, table.code) else table,
+        if (table.id == request.id)
+          saved(table.id, table.code, table.spot)
+        else
+          table,
       if (request.id == null) saved('new-${++_added}', .random()),
+    ];
+  });
+
+  @override
+  Future<ApiResult<void>> savePlan(SavePlanRequest request) => _answer(() {
+    tables = [
+      for (final table in tables)
+        if (request.spots.containsKey(table.id))
+          TableDto(
+            id: table.id,
+            name: table.name,
+            zone: table.zone,
+            code: table.code,
+            spot: request.spots[table.id],
+          )
+        else
+          table,
     ];
   });
 

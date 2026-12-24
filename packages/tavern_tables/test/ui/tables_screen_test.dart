@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_tables/src/ui/tables_strings.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 
@@ -98,9 +99,14 @@ void main() {
     }
   });
 
-  testWidgets('takes a table out of its zone, and keeps its code', (
+  testWidgets('takes a table out of its zone, and keeps the rest', (
     tester,
   ) async {
+    const spot = TableSpot(x: 1, y: 2);
+    repository.tables = [
+      sampleTable('1'),
+      sampleTable('2', zone: 'Terrace', spot: spot),
+    ];
     await pump(tester);
     final old = repository.tables.last;
     await tap(tester, 'menu_t2');
@@ -109,6 +115,7 @@ void main() {
     await tap(tester, 'save_button');
     expect(repository.tables.last.zone, isNull);
     expect(repository.tables.last.code, old.code);
+    expect(repository.tables.last.spot, spot);
     expect(find.text('Without an area'), findsNothing);
   });
 
