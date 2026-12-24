@@ -13,6 +13,7 @@ import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
+import 'package:tavern_recipes/tavern_recipes.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 import 'package:tavern_statistics/tavern_statistics.dart';
@@ -36,6 +37,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.orderRepository,
     required this.ticketRepository,
     required this.shiftRepository,
+    required this.recipeRepository,
     required this.statisticsRepository,
     required this.integrationRepository,
     required this.billRepository,
@@ -70,6 +72,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Reads and changes the shift schedule.
   final ShiftRepository shiftRepository;
+
+  /// Reads and changes the recipes.
+  final RecipeRepository recipeRepository;
 
   /// Reads how much the venue sells.
   final StatisticsRepository statisticsRepository;
@@ -182,6 +187,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.orderRepository),
         RepositoryProvider.value(value: widget.ticketRepository),
         RepositoryProvider.value(value: widget.shiftRepository),
+        RepositoryProvider.value(value: widget.recipeRepository),
         RepositoryProvider.value(value: widget.statisticsRepository),
         RepositoryProvider.value(value: widget.integrationRepository),
         RepositoryProvider.value(value: widget.billRepository),

@@ -12,6 +12,7 @@ import 'cash_up.dart';
 import 'fiscal_receipts.dart';
 import 'menu_editing.dart';
 import 'order_board.dart';
+import 'recipe_section.dart';
 import 'settings.dart';
 import 'shift_schedule.dart';
 import 'staff_accounts.dart';
@@ -42,6 +43,7 @@ class _StaffShellState extends State<StaffShell> {
     (key: 'bills', label: 'Bills', icon: Icons.point_of_sale_outlined),
     (key: 'menu', label: 'Menu', icon: Icons.restaurant_menu_outlined),
     (key: 'shifts', label: 'Shifts', icon: Icons.calendar_month_outlined),
+    (key: 'recipes', label: 'Recipes', icon: Icons.menu_book_outlined),
     (key: 'cash', label: 'Cash up', icon: Icons.payments_outlined),
     (key: 'settings', label: 'Settings', icon: Icons.tune_outlined),
   ];
@@ -185,6 +187,7 @@ class _StaffShellState extends State<StaffShell> {
                           'bills' => const BillsScreen(),
                           'menu' => const MenuEditing(),
                           'shifts' => const ShiftSchedule(),
+                          'recipes' => const RecipeSection(),
                           'cash' => CashUp(
                             venueName: widget.bootstrap.branding.name,
                           ),
