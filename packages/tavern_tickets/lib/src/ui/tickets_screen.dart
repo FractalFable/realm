@@ -16,6 +16,7 @@ class TicketsScreen extends StatefulWidget {
   const TicketsScreen({
     required this.isSoundOn,
     required this.onSoundChanged,
+    required this.onOpenRecipe,
     super.key,
     this.lateAfter = const Duration(minutes: 15),
     this.clock = DateTime.now,
@@ -26,6 +27,9 @@ class TicketsScreen extends StatefulWidget {
 
   /// Called when somebody turns the sound on or off.
   final ValueChanged<bool> onSoundChanged;
+
+  /// Called when somebody wants to read how to make a line of a ticket.
+  final ValueChanged<TicketLineDto> onOpenRecipe;
 
   /// After how long a ticket stands out.
   final Duration lateAfter;
@@ -175,6 +179,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
       wait: wait,
       isLate: wait >= widget.lateAfter,
       strings: strings,
+      onOpenRecipe: widget.onOpenRecipe,
       onDone: board.finishing.contains(ticket.orderId)
           ? null
           : () => unawaited(_finish(ticket, strings)),

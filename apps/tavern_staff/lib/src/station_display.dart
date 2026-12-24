@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_order_board/tavern_order_board.dart' show playChime;
+import 'package:tavern_recipes/tavern_recipes.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
 
 import 'muted_sounds.dart';
@@ -14,7 +15,7 @@ import 'muted_sounds.dart';
 String stationPath(PrepStation station) => '/${station.name}';
 
 /// The display of the bar or of the kitchen, on the whole screen. It needs a
-/// [TicketRepository] and [MutedSounds] above it.
+/// [TicketRepository], a [RecipeRepository], and [MutedSounds] above it.
 class StationDisplay extends StatelessWidget {
   /// Creates the display of [station].
   const StationDisplay({
@@ -73,9 +74,29 @@ class StationDisplay extends StatelessWidget {
                 onRing(); // So that the staff know how it sounds.
               }
             },
+            onOpenRecipe: (line) =>
+                unawaited(_openRecipe(context, line.itemId, line.name)),
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _openRecipe(
+    BuildContext context,
+    String itemId,
+    LocalizedText itemName,
+  ) {
+    // Answers can come after the person has signed out.
+    final sessions = context.read<SessionCubit>();
+    return readRecipesFor(
+      context,
+      itemId: itemId,
+      itemName: itemName.resolve(
+        View.of(context).platformDispatcher.locale.languageCode,
+      ),
+      repository: context.read<RecipeRepository>(),
+      onRefused: () => unawaited(sessions.refresh()),
     );
   }
 }

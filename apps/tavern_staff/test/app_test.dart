@@ -985,22 +985,23 @@ void main() {
     expect(rings, 3);
   });
 
-  TicketDto ticket(int number, PrepStation station) => TicketDto(
-    orderId: 'o$number',
-    number: number,
-    station: station,
-    table: const GuestTableDto(name: '12', zone: null),
-    placedAt: DateTime.now(),
-    lines: [
-      TicketLineDto(
-        itemId: 'soup',
-        name: LocalizedText(const {'en': 'Soup'}),
-        quantity: 1,
-        hasRecipe: false,
-      ),
-    ],
-    note: null,
-  );
+  TicketDto ticket(int number, PrepStation station, {bool hasRecipe = false}) =>
+      TicketDto(
+        orderId: 'o$number',
+        number: number,
+        station: station,
+        table: const GuestTableDto(name: '12', zone: null),
+        placedAt: DateTime.now(),
+        lines: [
+          TicketLineDto(
+            itemId: 'soup',
+            name: LocalizedText(const {'en': 'Soup'}),
+            quantity: 1,
+            hasRecipe: hasRecipe,
+          ),
+        ],
+        note: null,
+      );
 
   testWidgets('the orders lead to the display of the kitchen, and back', (
     tester,
@@ -1069,6 +1070,63 @@ void main() {
     await tap('tavern_tickets_done_1');
     expect(key('tavern_auth_email_field'), findsOneWidget);
     expect(tickets.isListening, isFalse);
+  });
+
+  testWidgets('the kitchen reads a recipe from an order', (tester) async {
+    final auth = _signedIn();
+    final tickets = FakeTicketRepository([
+      ticket(2, .kitchen, hasRecipe: true),
+    ]);
+    addTearDown(tickets.close);
+    final recipes = FakeRecipeRepository(
+      recipes: [
+        RecipeDto(
+          id: 'r1',
+          name: 'Tomato soup',
+          itemId: 'soup',
+          makes: null,
+          ingredients: const ['1 onion'],
+          steps: const [],
+        ),
+      ],
+    );
+    final sessions = SessionCubit(auth);
+    await sessions.load();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MultiRepositoryProvider(
+          providers: [
+            RepositoryProvider<TicketRepository>.value(value: tickets),
+            RepositoryProvider<RecipeRepository>.value(value: recipes),
+          ],
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider(create: (_) => sessions),
+              BlocProvider(create: (_) => MutedSounds()),
+            ],
+            child: const StationDisplay(
+              venueName: 'Example Venue',
+              station: .kitchen,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final line = find.byKey(const ValueKey('tavern_tickets_recipe_2_0'));
+    await tester.tap(line);
+    await tester.pumpAndSettle();
+    expect(find.text('Tomato soup'), findsOneWidget);
+    expect(find.text('1 onion'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tavern_recipes_close_button')));
+    await tester.pumpAndSettle();
+
+    // The session ends while the display is open.
+    auth.session = null;
+    recipes.errors.add(ApiError(code: .unauthorized, message: 'Who?'));
+    await tester.tap(line);
+    await tester.pumpAndSettle();
+    expect(sessions.state, isA<SignedOut>());
   });
 
   testWidgets('a display has an address, but only for staff', (tester) async {

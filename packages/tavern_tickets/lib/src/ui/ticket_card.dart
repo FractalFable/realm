@@ -12,6 +12,7 @@ class TicketCard extends StatelessWidget {
     required this.isLate,
     required this.strings,
     required this.onDone,
+    required this.onOpenRecipe,
     super.key,
   });
 
@@ -29,6 +30,9 @@ class TicketCard extends StatelessWidget {
 
   /// Called when it is made, or `null` while that is on its way.
   final VoidCallback? onDone;
+
+  /// Called to read how to make a line that has a recipe.
+  final ValueChanged<TicketLineDto> onOpenRecipe;
 
   @override
   Widget build(BuildContext context) {
@@ -77,11 +81,8 @@ class TicketCard extends StatelessWidget {
               spacing: 8,
               children: [
                 Text(strings.order(ticket.number), style: textTheme.bodyMedium),
-                for (final line in ticket.lines)
-                  Text(
-                    '${line.quantity} × ${line.name.resolve(strings.name)}',
-                    style: textTheme.titleLarge,
-                  ),
+                for (final (index, line) in ticket.lines.indexed)
+                  _line(context, index, line),
                 if (ticket.note case final note?)
                   DecoratedBox(
                     decoration: BoxDecoration(
@@ -117,6 +118,43 @@ class TicketCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _line(BuildContext context, int index, TicketLineDto line) {
+    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final text = Text(
+      '${line.quantity} × ${line.name.resolve(strings.name)}',
+      style: textTheme.titleLarge,
+    );
+    if (!line.hasRecipe) {
+      return text;
+    }
+    // An item can be on a ticket twice.
+    final id = 'tavern_tickets_recipe_${ticket.number}_$index';
+    return Semantics(
+      identifier: id,
+      child: TextButton(
+        key: ValueKey(id),
+        style: TextButton.styleFrom(
+          foregroundColor: colorScheme.onSurface,
+          minimumSize: const Size.fromHeight(48),
+          padding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(borderRadius: .circular(8)),
+        ),
+        onPressed: () => onOpenRecipe(line),
+        child: Row(
+          spacing: 8,
+          children: [
+            Expanded(child: text),
+            Icon(
+              Icons.menu_book_outlined,
+              color: colorScheme.primary,
+              semanticLabel: strings.recipe,
+            ),
+          ],
+        ),
       ),
     );
   }

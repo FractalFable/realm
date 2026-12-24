@@ -539,6 +539,8 @@ try {
 
   await staff.tap('tavern_staff_nav_recipes');
   await staff.tap('tavern_recipes_add_button');
+  await staff.tap('tavern_recipes_item_field');
+  await staff.page.getByRole('menuitem', { name: 'House lager' }).click();
   await staff.type('tavern_recipes_name_field', 'Shandy');
   await staff.type('tavern_recipes_ingredients_field', '250 ml lager\n250 ml lemonade');
   await staff.type('tavern_recipes_steps_field', 'Pour the lemonade.\nAdd the lager slowly.');
@@ -579,6 +581,18 @@ try {
     await guest.tap('tavern_order_cart_button');
     await guest.tap('tavern_order_place_button');
     await guest.sees('Order 2: Sent');
+
+    // The bar reads how to make it, right from the order.
+    await staff.tap('tavern_staff_nav_orders');
+    await staff.tap('tavern_staff_open_bar');
+    await staff.sees('Bar (1)');
+    await staff.page.screenshot({ path: join(outDir, 'bar_with_recipe.png') });
+    await staff.tap('tavern_tickets_recipe_2_0');
+    await staff.sees('Add the lager slowly.');
+    await staff.page.screenshot({ path: join(outDir, 'bar_recipe.png') });
+    await staff.tap('tavern_recipes_close_button');
+    await staff.tap('tavern_staff_back_button');
+    await staff.tap('tavern_staff_nav_bills');
     await guest.page.getByRole('button', { name: 'Back' }).click();
     await guest.sees('Pay online: €3.80');
     await guest.page.screenshot({ path: join(outDir, 'guest_can_pay.png') });

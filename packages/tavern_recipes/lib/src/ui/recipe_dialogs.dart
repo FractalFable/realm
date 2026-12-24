@@ -18,7 +18,7 @@ Future<void> readRecipe(
       key: const ValueKey('tavern_recipes_read_dialog'),
       scrollable: true,
       title: Text(recipe.name),
-      content: SizedBox(width: 560, child: _Recipe(recipe, item)),
+      content: SizedBox(width: 560, child: RecipeText(recipe, item)),
       actions: [
         recipeControl(
           'close_button',
@@ -33,11 +33,24 @@ Future<void> readRecipe(
   },
 );
 
-class _Recipe extends StatelessWidget {
-  const _Recipe(this.recipe, this.item);
+/// How to make a recipe, without its name.
+class RecipeText extends StatelessWidget {
+  /// Creates the text of [recipe], which makes [item] on the menu.
+  const RecipeText(
+    this.recipe,
+    this.item, {
+    super.key,
+    this.showsItemName = true,
+  });
 
+  /// What to show.
   final RecipeDto recipe;
+
+  /// What it makes, or `null` if that is not on the menu.
   final MenuItemDto? item;
+
+  /// Whether to name [item].
+  final bool showsItemName;
 
   @override
   Widget build(BuildContext context) {
@@ -65,10 +78,11 @@ class _Recipe extends StatelessWidget {
         if (recipe.makes case final makes?)
           Text('${strings.makes}: $makes', style: text),
         if (item case final item?) ...[
-          Text(
-            '${strings.onMenu}: ${item.name.resolve(strings.language)}',
-            style: text,
-          ),
+          if (showsItemName)
+            Text(
+              '${strings.onMenu}: ${item.name.resolve(strings.language)}',
+              style: text,
+            ),
           Text(
             '${strings.allergens}: '
             '${allergens.isEmpty ? strings.noAllergens : allergens.join(', ')}',

@@ -20,6 +20,12 @@ class RecipeBook {
       ? null
       : items.where((item) => item.id == recipe.itemId).firstOrNull;
 
+  /// How to make the item called [itemId], by name.
+  List<RecipeDto> recipesFor(String itemId) => [
+    for (final recipe in recipes)
+      if (recipe.itemId == itemId) recipe,
+  ];
+
   /// Everything on the menu, in its order.
   Iterable<MenuItemDto> get items =>
       menu.categories.expand((category) => category.items);
