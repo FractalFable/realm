@@ -56,6 +56,16 @@ const moveOrder = Endpoint<MoveToTableRequest, EmptyPayload>.post(
   encodeResponse: _encodeEmpty,
 );
 
+/// `POST /api/v1/bills/money-back`: says that a guest has got back what they
+/// paid online for nothing. Saying it again is a success.
+const finishMoneyBack = Endpoint<FinishMoneyBackRequest, EmptyPayload>.post(
+  '/api/v1/bills/money-back',
+  decodeRequest: FinishMoneyBackRequest.fromJson,
+  encodeRequest: _encodeMoneyBack,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
 Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
 
 Map<String, Object?> _encodeBills(OpenBillsDto value) => value.toJson();
@@ -64,3 +74,6 @@ Map<String, Object?> _encodePayment(RecordPaymentRequest value) =>
     value.toJson();
 
 Map<String, Object?> _encodeMove(MoveToTableRequest value) => value.toJson();
+
+Map<String, Object?> _encodeMoneyBack(FinishMoneyBackRequest value) =>
+    value.toJson();

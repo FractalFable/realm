@@ -28,7 +28,7 @@ class const BillTableDto({
   int get hashCode => Object.hash(id, table);
 }
 
-/// Money that a staff member took for a bill.
+/// Money that a guest has paid for a bill.
 @immutable
 class const PaymentDto({
   required final PaymentMethod method,
@@ -71,6 +71,10 @@ class BillDto({
   /// What is left to pay. Never negative, and 0 only while a bill whose orders
   /// cost nothing waits for them to be served.
   required final Money due,
+
+  /// Whether a guest is on the payment page for this bill right now. Taking
+  /// the money here as well would make them pay twice.
+  final bool isPayingOnline = false,
 }) {
   /// Decodes a [BillDto] from JSON.
   factory BillDto.fromJson(Map<String, Object?> json) => BillDto(
@@ -87,6 +91,7 @@ class BillDto({
     payments: listField(json, 'payments', PaymentDto.fromJson),
     total: Money.fromJson(field(json, 'total')),
     due: Money.fromJson(field(json, 'due')),
+    isPayingOnline: field<bool?>(json, 'isPayingOnline') ?? false,
   );
 
   /// Oldest first, without cancelled ones.
@@ -104,6 +109,7 @@ class BillDto({
     'payments': [for (final payment in payments) payment.toJson()],
     'total': total.toJson(),
     'due': due.toJson(),
+    'isPayingOnline': isPayingOnline,
   };
 
   @override
@@ -115,13 +121,70 @@ class BillDto({
       listEquals(other.orders, orders) &&
       listEquals(other.payments, payments) &&
       other.total == total &&
-      other.due == due;
+      other.due == due &&
+      other.isPayingOnline == isPayingOnline;
 
   @override
-  int get hashCode => Object.hash(id, table, total, due);
+  int get hashCode => Object.hash(id, table, total, due, isPayingOnline);
 
   @override
   String toString() => 'BillDto($id, due $due)';
+}
+
+/// Money that a guest paid online although it was no longer due, because the
+/// bill was paid in another way meanwhile. Somebody has to give it back.
+@immutable
+class const MoneyBackDto({
+  required final String id,
+
+  /// The table as it was called when the guest started to pay.
+  required final GuestTableDto table,
+  required final Money amount,
+  required final DateTime paidAt,
+}) {
+  /// Decodes a [MoneyBackDto] from JSON.
+  factory MoneyBackDto.fromJson(Map<String, Object?> json) => MoneyBackDto(
+    id: field(json, 'id'),
+    table: GuestTableDto.fromJson(field(json, 'table')),
+    amount: Money.fromJson(field(json, 'amount')),
+    paidAt:
+        DateTime.tryParse(field(json, 'paidAt')) ??
+        (throw ArgumentError.value(
+          json['paidAt'],
+          'paidAt',
+          'Expected a time.',
+        )),
+  );
+
+  /// Serializes this to JSON.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'table': table.toJson(),
+    'amount': amount.toJson(),
+    'paidAt': paidAt.toUtc().toIso8601String(),
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is MoneyBackDto &&
+      other.id == id &&
+      other.table == table &&
+      other.amount == amount &&
+      other.paidAt.isAtSameMomentAs(paidAt);
+
+  @override
+  int get hashCode => Object.hash(id, table, amount);
+}
+
+/// Says that a guest has got their money back.
+@immutable
+class const FinishMoneyBackRequest(final String id) {
+  /// Decodes a [FinishMoneyBackRequest] from JSON.
+  factory FinishMoneyBackRequest.fromJson(Map<String, Object?> json) =>
+      FinishMoneyBackRequest(field(json, 'id'));
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {'id': id};
 }
 
 /// Every open bill, and where bills can move to.
@@ -129,11 +192,15 @@ class BillDto({
 class OpenBillsDto({
   required List<BillDto> bills,
   required List<BillTableDto> tables,
+  List<MoneyBackDto> moneyBack = const [],
 }) {
   /// Decodes an [OpenBillsDto] from JSON.
   factory OpenBillsDto.fromJson(Map<String, Object?> json) => OpenBillsDto(
     bills: listField(json, 'bills', BillDto.fromJson),
     tables: listField(json, 'tables', BillTableDto.fromJson),
+    moneyBack: json['moneyBack'] == null
+        ? const []
+        : listField(json, 'moneyBack', MoneyBackDto.fromJson),
   );
 
   /// In the order of [tables].
@@ -142,24 +209,32 @@ class OpenBillsDto({
   /// Every table of the venue: by zone, starting with none, then by name.
   final List<BillTableDto> tables = List.unmodifiable(tables);
 
+  /// What guests paid online for nothing, oldest first.
+  final List<MoneyBackDto> moneyBack = List.unmodifiable(moneyBack);
+
   /// Serializes these bills to JSON.
   Map<String, Object?> toJson() => {
     'bills': [for (final bill in bills) bill.toJson()],
     'tables': [for (final table in tables) table.toJson()],
+    'moneyBack': [for (final entry in moneyBack) entry.toJson()],
   };
 
   @override
   bool operator ==(Object other) =>
       other is OpenBillsDto &&
       listEquals(other.bills, bills) &&
-      listEquals(other.tables, tables);
+      listEquals(other.tables, tables) &&
+      listEquals(other.moneyBack, moneyBack);
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(bills), Object.hashAll(tables));
+  int get hashCode => Object.hash(
+    Object.hashAll(bills),
+    Object.hashAll(tables),
+    Object.hashAll(moneyBack),
+  );
 }
 
-/// Records money that a guest has paid.
+/// Records money that a staff member has taken.
 ///
 /// A bill closes by itself once nothing is due: after a payment, and after an
 /// order on it was served, cancelled or moved away.
@@ -176,6 +251,9 @@ class RecordPaymentRequest({
   this {
     if (amount.minorUnits < 1) {
       throw ArgumentError.value(amount, 'amount', 'Expected some money.');
+    }
+    if (method == .online) {
+      throw ArgumentError.value(method, 'method', 'Staff cannot take this.');
     }
   }
 
