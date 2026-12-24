@@ -17,6 +17,8 @@ import 'src/menu/repositories/menu_repository.dart';
 import 'src/menu/services/menu_edit_service.dart';
 import 'src/orders/endpoints/order_endpoints.dart';
 import 'src/orders/services/order_service.dart';
+import 'src/push/endpoints/push_endpoints.dart';
+import 'src/push/services/push_service.dart';
 import 'src/shifts/endpoints/shift_endpoints.dart';
 import 'src/shifts/services/shift_service.dart';
 import 'src/staff/endpoints/staff_endpoints.dart';
@@ -48,6 +50,8 @@ export 'src/menu/repositories/postgres_menu_repository.dart';
 export 'src/menu/services/menu_edit_service.dart';
 export 'src/orders/repositories/order_repository.dart';
 export 'src/orders/services/order_service.dart';
+export 'src/push/repositories/push_repository.dart';
+export 'src/push/services/push_service.dart';
 export 'src/shifts/repositories/shift_repository.dart';
 export 'src/shifts/services/shift_service.dart';
 export 'src/staff/repositories/staff_repository.dart';
@@ -68,7 +72,8 @@ export 'src/venue/repositories/venue_repository.dart';
 /// and staff take payments for their [bills] and move them to other tables.
 /// With online ordering, guests can also send [calls] to the staff.
 /// The bar and the kitchen see their part of the orders in [tickets].
-/// Their screens hear about changes through [live].
+/// Their screens hear about changes through [live], and their phones about new
+/// orders and calls through [push].
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
@@ -84,6 +89,7 @@ RelicApp createTavernServerApp({
   IntegrationService? integrations,
   TableCallService? calls,
   LiveHub? live,
+  PushService? push,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
 }) {
@@ -138,6 +144,9 @@ RelicApp createTavernServerApp({
             live,
             SessionAuthenticator.inBackground(staff.auth),
           );
+        }
+        if (push != null) {
+          registerPushEndpoints(app, push, staff.auth);
         }
         if (bills != null) {
           registerBillEndpoints(app, bills, staff.auth);

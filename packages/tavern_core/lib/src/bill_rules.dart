@@ -3,18 +3,43 @@ import 'package:meta/meta.dart';
 import 'money.dart';
 import 'random_code.dart';
 
-/// How a guest paid a staff member.
+/// How a guest paid.
 enum PaymentMethod {
   /// Notes and coins.
   cash,
 
   /// A card, on the venue's own terminal.
-  card;
+  card,
+
+  /// On the website, through the venue's payment provider. Only the server
+  /// records this, once the provider has confirmed it.
+  online;
 
   /// Parses a [PaymentMethod] from its [name].
   static PaymentMethod fromName(String name) =>
       values.asNameMap()[name] ??
       (throw ArgumentError.value(name, 'method', 'Unknown PaymentMethod.'));
+}
+
+/// How a guest's payment on the website is doing.
+enum OnlinePaymentStatus {
+  /// The guest has been sent to the payment page, and has not paid yet.
+  pending,
+
+  /// The provider has confirmed the money.
+  paid,
+
+  /// The guest gave up, or was refused. No money has moved.
+  failed;
+
+  /// Parses an [OnlinePaymentStatus] from its [name].
+  static OnlinePaymentStatus fromName(String name) =>
+      values.asNameMap()[name] ??
+      (throw ArgumentError.value(
+        name,
+        'status',
+        'Unknown OnlinePaymentStatus.',
+      ));
 }
 
 /// Names one payment, so that sending it again never counts it twice.

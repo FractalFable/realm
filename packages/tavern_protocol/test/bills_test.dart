@@ -36,6 +36,14 @@ final _bill = BillDto(
   payments: [PaymentDto(method: .card, amount: _eur(300))],
   total: _eur(760),
   due: _eur(460),
+  isPayingOnline: true,
+);
+
+final _moneyBack = MoneyBackDto(
+  id: 'm1',
+  table: _table.table,
+  amount: _eur(500),
+  paidAt: DateTime.utc(2030, 1, 2, 4),
 );
 
 final _payment = RecordPaymentRequest(
@@ -53,11 +61,34 @@ Matcher _refuses(String field) =>
 
 void main() {
   test('open bills survive the trip', () {
-    final bills = OpenBillsDto(bills: [_bill], tables: const [_table]);
+    final bills = OpenBillsDto(
+      bills: [_bill],
+      tables: const [_table],
+      moneyBack: [_moneyBack],
+    );
     final sent = getOpenBills.decodeResponse(_wire(bills.toJson()));
     expect(sent, bills);
     expect(sent.hashCode, bills.hashCode);
-    expect(sent, isNot(OpenBillsDto(bills: const [], tables: const [_table])));
+    expect(sent, isNot(OpenBillsDto(bills: [_bill], tables: const [_table])));
+    expect(sent.bills.single.isPayingOnline, isTrue);
+  });
+
+  test('money to give back survives the trip', () {
+    final sent = finishMoneyBack.decodeRequest(
+      _wire(const FinishMoneyBackRequest('m1').toJson()),
+    );
+    expect(sent.id, 'm1');
+    for (final (field, value) in [
+      ('id', null),
+      ('table', '12'),
+      ('amount', 5),
+      ('paidAt', 'soon'),
+    ]) {
+      expect(
+        () => MoneyBackDto.fromJson({..._moneyBack.toJson(), field: value}),
+        _refuses(field),
+      );
+    }
   });
 
   test('a damaged bill names the field', () {

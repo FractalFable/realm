@@ -1,0 +1,219 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show HttpClient, stderr;
+
+import 'package:realm_auth/realm_auth.dart' show CurrentSession, sessionEnded;
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_server_kit/realm_server_kit.dart' show RateLimiter;
+import 'package:realm_vault/realm_vault.dart';
+import 'package:realm_web_push/realm_web_push.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../repositories/push_repository.dart';
+
+/// What staff get a notification about. The name goes to the browser.
+enum StaffNotice {
+  /// A guest has ordered.
+  order,
+
+  /// A guest wants somebody to come.
+  waiter,
+
+  /// A guest wants to pay.
+  bill,
+}
+
+typedef _Sender = ({SenderKey key, WebPushClient client});
+
+/// Notifies the staff's phones and tablets, also while the app is closed.
+///
+/// Whoever holds a locked phone can read a notification. So it says only what
+/// happened and at which table: never what was ordered, a price, or a name.
+class PushService(
+  final PushRepository _browsers, {
+
+  /// Encrypts the server's key. Without it there are no notifications.
+  required final KeyVault? _vault,
+
+  /// The id of the venue, which the encrypted key is bound to.
+  required final Future<String> Function() _venueId,
+
+  /// Where this server is, so that a push service can tell whose it is. They
+  /// want to know, and browsers need HTTPS, so without such an address there are
+  /// no notifications either.
+  required final Uri? _publicUrl,
+  final HttpClient? _http,
+  final Duration _retryAfter = const Duration(seconds: 5),
+  final DateTime Function() _clock = DateTime.now,
+}) {
+  /// How long a push service keeps a notification for a phone that is offline.
+  /// After that, somebody else has long been at the table.
+  static const life = Duration(minutes: 5);
+
+  /// A venue does not get more than this in a minute, but somebody who plays
+  /// with a table's code might. The board still shows everything.
+  final RateLimiter _limiter = RateLimiter(maxRequests: 60);
+  Future<_Sender?>? _sender;
+
+  /// The key that a browser needs to subscribe. The first call makes the key,
+  /// and encrypts it with the newest master key.
+  Future<PushKeyDto> key() async =>
+      PushKeyDto((await _loadSender())?.key.publicKey);
+
+  /// Notifies the browser of this session from now on.
+  Future<ApiResult<void>> subscribe(
+    CurrentSession current,
+    PushSubscriptionDto browser,
+  ) async {
+    if (_parse(browser) == null) {
+      return Err(_invalid);
+    }
+    return await _browsers.save(current.idHash, browser)
+        ? const Ok(null)
+        : Err(sessionEnded);
+  }
+
+  /// Stops notifying the browser of this session.
+  Future<void> unsubscribe(CurrentSession current) =>
+      _browsers.delete(current.idHash);
+
+  /// Tells every browser that something happened at [table]. Call it after that
+  /// is stored, and do not wait for it: this can take a while, and never fails.
+  Future<void> notify(StaffNotice notice, GuestTableDto table) =>
+      _guarded(() async {
+        final sender = await _loadSender();
+        if (sender == null) {
+          return;
+        }
+        final browsers = await _browsers.all(_clock());
+        if (browsers.isEmpty || !_limiter.allowKey('all')) {
+          return;
+        }
+        final text = jsonEncode({
+          'notice': notice.name,
+          'table': table.name,
+          'zone': table.zone,
+        });
+        final sending = <Future<void>>[];
+        for (final browser in browsers) {
+          // Each on its own, so that one failure stops nobody else's.
+          sending.add(_guarded(() => _send(sender.client, browser, text)));
+          // Encrypting takes a while. Requests can go in between.
+          await Future<void>.delayed(.zero);
+        }
+        await sending.wait;
+      });
+
+  static Future<void> _guarded(Future<void> Function() run) async {
+    try {
+      await run();
+    } on Object catch (e) {
+      // The order is stored, and the board shows it.
+      stderr.writeln('Could not notify the staff: ${e.runtimeType}');
+    }
+  }
+
+  Future<void> _send(
+    WebPushClient client,
+    PushSubscriptionDto browser,
+    String text,
+  ) async {
+    final subscription = _parse(browser);
+    if (subscription == null) {
+      return await _browsers.forget(browser.endpoint);
+    }
+    var outcome = await client.send(subscription, text, life: life);
+    if (outcome == .unavailable) {
+      await Future<void>.delayed(_retryAfter);
+      outcome = await client.send(subscription, text, life: life);
+    }
+    if (outcome == .gone) {
+      await _browsers.forget(browser.endpoint);
+    } else if (outcome != .sent) {
+      stderr.writeln(
+        'No notification through ${subscription.endpoint.host}: '
+        '${outcome.name}.',
+      );
+    }
+  }
+
+  static PushSubscription? _parse(PushSubscriptionDto browser) => .tryParse(
+    endpoint: browser.endpoint,
+    p256dh: browser.p256dh,
+    auth: browser.auth,
+  );
+
+  Future<_Sender?> _loadSender() async {
+    final loading = _sender ??= _openSender();
+    try {
+      return await loading;
+    } on Object {
+      // The database may be back next time.
+      if (identical(_sender, loading)) {
+        _sender = null;
+      }
+      rethrow;
+    }
+  }
+
+  Future<_Sender?> _openSender() async {
+    final vault = _vault;
+    final contact = _publicUrl;
+    if (vault == null || contact == null || !contact.isScheme('https')) {
+      return null;
+    }
+    final label = SecretLabel(owner: await _venueId(), provider: 'webPush');
+    // Another server on the same database may change it at the same time.
+    for (var tries = 0; tries < 5; tries++) {
+      final saved = await _browsers.senderKey();
+      if (saved == null) {
+        await _browsers.addSenderKey(
+          await vault.seal(label, SenderKey.generate().secret),
+        );
+        continue;
+      }
+      try {
+        if (vault.needsRewrap(saved)) {
+          await _browsers.replaceSenderKey(
+            await vault.rewrap(label, saved),
+            old: saved,
+            isOther: false,
+          );
+          continue;
+        }
+        final key = SenderKey.parse(await vault.open(label, saved));
+        final client = WebPushClient(
+          key: key,
+          contact: contact,
+          http: _http,
+          clock: _clock,
+        );
+        return (key: key, client: client);
+      } on VaultException {
+        // The master key is gone, and with it this key. Browsers subscribe
+        // again by themselves when somebody opens the app.
+        await _browsers.replaceSenderKey(
+          await vault.seal(label, SenderKey.generate().secret),
+          old: saved,
+          isOther: true,
+        );
+      }
+    }
+    throw StateError('The key for notifications keeps changing.');
+  }
+
+  /// Closes all connections.
+  Future<void> close() async {
+    try {
+      (await _sender)?.client.close();
+    } on Object {
+      // It never opened.
+    }
+  }
+}
+
+final _invalid = ApiError(
+  code: .validationFailed,
+  message: 'This browser cannot get notifications from here.',
+  fieldErrors: const {'endpoint': 'invalid'},
+);

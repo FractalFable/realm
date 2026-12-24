@@ -28,6 +28,7 @@ enum BillsStrings {
     someNotServed: 'Some orders are not served yet.',
     cash: 'Cash',
     card: 'Card',
+    online: 'Online',
     cancel: 'Cancel',
     moveBill: 'Move to another table',
     moveOrder: 'Move this order',
@@ -66,6 +67,7 @@ enum BillsStrings {
     someNotServed: 'Nekatera naročila še niso postrežena.',
     cash: 'Gotovina',
     card: 'Kartica',
+    online: 'Na spletu',
     cancel: 'Prekliči',
     moveBill: 'Premakni k drugi mizi',
     moveOrder: 'Premakni to naročilo',
@@ -105,6 +107,7 @@ enum BillsStrings {
     required this.someNotServed,
     required this.cash,
     required this.card,
+    required this.online,
     required this.cancel,
     required this.moveBill,
     required this.moveOrder,
@@ -142,6 +145,7 @@ enum BillsStrings {
   final String someNotServed;
   final String cash;
   final String card;
+  final String online;
   final String cancel;
   final String moveBill;
   final String moveOrder;
@@ -230,6 +234,7 @@ enum BillsStrings {
   String method(PaymentMethod method) => switch (method) {
     .cash => cash,
     .card => card,
+    .online => online,
   };
 
   /// Says how many people still share the bill.

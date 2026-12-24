@@ -27,12 +27,16 @@ Future<OpenVenue> openVenue(
   TestPostgres postgres, {
   bool onlineOrdering = true,
   Map<String, String> environment = const {},
+  Uri? publicUrl,
+  HttpClient? http,
 }) async {
   final databaseUrl = postgres.url(await postgres.createDatabase());
   final database = (await TavernDatabase.open(
     {...environment, 'DATABASE_URL': databaseUrl},
     defaultMigrations: Directory('migrations'),
     defaultAuthMigrations: Directory('../../packages/realm_auth/migrations'),
+    publicUrl: publicUrl,
+    http: http,
   ))!;
   await database.menu.replace(readMenuFile(File('example/menu.json')));
   final app = createTavernServerApp(
@@ -47,6 +51,7 @@ Future<OpenVenue> openVenue(
     integrations: database.integrations,
     calls: database.calls,
     live: database.live,
+    push: database.push,
     capabilities: VenueCapabilities(onlineOrderingEnabled: onlineOrdering),
   );
   final server = await app.serve(
