@@ -9,6 +9,7 @@ import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_cash_reports/tavern_cash_reports.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_events_admin/tavern_events_admin.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
@@ -88,6 +89,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
       ),
@@ -114,6 +117,8 @@ void main() {
     await tester.pumpWidget(
       TavernStaffApp(
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         cashReportRepository: FakeCashReportRepository(),
         bootstrap: _venue,
@@ -163,6 +168,8 @@ void main() {
     await tester.pumpWidget(
       TavernStaffApp(
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         cashReportRepository: FakeCashReportRepository(),
         bootstrap: _venue,
@@ -222,6 +229,8 @@ void main() {
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
+          eventRepository: FakeEventAdminRepository(),
+          photoPicker: FakePhotoPicker(),
           fiscalRepository: FakeFiscalRepository(isOn: false),
           stockRepository: FakeStockRepository(),
         ),
@@ -271,6 +280,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
       ),
@@ -307,6 +318,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
       ),
@@ -380,6 +393,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
       ),
@@ -430,6 +445,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
       ),
@@ -473,6 +490,8 @@ void main() {
     await tester.pumpWidget(
       TavernStaffApp(
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -529,6 +548,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         bootstrap: _venue,
@@ -582,6 +603,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         bootstrap: _venue,
         authRepository: auth,
@@ -646,6 +669,8 @@ void main() {
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
           fiscalRepository: FakeFiscalRepository(isOn: false),
+          eventRepository: FakeEventAdminRepository(),
+          photoPicker: FakePhotoPicker(),
           stockRepository: FakeStockRepository(),
         ),
       );
@@ -727,6 +752,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         bootstrap: _venue,
         authRepository: auth,
@@ -800,6 +827,8 @@ void main() {
           cashReportRepository: FakeCashReportRepository(),
           fiscalRepository: fiscal,
           statisticsRepository: FakeStatisticsRepository(),
+          eventRepository: FakeEventAdminRepository(),
+          photoPicker: FakePhotoPicker(),
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
         ),
@@ -914,6 +943,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
       ),
@@ -986,6 +1017,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
       ),
@@ -1047,6 +1080,8 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         bootstrap: _venue,
         authRepository: _signedIn(),
@@ -1175,6 +1210,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -1391,6 +1428,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         themeMode: .light,
@@ -1423,6 +1462,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         themeMode: .dark,
@@ -1465,6 +1506,8 @@ void main() {
           ticketRepository: FakeTicketRepository(),
           shiftRepository: FakeShiftRepository(),
           statisticsRepository: FakeStatisticsRepository(),
+          eventRepository: FakeEventAdminRepository(),
+          photoPicker: FakePhotoPicker(),
           stockRepository: stock,
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
@@ -1516,6 +1559,8 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         statisticsRepository: statistics,
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
       ),
     );
@@ -1531,6 +1576,91 @@ void main() {
     // They start again with the orders.
     final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
     expect(bar.selectedIndex, 0);
+  });
+
+  testWidgets('admins publish events until the role is gone', (tester) async {
+    final auth = _signedIn();
+    auth.session = auth.session!.copyWith(role: .admin);
+    final events = FakeEventAdminRepository();
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      TavernStaffApp(
+        fiscalRepository: FakeFiscalRepository(isOn: false),
+        cashReportRepository: FakeCashReportRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
+        bootstrap: VenueBootstrap(
+          branding: _venue.branding,
+          capabilities: const VenueCapabilities(eventsEnabled: true),
+        ),
+        authRepository: auth,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
+        shiftRepository: FakeShiftRepository(),
+        assistantRepository: FakeAssistantRepository(),
+        recipeRepository: FakeRecipeRepository(),
+        integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
+        statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: events,
+        photoPicker: FakePhotoPicker(),
+        stockRepository: FakeStockRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(find.text('More'));
+    await tap(find.text('Events'));
+    expect(key('tavern_events_admin_add_button'), findsOneWidget);
+
+    auth.session = auth.session!.copyWith(role: .member);
+    events.errors.add(ApiError(code: .forbidden, message: 'No.'));
+    await tap(key('tavern_events_admin_refresh_button'));
+    expect(key('tavern_events_admin_add_button'), findsNothing);
+    // They start again with the orders.
+    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(bar.selectedIndex, 0);
+  });
+
+  testWidgets('no events if the venue does not publish any', (tester) async {
+    final auth = _signedIn();
+    auth.session = auth.session!.copyWith(role: .admin);
+    await tester.pumpWidget(
+      TavernStaffApp(
+        fiscalRepository: FakeFiscalRepository(isOn: false),
+        cashReportRepository: FakeCashReportRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
+        bootstrap: _venue,
+        authRepository: auth,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
+        shiftRepository: FakeShiftRepository(),
+        assistantRepository: FakeAssistantRepository(),
+        recipeRepository: FakeRecipeRepository(),
+        integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
+        statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
+        stockRepository: FakeStockRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Statistics'), findsOneWidget);
+    expect(find.text('Events'), findsNothing);
   });
 
   testWidgets('every waiter sees on the floor who calls and who has a bill', (
@@ -1587,6 +1717,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
       ),
@@ -1633,6 +1765,8 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
       ),
@@ -1701,6 +1835,8 @@ void main() {
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
+          eventRepository: FakeEventAdminRepository(),
+          photoPicker: FakePhotoPicker(),
           fiscalRepository: FakeFiscalRepository(isOn: false),
           stockRepository: FakeStockRepository(),
           themeMode: .light,

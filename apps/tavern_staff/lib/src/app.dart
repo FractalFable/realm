@@ -9,6 +9,7 @@ import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_cash_reports/tavern_cash_reports.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_events_admin/tavern_events_admin.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
@@ -50,6 +51,8 @@ class TavernStaffApp extends StatefulWidget {
     required this.notificationRepository,
     required this.pushDevice,
     required this.fiscalRepository,
+    required this.eventRepository,
+    required this.photoPicker,
     super.key,
     this.themeMode = .system,
   });
@@ -107,6 +110,12 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Follows fiscal receipts, and sets the till up.
   final FiscalRepository fiscalRepository;
+
+  /// Publishes events and photo galleries.
+  final EventAdminRepository eventRepository;
+
+  /// Finds photos on this device.
+  final PhotoPicker photoPicker;
 
   /// Theme brightness mode used by [MaterialApp].
   final ThemeMode themeMode;
@@ -206,6 +215,8 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.billRepository),
         RepositoryProvider.value(value: widget.cashReportRepository),
         RepositoryProvider.value(value: widget.fiscalRepository),
+        RepositoryProvider.value(value: widget.eventRepository),
+        RepositoryProvider.value(value: widget.photoPicker),
       ],
       child: MultiBlocProvider(
         providers: [

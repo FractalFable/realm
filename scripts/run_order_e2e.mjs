@@ -3,12 +3,13 @@
 // floor plan, and a keg, a guest orders from the QR link, the staff see it at
 // once and the keg has less in it, the guest sees how it goes, asks for the
 // bill, moves to another table, and pays. Then the admin counts the cash, plans
-// a shift, writes a recipe, looks at the statistics, and saves the keys for
-// online payments and the AI assistant, and the guest pays the next bill on the
-// website. At last the admin gets a notification, connects a pretend till, sends
-// a receipt again that it refused, and lets the assistant add a delivery. Real
-// apps, real server, an empty Postgres that is gone afterwards, and something
-// that plays Besteron and the language model.
+// a shift, writes a recipe, looks at the statistics, publishes an event and
+// photos, and saves the keys for online payments and the AI assistant, and the
+// guest pays the next bill on the website. At last the admin gets a
+// notification, connects a pretend till, sends a receipt again that it refused,
+// and lets the assistant add a delivery. Real apps, real server, an empty
+// Postgres that is gone afterwards, and something that plays Besteron and the
+// language model.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -396,6 +397,54 @@ async function drawFloorPlan(staff, [first, second]) {
   if (spots !== wanted) throw new Error(`staff: the plan is ${spots}`);
 }
 
+/** Waits until the server has sent `page` the photo at `path`. */
+async function showsPhoto(page, path) {
+  for (let waits = 0; ![...loaded].some((url) => url.endsWith(path)); waits++) {
+    if (waits === 40) throw new Error(`${path} is not on the screen`);
+    await page.waitForTimeout(250);
+  }
+  await page.waitForTimeout(500); // Until it is drawn.
+}
+
+/** Publishes an event with a photo, and a gallery with two. */
+async function publishEvents(staff) {
+  const { page } = staff;
+  const choose = async (id) => {
+    const chooser = page.waitForEvent('filechooser', { timeout: 10000 });
+    await staff.tap(id);
+    return await chooser;
+  };
+  // What is on the screen will do for a photo.
+  const photo = { name: 'photo.jpg', mimeType: 'image/jpeg', buffer: await page.screenshot({ type: 'jpeg' }) };
+  const events = () => page.evaluate(() => fetch('/api/v1/events/all').then((r) => r.json()));
+  await staff.tap('tavern_staff_nav_events');
+  await staff.sees('Nothing is planned');
+  await staff.tap('tavern_events_admin_add_button');
+  await staff.type('tavern_events_admin_title_en_field', 'Quiz night');
+  await staff.type('tavern_events_admin_title_sl_field', 'Kviz');
+  await staff.type('tavern_events_admin_starts_field', '23:59');
+  await staff.type('tavern_events_admin_description_en_field', 'Teams of up to six.');
+  await page.screenshot({ path: join(outDir, 'event_form.png') });
+  await staff.tap('tavern_events_admin_save_button');
+  await staff.sees('Quiz night');
+  const [{ id }] = (await events()).events;
+  await staff.tap(`tavern_events_admin_menu_${id}`);
+  await (await choose('tavern_events_admin_choosePhoto')).setFiles(photo);
+  await staff.tap('tavern_events_admin_add_gallery');
+  await staff.type('tavern_events_admin_title_en_field', 'Last weekend');
+  await staff.tap('tavern_events_admin_save_button');
+  await staff.sees('Last weekend');
+  await page.screenshot({ path: join(outDir, 'events.png') });
+  await staff.tap(`tavern_events_admin_gallery_${(await events()).galleries[0].id}`);
+  await (await choose('tavern_events_admin_add_photos')).setFiles([photo, { ...photo, name: 'other.jpg' }]);
+  await staff.sees('2 / 60');
+  const all = await events();
+  const photos = [all.events[0].photo, ...all.galleries[0].photos];
+  for (const { id } of photos) await showsPhoto(page, `/api/v1/photos/${id}/small`);
+  await page.screenshot({ path: join(outDir, 'gallery.png') });
+  await staff.tap('tavern_events_admin_back_button');
+}
+
 const outDir = join(root, 'build/preview/order_e2e');
 mkdirSync(outDir, { recursive: true });
 let browser;
@@ -632,6 +681,8 @@ try {
   await staff.sees('Card €3.80');
   await staff.sees('2 × House lager');
   await staff.page.screenshot({ path: join(outDir, 'statistics.png') });
+
+  await publishEvents(staff);
 
   await staff.tap('tavern_staff_nav_settings');
   await staff.tap('tavern_staff_api_keys');
