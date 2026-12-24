@@ -248,6 +248,7 @@ Future<void> _serve() async {
     await database?.push.key();
     final setupToken = await database?.auth.newSetupToken();
     database?.fiscalWorker.start();
+    database?.tillSalesWorker.start();
     await _serveUntilStopped(
       app,
       address,
@@ -261,6 +262,7 @@ Future<void> _serve() async {
   } finally {
     // First, so that the till's answer to a sale is not lost.
     await database?.fiscalWorker.stop();
+    await database?.tillSalesWorker.stop();
     // Open connections would keep the program running after a failed start.
     await database?.close();
   }

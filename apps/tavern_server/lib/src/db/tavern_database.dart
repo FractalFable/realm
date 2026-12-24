@@ -21,6 +21,8 @@ import '../cash_reports/services/cash_report_service.dart';
 import '../fiscal/eblagajna/eblagajna_till.dart';
 import '../fiscal/repositories/fiscal_queue_repository.dart';
 import '../fiscal/repositories/fiscal_repository.dart';
+import '../fiscal/sales/till_sales_repository.dart';
+import '../fiscal/sales/till_sales_worker.dart';
 import '../fiscal/services/fiscal_service.dart';
 import '../fiscal/services/fiscal_worker.dart';
 import '../integrations/integration_settings.dart';
@@ -190,6 +192,13 @@ final class TavernDatabase._(
     till: _till.current,
     onChanged: () => live.publish(fiscalChangedEvent),
     onError: (error) => stderr.writeln('Fiscal receipts: $error'),
+  );
+
+  /// Reads what the till sold once it is started. Stop it before [close].
+  late final TillSalesWorker tillSalesWorker = TillSalesWorker(
+    TillSalesRepository(_pool),
+    till: _till.reports,
+    onError: (error) => stderr.writeln("The till's sales: $error"),
   );
 
   /// Guests who want the staff to come to their table.
