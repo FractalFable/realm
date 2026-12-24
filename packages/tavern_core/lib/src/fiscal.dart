@@ -55,3 +55,24 @@ enum FiscalProblem {
       values.asNameMap()[name] ??
       (throw ArgumentError.value(name, 'name', 'Unknown FiscalProblem.'));
 }
+
+/// What staff have to correct in the till, because Tavern cannot. The names are
+/// on the wire and in the database.
+enum FiscalCorrectionKind {
+  /// The payment never happened, so the whole receipt has to be cancelled. The
+  /// bill gets a new one once it is paid.
+  undo,
+
+  /// The guest got money back, and needs a receipt that says so.
+  refund;
+
+  /// Parses the FiscalCorrectionKind called [name], or throws an
+  /// [ArgumentError].
+  static FiscalCorrectionKind fromName(String name) =>
+      values.asNameMap()[name] ??
+      (throw ArgumentError.value(
+        name,
+        'kind',
+        'Unknown FiscalCorrectionKind.',
+      ));
+}

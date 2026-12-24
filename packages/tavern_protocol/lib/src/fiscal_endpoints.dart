@@ -32,6 +32,17 @@ const finishFiscalReceiptByHand =
       encodeResponse: _encodeEmpty,
     );
 
+/// `POST /api/v1/fiscal/corrected`: says that staff have made a correction in
+/// the till. Saying it again is a success.
+const finishFiscalCorrection =
+    Endpoint<FinishFiscalCorrectionRequest, EmptyPayload>.post(
+      '/api/v1/fiscal/corrected',
+      decodeRequest: FinishFiscalCorrectionRequest.fromJson,
+      encodeRequest: _encodeCorrected,
+      decodeResponse: EmptyPayload.fromJson,
+      encodeResponse: _encodeEmpty,
+    );
+
 /// `GET /api/v1/fiscal/setup`: the settings, and what the till offers. This and
 /// the next need an admin who has confirmed their password.
 const getFiscalSetup = Endpoint<EmptyPayload, FiscalSetupDto>.get(
@@ -65,4 +76,7 @@ Map<String, Object?> _encodeByHand(FiscalReceiptByHandRequest value) =>
 Map<String, Object?> _encodeSetup(FiscalSetupDto value) => value.toJson();
 
 Map<String, Object?> _encodeSettings(SaveFiscalSettingsRequest value) =>
+    value.toJson();
+
+Map<String, Object?> _encodeCorrected(FinishFiscalCorrectionRequest value) =>
     value.toJson();

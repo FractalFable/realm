@@ -83,38 +83,126 @@ class const FiscalReceiptDto({
   String toString() => 'FiscalReceiptDto($billId, ${status.name})';
 }
 
+/// Something that staff have to correct in the till themselves.
+@immutable
+class const FiscalCorrectionDto({
+  required final int id,
+  required final FiscalCorrectionKind kind,
+
+  /// The bill of the receipt. Its first characters are in the till's comment.
+  required final String billId,
+  required final String tableName,
+
+  /// The price on the receipt, or the money that went back.
+  required final Money amount,
+
+  /// When staff undid the payment or gave the money back.
+  required final DateTime createdAt,
+
+  /// The tax office's code on the receipt, unless staff made that themselves or
+  /// it is not there yet.
+  final String? officeCode,
+}) {
+  /// Decodes a [FiscalCorrectionDto] from JSON.
+  factory FiscalCorrectionDto.fromJson(Map<String, Object?> json) =>
+      FiscalCorrectionDto(
+        id: field(json, 'id'),
+        kind: FiscalCorrectionKind.fromName(field(json, 'kind')),
+        billId: field(json, 'billId'),
+        tableName: field(json, 'tableName'),
+        amount: Money.fromJson(field(json, 'amount')),
+        createdAt:
+            DateTime.tryParse(field(json, 'createdAt')) ??
+            (throw ArgumentError.value(
+              json['createdAt'],
+              'createdAt',
+              'Expected a time.',
+            )),
+        officeCode: field(json, 'officeCode'),
+      );
+
+  /// Serializes this correction to JSON.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'kind': kind.name,
+    'billId': billId,
+    'tableName': tableName,
+    'amount': amount.toJson(),
+    'createdAt': createdAt.toUtc().toIso8601String(),
+    'officeCode': officeCode,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is FiscalCorrectionDto &&
+      other.id == id &&
+      other.kind == kind &&
+      other.billId == billId &&
+      other.tableName == tableName &&
+      other.amount == amount &&
+      other.createdAt.isAtSameMomentAs(createdAt) &&
+      other.officeCode == officeCode;
+
+  @override
+  int get hashCode => Object.hash(id, kind, billId, tableName, amount);
+}
+
+/// Says that staff have made a correction in the till.
+@immutable
+class const FinishFiscalCorrectionRequest(
+  /// The [FiscalCorrectionDto.id].
+  final int id,
+) {
+  /// Decodes a [FinishFiscalCorrectionRequest] from JSON.
+  factory FinishFiscalCorrectionRequest.fromJson(Map<String, Object?> json) =>
+      FinishFiscalCorrectionRequest(field(json, 'id'));
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {'id': id};
+}
+
 /// The receipts that staff may have to look at.
 @immutable
 class FiscalReceiptsDto({
   /// Whether the till makes a receipt for each bill that closes now.
   required final bool isOn,
   required List<FiscalReceiptDto> receipts,
+  List<FiscalCorrectionDto> corrections = const [],
 }) {
   /// Decodes a [FiscalReceiptsDto] from JSON.
   factory FiscalReceiptsDto.fromJson(Map<String, Object?> json) =>
       FiscalReceiptsDto(
         isOn: field(json, 'isOn'),
         receipts: listField(json, 'receipts', FiscalReceiptDto.fromJson),
+        corrections: json['corrections'] == null
+            ? const []
+            : listField(json, 'corrections', FiscalCorrectionDto.fromJson),
       );
 
   /// First those that wait for staff, then the others that are not finished,
   /// then the latest that are.
   final List<FiscalReceiptDto> receipts = List.unmodifiable(receipts);
 
+  /// What staff still have to correct in the till, oldest first.
+  final List<FiscalCorrectionDto> corrections = List.unmodifiable(corrections);
+
   /// Serializes these receipts to JSON.
   Map<String, Object?> toJson() => {
     'isOn': isOn,
     'receipts': [for (final receipt in receipts) receipt.toJson()],
+    'corrections': [for (final entry in corrections) entry.toJson()],
   };
 
   @override
   bool operator ==(Object other) =>
       other is FiscalReceiptsDto &&
       other.isOn == isOn &&
-      listEquals(other.receipts, receipts);
+      listEquals(other.receipts, receipts) &&
+      listEquals(other.corrections, corrections);
 
   @override
-  int get hashCode => Object.hash(isOn, Object.hashAll(receipts));
+  int get hashCode =>
+      Object.hash(isOn, Object.hashAll(receipts), Object.hashAll(corrections));
 }
 
 /// Sends a bill to the till again, or tries sooner.

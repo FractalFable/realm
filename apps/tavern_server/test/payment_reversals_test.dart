@@ -253,12 +253,60 @@ INSERT INTO order_lines
         )).single,
         ['undo', 1000, 'sale-1', 'zoi', 'eor', null],
       );
+      final list = await venue.waiter.call(getFiscalReceipts, _none);
+      final todo = list.valueOrNull!.corrections.single;
+      expect((todo.kind, todo.amount), (FiscalCorrectionKind.undo, _eur(1000)));
+      expect((todo.tableName, todo.officeCode), ('1', 'eor'));
       // The next payment gets a receipt of its own.
       await pay(1000, .card);
       final next = await pool.execute(
         'SELECT status, till_id FROM fiscal_receipts',
       );
       expect(next.single, ['queued', null]);
+
+      final request = FinishFiscalCorrectionRequest(todo.id);
+      final guest = await venue.guest.call(finishFiscalCorrection, request);
+      expect(guest.errorOrNull?.code, ApiErrorCode.unauthorized);
+      for (final who in [venue.waiter, venue.boss]) {
+        final done = await who.call(finishFiscalCorrection, request);
+        expect(done.isOk, isTrue);
+      }
+      final after = await venue.waiter.call(getFiscalReceipts, _none);
+      expect(after.valueOrNull!.corrections, isEmpty);
+      final doneBy = await pool.execute(
+        'SELECT email FROM fiscal_corrections JOIN accounts a ON a.id = done_by',
+      );
+      expect(doneBy.single, ['ana@example.com']);
+      final unknown = await venue.waiter.call(
+        finishFiscalCorrection,
+        const FinishFiscalCorrectionRequest(999),
+      );
+      expect(unknown.errorOrNull?.code, ApiErrorCode.notFound);
+    });
+
+    test('a correction never names the receipt that is right', () async {
+      Future<List<(FiscalCorrectionKind, String?)>> codes() async {
+        final list = await venue.waiter.call(getFiscalReceipts, _none);
+        return [
+          for (final c in list.valueOrNull!.corrections) (c.kind, c.officeCode),
+        ];
+      }
+
+      await pay(1000);
+      await pool.execute(
+        "UPDATE fiscal_receipts SET status = 'byHand', finished_at = now()",
+      );
+      await undo((await paid()).single.payments.single.id);
+      await pay(1000);
+      await pool.executeAll('''
+UPDATE fiscal_receipts SET status = 'issued', till_id = 'sale-2',
+  issuer_code = 'zoi-2', office_code = 'eor-2', finished_at = now();
+INSERT INTO fiscal_corrections (bill_id, kind, amount_minor_units)
+  SELECT bill_id, 'refund', 100 FROM fiscal_receipts;''');
+      expect(await codes(), [
+        (FiscalCorrectionKind.undo, null),
+        (FiscalCorrectionKind.refund, 'eor-2'),
+      ]);
     });
 
     test('a worker that has the receipt finds it gone', () async {
