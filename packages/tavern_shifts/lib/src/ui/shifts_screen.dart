@@ -5,6 +5,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/shifts_cubit.dart';
 import 'shift_controls.dart';
+import 'shift_dialogs.dart';
 import 'shifts_strings.dart';
 
 /// Who works when, one week at a time. Needs a [ShiftsCubit] above it.
@@ -12,12 +13,16 @@ class ShiftsScreen extends StatelessWidget {
   /// Creates the screen for the person [ownId].
   const ShiftsScreen({
     required this.ownId,
+    required this.isAdmin,
     super.key,
     this.clock = DateTime.now,
   });
 
   /// Whose shifts stand out.
   final String ownId;
+
+  /// Whether to offer changes.
+  final bool isAdmin;
 
   /// Tells the time at the venue.
   final DateTime Function() clock;
@@ -34,7 +39,7 @@ class ShiftsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: .stretch,
               children: [
-                _header(context, strings),
+                _header(context, strings, state),
                 _weekBar(context, strings, state.monday),
                 ...switch (state) {
                   ShiftsLoading() => [
@@ -80,7 +85,11 @@ class ShiftsScreen extends StatelessWidget {
     );
   }
 
-  Widget _header(BuildContext context, ShiftsStrings strings) => Wrap(
+  Widget _header(
+    BuildContext context,
+    ShiftsStrings strings,
+    ShiftsState state,
+  ) => Wrap(
     alignment: .spaceBetween,
     crossAxisAlignment: .center,
     spacing: 16,
@@ -106,6 +115,17 @@ class ShiftsScreen extends StatelessWidget {
               onPressed: () => _refresh(context),
             ),
           ),
+          if (isAdmin && state is ShiftsReady) ...[
+            shiftControl(
+              'add_button',
+              (key) => FilledButton.icon(
+                key: key,
+                icon: const Icon(Icons.add),
+                label: Text(strings.add),
+                onPressed: () => _add(context, state.schedule, null),
+              ),
+            ),
+          ],
         ],
       ),
     ],
@@ -189,6 +209,16 @@ class ShiftsScreen extends StatelessWidget {
                 ),
               ),
             ),
+            if (isAdmin)
+              shiftControl(
+                'add_${day.weekday}',
+                (key) => IconButton(
+                  key: key,
+                  tooltip: '${strings.add}: ${strings.dayName(day)}',
+                  icon: const Icon(Icons.add),
+                  onPressed: () => _add(context, schedule, day),
+                ),
+              ),
           ],
         ),
       ),
@@ -265,11 +295,61 @@ class ShiftsScreen extends StatelessWidget {
                   ),
                 ),
               ),
+              if (isAdmin)
+                changeMenu(
+                  id: 'menu_${shift.id}',
+                  strings: strings,
+                  label: '$person, ${strings.hours(shift.hours)}',
+                  color: color,
+                  onEdit: () => _edit(context, schedule, shift),
+                  onDelete: () => _delete(context, strings, person, shift),
+                ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _add(
+    BuildContext context,
+    ScheduleDto schedule,
+    DateTime? day,
+  ) async {
+    final now = clock();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    await editShift(
+      context,
+      schedule: schedule,
+      // Today, if this is the week that is shown.
+      day:
+          day ??
+          (mondayOf(today) == schedule.firstDay ? today : schedule.firstDay),
+      shift: null,
+    );
+  }
+
+  Future<void> _edit(
+    BuildContext context,
+    ScheduleDto schedule,
+    ShiftDto shift,
+  ) => editShift(context, schedule: schedule, day: shift.day, shift: shift);
+
+  Future<void> _delete(
+    BuildContext context,
+    ShiftsStrings strings,
+    String person,
+    ShiftDto shift,
+  ) async {
+    if (await confirmDelete(
+          context,
+          text:
+              '$person\n${strings.dayName(shift.day)}, '
+              '${strings.hours(shift.hours)}',
+        ) &&
+        context.mounted) {
+      await tellIfFailed(context, (shifts) => shifts.delete(shift.id));
+    }
   }
 
   Future<void> _refresh(BuildContext context) async {
