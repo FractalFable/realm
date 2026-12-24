@@ -1,0 +1,293 @@
+import 'package:meta/meta.dart';
+import 'package:tavern_core/tavern_core.dart';
+
+import 'json_fields.dart';
+
+/// The fiscal receipt of a closed bill, and how far it is.
+@immutable
+class const FiscalReceiptDto({
+  required final String billId,
+
+  /// Changes with every try. See [RetryFiscalReceiptRequest.version].
+  required final int version,
+
+  /// Where the guests sat, such as `Terrace 4`.
+  required final String tableName,
+
+  /// What they paid.
+  required final Money total,
+  required final DateTime closedAt,
+  required final FiscalStatus status,
+
+  /// Why it is late, or what staff have to do.
+  final FiscalProblem? problem,
+
+  /// What the till said about the [problem], in its own language. For
+  /// [FiscalProblem.articles], the ids of the items.
+  final String? detail,
+}) {
+  /// Decodes a [FiscalReceiptDto] from JSON.
+  factory FiscalReceiptDto.fromJson(Map<String, Object?> json) =>
+      FiscalReceiptDto(
+        billId: field(json, 'billId'),
+        version: field(json, 'version'),
+        tableName: field(json, 'tableName'),
+        total: Money.fromJson(field(json, 'total')),
+        closedAt:
+            DateTime.tryParse(field(json, 'closedAt')) ??
+            (throw ArgumentError.value(
+              json['closedAt'],
+              'closedAt',
+              'Expected a time.',
+            )),
+        status: FiscalStatus.fromName(field(json, 'status')),
+        problem: _problem(json),
+        detail: field(json, 'detail'),
+      );
+
+  /// Whether nothing happens until a staff member does something.
+  bool get needsStaff => status == .stopped;
+
+  /// Whether there is nothing left to do.
+  bool get isFinished => status == .issued || status == .byHand;
+
+  /// Serializes this receipt to JSON.
+  Map<String, Object?> toJson() => {
+    'billId': billId,
+    'version': version,
+    'tableName': tableName,
+    'total': total.toJson(),
+    'closedAt': closedAt.toUtc().toIso8601String(),
+    'status': status.name,
+    'problem': problem?.name,
+    'detail': detail,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is FiscalReceiptDto &&
+      other.billId == billId &&
+      other.version == version &&
+      other.tableName == tableName &&
+      other.total == total &&
+      other.closedAt.isAtSameMomentAs(closedAt) &&
+      other.status == status &&
+      other.problem == problem &&
+      other.detail == detail;
+
+  @override
+  int get hashCode => Object.hash(billId, status, problem, detail);
+
+  @override
+  String toString() => 'FiscalReceiptDto($billId, ${status.name})';
+}
+
+/// The receipts that staff may have to look at.
+@immutable
+class FiscalReceiptsDto({
+  /// Whether the till makes a receipt for each bill that closes now.
+  required final bool isOn,
+  required List<FiscalReceiptDto> receipts,
+}) {
+  /// Decodes a [FiscalReceiptsDto] from JSON.
+  factory FiscalReceiptsDto.fromJson(Map<String, Object?> json) =>
+      FiscalReceiptsDto(
+        isOn: field(json, 'isOn'),
+        receipts: listField(json, 'receipts', FiscalReceiptDto.fromJson),
+      );
+
+  /// First those that wait for staff, then the others that are not finished,
+  /// then the latest that are.
+  final List<FiscalReceiptDto> receipts = List.unmodifiable(receipts);
+
+  /// Serializes these receipts to JSON.
+  Map<String, Object?> toJson() => {
+    'isOn': isOn,
+    'receipts': [for (final receipt in receipts) receipt.toJson()],
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is FiscalReceiptsDto &&
+      other.isOn == isOn &&
+      listEquals(other.receipts, receipts);
+
+  @override
+  int get hashCode => Object.hash(isOn, Object.hashAll(receipts));
+}
+
+/// Sends a bill to the till again, or tries sooner.
+@immutable
+class const RetryFiscalReceiptRequest(
+  final String billId, {
+
+  /// The version of the receipt that the staff member decided about. If the
+  /// till has been asked again since, they have to look again.
+  required final int version,
+
+  /// Whether a staff member has looked in the till, and the sale is not there.
+  /// Needed after [FiscalProblem.unclear], or the guest gets two receipts.
+  required final bool isNotInTill,
+}) {
+  /// Decodes a [RetryFiscalReceiptRequest] from JSON.
+  factory RetryFiscalReceiptRequest.fromJson(Map<String, Object?> json) =>
+      RetryFiscalReceiptRequest(
+        field(json, 'billId'),
+        version: field(json, 'version'),
+        isNotInTill: field(json, 'isNotInTill'),
+      );
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'billId': billId,
+    'version': version,
+    'isNotInTill': isNotInTill,
+  };
+}
+
+/// Says that staff have made the receipt of a bill in the till themselves.
+@immutable
+class const FiscalReceiptByHandRequest(final String billId) {
+  /// Decodes a [FiscalReceiptByHandRequest] from JSON.
+  factory FiscalReceiptByHandRequest.fromJson(Map<String, Object?> json) =>
+      FiscalReceiptByHandRequest(field(json, 'billId'));
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {'billId': billId};
+}
+
+/// Something that the till has: an article, or a way to pay.
+@immutable
+class const TillEntryDto({
+  required final String id,
+  required final String name,
+}) {
+  /// Decodes a [TillEntryDto] from JSON.
+  factory TillEntryDto.fromJson(Map<String, Object?> json) =>
+      TillEntryDto(id: field(json, 'id'), name: field(json, 'name'));
+
+  /// Serializes this entry to JSON.
+  Map<String, Object?> toJson() => {'id': id, 'name': name};
+
+  @override
+  bool operator ==(Object other) =>
+      other is TillEntryDto && other.id == id && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(id, name);
+
+  @override
+  String toString() => 'TillEntryDto($id, $name)';
+}
+
+/// How the till is set up.
+@immutable
+class FiscalSettingsDto({
+  required final bool isOn,
+
+  /// The till's ids for the ways to pay. Both are needed before it is on.
+  required final String? cashMethodId,
+  required final String? cardMethodId,
+  required Map<String, String> articleIds,
+}) {
+  this {
+    if (isOn && (cashMethodId == null || cardMethodId == null)) {
+      throw ArgumentError.value(isOn, 'isOn', 'Expected both ways to pay.');
+    }
+  }
+
+  /// Decodes [FiscalSettingsDto] from JSON.
+  factory FiscalSettingsDto.fromJson(Map<String, Object?> json) =>
+      FiscalSettingsDto(
+        isOn: field(json, 'isOn'),
+        cashMethodId: field(json, 'cashMethodId'),
+        cardMethodId: field(json, 'cardMethodId'),
+        articleIds: {
+          for (final MapEntry(:key, :value) in field<Map<String, Object?>>(
+            json,
+            'articleIds',
+          ).entries)
+            key: value is String
+                ? value
+                : throw ArgumentError.value(
+                    value,
+                    'articleIds',
+                    'Expected String.',
+                  ),
+        },
+      );
+
+  /// The till's article for each item on the menu that has one.
+  final Map<String, String> articleIds = Map.unmodifiable(articleIds);
+
+  /// Serializes these settings to JSON.
+  Map<String, Object?> toJson() => {
+    'isOn': isOn,
+    'cashMethodId': cashMethodId,
+    'cardMethodId': cardMethodId,
+    'articleIds': articleIds,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is FiscalSettingsDto &&
+      other.isOn == isOn &&
+      other.cashMethodId == cashMethodId &&
+      other.cardMethodId == cardMethodId &&
+      other.articleIds.length == articleIds.length &&
+      other.articleIds.entries.every((e) => articleIds[e.key] == e.value);
+
+  @override
+  int get hashCode =>
+      Object.hash(isOn, cashMethodId, cardMethodId, articleIds.length);
+}
+
+/// The settings, and what the till offers to choose from.
+@immutable
+class FiscalSetupDto({
+  required final FiscalSettingsDto settings,
+  required List<TillEntryDto> articles,
+  required List<TillEntryDto> paymentMethods,
+
+  /// Why the till did not say what it has. The lists are empty then.
+  final FiscalProblem? problem,
+}) {
+  /// Decodes a [FiscalSetupDto] from JSON.
+  factory FiscalSetupDto.fromJson(Map<String, Object?> json) => FiscalSetupDto(
+    settings: FiscalSettingsDto.fromJson(field(json, 'settings')),
+    articles: listField(json, 'articles', TillEntryDto.fromJson),
+    paymentMethods: listField(json, 'paymentMethods', TillEntryDto.fromJson),
+    problem: _problem(json),
+  );
+
+  /// What the till can sell.
+  final List<TillEntryDto> articles = List.unmodifiable(articles);
+
+  /// The ways to pay that the till knows.
+  final List<TillEntryDto> paymentMethods = List.unmodifiable(paymentMethods);
+
+  /// Serializes this to JSON.
+  Map<String, Object?> toJson() => {
+    'settings': settings.toJson(),
+    'articles': [for (final article in articles) article.toJson()],
+    'paymentMethods': [for (final method in paymentMethods) method.toJson()],
+    'problem': problem?.name,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is FiscalSetupDto &&
+      other.settings == settings &&
+      listEquals(other.articles, articles) &&
+      listEquals(other.paymentMethods, paymentMethods) &&
+      other.problem == problem;
+
+  @override
+  int get hashCode => Object.hash(settings, problem, articles.length);
+}
+
+FiscalProblem? _problem(Map<String, Object?> json) =>
+    switch (field<String?>(json, 'problem')) {
+      null => null,
+      final name => FiscalProblem.fromName(name),
+    };

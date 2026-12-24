@@ -3,6 +3,8 @@ library;
 
 export 'src/bills.dart';
 export 'src/bills_endpoints.dart';
+export 'src/fiscal.dart';
+export 'src/fiscal_endpoints.dart';
 export 'src/integrations.dart';
 export 'src/integrations_endpoints.dart';
 export 'src/live.dart';

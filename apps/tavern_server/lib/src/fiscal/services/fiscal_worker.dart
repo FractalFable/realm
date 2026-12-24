@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:tavern_core/tavern_core.dart';
+
 import '../fiscal_receipt.dart';
 import '../pos_fiscal_provider.dart';
 import '../repositories/fiscal_queue_repository.dart';
