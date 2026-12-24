@@ -2,6 +2,8 @@ import 'package:postgres/postgres.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../bills/repositories/bill_ledger.dart';
+
 /// Adds up orders and payments in Postgres. It changes nothing.
 class StatisticsRepository(final Pool<void> _database) {
   /// How many items the answer lists for each currency.
@@ -94,8 +96,9 @@ WHERE rank <= $maxItems ORDER BY rank'''),
         for (final row in await tx.execute(
           Sql.named('''
 SELECT currency_code, method, sum(amount_minor_units)::int8
-FROM payment_events JOIN bills ON bills.id = bill_id
+FROM payment_events p JOIN bills b ON b.id = p.bill_id
 WHERE recorded_at >= @first:timestamptz AND recorded_at < @end:timestamptz
+  AND kind = 'payment' AND $isNotUndone
 GROUP BY currency_code, method ORDER BY method'''),
           parameters: between,
         )) {

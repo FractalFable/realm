@@ -92,11 +92,13 @@ SELECT p.id, @report:int8 FROM $_openPayments
     accessMode: .readOnly,
   );
 
-  /// Money that staff took and no report covers, by [_whose]. What guests paid
+  /// Money that staff took or gave back, and no report covers, by [_whose].
+  /// What somebody has undone never was in the drawer. What guests paid
   /// in any other way never goes through anybody's hands.
-  static const _openPayments = '''
+  static const _openPayments =
+      '''
 payment_events p JOIN bills b ON b.id = p.bill_id
-WHERE method IN ('cash', 'card')
+WHERE method IN ('cash', 'card') AND $isNotUndone
   AND (@who:uuid IS NULL OR p.account_id = @who:uuid)
   AND NOT EXISTS (
     SELECT FROM cash_report_payments c WHERE c.payment_id = p.id

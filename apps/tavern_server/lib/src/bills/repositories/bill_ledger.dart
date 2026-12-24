@@ -1,7 +1,15 @@
 import 'package:postgres/postgres.dart';
 
-/// What a bill comes to, in minor units of its currency.
+/// What a bill comes to, in minor units of its currency. Refunds do not lower
+/// what is paid, because the bill stays paid.
 typedef BillBalance = ({int total, int paid, bool isWaiting});
+
+/// Which rows `p` of `payment_events` still count: neither payments that somebody
+/// has undone, nor the rows that undo them. Refunds count too.
+const isNotUndone = '''
+p.kind <> 'undo' AND NOT EXISTS (
+  SELECT FROM payment_events u WHERE u.payment_id = p.id AND u.kind = 'undo'
+)''';
 
 /// Makes everything that pays, cancels, or moves wait for its turn until [tx]
 /// ends. One venue has little of that, and this way the steps below need no
@@ -64,13 +72,25 @@ SELECT
    FROM orders o JOIN order_lines l ON l.order_id = o.id
    WHERE o.bill_id = @bill:uuid AND o.status <> 'cancelled'),
   (SELECT coalesce(sum(amount_minor_units), 0)::int8
-   FROM payment_events WHERE bill_id = @bill:uuid),
+   FROM payment_events WHERE bill_id = @bill:uuid AND kind <> 'refund'),
   EXISTS (SELECT 1 FROM orders WHERE bill_id = @bill:uuid
    AND status NOT IN ('served', 'cancelled'))'''),
     parameters: {'bill': billId},
   );
   final [total as int, paid as int, isWaiting as bool] = rows.single;
   return (total: total, paid: paid, isWaiting: isWaiting);
+}
+
+/// Whether a bill ever had a payment, also if somebody has undone it. Such a
+/// bill has to stay, because a payment never changes its bill.
+Future<bool> hasPayments(TxSession tx, String billId) async {
+  final rows = await tx.execute(
+    Sql.named(
+      'SELECT EXISTS (SELECT FROM payment_events WHERE bill_id = @bill:uuid)',
+    ),
+    parameters: {'bill': billId},
+  );
+  return rows.single.single! as bool;
 }
 
 /// What an order costs, in minor units of its bill's currency.
@@ -103,9 +123,7 @@ WITH closed AS (
   WHERE id = @bill:uuid AND closed_at IS NULL RETURNING id
 )
 INSERT INTO fiscal_receipts (bill_id)
-SELECT closed.id FROM closed, fiscal_settings
-WHERE is_on
-  AND EXISTS (SELECT 1 FROM payment_events p WHERE p.bill_id = closed.id)'''),
-    parameters: {'bill': billId},
+SELECT closed.id FROM closed, fiscal_settings WHERE is_on AND @isPaid'''),
+    parameters: {'bill': billId, 'isPaid': paid > 0},
   );
 }

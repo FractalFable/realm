@@ -21,15 +21,11 @@ class BillMoveRepository(final Pool<void> _database) {
         if (target.currency != from.currency) {
           return Err(_otherCurrency);
         }
-        final (:paid, isWaiting: _, total: _) = await balanceOf(
-          tx,
-          from.billId,
-        );
-        final other = await balanceOf(tx, target.id);
-        if (paid > 0 && other.paid > 0) {
+        final hasPaid = await hasPayments(tx, from.billId);
+        if (hasPaid && await hasPayments(tx, target.id)) {
           return Err(_bothPaid);
         }
-        final (keep, drop) = paid > 0
+        final (keep, drop) = hasPaid
             ? (from.billId, target.id)
             : (target.id, from.billId);
         await tx.execute(
@@ -95,7 +91,7 @@ WHERE id = @keep:uuid'''),
         // Nothing to pay stays here, so a guest who is paying pays for this.
         await _moveOnlinePayments(tx, from.billId, to: billId);
       }
-      if (left.isEmpty) {
+      if (left.isEmpty && !await hasPayments(tx, from.billId)) {
         await _remove(tx, from.billId, into: billId);
       } else {
         await closeIfSettled(tx, from.billId);
