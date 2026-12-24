@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import 'money.dart';
+import 'one_line.dart';
 import 'random_code.dart';
 
 /// How a guest paid.
@@ -14,6 +15,14 @@ enum PaymentMethod {
   /// On the website, through the venue's payment provider. Only the server
   /// records this, once the provider has confirmed it.
   online;
+
+  /// How a guest who paid like this can get money back: the same way, or in
+  /// cash.
+  List<PaymentMethod> get refundMethods => switch (this) {
+    cash => const [cash],
+    card => const [card, cash],
+    online => const [online, cash],
+  };
 
   /// Parses a [PaymentMethod] from its [name].
   static PaymentMethod fromName(String name) =>
@@ -77,6 +86,14 @@ class PaymentKey({required final String value}) {
   @override
   String toString() => 'PaymentKey($value)';
 }
+
+/// The most characters that the reason for a refund can have.
+const maxRefundReasonLength = 200;
+
+/// [input] as it is stored with a refund, or `null` if it is too long, looks
+/// blank, or has characters that could make it look like another text.
+String? normalizeRefundReason(String input) =>
+    normalizeLine(input, maxLength: maxRefundReasonLength);
 
 /// What the next of [people] pays when they share [due] equally. It is rounded
 /// up, so the last one never pays more than the others.

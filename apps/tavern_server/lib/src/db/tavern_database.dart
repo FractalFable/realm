@@ -17,6 +17,7 @@ import 'package:tavern_protocol/tavern_protocol.dart'
 import '../bills/repositories/bill_move_repository.dart';
 import '../bills/repositories/bill_repository.dart';
 import '../bills/repositories/payment_undo_repository.dart';
+import '../bills/repositories/refund_repository.dart';
 import '../bills/services/bill_service.dart';
 import '../calls/repositories/table_call_repository.dart';
 import '../calls/services/table_call_service.dart';
@@ -158,8 +159,9 @@ final class TavernDatabase._(
     BillRepository(_pool),
     BillMoveRepository(_pool),
     PaymentUndoRepository(_pool),
+    RefundRepository(_pool),
     onPaid: () => live.publish(billsChangedEvent),
-    onUndone: () {
+    onReversed: () {
       live
         ..publish(billsChangedEvent)
         ..publish(fiscalChangedEvent);

@@ -138,6 +138,48 @@ void main() {
     }
   });
 
+  test('a refund survives the trip', () {
+    final request = RefundPaymentRequest(
+      key: .random(),
+      paymentId: 5,
+      method: .card,
+      amount: _eur(250),
+      reason: 'Cold soup',
+    );
+    final json = _wire(request.toJson());
+    expect(refundPayment.decodeRequest(json).toJson(), json);
+    for (final (field, value) in [
+      ('key', 'short'),
+      ('paymentId', '5'),
+      ('method', 'shells'),
+      ('amount', _eur(0).toJson()),
+      ('amount', _eur(-5).toJson()),
+      ('reason', null),
+      ('reason', ' Cold soup'),
+      ('reason', ''),
+      ('reason', 'x' * 201),
+    ]) {
+      expect(
+        () => refundPayment.decodeRequest({...json, field: value}),
+        _refuses(field),
+      );
+    }
+  });
+
+  test('a payment says what is left of it', () {
+    final paid = PaymentDto(method: .cash, amount: _eur(500), id: 1);
+    final less = PaymentDto(
+      method: .cash,
+      amount: _eur(500),
+      id: 1,
+      refunded: _eur(200),
+    );
+    expect((paid.left, less.left), (_eur(500), _eur(300)));
+    expect(less, isNot(paid));
+    final sent = PaymentDto.fromJson(_wire(less.toJson()));
+    expect((sent, sent.hashCode), (less, less.hashCode));
+  });
+
   test('undoing a payment survives the trip', () {
     final json = _wire(const UndoPaymentRequest(5).toJson());
     expect(undoPayment.decodeRequest(json).paymentId, 5);

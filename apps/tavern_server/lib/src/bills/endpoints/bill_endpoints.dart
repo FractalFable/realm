@@ -38,6 +38,14 @@ void registerBillEndpoints(RelicApp app, BillService bills, AuthService auth) {
       )).map((_) => const EmptyPayload()),
     )
     ..handleAs(
+      refundPayment,
+      anyone,
+      (_, current, body) async => (await bills.refund(
+        body,
+        accountId: current.details.accountId,
+      )).map((_) => const EmptyPayload()),
+    )
+    ..handleAs(
       finishMoneyBack,
       anyone,
       (_, current, body) async => (await bills.finishMoneyBack(

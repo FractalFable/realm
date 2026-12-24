@@ -17,8 +17,9 @@ const getOpenBills = Endpoint<EmptyPayload, OpenBillsDto>.get(
 ///
 /// A `conflict` means that less than this is due, because the bill has changed
 /// or somebody else has closed it. Nothing is recorded then. A payment that was
-/// recorded before is a success, also if the bill is closed by now. A `notFound`
-/// can mean that the bill has become one with that of another table.
+/// recorded before is a success, also if the bill is closed by now, unless
+/// somebody has undone it: then `key` is `undone`. A `notFound` can mean that the
+/// bill has become one with that of another table.
 ///
 /// Every refusal has field errors. An error without them can come from a proxy,
 /// so it says nothing about the payment: send that again with the same key.
@@ -74,8 +75,8 @@ const finishMoneyBack = Endpoint<FinishMoneyBackRequest, EmptyPayload>.post(
 /// If the till has made the receipt already, staff have to cancel that there.
 ///
 /// A `conflict` names the reason in its field errors:
-/// - `payment`: `online` or `refunded`, because money has moved, or `counted` if
-///   it is in a cash report.
+/// - `payment`: `online`, because money has moved, `refunded` if guests got
+///   something back for this bill, or `counted` if it is in a cash report.
 /// - `receipt`: `pending` while the till is making the receipt, or while nobody
 ///   knows whether it did.
 /// - `table`: `taken` if the table has another open bill by now, or `gone`.
@@ -83,6 +84,26 @@ const undoPayment = Endpoint<UndoPaymentRequest, EmptyPayload>.post(
   '/api/v1/bills/undo-payment',
   decodeRequest: UndoPaymentRequest.fromJson,
   encodeRequest: _encodeUndo,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
+/// `POST /api/v1/bills/refund`: records what a guest got back for a paid bill.
+/// The bill stays paid. If it has a receipt, staff have to correct that in the
+/// till.
+///
+/// A refund that was recorded before is a success. A `conflict` names the reason
+/// in its field errors: `bill` is `open` if it is not paid yet, `method` is
+/// `other` if money cannot go back that way, `amount` is `left` if less than
+/// this is left, and `key` is `taken` by something else. A `notFound` can mean
+/// that somebody has undone the payment.
+///
+/// As for [recordPayment], an error without field errors says nothing about the
+/// refund: send that again with the same key.
+const refundPayment = Endpoint<RefundPaymentRequest, EmptyPayload>.post(
+  '/api/v1/bills/refund',
+  decodeRequest: RefundPaymentRequest.fromJson,
+  encodeRequest: _encodeRefund,
   decodeResponse: EmptyPayload.fromJson,
   encodeResponse: _encodeEmpty,
 );
@@ -95,6 +116,9 @@ const getPaidBills = Endpoint<PaidBillsRequest, PaidBillsDto>.post(
   decodeResponse: PaidBillsDto.fromJson,
   encodeResponse: _encodePaid,
 );
+
+Map<String, Object?> _encodeRefund(RefundPaymentRequest value) =>
+    value.toJson();
 
 Map<String, Object?> _encodeUndo(UndoPaymentRequest value) => value.toJson();
 

@@ -207,6 +207,22 @@ INSERT INTO order_lines
       expect(open.payments, [cash]);
     });
 
+    test('an undone payment that arrives again does not count', () async {
+      final request = RecordPaymentRequest(
+        key: .random(),
+        billId: (await bill()).id,
+        method: .cash,
+        amount: _eur(300),
+      );
+      Future<ApiResult<void>> send() =>
+          venue.waiter.call(recordPayment, request);
+      expect((await send()).isOk, isTrue);
+      expect((await send()).isOk, isTrue);
+      await undo((await bill()).payments.single.id);
+      expectRefused(await send(), {'key': 'undone'});
+      expect((await bill()).due, _eur(1000));
+    });
+
     test('undoing the last payment opens the bill again', () async {
       await pay(400, .card);
       await pay(600);
@@ -309,6 +325,147 @@ INSERT INTO fiscal_corrections (bill_id, kind, amount_minor_units)
       ]);
     });
 
+    Future<ApiResult<void>> refund(
+      int? id,
+      int amount, {
+      PaymentMethod method = .cash,
+      PaymentKey? key,
+      String reason = 'Cold',
+      String currency = 'EUR',
+    }) => venue.waiter.call(
+      refundPayment,
+      RefundPaymentRequest(
+        key: key ?? .random(),
+        paymentId: id!,
+        method: method,
+        amount: Money(minorUnits: amount, currencyCode: currency),
+        reason: reason,
+      ),
+    );
+
+    test('a paid bill can give money back, and stays paid', () async {
+      await pay(400, .card);
+      await pay(600);
+      final [card, cash] = (await paid()).single.payments;
+      final key = PaymentKey.random();
+      // The first answer got lost, and somebody taps again.
+      final results = await Future.wait([
+        for (var i = 0; i < 3; i++)
+          refund(card.id, 150, method: .card, key: key),
+      ]);
+      expect(results.map((result) => result.isOk), [true, true, true]);
+      expectRefused(await refund(card.id, 150, key: key), {'key': 'taken'});
+      expectRefused(
+        await refund(card.id, 150, method: .card, key: key, reason: 'Late'),
+        {'key': 'taken'},
+      );
+      expect((await refund(card.id, 250)).isOk, isTrue);
+      expect((await refund(cash.id, 100)).isOk, isTrue);
+
+      final after = (await paid()).single;
+      expect(after.total, _eur(1000));
+      expect(
+        [for (final p in after.payments) (p.refunded, p.left, p.canUndo)],
+        [(_eur(400), _eur(0), false), (_eur(100), _eur(500), false)],
+      );
+      expectRefused(await undo(cash.id), {'payment': 'refunded'});
+
+      final rows = await pool.execute('''
+SELECT method, amount_minor_units, reason, email
+FROM payment_events JOIN accounts a ON a.id = account_id
+WHERE kind = 'refund' ORDER BY payment_events.id''');
+      expect(rows, [
+        ['card', -150, 'Cold', 'ana@example.com'],
+        ['cash', -250, 'Cold', 'ana@example.com'],
+        ['cash', -100, 'Cold', 'ana@example.com'],
+      ]);
+      final own = (await venue.waiter.call(
+        getOpenTakings,
+        _none,
+      )).valueOrNull!.own!;
+      expect((own.cash, own.card), (_eur(250), _eur(250)));
+      // One for each time, because the bill has a receipt.
+      final receipts = await venue.waiter.call(getFiscalReceipts, _none);
+      expect(
+        [for (final c in receipts.valueOrNull!.corrections) (c.kind, c.amount)],
+        [
+          for (final amount in [150, 250, 100])
+            (FiscalCorrectionKind.refund, _eur(amount)),
+        ],
+      );
+    });
+
+    test('without a receipt there is none to correct', () async {
+      await pool.execute('UPDATE fiscal_settings SET is_on = false');
+      await pay(1000);
+      final payment = (await paid()).single.payments.single;
+      expect((await refund(payment.id, 1000)).isOk, isTrue);
+      expect(await pool.execute('SELECT 1 FROM fiscal_corrections'), isEmpty);
+    });
+
+    test('gives back what was paid online', () async {
+      await pool.execute('''
+INSERT INTO payment_events (key, bill_id, method, amount_minor_units)
+  SELECT repeat('o', 22), id, 'online', 300 FROM bills''');
+      await pay(700);
+      final online = (await paid()).single.payments.first;
+      expectRefused(await refund(online.id, 100, method: .card), {
+        'method': 'other',
+      });
+      expect((await refund(online.id, 100, method: .online)).isOk, isTrue);
+      expect((await refund(online.id, 200)).isOk, isTrue);
+      expect((await paid()).single.payments.first.left, _eur(0));
+    });
+
+    test('refuses a refund that does not fit', () async {
+      await pay(400);
+      final undone = (await bill()).payments.single;
+      await undo(undone.id);
+      await pay(300, .card);
+      final part = (await bill()).payments.single;
+      // The bill can still change, so there is nothing to give back yet.
+      expectRefused(await refund(part.id, 100), {'bill': 'open'});
+      await pay(700);
+      final cash = (await paid()).single.payments.last;
+      expectRefused(await refund(cash.id, 1, method: .card), {
+        'method': 'other',
+      });
+      expectRefused(await refund(cash.id, 701), {'amount': 'left'});
+      expectRefused(await refund(cash.id, 1, currency: 'USD'), {
+        'amount': 'left',
+      });
+      expect((await refund(cash.id, 500)).isOk, isTrue);
+      expectRefused(await refund(cash.id, 201), {'amount': 'left'});
+      // Together they would be too much.
+      final both = await Future.wait([
+        refund(cash.id, 150),
+        refund(cash.id, 150),
+      ]);
+      expect(both.where((result) => result.isOk), hasLength(1));
+
+      final refundId =
+          (await pool.execute(
+                "SELECT min(id) FROM payment_events WHERE kind = 'refund'",
+              )).single.single!
+              as int;
+      for (final id in [undone.id, refundId, 999999]) {
+        final result = await refund(id, 1);
+        expect(result.errorOrNull?.code, ApiErrorCode.notFound);
+        expect(result.errorOrNull?.fieldErrors, {'payment': 'unknown'});
+      }
+      final guest = await venue.guest.call(
+        refundPayment,
+        RefundPaymentRequest(
+          key: .random(),
+          paymentId: cash.id!,
+          method: .cash,
+          amount: _eur(1),
+          reason: 'Cold',
+        ),
+      );
+      expect(guest.errorOrNull?.code, ApiErrorCode.unauthorized);
+    });
+
     test('a worker that has the receipt finds it gone', () async {
       await pay(1000);
       final queue = FiscalQueueRepository(pool);
@@ -400,7 +557,8 @@ INSERT INTO bills (table_id, currency_code)
         [for (final p in one.payments) (p.method, p.amount, p.canUndo)],
         [
           (PaymentMethod.card, _eur(300), false),
-          (PaymentMethod.cash, _eur(700), true),
+          // The receipt was corrected for this bill as it is.
+          (PaymentMethod.cash, _eur(700), false),
         ],
       );
       final guest = await venue.guest.call(
