@@ -1,0 +1,147 @@
+import 'dart:math';
+
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../cubit/bills_cubit.dart';
+
+/// This package's texts. They move to `realm_l10n` once that package exists.
+enum BillsStrings {
+  en(
+    title: 'Bills',
+    loading: 'Loading the bills',
+    retry: 'Try again',
+    empty: 'No open bills. A table gets one with its first order.',
+    offline:
+        'No live connection. The bills are updated now and then, and can be a '
+        'little behind.',
+    outdated: 'We cannot reach the server. These bills may be out of date.',
+    due: 'Left to pay',
+    unclear: 'A payment is unclear',
+    understood: 'Understood',
+    changed: 'The bill has changed. Look at it again.',
+    gone: 'This bill is no longer open. It was paid or moved.',
+    currency: 'That table has an open bill in another currency.',
+    unreachable: 'We could not reach the server. Look at the bill again.',
+    failed: 'Something went wrong. Try again.',
+  ),
+  sl(
+    title: 'Računi',
+    loading: 'Nalaganje računov',
+    retry: 'Poskusi znova',
+    empty: 'Ni odprtih računov. Miza ga dobi s prvim naročilom.',
+    offline:
+        'Ni žive povezave. Računi se osvežijo občasno in lahko malo zamujajo.',
+    outdated: 'Strežnik ni dosegljiv. Ti računi so morda zastareli.',
+    due: 'Še za plačilo',
+    unclear: 'Eno plačilo ni jasno',
+    understood: 'Razumem',
+    changed: 'Račun se je spremenil. Znova ga poglejte.',
+    gone: 'Ta račun ni več odprt. Plačan je ali premaknjen.',
+    currency: 'Ta miza ima odprt račun v drugi valuti.',
+    unreachable: 'Strežnik ni dosegljiv. Znova poglejte račun.',
+    failed: 'Nekaj je šlo narobe. Poskusite znova.',
+  );
+
+  const BillsStrings({
+    required this.title,
+    required this.loading,
+    required this.retry,
+    required this.empty,
+    required this.offline,
+    required this.outdated,
+    required this.due,
+    required this.unclear,
+    required this.understood,
+    required this.changed,
+    required this.gone,
+    required this.currency,
+    required this.unreachable,
+    required this.failed,
+  });
+
+  final String title;
+  final String loading;
+  final String retry;
+  final String empty;
+  final String offline;
+  final String outdated;
+  final String due;
+  final String unclear;
+  final String understood;
+  final String changed;
+  final String gone;
+  final String currency;
+  final String unreachable;
+  final String failed;
+
+  /// The texts in the language of the device, or in English.
+  static BillsStrings of(BuildContext context) =>
+      values.asNameMap()[View.of(context)
+          .platformDispatcher
+          .locale
+          .languageCode] ??
+      en;
+
+  /// Names a table, such as `Table 12, Terrace`.
+  String table(BillTableDto table) => [
+    switch (this) {
+      en => 'Table ${table.table.name}',
+      sl => 'Miza ${table.table.name}',
+    },
+    ?table.table.zone,
+  ].join(', ');
+
+  /// Says what the whole bill came to, once a part of it is paid.
+  String ofTotal(Money total) => switch (this) {
+    en => 'of ${price(total)} in all',
+    sl => 'od skupaj ${price(total)}',
+  };
+
+  /// Says that the money of [payment] is not on any bill.
+  String notRecorded(LostPayment payment) {
+    final (:request, table: from) = payment;
+    final amount = price(request.amount);
+    final isCash = request.method == .cash;
+    return switch (this) {
+      en =>
+        '${table(from)}: $amount ${isCash ? 'in cash' : 'by card'} was not '
+            'recorded, because the bill had changed. Look at the bills, then '
+            'record it again or give it back.',
+      sl =>
+        '${table(from)}: $amount ${isCash ? 'v gotovini' : 's kartico'} ni '
+            'zabeleženo, ker se je račun spremenil. Poglejte račune, nato '
+            'znova zabeležite ali vrnite denar.',
+    };
+  }
+
+  /// Says how many orders a bill has.
+  String orders(int count) => switch (this) {
+    en => count == 1 ? '1 order' : '$count orders',
+    sl => switch (count % 100) {
+      1 => '$count naročilo',
+      2 => '$count naročili',
+      3 || 4 => '$count naročila',
+      _ => '$count naročil',
+    },
+  };
+
+  /// What to tell the waiter about [error].
+  String explain(ApiError error) => switch (error.code) {
+    .networkError || .serviceUnavailable => unreachable,
+    .conflict when error.fieldErrors['bill'] == 'currency' => currency,
+    .conflict => changed,
+    .notFound => gone,
+    _ => failed,
+  };
+
+  /// Formats [money] the way this language writes it.
+  String price(Money money) => NumberFormat.simpleCurrency(
+    locale: name,
+    name: money.currencyCode,
+    decimalDigits: money.decimalDigits,
+  ).format(money.minorUnits / pow(10, money.decimalDigits));
+}
