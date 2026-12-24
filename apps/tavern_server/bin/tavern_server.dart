@@ -161,6 +161,20 @@ Uri? _readPublicUrl() {
   );
 }
 
+/// Something on this computer that plays Besteron in tests. Never anywhere else,
+/// because it decides which bills are paid.
+Uri? _readStandIn() {
+  final text = _setting('BESTERON_STAND_IN');
+  if (text == null) {
+    return null;
+  }
+  final url = Uri.tryParse(text);
+  if (url != null && url.isScheme('http') && url.host == '127.0.0.1') {
+    return url;
+  }
+  throw StateError('BESTERON_STAND_IN is only for tests on 127.0.0.1.');
+}
+
 const _venueHint =
     'No venue details yet, so guests see a placeholder. Add them with '
     '`tavern_server import-venue <file>`.';
@@ -206,6 +220,7 @@ Future<void> _serve() async {
       (await InternetAddress.lookup(host)).firstOrNull ??
       InternetAddress.loopbackIPv4;
   final venue = venueFile == null ? null : readVenueFile(File(venueFile));
+  final besteronStandIn = _readStandIn();
   final isOrderingOn = _readSwitch('ONLINE_ORDERING', ifUnset: true);
 
   final database = await _openDatabase(publicUrl: publicUrl);
@@ -215,6 +230,9 @@ Future<void> _serve() async {
   try {
     final needsVenue =
         await database?.venue.load() == InMemoryVenueRepository.placeholder;
+    final onlinePayments = database?.onlinePayments(
+      besteronStandIn: besteronStandIn,
+    );
     final app = createTavernServerApp(
       venue: database?.venue ?? InMemoryVenueRepository(venue),
       menu:
@@ -234,6 +252,7 @@ Future<void> _serve() async {
       integrations: database?.integrations,
       fiscal: database?.fiscal,
       calls: database?.calls,
+      onlinePayments: onlinePayments,
       live: database?.live,
       push: database?.push,
       capabilities: VenueCapabilities(
@@ -252,6 +271,7 @@ Future<void> _serve() async {
       app,
       address,
       port,
+      everyMinute: onlinePayments?.checkUnpaid,
       hints: [
         if (needsVenue) _venueHint,
         if (unreadableKeys.isNotEmpty) _unreadableHint(unreadableKeys),
@@ -271,6 +291,7 @@ Future<void> _serveUntilStopped(
   InternetAddress address,
   int port, {
   required List<String> hints,
+  required Future<void> Function()? everyMinute,
 }) async {
   final server = await app.serve(address: address, port: port);
   stdout.writeln(
@@ -293,7 +314,14 @@ Future<void> _serveUntilStopped(
       }),
   ];
 
+  final timer = everyMinute == null
+      ? null
+      : Timer.periodic(
+          const Duration(minutes: 1),
+          (_) => unawaited(everyMinute()),
+        );
   await shutdown.future;
+  timer?.cancel();
   for (final sub in subs) {
     await sub.cancel();
   }

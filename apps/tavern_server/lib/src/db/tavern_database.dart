@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
@@ -31,6 +32,9 @@ import '../menu/repositories/postgres_menu_repository.dart';
 import '../menu/services/menu_edit_service.dart';
 import '../orders/repositories/order_repository.dart';
 import '../orders/services/order_service.dart';
+import '../payments/besteron.dart';
+import '../payments/repositories/online_payment_repository.dart';
+import '../payments/services/online_payment_service.dart';
 import '../push/repositories/push_repository.dart';
 import '../push/services/push_service.dart';
 import '../shifts/repositories/shift_repository.dart';
@@ -59,8 +63,8 @@ final class TavernDatabase._(
   /// [defaultMigrations]. Those of `realm_auth`, which run first, come from
   /// `AUTH_MIGRATIONS_DIR`, or [defaultAuthMigrations].
   ///
-  /// [publicUrl] is where people reach this server. Notifications need it, and
-  /// go out through [http].
+  /// [publicUrl] is where people reach this server. Notifications and online
+  /// payments need it. Notifications go out through [http].
   static Future<TavernDatabase?> open(
     Map<String, String> environment, {
     required Directory defaultMigrations,
@@ -207,6 +211,21 @@ final class TavernDatabase._(
   /// How much the venue sells.
   late final StatisticsRepository statistics = StatisticsRepository(_pool);
 
+  /// Lets guests pay online. Tests can set a [besteronStandIn].
+  OnlinePaymentService onlinePayments({Uri? besteronStandIn}) =>
+      OnlinePaymentService(
+        OnlinePaymentRepository(_pool),
+        loadKey: () => integrations.keyFor(.payments),
+        open: (key) =>
+            Besteron.tryParse(key, client: _client, standIn: besteronStandIn),
+        venueName: () async => (await venue.load()).branding.name,
+        publicUrl: _publicUrl,
+        onChanged: () => live.publish(billsChangedEvent),
+      );
+
+  /// Calls outside services.
+  final http.Client _client = http.Client();
+
   /// Tells the staff's screens about changes.
   final LiveHub live = LiveHub();
 
@@ -214,6 +233,7 @@ final class TavernDatabase._(
   Future<void> close() async {
     await push.close();
     _till.close();
+    _client.close();
     await _pool.close();
   }
 }

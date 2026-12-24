@@ -21,6 +21,8 @@ import 'src/menu/repositories/menu_repository.dart';
 import 'src/menu/services/menu_edit_service.dart';
 import 'src/orders/endpoints/order_endpoints.dart';
 import 'src/orders/services/order_service.dart';
+import 'src/payments/endpoints/online_payment_endpoints.dart';
+import 'src/payments/services/online_payment_service.dart';
 import 'src/push/endpoints/push_endpoints.dart';
 import 'src/push/services/push_service.dart';
 import 'src/shifts/endpoints/shift_endpoints.dart';
@@ -64,6 +66,7 @@ export 'src/orders/services/order_service.dart';
 export 'src/payments/besteron.dart';
 export 'src/payments/payment_provider.dart';
 export 'src/payments/repositories/online_payment_repository.dart';
+export 'src/payments/services/online_payment_service.dart';
 export 'src/push/repositories/push_repository.dart';
 export 'src/push/services/push_service.dart';
 export 'src/shifts/repositories/shift_repository.dart';
@@ -86,8 +89,10 @@ export 'src/venue/repositories/venue_repository.dart';
 /// Guests can place [orders] if [capabilities] has online ordering turned on,
 /// and staff take payments for their [bills] and move them to other tables.
 /// At the end of a shift they count what they took in [cashReports].
-/// With online ordering, guests can also send [calls] to the staff.
-/// The venue's till makes receipts for them, which staff follow in [fiscal].
+/// With online ordering, guests can also send [calls] to the staff, and make
+/// [onlinePayments] once the venue has a key for that.
+/// The venue's till makes receipts for paid bills, which staff follow in
+/// [fiscal].
 /// The bar and the kitchen see their part of the orders in [tickets].
 /// Their screens hear about changes through [live], and their phones about new
 /// orders and calls through [push].
@@ -109,6 +114,7 @@ RelicApp createTavernServerApp({
   FiscalService? fiscal,
   TableCallService? calls,
   StatisticsRepository? statistics,
+  OnlinePaymentService? onlinePayments,
   LiveHub? live,
   PushService? push,
   VenueCapabilities capabilities = const VenueCapabilities(),
@@ -117,26 +123,31 @@ RelicApp createTavernServerApp({
   final venues = venue ?? InMemoryVenueRepository();
   // Guests on the venue's Wi-Fi share one address, so leave room for all.
   RateLimiter reads() => RateLimiter(maxRequests: 600, trustProxy: trustProxy);
+  final payOnline = capabilities.onlineOrderingEnabled ? onlinePayments : null;
+  Future<VenueCapabilities> currentCapabilities() async => payOnline == null
+      ? capabilities
+      : capabilities.copyWith(paymentsEnabled: await payOnline.isAvailable());
   return createRealmApp(
     RealmServerSpec(
       serviceName: 'tavern_server',
       bootstrapPayload: () async => getVenueBootstrap.encodeResponse(
         VenueBootstrap(
           branding: (await venues.load()).branding,
-          capabilities: capabilities,
+          capabilities: await currentCapabilities(),
         ),
       ),
       bootstrapLimiter: reads(),
     ),
     configureRoutes: (app) {
+      final statusReads = reads();
       app.get(
         '/api/v1/tavern/status',
-        (_) => jsonOk({
-          'app': 'tavern',
-          'onlineOrderingEnabled': capabilities.onlineOrderingEnabled,
-          'paymentsEnabled': capabilities.paymentsEnabled,
-          'aiAssistantEnabled': capabilities.aiAssistantEnabled,
-        }),
+        (request) async => statusReads.allow(request)
+            ? jsonOk({
+                'app': 'tavern',
+                ...(await currentCapabilities()).toJson(),
+              })
+            : jsonError(429, 'rateLimited', 'Too many requests.'),
       );
       registerVenueEndpoints(app, venues, limiter: reads());
       registerMenuEndpoints(
@@ -144,6 +155,14 @@ RelicApp createTavernServerApp({
         menu ?? InMemoryMenuRepository(),
         limiter: reads(),
       );
+      if (payOnline != null) {
+        registerOnlinePaymentEndpoints(
+          app,
+          payOnline,
+          reads: reads(),
+          trustProxy: trustProxy,
+        );
+      }
       if (staff != null) {
         registerAuthEndpoints(app, staff.auth, trustProxy: trustProxy);
         registerStaffEndpoints(app, staff);
