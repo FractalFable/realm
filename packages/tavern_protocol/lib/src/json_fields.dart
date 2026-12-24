@@ -1,3 +1,5 @@
+import 'package:tavern_core/tavern_core.dart';
+
 /// Reads [key] from [json] as a [T], or throws an [ArgumentError] naming the
 /// field, so bad wire data never becomes a cast error.
 T field<T>(Map<String, Object?> json, String key) => switch (json[key]) {
@@ -17,6 +19,13 @@ List<T> listField<S, T>(
       final other => throw ArgumentError.value(other, key, 'Expected $S.'),
     },
 ];
+
+/// Reads `station`, or `null` if there is none.
+PrepStation? stationField(Map<String, Object?> json) =>
+    switch (field<String?>(json, 'station')) {
+      null => null,
+      final name => PrepStation.fromName(name),
+    };
 
 /// Reads [key] as a date such as `2026-12-25`, as midnight UTC.
 ///

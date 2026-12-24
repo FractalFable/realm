@@ -37,6 +37,19 @@ void main() {
     expect(decoded.categories.single.items.first.description, isNotNull);
   });
 
+  test('without a station, a category belongs to the bar', () {
+    final category = _menu([_item('a')]).categories.single;
+    final kitchen = category.copyWith(station: .kitchen);
+    expect(kitchen, isNot(category));
+    final json = _roundTrip(kitchen.toJson());
+    expect(MenuCategoryDto.fromJson(json), kitchen);
+    expect(MenuCategoryDto.fromJson({...json}..remove('station')), category);
+    expect(
+      () => MenuCategoryDto.fromJson({...json, 'station': 'cellar'}),
+      throwsArgumentError,
+    );
+  });
+
   test('writes allergens in legal order, whatever the set order', () {
     expect(_item('a').toJson()['allergens'], ['gluten', 'milk']);
   });

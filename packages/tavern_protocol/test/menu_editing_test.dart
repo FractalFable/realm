@@ -50,6 +50,11 @@ void main() {
       id: null,
       name: LocalizedText({'sl': 'Pijače'}),
     );
+    final moved = SaveMenuCategoryRequest(
+      id: 'food',
+      name: LocalizedText({'en': 'Food'}),
+      station: .kitchen,
+    );
     for (final (sent, received) in [
       (
         availability.toJson(),
@@ -64,6 +69,10 @@ void main() {
         category.toJson(),
         SaveMenuCategoryRequest.fromJson(_roundTrip(category.toJson()))
             .toJson(),
+      ),
+      (
+        moved.toJson(),
+        SaveMenuCategoryRequest.fromJson(_roundTrip(moved.toJson())).toJson(),
       ),
       (
         const MenuEntryIdRequest('a').toJson(),
