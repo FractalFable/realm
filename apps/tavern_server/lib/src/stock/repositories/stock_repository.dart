@@ -94,6 +94,7 @@ UPDATE stock_items SET name = @name:text, container_ml = @container:int4,
   low_at = @low:int4 WHERE id = @id:uuid'''),
             parameters: {...values, 'id': id},
           );
+          await makeAvailable(tx, [id], keep: itemIds);
           await tx.execute(
             Sql.named('''
 DELETE FROM stock_uses
@@ -125,9 +126,72 @@ ON CONFLICT (stock_id, item_id) DO UPDATE SET amount = excluded.amount'''),
 
   /// Stops counting something, and forgets its history.
   Future<ApiResult<void>> delete(String id) => _change(id, (tx, _) async {
+    await makeAvailable(tx, [id]);
     await tx.execute(
       Sql.named('DELETE FROM stock_items WHERE id = @id:uuid'),
       parameters: {'id': id},
+    );
+    return const Ok(null);
+  });
+
+  /// Stores how much [accountId] has counted.
+  Future<ApiResult<void>> count(
+    String id,
+    StockLevel level, {
+    required String accountId,
+  }) => _change(id, (tx, stock) async {
+    if (stock.containerMl == null && level.openMl != 0) {
+      return Err(_otherKind);
+    }
+    await changeLevels(tx, {stock: level}, .counted, accountId: accountId);
+    return const Ok(null);
+  });
+
+  /// Adds [count] pieces or full containers.
+  Future<ApiResult<void>> receive(
+    String id,
+    int count, {
+    required String accountId,
+  }) => _change(id, (tx, stock) async {
+    final level = stock.level;
+    final inStock = level.inStock + count;
+    if (!isStockCount(inStock) && inStock > 0) {
+      return Err(_tooMany);
+    }
+    await changeLevels(
+      tx,
+      {stock: StockLevel(inStock: inStock, openMl: level.openMl)},
+      .received,
+      accountId: accountId,
+    );
+    return const Ok(null);
+  });
+
+  /// Opens the next container, if there are still [inStock] full ones.
+  ///
+  /// It works also if there should be none: then somebody forgot to count one.
+  Future<ApiResult<void>> openNext(
+    String id, {
+    required int inStock,
+    required String accountId,
+  }) => _change(id, (tx, stock) async {
+    final (id: _, :containerMl, :level) = stock;
+    if (containerMl == null) {
+      return Err(_otherKind);
+    }
+    if (level.inStock != inStock) {
+      return Err(_wasFaster);
+    }
+    await changeLevels(
+      tx,
+      {
+        stock: StockLevel(
+          inStock: inStock > 0 ? inStock - 1 : 0,
+          openMl: containerMl,
+        ),
+      },
+      .opened,
+      accountId: accountId,
     );
     return const Ok(null);
   });
@@ -161,4 +225,14 @@ final _taken = ApiError(
   code: .conflict,
   message: 'There is already something with this name.',
   fieldErrors: const {'name': 'taken'},
+);
+final _tooMany = ApiError(
+  code: .validationFailed,
+  message: 'There can be up to $maxStockCount.',
+  fieldErrors: const {'count': 'invalid'},
+);
+final _wasFaster = ApiError(
+  code: .conflict,
+  message: 'The number of full containers has changed.',
+  fieldErrors: const {'inStock': 'changed'},
 );

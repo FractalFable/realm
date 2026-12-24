@@ -57,6 +57,10 @@ ORDER BY c.position, c.id, i.position, i.id''');
     await tx.execute('DELETE FROM menu_items');
     await tx.execute('DELETE FROM menu_categories');
     await tx.execute('DELETE FROM menu_currency');
+    // The new menu says itself what is sold out.
+    await tx.execute(
+      'UPDATE stock_uses SET made_sold_out = false WHERE made_sold_out',
+    );
     final items = menu.categories.expand((category) => category.items);
     if (items.firstOrNull case final item?) {
       await tx.execute(

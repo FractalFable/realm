@@ -46,8 +46,16 @@ void main() {
     ),
   );
 
+  Future<ApiResult<void>> count(String id, int inStock, [int openMl = 0]) =>
+      venue.waiter.call(
+        countStock,
+        CountStockRequest(id, StockLevel(inStock: inStock, openMl: openMl)),
+      );
+
+  /// Something new with [level] of it.
   Future<String> add(
-    String name, {
+    String name,
+    StockLevel level, {
     int? containerMl,
     List<StockUseDto> uses = const [],
   }) async {
@@ -55,8 +63,18 @@ void main() {
       (await save(name, containerMl: containerMl, uses: uses)).isOk,
       isTrue,
     );
-    return (await stock(name)).id;
+    final id = (await stock(name)).id;
+    expect((await count(id, level.inStock, level.openMl)).isOk, isTrue);
+    return id;
   }
+
+  Future<Map<String, bool>> available() async => {
+    for (final category in (await venue.guest.call(
+      getMenu,
+      _none,
+    )).valueOrNull!.categories)
+      for (final item in category.items) item.id: item.isAvailable,
+  };
 
   void expectError(
     ApiResult<Object?> result,
@@ -69,8 +87,106 @@ void main() {
     }
   }
 
-  test('changes what there is to count', () async {
-    final id = await add('Keg', containerMl: 50000, uses: [_lager]);
+  test('staff can overrule the stock', () async {
+    final id = await add(
+      'Bottles',
+      const StockLevel(inStock: 1),
+      uses: [_lemonade],
+    );
+    Future<void> set({required bool value}) => venue.waiter.call(
+      setMenuItemAvailability,
+      SetAvailabilityRequest('lemonade', isAvailable: value),
+    );
+    await count(id, 0);
+    expect((await available())['lemonade'], isFalse);
+    await set(value: true); // There is one more behind the bar.
+    await count(id, 0);
+    expect((await available())['lemonade'], isTrue);
+    await set(value: false);
+    await count(id, 5);
+    expect((await available())['lemonade'], isFalse);
+  });
+
+  test('an item is back only when everything for it is', () async {
+    final uses = [_lemonade];
+    final syrup = await add('Syrup', const StockLevel(inStock: 1), uses: uses);
+    final water = await add('Water', const StockLevel(inStock: 1), uses: uses);
+    await count(syrup, 0);
+    await count(water, 0);
+    await count(syrup, 5);
+    expect((await available())['lemonade'], isFalse);
+    // Also if the last thing in the way is not needed any more.
+    await save('Water', id: water);
+    expect((await available())['lemonade'], isTrue);
+
+    await count(syrup, 0);
+    expect((await available())['lemonade'], isFalse);
+    await venue.boss.call(deleteStockItem, StockIdRequest(syrup));
+    expect((await available())['lemonade'], isTrue);
+  });
+
+  test('opens one keg, also if two people say so', () async {
+    final id = await add(
+      'Keg',
+      const StockLevel(inStock: 2),
+      containerMl: 30000,
+    );
+    final results = await Future.wait([
+      for (var i = 0; i < 2; i++)
+        venue.waiter.call(openContainer, OpenContainerRequest(id, inStock: 2)),
+    ]);
+    expect(results.where((result) => result.isOk), hasLength(1));
+    expectError(results.singleWhere((result) => !result.isOk), .conflict, {
+      'inStock': 'changed',
+    });
+    expect(
+      (await stock('Keg')).level,
+      const StockLevel(inStock: 1, openMl: 30000),
+    );
+    // One that nobody counted.
+    await count(id, 0);
+    final last = OpenContainerRequest(id, inStock: 0);
+    expect((await venue.waiter.call(openContainer, last)).isOk, isTrue);
+    expect(
+      (await stock('Keg')).level,
+      const StockLevel(inStock: 0, openMl: 30000),
+    );
+  });
+
+  test('remembers who changed what, and by how much', () async {
+    final id = await add(
+      'Keg',
+      const StockLevel(inStock: 2, openMl: 700),
+      containerMl: 50000,
+    );
+    await venue.waiter.call(receiveStock, ReceiveStockRequest(id, count: 3));
+    expect(
+      (await stock('Keg')).level,
+      const StockLevel(inStock: 5, openMl: 700),
+    );
+    await venue.waiter.call(
+      openContainer,
+      OpenContainerRequest(id, inStock: 5),
+    );
+    final pool = openDatabase(venue.databaseUrl);
+    addTearDown(pool.close);
+    final rows = await pool.execute('''
+SELECT kind, in_stock, open_ml, display_name::text
+FROM stock_changes JOIN staff_profiles USING (account_id) ORDER BY id''');
+    expect(rows, [
+      ['counted', 2, 700, 'Ana'],
+      ['received', 3, 0, 'Ana'],
+      ['opened', -1, 49300, 'Ana'],
+    ]);
+  });
+
+  test('changes what there is to count, and keeps the level', () async {
+    final id = await add(
+      'Keg',
+      const StockLevel(inStock: 2, openMl: 100),
+      containerMl: 50000,
+      uses: [_lager],
+    );
     const small = StockUseDto(itemId: 'lager', amount: 300);
     expect(
       (await save(
@@ -88,7 +204,7 @@ void main() {
         id: id,
         name: 'Lager keg',
         containerMl: 30000,
-        level: const StockLevel(inStock: 0),
+        level: const StockLevel(inStock: 2, openMl: 100),
         lowAt: 2,
         uses: const [small, _lemonade], // As on the menu.
       ),
@@ -115,7 +231,12 @@ void main() {
   });
 
   test('an import of the menu keeps the uses', () async {
-    await add('Bottles', uses: [_lemonade]);
+    final id = await add(
+      'Bottles',
+      const StockLevel(inStock: 1),
+      uses: [_lemonade],
+    );
+    await count(id, 0);
     final menu = readMenuFile(File('example/menu.json'));
     await venue.database.menu.replace(menu);
     expect(await venue.database.menu.load(), menu);
@@ -125,7 +246,7 @@ void main() {
   });
 
   test('only admins say what to count, and guests see nothing', () async {
-    final id = await add('Bottles');
+    final id = await add('Bottles', const StockLevel(inStock: 1));
     final change = SaveStockItemRequest(
       id: id,
       name: 'Other',
@@ -143,15 +264,21 @@ void main() {
     final all = <Future<ApiResult<Object?>> Function(Browser)>[
       ...forAdmins,
       (who) => who.call(getStock, _none),
+      (who) => who.call(
+        countStock,
+        CountStockRequest(id, const StockLevel(inStock: 9)),
+      ),
+      (who) => who.call(receiveStock, ReceiveStockRequest(id, count: 1)),
+      (who) => who.call(openContainer, OpenContainerRequest(id, inStock: 1)),
     ];
     for (final call in all) {
       expectError(await call(venue.guest), .unauthorized);
     }
-    expect((await stock('Bottles')).lowAt, 1);
+    expect((await stock('Bottles')).level.inStock, 1);
   });
 
   test('refuses bad input', () async {
-    await add('Bottles');
+    final id = await add('Bottles', const StockLevel(inStock: 1));
     expectError(
       await save(' ', containerMl: 0, lowAt: -1, uses: [_lager, _lager]),
       .validationFailed,
@@ -168,7 +295,27 @@ void main() {
         .notFound,
       );
     }
+    for (final (inStock, openMl) in [(-1, 0), (100001, 0), (1, 1), (1, -1)]) {
+      expectError(await count(id, inStock, openMl), .validationFailed);
+    }
+    for (final came in [0, -1, 100000, 100001]) {
+      expectError(
+        await venue.waiter.call(
+          receiveStock,
+          ReceiveStockRequest(id, count: came),
+        ),
+        .validationFailed,
+      );
+    }
+    expectError(
+      await venue.waiter.call(
+        openContainer,
+        OpenContainerRequest(id, inStock: 1),
+      ),
+      .validationFailed,
+    );
     for (final id in ['x', '\u0000', '00000000-0000-0000-0000-000000000000']) {
+      expectError(await count(id, 1), .notFound);
       expectError(await save('New', id: id), .notFound);
       expectError(
         await venue.boss.call(deleteStockItem, StockIdRequest(id)),

@@ -8,13 +8,21 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 final class MenuEditRepository(final Pool<void> _database) {
   /// Marks an item as sold out or available.
   Future<ApiResult<void>> setAvailability(String id, {required bool value}) =>
-      _edit(
-        (tx) => _changeOne(
+      _edit((tx) async {
+        final result = await _changeOne(
           tx,
           'UPDATE menu_items SET is_available = @value WHERE id = @id',
           {'id': id, 'value': value},
-        ),
-      );
+        );
+        // From now on it is as this person says, and not as the stock says.
+        await tx.execute(
+          Sql.named(
+            'UPDATE stock_uses SET made_sold_out = false WHERE item_id = @id',
+          ),
+          parameters: {'id': id},
+        );
+        return result;
+      });
 
   /// Adds or changes an item.
   Future<ApiResult<void>> saveItem(SaveMenuItemRequest item) =>
