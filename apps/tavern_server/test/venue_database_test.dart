@@ -8,6 +8,8 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_server/tavern_server.dart';
 import 'package:test/test.dart';
 
+import 'old_menu.dart';
+
 final _authMigrations = Directory('../../packages/realm_auth/migrations');
 
 OpeningPeriod _period(String opens, String closes) =>
@@ -190,9 +192,8 @@ void main() {
     }
     final pool = openDatabase(postgres.url(name));
     await migrate(pool, [MigrationSource.fromDirectory('tavern', old)]);
-    final menu = readMenuFile(File('example/menu.json'));
+    final menu = await insertOldMenu(postgres.url(name));
     final venue = readVenueFile(File('example/example_venue.json'));
-    await PostgresMenuRepository(pool).replace(menu);
     await PostgresVenueRepository(pool).replace(venue);
     await pool.close();
 

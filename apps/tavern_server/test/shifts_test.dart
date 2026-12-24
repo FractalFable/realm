@@ -9,6 +9,7 @@ import 'package:tavern_server/tavern_server.dart';
 import 'package:test/test.dart';
 
 import 'browser.dart';
+import 'old_menu.dart';
 import 'open_venue.dart';
 
 final _monday = DateTime.utc(2026, 12, 28);
@@ -292,8 +293,7 @@ void main() {
           ),
         ))!;
     final before = await open(old);
-    final menu = readMenuFile(File('example/menu.json'));
-    await before.menu.replace(menu);
+    final menu = await insertOldMenu(url);
     await before.auth.newSetupToken();
     await before.close();
 

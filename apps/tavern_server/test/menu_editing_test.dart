@@ -180,7 +180,7 @@ void main() {
       ),
     );
     final wine = (await menu()).categories.last;
-    expect(wine.name, _en('Wine'));
+    expect((wine.name, wine.station), (_en('Wine'), PrepStation.bar));
     expectOk(
       await boss.call(
         saveMenuCategory,
@@ -188,6 +188,20 @@ void main() {
       ),
     );
     expect((await menu()).categories.last.name, _en('Wines'));
+    // Someone else's old app does not know about stations.
+    for (final station in [PrepStation.kitchen, null]) {
+      expectOk(
+        await boss.call(
+          saveMenuCategory,
+          SaveMenuCategoryRequest(
+            id: wine.id,
+            name: _en('Wines'),
+            station: station,
+          ),
+        ),
+      );
+      expect((await menu()).categories.last.station, PrepStation.kitchen);
+    }
 
     expectCode(
       await boss.call(deleteMenuCategory, const MenuEntryIdRequest('drinks')),

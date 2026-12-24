@@ -38,7 +38,7 @@ class MenuEditService(final MenuEditRepository _menu) {
   Future<ApiResult<void>> deleteItem(String id) =>
       _ifId(id, () => _menu.deleteItem(id));
 
-  /// Adds or renames a category.
+  /// Adds or changes a category.
   Future<ApiResult<void>> saveCategory(SaveMenuCategoryRequest request) async =>
       isMenuName(request.name)
       ? await _ifId(request.id, () => _menu.saveCategory(request))

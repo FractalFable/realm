@@ -62,6 +62,7 @@
     },
     {
       "id": "kitchen",
+      "station": "kitchen",
       "name": {
         "en": "Kitchen",
         "sl": "Kuhinja"
