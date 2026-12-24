@@ -112,6 +112,23 @@ void main() {
     }
   });
 
+  test('waits longer for a call that needs it', () async {
+    final slow = _client(
+      (_) => Future.delayed(
+        const Duration(milliseconds: 50),
+        () => http.Response('{}', 200),
+      ),
+      timeout: const Duration(milliseconds: 1),
+    );
+    expect((await slow.call(_list, const <String, Object?>{})).isOk, isFalse);
+    final result = await slow.call(
+      _list,
+      const <String, Object?>{},
+      timeout: const Duration(seconds: 10),
+    );
+    expect(result.isOk, isTrue);
+  });
+
   test('returns networkError when the connection fails or hangs', () async {
     final offline = _client((_) => throw http.ClientException('offline'));
     final badTls = _client((_) => throw const FormatException('tls'));

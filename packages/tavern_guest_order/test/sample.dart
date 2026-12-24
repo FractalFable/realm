@@ -24,3 +24,10 @@ MenuDto sampleMenu(List<MenuItemDto> items) => MenuDto(
 final code = TableCode(value: 'code-of-the-table');
 final offline = ApiError(code: .networkError, message: 'Offline.');
 final menuChanged = ApiError(code: .conflict, message: 'Changed.');
+
+/// A bill of 3.80 with [due] cents left to pay, or more if that is more.
+GuestBillDto bill(int due, [OnlinePaymentStatus? payment]) => GuestBillDto(
+  total: Money(minorUnits: due > 380 ? due : 380, currencyCode: 'EUR'),
+  due: Money(minorUnits: due, currencyCode: 'EUR'),
+  onlinePayment: payment,
+);
