@@ -33,7 +33,8 @@ class BillsState {
   /// Why the last fetch failed. The [open] bills can then be out of date.
   final ApiError? error;
 
-  /// The ids of the bills that somebody here is changing right now.
+  /// The ids of the bills, and of the money to give back, that somebody here
+  /// is changing right now.
   final Set<String> busy;
 
   /// By the id of its bill, the payment that may or may not be recorded,
@@ -127,7 +128,12 @@ class BillsCubit extends Cubit<BillsState> {
     unawaited(refresh());
     _emit(isLive: false);
     _poll ??= Timer.periodic(pollEvery, (_) {
-      if (!state.isLive || state.error != null || _orphans.isNotEmpty) {
+      // No event says that a guest's time to pay online is over.
+      final isOnline = state.open?.bills.any((bill) => bill.isPayingOnline);
+      if (!state.isLive ||
+          state.error != null ||
+          _orphans.isNotEmpty ||
+          (isOnline ?? false)) {
         unawaited(refresh());
       }
     });
@@ -274,7 +280,7 @@ class BillsCubit extends Cubit<BillsState> {
 
   /// Moves [bill] to [table]. Returns why that failed, or `null`.
   Future<ApiError?> moveBill(BillDto bill, BillTableDto table) =>
-      _move(bill, () => _repository.moveBill(bill.id, table.id));
+      _change(bill.id, () => _repository.moveBill(bill.id, table.id));
 
   /// Moves [order] from [bill] to the bill of [table]. Returns why that failed,
   /// or `null`.
@@ -282,12 +288,17 @@ class BillsCubit extends Cubit<BillsState> {
     BillDto bill,
     OrderDto order,
     BillTableDto table,
-  ) => _move(bill, () => _repository.moveOrder(order.id, table.id));
+  ) => _change(bill.id, () => _repository.moveOrder(order.id, table.id));
 
-  Future<ApiError?> _move(
-    BillDto bill,
+  /// Says that a guest has got [money] back. Returns why that failed, or
+  /// `null`.
+  Future<ApiError?> finishMoneyBack(MoneyBackDto money) =>
+      _change(money.id, () => _repository.finishMoneyBack(money.id));
+
+  Future<ApiError?> _change(
+    String id,
     Future<ApiResult<void>> Function() send,
-  ) => _whileBusy(bill.id, () async {
+  ) => _whileBusy(id, () async {
     final result = await send();
     _checkRefused(result);
     return result.errorOrNull;

@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 // The one path that has to work: an admin sets up the venue and a table, a guest
 // orders from the QR link, the staff see it at once, the guest sees how it goes,
-// asks for the bill, moves to another table, and pays. Then the admin counts
-// the cash, plans a shift, looks at the statistics, saves an API key, and gets
-// a notification. Real apps, real server, and an empty Postgres that is gone
-// afterwards.
+// asks for the bill, moves to another table, and pays. Then the admin counts the
+// cash, plans a shift, looks at the statistics, and saves the keys for online
+// payments, and the guest pays the next bill on the website. At last the admin gets
+// a notification. Real apps, real server, an empty Postgres that is gone
+// afterwards, and something that plays Besteron.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
 // `--no-build` uses the web builds that are there, such as those of
 // run_flows.mjs, and builds only what is missing. Needs the Postgres programs,
 // as the server tests do. `--deployed` uses a new installation
-// that is already running (see test_deploy.sh). Saves screenshots in build/preview/order_e2e.
+// that is already running (see test_deploy.sh), and leaves out paying online. Saves screenshots in build/preview/order_e2e.
 import { execFileSync, spawn } from 'node:child_process';
 import { createECDH, randomBytes } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -63,7 +64,7 @@ async function startPostgres() {
 }
 
 /** Starts Tavern's server and returns its port and the admin's setup token. */
-async function startTavern(databaseUrl) {
+async function startTavern(databaseUrl, besteron) {
   mkdirSync(join(root, 'build'), { recursive: true });
   const exe = join(root, 'build/tavern_server_e2e');
   execFileSync('dart', ['compile', 'exe', 'bin/tavern_server.dart', '-o', exe], { cwd: serverDir, stdio: 'ignore' });
@@ -76,7 +77,8 @@ async function startTavern(databaseUrl) {
     MIGRATIONS_DIR: join(serverDir, 'migrations'),
     AUTH_MIGRATIONS_DIR: join(root, 'packages/realm_auth/migrations'),
     REALM_MASTER_KEY: randomBytes(32).toString('base64'),
-    PUBLIC_URL: 'https://example.com', // Without one there are no notifications.
+    PUBLIC_URL: publicUrl,
+    BESTERON_STAND_IN: besteron,
   };
   const options = { cwd: serverDir, env, stdio: ['ignore', 'pipe', 'inherit'] };
   execFileSync(exe, ['import-menu', 'example/menu.json'], options);
@@ -92,6 +94,53 @@ async function startTavern(databaseUrl) {
       if (token) done({ port, token });
     });
   });
+}
+
+// Without an address on HTTPS there are no notifications.
+const publicUrl = 'https://example.com';
+
+/**
+ * Plays Besteron, with a payment page that has two buttons. Returns its address.
+ * What the server says is at `publicUrl` is really at `guestUrl()`.
+ */
+async function startBesteron(guestUrl) {
+  const payments = new Map();
+  const server = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const json = (value) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value));
+    const address = `http://127.0.0.1:${server.address().port}`;
+    const { pathname } = new URL(req.url, address);
+    const id = pathname.split('/').pop();
+    const payment = payments.get(id);
+    if (pathname.endsWith('/oauth2/token')) return json({ access_token: 'token', expires_in: 600 });
+    if (pathname === '/gate/api/v1/payment-intents') {
+      const transactionId = `transaction-${payments.size + 1}`;
+      payments.set(transactionId, { intent: JSON.parse(body), status: 'Created' });
+      return json({ data: { transactionId, redirectUrl: `${address}/page/${transactionId}` } });
+    }
+    if (!payment) return res.writeHead(204).end();
+    const { intent } = payment;
+    if (pathname.startsWith('/passive/')) {
+      return json({ transaction: { transactionId: id, status: payment.status, paymentIntent: intent } });
+    }
+    if (pathname.startsWith('/page/')) {
+      const amount = (intent.totalAmount / 100).toFixed(2);
+      return res.writeHead(200, { 'content-type': 'text/html' }).end(
+        `<h1>${intent.description}: ${amount} ${intent.currencyCode}</h1>
+        <a href="/Completed/${id}">Pay</a> <a href="/Canceled/${id}">Cancel</a>`,
+      );
+    }
+    payment.status = pathname.split('/')[1];
+    const [returnUrl, notificationUrl] = [intent.callback.returnUrl, intent.callback.notificationUrl].map((url) => {
+      if (!url.startsWith(`${publicUrl}/`)) throw new Error(`Besteron cannot reach ${url}`);
+      return url.replace(publicUrl, guestUrl());
+    });
+    await fetch(`${notificationUrl}?transactionId=${id}`);
+    res.writeHead(303, { location: `${returnUrl}?transactionId=${id}` }).end();
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  return `http://127.0.0.1:${server.address().port}`;
 }
 
 const types = {
@@ -152,8 +201,9 @@ const loaded = new Set(); // Addresses.
 
 /** Opens `url` for `who`, with helpers that find things as a screen reader does. */
 async function open(browser, who, url, viewport) {
+  // Twice as sharp, because people look at the pictures.
   const context = await browser.newContext({
-    viewport, locale: 'en-GB', ignoreHTTPSErrors: deployed, permissions: ['notifications'],
+    viewport, deviceScaleFactor: 2, locale: 'en-GB', ignoreHTTPSErrors: deployed, permissions: ['notifications'],
   });
   const page = await context.newPage();
   page.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
@@ -161,10 +211,13 @@ async function open(browser, who, url, viewport) {
     if (m.type() === 'error' || m.text().includes('EXCEPTION CAUGHT')) problems.push(`${who}: ${m.text().slice(0, 600)}`);
   });
   page.on('response', (r) => r.ok() && loaded.add(r.url()));
+  const start = async () => {
+    const enable = page.locator('flt-semantics-placeholder');
+    await enable.waitFor({ state: 'attached', timeout: 45000 });
+    await enable.evaluate((node) => node.click());
+  };
   await page.goto(url);
-  const enable = page.locator('flt-semantics-placeholder');
-  await enable.waitFor({ state: 'attached', timeout: 45000 });
-  await enable.evaluate((node) => node.click());
+  await start();
   const find = (id) => page.locator(`[flt-semantics-identifier="${id}"]`).first();
   const act = async (id, run) => {
     await find(id).click({ timeout: 10000 }).catch(() => {
@@ -173,8 +226,24 @@ async function open(browser, who, url, viewport) {
     await run?.();
     await page.waitForTimeout(300); // Until a page or a dialog has slid in.
   };
+  const see = (text, isThere, timeout = 10000) =>
+    page
+      .waitForFunction(
+        ([wanted, isThere]) => {
+          const host = document.querySelector('flt-semantics-host');
+          const labels = [...host.querySelectorAll('[aria-label]')].map((n) => n.getAttribute('aria-label'));
+          return [host.textContent, ...labels].join('\n').includes(wanted) === isThere;
+        },
+        [text, isThere],
+        { timeout },
+      )
+      .catch(() => {
+        throw new Error(`${who}: ${isThere ? 'does not see' : 'still sees'} "${text}"`);
+      });
   return {
     page,
+    /** Waits for the app after the page has loaded again. */
+    start,
     tap: (id) => act(id),
     // Flutter moves the focus to its own field a moment after the tap, and text
     // that comes before that is lost.
@@ -188,20 +257,8 @@ async function open(browser, who, url, viewport) {
       }
       throw new Error(`${who}: cannot type into ${id}`);
     },
-    sees: (text, timeout = 10000) =>
-      page
-        .waitForFunction(
-          (wanted) => {
-            const host = document.querySelector('flt-semantics-host');
-            const labels = [...host.querySelectorAll('[aria-label]')].map((n) => n.getAttribute('aria-label'));
-            return [host.textContent, ...labels].join('\n').includes(wanted);
-          },
-          text,
-          { timeout },
-        )
-        .catch(() => {
-          throw new Error(`${who}: does not see "${text}"`);
-        }),
+    sees: (text, timeout) => see(text, true, timeout),
+    seesNo: (text, timeout) => see(text, false, timeout),
   };
 }
 
@@ -265,7 +322,7 @@ try {
   let [, , , guestUrl, token] = process.argv;
   let staffUrl = `${guestUrl}/staff`;
   if (!deployed) {
-    const tavern = await startTavern(await startPostgres());
+    const tavern = await startTavern(await startPostgres(), await startBesteron(() => guestUrl));
     token = tavern.token;
     guestUrl = await serveApp('tavern_guest', tavern.port);
     staffUrl = await serveApp('tavern_staff', tavern.port);
@@ -424,6 +481,42 @@ try {
   await staff.sees('Ends in 6789');
   await staff.page.screenshot({ path: join(outDir, 'api_keys.png') });
   await staff.tap('tavern_staff_settings_back');
+
+  if (!deployed) {
+    await staff.tap('tavern_staff_nav_bills');
+    await guest.page.reload(); // Only now can guests pay online.
+    await guest.start();
+    await guest.tap('tavern_order_add_lager');
+    await guest.tap('tavern_order_cart_button');
+    await guest.tap('tavern_order_place_button');
+    await guest.sees('Order 2: Sent');
+    await guest.page.getByRole('button', { name: 'Back' }).click();
+    await guest.sees('Pay online: €3.80');
+    await guest.page.screenshot({ path: join(outDir, 'guest_can_pay.png') });
+    for (const [button, result] of [
+      ['Cancel', 'The payment did not go through'],
+      ['Pay', 'Your bill is paid'],
+    ]) {
+      await guest.page.waitForTimeout(500); // Until the menu has slid in.
+      await guest.tap('tavern_order_bill_button');
+      await guest.sees('This is the bill for your whole table');
+      await guest.type('tavern_order_email_field', 'guest@example.com');
+      await guest.page.screenshot({ path: join(outDir, 'guest_pays.png') });
+      await guest.tap('tavern_order_pay_button');
+      await guest.page.getByText('3.80 EUR').waitFor();
+      await staff.sees('A guest is paying online now', 5000);
+      await staff.page.screenshot({ path: join(outDir, 'staff_paying_online.png') });
+      await guest.page.getByRole('link', { name: button, exact: true }).click();
+      await guest.start();
+      await guest.sees(result);
+      await staff.seesNo('A guest is paying online now', 5000);
+    }
+    await guest.page.screenshot({ path: join(outDir, 'guest_paid.png') });
+    await staff.sees('No open bills', 5000);
+    await staff.tap('tavern_staff_nav_settings');
+  }
+
+  // Last, because the server would send later orders to that browser's service.
   await getNotified(staff);
   await staff.page.screenshot({ path: join(outDir, 'notifications.png') });
 
@@ -436,7 +529,8 @@ try {
   await staff.sees('Add table');
   if (problems.length) throw new Error(problems.join('\n'));
 
-  console.log('ORDER_E2E_OK: a guest ordered, called, moved, and paid, and the admin counted the cash, planned a shift, saved an API key, and got notifications');
+  const online = deployed ? '' : ', also online';
+  console.log(`ORDER_E2E_OK: a guest ordered, called, moved, and paid${online}, and the admin counted the cash, planned a shift, saved API keys, and got notifications`);
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {
     await page.screenshot({ path: join(outDir, `failed_${who}.png`) }).catch(() => {});

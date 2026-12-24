@@ -18,6 +18,9 @@ class FakeBillRepository implements BillRepository {
   /// Every table of the venue.
   List<BillTableDto> tables;
 
+  /// What guests paid online although it was not due.
+  List<MoneyBackDto> moneyBack = [];
+
   /// The errors for the next calls, whatever they are. Nothing happens then.
   final List<ApiError> errors = [];
 
@@ -76,7 +79,11 @@ class FakeBillRepository implements BillRepository {
     fetches++;
     final queue = fetchErrors.isEmpty ? errors : fetchErrors;
     final error = queue.isEmpty ? null : queue.removeAt(0);
-    final open = OpenBillsDto(bills: bills, tables: tables);
+    final open = OpenBillsDto(
+      bills: bills,
+      tables: tables,
+      moneyBack: moneyBack,
+    );
     await delay;
     return error == null ? Ok(open) : Err(error);
   }
@@ -170,6 +177,16 @@ class FakeBillRepository implements BillRepository {
     return null;
   });
 
+  @override
+  Future<ApiResult<void>> finishMoneyBack(String id) => _change(() {
+    // Doing so twice is no mistake.
+    moneyBack = [
+      for (final other in moneyBack)
+        if (other.id != id) other,
+    ];
+    return null;
+  });
+
   static final ApiError _paymentsConflict = ApiError(
     code: .conflict,
     message: 'There are part payments.',
@@ -202,6 +219,7 @@ class FakeBillRepository implements BillRepository {
       payments: newPayments,
       total: total,
       due: due,
+      isPayingOnline: bill.isPayingOnline,
     );
     bills = [
       for (final other in bills)

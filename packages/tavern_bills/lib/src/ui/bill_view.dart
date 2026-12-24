@@ -214,6 +214,8 @@ class _BillViewState extends State<BillView> {
                 ),
               ],
             ),
+          if (_bill.isPayingOnline)
+            LiveText(strings.payingOnlineAdvice, id: 'paying_online'),
           if (_notice case final notice?)
             LiveText(notice, id: 'notice', isError: _isError),
         ])
