@@ -5,6 +5,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import '../cubit/stock_cubit.dart';
 import 'count_dialogs.dart';
 import 'stock_controls.dart';
+import 'stock_item_dialog.dart';
 import 'stock_strings.dart';
 
 /// What there is in stock, and what needs attention first. Needs a
@@ -28,7 +29,7 @@ class StockScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: .stretch,
               children: [
-                _header(context, strings),
+                _header(context, strings, state),
                 const SizedBox(height: 12),
                 ...switch (state) {
                   StockLoading() => [
@@ -86,6 +87,7 @@ class StockScreen extends StatelessWidget {
                             key: ValueKey('stock ${item.id}'),
                             item: item,
                             need: need,
+                            isAdmin: isAdmin,
                           ),
                   ],
                 },
@@ -97,12 +99,34 @@ class StockScreen extends StatelessWidget {
     );
   }
 
-  Widget _header(BuildContext context, StockStrings strings) => Semantics(
-    header: true,
-    child: Text(
-      strings.title,
-      style: Theme.of(context).textTheme.headlineSmall,
-    ),
+  Widget _header(
+    BuildContext context,
+    StockStrings strings,
+    StockState state,
+  ) => Wrap(
+    alignment: .spaceBetween,
+    crossAxisAlignment: .center,
+    spacing: 16,
+    runSpacing: 8,
+    children: [
+      Semantics(
+        header: true,
+        child: Text(
+          strings.title,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+      ),
+      if (isAdmin && state is StockReady)
+        stockControl(
+          'add_button',
+          (key) => FilledButton.icon(
+            key: key,
+            icon: const Icon(Icons.add),
+            label: Text(strings.add),
+            onPressed: () => editStockItem(context, null),
+          ),
+        ),
+    ],
   );
 }
 
@@ -123,10 +147,16 @@ enum _Need {
 }
 
 class _StockCard extends StatelessWidget {
-  const _StockCard({required this.item, required this.need, super.key});
+  const _StockCard({
+    required this.item,
+    required this.need,
+    required this.isAdmin,
+    super.key,
+  });
 
   final StockItemDto item;
   final _Need need;
+  final bool isAdmin;
 
   @override
   Widget build(BuildContext context) {
@@ -190,6 +220,7 @@ class _StockCard extends StatelessWidget {
                   () => showDelivery(context, item),
                 ),
                 _button('count', strings.count, () => showCount(context, item)),
+                if (isAdmin) _menu(context, strings),
               ],
             ),
           ],
@@ -219,6 +250,54 @@ class _StockCard extends StatelessWidget {
         child: Text(text, style: TextStyle(color: front)),
       ),
     );
+  }
+
+  Widget _menu(BuildContext context, StockStrings strings) => stockControl(
+    'menu_${item.id}',
+    (key) => PopupMenuButton<VoidCallback>(
+      key: key,
+      tooltip: '${strings.actions}: ${item.name}',
+      onSelected: (run) => run(),
+      itemBuilder: (_) => [
+        for (final (id, icon, text, run) in [
+          (
+            'edit',
+            Icons.edit_outlined,
+            strings.edit,
+            () => editStockItem(context, item),
+          ),
+          (
+            'delete',
+            Icons.delete_outlined,
+            strings.delete,
+            () => _delete(context, strings),
+          ),
+        ])
+          PopupMenuItem(
+            value: run,
+            child: Semantics(
+              identifier: 'tavern_stock_$id',
+              child: Row(
+                key: ValueKey('tavern_stock_$id'),
+                spacing: 12,
+                children: [Icon(icon), Text(text)],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Future<void> _delete(BuildContext context, StockStrings strings) async {
+    final isSure = await confirmStock(
+      context,
+      title: '${strings.delete}: ${item.name}?',
+      text: strings.deleteHint,
+      yes: strings.delete,
+    );
+    if (isSure && context.mounted) {
+      await tellIfFailed(context, (stock) => stock.delete(item.id));
+    }
   }
 
   Widget _button(
