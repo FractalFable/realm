@@ -1,0 +1,19 @@
+name: corsair_protocol
+description: "Pure-Dart wire DTOs, typed endpoints, and WebSocket message contracts for Corsair."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  corsair_core: ^0.1.0
+  meta: ^1.17.0
+  realm_core: ^0.1.0
+  realm_protocol: ^0.1.0
+
+dev_dependencies:
+  realm_lints: ^0.1.0
+  test: ^1.30.0

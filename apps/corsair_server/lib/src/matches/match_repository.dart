@@ -1,0 +1,318 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:meta/meta.dart';
+import 'package:postgres/postgres.dart';
+
+import '../db/uuid.dart';
+
+/// Persisted metadata for a single Corsair match row.
+@immutable
+class MatchRow {
+  /// Creates a [MatchRow].
+  const MatchRow({
+    required this.id,
+    required this.mode,
+    required this.p1AccountId,
+    required this.p2AccountId,
+    required this.seed,
+    required this.packVersion,
+    required this.p1Deck,
+    required this.p2Deck,
+    required this.allowSpectators,
+    required this.status,
+    required this.startedAt,
+    this.winnerSeat,
+    this.endReason,
+    this.endedAt,
+  });
+
+  /// Stable match UUID.
+  final String id;
+
+  /// Match category (`room`, `casual`, or `ranked`).
+  final String mode;
+
+  /// Account ID for Player 1.
+  final String p1AccountId;
+
+  /// Account ID for Player 2.
+  final String p2AccountId;
+
+  /// Deterministic PRNG seed passed to [GameEngine.createMatch].
+  final int seed;
+
+  /// Card pack semantic version used for this match.
+  final String packVersion;
+
+  /// Player 1 deck snapshot.
+  final DeckList p1Deck;
+
+  /// Player 2 deck snapshot.
+  final DeckList p2Deck;
+
+  /// Whether spectators may connect and view completed replays.
+  final bool allowSpectators;
+
+  /// Lifecycle status (`active` or `finished`).
+  final String status;
+
+  /// Winning seat once finished.
+  final PlayerSeat? winnerSeat;
+
+  /// End reason once finished.
+  final EndReason? endReason;
+
+  /// Match start timestamp (UTC).
+  final DateTime startedAt;
+
+  /// Match completion timestamp (UTC), or `null` while active.
+  final DateTime? endedAt;
+
+  /// Whether this match has finished.
+  bool get isFinished => status == 'finished';
+
+  /// Returns an updated copy of this row after completion.
+  MatchRow finish({
+    required PlayerSeat winnerSeat,
+    required EndReason endReason,
+    required DateTime endedAt,
+  }) => MatchRow(
+    id: id,
+    mode: mode,
+    p1AccountId: p1AccountId,
+    p2AccountId: p2AccountId,
+    seed: seed,
+    packVersion: packVersion,
+    p1Deck: p1Deck,
+    p2Deck: p2Deck,
+    allowSpectators: allowSpectators,
+    status: 'finished',
+    winnerSeat: winnerSeat,
+    endReason: endReason,
+    startedAt: startedAt,
+    endedAt: endedAt.toUtc(),
+  );
+}
+
+/// Persistence layer for `matches` and `match_actions`.
+class MatchRepository(final Pool<void> _pool) {
+  /// Inserts a new active match row on [session] (which may be a transaction).
+  Future<MatchRow> insertMatch(
+    Session session, {
+    required String mode,
+    required String p1AccountId,
+    required String p2AccountId,
+    required int seed,
+    required String packVersion,
+    required DeckList p1Deck,
+    required DeckList p2Deck,
+    required bool allowSpectators,
+    required DateTime startedAt,
+  }) async {
+    final rows = await session.execute(
+      Sql.named('''
+INSERT INTO matches (
+  mode, p1_account_id, p2_account_id, seed, pack_version,
+  p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status, started_at
+)
+VALUES (
+  @mode, @p1:uuid, @p2:uuid, @seed, @packVersion,
+  @p1Deck:jsonb, @p2Deck:jsonb, @allowSpectators:boolean, 'active',
+  @startedAt:timestamptz
+)
+RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
+  pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
+  winner_seat, end_reason, started_at, ended_at'''),
+      parameters: {
+        'mode': mode,
+        'p1': p1AccountId,
+        'p2': p2AccountId,
+        'seed': seed,
+        'packVersion': packVersion,
+        'p1Deck': p1Deck.toJson(),
+        'p2Deck': p2Deck.toJson(),
+        'allowSpectators': allowSpectators,
+        'startedAt': startedAt.toUtc(),
+      },
+    );
+    return _matchFromRow(rows.single);
+  }
+
+  /// Inserts a new active match using the repository's own pool.
+  Future<MatchRow> createMatch({
+    required String mode,
+    required String p1AccountId,
+    required String p2AccountId,
+    required int seed,
+    required String packVersion,
+    required DeckList p1Deck,
+    required DeckList p2Deck,
+    required bool allowSpectators,
+    required DateTime startedAt,
+  }) => insertMatch(
+    _pool,
+    mode: mode,
+    p1AccountId: p1AccountId,
+    p2AccountId: p2AccountId,
+    seed: seed,
+    packVersion: packVersion,
+    p1Deck: p1Deck,
+    p2Deck: p2Deck,
+    allowSpectators: allowSpectators,
+    startedAt: startedAt,
+  );
+
+  /// Finds a match row by [matchId], or `null` if absent.
+  Future<MatchRow?> findById(String matchId) async {
+    if (!isUuid(matchId)) {
+      return null;
+    }
+    final rows = await _pool.execute(
+      Sql.named('''
+SELECT id::text, mode, p1_account_id::text, p2_account_id::text, seed,
+  pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
+  winner_seat, end_reason, started_at, ended_at
+FROM matches
+WHERE id = @id:uuid'''),
+      parameters: {'id': matchId},
+    );
+    return rows.isEmpty ? null : _matchFromRow(rows.single);
+  }
+
+  /// Loads all recorded actions for [matchId] in ascending sequence order.
+  Future<List<ReplayActionEntry>> loadActions(String matchId) async {
+    if (!isUuid(matchId)) {
+      return const [];
+    }
+    final rows = await _pool.execute(
+      Sql.named('''
+SELECT seq, actor_seat, action_jsonb
+FROM match_actions
+WHERE match_id = @matchId:uuid
+ORDER BY seq ASC'''),
+      parameters: {'matchId': matchId},
+    );
+    return [
+      for (final row in rows)
+        ReplayActionEntry(
+          seq: row[0]! as int,
+          actor: PlayerSeat.fromName(row[1]! as String),
+          action: GameAction.fromJson(
+            Map<String, Object?>.from(row[2]! as Map),
+          ),
+        ),
+    ];
+  }
+
+  /// Persists one authoritative action row.
+  Future<void> appendAction({
+    required String matchId,
+    required int seq,
+    required PlayerSeat actor,
+    required GameAction action,
+    required DateTime createdAt,
+  }) => _pool.execute(
+    Sql.named('''
+INSERT INTO match_actions (match_id, seq, actor_seat, action_jsonb, created_at)
+VALUES (@matchId:uuid, @seq, @actor, @action:jsonb, @createdAt:timestamptz)'''),
+    parameters: {
+      'matchId': matchId,
+      'seq': seq,
+      'actor': actor.name,
+      'action': action.toJson(),
+      'createdAt': createdAt.toUtc(),
+    },
+  );
+
+  /// Marks an active match as finished. Returns `true` only on the transition
+  /// from `active` to `finished`, ensuring rating updates run once.
+  Future<bool> finishMatch({
+    required String matchId,
+    required PlayerSeat winnerSeat,
+    required EndReason endReason,
+    required DateTime endedAt,
+  }) async {
+    if (!isUuid(matchId)) {
+      return false;
+    }
+    final result = await _pool.execute(
+      Sql.named('''
+UPDATE matches
+SET status = 'finished',
+  winner_seat = @winner,
+  end_reason = @reason,
+  ended_at = @endedAt:timestamptz
+WHERE id = @id:uuid AND status = 'active' '''),
+      parameters: {
+        'id': matchId,
+        'winner': winnerSeat.name,
+        'reason': endReason.name,
+        'endedAt': endedAt.toUtc(),
+      },
+    );
+    return result.affectedRows == 1;
+  }
+
+  /// Lists recent finished matches participated in by [accountId].
+  Future<List<ReplaySummaryDto>> listCompletedForPlayer(
+    String accountId, {
+    int limit = 50,
+  }) async {
+    if (!isUuid(accountId)) {
+      return const [];
+    }
+    final rows = await _pool.execute(
+      Sql.named('''
+SELECT m.id::text,
+  coalesce(p1.handle, 'Player 1'),
+  coalesce(p2.handle, 'Player 2'),
+  m.winner_seat,
+  m.end_reason,
+  (SELECT count(*)::int FROM match_actions a WHERE a.match_id = m.id),
+  m.started_at,
+  m.ended_at
+FROM matches m
+LEFT JOIN player_profiles p1 ON p1.account_id = m.p1_account_id
+LEFT JOIN player_profiles p2 ON p2.account_id = m.p2_account_id
+WHERE m.status = 'finished'
+  AND (m.p1_account_id = @accountId:uuid OR m.p2_account_id = @accountId:uuid)
+ORDER BY m.ended_at DESC NULLS LAST, m.started_at DESC
+LIMIT @limit'''),
+      parameters: {'accountId': accountId, 'limit': limit},
+    );
+    return [
+      for (final row in rows)
+        ReplaySummaryDto(
+          matchId: row[0]! as String,
+          p1Handle: row[1]! as String,
+          p2Handle: row[2]! as String,
+          winnerSeat: row[3] == null
+              ? null
+              : PlayerSeat.fromName(row[3]! as String),
+          endReason: row[4] == null
+              ? null
+              : EndReason.fromName(row[4]! as String),
+          actionCount: row[5]! as int,
+          startedAt: (row[6]! as DateTime).toUtc(),
+          endedAt: (row[7] as DateTime?)?.toUtc(),
+        ),
+    ];
+  }
+}
+
+MatchRow _matchFromRow(ResultRow row) => MatchRow(
+  id: row[0]! as String,
+  mode: row[1]! as String,
+  p1AccountId: row[2]! as String,
+  p2AccountId: row[3]! as String,
+  seed: row[4]! as int,
+  packVersion: row[5]! as String,
+  p1Deck: DeckList.fromJson(Map<String, Object?>.from(row[6]! as Map)),
+  p2Deck: DeckList.fromJson(Map<String, Object?>.from(row[7]! as Map)),
+  allowSpectators: row[8]! as bool,
+  status: row[9]! as String,
+  winnerSeat: row[10] == null ? null : PlayerSeat.fromName(row[10]! as String),
+  endReason: row[11] == null ? null : EndReason.fromName(row[11]! as String),
+  startedAt: (row[12]! as DateTime).toUtc(),
+  endedAt: (row[13] as DateTime?)?.toUtc(),
+);

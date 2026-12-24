@@ -1,0 +1,353 @@
+import 'dart:convert';
+
+import 'package:corsair/src/corsair_app.dart';
+import 'package:corsair_auth_ui/corsair_auth_ui.dart';
+import 'package:corsair_catalog/corsair_catalog.dart';
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_lobby/corsair_lobby.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+
+CorsairDependencies _testDependencies({
+  FakePlayerAuthRepository? authRepository,
+  FakeLobbyRepository? lobbyRepository,
+  FakeMatchSessionRepository? matchRepository,
+  DeckRepository? deckRepository,
+  CatalogRepository? catalogRepository,
+  AppBranding? branding,
+}) => CorsairDependencies.offline(
+  catalogRepository: catalogRepository ?? const FakeCatalogRepository(),
+  deckRepository: deckRepository ?? LocalDeckRepository(),
+  authRepository: authRepository ?? FakePlayerAuthRepository(),
+  lobbyRepository: lobbyRepository ?? FakeLobbyRepository.preview(),
+  matchRepository: matchRepository ?? FakeMatchSessionRepository(),
+  branding: branding,
+);
+
+void main() {
+  testWidgets(
+    'renders light and dark themes with interactive toggle and custom branding',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final deps = _testDependencies(
+        branding: AppBranding(
+          name: 'Example Corsair',
+          primaryColorArgb: 0xFF0E6BA8,
+        ),
+      );
+
+      await tester.pumpWidget(
+        CorsairApp(dependencies: deps, themeMode: .light),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('corsair_shell_scaffold')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('corsair_nav_rail')), findsOneWidget);
+      expect(find.byKey(const ValueKey('corsair_nav_bar')), findsNothing);
+      expect(find.text('Example Corsair'), findsOneWidget);
+
+      final lightScheme = Theme.of(
+        tester.element(find.byKey(const ValueKey('corsair_shell_scaffold'))),
+      ).colorScheme;
+      expect(lightScheme.brightness, Brightness.light);
+
+      // Toggle to dark theme interactively from the AppBar.
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_theme_toggle_button')),
+      );
+      await tester.pumpAndSettle();
+
+      final darkScheme = Theme.of(
+        tester.element(find.byKey(const ValueKey('corsair_shell_scaffold'))),
+      ).colorScheme;
+      expect(darkScheme.brightness, Brightness.dark);
+
+      // Toggle back to light theme.
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_theme_toggle_button')),
+      );
+      await tester.pumpAndSettle();
+
+      final restoredScheme = Theme.of(
+        tester.element(find.byKey(const ValueKey('corsair_shell_scaffold'))),
+      ).colorScheme;
+      expect(restoredScheme.brightness, Brightness.light);
+    },
+  );
+
+  testWidgets(
+    'switches between compact NavigationBar and expanded NavigationRail and '
+    'meets accessibility guidelines across Lobby, Decks, Catalog, and Solo',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        // Compact phone viewport (< 600): uses NavigationBar.
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        await tester.pumpWidget(
+          CorsairApp(dependencies: _testDependencies(), themeMode: .light),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('corsair_nav_bar')), findsOneWidget);
+        expect(find.byKey(const ValueKey('corsair_nav_rail')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('corsair_quick_solo_button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_quick_goldfish_button')),
+          findsOneWidget,
+        );
+
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+        // Expanded desktop viewport (>= 600): uses NavigationRail.
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('corsair_nav_rail')), findsOneWidget);
+        expect(find.byKey(const ValueKey('corsair_nav_bar')), findsNothing);
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+        // Navigate Lobby -> Decks.
+        await tester.tap(find.byKey(const ValueKey('corsair_nav_decks')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('corsair_decks_expanded_layout')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_decks_play_solo_button')),
+          findsOneWidget,
+        );
+
+        // Navigate Decks -> Catalog.
+        await tester.tap(find.byKey(const ValueKey('corsair_nav_catalog')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('corsair_catalog_pack_name')),
+          findsOneWidget,
+        );
+        expect(find.text('Corsair Horizons Starter Set'), findsOneWidget);
+
+        // Navigate Catalog -> Decks -> Play Solo -> GameTableScreen.
+        await tester.tap(find.byKey(const ValueKey('corsair_nav_decks')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_decks_play_solo_button')),
+        );
+        await tester.pumpAndSettle();
+
+        // Playmat opens full-screen (shell nav rail hidden) with Solo Bot active.
+        expect(find.byKey(const ValueKey('corsair_nav_rail')), findsNothing);
+        expect(find.text('Solo Bot'), findsWidgets);
+        expect(find.byKey(const ValueKey('corsair_back')), findsOneWidget);
+
+        // Tap Back to return to Lobby.
+        await tester.tap(find.byKey(const ValueKey('corsair_back')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('corsair_nav_rail')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('corsair_quick_solo_button')),
+          findsOneWidget,
+        );
+      } finally {
+        await tester.binding.setSurfaceSize(null);
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets('launches Goldfish, Online Match, and Replay routes cleanly', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final matchRepo = FakeMatchSessionRepository();
+    addTearDown(matchRepo.dispose);
+
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: _testDependencies(matchRepository: matchRepo),
+        themeMode: .dark,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Launch Goldfish from Quick Play strip.
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_quick_goldfish_button')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Goldfish'), findsWidgets);
+
+    await tester.tap(find.byKey(const ValueKey('corsair_back')));
+    await tester.pumpAndSettle();
+
+    // Watch preview replay from Lobby -> /replay route.
+    final watchReplay = find.byKey(
+      const ValueKey('corsair_lobby_watch_replay_match-preview-1'),
+    );
+    await tester.ensureVisible(watchReplay);
+    await tester.pumpAndSettle();
+    await tester.tap(watchReplay);
+    await tester.pumpAndSettle();
+    expect(find.text('Captain'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('corsair_back')));
+    await tester.pumpAndSettle();
+
+    // Navigate directly to /match/:matchId and verify TableCubit connects.
+    tester
+        .element(find.byKey(const ValueKey('corsair_shell_scaffold')))
+        .goCorsairMatch('match-live-99');
+    await tester.pump();
+    await tester.pump();
+
+    expect(matchRepo.connectedMatchIds, contains('match-live-99'));
+    expect(find.text('Connecting to Match'), findsWidgets);
+    expect(find.text('Joining match match-live-99...'), findsOneWidget);
+  });
+
+  testWidgets('Account tab renders SignIn when signed out and Profile when '
+      'signed in', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final authRepo = FakePlayerAuthRepository();
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: _testDependencies(authRepository: authRepo),
+        initialLocation: CorsairRoutes.auth,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CorsairSignInScreen), findsOneWidget);
+
+    // Sign in through the shared PlayerAuthCubit -> switches to Profile screen.
+    final context = tester.element(find.byType(CorsairSignInScreen));
+    await context.read<PlayerAuthCubit>().signIn(
+      email: 'captain@example.com',
+      password: 'fair winds ahead',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CorsairProfileScreen), findsOneWidget);
+    expect(find.text('captain'), findsWidgets);
+  });
+
+  testWidgets('importing a card pack updates shared CatalogCubit', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: _testDependencies(),
+        initialLocation: CorsairRoutes.catalog,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final starter = buildStarterPackManifest();
+    final customManifest = CardPackManifest(
+      packId: 'ex02-custom',
+      name: 'Custom Skyfleet Pack',
+      version: '2.0.0',
+      cards: starter.cards,
+    );
+
+    final context = tester.element(find.byType(CatalogScreen));
+    await context.read<CatalogCubit>().importPackJson(
+      jsonEncode(customManifest.toJson()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Custom Skyfleet Pack'), findsOneWidget);
+  });
+
+  group('Offline fallback repositories', () {
+    test('degrade cleanly to local starter decks and signed-out state when '
+        'backend is unreachable', () async {
+      final sessionStatus = CorsairSessionStatus();
+      addTearDown(sessionStatus.dispose);
+
+      final offlineError = ApiError(
+        code: .networkError,
+        message: 'Could not reach the server.',
+      );
+
+      final failingAuth = FakePlayerAuthRepository()
+        ..errors['loadConfig'] = [offlineError]
+        ..errors['resumeSession'] = [offlineError];
+      final authFallback = OfflineFallbackAuthRepository(remote: failingAuth);
+
+      final configRes = await authFallback.loadConfig();
+      expect(
+        configRes.valueOrNull?.registrationMode,
+        RegistrationMode.inviteOnly,
+      );
+      final sessionRes = await authFallback.resumeSession();
+      expect(sessionRes.isOk, isTrue);
+      expect(sessionRes.valueOrNull, isNull);
+
+      final failingDecks = FakeDeckRepository(listError: offlineError);
+      final localDecks = LocalDeckRepository();
+      final deckFallback = OfflineFallbackDeckRepository(
+        remote: failingDecks,
+        local: localDecks,
+        sessionStatus: sessionStatus,
+      );
+
+      // Signed out: returns all 6 starter decks locally.
+      final offlineDecks = await deckFallback.listDecks();
+      expect(offlineDecks.valueOrNull?.length, CardColor.values.length);
+
+      // Signed in while server unreachable: still falls back to local starters.
+      sessionStatus.isSignedIn = true;
+      final fallbackDecks = await deckFallback.listDecks();
+      expect(fallbackDecks.valueOrNull?.length, CardColor.values.length);
+
+      final failingLobby = FakeLobbyRepository()
+        ..listRoomsError = offlineError
+        ..getQueueStatusError = offlineError
+        ..listReplaysError = offlineError;
+      final lobbyFallback = OfflineFallbackLobbyRepository(
+        remote: failingLobby,
+        sessionStatus: sessionStatus,
+      );
+      addTearDown(lobbyFallback.dispose);
+      addTearDown(failingLobby.dispose);
+
+      // Signed out: zero remote calls, returns empty offline lobby.
+      sessionStatus.isSignedIn = false;
+      expect((await lobbyFallback.listRooms()).valueOrNull, isEmpty);
+      expect(failingLobby.listRoomsCalls, 0);
+
+      // Signed in while unreachable: falls back cleanly without crashing.
+      sessionStatus.isSignedIn = true;
+      expect((await lobbyFallback.listRooms()).valueOrNull, isEmpty);
+      expect(failingLobby.listRoomsCalls, 1);
+    });
+  });
+}

@@ -1,0 +1,727 @@
+import 'package:meta/meta.dart';
+
+import 'ability.dart';
+import 'card_catalog.dart';
+
+/// Maximum number of Characters a player may have in play simultaneously.
+const int maxCharactersInPlay = 5;
+
+/// Opening hand size dealt before mulligan.
+const int openingHandSize = 5;
+
+/// Player seat in a 1v1 match.
+enum PlayerSeat {
+  p1,
+  p2;
+
+  /// The opposing seat.
+  PlayerSeat get opponent => this == .p1 ? .p2 : .p1;
+
+  /// Parses a [PlayerSeat] from its wire [name].
+  static PlayerSeat fromName(String name) => switch (name) {
+    'p1' => .p1,
+    'p2' => .p2,
+    _ => throw ArgumentError.value(name, 'seat', 'Unknown PlayerSeat.'),
+  };
+}
+
+/// Official turn and match lifecycle phases.
+enum TurnPhase {
+  chooseTurnOrder,
+  mulligan,
+  refresh,
+  draw,
+  don,
+  main,
+  end,
+  gameOver;
+
+  /// Parses a [TurnPhase] from its wire [name].
+  static TurnPhase fromName(String name) {
+    for (final value in values) {
+      if (value.name == name) {
+        return value;
+      }
+    }
+    throw ArgumentError.value(name, 'phase', 'Unknown TurnPhase.');
+  }
+}
+
+/// Sub-steps within a declared battle during the Main Phase.
+enum BattleStep {
+  attack,
+  block,
+  counter,
+  damage;
+
+  /// Parses a [BattleStep] from its wire [name].
+  static BattleStep fromName(String name) {
+    for (final value in values) {
+      if (value.name == name) {
+        return value;
+      }
+    }
+    throw ArgumentError.value(name, 'step', 'Unknown BattleStep.');
+  }
+}
+
+/// Reason a match terminated.
+enum EndReason {
+  zeroLifeDamage,
+  deckOut,
+  concede,
+  disconnectForfeit;
+
+  /// Parses an [EndReason] from its wire [name].
+  static EndReason fromName(String name) {
+    for (final value in values) {
+      if (value.name == name) {
+        return value;
+      }
+    }
+    throw ArgumentError.value(name, 'reason', 'Unknown EndReason.');
+  }
+}
+
+/// What should happen automatically once a [PendingPrompt] finishes resolving.
+enum PromptContinuation {
+  none,
+  proceedToBlockStep,
+  proceedToCounterStep,
+  continueLeaderDamage,
+  finishEndPhase,
+}
+
+/// Concrete physical card instance tracked uniquely within a match.
+@immutable
+class CardInstance {
+  /// Creates a [CardInstance].
+  CardInstance({
+    required this.instanceId,
+    required this.cardId,
+    this.rested = false,
+    this.attachedDon = 0,
+    this.turnPlayed = 0,
+    this.faceUp = false,
+    Set<String> usedOncePerTurnAbilityIds = const {},
+  }) : usedOncePerTurnAbilityIds = Set.unmodifiable(usedOncePerTurnAbilityIds);
+
+  /// Decodes a [CardInstance] from JSON.
+  factory CardInstance.fromJson(Map<String, Object?> json) => CardInstance(
+    instanceId: json['instanceId']! as String,
+    cardId: json['cardId']! as String,
+    rested: (json['rested'] as bool?) ?? false,
+    attachedDon: (json['attachedDon'] as int?) ?? 0,
+    turnPlayed: (json['turnPlayed'] as int?) ?? 0,
+    faceUp: (json['faceUp'] as bool?) ?? false,
+    usedOncePerTurnAbilityIds: {
+      for (final id
+          in (json['usedOncePerTurnAbilityIds'] as List<Object?>?) ?? const [])
+        id! as String,
+    },
+  );
+
+  /// Unique per-match card instance identifier (e.g. `p1_0`).
+  final String instanceId;
+
+  /// Printing ID referencing [CardCatalog].
+  final String cardId;
+
+  /// Whether this card is currently rested (tapped).
+  final bool rested;
+
+  /// Number of Energy cards currently attached to this card.
+  final int attachedDon;
+
+  /// Match turn number on which this card entered play (0 for Leader).
+  final int turnPlayed;
+
+  /// Whether a Life card is currently face-up.
+  final bool faceUp;
+
+  /// Ability IDs marked `[Once Per Turn]` already used this turn.
+  final Set<String> usedOncePerTurnAbilityIds;
+
+  /// Returns an updated copy of this instance.
+  CardInstance copyWith({
+    bool? rested,
+    int? attachedDon,
+    int? turnPlayed,
+    bool? faceUp,
+    Set<String>? usedOncePerTurnAbilityIds,
+  }) => CardInstance(
+    instanceId: instanceId,
+    cardId: cardId,
+    rested: rested ?? this.rested,
+    attachedDon: attachedDon ?? this.attachedDon,
+    turnPlayed: turnPlayed ?? this.turnPlayed,
+    faceUp: faceUp ?? this.faceUp,
+    usedOncePerTurnAbilityIds:
+        usedOncePerTurnAbilityIds ?? this.usedOncePerTurnAbilityIds,
+  );
+
+  /// Encodes this instance to JSON.
+  Map<String, Object?> toJson() => {
+    'instanceId': instanceId,
+    'cardId': cardId,
+    if (rested) 'rested': true,
+    if (attachedDon > 0) 'attachedDon': attachedDon,
+    if (turnPlayed > 0) 'turnPlayed': turnPlayed,
+    if (faceUp) 'faceUp': true,
+    if (usedOncePerTurnAbilityIds.isNotEmpty)
+      'usedOncePerTurnAbilityIds': usedOncePerTurnAbilityIds.toList(),
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CardInstance &&
+          other.instanceId == instanceId &&
+          other.cardId == cardId &&
+          other.rested == rested &&
+          other.attachedDon == attachedDon &&
+          other.turnPlayed == turnPlayed &&
+          other.faceUp == faceUp &&
+          other.usedOncePerTurnAbilityIds.length ==
+              usedOncePerTurnAbilityIds.length &&
+          other.usedOncePerTurnAbilityIds.containsAll(
+            usedOncePerTurnAbilityIds,
+          ));
+
+  @override
+  int get hashCode => Object.hash(
+    instanceId,
+    cardId,
+    rested,
+    attachedDon,
+    turnPlayed,
+    faceUp,
+    Object.hashAllUnordered(usedOncePerTurnAbilityIds),
+  );
+}
+
+/// Temporary power or cost delta applied to a single card instance.
+@immutable
+class const StatModifier({
+  required final String targetInstanceId,
+  required final int delta,
+  required final ModifierDuration duration,
+  required final PlayerSeat sourceSeat,
+}) {
+  /// Decodes a [StatModifier] from JSON.
+  factory StatModifier.fromJson(Map<String, Object?> json) => StatModifier(
+    targetInstanceId: json['targetInstanceId']! as String,
+    delta: json['delta']! as int,
+    duration: ModifierDuration.fromName(json['duration']! as String),
+    sourceSeat: PlayerSeat.fromName(json['sourceSeat']! as String),
+  );
+
+  /// Encodes this modifier to JSON.
+  Map<String, Object?> toJson() => {
+    'targetInstanceId': targetInstanceId,
+    'delta': delta,
+    'duration': duration.name,
+    'sourceSeat': sourceSeat.name,
+  };
+}
+
+/// Active combat state during the Main Phase.
+@immutable
+class const ActiveBattle({
+  required final PlayerSeat attackerSeat,
+  required final String attackerInstanceId,
+  required final PlayerSeat defenderSeat,
+  required final String targetInstanceId,
+  required final BattleStep step,
+  final int counterPowerBonus = 0,
+  final bool blockerUsed = false,
+  final int remainingLeaderDamage = 0,
+}) {
+  /// Decodes an [ActiveBattle] from JSON.
+  factory ActiveBattle.fromJson(Map<String, Object?> json) => ActiveBattle(
+    attackerSeat: PlayerSeat.fromName(json['attackerSeat']! as String),
+    attackerInstanceId: json['attackerInstanceId']! as String,
+    defenderSeat: PlayerSeat.fromName(json['defenderSeat']! as String),
+    targetInstanceId: json['targetInstanceId']! as String,
+    step: BattleStep.fromName(json['step']! as String),
+    counterPowerBonus: (json['counterPowerBonus'] as int?) ?? 0,
+    blockerUsed: (json['blockerUsed'] as bool?) ?? false,
+    remainingLeaderDamage: (json['remainingLeaderDamage'] as int?) ?? 0,
+  );
+
+  /// Returns an updated copy of this battle.
+  ActiveBattle copyWith({
+    String? targetInstanceId,
+    BattleStep? step,
+    int? counterPowerBonus,
+    bool? blockerUsed,
+    int? remainingLeaderDamage,
+  }) => ActiveBattle(
+    attackerSeat: attackerSeat,
+    attackerInstanceId: attackerInstanceId,
+    defenderSeat: defenderSeat,
+    targetInstanceId: targetInstanceId ?? this.targetInstanceId,
+    step: step ?? this.step,
+    counterPowerBonus: counterPowerBonus ?? this.counterPowerBonus,
+    blockerUsed: blockerUsed ?? this.blockerUsed,
+    remainingLeaderDamage: remainingLeaderDamage ?? this.remainingLeaderDamage,
+  );
+
+  /// Encodes this battle to JSON.
+  Map<String, Object?> toJson() => {
+    'attackerSeat': attackerSeat.name,
+    'attackerInstanceId': attackerInstanceId,
+    'defenderSeat': defenderSeat.name,
+    'targetInstanceId': targetInstanceId,
+    'step': step.name,
+    if (counterPowerBonus != 0) 'counterPowerBonus': counterPowerBonus,
+    if (blockerUsed) 'blockerUsed': true,
+    if (remainingLeaderDamage > 0)
+      'remainingLeaderDamage': remainingLeaderDamage,
+  };
+}
+
+/// Interactive choice required from a specific player before gameplay resumes.
+@immutable
+sealed class PendingPrompt {
+  const PendingPrompt();
+
+  /// Seat that must answer this prompt.
+  PlayerSeat get player;
+
+  /// Encodes this prompt to JSON.
+  Map<String, Object?> toJson();
+}
+
+/// RPS/roll winner decides whether to go first or second.
+@immutable
+final class const ChooseTurnOrderPrompt({
+  @override required final PlayerSeat player,
+}) extends PendingPrompt {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'chooseTurnOrder',
+    'player': player.name,
+  };
+}
+
+/// Player chooses whether to keep or mulligan their opening 5-card hand.
+@immutable
+final class const MulliganPrompt({@override required final PlayerSeat player})
+    extends PendingPrompt {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'mulligan', 'player': player.name};
+}
+
+/// Player chooses up to [maxTargets] card instances to resolve [pendingEffect].
+@immutable
+final class SelectTargetsPrompt extends PendingPrompt {
+  /// Creates a [SelectTargetsPrompt].
+  SelectTargetsPrompt({
+    required this.player,
+    required this.sourceInstanceId,
+    required this.abilityId,
+    required List<String> candidateInstanceIds,
+    required this.minTargets,
+    required this.maxTargets,
+    required this.pendingEffect,
+    List<EffectStep> remainingEffects = const [],
+    this.continuation = .none,
+  }) : candidateInstanceIds = List.unmodifiable(candidateInstanceIds),
+       remainingEffects = List.unmodifiable(remainingEffects);
+
+  @override
+  final PlayerSeat player;
+
+  /// Card instance whose ability is resolving.
+  final String sourceInstanceId;
+
+  /// Ability identifier being resolved.
+  final String abilityId;
+
+  /// Legal target instance IDs the player may pick from.
+  final List<String> candidateInstanceIds;
+
+  /// Minimum number of targets that must be chosen.
+  final int minTargets;
+
+  /// Maximum number of targets that may be chosen.
+  final int maxTargets;
+
+  /// Effect step waiting on target selection.
+  final EffectStep pendingEffect;
+
+  /// Subsequent effect steps queued after [pendingEffect].
+  final List<EffectStep> remainingEffects;
+
+  /// Continuation invoked after all queued effects finish.
+  final PromptContinuation continuation;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'selectTargets',
+    'player': player.name,
+    'sourceInstanceId': sourceInstanceId,
+    'abilityId': abilityId,
+    'candidateInstanceIds': candidateInstanceIds,
+    'minTargets': minTargets,
+    'maxTargets': maxTargets,
+    'pendingEffect': pendingEffect.toJson(),
+  };
+}
+
+/// Player inspects top-deck cards and picks up to 1 eligible card to add to
+/// hand; remaining cards return to the bottom of the deck.
+@immutable
+final class SelectFromRevealedPrompt extends PendingPrompt {
+  /// Creates a [SelectFromRevealedPrompt].
+  SelectFromRevealedPrompt({
+    required this.player,
+    required this.sourceInstanceId,
+    required List<CardInstance> revealedCards,
+    required List<String> eligibleInstanceIds,
+    List<EffectStep> remainingEffects = const [],
+    this.continuation = .none,
+  }) : revealedCards = List.unmodifiable(revealedCards),
+       eligibleInstanceIds = List.unmodifiable(eligibleInstanceIds),
+       remainingEffects = List.unmodifiable(remainingEffects);
+
+  @override
+  final PlayerSeat player;
+
+  /// Card instance that initiated the search.
+  final String sourceInstanceId;
+
+  /// Cards revealed from the top of [player]'s deck (hidden from opponent!).
+  final List<CardInstance> revealedCards;
+
+  /// Subset of [revealedCards] instance IDs matching the search filter.
+  final List<String> eligibleInstanceIds;
+
+  /// Remaining ability steps after search finishes.
+  final List<EffectStep> remainingEffects;
+
+  /// Continuation invoked once the search resolves.
+  final PromptContinuation continuation;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'selectFromRevealed',
+    'player': player.name,
+    'sourceInstanceId': sourceInstanceId,
+    'revealedCards': [for (final c in revealedCards) c.toJson()],
+    'eligibleInstanceIds': eligibleInstanceIds,
+  };
+}
+
+/// Defender took Life damage from a card with a `[Trigger]` ability and chooses
+/// whether to activate the Trigger (then trash) or add the card to hand.
+@immutable
+final class const LifeTriggerPrompt({
+  @override required final PlayerSeat player,
+  required final CardInstance lifeCard,
+}) extends PendingPrompt {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'lifeTrigger',
+    'player': player.name,
+    'lifeCard': lifeCard.toJson(),
+  };
+}
+
+/// All zones owned by one player.
+@immutable
+class PlayerBoardState {
+  /// Creates a [PlayerBoardState].
+  PlayerBoardState({
+    required this.seat,
+    required this.leader,
+    required List<CardInstance> characters,
+    required this.activeDon,
+    required this.restedDon,
+    required this.donDeck,
+    required List<CardInstance> deck,
+    required List<CardInstance> hand,
+    required List<CardInstance> life,
+    required List<CardInstance> trash,
+    this.stage,
+  }) : characters = List.unmodifiable(characters),
+       deck = List.unmodifiable(deck),
+       hand = List.unmodifiable(hand),
+       life = List.unmodifiable(life),
+       trash = List.unmodifiable(trash);
+
+  /// Seat that owns this board.
+  final PlayerSeat seat;
+
+  /// The player's Leader card (always in play).
+  final CardInstance leader;
+
+  /// Up to [maxCharactersInPlay] Characters currently on the board.
+  final List<CardInstance> characters;
+
+  /// Optional Stage card currently in play (max 1).
+  final CardInstance? stage;
+
+  /// Active (untapped) Energy cards in the Cost Area.
+  final int activeDon;
+
+  /// Rested (tapped) Energy cards in the Cost Area.
+  final int restedDon;
+
+  /// Remaining Energy cards in the Energy Deck.
+  final int donDeck;
+
+  /// Main Deck ordered from top (index 0) to bottom (last index).
+  final List<CardInstance> deck;
+
+  /// Cards currently in the player's hand.
+  final List<CardInstance> hand;
+
+  /// Life Area ordered from top (index 0, next taken) to bottom.
+  final List<CardInstance> life;
+
+  /// Public Trash pile ordered from oldest (index 0) to newest (last).
+  final List<CardInstance> trash;
+
+  /// Total Energy currently controlled across all zones (should always be 10).
+  int get totalDon =>
+      donDeck +
+      activeDon +
+      restedDon +
+      leader.attachedDon +
+      characters.fold<int>(0, (sum, c) => sum + c.attachedDon);
+
+  /// Returns an updated copy of this board state.
+  PlayerBoardState copyWith({
+    CardInstance? leader,
+    List<CardInstance>? characters,
+    CardInstance? stage,
+    bool clearStage = false,
+    int? activeDon,
+    int? restedDon,
+    int? donDeck,
+    List<CardInstance>? deck,
+    List<CardInstance>? hand,
+    List<CardInstance>? life,
+    List<CardInstance>? trash,
+  }) => PlayerBoardState(
+    seat: seat,
+    leader: leader ?? this.leader,
+    characters: characters ?? this.characters,
+    stage: clearStage ? null : (stage ?? this.stage),
+    activeDon: activeDon ?? this.activeDon,
+    restedDon: restedDon ?? this.restedDon,
+    donDeck: donDeck ?? this.donDeck,
+    deck: deck ?? this.deck,
+    hand: hand ?? this.hand,
+    life: life ?? this.life,
+    trash: trash ?? this.trash,
+  );
+}
+
+/// Public structured event entry emitted into the match log.
+///
+/// Events must never expose hidden card IDs (such as cards drawn into hand or
+/// face-down Life cards) so logs are safe to broadcast to both seats and
+/// spectators.
+@immutable
+class const GameLogEntry({
+  required final int sequence,
+  required final int turnNumber,
+  required final PlayerSeat? actor,
+  required final String type,
+  required final String message,
+}) {
+  /// Decodes a [GameLogEntry] from JSON.
+  factory GameLogEntry.fromJson(Map<String, Object?> json) => GameLogEntry(
+    sequence: json['sequence']! as int,
+    turnNumber: json['turnNumber']! as int,
+    actor: switch (json['actor']) {
+      final String s => PlayerSeat.fromName(s),
+      _ => null,
+    },
+    type: json['type']! as String,
+    message: json['message']! as String,
+  );
+
+  /// Encodes this entry to JSON.
+  Map<String, Object?> toJson() => {
+    'sequence': sequence,
+    'turnNumber': turnNumber,
+    if (actor != null) 'actor': actor!.name,
+    'type': type,
+    'message': message,
+  };
+}
+
+/// Complete authoritative state of a 1v1 Corsair card battle match.
+@immutable
+class GameState {
+  /// Creates a [GameState].
+  GameState({
+    required this.matchId,
+    required this.turnNumber,
+    required this.firstPlayer,
+    required this.activePlayer,
+    required this.phase,
+    required this.p1,
+    required this.p2,
+    required this.rngState,
+    required this.sequence,
+    this.battle,
+    List<StatModifier> powerModifiers = const [],
+    List<StatModifier> costModifiers = const [],
+    this.pendingPrompt,
+    this.winner,
+    this.endReason,
+    List<GameLogEntry> log = const [],
+  }) : powerModifiers = List.unmodifiable(powerModifiers),
+       costModifiers = List.unmodifiable(costModifiers),
+       log = List.unmodifiable(log);
+
+  /// Match identifier.
+  final String matchId;
+
+  /// 1-based match turn counter (1 = first player's 1st turn, 2 = second
+  /// player's 1st turn, 3 = first player's 2nd turn, ...).
+  final int turnNumber;
+
+  /// Seat that goes first (decided during setup).
+  final PlayerSeat firstPlayer;
+
+  /// Seat whose turn is currently active.
+  final PlayerSeat activePlayer;
+
+  /// Current lifecycle/turn phase.
+  final TurnPhase phase;
+
+  /// Board state for Player 1.
+  final PlayerBoardState p1;
+
+  /// Board state for Player 2.
+  final PlayerBoardState p2;
+
+  /// Active battle if combat is currently underway in the Main Phase.
+  final ActiveBattle? battle;
+
+  /// Active temporary power modifiers.
+  final List<StatModifier> powerModifiers;
+
+  /// Active temporary cost modifiers.
+  final List<StatModifier> costModifiers;
+
+  /// Interactive choice blocking normal phase actions until resolved.
+  final PendingPrompt? pendingPrompt;
+
+  /// Deterministic 32-bit PRNG state for subsequent shuffles.
+  final int rngState;
+
+  /// Monotonic action sequence counter.
+  final int sequence;
+
+  /// Winning seat when [phase] is [TurnPhase.gameOver].
+  final PlayerSeat? winner;
+
+  /// Reason the match ended when [phase] is [TurnPhase.gameOver].
+  final EndReason? endReason;
+
+  /// Public combat & action log (guaranteed free of hidden card IDs).
+  final List<GameLogEntry> log;
+
+  /// Whether this match has ended.
+  bool get isGameOver => phase == .gameOver;
+
+  /// Returns the board owned by [seat].
+  PlayerBoardState boardOf(PlayerSeat seat) => seat == .p1 ? p1 : p2;
+
+  /// Computes effective combat power of [card] owned by [owner].
+  int effectivePower(PlayerSeat owner, CardInstance card, CardCatalog catalog) {
+    final def = catalog.require(card.cardId);
+    var power = def.power ?? 0;
+    if (owner == activePlayer) {
+      power += card.attachedDon * 1000;
+    }
+    for (final mod in powerModifiers) {
+      if (mod.targetInstanceId == card.instanceId) {
+        power += mod.delta;
+      }
+    }
+    if (battle != null && battle!.targetInstanceId == card.instanceId) {
+      power += battle!.counterPowerBonus;
+    }
+    return power;
+  }
+
+  /// Computes effective Energy cost of [card] (clamped at >= 0).
+  int effectiveCost(CardInstance card, CardCatalog catalog) {
+    final def = catalog.require(card.cardId);
+    var cost = def.cost ?? 0;
+    for (final mod in costModifiers) {
+      if (mod.targetInstanceId == card.instanceId) {
+        cost += mod.delta;
+      }
+    }
+    return cost < 0 ? 0 : cost;
+  }
+
+  /// Finds a card instance currently in play (Leader, Character, or Stage).
+  (PlayerSeat, CardInstance)? findInPlay(String instanceId) {
+    for (final board in [p1, p2]) {
+      if (board.leader.instanceId == instanceId) {
+        return (board.seat, board.leader);
+      }
+      for (final char in board.characters) {
+        if (char.instanceId == instanceId) {
+          return (board.seat, char);
+        }
+      }
+      if (board.stage?.instanceId == instanceId) {
+        return (board.seat, board.stage!);
+      }
+    }
+    return null;
+  }
+
+  /// Returns an updated copy of this state.
+  GameState copyWith({
+    int? turnNumber,
+    PlayerSeat? firstPlayer,
+    PlayerSeat? activePlayer,
+    TurnPhase? phase,
+    PlayerBoardState? p1,
+    PlayerBoardState? p2,
+    ActiveBattle? battle,
+    bool clearBattle = false,
+    List<StatModifier>? powerModifiers,
+    List<StatModifier>? costModifiers,
+    PendingPrompt? pendingPrompt,
+    bool clearPrompt = false,
+    int? rngState,
+    int? sequence,
+    PlayerSeat? winner,
+    EndReason? endReason,
+    List<GameLogEntry>? log,
+  }) => GameState(
+    matchId: matchId,
+    turnNumber: turnNumber ?? this.turnNumber,
+    firstPlayer: firstPlayer ?? this.firstPlayer,
+    activePlayer: activePlayer ?? this.activePlayer,
+    phase: phase ?? this.phase,
+    p1: p1 ?? this.p1,
+    p2: p2 ?? this.p2,
+    battle: clearBattle ? null : (battle ?? this.battle),
+    powerModifiers: powerModifiers ?? this.powerModifiers,
+    costModifiers: costModifiers ?? this.costModifiers,
+    pendingPrompt: clearPrompt ? null : (pendingPrompt ?? this.pendingPrompt),
+    rngState: rngState ?? this.rngState,
+    sequence: sequence ?? this.sequence,
+    winner: winner ?? this.winner,
+    endReason: endReason ?? this.endReason,
+    log: log ?? this.log,
+  );
+
+  /// Replaces the board for [seat] with [board].
+  GameState withBoard(PlayerSeat seat, PlayerBoardState board) =>
+      seat == .p1 ? copyWith(p1: board) : copyWith(p2: board);
+}

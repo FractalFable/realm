@@ -1,0 +1,349 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show stderr;
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:realm_auth/realm_auth.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_server_kit/realm_server_kit.dart';
+import 'package:relic/relic.dart' hide Result;
+import 'package:web_socket/web_socket.dart'
+    show TextDataReceived, WebSocketEvent;
+
+import '../matches/match_service.dart';
+
+/// Manages authenticated per-match WebSocket connections, seat-projected
+/// snapshots, action dispatch, presence updates, and disconnect grace timers.
+class MatchSocketHub(
+  final MatchService _matches, {
+  final Duration disconnectGrace = const Duration(seconds: 90),
+  final DateTime Function() clock = DateTime.now,
+}) {
+  final Map<String, _MatchRoom> _rooms = {};
+
+  /// Registers `GET /api/v1/matches/:matchId/ws` on [app].
+  void register(RelicApp app, AuthService auth) {
+    final authenticator = SessionAuthenticator.anyone(auth);
+    app.get('/api/v1/matches/:matchId/ws', (request) async {
+      if (!isSameOrigin(request)) {
+        return jsonError(403, 'forbidden', 'Only the app itself can connect.');
+      }
+
+      final CurrentSession session;
+      try {
+        switch (await authenticator.authenticate(request)) {
+          case Err(:final error):
+            return jsonError(
+              error.code == .forbidden ? 403 : 401,
+              error.code.name,
+              error.message,
+            );
+          case Ok(:final value):
+            session = value;
+        }
+      } on Object catch (e, stack) {
+        stderr.writeln('/api/v1/matches/:matchId/ws: ${e.runtimeType}\n$stack');
+        return jsonError(500, 'internalError', 'Something went wrong.');
+      }
+
+      final matchId = request.rawPathParameters[#matchId];
+      if (matchId == null || matchId.isEmpty) {
+        return jsonError(400, 'badRequest', 'Missing matchId.');
+      }
+
+      final match = await _matches.loadMatch(matchId);
+      if (match == null) {
+        return jsonError(404, 'notFound', 'Match not found.');
+      }
+
+      final accountId = session.details.accountId;
+      final viewer = match.viewerFor(accountId);
+      if (viewer == null) {
+        return jsonError(
+          403,
+          'forbidden',
+          'Spectators are not allowed in this match.',
+        );
+      }
+
+      return WebSocketUpgrade(
+        (socket) => _onConnect(
+          match: match,
+          accountId: accountId,
+          viewer: viewer,
+          socket: socket,
+        ),
+      );
+    });
+  }
+
+  void _onConnect({
+    required ActiveMatch match,
+    required String accountId,
+    required ViewerRole viewer,
+    required RelicWebSocket socket,
+  }) {
+    socket.pingInterval = LiveEvent.heartbeatInterval;
+    final room = _rooms.putIfAbsent(match.meta.id, _MatchRoom.new);
+    final peer = _ConnectedPeer(
+      accountId: accountId,
+      viewer: viewer,
+      socket: socket,
+    );
+    room.peers.add(peer);
+
+    if (viewer.seat case final seat?) {
+      room.cancelGraceTimer(seat);
+      _broadcast(
+        room,
+        MatchPresenceMessage(seat: seat, connected: true),
+        exclude: peer,
+      );
+    }
+
+    _send(peer, _snapshotFor(match, room, viewer));
+    unawaited(_readLoop(match, room, peer));
+  }
+
+  Future<void> _readLoop(
+    ActiveMatch match,
+    _MatchRoom room,
+    _ConnectedPeer peer,
+  ) async {
+    try {
+      await for (final event in peer.socket.events) {
+        await _handleEvent(match, room, peer, event);
+      }
+    } on Object catch (e) {
+      stderr.writeln('match_ws_read(${match.meta.id}): ${e.runtimeType}');
+    } finally {
+      _onDisconnect(match, room, peer);
+    }
+  }
+
+  Future<void> _handleEvent(
+    ActiveMatch match,
+    _MatchRoom room,
+    _ConnectedPeer peer,
+    WebSocketEvent event,
+  ) async {
+    if (event is! TextDataReceived) {
+      return;
+    }
+    final MatchClientMessage message;
+    try {
+      final decoded = jsonDecode(event.text);
+      if (decoded is! Map<String, Object?>) {
+        throw const FormatException('Expected JSON object.');
+      }
+      message = MatchClientMessage.fromJson(decoded);
+    } on FormatException {
+      _send(
+        peer,
+        MatchActionRejectedMessage(
+          code: .invalidPromptResponse,
+          message: 'Invalid message JSON.',
+          currentSequence: match.state.sequence,
+        ),
+      );
+      return;
+      // Protocol decoders report malformed payloads as ArgumentError or TypeError.
+      // ignore: avoid_catching_errors
+    } on Error {
+      _send(
+        peer,
+        MatchActionRejectedMessage(
+          code: .invalidPromptResponse,
+          message: 'Invalid match message.',
+          currentSequence: match.state.sequence,
+        ),
+      );
+      return;
+    }
+
+    switch (message) {
+      case PingMatchMessage():
+        _send(peer, const MatchPongMessage());
+      case RequestResyncMessage():
+        final latest = await _matches.loadMatch(match.meta.id) ?? match;
+        _send(peer, _snapshotFor(latest, room, peer.viewer));
+      case SubmitMatchActionMessage(:final expectedSequence, :final action):
+        if (peer.viewer == .spectator) {
+          _send(
+            peer,
+            MatchActionRejectedMessage(
+              code: .notYourTurn,
+              message: 'Spectators cannot submit match actions.',
+              currentSequence: match.state.sequence,
+            ),
+          );
+          return;
+        }
+        final outcome = await _matches.submitAction(
+          matchId: match.meta.id,
+          accountId: peer.accountId,
+          expectedSequence: expectedSequence,
+          action: action,
+        );
+        switch (outcome) {
+          case MatchActionRejected(:final message):
+            _send(peer, message);
+          case MatchActionAccepted(match: final updated):
+            if (updated.state.isGameOver) {
+              room.cancelAllGraceTimers();
+            }
+            _broadcastSnapshots(updated, room);
+        }
+    }
+  }
+
+  void _onDisconnect(ActiveMatch match, _MatchRoom room, _ConnectedPeer peer) {
+    if (!room.peers.remove(peer)) {
+      return;
+    }
+
+    final current = _matches.cachedMatch(match.meta.id) ?? match;
+    if (peer.viewer.seat case final seat?) {
+      if (!room.isSeatConnected(seat) && !current.state.isGameOver) {
+        final deadline = clock().toUtc().add(disconnectGrace);
+        _broadcast(
+          room,
+          MatchPresenceMessage(
+            seat: seat,
+            connected: false,
+            reconnectDeadlineMs: deadline.millisecondsSinceEpoch,
+          ),
+        );
+        room.startGraceTimer(
+          seat,
+          disconnectGrace,
+          () => unawaited(_onGraceExpired(match.meta.id, seat)),
+        );
+      }
+    }
+
+    if (room.isEmpty) {
+      _rooms.remove(match.meta.id);
+    }
+  }
+
+  Future<void> _onGraceExpired(String matchId, PlayerSeat seat) async {
+    final room = _rooms[matchId];
+    if (room != null && room.isSeatConnected(seat)) {
+      return;
+    }
+    room?.cancelGraceTimer(seat);
+    try {
+      final updated = await _matches.forfeitDisconnected(matchId, seat);
+      if (updated != null && room != null) {
+        room.cancelAllGraceTimers();
+        _broadcastSnapshots(updated, room);
+      }
+    } on Object catch (e) {
+      stderr.writeln('match_ws_grace($matchId): ${e.runtimeType}');
+    } finally {
+      if (room != null && room.isEmpty) {
+        _rooms.remove(matchId);
+      }
+    }
+  }
+
+  MatchSnapshotMessage _snapshotFor(
+    ActiveMatch match,
+    _MatchRoom room,
+    ViewerRole viewer,
+  ) => MatchSnapshotMessage(
+    state: projectGameState(match.state, viewer),
+    p1Handle: match.p1Handle,
+    p2Handle: match.p2Handle,
+    p1Connected: room.isSeatConnected(.p1),
+    p2Connected: room.isSeatConnected(.p2),
+  );
+
+  void _broadcastSnapshots(ActiveMatch match, _MatchRoom room) {
+    for (final peer in room.peers.toList()) {
+      _send(peer, _snapshotFor(match, room, peer.viewer));
+    }
+  }
+
+  void _broadcast(
+    _MatchRoom room,
+    MatchServerMessage message, {
+    _ConnectedPeer? exclude,
+  }) {
+    final encoded = jsonEncode(message.toJson());
+    for (final peer in room.peers.toList()) {
+      if (identical(peer, exclude)) {
+        continue;
+      }
+      _sendRaw(peer, encoded);
+    }
+  }
+
+  void _send(_ConnectedPeer peer, MatchServerMessage message) =>
+      _sendRaw(peer, jsonEncode(message.toJson()));
+
+  void _sendRaw(_ConnectedPeer peer, String encoded) {
+    try {
+      peer.socket.trySendText(encoded);
+    } on Exception {
+      // Closed socket cleanup runs when the event stream ends.
+    }
+  }
+
+  /// Cancels all disconnect grace timers and closes every active match socket.
+  Future<void> close() async {
+    final rooms = _rooms.values.toList();
+    _rooms.clear();
+    for (final room in rooms) {
+      room.cancelAllGraceTimers();
+      for (final peer in room.peers.toList()) {
+        await peer.socket.tryClose(1001, 'Server shutting down.');
+      }
+      room.peers.clear();
+    }
+  }
+}
+
+final class _ConnectedPeer {
+  _ConnectedPeer({
+    required this.accountId,
+    required this.viewer,
+    required this.socket,
+  });
+
+  final String accountId;
+  final ViewerRole viewer;
+  final RelicWebSocket socket;
+}
+
+final class _MatchRoom {
+  final Set<_ConnectedPeer> peers = {};
+  final Map<PlayerSeat, Timer> _graceTimers = {};
+
+  bool isSeatConnected(PlayerSeat seat) =>
+      peers.any((peer) => peer.viewer.seat == seat);
+
+  bool get isEmpty => peers.isEmpty && _graceTimers.isEmpty;
+
+  void startGraceTimer(
+    PlayerSeat seat,
+    Duration delay,
+    void Function() onExpired,
+  ) {
+    _graceTimers[seat]?.cancel();
+    _graceTimers[seat] = Timer(delay, onExpired);
+  }
+
+  void cancelGraceTimer(PlayerSeat seat) {
+    _graceTimers.remove(seat)?.cancel();
+  }
+
+  void cancelAllGraceTimers() {
+    for (final timer in _graceTimers.values) {
+      timer.cancel();
+    }
+    _graceTimers.clear();
+  }
+}

@@ -1,0 +1,161 @@
+-- The whole schema after all migrations, for reading. A test compares the two,
+-- so change this file together with every new migration.
+
+-- From packages/realm_auth.
+
+-- Who can sign in. What an app knows about a person beyond this (such as a
+-- display name) goes in the app's own table. Accounts are disabled, not deleted.
+CREATE TABLE accounts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  -- Printable ASCII in lower case, so that one address is always one account.
+  email text NOT NULL UNIQUE
+    CHECK (email ~ '^[!-?\[-~]+@[!-?\[-~]+$' AND char_length(email) <= 254),
+  role text NOT NULL CHECK (role IN ('admin', 'member')),
+  -- NULL until the person opens their link and picks a password.
+  password_hash text CHECK (password_hash LIKE '$argon2id$%'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  disabled_at timestamptz
+);
+
+-- The browser holds the random session id. Here is only its SHA-256 hash, so
+-- a leaked backup signs nobody in.
+CREATE TABLE sessions (
+  id_hash bytea PRIMARY KEY CHECK (octet_length(id_hash) = 32),
+  account_id uuid NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL,
+  last_used_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL CHECK (expires_at > created_at),
+  -- Set while an admin has confirmed their password for admin actions.
+  elevated_at timestamptz,
+  elevated_last_used_at timestamptz,
+  CHECK ((elevated_at IS NULL) = (elevated_last_used_at IS NULL))
+);
+
+CREATE INDEX sessions_account_id_idx ON sessions (account_id);
+
+-- Browsers that an account signed in from before. This signs nobody in. It
+-- only keeps strangers' failed attempts from locking out the real person.
+-- A shared tablet has one row for everyone who uses it.
+CREATE TABLE known_devices (
+  token_hash bytea NOT NULL CHECK (octet_length(token_hash) = 32),
+  account_id uuid NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  PRIMARY KEY (token_hash, account_id)
+);
+
+CREATE INDEX known_devices_account_id_idx ON known_devices (account_id);
+
+-- Links that work once. Using one deletes its row.
+CREATE TABLE one_time_tokens (
+  token_hash bytea PRIMARY KEY CHECK (octet_length(token_hash) = 32),
+  purpose text NOT NULL CHECK (purpose IN ('setup', 'invite')),
+  -- UNIQUE: a new invite has to replace the previous one.
+  account_id uuid UNIQUE REFERENCES accounts (id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  -- The setup link creates its account. An invite belongs to one.
+  CHECK ((purpose = 'invite') = (account_id IS NOT NULL))
+);
+
+CREATE UNIQUE INDEX one_time_tokens_setup_idx ON one_time_tokens (purpose)
+  WHERE purpose = 'setup';
+
+-- At most one row. Without it, the defaults here apply.
+CREATE TABLE auth_settings (
+  only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),
+  idle_minutes integer NOT NULL DEFAULT 30 CHECK (idle_minutes BETWEEN 5 AND 120)
+);
+
+-- From this server.
+
+-- Player profiles and ratings, stored separately from realm_auth accounts.
+CREATE TABLE player_profiles (
+  account_id uuid PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+  handle text NOT NULL CHECK (char_length(handle) BETWEEN 3 AND 24),
+  avatar_seed integer NOT NULL DEFAULT 1,
+  mmr_casual integer NOT NULL DEFAULT 1000,
+  mmr_ranked integer NOT NULL DEFAULT 1000,
+  wins integer NOT NULL DEFAULT 0 CHECK (wins >= 0),
+  losses integer NOT NULL DEFAULT 0 CHECK (losses >= 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX player_profiles_lower_handle_idx
+  ON player_profiles (lower(handle));
+
+-- Cloud-persisted player decks with server-computed legality flags.
+CREATE TABLE decks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_account_id uuid NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+  name text NOT NULL CHECK (char_length(trim(name)) BETWEEN 1 AND 80),
+  leader_card_id text NOT NULL,
+  main_deck_jsonb jsonb NOT NULL,
+  is_valid boolean NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX decks_owner_updated_idx
+  ON decks (owner_account_id, updated_at DESC);
+
+-- Multiplayer rooms and Casual/Ranked matchmaking queue.
+CREATE TABLE rooms (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code text NOT NULL UNIQUE,
+  title text NOT NULL CHECK (char_length(trim(title)) BETWEEN 1 AND 80),
+  visibility text NOT NULL CHECK (visibility IN ('publicRoom', 'privateRoom')),
+  status text NOT NULL CHECK (status IN ('waiting', 'active', 'finished')),
+  host_account_id uuid NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+  host_deck_jsonb jsonb NOT NULL,
+  guest_account_id uuid REFERENCES accounts (id) ON DELETE SET NULL,
+  allow_spectators boolean NOT NULL DEFAULT true,
+  match_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX rooms_status_visibility_idx
+  ON rooms (status, visibility, created_at DESC);
+
+CREATE TABLE matchmaking_queue (
+  account_id uuid PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+  mode text NOT NULL CHECK (mode IN ('casual', 'ranked')),
+  deck_jsonb jsonb NOT NULL,
+  mmr integer NOT NULL,
+  enqueued_at timestamptz NOT NULL DEFAULT now(),
+  matched_match_id uuid
+);
+
+CREATE INDEX matchmaking_queue_mode_enqueued_idx
+  ON matchmaking_queue (mode, enqueued_at ASC)
+  WHERE matched_match_id IS NULL;
+
+-- Authoritative match records and deterministic action logs for replays.
+CREATE TABLE matches (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  mode text NOT NULL CHECK (mode IN ('room', 'casual', 'ranked')),
+  p1_account_id uuid NOT NULL REFERENCES accounts (id),
+  p2_account_id uuid NOT NULL REFERENCES accounts (id),
+  seed integer NOT NULL,
+  pack_version text NOT NULL,
+  p1_deck_jsonb jsonb NOT NULL,
+  p2_deck_jsonb jsonb NOT NULL,
+  allow_spectators boolean NOT NULL DEFAULT true,
+  status text NOT NULL CHECK (status IN ('active', 'finished')),
+  winner_seat text CHECK (winner_seat IN ('p1', 'p2')),
+  end_reason text CHECK (
+    end_reason IN ('zeroLifeDamage', 'deckOut', 'concede', 'disconnectForfeit')
+  ),
+  started_at timestamptz NOT NULL DEFAULT now(),
+  ended_at timestamptz
+);
+
+CREATE INDEX matches_started_idx ON matches (started_at DESC);
+CREATE INDEX matches_p1_idx ON matches (p1_account_id);
+CREATE INDEX matches_p2_idx ON matches (p2_account_id);
+
+CREATE TABLE match_actions (
+  match_id uuid NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+  seq integer NOT NULL CHECK (seq >= 1),
+  actor_seat text NOT NULL CHECK (actor_seat IN ('p1', 'p2')),
+  action_jsonb jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (match_id, seq)
+);

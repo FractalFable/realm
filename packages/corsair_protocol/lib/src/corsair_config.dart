@@ -1,0 +1,72 @@
+import 'package:meta/meta.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+
+/// How new player accounts may join a Corsair server instance.
+enum RegistrationMode {
+  open,
+  inviteOnly;
+
+  /// Parses a [RegistrationMode] from its wire [name].
+  static RegistrationMode fromName(String name) =>
+      values.asNameMap()[name] ??
+      (throw ArgumentError.value(
+        name,
+        'registrationMode',
+        'Unknown RegistrationMode.',
+      ));
+}
+
+/// Public runtime configuration returned to Corsair clients on startup.
+@immutable
+class const CorsairConfigDto({
+  required final RegistrationMode registrationMode,
+  final String resourceLabel = 'Energy',
+  final String? cardPackUrl,
+  final String? packVersion,
+}) {
+  /// Decodes a [CorsairConfigDto] from JSON.
+  factory CorsairConfigDto.fromJson(Map<String, Object?> json) =>
+      CorsairConfigDto(
+        registrationMode: RegistrationMode.fromName(
+          json['registrationMode']! as String,
+        ),
+        resourceLabel: (json['resourceLabel'] as String?) ?? 'Energy',
+        cardPackUrl: json['cardPackUrl'] as String?,
+        packVersion: json['packVersion'] as String?,
+      );
+
+  /// Encodes this config to JSON.
+  Map<String, Object?> toJson() => {
+    'registrationMode': registrationMode.name,
+    'resourceLabel': resourceLabel,
+    if (cardPackUrl != null) 'cardPackUrl': cardPackUrl,
+    if (packVersion != null) 'packVersion': packVersion,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CorsairConfigDto &&
+          other.registrationMode == registrationMode &&
+          other.resourceLabel == resourceLabel &&
+          other.cardPackUrl == cardPackUrl &&
+          other.packVersion == packVersion);
+
+  @override
+  int get hashCode =>
+      Object.hash(registrationMode, resourceLabel, cardPackUrl, packVersion);
+}
+
+/// Fetches public Corsair runtime settings (registration mode and optional
+/// operator-configured card pack manifest URL).
+const getCorsairConfig = Endpoint<EmptyPayload, CorsairConfigDto>.get(
+  '/api/v1/corsair/config',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: _encodeEmpty,
+  decodeResponse: CorsairConfigDto.fromJson,
+  encodeResponse: _encodeConfig,
+  requiresAuth: false,
+);
+
+Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
+Map<String, Object?> _encodeConfig(CorsairConfigDto value) => value.toJson();

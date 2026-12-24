@@ -1,0 +1,10 @@
+/// Deck builder, text decklist import/export, and legality validation for
+/// Corsair.
+library;
+
+export 'src/cubit/deck_builder_cubit.dart';
+export 'src/cubit/deck_builder_state.dart';
+export 'src/repositories/deck_repository.dart';
+export 'src/ui/cost_curve_chart.dart';
+export 'src/ui/deck_builder_screen.dart';
+export 'src/ui/deck_card_tile.dart';

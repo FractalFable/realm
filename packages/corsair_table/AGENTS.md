@@ -1,0 +1,17 @@
+# packages/corsair_table
+
+- **Purpose**: Responsive interactive card battle playmat, solo bot, goldfish, online match, and replay UI.
+- **Allowed deps**: `corsair_core`, `corsair_protocol`, `flutter_bloc`, `material_ui`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`, `web_socket`. Do not import any other `corsair_<feature>` package.
+- **Public API**: `lib/corsair_table.dart` exports:
+  - `MatchSessionRepository`, `WebSocketMatchRepository`, `FakeMatchSessionRepository`
+  - `TableMode`, `TableState`, `TableIdle`, `TableConnecting`, `TableActive`, `TableError`, `ProjectedGameStateMetrics`
+  - `TableCubit`
+  - `GameTableScreen`, `BoardCardTile`, `CardBackTile`, `cardColorAccent`, `cardKeywordLabel`
+  - `showCardInspectorDialog`, `showCombatLogSheet`, `showTrashViewerDialog`, `showReplaceCharacterDialog`, `confirmConcedeDialog`
+- **Commands**: `dart format packages/corsair_table`, `dart analyze --fatal-infos packages/corsair_table`, `(cd packages/corsair_table && flutter test --reporter=failures-only)`.
+- **Invariants**:
+  - Zero copyrighted or trademarked franchise names, card codes, images, or resource names; always display `catalog.manifest.resourceLabel` (defaulting to `Energy`).
+  - Zero hardcoded `http(s)://` or `ws(s)://` URLs in `lib/`; `WebSocketMatchRepository` derives match socket URIs strictly from `ClientEndpointConfig.endpoint(matchWebSocketPath(matchId))`.
+  - No code generation; keep `TableState` sealed and immutable, and keep playmat rendering self-contained from `CardDefinition` and `CardInstance` across light/dark `RealmTheme` and compact/expanded viewports.
+  - Replay mode never dispatches gameplay mutations and steps deterministically via `replayToStep`.
+- **Tier**: at least Tier 2; run `./scripts/changes.py`.

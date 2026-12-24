@@ -1,0 +1,739 @@
+import 'dart:async';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../repositories/match_repository.dart';
+import 'table_state.dart';
+
+/// Maximum automated opponent actions stepped in a single turn sequence.
+const int _maxBotStepsPerTurn = 512;
+
+/// Coordinates solo bot, goldfish, online WebSocket, and deterministic replay
+/// match sessions for `GameTableScreen`.
+class TableCubit extends Cubit<TableState> {
+  /// Creates a [TableCubit] backed by [catalog] and an optional
+  /// online repository for online play.
+  TableCubit({required CardCatalog catalog, this._onlineRepository})
+    : _catalog = catalog,
+      _engine = GameEngine(catalog),
+      _bot = SoloBot(catalog),
+      super(const TableIdle());
+
+  final CardCatalog _catalog;
+  final GameEngine _engine;
+  final SoloBot _bot;
+  final MatchSessionRepository? _onlineRepository;
+
+  StreamSubscription<MatchServerMessage>? _onlineSubscription;
+  GameState? _localState;
+  GameState? _replayGameState;
+  DeckList? _localP1Deck;
+  DeckList? _localP2Deck;
+  int? _localSeed;
+  final List<ReplayActionEntry> _localActions = [];
+  bool _p1Connected = true;
+  bool _p2Connected = true;
+
+  /// Active card catalog used to render cards and resolve rules.
+  CardCatalog get catalog => _catalog;
+
+  /// Returns a [ReplayRecord] for the current local solo or goldfish match,
+  /// or `null` when no local match is loaded.
+  ReplayRecord? get localReplayRecord {
+    final local = _localState;
+    final p1Deck = _localP1Deck;
+    final p2Deck = _localP2Deck;
+    final seed = _localSeed;
+    if (local == null || p1Deck == null || p2Deck == null || seed == null) {
+      return null;
+    }
+    return ReplayRecord(
+      matchId: local.matchId,
+      packVersion: _catalog.manifest.version,
+      seed: seed,
+      p1Deck: p1Deck,
+      p2Deck: p2Deck,
+      actions: List<ReplayActionEntry>.of(_localActions),
+    );
+  }
+
+  /// Starts an offline match against [SoloBot] using [playerDeck].
+  Future<void> startSoloBot({
+    required DeckList playerDeck,
+    DeckList? botDeck,
+    int seed = 42,
+    String playerHandle = 'You',
+    String botHandle = 'Solo Bot',
+  }) async {
+    await _disconnectOnline();
+    final resolvedBotDeck = botDeck ?? _defaultOpponentDeck(playerDeck);
+    _startLocalMatch(
+      mode: .soloBot,
+      matchId: 'solo_$seed',
+      playerDeck: playerDeck,
+      opponentDeck: resolvedBotDeck,
+      seed: seed,
+      p1Handle: playerHandle,
+      p2Handle: botHandle,
+    );
+  }
+
+  /// Starts a single-player goldfish testing session where P2 passively passes
+  /// prompts, blocks, counters, and turns.
+  Future<void> startGoldfish({
+    required DeckList playerDeck,
+    int seed = 42,
+    String playerHandle = 'You',
+    String goldfishHandle = 'Goldfish',
+  }) async {
+    await _disconnectOnline();
+    _startLocalMatch(
+      mode: .goldfish,
+      matchId: 'goldfish_$seed',
+      playerDeck: playerDeck,
+      opponentDeck: playerDeck,
+      seed: seed,
+      p1Handle: playerHandle,
+      p2Handle: goldfishHandle,
+    );
+  }
+
+  /// Connects to an authoritative online match session for [matchId].
+  Future<void> joinOnlineMatch({required String matchId}) async {
+    final repository = _onlineRepository;
+    if (repository == null) {
+      emit(const TableError('Online match transport is not configured.'));
+      return;
+    }
+    await _disconnectOnline();
+    _clearLocalMatch();
+    _p1Connected = true;
+    _p2Connected = true;
+    emit(TableConnecting(matchId: matchId));
+
+    _onlineSubscription = repository.messages.listen(
+      _handleServerMessage,
+      onError: (Object error) {
+        if (isClosed) {
+          return;
+        }
+        final current = state;
+        if (current is TableActive) {
+          emit(current.copyWith(errorBanner: 'Connection error: $error'));
+        } else {
+          emit(TableError('Connection error: $error'));
+        }
+      },
+    );
+
+    try {
+      await repository.connect(matchId);
+      // Repository implementations may throw platform-specific connection errors.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      await _disconnectOnline();
+      if (!isClosed) {
+        emit(TableError('Failed to connect to match "$matchId": $error'));
+      }
+    }
+  }
+
+  /// Loads a deterministic [ReplayRecord] at [initialStep] from [viewer]'s
+  /// perspective.
+  Future<void> loadReplay({
+    required ReplayRecord record,
+    String p1Handle = 'Player 1',
+    String p2Handle = 'Player 2',
+    ViewerRole viewer = .spectator,
+    int initialStep = 0,
+  }) async {
+    await _disconnectOnline();
+    _clearLocalMatch();
+    final clamped = initialStep.clamp(0, record.actions.length);
+    switch (replayToStep(_catalog, record, clamped)) {
+      case EngineOk(:final value):
+        _replayGameState = value;
+        emit(
+          TableActive(
+            mode: .replay,
+            projectedState: projectGameState(value, viewer),
+            p1Handle: p1Handle,
+            p2Handle: p2Handle,
+            replayStep: clamped,
+            replayTotalSteps: record.actions.length,
+            replayRecord: record,
+          ),
+        );
+      case EngineErr(:final error):
+        emit(TableError('Failed to load replay: ${error.message}'));
+    }
+  }
+
+  /// Advances or rewinds an active replay by [delta] steps.
+  void stepReplay(int delta) {
+    final current = state;
+    if (current is! TableActive || current.mode != .replay) {
+      return;
+    }
+    final step = current.replayStep ?? 0;
+    seekReplay(step + delta);
+  }
+
+  /// Seeks an active replay to [step] (clamped to `0..replayTotalSteps`).
+  void seekReplay(int step) {
+    final current = state;
+    if (current is! TableActive ||
+        current.mode != .replay ||
+        current.replayRecord == null) {
+      return;
+    }
+    final record = current.replayRecord!;
+    final clamped = step.clamp(0, record.actions.length);
+    switch (replayToStep(_catalog, record, clamped)) {
+      case EngineOk(:final value):
+        _replayGameState = value;
+        emit(
+          current.copyWith(
+            projectedState: projectGameState(
+              value,
+              current.projectedState.viewer,
+            ),
+            replayStep: clamped,
+            replayTotalSteps: record.actions.length,
+            clearSelectedHand: true,
+            clearSelectedAttacker: true,
+            attachingEnergy: false,
+            clearErrorBanner: true,
+          ),
+        );
+      case EngineErr(:final error):
+        emit(current.copyWith(errorBanner: error.message));
+    }
+  }
+
+  /// Switches the projection perspective of an active replay.
+  void setReplayViewer(ViewerRole viewer) {
+    final current = state;
+    final replayState = _replayGameState;
+    if (current is! TableActive ||
+        current.mode != .replay ||
+        replayState == null) {
+      return;
+    }
+    emit(
+      current.copyWith(
+        projectedState: projectGameState(replayState, viewer),
+        clearSelectedHand: true,
+        clearSelectedAttacker: true,
+        attachingEnergy: false,
+      ),
+    );
+  }
+
+  /// Submits [action] for the active player in local or online modes.
+  Future<void> submitAction(GameAction action) async {
+    final current = state;
+    if (current is! TableActive || !current.isInteractive) {
+      return;
+    }
+
+    switch (current.mode) {
+      case .soloBot || .goldfish:
+        _applyLocalPlayerAction(current, action);
+      case .online:
+        final repository = _onlineRepository;
+        if (repository == null) {
+          emit(
+            current.copyWith(
+              errorBanner: 'Online match transport is not configured.',
+            ),
+          );
+          return;
+        }
+        emit(
+          current.copyWith(
+            clearSelectedHand: true,
+            clearSelectedAttacker: true,
+            attachingEnergy: false,
+            clearErrorBanner: true,
+          ),
+        );
+        try {
+          await repository.send(
+            SubmitMatchActionMessage(
+              expectedSequence: current.projectedState.sequence,
+              action: action,
+            ),
+          );
+          // Transport send errors are surfaced cleanly in the banner.
+          // ignore: avoid_catches_without_on_clauses
+        } catch (error) {
+          final latest = state;
+          if (!isClosed && latest is TableActive) {
+            emit(
+              latest.copyWith(errorBanner: 'Failed to submit action: $error'),
+            );
+          }
+        }
+      case .replay:
+        break;
+    }
+  }
+
+  /// Toggles attach-Energy targeting mode during the viewer's Main Phase.
+  void toggleAttachEnergyMode() {
+    final current = state;
+    if (current is! TableActive || !current.isInteractive) {
+      return;
+    }
+    if (current.attachingEnergy) {
+      emit(current.copyWith(attachingEnergy: false, clearErrorBanner: true));
+      return;
+    }
+    if (!current.isViewerMainPhase) {
+      return;
+    }
+    if (current.bottomBoard.activeDon <= 0) {
+      emit(
+        current.copyWith(
+          errorBanner: 'No active ${_catalog.manifest.resourceLabel} left.',
+        ),
+      );
+      return;
+    }
+    emit(
+      current.copyWith(
+        attachingEnergy: true,
+        clearSelectedHand: true,
+        clearSelectedAttacker: true,
+        clearErrorBanner: true,
+      ),
+    );
+  }
+
+  /// Selects or deselects a card in the viewer's hand.
+  void selectHandCard(String? instanceId) {
+    final current = state;
+    if (current is! TableActive || !current.isInteractive) {
+      return;
+    }
+    final nextId = instanceId == current.selectedHandInstanceId
+        ? null
+        : instanceId;
+    emit(
+      current.copyWith(
+        selectedHandInstanceId: nextId,
+        clearSelectedHand: nextId == null,
+        clearSelectedAttacker: true,
+        attachingEnergy: false,
+        clearErrorBanner: true,
+      ),
+    );
+  }
+
+  /// Selects or deselects a card on the viewer's board as the active attacker.
+  void selectAttacker(String? instanceId) {
+    final current = state;
+    if (current is! TableActive || !current.isInteractive) {
+      return;
+    }
+    final nextId = instanceId == current.selectedAttackerInstanceId
+        ? null
+        : instanceId;
+    emit(
+      current.copyWith(
+        selectedAttackerInstanceId: nextId,
+        clearSelectedAttacker: nextId == null,
+        clearSelectedHand: true,
+        attachingEnergy: false,
+        clearErrorBanner: true,
+      ),
+    );
+  }
+
+  /// Handles tapping a board card [instanceId] based on current selection mode:
+  /// - Resolves a single-target [SelectTargetsPrompt] if eligible,
+  /// - Declares a Blocker during the defender's Block Step,
+  /// - Attaches +1 Energy when `attachingEnergy` is active,
+  /// - Declares an attack when an attacker is selected and an opponent card is
+  ///   tapped, or
+  /// - Selects/deselects an attacker on the viewer's board.
+  Future<void> tapBoardTarget(String instanceId) async {
+    final current = state;
+    if (current is! TableActive || !current.isInteractive) {
+      return;
+    }
+
+    final viewerSeat = current.projectedState.viewer.seat!;
+
+    // 1. Target selection prompt.
+    if (current.projectedState.pendingPrompt
+        case VisiblePrompt(:final SelectTargetsPrompt prompt)
+        when prompt.player == viewerSeat) {
+      if (prompt.candidateInstanceIds.contains(instanceId) &&
+          prompt.maxTargets == 1) {
+        await submitAction(
+          SelectTargetsAction(targetInstanceIds: [instanceId]),
+        );
+      }
+      return;
+    }
+
+    // 2. Block Step: tapping one of our active Blockers declares a block.
+    final battle = current.projectedState.battle;
+    if (battle != null &&
+        battle.step == .block &&
+        battle.defenderSeat == viewerSeat) {
+      final found = current.projectedState.findInPlay(instanceId);
+      if (found != null && found.$1 == viewerSeat) {
+        final card = found.$2;
+        final def = _catalog.require(card.cardId);
+        if (def.type == .character &&
+            def.hasKeyword(.blocker) &&
+            !card.rested &&
+            card.instanceId != battle.targetInstanceId) {
+          await submitAction(
+            DeclareBlockerAction(blockerInstanceId: card.instanceId),
+          );
+        }
+      }
+      return;
+    }
+
+    // 3. Attach Energy mode.
+    if (current.attachingEnergy) {
+      await submitAction(AttachDonAction(targetInstanceId: instanceId));
+      return;
+    }
+
+    final found = current.projectedState.findInPlay(instanceId);
+    if (found == null) {
+      return;
+    }
+    final (owner, card) = found;
+
+    // 4. Attack declaration when an attacker is already selected.
+    final attackerId = current.selectedAttackerInstanceId;
+    if (attackerId != null) {
+      if (instanceId == attackerId) {
+        selectAttacker(null);
+        return;
+      }
+      if (owner != viewerSeat) {
+        await submitAction(
+          DeclareAttackAction(
+            attackerInstanceId: attackerId,
+            targetInstanceId: instanceId,
+          ),
+        );
+        return;
+      }
+      // Tapped another friendly Leader/Character: switch attacker selection.
+      if (_catalog.require(card.cardId).type != .stage) {
+        selectAttacker(instanceId);
+      }
+      return;
+    }
+
+    // 5. Default: select friendly Leader or Character as attacker.
+    if (owner == viewerSeat &&
+        current.isViewerMainPhase &&
+        _catalog.require(card.cardId).type != .stage) {
+      selectAttacker(instanceId);
+    }
+  }
+
+  /// Plays the currently selected hand card (or plays it as a Counter during
+  /// the defender's Counter Step).
+  Future<void> playSelectedCard({String? trashCharacterInstanceId}) async {
+    final current = state;
+    if (current is! TableActive || !current.isInteractive) {
+      return;
+    }
+    final handId = current.selectedHandInstanceId;
+    if (handId == null) {
+      return;
+    }
+    final battle = current.projectedState.battle;
+    if (battle != null &&
+        battle.step == .counter &&
+        battle.defenderSeat == current.projectedState.viewer.seat) {
+      await submitAction(PlayCounterCardAction(handInstanceId: handId));
+      return;
+    }
+    await submitAction(
+      PlayCardAction(
+        handInstanceId: handId,
+        trashCharacterInstanceId: trashCharacterInstanceId,
+      ),
+    );
+  }
+
+  /// Activates an `[Activate: Main]` ability on [sourceId].
+  Future<void> activateAbility(String sourceId, String abilityId) =>
+      submitAction(
+        ActivateAbilityAction(sourceInstanceId: sourceId, abilityId: abilityId),
+      );
+
+  /// Ends the viewer's Main Phase and passes the turn.
+  Future<void> endTurn() => submitAction(const EndMainPhaseAction());
+
+  /// Concedes the active match.
+  Future<void> concede() => submitAction(const ConcedeAction());
+
+  /// Dismisses any visible transient error banner.
+  void clearErrorBanner() {
+    final current = state;
+    if (current is TableActive && current.errorBanner != null) {
+      emit(current.copyWith(clearErrorBanner: true));
+    }
+  }
+
+  /// Disconnects any active session and returns to [TableIdle].
+  Future<void> reset() async {
+    await _disconnectOnline();
+    _clearLocalMatch();
+    if (!isClosed) {
+      emit(const TableIdle());
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    await _disconnectOnline();
+    await super.close();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Local engine & bot / goldfish execution
+  // ---------------------------------------------------------------------------
+
+  DeckList _defaultOpponentDeck(DeckList playerDeck) {
+    final preferred = playerDeck.leaderId == buildStarterDeck(.blue).leaderId
+        ? buildStarterDeck(.red)
+        : buildStarterDeck(.blue);
+    if (validateDeck(preferred, _catalog).isEmpty) {
+      return preferred;
+    }
+    return playerDeck;
+  }
+
+  void _startLocalMatch({
+    required TableMode mode,
+    required String matchId,
+    required DeckList playerDeck,
+    required DeckList opponentDeck,
+    required int seed,
+    required String p1Handle,
+    required String p2Handle,
+  }) {
+    _clearLocalMatch();
+    final created = _engine.createMatch(
+      matchId: matchId,
+      p1Deck: playerDeck,
+      p2Deck: opponentDeck,
+      seed: seed,
+    );
+    switch (created) {
+      case EngineOk(:final value):
+        _localP1Deck = playerDeck;
+        _localP2Deck = opponentDeck;
+        _localSeed = seed;
+        _localState = _advanceAutomatedOpponent(value, mode);
+        emit(
+          TableActive(
+            mode: mode,
+            projectedState: projectGameState(_localState!, .p1),
+            p1Handle: p1Handle,
+            p2Handle: p2Handle,
+          ),
+        );
+      case EngineErr(:final error):
+        emit(TableError(error.message));
+    }
+  }
+
+  void _applyLocalPlayerAction(TableActive current, GameAction action) {
+    final local = _localState;
+    if (local == null) {
+      return;
+    }
+    final result = _engine.applyAction(local, .p1, action);
+    switch (result) {
+      case EngineOk(:final value):
+        _localActions.add(
+          ReplayActionEntry(seq: value.sequence, actor: .p1, action: action),
+        );
+        final next = _advanceAutomatedOpponent(value, current.mode);
+        _localState = next;
+        emit(
+          current.copyWith(
+            projectedState: projectGameState(next, .p1),
+            clearSelectedHand: true,
+            clearSelectedAttacker: true,
+            attachingEnergy: false,
+            clearErrorBanner: true,
+          ),
+        );
+      case EngineErr(:final error):
+        emit(
+          current.copyWith(errorBanner: error.message, attachingEnergy: false),
+        );
+    }
+  }
+
+  GameState _advanceAutomatedOpponent(GameState initial, TableMode mode) {
+    var current = initial;
+    for (var step = 0; step < _maxBotStepsPerTurn; step++) {
+      if (current.isGameOver) {
+        break;
+      }
+      final legal = _engine.legalActions(current, .p2);
+      if (legal.isEmpty) {
+        break;
+      }
+      final action = switch (mode) {
+        .soloBot => _bot.chooseAction(current, .p2),
+        .goldfish => _chooseGoldfishAction(current, legal),
+        .online || .replay => null,
+      };
+      if (action == null) {
+        break;
+      }
+      final applied = _engine.applyAction(current, .p2, action);
+      switch (applied) {
+        case EngineOk(:final value):
+          _localActions.add(
+            ReplayActionEntry(seq: value.sequence, actor: .p2, action: action),
+          );
+          current = value;
+        case EngineErr():
+          return current;
+      }
+    }
+    return current;
+  }
+
+  GameAction _chooseGoldfishAction(GameState state, List<GameAction> legal) {
+    final prompt = state.pendingPrompt;
+    if (prompt != null) {
+      return switch (prompt) {
+        ChooseTurnOrderPrompt() => const ChooseTurnOrderAction(goFirst: false),
+        MulliganPrompt() => const MulliganAction(keepHand: true),
+        LifeTriggerPrompt() => const ResolveLifeTriggerAction(
+          activateTrigger: false,
+        ),
+        SelectFromRevealedPrompt() => const SelectRevealedCardAction(),
+        SelectTargetsPrompt(:final minTargets, :final candidateInstanceIds) =>
+          SelectTargetsAction(
+            targetInstanceIds: minTargets == 0
+                ? const []
+                : candidateInstanceIds.take(minTargets).toList(),
+          ),
+      };
+    }
+
+    final battle = state.battle;
+    if (battle != null) {
+      if (battle.step == .block) {
+        return const DeclareBlockerAction();
+      }
+      if (battle.step == .counter) {
+        return const PassCounterStepAction();
+      }
+    }
+
+    for (final action in legal) {
+      if (action is EndMainPhaseAction) {
+        return action;
+      }
+    }
+    return legal.last;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Online server message handling
+  // ---------------------------------------------------------------------------
+
+  void _handleServerMessage(MatchServerMessage message) {
+    if (isClosed) {
+      return;
+    }
+    switch (message) {
+      case MatchSnapshotMessage(
+        state: final projected,
+        :final p1Handle,
+        :final p2Handle,
+        :final p1Connected,
+        :final p2Connected,
+      ):
+        _p1Connected = p1Connected;
+        _p2Connected = p2Connected;
+        emit(
+          TableActive(
+            mode: .online,
+            projectedState: projected,
+            p1Handle: p1Handle,
+            p2Handle: p2Handle,
+            opponentConnected: _opponentConnectedFor(projected.viewer),
+          ),
+        );
+      case MatchActionRejectedMessage(:final message):
+        final current = state;
+        if (current is TableActive) {
+          emit(
+            current.copyWith(
+              errorBanner: message,
+              clearSelectedHand: true,
+              clearSelectedAttacker: true,
+              attachingEnergy: false,
+            ),
+          );
+        }
+      case MatchPresenceMessage(:final seat, :final connected):
+        if (seat == .p1) {
+          _p1Connected = connected;
+        } else {
+          _p2Connected = connected;
+        }
+        final current = state;
+        if (current is TableActive) {
+          emit(
+            current.copyWith(
+              opponentConnected: _opponentConnectedFor(
+                current.projectedState.viewer,
+              ),
+            ),
+          );
+        }
+      case MatchPongMessage():
+        break;
+    }
+  }
+
+  bool _opponentConnectedFor(ViewerRole viewer) => switch (viewer) {
+    .p1 => _p2Connected,
+    .p2 => _p1Connected,
+    .spectator => _p1Connected && _p2Connected,
+  };
+
+  void _clearLocalMatch() {
+    _localState = null;
+    _replayGameState = null;
+    _localP1Deck = null;
+    _localP2Deck = null;
+    _localSeed = null;
+    _localActions.clear();
+  }
+
+  Future<void> _disconnectOnline() async {
+    await _onlineSubscription?.cancel();
+    _onlineSubscription = null;
+    final repository = _onlineRepository;
+    if (repository != null) {
+      await repository.disconnect();
+    }
+  }
+}

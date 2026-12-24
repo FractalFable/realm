@@ -1,0 +1,474 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_lobby/corsair_lobby.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+void main() {
+  final fixedNow = DateTime.utc(2026, 6, 1, 12);
+
+  List<SavedDeckDto> sampleDecks() {
+    final red = buildStarterDeck(.red);
+    final blue = buildStarterDeck(.blue);
+    return [
+      SavedDeckDto(
+        id: 'deck-red',
+        name: red.name,
+        leaderId: red.leaderId,
+        mainDeck: red.mainDeck,
+        isValid: true,
+        updatedAt: fixedNow,
+      ),
+      SavedDeckDto(
+        id: 'deck-blue',
+        name: blue.name,
+        leaderId: blue.leaderId,
+        mainDeck: blue.mainDeck,
+        isValid: true,
+        updatedAt: fixedNow,
+      ),
+      SavedDeckDto(
+        id: 'deck-draft',
+        name: 'Incomplete Draft',
+        leaderId: red.leaderId,
+        mainDeck: const [],
+        isValid: false,
+        updatedAt: fixedNow,
+      ),
+    ];
+  }
+
+  Future<void> pumpLobby(
+    WidgetTester tester, {
+    required LobbyCubit cubit,
+    required List<SavedDeckDto> decks,
+    void Function(String matchId)? onOpenMatch,
+    void Function(MatchReplayResponse replay)? onOpenReplay,
+    VoidCallback? onOpenDeckBuilder,
+    VoidCallback? onPlaySolo,
+    Brightness brightness = .light,
+    int seedColorArgb = 0xFF0E6BA8,
+    Size viewport = const Size(1280, 900),
+  }) async {
+    tester.view.physicalSize = viewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildRealmTheme(
+          AppBranding(name: 'Example Arena', primaryColorArgb: seedColorArgb),
+          brightness: brightness,
+        ),
+        home: Scaffold(
+          body: BlocProvider<LobbyCubit>.value(
+            value: cubit,
+            child: CorsairLobbyScreen(
+              availableDecks: decks,
+              onOpenMatch: onOpenMatch ?? (_) {},
+              onOpenReplay: onOpenReplay ?? (_) {},
+              onOpenDeckBuilder: onOpenDeckBuilder,
+              onPlaySolo: onPlaySolo,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  group('CorsairLobbyScreen theming & responsive layout', () {
+    const cases = <(String, Brightness, int, Size, String)>[
+      (
+        'light ocean seed compact',
+        .light,
+        0xFF0E6BA8,
+        Size(390, 844),
+        'corsair_lobby_compact_layout',
+      ),
+      (
+        'dark ocean seed expanded',
+        .dark,
+        0xFF0E6BA8,
+        Size(1280, 900),
+        'corsair_lobby_expanded_layout',
+      ),
+      (
+        'light crimson seed expanded',
+        .light,
+        0xFF8B2635,
+        Size(1280, 900),
+        'corsair_lobby_expanded_layout',
+      ),
+      (
+        'dark crimson seed compact',
+        .dark,
+        0xFF8B2635,
+        Size(390, 844),
+        'corsair_lobby_compact_layout',
+      ),
+    ];
+
+    for (final (label, brightness, seed, size, expectedLayoutKey) in cases) {
+      testWidgets('renders cleanly in $label without overflow', (tester) async {
+        final repo = FakeLobbyRepository.preview(clock: () => fixedNow);
+        final cubit = LobbyCubit(repo);
+        addTearDown(() async {
+          await cubit.close();
+          await repo.dispose();
+        });
+        await cubit.load();
+
+        await pumpLobby(
+          tester,
+          cubit: cubit,
+          decks: sampleDecks(),
+          onOpenDeckBuilder: () {},
+          onPlaySolo: () {},
+          brightness: brightness,
+          seedColorArgb: seed,
+          viewport: size,
+        );
+
+        expect(find.byKey(ValueKey(expectedLayoutKey)), findsOneWidget);
+        expect(find.text('Multiplayer Lobby'), findsOneWidget);
+        expect(find.text('Matchmaking'), findsOneWidget);
+        expect(find.text('Rooms'), findsOneWidget);
+        expect(find.text('Recent Replays'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  group('CorsairLobbyScreen interactions', () {
+    late FakeLobbyRepository repo;
+    late LobbyCubit cubit;
+
+    setUp(() {
+      repo = FakeLobbyRepository.preview(clock: () => fixedNow);
+      cubit = LobbyCubit(repo);
+    });
+
+    tearDown(() async {
+      await cubit.close();
+      await repo.dispose();
+    });
+
+    testWidgets('shows loading then failure and recovers on Retry', (
+      tester,
+    ) async {
+      repo.listRoomsError = ApiError(
+        code: .networkError,
+        message: 'Lobby offline.',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildRealmTheme(
+            AppBranding(name: 'Example Arena', primaryColorArgb: 0xFF0E6BA8),
+          ),
+          home: Scaffold(
+            body: BlocProvider<LobbyCubit>.value(
+              value: cubit,
+              child: CorsairLobbyScreen(
+                availableDecks: sampleDecks(),
+                onOpenMatch: (_) {},
+                onOpenReplay: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        find.byKey(const ValueKey('corsair_lobby_loading')),
+        findsOneWidget,
+      );
+
+      await cubit.load();
+      await tester.pumpAndSettle();
+      expect(find.text('Lobby offline.'), findsOneWidget);
+
+      repo.listRoomsError = null;
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_lobby_retry_button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Multiplayer Lobby'), findsOneWidget);
+      expect(find.text('Open Sea Skirmish'), findsOneWidget);
+    });
+
+    testWidgets(
+      'shows no-valid-deck warning with Deck Builder link and disables play',
+      (tester) async {
+        await cubit.load();
+        var openedDeckBuilder = false;
+        var playedSolo = false;
+
+        await pumpLobby(
+          tester,
+          cubit: cubit,
+          decks: [
+            SavedDeckDto(
+              id: 'deck-draft',
+              name: 'Draft Deck',
+              leaderId: 'EX01-001',
+              mainDeck: const [],
+              isValid: false,
+              updatedAt: fixedNow,
+            ),
+          ],
+          onOpenDeckBuilder: () => openedDeckBuilder = true,
+          onPlaySolo: () => playedSolo = true,
+        );
+
+        expect(
+          find.byKey(const ValueKey('corsair_lobby_no_valid_deck')),
+          findsOneWidget,
+        );
+        final enqueueButton = tester.widget<FilledButton>(
+          find.byKey(const ValueKey('corsair_lobby_enqueue_button')),
+        );
+        expect(enqueueButton.onPressed, isNull);
+
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_lobby_deck_builder_button')),
+        );
+        expect(openedDeckBuilder, isTrue);
+
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_lobby_play_solo_button')),
+        );
+        expect(playedSolo, isTrue);
+      },
+    );
+
+    testWidgets(
+      'matchmaking toggles Ranked, enqueues, cancels, and auto-opens on match',
+      (tester) async {
+        await cubit.load();
+        final openedMatches = <String>[];
+
+        await pumpLobby(
+          tester,
+          cubit: cubit,
+          decks: sampleDecks(),
+          onOpenMatch: openedMatches.add,
+        );
+
+        // Toggle Casual -> Ranked.
+        await tester.tap(find.text('Ranked'));
+        await tester.pumpAndSettle();
+        expect(find.text('Find Ranked Match'), findsOneWidget);
+
+        // Enqueue (Searching indicator animates indefinitely, so pump once).
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_lobby_enqueue_button')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(
+          find.byKey(const ValueKey('corsair_lobby_searching_status')),
+          findsOneWidget,
+        );
+        expect(find.text('Searching for a Ranked opponent...'), findsOneWidget);
+
+        // Cancel.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_lobby_cancel_queue_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('corsair_lobby_enqueue_button')),
+          findsOneWidget,
+        );
+
+        // Enqueue again and receive matchmaking_updated with matchedMatchId.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_lobby_enqueue_button')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        repo
+          ..queueStatus = const MatchmakingStatusDto(
+            inQueue: false,
+            mode: .ranked,
+            matchedMatchId: 'match-paired-77',
+          )
+          ..emitLiveEvent(CorsairLiveEvents.matchmakingUpdated);
+        await tester.pumpAndSettle();
+
+        expect(openedMatches, ['match-paired-77']);
+      },
+    );
+
+    testWidgets('creates a room via dialog and allows host to leave it', (
+      tester,
+    ) async {
+      await cubit.load();
+
+      await pumpLobby(tester, cubit: cubit, decks: sampleDecks());
+
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_lobby_create_room_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('corsair_lobby_create_dialog')),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey('corsair_lobby_room_title_field')),
+        'Private Sparring',
+      );
+      await tester.tap(find.text('Private'));
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_lobby_allow_spectators_switch')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_lobby_create_confirm_button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Private Sparring'), findsOneWidget);
+      final hostedId = cubit.hostedRoomId!;
+      expect(
+        find.byKey(ValueKey('corsair_lobby_leave_room_$hostedId')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(ValueKey('corsair_lobby_leave_room_$hostedId')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Private Sparring'), findsNothing);
+    });
+
+    testWidgets('joins a room by 6-char code and spectates active room', (
+      tester,
+    ) async {
+      await cubit.load();
+      final openedMatches = <String>[];
+
+      await pumpLobby(
+        tester,
+        cubit: cubit,
+        decks: sampleDecks(),
+        onOpenMatch: openedMatches.add,
+      );
+
+      // Spectate active room from preview seed.
+      await tester.tap(
+        find.byKey(
+          const ValueKey('corsair_lobby_spectate_room_room-preview-2'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(openedMatches, ['match-live-2']);
+
+      // Join waiting room by 6-char code.
+      await tester.enterText(
+        find.byKey(const ValueKey('corsair_lobby_code_field')),
+        'harbor',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_lobby_join_code_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(openedMatches, ['match-live-2', 'match-room-preview-1']);
+    });
+
+    testWidgets('shows replay details and triggers onOpenReplay on tap', (
+      tester,
+    ) async {
+      await cubit.load();
+      final openedReplays = <MatchReplayResponse>[];
+
+      await pumpLobby(
+        tester,
+        cubit: cubit,
+        decks: sampleDecks(),
+        onOpenReplay: openedReplays.add,
+      );
+
+      expect(find.text('Captain vs Quartermaster'), findsOneWidget);
+      expect(
+        find.text('Winner: Captain · Zero Life · 18 actions'),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(
+          const ValueKey('corsair_lobby_watch_replay_match-preview-1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(openedReplays, hasLength(1));
+      expect(openedReplays.single.summary.matchId, 'match-preview-1');
+    });
+
+    testWidgets('displays dismissible error banner on failed room join', (
+      tester,
+    ) async {
+      await cubit.load();
+
+      await pumpLobby(tester, cubit: cubit, decks: sampleDecks());
+
+      await tester.enterText(
+        find.byKey(const ValueKey('corsair_lobby_code_field')),
+        'NOPE99',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_lobby_join_code_button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('corsair_lobby_error_banner')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('No waiting room found for code NOPE99'),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_lobby_dismiss_error_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('corsair_lobby_error_banner')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('satisfies Flutter accessibility guidelines', (tester) async {
+      await cubit.load();
+      final handle = tester.ensureSemantics();
+      try {
+        await pumpLobby(
+          tester,
+          cubit: cubit,
+          decks: sampleDecks(),
+          onOpenDeckBuilder: () {},
+          onPlaySolo: () {},
+        );
+
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      } finally {
+        handle.dispose();
+      }
+    });
+  });
+}

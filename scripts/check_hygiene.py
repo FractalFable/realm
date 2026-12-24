@@ -182,6 +182,9 @@ def check_flutter_apps(errors: list[str]) -> None:
             )
 
 
+APP_PREFIXES = ("tavern_", "grimoire_", "corsair_")
+
+
 def _check_forbidden_edge(
     source_kind: str,
     pkg_name: str,
@@ -190,18 +193,18 @@ def _check_forbidden_edge(
     errors: list[str],
 ) -> None:
     if source_kind == "packages" and pkg_name.startswith("realm_"):
-        if target.startswith(("tavern_", "grimoire_")):
+        if target.startswith(APP_PREFIXES):
             errors.append(
                 f"{origin}: app-neutral '{pkg_name}' must not depend on or import '{target}'"
             )
-    if pkg_name.startswith("tavern_") and target.startswith("grimoire_"):
-        errors.append(
-            f"{origin}: Tavern package '{pkg_name}' must not depend on or import '{target}'"
-        )
-    if pkg_name.startswith("grimoire_") and target.startswith("tavern_"):
-        errors.append(
-            f"{origin}: Grimoire package '{pkg_name}' must not depend on or import '{target}'"
-        )
+    for prefix in APP_PREFIXES:
+        if pkg_name.startswith(prefix):
+            other_prefixes = tuple(p for p in APP_PREFIXES if p != prefix)
+            if target.startswith(other_prefixes):
+                errors.append(
+                    f"{origin}: '{pkg_name}' must not depend on or import '{target}'"
+                )
+            break
     is_pure = pkg_name in PURE_DART_PACKAGES or pkg_name.endswith(PURE_DART_SUFFIXES)
     if is_pure and target in {"flutter", "material_ui"}:
         errors.append(

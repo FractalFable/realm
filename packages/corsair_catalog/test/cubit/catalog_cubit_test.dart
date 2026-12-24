@@ -1,0 +1,350 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:bloc_test/bloc_test.dart';
+import 'package:corsair_catalog/corsair_catalog.dart';
+import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+String _sampleCustomPackJson({
+  String packId = 'custom-01',
+  String name = 'Horizon Expansion',
+  String resourceLabel = 'Aether',
+}) => jsonEncode({
+  'packId': packId,
+  'name': name,
+  'version': '2.1.0',
+  'resourceLabel': resourceLabel,
+  'cards': [
+    {
+      'id': 'CU01-001',
+      'name': 'Captain Sterling',
+      'type': 'leader',
+      'colors': ['blue', 'yellow'],
+      'life': 4,
+      'power': 5000,
+      'traits': ['Navigator', 'Fleet'],
+      'effectText': 'Once per turn: Draw 1 card if you have 3 or fewer cards.',
+    },
+    {
+      'id': 'CU01-002',
+      'name': 'Gale Scout',
+      'type': 'character',
+      'colors': ['blue'],
+      'cost': 2,
+      'power': 3000,
+      'counter': 1000,
+      'keywords': ['rush'],
+      'traits': ['Navigator'],
+      'effectText': 'Swift vanguard unit.',
+    },
+    {
+      'id': 'CU01-003',
+      'name': 'Tidal Shield',
+      'type': 'event',
+      'colors': ['yellow'],
+      'cost': 1,
+      'effectText': 'Counter: +3000 power to your Leader.',
+      'triggerText': 'Draw 1 card.',
+    },
+  ],
+});
+
+void main() {
+  final starterCatalog = buildStarterCatalog();
+
+  group('DefaultCatalogRepository', () {
+    const repository = DefaultCatalogRepository();
+
+    test('loads the built-in starter pack by default', () async {
+      final catalog = await repository.loadInitialCatalog();
+      expect(catalog.manifest.packId, starterPackId);
+      expect(catalog.manifest.cards.length, 84);
+      expect(catalog.manifest.imageBaseUrl, isNull);
+    });
+
+    test('parses a valid external JSON pack manifest', () async {
+      final catalog = await repository.loadPackFromJson(
+        _sampleCustomPackJson(),
+      );
+      expect(catalog.manifest.packId, 'custom-01');
+      expect(catalog.manifest.name, 'Horizon Expansion');
+      expect(catalog.manifest.resourceLabel, 'Aether');
+      expect(catalog.manifest.cards, hasLength(3));
+      expect(catalog['CU01-001']?.colors, {CardColor.blue, CardColor.yellow});
+    });
+
+    test('rejects empty, malformed, schema-invalid, and empty-card JSON', () {
+      expect(
+        () => repository.loadPackFromJson('   '),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => repository.loadPackFromJson('{not valid json'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => repository.loadPackFromJson('[1, 2, 3]'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => repository.loadPackFromJson(
+          jsonEncode({
+            'packId': 'empty-01',
+            'name': 'Empty Pack',
+            'version': '1.0.0',
+            'cards': const <Object?>[],
+          }),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => repository.loadPackFromJson(
+          jsonEncode({
+            'packId': '',
+            'name': 'Broken Pack',
+            'version': '1.0.0',
+            'cards': [
+              {
+                'id': 'BR01-001',
+                'name': 'Test',
+                'type': 'character',
+                'colors': ['red'],
+                'cost': 1,
+              },
+            ],
+          }),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => repository.loadPackFromJson(
+          jsonEncode({
+            'packId': 'bad-color',
+            'name': 'Bad Color',
+            'version': '1.0.0',
+            'cards': [
+              {
+                'id': 'BR01-002',
+                'name': 'Test',
+                'type': 'character',
+                'colors': ['magenta'],
+                'cost': 1,
+              },
+            ],
+          }),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('resetToStarterPack returns the starter catalog', () {
+      final reset = repository.resetToStarterPack();
+      expect(reset.manifest.packId, starterPackId);
+      expect(reset.manifest.cards, hasLength(84));
+    });
+  });
+
+  group('CatalogCubit', () {
+    blocTest<CatalogCubit, CatalogState>(
+      'loads the initial starter catalog',
+      build: () =>
+          CatalogCubit(FakeCatalogRepository(initialCatalog: starterCatalog)),
+      act: (cubit) => cubit.load(),
+      expect: () => [
+        const CatalogLoading(),
+        isA<CatalogReady>()
+            .having((s) => s.catalog.manifest.packId, 'packId', starterPackId)
+            .having((s) => s.filteredCards.length, 'filteredCards.length', 84)
+            .having((s) => s.hasActiveFilters, 'hasActiveFilters', isFalse)
+            .having((s) => s.importError, 'importError', isNull),
+      ],
+    );
+
+    blocTest<CatalogCubit, CatalogState>(
+      'filters by search query (ID, name, trait) and clears',
+      build: () =>
+          CatalogCubit(FakeCatalogRepository(initialCatalog: starterCatalog)),
+      seed: () => CatalogReady(
+        catalog: starterCatalog,
+        filteredCards: starterCatalog.manifest.cards,
+      ),
+      act: (cubit) => cubit
+        ..setSearchQuery('EX01-001')
+        ..setSearchQuery('  ex01-015  ')
+        ..clearFilters(),
+      expect: () => [
+        isA<CatalogReady>().having((s) => s.query, 'query', 'EX01-001').having(
+          (s) => s.filteredCards.map((c) => c.id),
+          'ids',
+          ['EX01-001'],
+        ),
+        isA<CatalogReady>()
+            .having((s) => s.query, 'query', '  ex01-015  ')
+            .having((s) => s.filteredCards.map((c) => c.id), 'ids', [
+              'EX01-015',
+            ]),
+        isA<CatalogReady>()
+            .having((s) => s.query, 'query', '')
+            .having((s) => s.filteredCards.length, 'count', 84),
+      ],
+    );
+
+    blocTest<CatalogCubit, CatalogState>(
+      'combines color, type, and cost filters and clears individually or all',
+      build: () =>
+          CatalogCubit(FakeCatalogRepository(initialCatalog: starterCatalog)),
+      seed: () => CatalogReady(
+        catalog: starterCatalog,
+        filteredCards: starterCatalog.manifest.cards,
+      ),
+      act: (cubit) => cubit
+        ..setColorFilter(.red)
+        ..setTypeFilter(.character)
+        ..setCostFilter(2)
+        ..setCostFilter(null)
+        ..clearFilters(),
+      expect: () => [
+        isA<CatalogReady>()
+            .having((s) => s.selectedColor, 'selectedColor', CardColor.red)
+            .having(
+              (s) => s.filteredCards.every(
+                (c) => c.colors.contains(CardColor.red),
+              ),
+              'all red',
+              isTrue,
+            )
+            .having((s) => s.filteredCards.length, 'red count', 14),
+        isA<CatalogReady>()
+            .having((s) => s.selectedType, 'selectedType', CardType.character)
+            .having(
+              (s) => s.filteredCards.every(
+                (c) => c.colors.contains(CardColor.red) && c.type == .character,
+              ),
+              'all red characters',
+              isTrue,
+            ),
+        isA<CatalogReady>()
+            .having((s) => s.selectedCost, 'selectedCost', 2)
+            .having(
+              (s) => s.filteredCards.every(
+                (c) =>
+                    c.colors.contains(CardColor.red) &&
+                    c.type == .character &&
+                    c.cost == 2,
+              ),
+              'all red cost-2 characters',
+              isTrue,
+            ),
+        isA<CatalogReady>()
+            .having((s) => s.selectedCost, 'selectedCost', isNull)
+            .having((s) => s.selectedColor, 'selectedColor', CardColor.red)
+            .having((s) => s.selectedType, 'selectedType', CardType.character),
+        isA<CatalogReady>()
+            .having((s) => s.hasActiveFilters, 'hasActiveFilters', isFalse)
+            .having((s) => s.filteredCards.length, 'all cards', 84),
+      ],
+    );
+
+    blocTest<CatalogCubit, CatalogState>(
+      'imports a valid custom JSON pack, replaces catalog, and resets',
+      build: () =>
+          CatalogCubit(FakeCatalogRepository(initialCatalog: starterCatalog)),
+      seed: () => CatalogReady(
+        catalog: starterCatalog,
+        filteredCards: starterCatalog.search(color: .green),
+        selectedColor: .green,
+      ),
+      act: (cubit) async {
+        await cubit.importPackJson(_sampleCustomPackJson());
+        cubit.resetToStarter();
+      },
+      expect: () => [
+        isA<CatalogReady>()
+            .having((s) => s.catalog.manifest.packId, 'packId', 'custom-01')
+            .having((s) => s.catalog.manifest.resourceLabel, 'label', 'Aether')
+            .having((s) => s.filteredCards.length, 'imported count', 3)
+            .having((s) => s.selectedColor, 'cleared color filter', isNull)
+            .having((s) => s.importError, 'no error', isNull)
+            .having((s) => s.isStarterPack, 'isStarterPack', isFalse),
+        isA<CatalogReady>()
+            .having((s) => s.catalog.manifest.packId, 'packId', starterPackId)
+            .having((s) => s.filteredCards.length, 'starter count', 84)
+            .having((s) => s.importError, 'no error', isNull)
+            .having((s) => s.isStarterPack, 'isStarterPack', isTrue),
+      ],
+    );
+
+    blocTest<CatalogCubit, CatalogState>(
+      'preserves catalog on invalid JSON import and clears error on dismiss',
+      build: () =>
+          CatalogCubit(FakeCatalogRepository(initialCatalog: starterCatalog)),
+      seed: () => CatalogReady(
+        catalog: starterCatalog,
+        filteredCards: starterCatalog.manifest.cards,
+      ),
+      act: (cubit) async {
+        await cubit.importPackJson('{"packId": "broken", "cards": []}');
+        cubit.clearImportError();
+      },
+      expect: () => [
+        isA<CatalogReady>()
+            .having((s) => s.catalog.manifest.packId, 'packId', starterPackId)
+            .having((s) => s.filteredCards.length, 'preserved cards', 84)
+            .having((s) => s.importError, 'importError', isNotNull),
+        isA<CatalogReady>()
+            .having((s) => s.catalog.manifest.packId, 'packId', starterPackId)
+            .having((s) => s.importError, 'importError cleared', isNull),
+      ],
+    );
+
+    test('ignores a stale load superseded by resetToStarter', () async {
+      final slow = Completer<CardCatalog>();
+      final cubit = CatalogCubit(
+        FakeCatalogRepository(
+          starterCatalog: starterCatalog,
+          onLoadInitial: () => slow.future,
+        ),
+      );
+      addTearDown(cubit.close);
+
+      final pendingLoad = cubit.load();
+      expect(cubit.state, const CatalogLoading());
+
+      cubit.resetToStarter();
+      expect(
+        cubit.state,
+        isA<CatalogReady>().having(
+          (s) => s.catalog.manifest.packId,
+          'packId',
+          starterPackId,
+        ),
+      );
+
+      final customCatalog = await const DefaultCatalogRepository()
+          .loadPackFromJson(_sampleCustomPackJson());
+      slow.complete(customCatalog);
+      await pendingLoad;
+
+      expect(
+        cubit.state,
+        isA<CatalogReady>().having(
+          (s) => s.catalog.manifest.packId,
+          'still starter pack',
+          starterPackId,
+        ),
+      );
+    });
+
+    test('does not emit after cubit is closed during load', () async {
+      final slow = Completer<CardCatalog>();
+      final cubit = CatalogCubit(
+        FakeCatalogRepository(onLoadInitial: () => slow.future),
+      );
+      final pending = cubit.load();
+      await cubit.close();
+      slow.complete(starterCatalog);
+      await expectLater(pending, completes);
+    });
+  });
+}

@@ -1,0 +1,489 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:meta/meta.dart';
+import 'package:postgres/postgres.dart' show Session;
+import 'package:realm_protocol/realm_protocol.dart';
+
+import '../profiles/profile_service.dart';
+import 'match_repository.dart';
+
+/// In-memory authoritative state and serialized execution queue for one match.
+class ActiveMatch {
+  /// Creates an [ActiveMatch].
+  ActiveMatch({
+    required this.meta,
+    required this.state,
+    required this.p1Handle,
+    required this.p2Handle,
+  });
+
+  /// Persisted match metadata row.
+  MatchRow meta;
+
+  /// Latest authoritative [GameState].
+  GameState state;
+
+  /// Player 1 display handle.
+  final String p1Handle;
+
+  /// Player 2 display handle.
+  final String p2Handle;
+
+  Future<void> _queue = Future<void>.value();
+
+  /// Runs [action] strictly sequentially for this match so concurrent sockets
+  /// cannot interleave state transitions or sequence numbers.
+  Future<T> runSerialized<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _queue = _queue.then((_) async {
+      try {
+        completer.complete(await action());
+      } on Object catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
+  }
+
+  /// Resolves [accountId] to its [ViewerRole], or `null` if access is denied.
+  ViewerRole? viewerFor(String accountId) {
+    if (accountId == meta.p1AccountId) {
+      return .p1;
+    }
+    if (accountId == meta.p2AccountId) {
+      return .p2;
+    }
+    return meta.allowSpectators ? .spectator : null;
+  }
+}
+
+/// Outcome of submitting a player action to [MatchService.submitAction].
+@immutable
+sealed class MatchActionOutcome {
+  const MatchActionOutcome();
+}
+
+/// Action succeeded and was persisted.
+final class const MatchActionAccepted(final ActiveMatch match)
+    extends MatchActionOutcome;
+
+/// Action was rejected by sequence check, seat authorization, or rules engine.
+final class const MatchActionRejected(final MatchActionRejectedMessage message)
+    extends MatchActionOutcome;
+
+/// Authoritative match registry, rules runner, Elo updater, and replay service.
+class MatchService(
+  final MatchRepository _repository,
+  final ProfileService _profiles,
+  final CardCatalog _catalog, {
+  final String packVersion = starterPackVersion,
+  final DateTime Function() clock = DateTime.now,
+  final Future<void> Function(String matchId)? onMatchFinished,
+}) {
+  final GameEngine _engine = GameEngine(_catalog);
+  final Map<String, ActiveMatch> _matches = {};
+  final Map<String, Future<ActiveMatch?>> _inFlightLoads = {};
+  final Random _random = Random.secure();
+
+  /// Returns an already-loaded active match from memory, if present.
+  ActiveMatch? cachedMatch(String matchId) => _matches[matchId];
+
+  /// Generates a secure 32-bit positive PRNG seed for a new match.
+  int nextSeed() => _random.nextInt(0x7fffffff) + 1;
+
+  /// Validates both decks and inserts a new match inside [session].
+  ///
+  /// Callers should follow up with [loadMatch] (or let the first WebSocket
+  /// connect load it) after the enclosing transaction commits.
+  Future<ApiResult<MatchRow>> insertValidatedMatch(
+    Session session, {
+    required String mode,
+    required String p1AccountId,
+    required String p2AccountId,
+    required DeckList p1Deck,
+    required DeckList p2Deck,
+    required bool allowSpectators,
+  }) async {
+    final p1Issues = validateDeck(p1Deck, _catalog);
+    if (p1Issues.isNotEmpty) {
+      return Err(
+        ApiError(
+          code: .validationFailed,
+          message: 'Player 1 deck is not legal: ${p1Issues.first.message}',
+        ),
+      );
+    }
+    final p2Issues = validateDeck(p2Deck, _catalog);
+    if (p2Issues.isNotEmpty) {
+      return Err(
+        ApiError(
+          code: .validationFailed,
+          message: 'Player 2 deck is not legal: ${p2Issues.first.message}',
+        ),
+      );
+    }
+    final row = await _repository.insertMatch(
+      session,
+      mode: mode,
+      p1AccountId: p1AccountId,
+      p2AccountId: p2AccountId,
+      seed: nextSeed(),
+      packVersion: packVersion,
+      p1Deck: p1Deck,
+      p2Deck: p2Deck,
+      allowSpectators: allowSpectators,
+      startedAt: clock().toUtc(),
+    );
+    return Ok(row);
+  }
+
+  /// Creates and caches a new authoritative match directly.
+  Future<ApiResult<ActiveMatch>> createMatch({
+    required String mode,
+    required String p1AccountId,
+    required String p2AccountId,
+    required DeckList p1Deck,
+    required DeckList p2Deck,
+    bool allowSpectators = true,
+  }) async {
+    final p1Issues = validateDeck(p1Deck, _catalog);
+    if (p1Issues.isNotEmpty) {
+      return Err(
+        ApiError(
+          code: .validationFailed,
+          message: 'Player 1 deck is not legal: ${p1Issues.first.message}',
+        ),
+      );
+    }
+    final p2Issues = validateDeck(p2Deck, _catalog);
+    if (p2Issues.isNotEmpty) {
+      return Err(
+        ApiError(
+          code: .validationFailed,
+          message: 'Player 2 deck is not legal: ${p2Issues.first.message}',
+        ),
+      );
+    }
+    final row = await _repository.createMatch(
+      mode: mode,
+      p1AccountId: p1AccountId,
+      p2AccountId: p2AccountId,
+      seed: nextSeed(),
+      packVersion: packVersion,
+      p1Deck: p1Deck,
+      p2Deck: p2Deck,
+      allowSpectators: allowSpectators,
+      startedAt: clock().toUtc(),
+    );
+    final loaded = await _buildActiveMatch(row, const []);
+    _matches[row.id] = loaded;
+    return Ok(loaded);
+  }
+
+  /// Loads an active or finished match from cache or reconstructs it from
+  /// Postgres via deterministic replay, coalescing concurrent loads.
+  Future<ActiveMatch?> loadMatch(String matchId) {
+    final cached = _matches[matchId];
+    if (cached != null) {
+      return Future.value(cached);
+    }
+    final inFlight = _inFlightLoads[matchId];
+    if (inFlight != null) {
+      return inFlight;
+    }
+    final future = _loadFromDatabase(matchId);
+    _inFlightLoads[matchId] = future;
+    return future.whenComplete(() => _inFlightLoads.remove(matchId));
+  }
+
+  Future<ActiveMatch?> _loadFromDatabase(String matchId) async {
+    final row = await _repository.findById(matchId);
+    if (row == null) {
+      return null;
+    }
+    final actions = await _repository.loadActions(matchId);
+    final built = await _buildActiveMatch(row, actions);
+    final existing = _matches[matchId];
+    if (existing != null) {
+      return existing;
+    }
+    if (!built.state.isGameOver) {
+      _matches[matchId] = built;
+    }
+    return built;
+  }
+
+  /// Applies [action] submitted by [accountId] if authorized, sequence-matched,
+  /// and legal under [GameEngine].
+  Future<MatchActionOutcome> submitAction({
+    required String matchId,
+    required String accountId,
+    required int expectedSequence,
+    required GameAction action,
+  }) async {
+    final match = await loadMatch(matchId);
+    if (match == null) {
+      return const MatchActionRejected(
+        MatchActionRejectedMessage(
+          code: .matchAlreadyOver,
+          message: 'Match not found.',
+          currentSequence: 0,
+        ),
+      );
+    }
+    return await match.runSerialized(() async {
+      final viewer = match.viewerFor(accountId);
+      final seat = viewer?.seat;
+      if (seat == null) {
+        return MatchActionRejected(
+          MatchActionRejectedMessage(
+            code: .notYourTurn,
+            message: 'Spectators cannot submit match actions.',
+            currentSequence: match.state.sequence,
+          ),
+        );
+      }
+      if (match.state.isGameOver) {
+        return MatchActionRejected(
+          MatchActionRejectedMessage(
+            code: .matchAlreadyOver,
+            message: 'Match is already over.',
+            currentSequence: match.state.sequence,
+          ),
+        );
+      }
+      if (expectedSequence != match.state.sequence) {
+        return MatchActionRejected(
+          MatchActionRejectedMessage(
+            code: .wrongPhase,
+            message:
+                'Stale action sequence (expected ${match.state.sequence}, '
+                'got $expectedSequence).',
+            currentSequence: match.state.sequence,
+          ),
+        );
+      }
+
+      switch (_engine.applyAction(match.state, seat, action)) {
+        case EngineErr(:final error):
+          return MatchActionRejected(
+            MatchActionRejectedMessage(
+              code: error.code,
+              message: error.message,
+              currentSequence: match.state.sequence,
+            ),
+          );
+        case EngineOk(value: final nextState):
+          await _repository.appendAction(
+            matchId: match.meta.id,
+            seq: nextState.sequence,
+            actor: seat,
+            action: action,
+            createdAt: clock().toUtc(),
+          );
+          match.state = nextState;
+          if (nextState.isGameOver && nextState.winner != null) {
+            await _finalizeMatch(
+              match,
+              winnerSeat: nextState.winner!,
+              endReason: nextState.endReason ?? .concede,
+            );
+          }
+          return MatchActionAccepted(match);
+      }
+    });
+  }
+
+  /// Forfeits an active match when [disconnectedSeat]'s reconnect grace timer
+  /// expires.
+  Future<ActiveMatch?> forfeitDisconnected(
+    String matchId,
+    PlayerSeat disconnectedSeat,
+  ) async {
+    final match = await loadMatch(matchId);
+    if (match == null) {
+      return null;
+    }
+    return await match.runSerialized(() async {
+      if (match.state.isGameOver) {
+        return null;
+      }
+      final winner = disconnectedSeat.opponent;
+      final nextSeq = match.state.sequence + 1;
+      match.state = _applyDisconnectForfeit(
+        match.state,
+        disconnectedSeat: disconnectedSeat,
+        sequence: nextSeq,
+      );
+      await _finalizeMatch(
+        match,
+        winnerSeat: winner,
+        endReason: .disconnectForfeit,
+      );
+      return match;
+    });
+  }
+
+  /// Lists completed replays for [accountId].
+  Future<ReplayListResponse> listReplays(String accountId) async =>
+      ReplayListResponse(
+        replays: await _repository.listCompletedForPlayer(accountId),
+      );
+
+  /// Returns a complete deterministic replay for a finished match.
+  ///
+  /// Refuses active matches (403) so private deck/hand/seed data cannot leak.
+  Future<ApiResult<MatchReplayResponse>> getReplay({
+    required String requesterAccountId,
+    required String matchId,
+  }) async {
+    final row = await _repository.findById(matchId);
+    if (row == null) {
+      return Err(ApiError(code: .notFound, message: 'Match not found.'));
+    }
+    if (!row.isFinished) {
+      return Err(
+        ApiError(
+          code: .forbidden,
+          message: 'Replays are only available after a match has finished.',
+        ),
+      );
+    }
+    final isParticipant =
+        requesterAccountId == row.p1AccountId ||
+        requesterAccountId == row.p2AccountId;
+    if (!isParticipant && !row.allowSpectators) {
+      return Err(
+        ApiError(
+          code: .forbidden,
+          message: 'You do not have access to this replay.',
+        ),
+      );
+    }
+
+    final actions = await _repository.loadActions(matchId);
+    final handles = await _profiles.findHandles([
+      row.p1AccountId,
+      row.p2AccountId,
+    ]);
+    final summary = ReplaySummaryDto(
+      matchId: row.id,
+      p1Handle: handles[row.p1AccountId] ?? 'Player 1',
+      p2Handle: handles[row.p2AccountId] ?? 'Player 2',
+      winnerSeat: row.winnerSeat,
+      endReason: row.endReason,
+      actionCount: actions.length,
+      startedAt: row.startedAt,
+      endedAt: row.endedAt,
+    );
+    final record = ReplayRecord(
+      matchId: row.id,
+      packVersion: row.packVersion,
+      seed: row.seed,
+      p1Deck: row.p1Deck,
+      p2Deck: row.p2Deck,
+      actions: actions,
+    );
+    return Ok(MatchReplayResponse(summary: summary, record: record));
+  }
+
+  Future<ActiveMatch> _buildActiveMatch(
+    MatchRow row,
+    List<ReplayActionEntry> actions,
+  ) async {
+    final record = ReplayRecord(
+      matchId: row.id,
+      packVersion: row.packVersion,
+      seed: row.seed,
+      p1Deck: row.p1Deck,
+      p2Deck: row.p2Deck,
+      actions: actions,
+    );
+    final replayed = replayToStep(_catalog, record, actions.length);
+    var state = switch (replayed) {
+      EngineOk(:final value) => value,
+      EngineErr(:final error) => throw StateError(
+        'Failed to reconstruct match ${row.id}: ${error.message}',
+      ),
+    };
+    if (row.isFinished && !state.isGameOver && row.winnerSeat != null) {
+      state = _applyDisconnectForfeit(
+        state,
+        disconnectedSeat: row.winnerSeat!.opponent,
+        sequence: state.sequence + 1,
+      );
+    }
+    final handles = await _profiles.findHandles([
+      row.p1AccountId,
+      row.p2AccountId,
+    ]);
+    return ActiveMatch(
+      meta: row,
+      state: state,
+      p1Handle: handles[row.p1AccountId] ?? 'Player 1',
+      p2Handle: handles[row.p2AccountId] ?? 'Player 2',
+    );
+  }
+
+  Future<void> _finalizeMatch(
+    ActiveMatch match, {
+    required PlayerSeat winnerSeat,
+    required EndReason endReason,
+  }) async {
+    final endedAt = clock().toUtc();
+    final transitioned = await _repository.finishMatch(
+      matchId: match.meta.id,
+      winnerSeat: winnerSeat,
+      endReason: endReason,
+      endedAt: endedAt,
+    );
+    match.meta = match.meta.finish(
+      winnerSeat: winnerSeat,
+      endReason: endReason,
+      endedAt: endedAt,
+    );
+    _matches.remove(match.meta.id);
+    if (!transitioned) {
+      return;
+    }
+    final winnerAccountId = winnerSeat == .p1
+        ? match.meta.p1AccountId
+        : match.meta.p2AccountId;
+    final loserAccountId = winnerSeat == .p1
+        ? match.meta.p2AccountId
+        : match.meta.p1AccountId;
+    await _profiles.recordMatchOutcome(
+      winnerAccountId: winnerAccountId,
+      loserAccountId: loserAccountId,
+      mode: match.meta.mode,
+    );
+    await onMatchFinished?.call(match.meta.id);
+  }
+}
+
+GameState _applyDisconnectForfeit(
+  GameState state, {
+  required PlayerSeat disconnectedSeat,
+  required int sequence,
+}) => state.copyWith(
+  phase: .gameOver,
+  clearBattle: true,
+  clearPrompt: true,
+  sequence: sequence,
+  winner: disconnectedSeat.opponent,
+  endReason: .disconnectForfeit,
+  log: [
+    ...state.log,
+    GameLogEntry(
+      sequence: sequence,
+      turnNumber: state.turnNumber,
+      actor: disconnectedSeat,
+      type: 'disconnectForfeit',
+      message:
+          '${disconnectedSeat.name.toUpperCase()} forfeited by disconnect.',
+    ),
+  ],
+);

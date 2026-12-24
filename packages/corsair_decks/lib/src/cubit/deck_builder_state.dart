@@ -1,0 +1,260 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:meta/meta.dart';
+
+/// Immutable UI state emitted by `DeckBuilderCubit`.
+@immutable
+sealed class DeckBuilderState {
+  const DeckBuilderState();
+}
+
+/// Initial or refreshing load state while decks are being fetched.
+@immutable
+final class const DeckBuilderLoading() extends DeckBuilderState;
+
+/// Unrecoverable load failure with a user-facing [message].
+@immutable
+final class const DeckBuilderFailure(final String message)
+    extends DeckBuilderState {
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DeckBuilderFailure && other.message == message);
+
+  @override
+  int get hashCode => message.hashCode;
+
+  @override
+  String toString() => 'DeckBuilderFailure($message)';
+}
+
+/// Active editing state for the deck builder.
+@immutable
+final class DeckBuilderReady extends DeckBuilderState {
+  /// Creates a ready deck builder state with unmodifiable collections.
+  DeckBuilderReady({
+    required List<SavedDeckDto> decks,
+    required this.draftName,
+    required this.leaderId,
+    required List<DeckEntry> entries,
+    required List<DeckValidationIssue> validationIssues,
+    this.activeDeckId,
+    this.searchQuery = '',
+    this.typeFilter,
+    this.isSaving = false,
+    this.statusMessage,
+  }) : decks = List.unmodifiable(decks),
+       entries = List.unmodifiable(entries),
+       validationIssues = List.unmodifiable(validationIssues);
+
+  /// Saved decks known to the repository.
+  final List<SavedDeckDto> decks;
+
+  /// Identifier of the currently selected saved deck, or `null` for an unsaved
+  /// draft.
+  final String? activeDeckId;
+
+  /// Editable deck title.
+  final String draftName;
+
+  /// Printing ID of the active Leader card.
+  final String leaderId;
+
+  /// Main deck entries (Characters, Events, Stages).
+  final List<DeckEntry> entries;
+
+  /// Live legality and parse issues for the active draft.
+  final List<DeckValidationIssue> validationIssues;
+
+  /// Current case-insensitive search filter over the card pool.
+  final String searchQuery;
+
+  /// Optional non-leader card type filter over the card pool.
+  final CardType? typeFilter;
+
+  /// Whether a save or delete request is currently in flight.
+  final bool isSaving;
+
+  /// Optional one-shot feedback message (e.g. copy limit reached, saved).
+  final String? statusMessage;
+
+  /// Total number of cards currently in [entries].
+  int get totalMainDeckCards =>
+      entries.fold<int>(0, (sum, entry) => sum + entry.count);
+
+  /// Whether the active draft passes all constructed legality rules.
+  bool get isLegal => validationIssues.isEmpty;
+
+  /// Currently selected [SavedDeckDto], or `null` if editing an unsaved draft.
+  SavedDeckDto? get activeSavedDeck {
+    final id = activeDeckId;
+    if (id == null) {
+      return null;
+    }
+    for (final deck in decks) {
+      if (deck.id == id) {
+        return deck;
+      }
+    }
+    return null;
+  }
+
+  /// Returns the current copy count of exact printing [cardId] in [entries].
+  int countOf(String cardId) {
+    final normalized = cardId.trim().toUpperCase();
+    for (final entry in entries) {
+      if (entry.cardId == normalized) {
+        return entry.count;
+      }
+    }
+    return 0;
+  }
+
+  /// Returns the current total copy count across all printings sharing
+  /// [baseCardId].
+  int countOfBaseId(String baseCardId) {
+    final normalized = normalizeBaseCardId(baseCardId);
+    var total = 0;
+    for (final entry in entries) {
+      if (normalizeBaseCardId(entry.cardId) == normalized) {
+        total += entry.count;
+      }
+    }
+    return total;
+  }
+
+  /// Converts the current draft into a pure-Dart [DeckList].
+  DeckList toDeckList() =>
+      DeckList(name: draftName, leaderId: leaderId, mainDeck: entries);
+
+  /// Returns main-deck cards from [catalog] filtered to the active Leader's
+  /// colors, [typeFilter], and [searchQuery], sorted by cost then ID.
+  List<CardDefinition> filteredPool(CardCatalog catalog) {
+    final leader = catalog[leaderId];
+    final q = searchQuery.trim().toLowerCase();
+    return [
+      for (final card in catalog.manifest.cards)
+        if (card.type != .leader &&
+            (leader == null || card.colors.every(leader.colors.contains)) &&
+            (typeFilter == null || card.type == typeFilter) &&
+            (q.isEmpty ||
+                card.name.toLowerCase().contains(q) ||
+                card.id.toLowerCase().contains(q) ||
+                card.effectText.toLowerCase().contains(q) ||
+                card.traits.any((t) => t.toLowerCase().contains(q))))
+          card,
+    ]..sort((a, b) {
+      final costCompare = (a.cost ?? 0).compareTo(b.cost ?? 0);
+      return costCompare != 0 ? costCompare : a.id.compareTo(b.id);
+    });
+  }
+
+  /// Computes a cost curve histogram (buckets `0` through `7`, where `7`
+  /// aggregates cost 7 or higher) for [entries] against [catalog].
+  Map<int, int> costCurve(CardCatalog catalog) {
+    final buckets = {for (var cost = 0; cost <= 7; cost++) cost: 0};
+    for (final entry in entries) {
+      final card = catalog[entry.cardId];
+      final rawCost = card?.cost ?? 0;
+      final bucket = rawCost >= 7 ? 7 : (rawCost < 0 ? 0 : rawCost);
+      buckets[bucket] = (buckets[bucket] ?? 0) + entry.count;
+    }
+    return buckets;
+  }
+
+  /// Returns a copy of this state with updated fields.
+  DeckBuilderReady copyWith({
+    List<SavedDeckDto>? decks,
+    String? Function()? activeDeckId,
+    String? draftName,
+    String? leaderId,
+    List<DeckEntry>? entries,
+    List<DeckValidationIssue>? validationIssues,
+    String? searchQuery,
+    CardType? Function()? typeFilter,
+    bool? isSaving,
+    String? Function()? statusMessage,
+  }) => DeckBuilderReady(
+    decks: decks ?? this.decks,
+    activeDeckId: activeDeckId != null ? activeDeckId() : this.activeDeckId,
+    draftName: draftName ?? this.draftName,
+    leaderId: leaderId ?? this.leaderId,
+    entries: entries ?? this.entries,
+    validationIssues: validationIssues ?? this.validationIssues,
+    searchQuery: searchQuery ?? this.searchQuery,
+    typeFilter: typeFilter != null ? typeFilter() : this.typeFilter,
+    isSaving: isSaving ?? this.isSaving,
+    statusMessage: statusMessage != null ? statusMessage() : this.statusMessage,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DeckBuilderReady &&
+          other.activeDeckId == activeDeckId &&
+          other.draftName == draftName &&
+          other.leaderId == leaderId &&
+          other.searchQuery == searchQuery &&
+          other.typeFilter == typeFilter &&
+          other.isSaving == isSaving &&
+          other.statusMessage == statusMessage &&
+          _savedDeckListEquals(other.decks, decks) &&
+          _listEquals(other.entries, entries) &&
+          _listEquals(other.validationIssues, validationIssues));
+
+  @override
+  int get hashCode => Object.hash(
+    activeDeckId,
+    draftName,
+    leaderId,
+    searchQuery,
+    typeFilter,
+    isSaving,
+    statusMessage,
+    Object.hashAll(
+      decks.map(
+        (d) => Object.hash(
+          d.id,
+          d.name,
+          d.leaderId,
+          d.isValid,
+          d.updatedAt,
+          Object.hashAll(d.mainDeck),
+        ),
+      ),
+    ),
+    Object.hashAll(entries),
+    Object.hashAll(validationIssues),
+  );
+}
+
+bool _listEquals<T>(List<T> a, List<T> b) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool _savedDeckListEquals(List<SavedDeckDto> a, List<SavedDeckDto> b) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (var i = 0; i < a.length; i++) {
+    final left = a[i];
+    final right = b[i];
+    if (left.id != right.id ||
+        left.name != right.name ||
+        left.leaderId != right.leaderId ||
+        left.isValid != right.isValid ||
+        left.updatedAt != right.updatedAt ||
+        !_listEquals(left.mainDeck, right.mainDeck)) {
+      return false;
+    }
+  }
+  return true;
+}

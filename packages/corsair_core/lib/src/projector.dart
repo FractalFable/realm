@@ -1,0 +1,619 @@
+import 'package:meta/meta.dart';
+
+import 'ability.dart';
+import 'card_catalog.dart';
+import 'deck.dart';
+import 'game_engine.dart';
+import 'game_state.dart';
+
+/// Perspective from which an authoritative [GameState] is projected.
+enum ViewerRole {
+  p1,
+  p2,
+  spectator;
+
+  /// The [PlayerSeat] owned by this viewer, or `null` for a spectator.
+  PlayerSeat? get seat => switch (this) {
+    .p1 => .p1,
+    .p2 => .p2,
+    .spectator => null,
+  };
+
+  /// Parses a [ViewerRole] from its wire [name].
+  static ViewerRole fromName(String name) => switch (name) {
+    'p1' => .p1,
+    'p2' => .p2,
+    'spectator' => .spectator,
+    _ => throw ArgumentError.value(name, 'viewer', 'Unknown ViewerRole.'),
+  };
+}
+
+/// Wire-safe projection of a single slot in a player's Life Area.
+///
+/// Face-down Life cards (`faceUp == false`) always omit [cardId], even for
+/// their owning player.
+@immutable
+class const ProjectedLifeSlot({
+  required final String instanceId,
+  required final bool faceUp,
+  final String? cardId,
+}) {
+  this
+    : assert(
+        faceUp || cardId == null,
+        'Face-down life slot must not expose cardId.',
+      );
+
+  /// Decodes a [ProjectedLifeSlot] from JSON.
+  factory ProjectedLifeSlot.fromJson(Map<String, Object?> json) {
+    final faceUp = (json['faceUp'] as bool?) ?? false;
+    return ProjectedLifeSlot(
+      instanceId: json['instanceId']! as String,
+      faceUp: faceUp,
+      cardId: faceUp ? json['cardId'] as String? : null,
+    );
+  }
+
+  /// Encodes this life slot to JSON, stripping [cardId] if face-down.
+  Map<String, Object?> toJson() => {
+    'instanceId': instanceId,
+    'faceUp': faceUp,
+    if (faceUp && cardId != null) 'cardId': cardId,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ProjectedLifeSlot &&
+          other.instanceId == instanceId &&
+          other.faceUp == faceUp &&
+          other.cardId == cardId);
+
+  @override
+  int get hashCode => Object.hash(instanceId, faceUp, cardId);
+}
+
+/// Wire-safe projection of one player's board zones for a specific viewer.
+@immutable
+class ProjectedPlayerBoard {
+  /// Creates an immutable [ProjectedPlayerBoard].
+  ProjectedPlayerBoard({
+    required this.seat,
+    required this.leader,
+    required List<CardInstance> characters,
+    required this.activeDon,
+    required this.restedDon,
+    required this.donDeck,
+    required List<CardInstance> trash,
+    required this.deckCount,
+    required this.handCount,
+    required List<ProjectedLifeSlot> life,
+    this.stage,
+    List<CardInstance>? visibleHand,
+  }) : characters = List.unmodifiable(characters),
+       trash = List.unmodifiable(trash),
+       life = List.unmodifiable(life),
+       visibleHand = visibleHand == null
+           ? null
+           : List.unmodifiable(visibleHand);
+
+  /// Decodes a [ProjectedPlayerBoard] from JSON.
+  factory ProjectedPlayerBoard.fromJson(Map<String, Object?> json) {
+    final rawStage = json['stage'];
+    final rawVisibleHand = json['visibleHand'];
+    return ProjectedPlayerBoard(
+      seat: PlayerSeat.fromName(json['seat']! as String),
+      leader: CardInstance.fromJson(_castMap(json['leader'])),
+      characters: [
+        for (final raw in json['characters']! as List<Object?>)
+          CardInstance.fromJson(_castMap(raw)),
+      ],
+      stage: rawStage == null
+          ? null
+          : CardInstance.fromJson(_castMap(rawStage)),
+      activeDon: json['activeDon']! as int,
+      restedDon: json['restedDon']! as int,
+      donDeck: json['donDeck']! as int,
+      trash: [
+        for (final raw in json['trash']! as List<Object?>)
+          CardInstance.fromJson(_castMap(raw)),
+      ],
+      deckCount: json['deckCount']! as int,
+      handCount: json['handCount']! as int,
+      life: [
+        for (final raw in json['life']! as List<Object?>)
+          ProjectedLifeSlot.fromJson(_castMap(raw)),
+      ],
+      visibleHand: rawVisibleHand == null
+          ? null
+          : [
+              for (final raw in rawVisibleHand as List<Object?>)
+                CardInstance.fromJson(_castMap(raw)),
+            ],
+    );
+  }
+
+  /// Seat that owns this board.
+  final PlayerSeat seat;
+
+  /// The player's Leader card.
+  final CardInstance leader;
+
+  /// Characters currently in play.
+  final List<CardInstance> characters;
+
+  /// Optional Stage card currently in play.
+  final CardInstance? stage;
+
+  /// Active (untapped) Energy cards in the Cost Area.
+  final int activeDon;
+
+  /// Rested (tapped) Energy cards in the Cost Area.
+  final int restedDon;
+
+  /// Remaining Energy cards in the Energy Deck.
+  final int donDeck;
+
+  /// Public Trash pile ordered from oldest to newest.
+  final List<CardInstance> trash;
+
+  /// Number of cards remaining in the Main Deck (contents always hidden).
+  final int deckCount;
+
+  /// Number of cards currently in hand.
+  final int handCount;
+
+  /// Life slots ordered from top (next taken) to bottom.
+  final List<ProjectedLifeSlot> life;
+
+  /// Hand contents, non-null ONLY when the viewer owns [seat].
+  final List<CardInstance>? visibleHand;
+
+  /// Encodes this projected board to JSON.
+  Map<String, Object?> toJson() => {
+    'seat': seat.name,
+    'leader': leader.toJson(),
+    'characters': [for (final c in characters) c.toJson()],
+    if (stage != null) 'stage': stage!.toJson(),
+    'activeDon': activeDon,
+    'restedDon': restedDon,
+    'donDeck': donDeck,
+    'trash': [for (final c in trash) c.toJson()],
+    'deckCount': deckCount,
+    'handCount': handCount,
+    'life': [for (final slot in life) slot.toJson()],
+    if (visibleHand != null)
+      'visibleHand': [for (final c in visibleHand!) c.toJson()],
+  };
+}
+
+/// Wire-safe representation of a [PendingPrompt] for a specific viewer.
+@immutable
+sealed class ProjectedPrompt {
+  const ProjectedPrompt();
+
+  /// Decodes a [ProjectedPrompt] from JSON.
+  factory ProjectedPrompt.fromJson(Map<String, Object?> json) {
+    final kind = json['kind']! as String;
+    final player = PlayerSeat.fromName(json['player']! as String);
+    return switch (kind) {
+      'waitingOnOpponent' => WaitingOnOpponentPrompt(player: player),
+      'chooseTurnOrder' => VisiblePrompt(ChooseTurnOrderPrompt(player: player)),
+      'mulligan' => VisiblePrompt(MulliganPrompt(player: player)),
+      'lifeTrigger' => VisiblePrompt(
+        LifeTriggerPrompt(
+          player: player,
+          lifeCard: CardInstance.fromJson(_castMap(json['lifeCard'])),
+        ),
+      ),
+      'selectTargets' => VisiblePrompt(
+        SelectTargetsPrompt(
+          player: player,
+          sourceInstanceId: json['sourceInstanceId']! as String,
+          abilityId: json['abilityId']! as String,
+          candidateInstanceIds: [
+            for (final id in json['candidateInstanceIds']! as List<Object?>)
+              id! as String,
+          ],
+          minTargets: json['minTargets']! as int,
+          maxTargets: json['maxTargets']! as int,
+          pendingEffect: EffectStep.fromJson(_castMap(json['pendingEffect'])),
+        ),
+      ),
+      'selectFromRevealed' => VisiblePrompt(
+        SelectFromRevealedPrompt(
+          player: player,
+          sourceInstanceId: json['sourceInstanceId']! as String,
+          revealedCards: [
+            for (final raw in json['revealedCards']! as List<Object?>)
+              CardInstance.fromJson(_castMap(raw)),
+          ],
+          eligibleInstanceIds: [
+            for (final id in json['eligibleInstanceIds']! as List<Object?>)
+              id! as String,
+          ],
+        ),
+      ),
+      _ => throw ArgumentError.value(kind, 'kind', 'Unknown ProjectedPrompt.'),
+    };
+  }
+
+  /// Seat that must answer this prompt.
+  PlayerSeat get player;
+
+  /// Encodes this prompt to JSON.
+  Map<String, Object?> toJson();
+}
+
+/// Unredacted [PendingPrompt] visible to the viewer.
+@immutable
+final class const VisiblePrompt(final PendingPrompt prompt)
+    extends ProjectedPrompt {
+  @override
+  PlayerSeat get player => prompt.player;
+
+  @override
+  Map<String, Object?> toJson() => prompt.toJson();
+}
+
+/// Redacted prompt emitted when another seat is resolving a prompt that
+/// contains private card information (such as revealed top-deck cards or a
+/// face-down Life trigger).
+@immutable
+final class const WaitingOnOpponentPrompt({
+  @override required final PlayerSeat player,
+}) extends ProjectedPrompt {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'waitingOnOpponent',
+    'player': player.name,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WaitingOnOpponentPrompt && other.player == player);
+
+  @override
+  int get hashCode => player.hashCode;
+}
+
+/// Wire-safe projection of [GameState] tailored to a single [ViewerRole].
+///
+/// Guarantees that opponent hands, all Main Deck contents, face-down Life
+/// card IDs, hidden prompt payloads, and `rngState` are never exposed.
+@immutable
+class ProjectedGameState {
+  /// Creates an immutable [ProjectedGameState].
+  ProjectedGameState({
+    required this.matchId,
+    required this.turnNumber,
+    required this.firstPlayer,
+    required this.activePlayer,
+    required this.phase,
+    required this.viewer,
+    required this.p1,
+    required this.p2,
+    required this.sequence,
+    this.battle,
+    List<StatModifier> powerModifiers = const [],
+    List<StatModifier> costModifiers = const [],
+    this.pendingPrompt,
+    this.winner,
+    this.endReason,
+    List<GameLogEntry> log = const [],
+  }) : powerModifiers = List.unmodifiable(powerModifiers),
+       costModifiers = List.unmodifiable(costModifiers),
+       log = List.unmodifiable(log);
+
+  /// Decodes a [ProjectedGameState] from JSON.
+  factory ProjectedGameState.fromJson(
+    Map<String, Object?> json,
+  ) => ProjectedGameState(
+    matchId: json['matchId']! as String,
+    turnNumber: json['turnNumber']! as int,
+    firstPlayer: PlayerSeat.fromName(json['firstPlayer']! as String),
+    activePlayer: PlayerSeat.fromName(json['activePlayer']! as String),
+    phase: TurnPhase.fromName(json['phase']! as String),
+    viewer: ViewerRole.fromName(json['viewer']! as String),
+    p1: ProjectedPlayerBoard.fromJson(_castMap(json['p1'])),
+    p2: ProjectedPlayerBoard.fromJson(_castMap(json['p2'])),
+    battle: json['battle'] == null
+        ? null
+        : ActiveBattle.fromJson(_castMap(json['battle'])),
+    powerModifiers: [
+      for (final raw in (json['powerModifiers'] as List<Object?>?) ?? const [])
+        StatModifier.fromJson(_castMap(raw)),
+    ],
+    costModifiers: [
+      for (final raw in (json['costModifiers'] as List<Object?>?) ?? const [])
+        StatModifier.fromJson(_castMap(raw)),
+    ],
+    pendingPrompt: json['pendingPrompt'] == null
+        ? null
+        : ProjectedPrompt.fromJson(_castMap(json['pendingPrompt'])),
+    sequence: json['sequence']! as int,
+    winner: json['winner'] == null
+        ? null
+        : PlayerSeat.fromName(json['winner']! as String),
+    endReason: json['endReason'] == null
+        ? null
+        : EndReason.fromName(json['endReason']! as String),
+    log: [
+      for (final raw in (json['log'] as List<Object?>?) ?? const [])
+        GameLogEntry.fromJson(_castMap(raw)),
+    ],
+  );
+
+  /// Match identifier.
+  final String matchId;
+
+  /// 1-based match turn counter.
+  final int turnNumber;
+
+  /// Seat that goes first.
+  final PlayerSeat firstPlayer;
+
+  /// Seat whose turn is currently active.
+  final PlayerSeat activePlayer;
+
+  /// Current lifecycle/turn phase.
+  final TurnPhase phase;
+
+  /// Perspective this projection was built for.
+  final ViewerRole viewer;
+
+  /// Projected board for Player 1.
+  final ProjectedPlayerBoard p1;
+
+  /// Projected board for Player 2.
+  final ProjectedPlayerBoard p2;
+
+  /// Active combat state, if a battle is underway.
+  final ActiveBattle? battle;
+
+  /// Active temporary power modifiers.
+  final List<StatModifier> powerModifiers;
+
+  /// Active temporary cost modifiers.
+  final List<StatModifier> costModifiers;
+
+  /// Projected interactive prompt (redacted when containing hidden info for
+  /// another seat).
+  final ProjectedPrompt? pendingPrompt;
+
+  /// Monotonic action sequence counter.
+  final int sequence;
+
+  /// Winning seat when [phase] is [TurnPhase.gameOver].
+  final PlayerSeat? winner;
+
+  /// Reason the match ended when [phase] is [TurnPhase.gameOver].
+  final EndReason? endReason;
+
+  /// Public combat and action log.
+  final List<GameLogEntry> log;
+
+  /// Whether this match has ended.
+  bool get isGameOver => phase == .gameOver;
+
+  /// Returns the projected board owned by [seat].
+  ProjectedPlayerBoard boardOf(PlayerSeat seat) => seat == .p1 ? p1 : p2;
+
+  /// Encodes this projected state to JSON (never includes `rngState`).
+  Map<String, Object?> toJson() => {
+    'matchId': matchId,
+    'turnNumber': turnNumber,
+    'firstPlayer': firstPlayer.name,
+    'activePlayer': activePlayer.name,
+    'phase': phase.name,
+    'viewer': viewer.name,
+    'p1': p1.toJson(),
+    'p2': p2.toJson(),
+    if (battle != null) 'battle': battle!.toJson(),
+    'powerModifiers': [for (final m in powerModifiers) m.toJson()],
+    'costModifiers': [for (final m in costModifiers) m.toJson()],
+    if (pendingPrompt != null) 'pendingPrompt': pendingPrompt!.toJson(),
+    'sequence': sequence,
+    if (winner != null) 'winner': winner!.name,
+    if (endReason != null) 'endReason': endReason!.name,
+    'log': [for (final entry in log) entry.toJson()],
+  };
+}
+
+/// Projects authoritative [state] into a wire-safe [ProjectedGameState] for
+/// [viewer].
+ProjectedGameState projectGameState(GameState state, ViewerRole viewer) =>
+    ProjectedGameState(
+      matchId: state.matchId,
+      turnNumber: state.turnNumber,
+      firstPlayer: state.firstPlayer,
+      activePlayer: state.activePlayer,
+      phase: state.phase,
+      viewer: viewer,
+      p1: _projectBoard(state.p1, viewer),
+      p2: _projectBoard(state.p2, viewer),
+      battle: state.battle,
+      powerModifiers: state.powerModifiers,
+      costModifiers: state.costModifiers,
+      pendingPrompt: _projectPrompt(state.pendingPrompt, viewer),
+      sequence: state.sequence,
+      winner: state.winner,
+      endReason: state.endReason,
+      log: state.log,
+    );
+
+ProjectedPlayerBoard _projectBoard(PlayerBoardState board, ViewerRole viewer) =>
+    ProjectedPlayerBoard(
+      seat: board.seat,
+      leader: board.leader,
+      characters: board.characters,
+      stage: board.stage,
+      activeDon: board.activeDon,
+      restedDon: board.restedDon,
+      donDeck: board.donDeck,
+      trash: board.trash,
+      deckCount: board.deck.length,
+      handCount: board.hand.length,
+      life: [
+        for (var i = 0; i < board.life.length; i++)
+          ProjectedLifeSlot(
+            instanceId: board.life[i].faceUp
+                ? board.life[i].instanceId
+                : '${board.seat.name}_life_$i',
+            faceUp: board.life[i].faceUp,
+            cardId: board.life[i].faceUp ? board.life[i].cardId : null,
+          ),
+      ],
+      visibleHand: viewer.seat == board.seat ? board.hand : null,
+    );
+
+ProjectedPrompt? _projectPrompt(PendingPrompt? prompt, ViewerRole viewer) {
+  if (prompt == null) {
+    return null;
+  }
+  final viewerSeat = viewer.seat;
+  return switch (prompt) {
+    ChooseTurnOrderPrompt() ||
+    MulliganPrompt() ||
+    SelectTargetsPrompt() => VisiblePrompt(prompt),
+    SelectFromRevealedPrompt() || LifeTriggerPrompt() =>
+      prompt.player == viewerSeat
+          ? VisiblePrompt(prompt)
+          : WaitingOnOpponentPrompt(player: prompt.player),
+  };
+}
+
+/// Single recorded action within a deterministic [ReplayRecord].
+@immutable
+class const ReplayActionEntry({
+  required final int seq,
+  required final PlayerSeat actor,
+  required final GameAction action,
+}) {
+  /// Decodes a [ReplayActionEntry] from JSON.
+  factory ReplayActionEntry.fromJson(Map<String, Object?> json) =>
+      ReplayActionEntry(
+        seq: json['seq']! as int,
+        actor: PlayerSeat.fromName(json['actor']! as String),
+        action: GameAction.fromJson(_castMap(json['action'])),
+      );
+
+  /// Encodes this replay entry to JSON.
+  Map<String, Object?> toJson() => {
+    'seq': seq,
+    'actor': actor.name,
+    'action': action.toJson(),
+  };
+}
+
+/// Deterministic match log storing setup inputs and ordered player actions.
+@immutable
+class ReplayRecord {
+  /// Creates an immutable [ReplayRecord].
+  ReplayRecord({
+    required this.matchId,
+    required this.packVersion,
+    required this.seed,
+    required this.p1Deck,
+    required this.p2Deck,
+    required List<ReplayActionEntry> actions,
+  }) : actions = List.unmodifiable(actions);
+
+  /// Decodes a [ReplayRecord] from JSON.
+  factory ReplayRecord.fromJson(Map<String, Object?> json) => ReplayRecord(
+    matchId: json['matchId']! as String,
+    packVersion: json['packVersion']! as String,
+    seed: json['seed']! as int,
+    p1Deck: DeckList.fromJson(_castMap(json['p1Deck'])),
+    p2Deck: DeckList.fromJson(_castMap(json['p2Deck'])),
+    actions: [
+      for (final raw in json['actions']! as List<Object?>)
+        ReplayActionEntry.fromJson(_castMap(raw)),
+    ],
+  );
+
+  /// Match identifier.
+  final String matchId;
+
+  /// Card pack version used when this match was played.
+  final String packVersion;
+
+  /// Initial PRNG seed passed to [GameEngine.createMatch].
+  final int seed;
+
+  /// Deck submitted by Player 1.
+  final DeckList p1Deck;
+
+  /// Deck submitted by Player 2.
+  final DeckList p2Deck;
+
+  /// Ordered actions applied during the match.
+  final List<ReplayActionEntry> actions;
+
+  /// Encodes this replay record to JSON.
+  Map<String, Object?> toJson() => {
+    'matchId': matchId,
+    'packVersion': packVersion,
+    'seed': seed,
+    'p1Deck': p1Deck.toJson(),
+    'p2Deck': p2Deck.toJson(),
+    'actions': [for (final entry in actions) entry.toJson()],
+  };
+}
+
+/// Deterministically recreates the match in [record] and replays its first
+/// [stepCount] actions against [catalog].
+///
+/// Throws a [RangeError] if [stepCount] is outside `0..record.actions.length`.
+EngineResult<GameState> replayToStep(
+  CardCatalog catalog,
+  ReplayRecord record,
+  int stepCount,
+) {
+  RangeError.checkValueInInterval(
+    stepCount,
+    0,
+    record.actions.length,
+    'stepCount',
+  );
+
+  final engine = GameEngine(catalog);
+  final created = engine.createMatch(
+    matchId: record.matchId,
+    p1Deck: record.p1Deck,
+    p2Deck: record.p2Deck,
+    seed: record.seed,
+  );
+  late GameState state;
+  switch (created) {
+    case EngineOk(:final value):
+      state = value;
+    case EngineErr(:final error):
+      return EngineErr(error);
+  }
+
+  for (var i = 0; i < stepCount; i++) {
+    final entry = record.actions[i];
+    final next = engine.applyAction(state, entry.actor, entry.action);
+    switch (next) {
+      case EngineOk(:final value):
+        state = value;
+      case EngineErr(:final error):
+        return EngineErr(error);
+    }
+  }
+  return EngineOk(state);
+}
+
+Map<String, Object?> _castMap(Object? value) {
+  if (value is Map<String, Object?>) {
+    return value;
+  }
+  if (value is Map) {
+    return {
+      for (final entry in value.entries) entry.key.toString(): entry.value,
+    };
+  }
+  throw ArgumentError.value(value, 'item', 'Expected JSON object.');
+}

@@ -1,0 +1,151 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Hand-written typed route paths for the Corsair web app shell.
+abstract final class CorsairRoutes {
+  /// Root entry route, redirecting to [lobby].
+  static const String root = '/';
+
+  /// Multiplayer lobby, matchmaking, replays, and quick solo play.
+  static const String lobby = '/lobby';
+
+  /// Constructed deck builder and saved deck manager.
+  static const String decks = '/decks';
+
+  /// Searchable card catalog and runtime JSON pack importer.
+  static const String catalog = '/catalog';
+
+  /// Offline match playmat against the built-in solo bot.
+  static const String playSolo = '/play/solo';
+
+  /// Single-player goldfish testing playmat.
+  static const String playGoldfish = '/play/goldfish';
+
+  /// Route pattern for an authoritative online match session.
+  static const String matchPattern = '/match/:matchId';
+
+  /// Deterministic match replay viewer.
+  static const String replay = '/replay';
+
+  /// Sign-in and optional self-registration screen.
+  static const String auth = '/auth';
+
+  /// Signed-in player profile, ratings, and account controls.
+  static const String profile = '/profile';
+
+  /// Builds the concrete path for online match [matchId].
+  static String match(String matchId) =>
+      '/match/${Uri.encodeComponent(matchId)}';
+}
+
+/// Top-level navigation destinations displayed in the adaptive app shell.
+enum CorsairTab {
+  /// Lobby, matchmaking, replays, and quick solo play.
+  lobby(
+    key: 'lobby',
+    label: 'Lobby',
+    path: CorsairRoutes.lobby,
+    icon: Icons.sports_esports_outlined,
+    selectedIcon: Icons.sports_esports,
+  ),
+
+  /// Deck builder and saved deck management.
+  decks(
+    key: 'decks',
+    label: 'Decks',
+    path: CorsairRoutes.decks,
+    icon: Icons.style_outlined,
+    selectedIcon: Icons.style,
+  ),
+
+  /// Card catalog and runtime JSON pack import.
+  catalog(
+    key: 'catalog',
+    label: 'Catalog',
+    path: CorsairRoutes.catalog,
+    icon: Icons.menu_book_outlined,
+    selectedIcon: Icons.menu_book,
+  ),
+
+  /// Player sign-in and profile.
+  account(
+    key: 'account',
+    label: 'Account',
+    path: CorsairRoutes.profile,
+    icon: Icons.person_outline,
+    selectedIcon: Icons.person,
+  );
+
+  const CorsairTab({
+    required this.key,
+    required this.label,
+    required this.path,
+    required this.icon,
+    required this.selectedIcon,
+  });
+
+  /// Stable key suffix used for widget keys and semantic identifiers.
+  final String key;
+
+  /// Human-readable navigation label.
+  final String label;
+
+  /// Primary route path for this tab.
+  final String path;
+
+  /// Unselected destination icon.
+  final IconData icon;
+
+  /// Selected destination icon.
+  final IconData selectedIcon;
+
+  /// Resolves the active [CorsairTab] for a `go_router` [location].
+  static CorsairTab fromLocation(String location) {
+    if (location.startsWith(CorsairRoutes.decks)) {
+      return .decks;
+    }
+    if (location.startsWith(CorsairRoutes.catalog)) {
+      return .catalog;
+    }
+    if (location.startsWith(CorsairRoutes.auth) ||
+        location.startsWith(CorsairRoutes.profile)) {
+      return .account;
+    }
+    return .lobby;
+  }
+}
+
+/// Typed navigation helpers over `go_router` for Corsair routes.
+extension CorsairNavigation on BuildContext {
+  /// Navigates to the Lobby tab.
+  void goCorsairLobby() => go(CorsairRoutes.lobby);
+
+  /// Navigates to the Decks tab.
+  void goCorsairDecks() => go(CorsairRoutes.decks);
+
+  /// Navigates to the Catalog tab.
+  void goCorsairCatalog() => go(CorsairRoutes.catalog);
+
+  /// Navigates to the Solo Bot playmat, optionally launching with [deck].
+  void goCorsairPlaySolo({DeckList? deck}) =>
+      go(CorsairRoutes.playSolo, extra: deck);
+
+  /// Navigates to the Goldfish playmat, optionally launching with [deck].
+  void goCorsairPlayGoldfish({DeckList? deck}) =>
+      go(CorsairRoutes.playGoldfish, extra: deck);
+
+  /// Navigates to an active online match playmat for [matchId].
+  void goCorsairMatch(String matchId) => go(CorsairRoutes.match(matchId));
+
+  /// Navigates to the Replay playmat, optionally passing a loaded [replay].
+  void goCorsairReplay({MatchReplayResponse? replay}) =>
+      go(CorsairRoutes.replay, extra: replay);
+
+  /// Navigates to the Sign-In screen.
+  void goCorsairAuth() => go(CorsairRoutes.auth);
+
+  /// Navigates to the Player Profile screen.
+  void goCorsairProfile() => go(CorsairRoutes.profile);
+}

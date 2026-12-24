@@ -1,0 +1,1936 @@
+import 'dart:async';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../cubit/table_cubit.dart';
+import '../cubit/table_state.dart';
+import 'card_tile.dart';
+import 'table_dialogs.dart';
+
+/// Responsive interactive playmat for solo bot, goldfish, online, and replay
+/// matches.
+///
+/// Expects a [TableCubit] above it in the widget tree.
+class GameTableScreen extends StatelessWidget {
+  /// Creates a [GameTableScreen].
+  const GameTableScreen({this.onBack, super.key});
+
+  /// Optional callback invoked when the user taps the Back button.
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<TableCubit, TableState>(
+    builder: (context, state) => switch (state) {
+      TableIdle() => _StatusPlaceholder(
+        icon: Icons.style_outlined,
+        title: 'No Active Match',
+        message: 'Start a solo, goldfish, online, or replay session to play.',
+        onBack: onBack,
+      ),
+      TableConnecting(:final matchId) => _StatusPlaceholder(
+        icon: Icons.sync,
+        title: 'Connecting to Match',
+        message: matchId == null
+            ? 'Establishing match connection...'
+            : 'Joining match $matchId...',
+        loading: true,
+        onBack: onBack,
+      ),
+      TableError(:final message) => _StatusPlaceholder(
+        icon: Icons.error_outline,
+        title: 'Unable to Load Match',
+        message: message,
+        onBack: onBack,
+      ),
+      final TableActive active => _ActivePlaymat(
+        active: active,
+        catalog: context.read<TableCubit>().catalog,
+        onBack: onBack,
+      ),
+    },
+  );
+}
+
+class _StatusPlaceholder extends StatelessWidget {
+  const _StatusPlaceholder({
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.loading = false,
+    this.onBack,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final bool loading;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: onBack == null
+          ? null
+          : AppBar(
+              leading: IconButton(
+                key: const ValueKey('corsair_back'),
+                tooltip: 'Back',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: onBack,
+              ),
+              title: Text(title),
+            ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: .min,
+              spacing: 12,
+              children: [
+                if (loading)
+                  const CircularProgressIndicator(
+                    semanticsLabel: 'Connecting to match',
+                  )
+                else
+                  Icon(icon, size: 48, color: theme.colorScheme.primary),
+                Text(
+                  title,
+                  style: theme.textTheme.headlineSmall,
+                  textAlign: .center,
+                ),
+                Text(
+                  message,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  textAlign: .center,
+                ),
+                if (onBack != null && !loading)
+                  FilledButton.tonal(
+                    key: const ValueKey('corsair_placeholder_back'),
+                    onPressed: onBack,
+                    child: const Text('Back'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActivePlaymat extends StatefulWidget {
+  const _ActivePlaymat({
+    required this.active,
+    required this.catalog,
+    this.onBack,
+  });
+
+  final TableActive active;
+  final CardCatalog catalog;
+  final VoidCallback? onBack;
+
+  @override
+  State<_ActivePlaymat> createState() => _ActivePlaymatState();
+}
+
+class _ActivePlaymatState extends State<_ActivePlaymat> {
+  final List<String> _pendingMultiTargets = [];
+  int? _lastPromptSequence;
+
+  @override
+  void didUpdateWidget(covariant _ActivePlaymat oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final seq = widget.active.projectedState.sequence;
+    if (_lastPromptSequence != seq) {
+      _lastPromptSequence = seq;
+      _pendingMultiTargets.clear();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = widget.active;
+    final catalog = widget.catalog;
+    final resourceLabel = catalog.manifest.resourceLabel;
+
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isCompact = constraints.maxWidth < 600;
+            final isExpanded = constraints.maxWidth >= 840;
+            final contentMaxWidth = isExpanded ? 1120.0 : double.infinity;
+
+            return Column(
+              crossAxisAlignment: .stretch,
+              children: [
+                _TopBar(
+                  active: active,
+                  resourceLabel: resourceLabel,
+                  compact: isCompact,
+                  onBack: widget.onBack,
+                ),
+                if (active.errorBanner case final banner?)
+                  _ErrorBanner(
+                    message: banner,
+                    onDismiss: context.read<TableCubit>().clearErrorBanner,
+                  ),
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: contentMaxWidth),
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompact ? 8 : 16,
+                          vertical: isCompact ? 6 : 10,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: .stretch,
+                          spacing: isCompact ? 8 : 12,
+                          children: [
+                            _BoardZoneSection(
+                              active: active,
+                              board: active.topBoard,
+                              handle: active.topHandle,
+                              catalog: catalog,
+                              compact: isCompact,
+                              isBottom: false,
+                              pendingMultiTargets: _pendingMultiTargets,
+                              onBoardTap: _handleBoardCardTap,
+                            ),
+                            _CenterBattlefieldBanner(
+                              active: active,
+                              catalog: catalog,
+                              compact: isCompact,
+                              pendingMultiTargets: _pendingMultiTargets,
+                              onToggleMultiTarget: _toggleMultiTarget,
+                              onConfirmMultiTargets: _confirmMultiTargets,
+                            ),
+                            _BoardZoneSection(
+                              active: active,
+                              board: active.bottomBoard,
+                              handle: active.bottomHandle,
+                              catalog: catalog,
+                              compact: isCompact,
+                              isBottom: true,
+                              pendingMultiTargets: _pendingMultiTargets,
+                              onBoardTap: _handleBoardCardTap,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (active.mode == .replay)
+                  _ReplayDock(
+                    active: active,
+                    catalog: catalog,
+                    compact: isCompact,
+                  )
+                else
+                  _PlayerHandAndControlsDock(
+                    active: active,
+                    catalog: catalog,
+                    compact: isCompact,
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _toggleMultiTarget(String instanceId, int maxTargets) {
+    setState(() {
+      if (_pendingMultiTargets.contains(instanceId)) {
+        _pendingMultiTargets.remove(instanceId);
+      } else if (_pendingMultiTargets.length < maxTargets) {
+        _pendingMultiTargets.add(instanceId);
+      }
+    });
+  }
+
+  void _confirmMultiTargets() {
+    final chosen = List<String>.of(_pendingMultiTargets);
+    setState(_pendingMultiTargets.clear);
+    unawaited(
+      context.read<TableCubit>().submitAction(
+        SelectTargetsAction(targetInstanceIds: chosen),
+      ),
+    );
+  }
+
+  void _handleBoardCardTap(String instanceId) {
+    final active = widget.active;
+    final viewerSeat = active.projectedState.viewer.seat;
+    if (active.projectedState.pendingPrompt
+        case VisiblePrompt(:final SelectTargetsPrompt prompt)
+        when viewerSeat != null &&
+            prompt.player == viewerSeat &&
+            prompt.maxTargets > 1) {
+      if (prompt.candidateInstanceIds.contains(instanceId)) {
+        _toggleMultiTarget(instanceId, prompt.maxTargets);
+      }
+      return;
+    }
+    unawaited(context.read<TableCubit>().tapBoardTarget(instanceId));
+  }
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.active,
+    required this.resourceLabel,
+    required this.compact,
+    this.onBack,
+  });
+
+  final TableActive active;
+  final String resourceLabel;
+  final bool compact;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final projected = active.projectedState;
+    final activeHandle = active.handleOf(projected.activePlayer);
+    final phaseLabel = _phaseLabel(projected, resourceLabel);
+    final statusLabel = switch (active.mode) {
+      .soloBot => 'Solo Bot',
+      .goldfish => 'Goldfish',
+      .replay => 'Replay',
+      .online => active.opponentConnected ? 'Online' : 'Opponent Offline',
+    };
+    final statusColor = active.mode == .online && !active.opponentConnected
+        ? scheme.errorContainer
+        : scheme.secondaryContainer;
+    final statusForeground = active.mode == .online && !active.opponentConnected
+        ? scheme.onErrorContainer
+        : scheme.onSecondaryContainer;
+
+    return Material(
+      color: scheme.surfaceContainer,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 8 : 16,
+            vertical: 6,
+          ),
+          child: Row(
+            children: [
+              if (onBack != null)
+                IconButton(
+                  key: const ValueKey('corsair_back'),
+                  tooltip: 'Back',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: onBack,
+                ),
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: .center,
+                  children: [
+                    _HeaderBadge(
+                      label: 'Turn ${projected.turnNumber}',
+                      background: scheme.primaryContainer,
+                      foreground: scheme.onPrimaryContainer,
+                    ),
+                    _HeaderBadge(
+                      label: phaseLabel,
+                      background: scheme.tertiaryContainer,
+                      foreground: scheme.onTertiaryContainer,
+                    ),
+                    _HeaderBadge(
+                      label: statusLabel,
+                      background: statusColor,
+                      foreground: statusForeground,
+                    ),
+                    Text(
+                      compact
+                          ? 'Active: $activeHandle'
+                          : '${active.p1Handle} vs ${active.p2Handle} · '
+                                'Active: $activeHandle',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Semantics(
+                identifier: 'corsair_combat_log',
+                child: IconButton(
+                  key: const ValueKey('corsair_combat_log'),
+                  tooltip: 'Combat Log',
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  onPressed: () => unawaited(
+                    showCombatLogSheet(
+                      context,
+                      entries: projected.log,
+                      p1Handle: active.p1Handle,
+                      p2Handle: active.p2Handle,
+                    ),
+                  ),
+                ),
+              ),
+              if (active.isInteractive)
+                Semantics(
+                  identifier: 'corsair_concede',
+                  child: IconButton(
+                    key: const ValueKey('corsair_concede'),
+                    tooltip: 'Concede',
+                    icon: const Icon(Icons.flag_outlined),
+                    onPressed: () => _onConcede(context),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onConcede(BuildContext context) async {
+    final cubit = context.read<TableCubit>();
+    if (await confirmConcedeDialog(context)) {
+      await cubit.concede();
+    }
+  }
+
+  static String _phaseLabel(ProjectedGameState state, String resourceLabel) {
+    if (state.battle case final battle?) {
+      return switch (battle.step) {
+        .attack => 'Battle: Attack',
+        .block => 'Battle: Block',
+        .counter => 'Battle: Counter',
+        .damage => 'Battle: Damage',
+      };
+    }
+    return switch (state.phase) {
+      .chooseTurnOrder => 'Turn Order',
+      .mulligan => 'Mulligan',
+      .refresh => 'Refresh',
+      .draw => 'Draw',
+      .don => resourceLabel,
+      .main => 'Main',
+      .end => 'End',
+      .gameOver => 'Game Over',
+    };
+  }
+}
+
+class _HeaderBadge extends StatelessWidget {
+  const _HeaderBadge({
+    required this.label,
+    required this.background,
+    required this.foreground,
+  });
+
+  final String label;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: background,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium
+            ?.copyWith(color: foreground, fontWeight: .w600),
+      ),
+    ),
+  );
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message, required this.onDismiss});
+
+  final String message;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      key: const ValueKey('corsair_error_banner'),
+      color: scheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: scheme.onErrorContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onErrorContainer),
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('corsair_dismiss_error'),
+              tooltip: 'Dismiss error',
+              icon: Icon(Icons.close, color: scheme.onErrorContainer),
+              onPressed: onDismiss,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BoardZoneSection extends StatelessWidget {
+  const _BoardZoneSection({
+    required this.active,
+    required this.board,
+    required this.handle,
+    required this.catalog,
+    required this.compact,
+    required this.isBottom,
+    required this.pendingMultiTargets,
+    required this.onBoardTap,
+  });
+
+  final TableActive active;
+  final ProjectedPlayerBoard board;
+  final String handle;
+  final CardCatalog catalog;
+  final bool compact;
+  final bool isBottom;
+  final List<String> pendingMultiTargets;
+  final ValueChanged<String> onBoardTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final projected = active.projectedState;
+    final resourceLabel = catalog.manifest.resourceLabel;
+    final totalCostAreaDon = board.activeDon + board.restedDon;
+    final attachedTotal =
+        board.leader.attachedDon +
+        board.characters.fold<int>(0, (sum, c) => sum + c.attachedDon);
+    final totalDeployedDon = totalCostAreaDon + attachedTotal;
+    final isActiveSeat = projected.activePlayer == board.seat;
+
+    final statsStrip = _ZoneStatsRow(
+      handle: handle,
+      board: board,
+      catalog: catalog,
+      resourceLabel: resourceLabel,
+      totalDeployedDon: totalDeployedDon,
+      isActiveSeat: isActiveSeat,
+      showHiddenHand: !isBottom || board.visibleHand == null,
+      compact: compact,
+    );
+
+    final boardRow = SingleChildScrollView(
+      scrollDirection: .horizontal,
+      child: Row(
+        crossAxisAlignment: .start,
+        spacing: compact ? 6 : 10,
+        children: [
+          _LifeColumn(
+            life: board.life,
+            catalog: catalog,
+            compact: compact,
+            onInspectFaceUp: (def) => unawaited(
+              showCardInspectorDialog(
+                context,
+                definition: def,
+                resourceLabel: resourceLabel,
+              ),
+            ),
+          ),
+          _buildPlayCardTile(context, board.leader),
+          if (board.stage case final stage?)
+            _buildPlayCardTile(context, stage)
+          else
+            _EmptySlot(label: 'Stage', compact: compact),
+          for (var i = 0; i < maxCharactersInPlay; i++)
+            if (i < board.characters.length)
+              _buildPlayCardTile(context, board.characters[i])
+            else
+              _EmptySlot(label: 'Char ${i + 1}', compact: compact),
+        ],
+      ),
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: isActiveSeat
+            ? scheme.surfaceContainerLow
+            : scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isActiveSeat ? scheme.primary : scheme.outlineVariant,
+          width: isActiveSeat ? 1.5 : 1,
+        ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(compact ? 8 : 10),
+        child: Column(
+          crossAxisAlignment: .stretch,
+          spacing: 8,
+          children: isBottom ? [boardRow, statsStrip] : [statsStrip, boardRow],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlayCardTile(BuildContext context, CardInstance card) {
+    final projected = active.projectedState;
+    final def = catalog.require(card.cardId);
+    final power = projected.effectivePower(board.seat, card, catalog);
+    final battle = projected.battle;
+    final inBattle =
+        battle != null &&
+        (battle.attackerInstanceId == card.instanceId ||
+            battle.targetInstanceId == card.instanceId);
+    final isSelected =
+        active.selectedAttackerInstanceId == card.instanceId ||
+        pendingMultiTargets.contains(card.instanceId);
+    final isHighlighted = _isCardHighlighted(card, def);
+    final canActivate =
+        isBottom &&
+        active.isViewerMainPhase &&
+        def.abilitiesFor(.activateMain).isNotEmpty;
+
+    return BoardCardTile(
+      key: ValueKey('corsair_card_${card.instanceId}'),
+      definition: def,
+      resourceLabel: catalog.manifest.resourceLabel,
+      instance: card,
+      effectivePower: power,
+      compact: compact,
+      selected: isSelected,
+      highlighted: isHighlighted,
+      inBattle: inBattle,
+      onTap: active.isInteractive ? () => onBoardTap(card.instanceId) : null,
+      onInspect: () => unawaited(
+        showCardInspectorDialog(
+          context,
+          definition: def,
+          resourceLabel: catalog.manifest.resourceLabel,
+          instance: card,
+          effectivePower: power,
+          canActivateAbilities: canActivate,
+          onActivateAbility: canActivate
+              ? (abilityId) => unawaited(
+                  context.read<TableCubit>().activateAbility(
+                    card.instanceId,
+                    abilityId,
+                  ),
+                )
+              : null,
+        ),
+      ),
+    );
+  }
+
+  bool _isCardHighlighted(CardInstance card, CardDefinition def) {
+    if (!active.isInteractive) {
+      return false;
+    }
+    final projected = active.projectedState;
+    final viewerSeat = projected.viewer.seat;
+    if (viewerSeat == null) {
+      return false;
+    }
+    if (projected.pendingPrompt
+        case VisiblePrompt(:final SelectTargetsPrompt prompt)
+        when prompt.player == viewerSeat) {
+      return prompt.candidateInstanceIds.contains(card.instanceId);
+    }
+    final battle = projected.battle;
+    if (battle != null &&
+        battle.step == .block &&
+        battle.defenderSeat == viewerSeat &&
+        board.seat == viewerSeat) {
+      return def.type == .character &&
+          def.hasKeyword(.blocker) &&
+          !card.rested &&
+          card.instanceId != battle.targetInstanceId;
+    }
+    if (active.attachingEnergy &&
+        board.seat == viewerSeat &&
+        def.type != .stage) {
+      return true;
+    }
+    if (active.selectedAttackerInstanceId != null && board.seat != viewerSeat) {
+      return def.type == .leader || (def.type == .character && card.rested);
+    }
+    return false;
+  }
+}
+
+class _ZoneStatsRow extends StatelessWidget {
+  const _ZoneStatsRow({
+    required this.handle,
+    required this.board,
+    required this.catalog,
+    required this.resourceLabel,
+    required this.totalDeployedDon,
+    required this.isActiveSeat,
+    required this.showHiddenHand,
+    required this.compact,
+  });
+
+  final String handle;
+  final ProjectedPlayerBoard board;
+  final CardCatalog catalog;
+  final String resourceLabel;
+  final int totalDeployedDon;
+  final bool isActiveSeat;
+  final bool showHiddenHand;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final visibleBacks = board.handCount.clamp(0, 5);
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: .center,
+      alignment: .spaceBetween,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: .center,
+          children: [
+            Text(
+              handle,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: .w700,
+                color: isActiveSeat ? scheme.primary : scheme.onSurface,
+              ),
+            ),
+            if (showHiddenHand)
+              Row(
+                mainAxisSize: .min,
+                spacing: 3,
+                children: [
+                  for (var i = 0; i < visibleBacks; i++)
+                    const CardBackTile(width: 16, height: 22),
+                  Text(
+                    'Hand: ${board.handCount}',
+                    style: theme.textTheme.labelMedium,
+                  ),
+                ],
+              ),
+          ],
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: .center,
+          children: [
+            _HeaderBadge(
+              label:
+                  '$resourceLabel: ${board.activeDon} / $totalDeployedDon '
+                  '(Deck ${board.donDeck})',
+              background: scheme.secondaryContainer,
+              foreground: scheme.onSecondaryContainer,
+            ),
+            Text(
+              'Deck: ${board.deckCount}',
+              style: theme.textTheme.labelMedium,
+            ),
+            TextButton(
+              key: ValueKey('corsair_trash_${board.seat.name}'),
+              onPressed: () => unawaited(
+                showTrashViewerDialog(
+                  context,
+                  title: '$handle Trash',
+                  cards: board.trash,
+                  catalog: catalog,
+                ),
+              ),
+              child: Text('Trash: ${board.trash.length}'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _LifeColumn extends StatelessWidget {
+  const _LifeColumn({
+    required this.life,
+    required this.catalog,
+    required this.compact,
+    required this.onInspectFaceUp,
+  });
+
+  final List<ProjectedLifeSlot> life;
+  final CardCatalog catalog;
+  final bool compact;
+  final ValueChanged<CardDefinition> onInspectFaceUp;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final height = compact ? 114.0 : 136.0;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: SizedBox(
+        width: compact ? 54 : 64,
+        height: height,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Column(
+            mainAxisAlignment: .spaceBetween,
+            children: [
+              Text(
+                'Life',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                '${life.length}',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: .w700,
+                  color: scheme.primary,
+                ),
+              ),
+              Wrap(
+                spacing: 2,
+                runSpacing: 2,
+                alignment: .center,
+                children: [
+                  for (final slot in life.take(5))
+                    if (slot.faceUp &&
+                        slot.cardId != null &&
+                        catalog[slot.cardId!] != null)
+                      GestureDetector(
+                        onTap: () => onInspectFaceUp(catalog[slot.cardId!]!),
+                        child: const CardBackTile(
+                          width: 14,
+                          height: 18,
+                          label: '▲',
+                        ),
+                      )
+                    else
+                      const CardBackTile(width: 14, height: 18),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptySlot extends StatelessWidget {
+  const _EmptySlot({required this.label, required this.compact});
+
+  final String label;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: SizedBox(
+        width: compact ? 92 : 114,
+        height: compact ? 114 : 136,
+        child: Center(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CenterBattlefieldBanner extends StatelessWidget {
+  const _CenterBattlefieldBanner({
+    required this.active,
+    required this.catalog,
+    required this.compact,
+    required this.pendingMultiTargets,
+    required this.onToggleMultiTarget,
+    required this.onConfirmMultiTargets,
+  });
+
+  final TableActive active;
+  final CardCatalog catalog;
+  final bool compact;
+  final List<String> pendingMultiTargets;
+  final void Function(String instanceId, int maxTargets) onToggleMultiTarget;
+  final VoidCallback onConfirmMultiTargets;
+
+  @override
+  Widget build(BuildContext context) {
+    final projected = active.projectedState;
+    final scheme = Theme.of(context).colorScheme;
+
+    if (projected.isGameOver) {
+      final winnerHandle = projected.winner == null
+          ? 'Draw'
+          : active.handleOf(projected.winner!);
+      final reason = switch (projected.endReason) {
+        .zeroLifeDamage => 'Zero Life Damage',
+        .deckOut => 'Deck Out',
+        .concede => 'Conceded',
+        .disconnectForfeit => 'Disconnect Forfeit',
+        null => 'Match Ended',
+      };
+      return _BannerCard(
+        key: const ValueKey('corsair_game_over_banner'),
+        background: scheme.primaryContainer,
+        foreground: scheme.onPrimaryContainer,
+        child: Row(
+          children: [
+            Icon(Icons.emoji_events_outlined, color: scheme.onPrimaryContainer),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Winner: $winnerHandle ($reason)',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: scheme.onPrimaryContainer,
+                  fontWeight: .w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (projected.pendingPrompt case final prompt?) {
+      return _PromptBanner(
+        active: active,
+        prompt: prompt,
+        catalog: catalog,
+        pendingMultiTargets: pendingMultiTargets,
+        onToggleMultiTarget: onToggleMultiTarget,
+        onConfirmMultiTargets: onConfirmMultiTargets,
+      );
+    }
+
+    if (projected.battle case final battle?) {
+      return _BattleBanner(active: active, battle: battle, catalog: catalog);
+    }
+
+    final resourceLabel = catalog.manifest.resourceLabel;
+    final hint = switch (active.mode) {
+      .replay =>
+        'Replay Mode · Step ${active.replayStep ?? 0} of '
+            '${active.replayTotalSteps ?? 0}',
+      _ when active.attachingEnergy =>
+        'Tap your Leader or a Character to attach +1 $resourceLabel.',
+      _ when active.selectedAttackerInstanceId != null =>
+        'Tap opponent Leader or a rested Character to declare attack.',
+      _ when active.isViewerMainPhase =>
+        'Your Main Phase — tap a hand card to play, attach $resourceLabel, '
+            'or tap a ready card to attack.',
+      _ => 'Waiting on ${active.handleOf(projected.activePlayer)}...',
+    };
+
+    return _BannerCard(
+      background: scheme.surfaceContainerHigh,
+      foreground: scheme.onSurface,
+      child: Text(
+        hint,
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: scheme.onSurface),
+        textAlign: .center,
+      ),
+    );
+  }
+}
+
+class _PromptBanner extends StatelessWidget {
+  const _PromptBanner({
+    required this.active,
+    required this.prompt,
+    required this.catalog,
+    required this.pendingMultiTargets,
+    required this.onToggleMultiTarget,
+    required this.onConfirmMultiTargets,
+  });
+
+  final TableActive active;
+  final ProjectedPrompt prompt;
+  final CardCatalog catalog;
+  final List<String> pendingMultiTargets;
+  final void Function(String instanceId, int maxTargets) onToggleMultiTarget;
+  final VoidCallback onConfirmMultiTargets;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final cubit = context.read<TableCubit>();
+    final viewerSeat = active.projectedState.viewer.seat;
+
+    if (prompt is WaitingOnOpponentPrompt ||
+        !active.isInteractive ||
+        prompt.player != viewerSeat) {
+      return _BannerCard(
+        key: const ValueKey('corsair_waiting_prompt_banner'),
+        background: scheme.secondaryContainer,
+        foreground: scheme.onSecondaryContainer,
+        child: Text(
+          'Waiting on ${active.handleOf(prompt.player)} to respond...',
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: scheme.onSecondaryContainer),
+          textAlign: .center,
+        ),
+      );
+    }
+
+    final visible = (prompt as VisiblePrompt).prompt;
+    return _BannerCard(
+      key: const ValueKey('corsair_prompt_banner'),
+      background: scheme.tertiaryContainer,
+      foreground: scheme.onTertiaryContainer,
+      child: switch (visible) {
+        ChooseTurnOrderPrompt() => Column(
+          crossAxisAlignment: .stretch,
+          spacing: 8,
+          children: [
+            Text(
+              'You won the roll! Choose turn order:',
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(color: scheme.onTertiaryContainer),
+              textAlign: .center,
+            ),
+            Wrap(
+              alignment: .center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Semantics(
+                  identifier: 'corsair_go_first',
+                  child: FilledButton(
+                    key: const ValueKey('corsair_go_first'),
+                    onPressed: () => unawaited(
+                      cubit.submitAction(
+                        const ChooseTurnOrderAction(goFirst: true),
+                      ),
+                    ),
+                    child: const Text('Go First'),
+                  ),
+                ),
+                Semantics(
+                  identifier: 'corsair_go_second',
+                  child: OutlinedButton(
+                    key: const ValueKey('corsair_go_second'),
+                    onPressed: () => unawaited(
+                      cubit.submitAction(
+                        const ChooseTurnOrderAction(goFirst: false),
+                      ),
+                    ),
+                    child: const Text('Go Second'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        MulliganPrompt() => Column(
+          crossAxisAlignment: .stretch,
+          spacing: 8,
+          children: [
+            Text(
+              'Opening hand dealt. Keep or Mulligan?',
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(color: scheme.onTertiaryContainer),
+              textAlign: .center,
+            ),
+            Wrap(
+              alignment: .center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Semantics(
+                  identifier: 'corsair_keep_hand',
+                  child: FilledButton(
+                    key: const ValueKey('corsair_keep_hand'),
+                    onPressed: () => unawaited(
+                      cubit.submitAction(const MulliganAction(keepHand: true)),
+                    ),
+                    child: const Text('Keep Hand'),
+                  ),
+                ),
+                Semantics(
+                  identifier: 'corsair_mulligan',
+                  child: OutlinedButton(
+                    key: const ValueKey('corsair_mulligan'),
+                    onPressed: () => unawaited(
+                      cubit.submitAction(const MulliganAction(keepHand: false)),
+                    ),
+                    child: const Text('Mulligan'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        LifeTriggerPrompt(:final lifeCard) => _LifeTriggerPromptBody(
+          lifeCard: lifeCard,
+          catalog: catalog,
+        ),
+        final SelectTargetsPrompt targetPrompt => _SelectTargetsPromptBody(
+          active: active,
+          prompt: targetPrompt,
+          catalog: catalog,
+          pendingMultiTargets: pendingMultiTargets,
+          onToggleMultiTarget: onToggleMultiTarget,
+          onConfirmMultiTargets: onConfirmMultiTargets,
+        ),
+        final SelectFromRevealedPrompt revealedPrompt =>
+          _SelectRevealedPromptBody(prompt: revealedPrompt, catalog: catalog),
+      },
+    );
+  }
+}
+
+class _LifeTriggerPromptBody extends StatelessWidget {
+  const _LifeTriggerPromptBody({required this.lifeCard, required this.catalog});
+
+  final CardInstance lifeCard;
+  final CardCatalog catalog;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final def = catalog.require(lifeCard.cardId);
+    final cubit = context.read<TableCubit>();
+    return Column(
+      crossAxisAlignment: .stretch,
+      spacing: 8,
+      children: [
+        Text(
+          'Life [Trigger] — ${def.name}',
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(color: scheme.onTertiaryContainer, fontWeight: .w700),
+          textAlign: .center,
+        ),
+        if (def.triggerText.isNotEmpty)
+          Text(
+            def.triggerText,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: scheme.onTertiaryContainer),
+            textAlign: .center,
+          ),
+        Wrap(
+          alignment: .center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            Semantics(
+              identifier: 'corsair_activate_trigger',
+              child: FilledButton(
+                key: const ValueKey('corsair_activate_trigger'),
+                onPressed: () => unawaited(
+                  cubit.submitAction(
+                    const ResolveLifeTriggerAction(activateTrigger: true),
+                  ),
+                ),
+                child: const Text('Activate [Trigger]'),
+              ),
+            ),
+            Semantics(
+              identifier: 'corsair_add_to_hand',
+              child: OutlinedButton(
+                key: const ValueKey('corsair_add_to_hand'),
+                onPressed: () => unawaited(
+                  cubit.submitAction(
+                    const ResolveLifeTriggerAction(activateTrigger: false),
+                  ),
+                ),
+                child: const Text('Add to Hand'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SelectTargetsPromptBody extends StatelessWidget {
+  const _SelectTargetsPromptBody({
+    required this.active,
+    required this.prompt,
+    required this.catalog,
+    required this.pendingMultiTargets,
+    required this.onToggleMultiTarget,
+    required this.onConfirmMultiTargets,
+  });
+
+  final TableActive active;
+  final SelectTargetsPrompt prompt;
+  final CardCatalog catalog;
+  final List<String> pendingMultiTargets;
+  final void Function(String instanceId, int maxTargets) onToggleMultiTarget;
+  final VoidCallback onConfirmMultiTargets;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final cubit = context.read<TableCubit>();
+    final multiSelect = prompt.maxTargets > 1;
+    final canConfirm = pendingMultiTargets.length >= prompt.minTargets;
+
+    return Column(
+      crossAxisAlignment: .stretch,
+      spacing: 8,
+      children: [
+        Text(
+          'Select Target (${prompt.minTargets}–${prompt.maxTargets})',
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(color: scheme.onTertiaryContainer, fontWeight: .w700),
+          textAlign: .center,
+        ),
+        Wrap(
+          alignment: .center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final candidateId in prompt.candidateInstanceIds)
+              _TargetCandidateButton(
+                active: active,
+                catalog: catalog,
+                candidateId: candidateId,
+                selected: pendingMultiTargets.contains(candidateId),
+                onPressed: () {
+                  if (multiSelect) {
+                    onToggleMultiTarget(candidateId, prompt.maxTargets);
+                  } else {
+                    unawaited(
+                      cubit.submitAction(
+                        SelectTargetsAction(targetInstanceIds: [candidateId]),
+                      ),
+                    );
+                  }
+                },
+              ),
+            if (multiSelect)
+              FilledButton(
+                key: const ValueKey('corsair_confirm_targets'),
+                onPressed: canConfirm ? onConfirmMultiTargets : null,
+                child: Text('Confirm (${pendingMultiTargets.length})'),
+              ),
+            if (prompt.minTargets == 0)
+              OutlinedButton(
+                key: const ValueKey('corsair_skip_targets'),
+                onPressed: () => unawaited(
+                  cubit.submitAction(
+                    SelectTargetsAction(targetInstanceIds: const []),
+                  ),
+                ),
+                child: const Text('Skip'),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _TargetCandidateButton extends StatelessWidget {
+  const _TargetCandidateButton({
+    required this.active,
+    required this.catalog,
+    required this.candidateId,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final TableActive active;
+  final CardCatalog catalog;
+  final String candidateId;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final found = active.projectedState.findInPlay(candidateId);
+    final label = found == null
+        ? candidateId
+        : catalog.require(found.$2.cardId).name;
+    return selected
+        ? FilledButton(
+            key: ValueKey('corsair_target_$candidateId'),
+            onPressed: onPressed,
+            child: Text(label),
+          )
+        : OutlinedButton(
+            key: ValueKey('corsair_target_$candidateId'),
+            onPressed: onPressed,
+            child: Text(label),
+          );
+  }
+}
+
+class _SelectRevealedPromptBody extends StatelessWidget {
+  const _SelectRevealedPromptBody({
+    required this.prompt,
+    required this.catalog,
+  });
+
+  final SelectFromRevealedPrompt prompt;
+  final CardCatalog catalog;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final cubit = context.read<TableCubit>();
+    return Column(
+      crossAxisAlignment: .stretch,
+      spacing: 8,
+      children: [
+        Text(
+          'Pick an eligible card from Revealed Cards:',
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(color: scheme.onTertiaryContainer, fontWeight: .w700),
+          textAlign: .center,
+        ),
+        SingleChildScrollView(
+          scrollDirection: .horizontal,
+          child: Row(
+            spacing: 8,
+            children: [
+              for (final card in prompt.revealedCards)
+                BoardCardTile(
+                  key: ValueKey('corsair_revealed_${card.instanceId}'),
+                  definition: catalog.require(card.cardId),
+                  resourceLabel: catalog.manifest.resourceLabel,
+                  instance: card,
+                  compact: true,
+                  highlighted: prompt.eligibleInstanceIds.contains(
+                    card.instanceId,
+                  ),
+                  onTap: prompt.eligibleInstanceIds.contains(card.instanceId)
+                      ? () => unawaited(
+                          cubit.submitAction(
+                            SelectRevealedCardAction(
+                              chosenInstanceId: card.instanceId,
+                            ),
+                          ),
+                        )
+                      : null,
+                ),
+            ],
+          ),
+        ),
+        Align(
+          child: OutlinedButton(
+            key: const ValueKey('corsair_take_none'),
+            onPressed: () =>
+                unawaited(cubit.submitAction(const SelectRevealedCardAction())),
+            child: const Text('Take None'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BattleBanner extends StatelessWidget {
+  const _BattleBanner({
+    required this.active,
+    required this.battle,
+    required this.catalog,
+  });
+
+  final TableActive active;
+  final ActiveBattle battle;
+  final CardCatalog catalog;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final projected = active.projectedState;
+    final cubit = context.read<TableCubit>();
+
+    final attackerFound = projected.findInPlay(battle.attackerInstanceId);
+    final targetFound = projected.findInPlay(battle.targetInstanceId);
+    final attackerName = attackerFound == null
+        ? 'Attacker'
+        : catalog.require(attackerFound.$2.cardId).name;
+    final targetName = targetFound == null
+        ? 'Defender'
+        : catalog.require(targetFound.$2.cardId).name;
+    final attackerPower = attackerFound == null
+        ? 0
+        : projected.effectivePower(attackerFound.$1, attackerFound.$2, catalog);
+    final defenderPower = targetFound == null
+        ? 0
+        : projected.effectivePower(targetFound.$1, targetFound.$2, catalog);
+
+    final defenderBoard = projected.boardOf(battle.defenderSeat);
+    final blockers = [
+      for (final character in defenderBoard.characters)
+        if (!character.rested &&
+            character.instanceId != battle.targetInstanceId &&
+            catalog.require(character.cardId).hasKeyword(.blocker))
+          character,
+    ];
+
+    return _BannerCard(
+      key: const ValueKey('corsair_battle_banner'),
+      background: scheme.errorContainer,
+      foreground: scheme.onErrorContainer,
+      child: Column(
+        crossAxisAlignment: .stretch,
+        spacing: 8,
+        children: [
+          Wrap(
+            alignment: .center,
+            crossAxisAlignment: .center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Text(
+                '$attackerName ($attackerPower) vs $targetName ($defenderPower)',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: scheme.onErrorContainer,
+                  fontWeight: .w700,
+                ),
+                textAlign: .center,
+              ),
+              _HeaderBadge(
+                label: 'Step: ${battle.step.name.toUpperCase()}',
+                background: scheme.surface,
+                foreground: scheme.onSurface,
+              ),
+              if (battle.counterPowerBonus > 0)
+                _HeaderBadge(
+                  label: '+${battle.counterPowerBonus} Counter',
+                  background: scheme.tertiaryContainer,
+                  foreground: scheme.onTertiaryContainer,
+                ),
+            ],
+          ),
+          if (active.isViewerDefending && battle.step == .block)
+            Wrap(
+              alignment: .center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final blocker in blockers)
+                  FilledButton.tonal(
+                    key: ValueKey('corsair_block_${blocker.instanceId}'),
+                    onPressed: () => unawaited(
+                      cubit.submitAction(
+                        DeclareBlockerAction(
+                          blockerInstanceId: blocker.instanceId,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      'Block: ${catalog.require(blocker.cardId).name}',
+                    ),
+                  ),
+                Semantics(
+                  identifier: 'corsair_no_block',
+                  child: FilledButton(
+                    key: const ValueKey('corsair_no_block'),
+                    onPressed: () => unawaited(
+                      cubit.submitAction(const DeclareBlockerAction()),
+                    ),
+                    child: const Text('No Block'),
+                  ),
+                ),
+              ],
+            )
+          else if (active.isViewerDefending && battle.step == .counter)
+            Wrap(
+              alignment: .center,
+              crossAxisAlignment: .center,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                Text(
+                  'Tap a Counter card in hand or pass:',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onErrorContainer,
+                  ),
+                ),
+                Semantics(
+                  identifier: 'corsair_pass_counter',
+                  child: FilledButton(
+                    key: const ValueKey('corsair_pass_counter'),
+                    onPressed: () => unawaited(
+                      cubit.submitAction(const PassCounterStepAction()),
+                    ),
+                    child: const Text('Pass Counter'),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BannerCard extends StatelessWidget {
+  const _BannerCard({
+    required this.background,
+    required this.foreground,
+    required this.child,
+    super.key,
+  });
+
+  final Color background;
+  final Color foreground;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: background,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: foreground),
+        child: child,
+      ),
+    ),
+  );
+}
+
+class _PlayerHandAndControlsDock extends StatelessWidget {
+  const _PlayerHandAndControlsDock({
+    required this.active,
+    required this.catalog,
+    required this.compact,
+  });
+
+  final TableActive active;
+  final CardCatalog catalog;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final cubit = context.read<TableCubit>();
+    final projected = active.projectedState;
+    final resourceLabel = catalog.manifest.resourceLabel;
+    final visibleHand = active.bottomBoard.visibleHand;
+    final selectedHandCard = _findSelectedHand(visibleHand);
+    final selectedHandDef = selectedHandCard == null
+        ? null
+        : catalog.require(selectedHandCard.cardId);
+    final isCounterWindow =
+        active.isViewerDefending && projected.battle?.step == .counter;
+    final selectedBoardCard = _findSelectedBoardCard();
+    final selectedBoardAbilities = selectedBoardCard == null
+        ? const <CardAbility>[]
+        : catalog.require(selectedBoardCard.cardId).abilitiesFor(.activateMain);
+
+    return Material(
+      color: scheme.surfaceContainer,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: scheme.outlineVariant)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            compact ? 8 : 16,
+            8,
+            compact ? 8 : 16,
+            8,
+          ),
+          child: Column(
+            crossAxisAlignment: .stretch,
+            mainAxisSize: .min,
+            spacing: 8,
+            children: [
+              if (visibleHand != null)
+                SizedBox(
+                  height: compact ? 116 : 138,
+                  child: visibleHand.isEmpty
+                      ? Center(
+                          child: Text(
+                            'Hand is empty',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        )
+                      : ListView.separated(
+                          scrollDirection: .horizontal,
+                          itemCount: visibleHand.length,
+                          separatorBuilder: (_, _) =>
+                              SizedBox(width: compact ? 6 : 8),
+                          itemBuilder: (context, index) {
+                            final card = visibleHand[index];
+                            final def = catalog.require(card.cardId);
+                            final cost = projected.effectiveCost(card, catalog);
+                            final canCounter =
+                                isCounterWindow &&
+                                ((def.type == .character && def.counter > 0) ||
+                                    (def.type == .event &&
+                                        def.abilitiesFor(.counter).isNotEmpty &&
+                                        active.bottomBoard.activeDon >= cost));
+                            return BoardCardTile(
+                              key: ValueKey('corsair_hand_${card.instanceId}'),
+                              definition: def,
+                              resourceLabel: resourceLabel,
+                              instance: card,
+                              effectiveCost: cost,
+                              compact: compact,
+                              selected:
+                                  active.selectedHandInstanceId ==
+                                  card.instanceId,
+                              highlighted: canCounter,
+                              onTap: active.isInteractive
+                                  ? () => cubit.selectHandCard(card.instanceId)
+                                  : null,
+                              onInspect: () => unawaited(
+                                showCardInspectorDialog(
+                                  context,
+                                  definition: def,
+                                  resourceLabel: resourceLabel,
+                                  instance: card,
+                                  effectiveCost: cost,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: .spaceBetween,
+                crossAxisAlignment: .center,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (selectedHandCard != null && selectedHandDef != null)
+                        if (isCounterWindow)
+                          Semantics(
+                            identifier: 'corsair_play_counter',
+                            child: FilledButton.tonal(
+                              key: const ValueKey('corsair_play_counter'),
+                              onPressed: () =>
+                                  unawaited(cubit.playSelectedCard()),
+                              child: Text(
+                                selectedHandDef.counter > 0
+                                    ? 'Counter (+${selectedHandDef.counter})'
+                                    : 'Play Counter Event',
+                              ),
+                            ),
+                          )
+                        else if (active.isViewerMainPhase)
+                          Semantics(
+                            identifier: 'corsair_play_card',
+                            child: FilledButton.tonal(
+                              key: const ValueKey('corsair_play_card'),
+                              onPressed: () => unawaited(
+                                _playSelected(context, selectedHandDef),
+                              ),
+                              child: Text(
+                                'Play (${projected.effectiveCost(selectedHandCard, catalog)})',
+                              ),
+                            ),
+                          ),
+                      if (selectedHandCard != null && selectedHandDef != null)
+                        OutlinedButton(
+                          key: const ValueKey('corsair_inspect_card'),
+                          onPressed: () => unawaited(
+                            showCardInspectorDialog(
+                              context,
+                              definition: selectedHandDef,
+                              resourceLabel: resourceLabel,
+                              instance: selectedHandCard,
+                              effectiveCost: projected.effectiveCost(
+                                selectedHandCard,
+                                catalog,
+                              ),
+                            ),
+                          ),
+                          child: const Text('Inspect'),
+                        ),
+                      if (selectedBoardCard != null &&
+                          active.isViewerMainPhase) ...[
+                        for (final ability in selectedBoardAbilities)
+                          FilledButton.tonal(
+                            key: ValueKey(
+                              'corsair_board_activate_${ability.id}',
+                            ),
+                            onPressed: () => unawaited(
+                              cubit.activateAbility(
+                                selectedBoardCard.instanceId,
+                                ability.id,
+                              ),
+                            ),
+                            child: Text('Activate: ${ability.id}'),
+                          ),
+                      ],
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      Semantics(
+                        identifier: 'corsair_attach_energy',
+                        child: active.attachingEnergy
+                            ? FilledButton.tonal(
+                                key: const ValueKey('corsair_attach_energy'),
+                                onPressed: cubit.toggleAttachEnergyMode,
+                                child: Text('Cancel +1 $resourceLabel'),
+                              )
+                            : OutlinedButton(
+                                key: const ValueKey('corsair_attach_energy'),
+                                onPressed:
+                                    active.isViewerMainPhase &&
+                                        active.bottomBoard.activeDon > 0
+                                    ? cubit.toggleAttachEnergyMode
+                                    : null,
+                                child: Text('+1 $resourceLabel'),
+                              ),
+                      ),
+                      Semantics(
+                        identifier: 'corsair_end_turn',
+                        child: FilledButton(
+                          key: const ValueKey('corsair_end_turn'),
+                          onPressed: active.isViewerMainPhase
+                              ? () => unawaited(cubit.endTurn())
+                              : null,
+                          child: const Text('End Turn'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  CardInstance? _findSelectedHand(List<CardInstance>? hand) {
+    final selectedId = active.selectedHandInstanceId;
+    if (hand == null || selectedId == null) {
+      return null;
+    }
+    for (final card in hand) {
+      if (card.instanceId == selectedId) {
+        return card;
+      }
+    }
+    return null;
+  }
+
+  CardInstance? _findSelectedBoardCard() {
+    final selectedId = active.selectedAttackerInstanceId;
+    if (selectedId == null) {
+      return null;
+    }
+    final found = active.projectedState.findInPlay(selectedId);
+    if (found == null || found.$1 != active.bottomSeat) {
+      return null;
+    }
+    return found.$2;
+  }
+
+  Future<void> _playSelected(BuildContext context, CardDefinition def) async {
+    final cubit = context.read<TableCubit>();
+    if (def.type == .character &&
+        active.bottomBoard.characters.length >= maxCharactersInPlay) {
+      final replaceId = await showReplaceCharacterDialog(
+        context,
+        characters: active.bottomBoard.characters,
+        catalog: catalog,
+      );
+      if (replaceId == null) {
+        return;
+      }
+      await cubit.playSelectedCard(trashCharacterInstanceId: replaceId);
+      return;
+    }
+    await cubit.playSelectedCard();
+  }
+}
+
+class _ReplayDock extends StatelessWidget {
+  const _ReplayDock({
+    required this.active,
+    required this.catalog,
+    required this.compact,
+  });
+
+  final TableActive active;
+  final CardCatalog catalog;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final cubit = context.read<TableCubit>();
+    final step = active.replayStep ?? 0;
+    final total = active.replayTotalSteps ?? 0;
+    final viewer = active.projectedState.viewer;
+    final visibleHand = active.bottomBoard.visibleHand;
+
+    return Material(
+      key: const ValueKey('corsair_replay_bar'),
+      color: scheme.surfaceContainer,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: scheme.outlineVariant)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 8 : 16,
+            vertical: 8,
+          ),
+          child: Column(
+            crossAxisAlignment: .stretch,
+            mainAxisSize: .min,
+            spacing: 8,
+            children: [
+              if (visibleHand != null)
+                SizedBox(
+                  height: compact ? 116 : 138,
+                  child: ListView.separated(
+                    scrollDirection: .horizontal,
+                    itemCount: visibleHand.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 6),
+                    itemBuilder: (context, index) {
+                      final card = visibleHand[index];
+                      final def = catalog.require(card.cardId);
+                      return BoardCardTile(
+                        definition: def,
+                        resourceLabel: catalog.manifest.resourceLabel,
+                        instance: card,
+                        compact: compact,
+                        onInspect: () => unawaited(
+                          showCardInspectorDialog(
+                            context,
+                            definition: def,
+                            resourceLabel: catalog.manifest.resourceLabel,
+                            instance: card,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              Wrap(
+                alignment: .spaceBetween,
+                crossAxisAlignment: .center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  Row(
+                    mainAxisSize: .min,
+                    children: [
+                      IconButton(
+                        key: const ValueKey('corsair_replay_start'),
+                        tooltip: 'First Step',
+                        icon: const Icon(Icons.skip_previous),
+                        onPressed: step > 0 ? () => cubit.seekReplay(0) : null,
+                      ),
+                      IconButton(
+                        key: const ValueKey('corsair_replay_prev'),
+                        tooltip: 'Previous Step',
+                        icon: const Icon(Icons.chevron_left),
+                        onPressed: step > 0 ? () => cubit.stepReplay(-1) : null,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(
+                          'Step $step / $total',
+                          key: const ValueKey('corsair_replay_step_label'),
+                          style: Theme.of(context).textTheme.labelLarge,
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('corsair_replay_next'),
+                        tooltip: 'Next Step',
+                        icon: const Icon(Icons.chevron_right),
+                        onPressed: step < total
+                            ? () => cubit.stepReplay(1)
+                            : null,
+                      ),
+                      IconButton(
+                        key: const ValueKey('corsair_replay_end'),
+                        tooltip: 'Last Step',
+                        icon: const Icon(Icons.skip_next),
+                        onPressed: step < total
+                            ? () => cubit.seekReplay(total)
+                            : null,
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final (role, label) in const [
+                        (ViewerRole.p1, 'P1'),
+                        (ViewerRole.p2, 'P2'),
+                        (ViewerRole.spectator, 'Spectator'),
+                      ])
+                        ChoiceChip(
+                          key: ValueKey('corsair_replay_viewer_${role.name}'),
+                          label: Text(label),
+                          selected: viewer == role,
+                          onSelected: (_) => cubit.setReplayViewer(role),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

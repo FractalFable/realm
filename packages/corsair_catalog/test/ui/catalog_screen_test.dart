@@ -1,0 +1,410 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:corsair_catalog/corsair_catalog.dart';
+import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+CardCatalog _smallCatalog() => CardCatalog.fromManifest(
+  CardPackManifest(
+    packId: 'test-pack',
+    name: 'Test Horizons Pack',
+    version: '1.0.0',
+    resourceLabel: 'Spark',
+    cards: [
+      CardDefinition(
+        id: 'TP01-001',
+        name: 'Aurelia Vanguard',
+        type: .leader,
+        colors: const {.red, .blue},
+        life: 4,
+        power: 5000,
+        attributes: const {.slash, .wisdom},
+        traits: const ['Vanguard', 'Skyship'],
+        effectText: 'Once per turn: Give 1 Character +1000 power.',
+      ),
+      CardDefinition(
+        id: 'TP01-002',
+        name: 'Ironclad Sentinel',
+        type: .character,
+        colors: const {.green},
+        cost: 3,
+        power: 4000,
+        counter: 1000,
+        attributes: const {.strike},
+        traits: const ['Warden'],
+        keywords: const {.blocker, .rush},
+        effectText: 'Intercepts incoming attacks.',
+        triggerText: 'Play this card rested.',
+      ),
+      CardDefinition(
+        id: 'TP01-003',
+        name: 'Arcane Surge',
+        type: .event,
+        colors: const {.yellow},
+        cost: 2,
+        traits: const ['Tempest'],
+        effectText: 'Look at the top 3 cards of your deck.',
+      ),
+    ],
+  ),
+);
+
+String _customImportJson() => jsonEncode({
+  'packId': 'imported-01',
+  'name': 'Custom Corsair Pack',
+  'version': '3.0.0',
+  'resourceLabel': 'Aether',
+  'cards': [
+    {
+      'id': 'IM01-001',
+      'name': 'Captain Zephyr',
+      'type': 'leader',
+      'colors': ['purple'],
+      'life': 5,
+      'power': 5000,
+      'traits': ['Corsair'],
+      'effectText': 'Manual custom rule text.',
+    },
+    {
+      'id': 'IM01-002',
+      'name': 'Storm Runner',
+      'type': 'character',
+      'colors': ['purple'],
+      'cost': 2,
+      'power': 3000,
+      'counter': 2000,
+      'keywords': ['rush', 'doubleAttack', 'banish'],
+      'traits': ['Corsair'],
+    },
+  ],
+});
+
+void main() {
+  Future<CatalogCubit> pumpCatalogScreen(
+    WidgetTester tester, {
+    CatalogRepository? repository,
+    Brightness brightness = .light,
+    int seed = 0xFF1565C0,
+    bool autoLoad = true,
+  }) async {
+    final cubit = CatalogCubit(repository ?? const FakeCatalogRepository());
+    addTearDown(cubit.close);
+    if (autoLoad) {
+      unawaited(cubit.load());
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildRealmTheme(
+          AppBranding(name: 'Example Corsair', primaryColorArgb: seed),
+          brightness: brightness,
+        ),
+        home: Scaffold(
+          body: BlocProvider.value(value: cubit, child: const CatalogScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return cubit;
+  }
+
+  group('CorsairCardFrame', () {
+    testWidgets('renders badges, keywords, energy, rested, and triggers tap', (
+      tester,
+    ) async {
+      final catalog = _smallCatalog();
+      final leader = catalog.require('TP01-001');
+      final sentinel = catalog.require('TP01-002');
+      var tapped = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildRealmTheme(
+            AppBranding(name: 'Example Corsair', primaryColorArgb: 0xFF1565C0),
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                spacing: 12,
+                children: [
+                  SizedBox(
+                    width: 260,
+                    child: CorsairCardFrame(
+                      key: const ValueKey('leader_frame'),
+                      card: leader,
+                      catalog: catalog,
+                      attachedEnergy: 2,
+                      effectivePower: 7000,
+                      selected: true,
+                      onTap: () => tapped = true,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 220,
+                    child: CorsairCardFrame(
+                      key: const ValueKey('compact_frame'),
+                      card: sentinel,
+                      catalog: catalog,
+                      rested: true,
+                      compact: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Aurelia Vanguard'), findsOneWidget);
+      expect(find.text('Life 4'), findsOneWidget);
+      expect(find.text('7000'), findsOneWidget);
+      expect(find.text('+2 Spark'), findsOneWidget);
+      expect(find.text('Ironclad Sentinel'), findsOneWidget);
+      expect(find.text('Cost 3'), findsOneWidget);
+      expect(find.text('+1000'), findsOneWidget);
+      expect(find.text('Rested'), findsOneWidget);
+      expect(find.text('Blocker'), findsOneWidget);
+      expect(find.text('Rush'), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('leader_frame')));
+      expect(tapped, isTrue);
+    });
+  });
+
+  group('CatalogScreen interactions', () {
+    testWidgets('shows loading indicator before load completes', (
+      tester,
+    ) async {
+      final completer = Completer<CardCatalog>();
+      final cubit = CatalogCubit(
+        FakeCatalogRepository(onLoadInitial: () => completer.future),
+      );
+      addTearDown(cubit.close);
+      unawaited(cubit.load());
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildRealmTheme(
+            AppBranding(name: 'Example Corsair', primaryColorArgb: 0xFF1565C0),
+          ),
+          home: Scaffold(
+            body: BlocProvider.value(
+              value: cubit,
+              child: const CatalogScreen(),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      completer.complete(_smallCatalog());
+      await tester.pumpAndSettle();
+      expect(find.text('Test Horizons Pack'), findsOneWidget);
+    });
+
+    testWidgets(
+      'filters by search, color, type, cost, and opens detail sheet',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await pumpCatalogScreen(
+          tester,
+          repository: FakeCatalogRepository(initialCatalog: _smallCatalog()),
+        );
+
+        expect(find.text('Test Horizons Pack'), findsOneWidget);
+        expect(find.text('Aurelia Vanguard'), findsOneWidget);
+        expect(find.text('Ironclad Sentinel'), findsOneWidget);
+        expect(find.text('Arcane Surge'), findsOneWidget);
+
+        // Filter by Green color.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_catalog_color_green')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Ironclad Sentinel'), findsOneWidget);
+        expect(find.text('Aurelia Vanguard'), findsNothing);
+
+        // Clear filters via clear button.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_catalog_clear_filters')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Aurelia Vanguard'), findsOneWidget);
+
+        // Filter by Event type and cost 2.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_catalog_type_event')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('corsair_catalog_cost_2')));
+        await tester.pumpAndSettle();
+        expect(find.text('Arcane Surge'), findsOneWidget);
+        expect(find.text('Ironclad Sentinel'), findsNothing);
+
+        // Clear filters again.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_catalog_clear_filters')),
+        );
+        await tester.pumpAndSettle();
+
+        // Search for a non-existent card -> empty state -> recover.
+        await tester.enterText(
+          find.byKey(const ValueKey('corsair_catalog_search_field')),
+          'nonexistent-card',
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('corsair_catalog_empty_message')),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_catalog_empty_clear_filters')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Arcane Surge'), findsOneWidget);
+
+        // Tap unscripted card (Arcane Surge has effectText, no abilities/keywords)
+        // to open CardDetailSheet and verify unscripted banner.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_catalog_card_TP01-003')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('corsair_card_unscripted_banner')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(CardDetailSheet),
+            matching: find.text('Look at the top 3 cards of your deck.'),
+          ),
+          findsOneWidget,
+        );
+
+        // Close sheet.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_card_detail_close')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('corsair_card_unscripted_banner')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets('imports valid & invalid JSON pack and resets to built-in', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await pumpCatalogScreen(tester);
+      expect(find.text('Corsair Horizons Starter Set'), findsOneWidget);
+
+      // Open import dialog and submit invalid JSON.
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_catalog_import_button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('corsair_catalog_import_input')),
+        '{broken',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_catalog_import_confirm')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('corsair_catalog_import_error')),
+        findsOneWidget,
+      );
+      // Dismiss error banner.
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_catalog_dismiss_error')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('corsair_catalog_import_error')),
+        findsNothing,
+      );
+
+      // Import a valid custom JSON pack.
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_catalog_import_button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('corsair_catalog_import_input')),
+        _customImportJson(),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_catalog_import_confirm')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Custom Corsair Pack'), findsOneWidget);
+      expect(find.text('Captain Zephyr'), findsOneWidget);
+      expect(find.text('Storm Runner'), findsOneWidget);
+      expect(find.text('Double Attack'), findsOneWidget);
+      expect(find.text('Banish'), findsOneWidget);
+
+      // Reset to built-in starter pack.
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_catalog_reset_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Corsair Horizons Starter Set'), findsOneWidget);
+    });
+  });
+
+  group('Theme, branding seed, responsive width & accessibility matrix', () {
+    for (final (label, brightness, seed, size) in [
+      (
+        'light_blue_compact',
+        Brightness.light,
+        0xFF1565C0,
+        const Size(390, 844),
+      ),
+      (
+        'dark_plum_expanded',
+        Brightness.dark,
+        0xFF6B2D5C,
+        const Size(1280, 800),
+      ),
+      (
+        'light_forest_expanded',
+        Brightness.light,
+        0xFF1B5E20,
+        const Size(1280, 800),
+      ),
+      ('dark_amber_compact', Brightness.dark, 0xFFE65100, const Size(390, 844)),
+    ]) {
+      testWidgets('CatalogScreen meets guidelines ($label)', (tester) async {
+        final semantics = tester.ensureSemantics();
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await pumpCatalogScreen(tester, brightness: brightness, seed: seed);
+
+        expect(tester.takeException(), isNull);
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        semantics.dispose();
+      });
+    }
+  });
+}
