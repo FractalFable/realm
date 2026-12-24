@@ -77,6 +77,9 @@ class EblagajnaProvider(final EblagajnaClient _client)
     }
     if (_only(json) case {'additional': {'zoi': final zoi, 'eor': final eor}}) {
       if ((_text(zoi), _text(eor)) case (final issuer?, final office?)) {
+        if (issuer.length > 100 || office.length > 100) {
+          throw const FiscalUnavailable('These are not tax codes.');
+        }
         return (issuer: issuer, office: office);
       }
     }
@@ -92,12 +95,14 @@ class EblagajnaProvider(final EblagajnaClient _client)
       throw FiscalUnavailable(e.detail);
     }
     // It answers that all is well, and has the error in there.
-    if (_only(json) case {'error': final Object error}) {
-      final text = error is String ? error : jsonEncode(error);
-      if (const ['', 'false', '0', '[]', '{}'].contains(text.trim())) {
-        return;
+    for (final part in [json, _only(json)]) {
+      if (part case {'error': final Object error}) {
+        final text = error is String ? error : jsonEncode(error);
+        if (const ['', 'false', '0', '[]', '{}'].contains(text.trim())) {
+          continue;
+        }
+        throw FiscalRefused(EblagajnaClient.shortLine(text));
       }
-      throw FiscalRefused(EblagajnaClient.shortLine(text));
     }
   }
 

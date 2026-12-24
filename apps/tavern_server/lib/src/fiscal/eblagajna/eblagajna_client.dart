@@ -155,7 +155,8 @@ class EblagajnaClient(
         when answer.status < 300 && value.isNotEmpty) {
       // Services may leave out how long it lives. A little early, so that it
       // does not run out on the way.
-      final life = num.tryParse('${json['expires_in']}') ?? 60;
+      final given = num.tryParse('${json['expires_in']}');
+      final life = given != null && given.isFinite ? given : 60;
       final seconds = life > 60 ? life - 30 : life / 2;
       _token = (
         value: value,
