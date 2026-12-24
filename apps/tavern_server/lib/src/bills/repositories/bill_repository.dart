@@ -157,7 +157,11 @@ VALUES (@key, @bill:uuid, @method, @amount:int8, @account:uuid)'''),
   }
 }
 
-final _noBill = ApiError(code: .notFound, message: 'No such bill.');
+final _noBill = ApiError(
+  code: .notFound,
+  message: 'No such bill.',
+  fieldErrors: const {'bill': 'unknown'},
+);
 final _lessDue = ApiError(
   code: .conflict,
   message: 'Less than this is due. The bill has changed.',

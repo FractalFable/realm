@@ -1,14 +1,19 @@
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../repositories/bill_move_repository.dart';
 import '../repositories/bill_repository.dart';
 
-/// Shows staff the open bills, and takes payments for them.
+/// Shows staff the open bills, takes payments for them, and moves them.
 class BillService(
-  final BillRepository _bills, {
+  final BillRepository _bills,
+  final BillMoveRepository _moves, {
 
   /// Called after a payment is stored, such as to tell the staff's screens.
   final void Function()? _onPaid,
+
+  /// Called after orders have moved to another table.
+  final void Function()? _onMoved,
 }) {
   /// Every bill that is not paid yet.
   Future<OpenBillsDto> open() => _bills.open();
@@ -17,10 +22,29 @@ class BillService(
   Future<ApiResult<void>> pay(
     RecordPaymentRequest request, {
     required String accountId,
-  }) async {
-    final result = await _bills.pay(request, accountId: accountId);
+  }) async =>
+      _announced(await _bills.pay(request, accountId: accountId), _onPaid);
+
+  /// Moves a whole bill to another table.
+  Future<ApiResult<void>> moveBill(MoveToTableRequest request) async =>
+      _announced(
+        await _moves.moveBill(request.id, tableId: request.tableId),
+        _onMoved,
+      );
+
+  /// Moves one order to the bill of another table.
+  Future<ApiResult<void>> moveOrder(MoveToTableRequest request) async =>
+      _announced(
+        await _moves.moveOrder(request.id, tableId: request.tableId),
+        _onMoved,
+      );
+
+  static ApiResult<void> _announced(
+    ApiResult<void> result,
+    void Function()? announce,
+  ) {
     if (result.isOk) {
-      _onPaid?.call();
+      announce?.call();
     }
     return result;
   }

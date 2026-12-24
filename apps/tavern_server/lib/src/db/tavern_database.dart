@@ -6,6 +6,7 @@ import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:tavern_protocol/tavern_protocol.dart'
     show billsChangedEvent, ordersChangedEvent;
 
+import '../bills/repositories/bill_move_repository.dart';
 import '../bills/repositories/bill_repository.dart';
 import '../bills/services/bill_service.dart';
 import '../integrations/integration_settings.dart';
@@ -106,7 +107,9 @@ final class TavernDatabase._(
   /// What the tables still have to pay.
   late final BillService bills = BillService(
     BillRepository(_pool),
+    BillMoveRepository(_pool),
     onPaid: () => live.publish(billsChangedEvent),
+    onMoved: () => live.publish(ordersChangedEvent),
   );
 
   /// Who works when.
