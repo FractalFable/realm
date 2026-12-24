@@ -276,12 +276,12 @@ SELECT (SELECT sum(gross_minor_units)::int FROM till_article_sales),
           _date(DateTime.utc(2026, 11, 22 + day)): _sales(day),
       });
       await workerFor(null).runOnce();
-      expect(await repository.latestDay(), isNull);
+      expect(await repository.latestDay('till'), isNull);
       await workerFor(till).runOnce();
       expect(till.asked, hasLength(TillSalesWorker.daysBack));
       expect(till.asked.first, '2026-12-23');
       expect(till.asked.last, '2026-11-23');
-      expect(_date((await repository.latestDay())!), '2026-12-23');
+      expect(_date((await repository.latestDay('till'))!), '2026-12-23');
       expect(
         await rows(
           'SELECT quantity::text, net_minor_units, gross_minor_units, '
@@ -321,6 +321,7 @@ SELECT (SELECT sum(gross_minor_units)::int FROM till_article_sales),
       await later();
       expect(till.asked, ['2026-12-23', '2026-12-22', '2026-12-21']);
       expect(await stored(), [760, 760, null]);
+      expect(_date((await repository.latestDay('till'))!), '2026-12-23');
 
       till.days['2026-12-23'] = _sales(3);
       await later();
@@ -365,6 +366,8 @@ SELECT (SELECT sum(gross_minor_units)::int FROM till_article_sales),
       final other = _FakeReports({'2026-12-21': _sales(2)}, tillId: 'other');
       await workerFor(other).runOnce();
       expect(other.asked, hasLength(31));
+      expect(await repository.latestDay('till'), isNull);
+      expect(_date((await repository.latestDay('other'))!), '2026-12-21');
       expect(await rows('SELECT day::text, receipts FROM till_hours'), [
         ['2026-12-21', 2],
       ]);
@@ -393,7 +396,7 @@ SELECT (SELECT sum(gross_minor_units)::int FROM till_article_sales),
       till.days['2026-12-23'] = _sales(4);
       gate.complete();
       await stopped;
-      expect(_date((await repository.latestDay())!), '2026-12-23');
+      expect(_date((await repository.latestDay('till'))!), '2026-12-23');
       await Future<void>.delayed(const Duration(milliseconds: 60));
       expect(till.asked, hasLength(before + 1));
     });

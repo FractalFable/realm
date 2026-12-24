@@ -285,6 +285,10 @@ class FiscalSetupDto({
 
   /// Why the till did not say what it has. The lists are empty then.
   final FiscalProblem? problem,
+
+  /// The last day with sales that Tavern has read from this till, if there is
+  /// one. Only its date counts, in the till's time zone.
+  final DateTime? lastSalesDay,
 }) {
   /// Decodes a [FiscalSetupDto] from JSON.
   factory FiscalSetupDto.fromJson(Map<String, Object?> json) => FiscalSetupDto(
@@ -292,6 +296,21 @@ class FiscalSetupDto({
     articles: listField(json, 'articles', TillEntryDto.fromJson),
     paymentMethods: listField(json, 'paymentMethods', TillEntryDto.fromJson),
     problem: _problem(json),
+    lastSalesDay: switch (field<String?>(json, 'lastSalesDay')) {
+      null => null,
+      final day =>
+        DateTime.tryParse('${day}T00:00:00Z') ??
+            (throw FormatException('Expected a day.', day)),
+    },
+  );
+
+  /// The same till with other [settings].
+  FiscalSetupDto withSettings(FiscalSettingsDto settings) => FiscalSetupDto(
+    settings: settings,
+    articles: articles,
+    paymentMethods: paymentMethods,
+    problem: problem,
+    lastSalesDay: lastSalesDay,
   );
 
   /// What the till can sell.
@@ -306,11 +325,13 @@ class FiscalSetupDto({
     'articles': [for (final article in articles) article.toJson()],
     'paymentMethods': [for (final method in paymentMethods) method.toJson()],
     'problem': problem?.name,
+    'lastSalesDay': lastSalesDay?.toIso8601String().substring(0, 10),
   };
 
   @override
   bool operator ==(Object other) =>
       other is FiscalSetupDto &&
+      other.lastSalesDay == lastSalesDay &&
       other.settings == settings &&
       listEquals(other.articles, articles) &&
       listEquals(other.paymentMethods, paymentMethods) &&

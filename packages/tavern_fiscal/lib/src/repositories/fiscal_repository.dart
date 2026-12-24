@@ -178,12 +178,7 @@ class FakeFiscalRepository implements FiscalRepository {
   Future<ApiResult<void>> save(SaveFiscalSettingsRequest request) =>
       _answer(() {
         saved.add(request);
-        currentSetup = FiscalSetupDto(
-          settings: request.settings,
-          articles: currentSetup.articles,
-          paymentMethods: currentSetup.paymentMethods,
-          problem: currentSetup.problem,
-        );
+        currentSetup = currentSetup.withSettings(request.settings);
       });
 
   @override

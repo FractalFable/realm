@@ -157,6 +157,16 @@ enum FiscalSetupStrings {
           .languageCode] ??
       en;
 
+  /// The last [day] with sales that was read from the till.
+  String lastSalesDay(DateTime day) => switch (this) {
+    en =>
+      'Last day with sales read from the till: '
+          '${const DefaultMaterialLocalizations().formatShortDate(day)}.',
+    sl =>
+      'Zadnji dan s prodajo, prebran iz blagajne: '
+          '${day.day}. ${day.month}. ${day.year}.',
+  };
+
   /// How many items got an article.
   String matched(int count) => switch (this) {
     en => 'Found $count. Check them before you save.',

@@ -102,9 +102,20 @@ ON CONFLICT (day) DO UPDATE SET
         ]);
       });
 
-  /// The latest day that the till had sales for, or `null` before the first.
-  Future<DateTime?> latestDay() async {
-    final rows = await _database.execute('SELECT max(day) FROM till_hours');
+  /// The latest day that the till [tillId] had sales for, or `null` before the
+  /// first.
+  Future<DateTime?> latestDay(String tillId) async {
+    final rows = await _database.execute(
+      Sql.named('''
+SELECT max(day) FROM till_days
+WHERE till_hash = sha256(convert_to(@till, 'UTF8'))
+  AND day IN (
+    SELECT day FROM till_article_sales
+    UNION ALL SELECT day FROM till_payments
+    UNION ALL SELECT day FROM till_hours
+  )'''),
+      parameters: {'till': tillId},
+    );
     return rows.single[0] as DateTime?;
   }
 }

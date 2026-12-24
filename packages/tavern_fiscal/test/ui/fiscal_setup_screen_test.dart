@@ -150,4 +150,19 @@ void main() {
     await tap(tester, 'on');
     expect(tester.widget<SwitchListTile>(key('on')).onChanged, isNull);
   });
+
+  testWidgets('says which day of the till it read last', (tester) async {
+    final repository = fake(
+      sampleSetup(
+        problem: .unavailable,
+        lastSalesDay: DateTime.utc(2026, 12, 3),
+      ),
+    );
+    await pumpFiscal(tester, screen(repository));
+    expect(find.textContaining('till: Dec 3, 2026.'), findsOneWidget);
+    tester.platformDispatcher.localeTestValue = const Locale('sl');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    await pumpFiscal(tester, screen(repository));
+    expect(find.textContaining('blagajne: 3. 12. 2026.'), findsOneWidget);
+  });
 }

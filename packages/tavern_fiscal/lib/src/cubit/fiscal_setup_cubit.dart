@@ -224,15 +224,7 @@ class FiscalSetupCubit extends Cubit<FiscalSetupState> {
     switch (result.errorOrNull) {
       case null:
         _show(
-          ready._with(
-            setup: FiscalSetupDto(
-              settings: draft,
-              articles: setup.articles,
-              paymentMethods: setup.paymentMethods,
-              problem: setup.problem,
-            ),
-            isUncertain: false,
-          ),
+          ready._with(setup: setup.withSettings(draft), isUncertain: false),
         );
         return null;
       case final error when _isRefusal(error):

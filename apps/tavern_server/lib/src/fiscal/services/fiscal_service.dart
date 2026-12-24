@@ -12,6 +12,9 @@ class FiscalService(
   /// The venue's till, or `null` if there is no key for one.
   required final Future<PosFiscalProvider?> Function() _till,
 
+  /// The last day with sales that was read from the till.
+  required final Future<DateTime?> Function() _lastSalesDay,
+
   /// Called when a receipt has moved on, such as to tell the staff's screens.
   final void Function()? _onChanged,
 }) {
@@ -41,11 +44,13 @@ class FiscalService(
   /// The settings, and what the till offers.
   Future<FiscalSetupDto> setup() async {
     final settings = await _receipts.settings();
+    final lastSalesDay = await _lastSalesDay();
     FiscalSetupDto without(FiscalProblem problem) => FiscalSetupDto(
       settings: settings,
       articles: const [],
       paymentMethods: const [],
       problem: problem,
+      lastSalesDay: lastSalesDay,
     );
     final till = await _till();
     if (till == null) {
@@ -56,6 +61,7 @@ class FiscalService(
         settings: settings,
         articles: _choices(await till.articles()),
         paymentMethods: _choices(await till.paymentMethods()),
+        lastSalesDay: lastSalesDay,
       );
     } on FiscalAccessDenied {
       return without(.credentials);
