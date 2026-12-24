@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The one path that has to work: an admin sets up the venue and a table, a guest
-// orders from the QR link, the staff see it at once, and the guest sees how it
-// goes. Then the admin plans a shift and saves an API key. Real apps, real
-// server, and an empty Postgres that is gone afterwards.
+// orders from the QR link, the staff see it at once, the guest sees how it goes,
+// moves to another table, and pays. Then the admin plans a shift and saves an API
+// key. Real apps, real server, and an empty Postgres that is gone afterwards.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -222,10 +222,12 @@ try {
   await staff.tap('tavern_auth_submit_button');
   await staff.sees('No open orders');
   await staff.tap('tavern_staff_nav_tables');
-  await staff.tap('tavern_tables_add_button');
-  await staff.type('tavern_tables_name_field', '12');
-  await staff.tap('tavern_tables_save_button');
-  await staff.sees('12');
+  for (const name of ['12', '40']) {
+    await staff.tap('tavern_tables_add_button');
+    await staff.type('tavern_tables_name_field', name);
+    await staff.tap('tavern_tables_save_button');
+    await staff.sees(name);
+  }
   const { tables } = await staff.page.evaluate(() => fetch('/api/v1/tables').then((r) => r.json()));
   await staff.tap('tavern_staff_nav_orders');
 
@@ -251,6 +253,28 @@ try {
   await staff.sees('In progress (1)');
   await guest.sees('Order 1: Being prepared', 20000); // It asks every 15 seconds.
   await guest.page.screenshot({ path: join(outDir, 'guest.png') });
+
+  await staff.tap('tavern_staff_nav_bills');
+  await staff.tap('tavern_bills_open_12');
+  await staff.tap('tavern_bills_move_button');
+  await staff.tap('tavern_bills_move_to_40');
+  await staff.sees('Table 40');
+  await staff.tap('tavern_bills_open_40');
+  await staff.sees('Not served yet');
+  await staff.page.screenshot({ path: join(outDir, 'bill.png') });
+  // Two people share it: one pays by card, the other one the rest in cash.
+  await staff.tap('tavern_bills_part_split');
+  await staff.tap('tavern_bills_card_button');
+  await staff.tap('tavern_bills_confirm_button');
+  await staff.sees('−€3.80');
+  await staff.tap('tavern_bills_part_all');
+  await staff.tap('tavern_bills_cash_button');
+  await staff.page.screenshot({ path: join(outDir, 'confirm.png') });
+  await staff.tap('tavern_bills_confirm_button');
+  await staff.sees('No open bills');
+  const { bills } = await staff.page.evaluate(() => fetch('/api/v1/bills/open').then((r) => r.json()));
+  if (bills.length) throw new Error(`the bill is still open: ${JSON.stringify(bills)}`);
+  await staff.page.screenshot({ path: join(outDir, 'paid.png') });
 
   await staff.tap('tavern_staff_nav_shifts');
   await staff.tap('tavern_shifts_types_button');
@@ -290,7 +314,7 @@ try {
   await staff.sees('Ends in 6789');
   await staff.page.screenshot({ path: join(outDir, 'api_keys.png') });
   if (problems.length) throw new Error(problems.join('\n'));
-  console.log('ORDER_E2E_OK: a guest ordered, the staff moved it on, and the admin planned a shift and saved an API key');
+  console.log('ORDER_E2E_OK: a guest ordered, moved, and paid, and the admin planned a shift and saved an API key');
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {
     await page.screenshot({ path: join(outDir, `failed_${who}.png`) }).catch(() => {});

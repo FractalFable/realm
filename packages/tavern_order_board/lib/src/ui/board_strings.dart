@@ -33,6 +33,7 @@ enum BoardStrings {
     total: 'Total',
     now: 'Just now',
     tooLate: 'Someone else has already moved this order on.',
+    paid: 'Guests have already paid for this order, so it cannot be cancelled.',
     gone: 'This order is gone.',
     unreachable: 'We could not reach the server. Look at the order again.',
     failed: 'Something went wrong. Try again.',
@@ -62,6 +63,7 @@ enum BoardStrings {
     total: 'Skupaj',
     now: 'Pravkar',
     tooLate: 'To naročilo je že premaknil nekdo drug.',
+    paid: 'Gostje so to naročilo že plačali, zato ga ni mogoče preklicati.',
     gone: 'Tega naročila ni več.',
     unreachable: 'Strežnik ni dosegljiv. Znova poglejte naročilo.',
     failed: 'Nekaj je šlo narobe. Poskusite znova.',
@@ -89,6 +91,7 @@ enum BoardStrings {
     required this.total,
     required this.now,
     required this.tooLate,
+    required this.paid,
     required this.gone,
     required this.unreachable,
     required this.failed,
@@ -119,6 +122,7 @@ enum BoardStrings {
   final String total;
   final String now;
   final String tooLate;
+  final String paid;
   final String gone;
   final String unreachable;
   final String failed;
@@ -162,6 +166,7 @@ enum BoardStrings {
   /// What to tell the waiter about [error].
   String explain(ApiError error) => switch (error.code) {
     .networkError || .serviceUnavailable => unreachable,
+    .conflict when error.fieldErrors.containsKey('payments') => paid,
     .conflict => tooLate,
     .notFound => gone,
     _ => failed,

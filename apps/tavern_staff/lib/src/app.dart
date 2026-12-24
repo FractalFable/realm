@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
+import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
@@ -28,6 +29,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.orderRepository,
     required this.shiftRepository,
     required this.integrationRepository,
+    required this.billRepository,
     super.key,
     this.themeMode = .system,
   });
@@ -55,6 +57,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Manages the venue's API keys.
   final IntegrationRepository integrationRepository;
+
+  /// Shows bills, takes payments for them, and moves them.
+  final BillRepository billRepository;
 
   /// Theme brightness mode used by [MaterialApp].
   final ThemeMode themeMode;
@@ -113,6 +118,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.orderRepository),
         RepositoryProvider.value(value: widget.shiftRepository),
         RepositoryProvider.value(value: widget.integrationRepository),
+        RepositoryProvider.value(value: widget.billRepository),
       ],
       child: BlocProvider(
         create: (_) {
