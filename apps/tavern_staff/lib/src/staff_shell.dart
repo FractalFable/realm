@@ -17,6 +17,7 @@ import 'settings.dart';
 import 'shift_schedule.dart';
 import 'staff_accounts.dart';
 import 'statistics.dart';
+import 'stock.dart';
 import 'table_editing.dart';
 
 /// The frame around every section of the staff app.
@@ -45,6 +46,7 @@ class _StaffShellState extends State<StaffShell> {
     (key: 'shifts', label: 'Shifts', icon: Icons.calendar_month_outlined),
     (key: 'recipes', label: 'Recipes', icon: Icons.menu_book_outlined),
     (key: 'cash', label: 'Cash up', icon: Icons.payments_outlined),
+    (key: 'stock', label: 'Stock', icon: Icons.inventory_2_outlined),
     (key: 'settings', label: 'Settings', icon: Icons.tune_outlined),
   ];
 
@@ -188,6 +190,7 @@ class _StaffShellState extends State<StaffShell> {
                           'menu' => const MenuEditing(),
                           'shifts' => const ShiftSchedule(),
                           'recipes' => const RecipeSection(),
+                          'stock' => const Stock(),
                           'cash' => CashUp(
                             venueName: widget.bootstrap.branding.name,
                           ),

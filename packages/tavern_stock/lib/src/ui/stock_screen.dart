@@ -171,37 +171,49 @@ class _StockCard extends StatelessWidget {
           crossAxisAlignment: .stretch,
           spacing: 8,
           children: [
-            MergeSemantics(
-              child: Column(
-                crossAxisAlignment: .stretch,
-                spacing: 8,
-                children: [
-                  Wrap(
-                    alignment: .spaceBetween,
-                    crossAxisAlignment: .center,
-                    spacing: 12,
-                    runSpacing: 4,
-                    children: [
-                      Text(item.name, style: theme.textTheme.titleMedium),
-                      if (need != .nothing) _badge(theme.colorScheme, strings),
-                    ],
-                  ),
-                  Text(
-                    strings.inStock(item),
-                    style: theme.textTheme.titleLarge,
-                  ),
-                  if (containerMl != null) ...[
-                    Text(strings.open(item)),
-                    ExcludeSemantics(
-                      child: LinearProgressIndicator(
-                        value: (item.level.openMl / containerMl).clamp(0, 1),
-                        minHeight: 8,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
+            Row(
+              crossAxisAlignment: .start,
+              children: [
+                Expanded(
+                  child: MergeSemantics(
+                    child: Column(
+                      crossAxisAlignment: .stretch,
+                      spacing: 8,
+                      children: [
+                        Wrap(
+                          alignment: .spaceBetween,
+                          crossAxisAlignment: .center,
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            Text(item.name, style: theme.textTheme.titleMedium),
+                            if (need != .nothing)
+                              _badge(theme.colorScheme, strings),
+                          ],
+                        ),
+                        Text(
+                          strings.inStock(item),
+                          style: theme.textTheme.titleLarge,
+                        ),
+                        if (containerMl != null) ...[
+                          Text(strings.open(item)),
+                          ExcludeSemantics(
+                            child: LinearProgressIndicator(
+                              value: (item.level.openMl / containerMl).clamp(
+                                0,
+                                1,
+                              ),
+                              minHeight: 8,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
-              ),
+                  ),
+                ),
+                if (isAdmin) _menu(context, strings),
+              ],
             ),
             Wrap(
               spacing: 8,
@@ -220,7 +232,6 @@ class _StockCard extends StatelessWidget {
                   () => showDelivery(context, item),
                 ),
                 _button('count', strings.count, () => showCount(context, item)),
-                if (isAdmin) _menu(context, strings),
               ],
             ),
           ],

@@ -22,6 +22,7 @@ import 'package:tavern_staff/src/order_board.dart';
 import 'package:tavern_staff/src/station_display.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 import 'package:tavern_statistics/tavern_statistics.dart';
+import 'package:tavern_stock/tavern_stock.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
 
@@ -86,6 +87,7 @@ void main() {
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -110,6 +112,7 @@ void main() {
     await tester.pumpWidget(
       TavernStaffApp(
         statisticsRepository: FakeStatisticsRepository(),
+        stockRepository: FakeStockRepository(),
         cashReportRepository: FakeCashReportRepository(),
         bootstrap: _venue,
         authRepository: staff,
@@ -157,6 +160,7 @@ void main() {
     await tester.pumpWidget(
       TavernStaffApp(
         statisticsRepository: FakeStatisticsRepository(),
+        stockRepository: FakeStockRepository(),
         cashReportRepository: FakeCashReportRepository(),
         bootstrap: _venue,
         authRepository: staff,
@@ -214,6 +218,7 @@ void main() {
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
           fiscalRepository: FakeFiscalRepository(isOn: false),
+          stockRepository: FakeStockRepository(),
         ),
       );
       await tester.pumpAndSettle();
@@ -261,6 +266,7 @@ void main() {
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -295,6 +301,7 @@ void main() {
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -366,6 +373,7 @@ void main() {
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -414,6 +422,7 @@ void main() {
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -455,6 +464,7 @@ void main() {
     await tester.pumpWidget(
       TavernStaffApp(
         statisticsRepository: FakeStatisticsRepository(),
+        stockRepository: FakeStockRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         billRepository: FakeBillRepository(),
@@ -510,6 +520,7 @@ void main() {
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
         bootstrap: _venue,
         authRepository: auth,
         staffRepository: FakeStaffRepository(const []),
@@ -559,6 +570,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        stockRepository: FakeStockRepository(),
         bootstrap: _venue,
         authRepository: auth,
         staffRepository: FakeStaffRepository(const []),
@@ -602,6 +614,7 @@ void main() {
 
     await tester.pumpWidget(
       TavernStaffApp(
+        stockRepository: FakeStockRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -661,6 +674,7 @@ void main() {
 
       await tester.pumpWidget(
         TavernStaffApp(
+          stockRepository: FakeStockRepository(),
           bootstrap: _venue,
           authRepository: auth,
           staffRepository: FakeStaffRepository(const []),
@@ -760,6 +774,7 @@ void main() {
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -830,6 +845,7 @@ void main() {
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -888,6 +904,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
         statisticsRepository: FakeStatisticsRepository(),
+        stockRepository: FakeStockRepository(),
         bootstrap: _venue,
         authRepository: _signedIn(),
         staffRepository: FakeStaffRepository(const []),
@@ -1010,6 +1027,7 @@ void main() {
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -1166,6 +1184,7 @@ void main() {
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
         themeMode: .light,
       ),
     );
@@ -1196,6 +1215,7 @@ void main() {
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
         themeMode: .dark,
       ),
     );
@@ -1206,6 +1226,53 @@ void main() {
     ).colorScheme;
     expect(darkScheme.brightness, Brightness.dark);
     expect(darkScheme.primary, isNot(equals(lightScheme.primary)));
+  });
+
+  testWidgets('everyone sees the stock, and only admins add to it', (
+    tester,
+  ) async {
+    Finder key(String name) => find.byKey(ValueKey(name));
+    for (final isAdmin in [false, true]) {
+      final auth = _signedIn();
+      if (isAdmin) {
+        auth.session = auth.session!.copyWith(role: .admin);
+      }
+      final stock = FakeStockRepository();
+      addTearDown(() => unawaited(stock.close()));
+      await tester.pumpWidget(
+        TavernStaffApp(
+          key: ValueKey(isAdmin),
+          fiscalRepository: FakeFiscalRepository(isOn: false),
+          recipeRepository: FakeRecipeRepository(),
+          cashReportRepository: FakeCashReportRepository(),
+          notificationRepository: FakeNotificationRepository(),
+          pushDevice: FakePushDevice(),
+          bootstrap: _venue,
+          authRepository: auth,
+          staffRepository: FakeStaffRepository(const []),
+          menuRepository: _menu(),
+          tableRepository: FakeTableRepository(const []),
+          orderRepository: FakeOrderBoardRepository(),
+          ticketRepository: FakeTicketRepository(),
+          shiftRepository: FakeShiftRepository(),
+          statisticsRepository: FakeStatisticsRepository(),
+          stockRepository: stock,
+          integrationRepository: FakeIntegrationRepository(),
+          billRepository: FakeBillRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.more_horiz));
+      await tester.pumpAndSettle();
+      await tester.tap(key('tavern_staff_more_stock'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Nothing is counted yet'), findsOneWidget);
+      expect(
+        key('tavern_stock_add_button'),
+        isAdmin ? findsOneWidget : findsNothing,
+      );
+      expect(stock.isListening, isTrue);
+    }
   });
 
   testWidgets('admins see the statistics until the role is gone', (
@@ -1238,6 +1305,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         statisticsRepository: statistics,
+        stockRepository: FakeStockRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -1282,6 +1350,7 @@ void main() {
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -1348,6 +1417,7 @@ void main() {
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
           fiscalRepository: FakeFiscalRepository(isOn: false),
+          stockRepository: FakeStockRepository(),
           themeMode: .light,
         ),
       );

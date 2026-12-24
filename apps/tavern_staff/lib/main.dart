@@ -13,6 +13,7 @@ import 'package:tavern_recipes/tavern_recipes.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 import 'package:tavern_statistics/tavern_statistics.dart';
+import 'package:tavern_stock/tavern_stock.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
 import 'package:tavern_venue/tavern_venue.dart';
@@ -38,6 +39,7 @@ void main() {
         shiftRepository: ApiShiftRepository(api),
         recipeRepository: ApiRecipeRepository(api),
         statisticsRepository: ApiStatisticsRepository(api),
+        stockRepository: ApiStockRepository(api),
         integrationRepository: ApiIntegrationRepository(api),
         billRepository: ApiBillRepository(api),
         cashReportRepository: ApiCashReportRepository(api),

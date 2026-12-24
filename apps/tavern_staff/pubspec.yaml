@@ -31,6 +31,7 @@ dependencies:
   tavern_shifts: ^0.1.0
   tavern_staff_admin: ^0.1.0
   tavern_statistics: ^0.1.0
+  tavern_stock: ^0.1.0
   tavern_tables: ^0.1.0
   tavern_tickets: ^0.1.0
   tavern_venue: ^0.1.0
