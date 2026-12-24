@@ -2,7 +2,5 @@
 library;
 
 export 'src/cubit/tables_cubit.dart';
-export 'src/print/print_page.dart'
-    if (dart.library.js_interop) 'src/print/print_page_web.dart';
 export 'src/repositories/table_repository.dart';
 export 'src/ui/tables_screen.dart';
