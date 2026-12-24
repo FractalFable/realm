@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/events_admin_cubit.dart';
 import '../repositories/event_admin_repository.dart';
@@ -79,4 +80,41 @@ Future<bool> _confirmDelete(
     },
   );
   return isSure ?? false;
+}
+
+/// Shows what [builder] makes of the events, or why they are not there.
+class EventsLoaded extends StatelessWidget {
+  /// Creates a view. It needs an [EventsAdminCubit] above it.
+  const EventsLoaded({required this.builder, super.key});
+
+  /// Draws the events.
+  final Widget Function(BuildContext context, EventsDto all) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = EventsAdminStrings.of(context);
+    return switch (context.watch<EventsAdminCubit>().state) {
+      EventsAdminLoading() => Center(
+        child: CircularProgressIndicator(semanticsLabel: strings.loading),
+      ),
+      EventsAdminFailure(:final error) => Center(
+        child: Column(
+          mainAxisSize: .min,
+          spacing: 16,
+          children: [
+            Text(strings.explain(error), textAlign: .center),
+            eventsControl(
+              'retry_button',
+              (key) => FilledButton(
+                key: key,
+                onPressed: context.read<EventsAdminCubit>().load,
+                child: Text(strings.retry),
+              ),
+            ),
+          ],
+        ),
+      ),
+      EventsAdminReady(:final all) => builder(context, all),
+    };
+  }
 }

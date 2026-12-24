@@ -7,12 +7,13 @@ import '../photos/photo_picker.dart';
 import 'event_form.dart';
 import 'events_admin_controls.dart';
 import 'events_admin_strings.dart';
+import 'gallery_section.dart';
 import 'photo_upload.dart';
 
-/// The venue's events, for admins.
+/// The venue's events and photo galleries, for admins.
 ///
 /// Needs an [EventsAdminCubit] above it.
-class EventsAdminScreen extends StatelessWidget {
+class EventsAdminScreen extends StatefulWidget {
   /// Creates the screen.
   const EventsAdminScreen({
     required this.picker,
@@ -27,36 +28,32 @@ class EventsAdminScreen extends StatelessWidget {
   final DateTime Function() clock;
 
   @override
+  State<EventsAdminScreen> createState() => _EventsAdminScreenState();
+}
+
+class _EventsAdminScreenState extends State<EventsAdminScreen> {
+  /// The gallery that is open, if any.
+  String? _gallery;
+
+  @override
   Widget build(BuildContext context) {
     final strings = EventsAdminStrings.of(context);
-    return switch (context.watch<EventsAdminCubit>().state) {
-      EventsAdminLoading() => Center(
-        child: CircularProgressIndicator(semanticsLabel: strings.loading),
-      ),
-      EventsAdminFailure(:final error) => Center(
-        child: Column(
-          mainAxisSize: .min,
-          spacing: 16,
-          children: [
-            Text(strings.explain(error), textAlign: .center),
-            eventsControl(
-              'retry_button',
-              (key) => FilledButton(
-                key: key,
-                onPressed: context.read<EventsAdminCubit>().load,
-                child: Text(strings.retry),
-              ),
-            ),
-          ],
-        ),
-      ),
-      EventsAdminReady(:final all) => Center(
+    return EventsLoaded(
+      builder: (context, all) => Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
-          child: _list(context, strings, all),
+          child: _gallery == null
+              ? _list(context, strings, all)
+              : GalleryView(
+                  gallery: all.galleries
+                      .where((gallery) => gallery.id == _gallery)
+                      .firstOrNull,
+                  picker: widget.picker,
+                  onClose: () => setState(() => _gallery = null),
+                ),
         ),
       ),
-    };
+    );
   }
 
   Widget _list(
@@ -64,7 +61,7 @@ class EventsAdminScreen extends StatelessWidget {
     EventsAdminStrings strings,
     EventsDto all,
   ) {
-    final now = clock();
+    final now = widget.clock();
     final (past, coming) = (<EventDto>[], <EventDto>[]);
     for (final event in all.events) {
       (event.time.isOverAt(now) ? past : coming).add(event);
@@ -73,7 +70,7 @@ class EventsAdminScreen extends StatelessWidget {
       key: ValueKey('event ${event.id}'),
       event: event,
       now: now,
-      picker: picker,
+      picker: widget.picker,
     );
     return ListView(
       children: [
@@ -115,6 +112,32 @@ class EventsAdminScreen extends StatelessWidget {
               title: Text('${strings.past} (${past.length})'),
               children: past.reversed.map(row).toList(),
             ),
+          ),
+        const SizedBox(height: 24),
+        SectionHeader(
+          title: strings.galleries,
+          actions: [
+            eventsControl(
+              'add_gallery',
+              (key) => FilledButton.icon(
+                key: key,
+                icon: const Icon(Icons.add),
+                label: Text(strings.addGallery),
+                onPressed: () => editGallery(context),
+              ),
+            ),
+          ],
+        ),
+        if (all.galleries.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text(strings.noGalleries, textAlign: .center),
+          ),
+        for (final gallery in all.galleries)
+          GalleryRow(
+            key: ValueKey('gallery ${gallery.id}'),
+            gallery: gallery,
+            onOpen: () => setState(() => _gallery = gallery.id),
           ),
       ],
     );
