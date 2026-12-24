@@ -1,0 +1,29 @@
+name: tavern_statistics
+description: "How much the venue sells, for Tavern's admins."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_bloc: ^9.1.1
+  material_ui: ^1.8.0
+  meta: ^1.17.0
+  realm_client: ^0.1.0
+  realm_core: ^0.1.0
+  realm_protocol: ^0.1.0
+  realm_ui: ^0.1.0
+  tavern_core: ^0.1.0
+  tavern_protocol: ^0.1.0
+
+dev_dependencies:
+  bloc_test: ^10.0.2
+  flutter_test:
+    sdk: flutter
+  realm_lints: ^0.1.0
