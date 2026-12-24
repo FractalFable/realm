@@ -43,7 +43,7 @@ enum BillsStrings {
     less: 'Fewer',
     more: 'More',
     toTake: 'To take',
-    cannotUndo: 'You cannot undo this.',
+    canUndo: 'After a mistake, you can undo this until it is in a cash report.',
     changed: 'The bill has changed. Look at it again.',
     gone: 'This bill is no longer open. It was paid or moved.',
     currency: 'That table has an open bill in another currency.',
@@ -132,7 +132,8 @@ enum BillsStrings {
     less: 'Manj',
     more: 'Več',
     toTake: 'Za prevzem',
-    cannotUndo: 'Tega ni mogoče razveljaviti.',
+    canUndo:
+        'Če se zmotite, lahko to razveljavite, dokler ni v zaključku blagajne.',
     changed: 'Račun se je spremenil. Znova ga poglejte.',
     gone: 'Ta račun ni več odprt. Plačan je ali premaknjen.',
     currency: 'Ta miza ima odprt račun v drugi valuti.',
@@ -219,7 +220,7 @@ enum BillsStrings {
     required this.less,
     required this.more,
     required this.toTake,
-    required this.cannotUndo,
+    required this.canUndo,
     required this.changed,
     required this.gone,
     required this.currency,
@@ -287,7 +288,7 @@ enum BillsStrings {
   final String less;
   final String more;
   final String toTake;
-  final String cannotUndo;
+  final String canUndo;
   final String changed;
   final String gone;
   final String currency;
