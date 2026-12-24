@@ -6,7 +6,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../services/stock_service.dart';
 
-/// Registers the routes for the stock. All staff see it, and admins
+/// Registers the routes for the stock. All staff see and count it, and admins
 /// decide what there is to count.
 void registerStockEndpoints(
   RelicApp app,
@@ -16,16 +16,30 @@ void registerStockEndpoints(
   void change<Req>(
     Endpoint<Req, EmptyPayload> endpoint,
     SessionAuthenticator who,
-    Future<ApiResult<void>> Function(Req body) run,
+    Future<ApiResult<void>> Function(Req body, String accountId) run,
   ) => app.handleAs(
     endpoint,
     who,
-    (_, _, body) async => (await run(body)).map((_) => const EmptyPayload()),
+    (_, current, body) async => (await run(
+      body,
+      current.details.accountId,
+    )).map((_) => const EmptyPayload()),
   );
 
   final anyone = SessionAuthenticator.anyone(auth);
   app.handleAs(getStock, anyone, (_, _, _) async => Ok(await stock.load()));
+  change(countStock, anyone, (body, id) => stock.count(body, accountId: id));
+  change(
+    receiveStock,
+    anyone,
+    (body, id) => stock.receive(body, accountId: id),
+  );
+  change(
+    openContainer,
+    anyone,
+    (body, id) => stock.openNext(body, accountId: id),
+  );
   final admin = SessionAuthenticator.admin(auth);
-  change(saveStockItem, admin, stock.save);
-  change(deleteStockItem, admin, (body) => stock.delete(body.id));
+  change(saveStockItem, admin, (body, _) => stock.save(body));
+  change(deleteStockItem, admin, (body, _) => stock.delete(body.id));
 }
