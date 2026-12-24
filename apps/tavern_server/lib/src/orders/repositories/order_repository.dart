@@ -8,6 +8,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../../bills/repositories/bill_ledger.dart';
 import '../../db/uuid.dart';
+import '../../stock/repositories/stock_ledger.dart';
 
 /// An item as it is on the menu now, with how many of it a guest wants.
 typedef OrderedItem = ({
@@ -100,6 +101,7 @@ FROM unnest(@ids:_text, @names:_text, @quantities:_int4, @prices:_int8,
         'stations': [for (final item in items) item.station.name],
       },
     );
+    await takeStock(tx, orderId); // Last, because of the order of locks.
     final placed = await _read(tx, 'id = @id:uuid', {'id': orderId});
     return Ok((order: placed.single, isNew: true));
   });
@@ -209,6 +211,9 @@ INSERT INTO order_status_changes (order_id, status, account_id)
 VALUES (@id:uuid, @status, @account:uuid)'''),
       parameters: {'id': id, 'status': status.name, 'account': accountId},
     );
+    if (status == .cancelled) {
+      await returnStock(tx, id, accountId: accountId);
+    }
   }
 
   static Future<List<OrderDto>> _read(
