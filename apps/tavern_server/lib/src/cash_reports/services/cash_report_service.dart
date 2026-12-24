@@ -24,6 +24,7 @@ class CashReportService(final CashReportRepository _reports) {
       SaveCashReportRequest(
         scope: request.scope,
         lastPaymentId: request.lastPaymentId,
+        payments: request.payments,
         cash: request.cash,
         card: request.card,
         openingFloat: request.openingFloat,

@@ -22,6 +22,8 @@ enum CashStrings {
     everyoneHint: 'For one drawer that everyone shares.',
     cash: 'Cash taken',
     card: 'Paid by card',
+    cashBack: 'Cash given back (already taken off)',
+    cardBack: 'Given back by card (already taken off)',
     count: 'Count the cash',
     earlier: 'Earlier reports',
     noReports: 'There are none yet.',
@@ -73,6 +75,8 @@ enum CashStrings {
     everyoneHint: 'Za en predal, ki je skupen vsem.',
     cash: 'Prejeta gotovina',
     card: 'Plačano s kartico',
+    cashBack: 'Vrnjena gotovina (že odšteta)',
+    cardBack: 'Vrnjeno na kartico (že odšteto)',
     count: 'Preštej gotovino',
     earlier: 'Prejšnja poročila',
     noReports: 'Ni jih še.',
@@ -123,6 +127,8 @@ enum CashStrings {
     required this.everyoneHint,
     required this.cash,
     required this.card,
+    required this.cashBack,
+    required this.cardBack,
     required this.count,
     required this.earlier,
     required this.noReports,
@@ -171,6 +177,8 @@ enum CashStrings {
   final String everyoneHint;
   final String cash;
   final String card;
+  final String cashBack;
+  final String cardBack;
   final String count;
   final String earlier;
   final String noReports;
@@ -219,6 +227,13 @@ enum CashStrings {
     .own => own,
     .everyone => everyone,
   };
+
+  /// What went back to guests in [cash] and by [card], with its label. Leaves
+  /// out what is nothing.
+  List<(String, Money)> givenBack(Money cash, Money card) => [
+    for (final (label, back) in [(cashBack, cash), (cardBack, card)])
+      if (back.minorUnits > 0) (label, back),
+  ];
 
   /// Says when a [scope] is the right one.
   String scopeHint(CashReportScope scope) => switch (scope) {

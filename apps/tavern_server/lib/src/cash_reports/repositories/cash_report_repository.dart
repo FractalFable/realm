@@ -31,7 +31,8 @@ class CashReportRepository(final Pool<void> _database) {
     final takings = await _openTakings(tx, request.scope, accountId);
     if (takings == null ||
         (takings.lastPaymentId, takings.cash, takings.card) !=
-            (request.lastPaymentId, request.cash, request.card)) {
+            (request.lastPaymentId, request.cash, request.card) ||
+        takings.payments != (request.payments ?? takings.payments)) {
       return Err(_changed);
     }
     final currency = takings.currencyCode;
@@ -192,9 +193,13 @@ $_byName'''),
   static String _perPerson(String source) =>
       '''
 SELECT report_id, t.account_id::text, display_name::text, currency_code,
-  count(*)::int8,
+  count(*) FILTER (WHERE kind = 'payment')::int8,
   coalesce(sum(amount_minor_units) FILTER (WHERE method = 'cash'), 0)::int8,
   coalesce(sum(amount_minor_units) FILTER (WHERE method = 'card'), 0)::int8,
+  coalesce(-sum(amount_minor_units)
+    FILTER (WHERE method = 'cash' AND kind = 'refund'), 0)::int8,
+  coalesce(-sum(amount_minor_units)
+    FILTER (WHERE method = 'card' AND kind = 'refund'), 0)::int8,
   min(recorded_at), max(recorded_at), max(t.id)
 FROM $source t LEFT JOIN staff_profiles s ON s.account_id = t.account_id
 GROUP BY report_id, t.account_id, display_name, currency_code''';
@@ -218,6 +223,8 @@ GROUP BY report_id, t.account_id, display_name, currency_code''';
               payments as int,
               cash as int,
               card as int,
+              cashBack as int,
+              cardBack as int,
               ...,
             ]
             in rows)
@@ -227,12 +234,14 @@ GROUP BY report_id, t.account_id, display_name, currency_code''';
             payments: payments,
             cash: Money(minorUnits: cash, currencyCode: currency),
             card: Money(minorUnits: card, currencyCode: currency),
+            cashBack: Money(minorUnits: cashBack, currencyCode: currency),
+            cardBack: Money(minorUnits: cardBack, currencyCode: currency),
           ),
       ],
-      firstAt: time(7, (a, b) => a.isBefore(b)),
-      lastAt: time(8, (a, b) => a.isAfter(b)),
+      firstAt: time(9, (a, b) => a.isBefore(b)),
+      lastAt: time(10, (a, b) => a.isAfter(b)),
       lastPaymentId: rows
-          .map((row) => row[9]! as int)
+          .map((row) => row[11]! as int)
           .reduce((a, b) => a > b ? a : b),
     );
   }

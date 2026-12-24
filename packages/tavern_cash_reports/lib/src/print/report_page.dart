@@ -19,7 +19,16 @@ String cashReportPage(
     final name = _escape(person.displayName ?? strings.noName);
     final cash = _escape(strings.price(person.cash));
     final card = _escape(strings.price(person.card));
-    return '<tr><th scope="row">$name</th><td>$cash</td><td>$card</td></tr>';
+    final back = [
+      for (final (label, money) in strings.givenBack(
+        person.cashBack,
+        person.cardBack,
+      ))
+        '''
+<tr><th scope="row">$name: ${_escape(label)}</th><td colspan="2">${_escape(strings.price(money))}</td></tr>''',
+    ].join();
+    return '<tr><th scope="row">$name</th><td>$cash</td><td>$card</td></tr>'
+        '$back';
   }
 
   return '''
@@ -49,6 +58,7 @@ ${row(strings.difference, strings.differenceText(report.difference), isStrong: t
 </table>
 <table>
 ${row(strings.card, strings.price(takings.card))}
+${strings.givenBack(takings.cashBack, takings.cardBack).map((e) => row(e.$1, strings.price(e.$2))).join('\n')}
 </table>
 ${report.scope == .own ? '' : '''
 <table>

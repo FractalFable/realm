@@ -29,6 +29,31 @@ void main() {
       expect(page, contains(text));
     }
     expect(page, isNot(contains('<b>')));
+    expect(page, isNot(contains('given back')));
+  });
+
+  test('says what went back to guests', () {
+    final page = cashReportPage(
+      report(
+        7,
+        scope: .everyone,
+        counted: 9000,
+        covers: takings([
+          person('ana', 'Ana', cash: -1000, cashBack: 1500, cardBack: 250),
+        ]),
+      ),
+      venueName: 'Fish & Chips',
+      strings: .en,
+    );
+    for (final text in [
+      '-€10.00', // Taken.
+      '€90.00', // Expected.
+      'Cash given back (already taken off)</th><td>€15.00',
+      'Given back by card (already taken off)</th><td>€2.50',
+      '>Ana: Cash given back (already taken off)</th><td colspan="2">€15.00',
+    ]) {
+      expect(page, contains(text));
+    }
   });
 
   test('is in Slovenian, and short for one person', () {
