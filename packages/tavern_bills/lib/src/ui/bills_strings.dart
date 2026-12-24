@@ -59,6 +59,45 @@ enum BillsStrings {
     givenBack: 'Given back',
     givenBackOnly:
         'Tavern only takes this off the list. It does not send any money.',
+    paidBills: 'Paid bills',
+    noPaidBills: 'No bill is paid yet.',
+    older: 'Show older ones',
+    refresh: 'Refresh',
+    undo: 'Undo',
+    undoOnly:
+        'Only if the guest did not pay this, such as after a tap on the wrong '
+        'button. It is then left to pay again.',
+    undoOpen: 'If the guest gets money back, do not undo this. Record a refund under “Paid bills” once the bill is paid.',
+    undoReopens:
+        'The bill opens again. If the till has made its receipt already, '
+        '“Receipts” tells you what to cancel there. If the guest gets money '
+        'back, record a refund instead.',
+    refundReceipt: 'If the till has made a receipt for this bill, you also have to correct it there. “Receipts” tells you what to do.',
+    refund: 'Refund',
+    refundSave: 'Record refund',
+    refundUnknown:
+        'We do not know whether this was recorded. Try again before you give '
+        'any money back. It never counts twice.',
+    reason: 'Reason',
+    reasonHint: 'Such as: cold soup',
+    wrongReason: 'Enter one line with up to $maxRefundReasonLength characters.',
+    refundByHand:
+        'Give the guest the money yourself: Tavern only records it. The bill '
+        'stays paid, and you cannot change this later.',
+    refundOnline:
+        'Send the money in the payment service’s own portal: Tavern only '
+        'records it. The bill stays paid, and you cannot change this later.',
+    counted:
+        'This payment is in a cash report, so it cannot be undone. Once the '
+        'bill is paid, you can record a refund instead.',
+    hasRefunds: 'Guests already got money back for this bill, so its payments cannot be undone.',
+    wasOnline: 'The guest paid this online, so it cannot be undone. Once the bill is paid, you can record a refund instead.',
+    receiptPending: 'The till is making the receipt, or nobody knows whether it did. Look under “Receipts”, then try again.',
+    tableTaken: 'The table has another open bill by now. Close that first, then try again.',
+    tableGone: 'The table is no longer there, so its bill cannot open again. Record a refund instead.',
+    lessLeft: 'Less than this is left of the payment. Look at the bill again.',
+    reversalUnclear:
+        'We could not reach the server. Look at the bill before you try again.',
   ),
   sl(
     title: 'Računi',
@@ -107,6 +146,46 @@ enum BillsStrings {
         'Strežnik ni dosegljiv. Če je vnos še na seznamu, poskusite znova.',
     givenBack: 'Vrnjeno',
     givenBackOnly: 'Tavern to le umakne s seznama. Denarja ne nakaže nikomur.',
+    paidBills: 'Plačani računi',
+    noPaidBills: 'Noben račun še ni plačan.',
+    older: 'Pokaži starejše',
+    refresh: 'Osveži',
+    undo: 'Razveljavi',
+    undoOnly:
+        'Samo če gost tega ni plačal, na primer po dotiku napačnega gumba. '
+        'Znesek je potem spet za plačilo.',
+    undoOpen: 'Če gost dobi denar nazaj, tega ne razveljavite. Ko je račun plačan, zabeležite vračilo pod »Plačani računi«.',
+    undoReopens:
+        'Račun se znova odpre. Če je blagajna zanj že izdala račun, pod '
+        '»Receipts« piše, kaj morate tam stornirati. Če gost dobi denar '
+        'nazaj, raje zabeležite vračilo.',
+    refundReceipt: 'Če je blagajna za ta račun že izdala davčni račun, ga morate popraviti tudi tam. Pod »Receipts« piše, kaj morate narediti.',
+    refund: 'Vračilo',
+    refundSave: 'Zabeleži vračilo',
+    refundUnknown:
+        'Ne vemo, ali je to zabeleženo. Poskusite znova, preden vrnete denar. '
+        'Nikoli se ne šteje dvakrat.',
+    reason: 'Razlog',
+    reasonHint: 'Na primer: hladna juha',
+    wrongReason: 'Vnesite eno vrstico z največ $maxRefundReasonLength znaki.',
+    refundByHand:
+        'Denar gostu vrnite sami: Tavern vračilo le zabeleži. Račun ostane '
+        'plačan, vračila pa pozneje ni mogoče spremeniti.',
+    refundOnline:
+        'Denar nakažite v portalu plačilne storitve: Tavern vračilo le '
+        'zabeleži. Račun ostane plačan, vračila pa pozneje ni mogoče '
+        'spremeniti.',
+    counted:
+        'To plačilo je v zaključku blagajne, zato ga ni mogoče razveljaviti. '
+        'Ko je račun plačan, lahko namesto tega zabeležite vračilo.',
+    hasRefunds: 'Gostje so za ta račun že dobili denar nazaj, zato plačil ni mogoče razveljaviti.',
+    wasOnline: 'Gost je to plačal na spletu, zato tega ni mogoče razveljaviti. Ko je račun plačan, lahko namesto tega zabeležite vračilo.',
+    receiptPending: 'Blagajna pravkar izdaja račun ali pa ni jasno, ali ga je izdala. Poglejte pod »Receipts« in poskusite znova.',
+    tableTaken: 'Miza ima zdaj drug odprt račun. Najprej zaprite tega in poskusite znova.',
+    tableGone: 'Te mize ni več, zato se njen račun ne more znova odpreti. Namesto tega zabeležite vračilo.',
+    lessLeft: 'Od plačila je ostalo manj. Znova poglejte račun.',
+    reversalUnclear:
+        'Strežnik ni dosegljiv. Poglejte račun, preden poskusite znova.',
   );
 
   const BillsStrings({
@@ -151,6 +230,31 @@ enum BillsStrings {
     required this.givenBackUnclear,
     required this.givenBack,
     required this.givenBackOnly,
+    required this.paidBills,
+    required this.noPaidBills,
+    required this.older,
+    required this.refresh,
+    required this.undo,
+    required this.undoOnly,
+    required this.undoOpen,
+    required this.undoReopens,
+    required this.refundReceipt,
+    required this.refund,
+    required this.refundSave,
+    required this.refundUnknown,
+    required this.reason,
+    required this.reasonHint,
+    required this.wrongReason,
+    required this.refundByHand,
+    required this.refundOnline,
+    required this.counted,
+    required this.hasRefunds,
+    required this.wasOnline,
+    required this.receiptPending,
+    required this.tableTaken,
+    required this.tableGone,
+    required this.lessLeft,
+    required this.reversalUnclear,
   });
 
   final String title;
@@ -205,6 +309,32 @@ enum BillsStrings {
   /// Says what that button does not do.
   final String givenBackOnly;
 
+  final String paidBills;
+  final String noPaidBills;
+  final String older;
+  final String refresh;
+  final String undo;
+  final String undoOnly;
+  final String undoOpen;
+  final String undoReopens;
+  final String refundReceipt;
+  final String refund;
+  final String refundSave;
+  final String refundUnknown;
+  final String reason;
+  final String reasonHint;
+  final String wrongReason;
+  final String refundByHand;
+  final String refundOnline;
+  final String counted;
+  final String hasRefunds;
+  final String wasOnline;
+  final String receiptPending;
+  final String tableTaken;
+  final String tableGone;
+  final String lessLeft;
+  final String reversalUnclear;
+
   /// The texts in the language of the device, or in English.
   static BillsStrings of(BuildContext context) =>
       values.asNameMap()[View.of(context)
@@ -214,9 +344,10 @@ enum BillsStrings {
       en;
 
   /// Names a table, such as `Table 12, Terrace`.
-  String table(BillTableDto table) => _table(table.table);
+  String table(BillTableDto table) => guestTable(table.table);
 
-  String _table(GuestTableDto table) => [
+  /// Names a table as it was called at some time.
+  String guestTable(GuestTableDto table) => [
     switch (this) {
       en => 'Table ${table.name}',
       sl => 'Miza ${table.name}',
@@ -250,7 +381,7 @@ enum BillsStrings {
   /// Says that a guest has to get [money] back.
   String giveBack(MoneyBackDto money) {
     final amount = price(money.amount);
-    final from = '${_table(money.table)}, ${_time(money)}';
+    final from = '${guestTable(money.table)}, ${time(money.paidAt)}';
     return switch (this) {
       en =>
         '$from: a guest paid $amount online that was no longer due. Give it '
@@ -269,12 +400,13 @@ enum BillsStrings {
 
   /// Says which [money] that is about.
   String givenBackDetails(MoneyBackDto money) =>
-      '${_table(money.table)}, ${_time(money)}\n\n$givenBackOnly';
+      '${guestTable(money.table)}, ${time(money.paidAt)}\n\n$givenBackOnly';
 
-  String _time(MoneyBackDto money) => DateFormat(switch (this) {
+  /// Writes a [moment] in the time of the device.
+  String time(DateTime moment) => DateFormat(switch (this) {
     en => 'd MMM, HH:mm',
     sl => 'd. M., HH:mm',
-  }).format(money.paidAt.toLocal());
+  }).format(moment.toLocal());
 
   /// Says how many orders a bill has.
   String orders(int count) => switch (this) {
@@ -354,6 +486,62 @@ enum BillsStrings {
       'Ne vemo, ali je to zabeleženo: ${price(amount)}, '
           '${this.method(method)}. Poskusite znova, preden vzamete več '
           'denarja. Nikoli se ne šteje dvakrat.',
+  };
+
+  /// Asks whether to undo a payment.
+  String undoQuestion(PaymentDto payment) => switch (this) {
+    en => 'Undo ${price(payment.amount)}, ${method(payment.method)}?',
+    sl => 'Razveljavite ${price(payment.amount)}, ${method(payment.method)}?',
+  };
+
+  /// Says that a payment of [amount] is undone.
+  String undone(Money amount) => switch (this) {
+    en => 'Undone: ${price(amount)}.',
+    sl => 'Razveljavljeno: ${price(amount)}.',
+  };
+
+  /// Says that a payment of [amount] is undone, and where its bill is now.
+  String reopened(Money amount) => switch (this) {
+    en => '${undone(amount)} The bill is open again.',
+    sl => '${undone(amount)} Račun je znova odprt.',
+  };
+
+  /// Says how much guests got back of a payment.
+  String refunded(Money amount) => switch (this) {
+    en => 'Given back: ${price(amount)}',
+    sl => 'Vrnjeno: ${price(amount)}',
+  };
+
+  /// Says how much guests can get back.
+  String refundOf(PaymentMethod method, Money left) => switch (this) {
+    en => '${this.method(method)}, up to ${price(left)}',
+    sl => '${this.method(method)}, do ${price(left)}',
+  };
+
+  /// Says what staff do themselves when money goes back by [method].
+  String refundAdvice(PaymentMethod method) =>
+      method == .online ? refundOnline : refundByHand;
+
+  /// Says which refund is recorded.
+  String refundRecorded(PaymentMethod method, Money amount) => switch (this) {
+    en => 'Refund recorded: ${price(amount)}, ${this.method(method)}.',
+    sl => 'Vračilo zabeleženo: ${price(amount)}, ${this.method(method)}.',
+  };
+
+  /// What to tell the waiter if a payment could not be undone or refunded.
+  String explainReversal(ApiError error) => switch (error.fieldErrors) {
+    {'payment': 'counted'} => counted,
+    {'payment': 'refunded'} => hasRefunds,
+    {'payment': 'online'} => wasOnline,
+    {'receipt': _} => receiptPending,
+    {'table': 'taken'} => tableTaken,
+    {'table': _} => tableGone,
+    {'amount': _} => lessLeft,
+    _ => switch (error.code) {
+      .networkError || .serviceUnavailable => reversalUnclear,
+      .conflict || .notFound => changed,
+      _ => failed,
+    },
   };
 
   /// What to tell the waiter about [error].

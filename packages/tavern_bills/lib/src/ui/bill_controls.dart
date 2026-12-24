@@ -22,6 +22,9 @@ class LiveText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
+    // Else it can become a part of the heading above it, which browsers do not
+    // read again.
+    container: true,
     liveRegion: true,
     child: Text(
       text,
