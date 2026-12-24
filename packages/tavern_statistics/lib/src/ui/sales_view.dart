@@ -119,10 +119,15 @@ class _SalesViewState extends State<SalesView> {
       Money(minorUnits: amount, currencyCode: sales.currencyCode),
     );
     final total = sales.days.fold(SalesDto.none, (sum, day) => sum + day);
-    final methods = [
+    List<String> byMethod(Map<PaymentMethod, int> amounts) => [
       for (final method in PaymentMethod.values)
-        if (sales.payments[method] case final paid?)
-          '${strings.methods[method.name] ?? method.name} ${price(paid)}',
+        if (amounts[method] case final amount?)
+          '${strings.methods[method.name] ?? method.name} ${price(amount)}',
+    ];
+    final methods = [
+      ...byMethod(sales.payments),
+      for (final refund in byMethod(sales.refunds))
+        '${strings.givenBack} $refund',
     ];
     final figures = [
       ('sales', strings.sales, price(total.amount), null),

@@ -22,6 +22,7 @@ enum StatisticsStrings {
     orders: 'Orders',
     averageOrder: 'Average order',
     paid: 'Paid',
+    givenBack: 'Given back:',
     methods: {'cash': 'Cash', 'card': 'Card', 'online': 'Online'},
     byDay: 'Sales by day',
     byHour: 'Sales by hour',
@@ -32,7 +33,8 @@ enum StatisticsStrings {
     empty: 'Nothing was sold in this time.',
     explanation:
         'Sales are all orders that were not cancelled, also those that are '
-        'not paid yet. A day starts and ends at 5:00.',
+        'not paid yet. Money that guests got back is listed under what was '
+        'paid, and not taken off. A day starts and ends at 5:00.',
     unreachable: 'We could not reach the server. Try again.',
     failed: 'Something went wrong. Try again.',
     weekdays: [
@@ -57,6 +59,7 @@ enum StatisticsStrings {
     orders: 'Naročila',
     averageOrder: 'Povprečno naročilo',
     paid: 'Plačano',
+    givenBack: 'Vrnjeno:',
     methods: {'cash': 'Gotovina', 'card': 'Kartica', 'online': 'Splet'},
     byDay: 'Prodaja po dnevih',
     byHour: 'Prodaja po urah',
@@ -67,7 +70,8 @@ enum StatisticsStrings {
     empty: 'V tem času ni bilo nič prodano.',
     explanation:
         'Prodaja so vsa naročila, ki niso bila preklicana, tudi še neplačana. '
-        'Dan se začne in konča ob 5.00.',
+        'Denar, ki so ga gostje dobili nazaj, je naveden pod plačanim in ni '
+        'odštet. Dan se začne in konča ob 5.00.',
     unreachable: 'Strežnik ni dosegljiv. Poskusite znova.',
     failed: 'Nekaj je šlo narobe. Poskusite znova.',
     weekdays: [
@@ -93,6 +97,7 @@ enum StatisticsStrings {
     required this.orders,
     required this.averageOrder,
     required this.paid,
+    required this.givenBack,
     required this.methods,
     required this.byDay,
     required this.byHour,
@@ -120,6 +125,9 @@ enum StatisticsStrings {
   final String orders;
   final String averageOrder;
   final String paid;
+
+  /// Stands before how it was given back, and how much.
+  final String givenBack;
 
   /// By the name of the [PaymentMethod].
   final Map<String, String> methods;

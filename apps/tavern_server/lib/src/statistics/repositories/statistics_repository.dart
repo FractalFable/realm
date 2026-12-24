@@ -95,14 +95,17 @@ WHERE rank <= $maxItems ORDER BY rank'''),
 
         for (final row in await tx.execute(
           Sql.named('''
-SELECT currency_code, method, sum(amount_minor_units)::int8
+SELECT currency_code, method, kind = 'refund', abs(sum(amount_minor_units))::int8
 FROM payment_events p JOIN bills b ON b.id = p.bill_id
 WHERE recorded_at >= @first:timestamptz AND recorded_at < @end:timestamptz
-  AND kind = 'payment' AND $isNotUndone
-GROUP BY currency_code, method ORDER BY method'''),
+  AND $isNotUndone
+GROUP BY currency_code, method, kind ORDER BY method'''),
           parameters: between,
         )) {
-          of(row.first).payments[.fromName(row[1]! as String)] = row[2]! as int;
+          final _Sales(:payments, :refunds) = of(row.first);
+          final isRefund = row[2]! as bool;
+          (isRefund ? refunds : payments)[.fromName(row[1]! as String)] =
+              row[3]! as int;
         }
 
         return SalesStatisticsDto([
@@ -113,6 +116,7 @@ GROUP BY currency_code, method ORDER BY method'''),
               hours: found[currency]!.hours,
               items: found[currency]!.items,
               payments: found[currency]!.payments,
+              refunds: found[currency]!.refunds,
             ),
         ]);
       },
@@ -126,4 +130,5 @@ class _Sales(int dayCount) {
   final List<SalesDto> hours = List.filled(24, .none);
   final List<ItemSalesDto> items = [];
   final Map<PaymentMethod, int> payments = {};
+  final Map<PaymentMethod, int> refunds = {};
 }

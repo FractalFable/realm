@@ -16,6 +16,20 @@ void main() {
     expect(find.text('12 × Tap water'), findsOneWidget);
   });
 
+  testWidgets('lists what guests got back', (tester) async {
+    await pumpSales(
+      tester,
+      sales: [
+        sampleSales(refunds: const {.cash: 1250}),
+      ],
+    );
+    expect(text(tester, 'paid'), '€1,400.50');
+    expect(
+      find.text('Cash €500.50\nCard €900.00\nGiven back: Cash €12.50'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('keeps currencies apart', (tester) async {
     await pumpSales(
       tester,
