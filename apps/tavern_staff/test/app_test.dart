@@ -535,6 +535,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tap(find.text('More'));
     await tap(find.text('Shifts'));
     expect(key('week'), findsOneWidget);
     expect(key('add_button'), findsNothing);
@@ -1327,6 +1328,77 @@ void main() {
     expect(bar.selectedIndex, 0);
   });
 
+  testWidgets('every waiter sees on the floor who calls and who has a bill', (
+    tester,
+  ) async {
+    const table = BillTableDto(
+      id: 't1',
+      table: GuestTableDto(name: '12', zone: null),
+      spot: TableSpot(x: 1, y: 1),
+    );
+    final due = Money(minorUnits: 760, currencyCode: 'EUR');
+    final orders = FakeOrderBoardRepository(const [], [
+      TableCallDto(
+        id: 'c1',
+        kind: .waiter,
+        table: table.table,
+        calledAt: DateTime(2030),
+      ),
+    ]);
+    final bills = FakeBillRepository(
+      tables: const [table],
+      bills: [
+        BillDto(
+          id: 'b1',
+          table: table,
+          openedAt: DateTime(2030),
+          orders: const [],
+          payments: const [],
+          total: due,
+          due: due,
+        ),
+      ],
+    );
+    Future<void> tap(String name) async {
+      await tester.tap(find.byKey(ValueKey('tavern_floor_$name')));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: _signedIn(),
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: orders,
+        ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
+        shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
+        integrationRepository: FakeIntegrationRepository(),
+        billRepository: bills,
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
+        fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Floor'));
+    await tester.pumpAndSettle();
+    await tap('table_t1');
+    await tap('done_waiter');
+    expect(orders.calls, isEmpty);
+    expect(find.byKey(const ValueKey('tavern_floor_calling')), findsNothing);
+    await tap('open_bill_button');
+    expect(
+      find.byKey(const ValueKey('tavern_bills_move_button')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('phones keep what does not fit behind a button', (tester) async {
     final semantics = tester.ensureSemantics();
     tester.view.devicePixelRatio = 1;
@@ -1378,7 +1450,7 @@ void main() {
     expect(key('tavern_tables_add_button'), findsOneWidget);
     await tester.tap(find.text('Bills'));
     await tester.pumpAndSettle();
-    expect(shown(), 1);
+    expect(shown(), 2);
 
     // Another section closes the menu, and so does the end of the session.
     await tester.tap(find.text('More'));

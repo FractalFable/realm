@@ -10,6 +10,7 @@ import 'package:tavern_fiscal/tavern_fiscal.dart';
 import 'bill_closing.dart';
 import 'cash_up.dart';
 import 'fiscal_receipts.dart';
+import 'floor_section.dart';
 import 'menu_editing.dart';
 import 'order_board.dart';
 import 'recipe_section.dart';
@@ -41,6 +42,7 @@ class _StaffShellState extends State<StaffShell> {
 
   static const _forEveryone = <_Section>[
     (key: 'orders', label: 'Orders', icon: Icons.receipt_long_outlined),
+    (key: 'floor', label: 'Floor', icon: Icons.map_outlined),
     (key: 'bills', label: 'Bills', icon: Icons.point_of_sale_outlined),
     (key: 'menu', label: 'Menu', icon: Icons.restaurant_menu_outlined),
     (key: 'shifts', label: 'Shifts', icon: Icons.calendar_month_outlined),
@@ -186,6 +188,7 @@ class _StaffShellState extends State<StaffShell> {
                         child: switch (active.key) {
                           'receipts' => const FiscalReceiptsScreen(),
                           'orders' => const OrderBoardSection(),
+                          'floor' => const FloorSection(),
                           'bills' => const BillsScreen(),
                           'menu' => const MenuEditing(),
                           'shifts' => const ShiftSchedule(),
