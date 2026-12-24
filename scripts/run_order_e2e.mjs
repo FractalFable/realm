@@ -2,9 +2,9 @@
 // The one path that has to work: an admin sets up the venue and a table, a guest
 // orders from the QR link, the staff see it at once, the guest sees how it goes,
 // asks for the bill, moves to another table, and pays. Then the admin counts the
-// cash, plans a shift, looks at the statistics, and saves the keys for online
-// payments, and the guest pays the next bill on the website. At last the admin gets
-// a notification, connects a pretend till, and sends a receipt again that it
+// cash, plans a shift, writes a recipe, looks at the statistics, and saves the
+// keys for online payments, and the guest pays the next bill on the website. At
+// last the admin gets a notification, connects a pretend till, and sends a receipt again that it
 // refused. Real apps, real server, an empty Postgres that is gone afterwards, and
 // something that plays Besteron.
 //
@@ -485,6 +485,20 @@ try {
   await staff.sees('Hours this week');
   await staff.page.screenshot({ path: join(outDir, 'shifts.png') });
 
+  await staff.tap('tavern_staff_nav_recipes');
+  await staff.tap('tavern_recipes_add_button');
+  await staff.type('tavern_recipes_name_field', 'Shandy');
+  await staff.type('tavern_recipes_ingredients_field', '250 ml lager\n250 ml lemonade');
+  await staff.type('tavern_recipes_steps_field', 'Pour the lemonade.\nAdd the lager slowly.');
+  await staff.page.screenshot({ path: join(outDir, 'recipe_form.png') });
+  await staff.tap('tavern_recipes_save_button');
+  await staff.sees('Shandy');
+  const { recipes } = await staff.page.evaluate(() => fetch('/api/v1/recipes').then((r) => r.json()));
+  await staff.tap(`tavern_recipes_open_${recipes[0].id}`);
+  await staff.sees('Add the lager slowly.');
+  await staff.page.screenshot({ path: join(outDir, 'recipe.png') });
+  await staff.tap('tavern_recipes_close_button');
+
   // One paid order with two beers.
   await staff.tap('tavern_staff_nav_statistics');
   await staff.sees('€7.60');
@@ -602,7 +616,7 @@ try {
   if (problems.length) throw new Error(problems.join('\n'));
 
   const [online, till] = deployed ? ['', ''] : [', also online', ', and the till made a receipt'];
-  console.log(`ORDER_E2E_OK: a guest ordered, called, moved, and paid${online}, and the admin counted the cash, planned a shift, saved API keys, and got notifications${till}`);
+  console.log(`ORDER_E2E_OK: a guest ordered, called, moved, and paid${online}, and the admin counted the cash, planned a shift, wrote a recipe, saved API keys, and got notifications${till}`);
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {
     await page.screenshot({ path: join(outDir, `failed_${who}.png`) }).catch(() => {});

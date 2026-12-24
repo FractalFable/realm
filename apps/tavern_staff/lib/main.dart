@@ -9,6 +9,7 @@ import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
+import 'package:tavern_recipes/tavern_recipes.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 import 'package:tavern_statistics/tavern_statistics.dart';
@@ -35,6 +36,7 @@ void main() {
         orderRepository: ApiOrderBoardRepository(api),
         ticketRepository: ApiTicketRepository(api),
         shiftRepository: ApiShiftRepository(api),
+        recipeRepository: ApiRecipeRepository(api),
         statisticsRepository: ApiStatisticsRepository(api),
         integrationRepository: ApiIntegrationRepository(api),
         billRepository: ApiBillRepository(api),

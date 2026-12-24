@@ -14,6 +14,7 @@ import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_recipes/tavern_recipes.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_staff/src/app.dart';
 import 'package:tavern_staff/src/muted_sounds.dart';
@@ -78,6 +79,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -117,6 +119,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: server,
@@ -163,6 +166,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: server,
@@ -203,6 +207,7 @@ void main() {
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
+          recipeRepository: FakeRecipeRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
           notificationRepository: FakeNotificationRepository(),
@@ -249,6 +254,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -282,6 +288,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -352,6 +359,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -399,6 +407,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -457,6 +466,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         cashReportRepository: reports,
         integrationRepository: FakeIntegrationRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
@@ -509,6 +519,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: shifts,
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
       ),
     );
@@ -529,6 +540,55 @@ void main() {
     await tap(key('save_button'));
     expect(shifts.shifts.single.accountId, 'a1');
     expect(find.text('Ana (you)'), findsOneWidget);
+  });
+
+  testWidgets('everyone reads the recipes, and admins write them', (
+    tester,
+  ) async {
+    final auth = _signedIn();
+    final recipes = FakeRecipeRepository();
+    Finder key(String name) => find.byKey(ValueKey('tavern_recipes_$name'));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      TavernStaffApp(
+        billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
+        bootstrap: _venue,
+        authRepository: auth,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
+        shiftRepository: FakeShiftRepository(),
+        recipeRepository: recipes,
+        fiscalRepository: FakeFiscalRepository(isOn: false),
+        integrationRepository: FakeIntegrationRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(find.text('More'));
+    await tap(find.text('Recipes'));
+    expect(find.text('There are no recipes yet.'), findsOneWidget);
+    expect(key('add_button'), findsNothing);
+
+    // The server refuses something, because the role has changed.
+    auth.session = auth.session!.copyWith(role: .admin);
+    recipes.errors.add(ApiError(code: .forbidden, message: 'No.'));
+    await tap(key('refresh_button'));
+    await tap(key('add_button'));
+    await tester.enterText(key('name_field'), 'Shandy');
+    await tester.enterText(key('ingredients_field'), 'lager');
+    await tap(key('save_button'));
+    expect(recipes.recipes.single.name, 'Shandy');
+    expect(find.text('Shandy'), findsOneWidget);
   });
 
   testWidgets('admins manage API keys in the settings', (tester) async {
@@ -556,6 +616,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: integrations,
       ),
     );
@@ -608,6 +669,7 @@ void main() {
           orderRepository: FakeOrderBoardRepository(),
           ticketRepository: FakeTicketRepository(),
           shiftRepository: FakeShiftRepository(),
+          recipeRepository: FakeRecipeRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
           cashReportRepository: FakeCashReportRepository(),
@@ -690,6 +752,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -759,6 +822,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -821,6 +885,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         statisticsRepository: FakeStatisticsRepository(),
         bootstrap: _venue,
         authRepository: _signedIn(),
@@ -945,6 +1010,7 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
       ),
     );
@@ -1092,6 +1158,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -1121,6 +1188,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -1165,6 +1233,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         statisticsRepository: statistics,
@@ -1205,6 +1274,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -1270,6 +1340,7 @@ void main() {
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
+          recipeRepository: FakeRecipeRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
           notificationRepository: FakeNotificationRepository(),
