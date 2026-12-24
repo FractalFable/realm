@@ -67,6 +67,26 @@ const finishMoneyBack = Endpoint<FinishMoneyBackRequest, EmptyPayload>.post(
   encodeResponse: _encodeEmpty,
 );
 
+/// `POST /api/v1/bills/undo-payment`: says that a payment never happened. Its
+/// amount is due again, so a bill that was paid in full opens again. Undoing the
+/// same payment again is a success.
+///
+/// If the till has made the receipt already, staff have to cancel that there.
+///
+/// A `conflict` names the reason in its field errors:
+/// - `payment`: `online` or `refunded`, because money has moved, or `counted` if
+///   it is in a cash report.
+/// - `receipt`: `pending` while the till is making the receipt, or while nobody
+///   knows whether it did.
+/// - `table`: `taken` if the table has another open bill by now, or `gone`.
+const undoPayment = Endpoint<UndoPaymentRequest, EmptyPayload>.post(
+  '/api/v1/bills/undo-payment',
+  decodeRequest: UndoPaymentRequest.fromJson,
+  encodeRequest: _encodeUndo,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
 /// `POST /api/v1/bills/paid`: the bills that are paid, some at a time.
 const getPaidBills = Endpoint<PaidBillsRequest, PaidBillsDto>.post(
   '/api/v1/bills/paid',
@@ -75,6 +95,8 @@ const getPaidBills = Endpoint<PaidBillsRequest, PaidBillsDto>.post(
   decodeResponse: PaidBillsDto.fromJson,
   encodeResponse: _encodePaid,
 );
+
+Map<String, Object?> _encodeUndo(UndoPaymentRequest value) => value.toJson();
 
 Map<String, Object?> _encodePaidRequest(PaidBillsRequest value) =>
     value.toJson();

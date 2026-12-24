@@ -50,8 +50,8 @@ class const PaymentDto({
   /// Says which payment to undo. `null` only for one that is not stored yet.
   final int? id,
 
-  /// Whether staff can say that it never happened. They cannot for money that
-  /// has really moved: online payments, and what is already in a cash report.
+  /// Whether [UndoPaymentRequest] can work. It cannot for money that has really
+  /// moved: online payments, and what is already in a cash report.
   final bool canUndo = false,
 }) {
   /// Decodes a [PaymentDto] from JSON.
@@ -316,4 +316,18 @@ class const MoveToTableRequest(
 
   /// Serializes this request to JSON.
   Map<String, Object?> toJson() => {'id': id, 'tableId': tableId};
+}
+
+/// Says that a payment never happened, such as after a tap on the wrong button.
+@immutable
+class const UndoPaymentRequest(
+  /// The [PaymentDto.id].
+  final int paymentId,
+) {
+  /// Decodes an [UndoPaymentRequest] from JSON.
+  factory UndoPaymentRequest.fromJson(Map<String, Object?> json) =>
+      UndoPaymentRequest(field(json, 'paymentId'));
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {'paymentId': paymentId};
 }

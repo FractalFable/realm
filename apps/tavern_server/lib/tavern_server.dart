@@ -44,6 +44,7 @@ import 'src/venue/repositories/venue_repository.dart';
 
 export 'src/bills/repositories/bill_move_repository.dart';
 export 'src/bills/repositories/bill_repository.dart';
+export 'src/bills/repositories/payment_undo_repository.dart';
 export 'src/bills/services/bill_service.dart';
 export 'src/calls/repositories/table_call_repository.dart';
 export 'src/calls/services/table_call_service.dart';
