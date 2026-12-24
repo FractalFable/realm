@@ -54,10 +54,10 @@ class const OpeningPeriod._({
   static final _time = RegExp(r'^([01]\d|2[0-3]):([0-5]\d)$');
 
   /// Opening time, such as `09:30`.
-  String get opens => _format(opensAt);
+  String get opens => formatTime(opensAt);
 
   /// Closing time, such as `02:00`.
-  String get closes => _format(closesAt);
+  String get closes => formatTime(closesAt);
 
   /// How long the venue stays open, 1 to 1440 minutes.
   int get length => closesAt > opensAt
@@ -102,7 +102,8 @@ class const OpeningPeriod._({
         ),
       };
 
-  static String _format(int minutes) =>
+  /// Such as `09:30` for that many [minutes] from midnight.
+  static String formatTime(int minutes) =>
       '${'${minutes ~/ 60}'.padLeft(2, '0')}:'
       '${'${minutes % 60}'.padLeft(2, '0')}';
 
