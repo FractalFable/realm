@@ -41,6 +41,7 @@ Future<OpenVenue> openVenue(
     menuEditing: database.menuEditing,
     tables: database.tables,
     orders: database.orders,
+    tickets: database.tickets,
     bills: database.bills,
     shifts: database.shifts,
     integrations: database.integrations,

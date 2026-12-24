@@ -23,6 +23,8 @@ import 'src/staff/endpoints/staff_endpoints.dart';
 import 'src/staff/services/staff_service.dart';
 import 'src/tables/endpoints/table_endpoints.dart';
 import 'src/tables/services/table_service.dart';
+import 'src/tickets/endpoints/ticket_endpoints.dart';
+import 'src/tickets/services/ticket_service.dart';
 import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
 
@@ -46,6 +48,8 @@ export 'src/staff/repositories/staff_repository.dart';
 export 'src/staff/services/staff_service.dart';
 export 'src/tables/repositories/table_repository.dart';
 export 'src/tables/services/table_service.dart';
+export 'src/tickets/repositories/ticket_repository.dart';
+export 'src/tickets/services/ticket_service.dart';
 export 'src/venue/repositories/postgres_venue_repository.dart';
 export 'src/venue/repositories/venue_repository.dart';
 
@@ -57,6 +61,7 @@ export 'src/venue/repositories/venue_repository.dart';
 /// Guests can place [orders] if [capabilities] has online ordering turned on,
 /// and staff take payments for their [bills] and move them to other tables.
 /// With online ordering, guests can also send [calls] to the staff.
+/// The bar and the kitchen see their part of the orders in [tickets].
 /// Their screens hear about changes through [live].
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
@@ -67,6 +72,7 @@ RelicApp createTavernServerApp({
   MenuEditService? menuEditing,
   TableService? tables,
   OrderService? orders,
+  TicketService? tickets,
   BillService? bills,
   ShiftService? shifts,
   IntegrationService? integrations,
@@ -129,6 +135,9 @@ RelicApp createTavernServerApp({
         }
         if (bills != null) {
           registerBillEndpoints(app, bills, staff.auth);
+        }
+        if (tickets != null) {
+          registerTicketEndpoints(app, tickets, staff.auth);
         }
         if (orders != null) {
           registerOrderEndpoints(
