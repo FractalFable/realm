@@ -33,7 +33,7 @@ void main() {
               BlocProvider.value(value: cubit),
               BlocProvider.value(value: table),
             ],
-            child: QuantityButtons(item: lager, languageCode: 'sl'),
+            child: QuantityButtons(item: CartItem(lager), languageCode: 'sl'),
           ),
         ),
       ),
@@ -41,7 +41,7 @@ void main() {
     await table.load();
     await tester.pump();
     expect(find.text('Dodaj'), findsNothing); // The table is not known.
-    cubit.setQuantity(lager, 1);
+    cubit.setQuantity(CartItem(lager), 1);
     await tester.pumpAndSettle();
     expect(tester.widget<IconButton>(key('more_Lager')).onPressed, isNull);
     await tester.tap(key('less_Lager'));
@@ -55,10 +55,10 @@ void main() {
     await tester.tap(key('more_Lager'));
     expect(cubit.state.cart.count, 2);
 
-    cubit.setQuantity(lager, maxOrderQuantity);
+    cubit.setQuantity(CartItem(lager), maxOrderQuantity);
     await tester.pump();
     expect(tester.widget<IconButton>(key('more_Lager')).onPressed, isNull);
-    cubit.setQuantity(lager, 1);
+    cubit.setQuantity(CartItem(lager), 1);
     await tester.pump();
     await tester.tap(key('less_Lager'));
     await tester.pump();
