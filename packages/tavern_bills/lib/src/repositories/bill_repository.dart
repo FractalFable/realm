@@ -20,10 +20,32 @@ abstract interface class BillRepository {
   /// Says that a guest has got back the money with this [id].
   Future<ApiResult<void>> finishMoneyBack(String id);
 
+  /// Fetches some paid bills: the newest, or those before the bill [after].
+  Future<ApiResult<PaidBillsDto>> fetchPaid({String? after});
+
+  /// Says that the payment with this [id] never happened.
+  Future<ApiResult<void>> undoPayment(int id);
+
+  /// Records money that a guest got back. The same key never counts twice.
+  Future<ApiResult<void>> refund(RefundPaymentRequest request);
+
   /// Says when to fetch again. The connection lasts as long as somebody
   /// listens.
   Stream<LiveSignal> listen();
 }
+
+/// Whether [error] is the server's own answer to a payment or a refund, so that
+/// nothing is recorded.
+///
+/// The server names the reason in the field errors. Without them it can be a
+/// proxy, or an error that came after the money counted.
+bool isRefusal(ApiError error) =>
+    error.fieldErrors.isNotEmpty &&
+    const {
+      ApiErrorCode.conflict,
+      ApiErrorCode.notFound,
+      ApiErrorCode.validationFailed,
+    }.contains(error.code);
 
 /// Talks to the Tavern server.
 final class ApiBillRepository implements BillRepository {
@@ -51,6 +73,18 @@ final class ApiBillRepository implements BillRepository {
   @override
   Future<ApiResult<void>> finishMoneyBack(String id) =>
       _api.call(api.finishMoneyBack, FinishMoneyBackRequest(id));
+
+  @override
+  Future<ApiResult<PaidBillsDto>> fetchPaid({String? after}) =>
+      _api.call(getPaidBills, PaidBillsRequest(after: after));
+
+  @override
+  Future<ApiResult<void>> undoPayment(int id) =>
+      _api.call(api.undoPayment, UndoPaymentRequest(id));
+
+  @override
+  Future<ApiResult<void>> refund(RefundPaymentRequest request) =>
+      _api.call(refundPayment, request);
 
   @override
   Stream<LiveSignal> listen() =>

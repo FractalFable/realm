@@ -74,3 +74,25 @@ MoneyBackDto sampleMoneyBack(String id) => MoneyBackDto(
   amount: euros(760),
   paidAt: noon,
 );
+
+/// A bill that was paid with 15.90, with the number of its table as the id of
+/// the payment.
+PaidBillDto samplePaidBill(
+  String table, {
+  int hour = 12,
+  PaymentMethod method = .card,
+  bool canUndo = true,
+}) => PaidBillDto(
+  id: 'b$table',
+  table: sampleTable(table).table,
+  closedAt: DateTime(2030, 1, 1, hour),
+  total: euros(1590),
+  payments: [
+    PaymentDto(
+      method: method,
+      amount: euros(1590),
+      id: int.parse(table),
+      canUndo: canUndo,
+    ),
+  ],
+);
