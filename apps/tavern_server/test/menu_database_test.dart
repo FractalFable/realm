@@ -20,12 +20,48 @@ MenuItemDto _item(String id, {int cents = 100, String currency = 'EUR'}) =>
       price: Money(minorUnits: cents, currencyCode: currency),
     );
 
-MenuDto _menu(Map<String, List<MenuItemDto>> categories) => MenuDto(
+MenuDto _menu(
+  Map<String, List<MenuItemDto>> categories, {
+  List<OptionGroupDto> optionGroups = const [],
+}) => MenuDto(
+  optionGroups: optionGroups,
   categories: [
     for (final MapEntry(:key, :value) in categories.entries)
       MenuCategoryDto(id: key, name: LocalizedText({'en': key}), items: value),
   ],
 );
+
+/// Two items that share a group, and one of them has another one too.
+MenuDto _menuWithOptions() {
+  MenuOptionDto option(String id, {int cents = 0}) => MenuOptionDto(
+    id: id,
+    name: LocalizedText({'en': id, 'sl': '$id č'}),
+    price: Money(minorUnits: cents, currencyCode: 'EUR'),
+    allergens: const {.milk, .nuts},
+    isAvailable: cents > 0,
+  );
+  OptionGroupDto group(String id, List<MenuOptionDto> options, {int min = 0}) =>
+      OptionGroupDto(
+        id: id,
+        name: LocalizedText({'en': id}),
+        min: min,
+        max: options.length,
+        options: options,
+      );
+  return _menu(
+    {
+      'drinks': [
+        _item('coffee').copyWith(optionGroupIds: const ['size', 'milk']),
+        _item('tea').copyWith(optionGroupIds: const ['milk']),
+        _item('water'),
+      ],
+    },
+    optionGroups: [
+      group('milk', [option('oat', cents: 40), option('cow')]),
+      group('size', [option('big', cents: 90)], min: 1),
+    ],
+  );
+}
 
 void main() {
   late TestPostgres postgres;
@@ -94,6 +130,10 @@ void main() {
     );
     await database.menu.replace(edge);
     expect(await database.menu.load(), edge);
+
+    final withOptions = _menuWithOptions();
+    await database.menu.replace(withOptions);
+    expect(await database.menu.load(), withOptions);
 
     final inYen = _menu({
       'a': [_item('c', currency: 'JPY')],
@@ -177,6 +217,63 @@ void main() {
     );
     final item = (await database.menu.load()).categories.single.items.single;
     expect(item.isAvailable, isFalse);
+  });
+
+  test('options keep the currency, also while there are no items', () async {
+    final (database, _, _) = await open();
+    final menu = _menuWithOptions();
+    await database.menu.replace(
+      MenuDto(
+        categories: [menu.categories.single.copyWith(items: const [])],
+        optionGroups: menu.optionGroups,
+      ),
+    );
+    Future<bool> add(String currency) async =>
+        (await database.menuEditing.saveItem(
+          SaveMenuItemRequest(
+            id: null,
+            categoryId: 'drinks',
+            name: LocalizedText({'en': 'Tea'}),
+            description: null,
+            price: Money(minorUnits: 200, currencyCode: currency),
+            allergens: const {},
+          ),
+        )).isOk;
+    expect(await add('USD'), isFalse);
+    expect(await add('EUR'), isTrue);
+    final after = await database.menu.load();
+    expect(after.categories.single.items, hasLength(1));
+    expect(after.optionGroups, menu.optionGroups);
+  });
+
+  test('the database refuses options that the app could not show', () async {
+    final (database, pool, _) = await open();
+    await database.menu.replace(_menuWithOptions());
+    for (final change in [
+      'menu_options SET price_minor_units = -1',
+      "menu_options SET currency_code = 'USD'",
+      "menu_options SET allergens = '{shellfish}'",
+      "menu_options SET name = '{}'",
+      "menu_options SET group_id = 'gone'",
+      'menu_option_groups SET min_choices = -1',
+      'menu_option_groups SET min_choices = 3',
+      'menu_option_groups SET min_choices = 0, max_choices = 0',
+    ]) {
+      await expectLater(
+        pool.execute('UPDATE $change'),
+        throwsA(isA<ServerException>()),
+        reason: change,
+      );
+    }
+    // A group takes its options along, and items only lose the choice.
+    await pool.execute("DELETE FROM menu_option_groups WHERE id = 'size'");
+    final menu = await database.menu.load();
+    expect(menu.optionGroups.single.id, 'milk');
+    expect(menu.categories.single.items.map((item) => item.optionGroupIds), [
+      ['milk'],
+      ['milk'],
+      isEmpty,
+    ]);
   });
 
   group('the server program', timeout: const Timeout.factor(4), () {

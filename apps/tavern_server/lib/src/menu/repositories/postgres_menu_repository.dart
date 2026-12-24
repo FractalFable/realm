@@ -3,6 +3,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import 'menu_repository.dart';
+import 'option_groups.dart';
 
 /// Keeps the menu in Postgres.
 ///
@@ -12,9 +13,19 @@ import 'menu_repository.dart';
 final class PostgresMenuRepository(final Pool<void> _database)
     implements MenuRepository {
   @override
-  Future<MenuDto> load() async {
-    // One statement, so a menu that is being replaced is never half read.
-    final rows = await _database.execute('''
+  Future<MenuDto> load() => _database.runTx(
+    // All of it as it was at one moment, so a menu that is being replaced is
+    // never half read.
+    settings: TransactionSettings(
+      isolationLevel: .repeatableRead,
+      accessMode: .readOnly,
+    ),
+    _load,
+  );
+
+  static Future<MenuDto> _load(TxSession tx) async {
+    final groups = await readItemGroups(tx);
+    final rows = await tx.execute('''
 SELECT c.id AS category_id, c.name AS category_name,
   c.station,
   i.id, i.name, i.description, i.price_minor_units, i.currency_code,
@@ -33,7 +44,9 @@ ORDER BY c.position, c.id, i.position, i.id''');
       );
       final inCategory = items[categoryId] ??= [];
       if (columns['id'] != null) {
-        inCategory.add(_item(columns));
+        inCategory.add(
+          _item(columns, groups[columns['id']! as String] ?? const []),
+        );
       }
     }
     return MenuDto(
@@ -47,6 +60,7 @@ ORDER BY c.position, c.id, i.position, i.id''');
             items: items[id]!,
           ),
       ],
+      optionGroups: await readOptionGroups(tx),
     );
   }
 
@@ -56,17 +70,32 @@ ORDER BY c.position, c.id, i.position, i.id''');
     await tx.execute('LOCK TABLE menu_categories IN SHARE ROW EXCLUSIVE MODE');
     await tx.execute('DELETE FROM menu_items');
     await tx.execute('DELETE FROM menu_categories');
+    await tx.execute('DELETE FROM menu_option_groups');
     await tx.execute('DELETE FROM menu_currency');
     // The new menu says itself what is sold out.
     await tx.execute(
       'UPDATE stock_uses SET made_sold_out = false WHERE made_sold_out',
     );
-    final items = menu.categories.expand((category) => category.items);
-    if (items.firstOrNull case final item?) {
+    if (menu.currencyCode case final code?) {
       await tx.execute(
         Sql.named('INSERT INTO menu_currency (code) VALUES (@code)'),
-        parameters: {'code': item.price.currencyCode},
+        parameters: {'code': code},
       );
+    }
+    for (final (position, group) in menu.optionGroups.indexed) {
+      await tx.execute(
+        Sql.named('''
+INSERT INTO menu_option_groups (id, position, name, min_choices, max_choices)
+VALUES (@id, @position, @name:jsonb, @min, @max)'''),
+        parameters: {
+          'id': group.id,
+          'position': position,
+          'name': group.name.toJson(),
+          'min': group.min,
+          'max': group.max,
+        },
+      );
+      await insertOptions(tx, group.id, group.options);
     }
     for (final (position, category) in menu.categories.indexed) {
       await tx.execute(
@@ -99,28 +128,31 @@ VALUES (@id, @categoryId, @position, @name:jsonb, @description:jsonb,
             'isAvailable': item.isAvailable,
           },
         );
+        await insertItemGroups(tx, item.id, item.optionGroupIds);
       }
     }
   });
 }
 
-MenuItemDto _item(Map<String, Object?> columns) => MenuItemDto(
-  id: columns['id']! as String,
-  name: _text(columns['name']),
-  description: switch (columns['description']) {
-    null => null,
-    final text => _text(text),
-  },
-  price: Money(
-    minorUnits: columns['price_minor_units']! as int,
-    currencyCode: columns['currency_code']! as String,
-  ),
-  allergens: {
-    for (final name in columns['allergens']! as List<Object?>)
-      Allergen.fromName(name! as String),
-  },
-  isAvailable: columns['is_available']! as bool,
-);
+MenuItemDto _item(Map<String, Object?> columns, List<String> optionGroupIds) =>
+    MenuItemDto(
+      id: columns['id']! as String,
+      name: _text(columns['name']),
+      description: switch (columns['description']) {
+        null => null,
+        final text => _text(text),
+      },
+      price: Money(
+        minorUnits: columns['price_minor_units']! as int,
+        currencyCode: columns['currency_code']! as String,
+      ),
+      allergens: {
+        for (final name in columns['allergens']! as List<Object?>)
+          Allergen.fromName(name! as String),
+      },
+      isAvailable: columns['is_available']! as bool,
+      optionGroupIds: optionGroupIds,
+    );
 
 LocalizedText _text(Object? json) =>
     LocalizedText.fromJson(json! as Map<String, Object?>);
