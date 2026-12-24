@@ -5,10 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
+import 'package:tavern_notifications/tavern_notifications.dart';
 
-/// The settings section: what the venue offers and, for admins, its API keys.
+/// The settings section: notifications on this device, what the venue offers
+/// and, for admins, its API keys.
 class SettingsSection extends StatefulWidget {
-  /// Creates the section. It needs an [IntegrationRepository] above it.
+  /// Creates the section. It needs an [IntegrationRepository] and a
+  /// [NotificationsCubit] above it.
   const SettingsSection({
     required this.capabilities,
     required this.isAdmin,
@@ -52,6 +55,7 @@ class _SettingsSectionState extends State<SettingsSection> {
       children: [
         Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 12),
+        const NotificationsCard(),
         Card.outlined(
           child: Padding(
             padding: const EdgeInsets.all(16),

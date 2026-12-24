@@ -1,0 +1,7 @@
+{
+  "name": "Staff",
+  "short_name": "Staff",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone"
+}
