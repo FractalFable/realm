@@ -12,6 +12,8 @@ import '../bills/repositories/bill_repository.dart';
 import '../bills/services/bill_service.dart';
 import '../calls/repositories/table_call_repository.dart';
 import '../calls/services/table_call_service.dart';
+import '../cash_reports/repositories/cash_report_repository.dart';
+import '../cash_reports/services/cash_report_service.dart';
 import '../integrations/integration_settings.dart';
 import '../integrations/repositories/integration_repository.dart';
 import '../integrations/services/integration_service.dart';
@@ -135,6 +137,11 @@ final class TavernDatabase._(
     BillMoveRepository(_pool),
     onPaid: () => live.publish(billsChangedEvent),
     onMoved: () => live.publish(ordersChangedEvent),
+  );
+
+  /// What staff count at the end of a shift.
+  late final CashReportService cashReports = CashReportService(
+    CashReportRepository(_pool),
   );
 
   /// Who works when.
