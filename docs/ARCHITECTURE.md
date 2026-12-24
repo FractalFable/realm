@@ -44,17 +44,20 @@ Decisions already made elsewhere still hold: three-layer config and BYOK ([Confi
 - **Online only.** No local database, no sync queue. If the connection drops, show a clear offline banner and disable ordering until it returns.
 - **One venue per instance.** One small business runs one copy. There is one `venue` row; other tables do not carry tenant columns. The BYOK AAD still binds that venue's id, as [Config & Secrets](CONFIG_AND_SECRETS.md) §3 requires. `HostingMode` stays `selfHosted` by default.
 
-**Hosting**: one VPS (about 2 GB RAM is enough to start) running `compose.yaml` with three containers:
+**Hosting**: one VPS (about 4 GB RAM to build the images, 2 GB to run them) running [`deploy/tavern/compose.yaml`](../deploy/tavern/README.md) with four containers:
 
 | Container | Role |
 | :--- | :--- |
 | `caddy` | Automatic HTTPS for the operator's domain; serves the guest web build at `/` and the staff build at `/staff/`; proxies `/api/` (REST and the `/api/v1/ws` WebSocket) to the server |
 | `tavern_server` | AOT-compiled Dart server (`dart compile exe`), stateless |
-| `postgres` | Postgres 16 with a named volume; a daily `pg_dump` to a backup volume |
+| `postgres` | Postgres 16 with a named volume |
+| `backup` | A daily `pg_dump` to a folder on the host, and the `restore` command |
 
 Caddy must fall back to each app's `index.html` for unknown paths under its prefix (`/staff/*` for staff, everything else outside `/api/` for guest), so QR deep links such as `/t/<table-code>` and browser refresh work.
 
-Everything runs on one origin, so apps use the same-origin fallback in `ClientEndpointConfig` and need no `config.json`. The operator supplies only a domain and the secrets in [Config & Secrets](CONFIG_AND_SECRETS.md) §3.
+Everything runs on one origin, so apps use the same-origin fallback in `ClientEndpointConfig` and need no `config.json`. The operator supplies only a domain; `init.sh` creates the database passwords and `REALM_MASTER_KEY` ([Config & Secrets](CONFIG_AND_SECRETS.md) §3).
+
+**Content security policy**: the [Caddyfile](../deploy/tavern/Caddyfile) lets pages load and reach only their own origin, and `run_order_e2e.mjs` runs the apps under it. An app that needs something from outside gets it through its server. So characters that neither the app nor Flutter's Roboto contains (such as emoji) show as boxes instead of loading a font from Google, and a venue's logo has to be in `branding/` on its server.
 
 **Shared origin means shared browser storage.** Prefix every storage key with the app name (`tavern_staff.`, `tavern_guest.`). Staff session tokens live in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie scoped to `Path=/api/` and set by the server, never in `localStorage`, so nothing the guest app runs can read them.
 
