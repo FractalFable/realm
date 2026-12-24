@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The one path that has to work: an admin sets up the venue and a table, a guest
 // orders from the QR link, the staff see it at once, and the guest sees how it
-// goes. Then the admin plans a shift. Real apps, real server, and an empty Postgres that is gone afterwards.
+// goes. Then the admin plans a shift and saves an API key. Real apps, real
+// server, and an empty Postgres that is gone afterwards.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -10,6 +11,7 @@
 // as the server tests do. `--deployed` uses a new installation
 // that is already running (see test_deploy.sh). Saves screenshots in build/preview/order_e2e.
 import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { createRequire } from 'node:module';
@@ -72,6 +74,7 @@ async function startTavern(databaseUrl) {
     MIGRATIONS_DIR: join(serverDir, 'migrations'),
     AUTH_MIGRATIONS_DIR: join(root, 'packages/realm_auth/migrations'),
     ONLINE_ORDERING: 'true',
+    REALM_MASTER_KEY: randomBytes(32).toString('base64'),
   };
   const options = { cwd: serverDir, env, stdio: ['ignore', 'pipe', 'inherit'] };
   execFileSync(exe, ['import-menu', 'example/menu.json'], options);
@@ -276,8 +279,18 @@ try {
   await staff.sees('Admin without a name (you)');
   await staff.sees('Hours this week');
   await staff.page.screenshot({ path: join(outDir, 'shifts.png') });
+
+  await staff.tap('tavern_staff_nav_settings');
+  await staff.tap('tavern_staff_api_keys');
+  await staff.type('tavern_auth_password_field', 'kava ob petih');
+  await staff.tap('tavern_auth_submit_button');
+  await staff.tap('tavern_integrations_edit_payments');
+  await staff.type('tavern_integrations_key_field', 'example-key-0123456789');
+  await staff.tap('tavern_integrations_confirm_button');
+  await staff.sees('Ends in 6789');
+  await staff.page.screenshot({ path: join(outDir, 'api_keys.png') });
   if (problems.length) throw new Error(problems.join('\n'));
-  console.log('ORDER_E2E_OK: a guest ordered, the staff moved it on, and the admin planned a shift');
+  console.log('ORDER_E2E_OK: a guest ordered, the staff moved it on, and the admin planned a shift and saved an API key');
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {
     await page.screenshot({ path: join(outDir, `failed_${who}.png`) }).catch(() => {});

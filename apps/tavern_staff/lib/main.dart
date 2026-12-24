@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
+import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
@@ -27,6 +28,7 @@ void main() {
         tableRepository: ApiTableRepository(api),
         orderRepository: ApiOrderBoardRepository(api),
         shiftRepository: ApiShiftRepository(api),
+        integrationRepository: ApiIntegrationRepository(api),
       ),
     ),
   );
