@@ -9,6 +9,8 @@ import 'src/bills/endpoints/bill_endpoints.dart';
 import 'src/bills/services/bill_service.dart';
 import 'src/calls/endpoints/table_call_endpoints.dart';
 import 'src/calls/services/table_call_service.dart';
+import 'src/cash_reports/endpoints/cash_report_endpoints.dart';
+import 'src/cash_reports/services/cash_report_service.dart';
 import 'src/integrations/endpoints/integration_endpoints.dart';
 import 'src/integrations/services/integration_service.dart';
 import 'src/menu/endpoints/menu_edit_endpoints.dart';
@@ -35,6 +37,8 @@ export 'src/bills/repositories/bill_repository.dart';
 export 'src/bills/services/bill_service.dart';
 export 'src/calls/repositories/table_call_repository.dart';
 export 'src/calls/services/table_call_service.dart';
+export 'src/cash_reports/repositories/cash_report_repository.dart';
+export 'src/cash_reports/services/cash_report_service.dart';
 export 'src/db/tavern_database.dart';
 export 'src/fiscal/eblagajna/eblagajna_client.dart';
 export 'src/fiscal/eblagajna/eblagajna_provider.dart';
@@ -70,6 +74,7 @@ export 'src/venue/repositories/venue_repository.dart';
 /// keys in [integrations].
 /// Guests can place [orders] if [capabilities] has online ordering turned on,
 /// and staff take payments for their [bills] and move them to other tables.
+/// At the end of a shift they count what they took in [cashReports].
 /// With online ordering, guests can also send [calls] to the staff.
 /// The bar and the kitchen see their part of the orders in [tickets].
 /// Their screens hear about changes through [live], and their phones about new
@@ -85,6 +90,7 @@ RelicApp createTavernServerApp({
   OrderService? orders,
   TicketService? tickets,
   BillService? bills,
+  CashReportService? cashReports,
   ShiftService? shifts,
   IntegrationService? integrations,
   TableCallService? calls,
@@ -150,6 +156,9 @@ RelicApp createTavernServerApp({
         }
         if (bills != null) {
           registerBillEndpoints(app, bills, staff.auth);
+        }
+        if (cashReports != null) {
+          registerCashReportEndpoints(app, cashReports, staff.auth);
         }
         if (tickets != null) {
           registerTicketEndpoints(app, tickets, staff.auth);
