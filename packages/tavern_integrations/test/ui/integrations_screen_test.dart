@@ -1,0 +1,232 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_integrations/tavern_integrations.dart';
+
+import '../samples.dart';
+
+Finder _key(String name) => find.byKey(ValueKey('tavern_integrations_$name'));
+
+void main() {
+  late FakeIntegrationRepository repository;
+  late int refusals;
+  setUp(() {
+    refusals = 0;
+    repository = FakeIntegrationRepository([saved, fixed, unreadable]);
+  });
+
+  Future<void> pump(
+    WidgetTester tester, {
+    Brightness brightness = .light,
+    int seed = 0xFF6B2D5C,
+    Size size = const Size(390, 844),
+  }) async {
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final cubit = IntegrationsCubit(repository, onRefused: () => refusals++);
+    addTearDown(cubit.close);
+    unawaited(cubit.load());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildRealmTheme(
+          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+          brightness: brightness,
+        ),
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: cubit,
+            child: const IntegrationsScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, String name) async {
+    await tester.ensureVisible(_key(name));
+    await tester.pumpAndSettle();
+    await tester.tap(_key(name));
+    await tester.pumpAndSettle();
+  }
+
+  EditableText field(WidgetTester tester) => tester.widget(
+    find.descendant(of: _key('key_field'), matching: find.byType(EditableText)),
+  );
+
+  testWidgets('says which services have a key', (tester) async {
+    await pump(tester);
+    expect(find.text('No key'), findsNWidgets(2));
+    expect(find.text('Saved on 2029-05-06\nEnds in a1b2'), findsOneWidget);
+    expect(find.textContaining('can only be changed there'), findsOneWidget);
+    expect(find.textContaining('Enter it again.'), findsOneWidget);
+    expect(_key('edit_email'), findsNothing); // Set by the operator.
+    expect(_key('delete_email'), findsNothing);
+    expect(_key('delete_aiLlm'), findsNothing); // Nothing to delete.
+    expect(_key('warning'), findsNothing);
+  });
+
+  testWidgets('adds a key, hidden unless asked', (tester) async {
+    await pump(tester);
+    await tap(tester, 'edit_aiLlm');
+    expect(find.text('Add key: AI assistant'), findsOneWidget);
+    expect(field(tester).obscureText, isTrue);
+    await tap(tester, 'confirm_button');
+    expect(find.textContaining('Paste the whole key'), findsOneWidget);
+    await tester.enterText(_key('key_field'), ' example-key-012345 ');
+    await tap(tester, 'show_button');
+    expect(field(tester).obscureText, isFalse);
+    await tester.tapAt(const Offset(5, 5)); // Must not lose what was pasted.
+    await tester.pumpAndSettle();
+    await tap(tester, 'confirm_button');
+    expect(_key('dialog'), findsNothing);
+    expect(repository.lastKey, 'example-key-012345');
+    expect(find.text('Saved on 2030-01-02\nEnds in 2345'), findsOneWidget);
+    expect(find.textContaining('example-key'), findsNothing);
+  });
+
+  testWidgets('warns before it replaces a key that works', (tester) async {
+    await pump(tester);
+    await tap(tester, 'edit_payments');
+    expect(find.textContaining('is lost'), findsOneWidget);
+    await tap(tester, 'cancel_button');
+    await tap(tester, 'edit_sms');
+    expect(find.textContaining('is lost'), findsNothing);
+    await tester.enterText(_key('key_field'), 'new-key');
+    await tap(tester, 'confirm_button');
+    expect(find.textContaining('Enter it again.'), findsNothing);
+  });
+
+  testWidgets('keeps the key in the dialog if saving fails', (tester) async {
+    await pump(tester);
+    await tap(tester, 'edit_aiLlm');
+    await tester.enterText(_key('key_field'), 'new-key');
+    repository.errors.add(offline);
+    await tap(tester, 'confirm_button');
+    expect(find.textContaining('could not reach'), findsOneWidget);
+    expect(field(tester).controller.text, 'new-key');
+    await tap(tester, 'confirm_button');
+    expect(_key('dialog'), findsNothing);
+    expect(repository.lastKey, 'new-key');
+  });
+
+  testWidgets('sends once, and stays open meanwhile', (tester) async {
+    await pump(tester);
+    await tap(tester, 'edit_aiLlm');
+    await tester.enterText(_key('key_field'), 'new-key');
+    final late = Completer<void>();
+    repository
+      ..delay = late.future
+      ..errors.add(offline); // For a second call, it would be used up.
+    await tester.tap(_key('confirm_button'));
+    await tester.tap(_key('confirm_button')); // Before the next frame.
+    await tester.pump();
+    await tester.tap(_key('cancel_button'));
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 1));
+    expect(_key('dialog'), findsOneWidget);
+    late.complete();
+    await tester.pumpAndSettle();
+    expect(repository.lastKey, isNull);
+    expect(find.textContaining('could not reach'), findsOneWidget);
+  });
+
+  testWidgets('deletes a key after asking', (tester) async {
+    await pump(tester);
+    await tap(tester, 'delete_payments');
+    await tap(tester, 'cancel_button');
+    expect(find.textContaining('a1b2'), findsOneWidget);
+    await tap(tester, 'delete_payments');
+    expect(find.text('Delete key: Online payments'), findsOneWidget);
+    await tap(tester, 'confirm_button');
+    expect(find.textContaining('a1b2'), findsNothing);
+    expect(_key('delete_payments'), findsNothing);
+  });
+
+  testWidgets('closes the dialog when the session has ended', (tester) async {
+    await pump(tester);
+    await tap(tester, 'delete_payments');
+    repository.errors.add(notConfirmed);
+    await tap(tester, 'confirm_button');
+    expect(_key('dialog'), findsNothing);
+    expect(refusals, 1);
+  });
+
+  testWidgets('without a master key, keys can only be deleted', (tester) async {
+    repository.canSave = false;
+    await pump(tester);
+    expect(_key('warning'), findsOneWidget);
+    expect(tester.widget<IconButton>(_key('edit_aiLlm')).onPressed, isNull);
+    await tap(tester, 'delete_payments');
+    await tap(tester, 'confirm_button');
+    expect(find.textContaining('a1b2'), findsNothing);
+  });
+
+  testWidgets('explains what the server refuses', (tester) async {
+    await pump(tester);
+    await tap(tester, 'edit_aiLlm');
+    await tester.enterText(_key('key_field'), 'new-key');
+    for (final (code, field, text) in [
+      (ApiErrorCode.conflict, 'masterKey', 'REALM_MASTER_KEY'),
+      (ApiErrorCode.conflict, 'provider', 'changed meanwhile'),
+      (ApiErrorCode.validationFailed, 'key', 'Paste the whole key'),
+      (ApiErrorCode.internalError, 'x', 'Something went wrong'),
+    ]) {
+      repository.errors.add(
+        ApiError(code: code, message: 'No.', fieldErrors: {field: 'no'}),
+      );
+      await tap(tester, 'confirm_button');
+      expect(find.textContaining(text), findsOneWidget);
+    }
+  });
+
+  testWidgets('can retry', (tester) async {
+    repository.errors.add(offline);
+    await pump(tester);
+    expect(find.textContaining('could not reach'), findsOneWidget);
+    await tap(tester, 'retry_button');
+    expect(find.text('Online payments'), findsOneWidget);
+  });
+
+  testWidgets('speaks Slovenian', (tester) async {
+    tester.platformDispatcher.localeTestValue = const Locale('sl');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    await pump(tester);
+    expect(find.text('Ključi API'), findsOneWidget);
+  });
+
+  for (final (brightness, seed, size) in const [
+    (Brightness.light, 0xFF6B2D5C, Size(390, 844)),
+    (Brightness.dark, 0xFF1B5E20, Size(1280, 800)),
+    (Brightness.dark, 0xFF6B2D5C, Size(320, 568)),
+  ]) {
+    testWidgets('is accessible, ${brightness.name} at $size', (tester) async {
+      final semantics = tester.ensureSemantics();
+      Future<void> check() async {
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      }
+
+      repository.canSave = false;
+      await pump(tester, brightness: brightness, seed: seed, size: size);
+      await check();
+      await tap(tester, 'delete_payments');
+      await check();
+      await tap(tester, 'cancel_button');
+      repository.canSave = true;
+      await tap(tester, 'delete_sms');
+      await tap(tester, 'confirm_button'); // Fetches the list again.
+      await tap(tester, 'edit_payments');
+      await tap(tester, 'confirm_button'); // Shows the error.
+      await check();
+      semantics.dispose();
+    });
+  }
+}
