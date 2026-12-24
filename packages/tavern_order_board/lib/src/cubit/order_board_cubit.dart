@@ -113,8 +113,10 @@ class OrderBoardCubit extends Cubit<OrderBoard> {
         case LiveLost():
           _setLive(false);
         case LiveReceived(:final event):
-          if (event.type == ordersChangedEvent ||
-              event.type == tableCallsChangedEvent) {
+          if (event.type
+              case ordersChangedEvent ||
+                  tableCallsChangedEvent ||
+                  tablesChangedEvent) {
             unawaited(refresh());
           }
       }

@@ -14,6 +14,11 @@ const billsChangedEvent = 'bills.changed';
 /// a call is done. Fetch the open calls again.
 const tableCallsChangedEvent = 'calls.changed';
 
+/// The type of the event that says that admins have changed the tables: their
+/// names, zones, or places on the floor plan, or which ones there are. Fetch
+/// again whatever names tables, such as the open bills and calls.
+const tablesChangedEvent = 'tables.changed';
+
 /// The type of the event that says that a fiscal receipt has moved on. Fetch
 /// the receipts again.
 const fiscalChangedEvent = 'fiscal.changed';

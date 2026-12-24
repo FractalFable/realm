@@ -11,7 +11,8 @@ import 'package:tavern_protocol/tavern_protocol.dart'
         fiscalChangedEvent,
         ordersChangedEvent,
         stockChangedEvent,
-        tableCallsChangedEvent;
+        tableCallsChangedEvent,
+        tablesChangedEvent;
 
 import '../bills/repositories/bill_move_repository.dart';
 import '../bills/repositories/bill_repository.dart';
@@ -135,8 +136,7 @@ final class TavernDatabase._(
   /// The venue's tables.
   late final TableService tables = TableService(
     TableRepository(_pool),
-    // Open calls show the table's name, and go away with it.
-    onChanged: () => live.publish(tableCallsChangedEvent),
+    onChanged: () => live.publish(tablesChangedEvent),
   );
 
   /// What guests order.

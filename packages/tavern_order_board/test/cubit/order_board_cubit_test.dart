@@ -143,6 +143,9 @@ void main() {
     final before = repository.fetches;
     await pumpEventQueue();
     expect(repository.fetches, before);
+    repository.sayChanged(tablesChangedEvent); // A table has another name.
+    await pumpEventQueue();
+    expect(repository.fetches, before + 1);
     await cubit.close();
   });
 

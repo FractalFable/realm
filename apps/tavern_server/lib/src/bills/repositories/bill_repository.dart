@@ -5,6 +5,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../../db/uuid.dart';
 import '../../orders/repositories/order_repository.dart';
+import '../../tables/repositories/table_repository.dart';
 import 'bill_ledger.dart';
 
 /// Reads open bills and records payments in Postgres.
@@ -19,7 +20,9 @@ class BillRepository(final Pool<void> _database) {
       final tables = [
         for (final row in await tx.execute(
           '''
-SELECT id::text, name::text, zone::text FROM venue_tables
+SELECT id::text, name::text, zone::text,
+  plan_x, plan_y, plan_width, plan_height, plan_shape
+FROM venue_tables
 ORDER BY zone COLLATE natural_order NULLS FIRST, name COLLATE natural_order, id''',
         ))
           BillTableDto(
@@ -28,6 +31,7 @@ ORDER BY zone COLLATE natural_order NULLS FIRST, name COLLATE natural_order, id'
               name: row[1]! as String,
               zone: row[2] as String?,
             ),
+            spot: TableRepository.spotFrom(row.sublist(3)),
           ),
       ];
       final bills = {

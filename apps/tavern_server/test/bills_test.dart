@@ -137,13 +137,19 @@ FROM menu_categories LIMIT 1'''),
     );
   });
 
-  test('shows every table, without its code', () async {
+  test('shows every table and its spot, without its code', () async {
+    const spot = TableSpot(x: 4, y: 2, width: 5, shape: .round);
+    await venue.boss.call(
+      saveFloorPlan,
+      SavePlanRequest({tables['1']!.id: spot}),
+    );
     final result = await venue.waiter.call(getOpenBills, _none);
     expect(result.valueOrNull!.tables, [
       for (final name in ['1', '2'])
         BillTableDto(
           id: tables[name]!.id,
           table: GuestTableDto(name: name, zone: null),
+          spot: name == '1' ? spot : null,
         ),
     ]);
   });
