@@ -153,7 +153,7 @@ class _IntegrationTile extends StatelessWidget {
                       ? () => askApiKey(
                           context,
                           title: '$edit: $name',
-                          form: KeyForm.of(provider),
+                          forms: KeyForm.of(provider),
                           isReplacing: status.isConfigured && !isUnreadable,
                           send: (key) => cubit.save(provider, key),
                         )

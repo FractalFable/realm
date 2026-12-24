@@ -5,7 +5,7 @@ import 'integrations_strings.dart';
 /// One text that an admin copies from the service's website.
 class KeyField {
   /// Creates a field.
-  const KeyField(this.id, this.label, {this.isSecret = true});
+  const KeyField(this.id, this.label, {this.isSecret = true, this.check});
 
   /// Names the field in keys and semantics.
   final String id;
@@ -15,6 +15,9 @@ class KeyField {
 
   /// Whether to hide what is typed.
   final bool isSecret;
+
+  /// Says what is wrong with a text, or returns `null`.
+  final String? Function(IntegrationsStrings strings, String text)? check;
 }
 
 /// What to ask for if a service needs more than one text. They are saved
@@ -26,6 +29,7 @@ class KeyForm {
     required this.name,
     required this.fields,
     this.testName,
+    this.note,
   });
 
   /// The service, as people know it.
@@ -41,13 +45,51 @@ class KeyForm {
   /// The parts of the [ServiceKey], in the same order.
   final List<KeyField> fields;
 
-  /// The form for [provider], or `null` if it has a single key.
-  static KeyForm? of(IntegrationProvider provider) => switch (provider) {
-    .payments => _besteron,
-    .posFiscal => _eblagajna,
-    _ => null,
+  /// What else to know.
+  final String Function(IntegrationsStrings strings)? note;
+
+  /// The forms for [provider], one for each service that it can be. Empty if it
+  /// has a single key.
+  static List<KeyForm> of(IntegrationProvider provider) => switch (provider) {
+    .aiLlm => [_anthropic, _openai],
+    .payments => [_besteron],
+    .posFiscal => [_eblagajna],
+    _ => const [],
   };
 }
+
+final _anthropic = KeyForm(
+  service: 'Anthropic',
+  name: 'anthropic',
+  fields: [
+    KeyField('model', (strings) => strings.model, isSecret: false),
+    KeyField('api_key', (strings) => strings.key),
+  ],
+);
+
+final _openai = KeyForm(
+  service: 'OpenAI',
+  name: 'openai',
+  note: (strings) => strings.compatible,
+  fields: [
+    KeyField(
+      'server',
+      (strings) => '${strings.serverAddress} (api.openai.com/v1)',
+      isSecret: false,
+      check: (strings, text) =>
+          _llmServer.hasMatch(text.trim()) ? null : strings.invalidAddress,
+    ),
+    KeyField('model', (strings) => strings.model, isSecret: false),
+    KeyField('api_key', (strings) => strings.key),
+  ],
+);
+
+/// The addresses that the server connects to: with TLS, or on its own machine.
+final _llmServer = RegExp(
+  r'^(https://|http://(?=127\.0\.0\.1[:/]))?' // realm-allow-url: a pattern
+  r'[\w.-]+(:\d+)?(/[\w./-]*)?$',
+  caseSensitive: false,
+);
 
 final _besteron = KeyForm(
   service: 'Besteron',

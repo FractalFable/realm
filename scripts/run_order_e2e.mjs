@@ -4,7 +4,7 @@
 // once and the keg has less in it, the guest sees how it goes, asks for the
 // bill, moves to another table, and pays. Then the admin counts the cash, plans
 // a shift, writes a recipe, looks at the statistics, and saves the keys for
-// online payments, and the guest pays the next bill on the website. At last the
+// online payments and the AI assistant, and the guest pays the next bill on the website. At last the
 // admin gets a notification, connects a pretend till, and sends a receipt again
 // that it refused. Real apps, real server, an empty Postgres that is gone
 // afterwards, and something that plays Besteron.
@@ -576,6 +576,14 @@ try {
   await staff.type('tavern_integrations_api_key_field', 'example-key-0123456789');
   await staff.tap('tavern_integrations_confirm_button');
   await staff.sees('Ends in 6789');
+  await staff.tap('tavern_integrations_edit_aiLlm');
+  await staff.tap('tavern_integrations_service_openai');
+  await staff.type('tavern_integrations_server_field', 'api.example.com/v1');
+  await staff.type('tavern_integrations_model_field', 'example-model');
+  await staff.type('tavern_integrations_api_key_field', 'example-key-0123454321');
+  await staff.page.screenshot({ path: join(outDir, 'ai_key.png') });
+  await staff.tap('tavern_integrations_confirm_button');
+  await staff.sees('Ends in 4321');
   await staff.page.screenshot({ path: join(outDir, 'api_keys.png') });
   await staff.tap('tavern_staff_settings_back');
 
