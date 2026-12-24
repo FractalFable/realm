@@ -15,21 +15,39 @@ for path in .env secrets backups branding import; do
 done
 export COMPOSE_PROJECT_NAME=tavern_test
 export DOMAIN=localhost
+local_ports="$(mktemp --suffix=.yaml)"
 # As the README says for a machine without IPv6.
 [[ -e /proc/sys/net/ipv6 ]] || export IPV6=false
 
 clean_up() {
   local status=$?
-  ((status == 0)) || docker compose logs --tail 40 >&2 || true
+  if ((status != 0)); then
+    docker compose logs --tail 40 >&2 || true
+    # Whatever has these ports keeps Caddy from starting.
+    echo "Listening on ports 80 and 443:" >&2
+    sudo -n ss -Htlnp '( sport = :80 or sport = :443 )' >&2 || true
+  fi
   docker compose down --volumes --timeout 5 > /dev/null 2>&1 || true
   # Docker made the backup folder, so it belongs to root.
   docker run --rm --volume "$PWD:/here" postgres:16-alpine rm -rf /here/backups || true
-  rm -rf .env secrets branding import
+  rm -rf .env secrets branding import "$local_ports"
 }
 trap clean_up EXIT
 trap 'echo "DEPLOY_FAILED: line $LINENO" >&2' ERR
 
 ./init.sh
+
+# The ports that compose.yaml opens, but only on 127.0.0.1: GitHub's own proxy
+# has port 443 of 127.0.0.2, so all addresses at once are no longer free there.
+docker compose config --format json | python3 -c '
+import json, sys
+ports = json.load(sys.stdin)["services"]["caddy"]["ports"]
+if any("host_ip" in port for port in ports):
+    sys.exit("DEPLOY_FAILED: only some addresses can reach Caddy")
+ports = [{**port, "host_ip": "127.0.0.1"} for port in ports]
+print("services: {caddy: {ports: !override", json.dumps(ports), "}}")
+' > "$local_ports"
+export COMPOSE_FILE="compose.yaml:$local_ports"
 [[ "${1:-}" == --no-build ]] || docker compose build --quiet
 docker compose up --detach --no-build --wait --wait-timeout 120
 

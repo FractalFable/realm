@@ -2,7 +2,7 @@
 // The one path that has to work: an admin sets up the venue and a table, a guest
 // orders from the QR link, the staff see it at once, the guest sees how it goes,
 // asks for the bill, moves to another table, and pays. Then the admin plans a
-// shift and saves an API key. Real apps, real server, and an empty Postgres that
+// shift, saves an API key, and gets a notification. Real apps, real server, and an empty Postgres that
 // is gone afterwards.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
@@ -12,7 +12,7 @@
 // as the server tests do. `--deployed` uses a new installation
 // that is already running (see test_deploy.sh). Saves screenshots in build/preview/order_e2e.
 import { execFileSync, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createECDH, randomBytes } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { createRequire } from 'node:module';
@@ -75,6 +75,7 @@ async function startTavern(databaseUrl) {
     MIGRATIONS_DIR: join(serverDir, 'migrations'),
     AUTH_MIGRATIONS_DIR: join(root, 'packages/realm_auth/migrations'),
     REALM_MASTER_KEY: randomBytes(32).toString('base64'),
+    PUBLIC_URL: 'https://example.com', // Without one there are no notifications.
   };
   const options = { cwd: serverDir, env, stdio: ['ignore', 'pipe', 'inherit'] };
   execFileSync(exe, ['import-menu', 'example/menu.json'], options);
@@ -150,7 +151,10 @@ const loaded = new Set(); // Addresses.
 
 /** Opens `url` for `who`, with helpers that find things as a screen reader does. */
 async function open(browser, who, url, viewport) {
-  const page = await browser.newPage({ viewport, locale: 'en-GB', ignoreHTTPSErrors: deployed });
+  const context = await browser.newContext({
+    viewport, locale: 'en-GB', ignoreHTTPSErrors: deployed, permissions: ['notifications'],
+  });
+  const page = await context.newPage();
   page.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
   page.on('console', (m) => {
     if (m.type() === 'error' || m.text().includes('EXCEPTION CAUGHT')) problems.push(`${who}: ${m.text().slice(0, 600)}`);
@@ -200,6 +204,58 @@ async function open(browser, who, url, viewport) {
   };
 }
 
+/**
+ * Turns notifications on, and delivers one as a push service does. Neither the
+ * test browser nor CI reaches a real one, so the subscription is made up.
+ */
+async function getNotified(staff) {
+  const { page } = staff;
+  const keys = createECDH('prime256v1');
+  const fake = { p256dh: [...keys.generateKeys()], auth: [...randomBytes(16)] };
+  await page.evaluate((secrets) => {
+    PushManager.prototype.subscribe = async () => ({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/example',
+      getKey: (name) => new Uint8Array(secrets[name]).buffer,
+    });
+  }, fake);
+  const subscribed = page.waitForResponse((r) => r.url().endsWith('/push/subscribe'), { timeout: 15000 });
+  await staff.tap('tavern_notifications_switch');
+  if (!(await subscribed).ok()) throw new Error('staff: the server refuses the browser');
+
+  // Opening the app again must not put another service worker in its place.
+  const again = await page.context().newPage();
+  await again.goto(page.url());
+  await again.locator('flt-semantics-placeholder').waitFor({ state: 'attached', timeout: 45000 });
+  await again.close();
+  const worker = await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.scriptURL);
+  if (!worker?.endsWith('/push_worker.js')) throw new Error(`staff: the service worker is ${worker}`);
+
+  const devtools = await page.context().newCDPSession(page);
+  const registered = new Promise((done) => {
+    devtools.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => registrations[0] && done(registrations[0]));
+  });
+  await devtools.send('ServiceWorker.enable');
+  const { registrationId, scopeURL } = await registered;
+  const shown = [];
+  for (const data of ['{"notice":"bill","table":"12","zone":"Terrace"}', '{"notice":"order","table":"40","zone":null}', '']) {
+    await devtools.send('ServiceWorker.deliverPushMessage', { origin: new URL(scopeURL).origin, registrationId, data });
+    for (let waits = 0; ; waits++) {
+      // Chromium drops a notification if someone lists them while it appears.
+      await page.waitForTimeout(1000);
+      const all = await page.evaluate(async () =>
+        (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => `${n.title}|${n.body}`),
+      );
+      if (all.length > shown.length) {
+        shown.push(all.find((text) => !shown.includes(text)));
+        break;
+      }
+      if (waits === 10) throw new Error(`staff: no notification for ${data || 'an empty message'}`);
+    }
+  }
+  const wanted = ['A guest asks for the bill|Table 12, Terrace', 'New order|Table 40', 'Something new|'];
+  if (`${shown}` !== `${wanted}`) throw new Error(`staff: wrong notifications: ${shown}`);
+}
+
 const outDir = join(root, 'build/preview/order_e2e');
 mkdirSync(outDir, { recursive: true });
 let browser;
@@ -213,7 +269,12 @@ try {
     guestUrl = await serveApp('tavern_guest', tavern.port);
     staffUrl = await serveApp('tavern_staff', tavern.port);
   }
-  browser = await chromium.launch({ channel: process.env.PREVIEW_CHANNEL });
+  browser = await chromium.launch({
+    // Playwright's default is a smaller browser that has no notifications.
+    channel: process.env.PREVIEW_CHANNEL ?? 'chromium',
+    // `ignoreHTTPSErrors` does not count for service workers.
+    args: deployed ? ['--ignore-certificate-errors'] : [],
+  });
 
   const staff = await open(browser, 'staff', `${staffUrl}/#/setup/${token}`, { width: 1280, height: 800 });
   pages.staff = staff.page;
@@ -334,6 +395,9 @@ try {
   await staff.tap('tavern_integrations_confirm_button');
   await staff.sees('Ends in 6789');
   await staff.page.screenshot({ path: join(outDir, 'api_keys.png') });
+  await staff.tap('tavern_staff_settings_back');
+  await getNotified(staff);
+  await staff.page.screenshot({ path: join(outDir, 'notifications.png') });
 
   // On a phone, the sections that do not fit are behind a button.
   await staff.page.setViewportSize({ width: 390, height: 844 });
@@ -344,7 +408,7 @@ try {
   await staff.sees('Add table');
   if (problems.length) throw new Error(problems.join('\n'));
 
-  console.log('ORDER_E2E_OK: a guest ordered, called, moved, and paid, and the admin planned a shift and saved an API key');
+  console.log('ORDER_E2E_OK: a guest ordered, called, moved, and paid, and the admin planned a shift, saved an API key, and got notifications');
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {
     await page.screenshot({ path: join(outDir, `failed_${who}.png`) }).catch(() => {});

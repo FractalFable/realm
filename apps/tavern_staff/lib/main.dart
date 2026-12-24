@@ -5,6 +5,7 @@ import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
+import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
@@ -33,6 +34,8 @@ void main() {
         shiftRepository: ApiShiftRepository(api),
         integrationRepository: ApiIntegrationRepository(api),
         billRepository: ApiBillRepository(api),
+        notificationRepository: ApiNotificationRepository(api),
+        pushDevice: const BrowserPushDevice(worker: 'push_worker.js'),
       ),
     ),
   );

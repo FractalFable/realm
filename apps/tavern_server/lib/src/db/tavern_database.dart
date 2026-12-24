@@ -37,6 +37,7 @@ import '../shifts/repositories/shift_repository.dart';
 import '../shifts/services/shift_service.dart';
 import '../staff/repositories/staff_repository.dart';
 import '../staff/services/staff_service.dart';
+import '../statistics/repositories/statistics_repository.dart';
 import '../tables/repositories/table_repository.dart';
 import '../tables/services/table_service.dart';
 import '../tickets/repositories/ticket_repository.dart';
@@ -202,6 +203,9 @@ final class TavernDatabase._(
       }, table),
     ),
   );
+
+  /// How much the venue sells.
+  late final StatisticsRepository statistics = StatisticsRepository(_pool);
 
   /// Tells the staff's screens about changes.
   final LiveHub live = LiveHub();
