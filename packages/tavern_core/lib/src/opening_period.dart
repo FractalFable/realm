@@ -119,3 +119,17 @@ class const OpeningPeriod._({
   @override
   String toString() => 'OpeningPeriod($opens-$closes)';
 }
+
+/// The minutes from midnight to a typed time, such as `16:00`, `16.00`, `1600`
+/// or `16`, or `null` if it is not one.
+int? parseTypedTime(String text) {
+  final match = _typedTime.firstMatch(text.trim());
+  if (match == null) {
+    return null;
+  }
+  final hour = int.parse(match[1]!);
+  final minute = int.parse(match[2] ?? '0');
+  return hour < 24 && minute < 60 ? hour * 60 + minute : null;
+}
+
+final _typedTime = RegExp(r'^(\d{1,2})(?:[:.]?(\d{2}))?$');

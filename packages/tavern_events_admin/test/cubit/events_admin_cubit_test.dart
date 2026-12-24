@@ -93,4 +93,48 @@ void main() {
     expect(refusals, 2);
     await cubit.load(); // Does nothing any more.
   });
+
+  group('photos', () {
+    Future<PhotoUpload> add(List<PhotoFile> files, [List<int>? progress]) =>
+        cubit.addPhotos(
+          'empty',
+          files,
+          send: (events, request) => events.addGalleryPhoto(request),
+          onProgress: progress?.add,
+        );
+    int count() => repository.galleries.last.photos.length;
+
+    test('go up one after the other, without what is no picture', () async {
+      await cubit.load();
+      final progress = <int>[];
+      final upload = await add(const [
+        FakePhotoFile(),
+        FakePhotoFile(isReadable: false),
+        FakePhotoFile(),
+      ], progress);
+      expect((upload.unreadable, upload.error), (1, null));
+      expect(progress, [1, 2, 3]);
+      expect(all().galleries.last.photos, hasLength(2));
+    });
+
+    test('stop at the first error, and keep those before it', () async {
+      await cubit.load();
+      repository.errors.addAll([null, full]);
+      final upload = await add(List.filled(4, const FakePhotoFile()));
+      expect(upload.error, full);
+      expect(all().galleries.last.photos, hasLength(1));
+    });
+
+    test('stop when the person leaves', () async {
+      await cubit.load();
+      final slow = Completer<void>();
+      repository.delay = slow.future;
+      final upload = add(List.filled(4, const FakePhotoFile()));
+      await pumpEventQueue();
+      await cubit.close();
+      slow.complete();
+      await upload;
+      expect(count(), 1);
+    });
+  });
 }

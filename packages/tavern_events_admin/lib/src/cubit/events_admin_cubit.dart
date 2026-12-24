@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../photos/photo_picker.dart';
 import '../repositories/event_admin_repository.dart';
 
 /// What is known about the events.
@@ -124,6 +125,46 @@ class EventsAdminCubit extends Cubit<EventsAdminState> {
     return result;
   }
 
+  /// Adds [files] to the event or gallery called [id] with [send], one after
+  /// the other, and then fetches the events. Says after each file in
+  /// [onProgress] how many are done.
+  ///
+  /// Leaves out what is not a picture, and stops at the first error.
+  Future<PhotoUpload> addPhotos(
+    String id,
+    List<PhotoFile> files, {
+    required Future<ApiResult<void>> Function(
+      EventAdminRepository repository,
+      AddPhotoRequest request,
+    )
+    send,
+    void Function(int done)? onProgress,
+  }) async {
+    var unreadable = 0;
+    final result = await change((repository) async {
+      for (final (index, file) in files.indexed) {
+        final photo = await file.prepare();
+        if (isClosed) {
+          break; // The person has left.
+        }
+        if (photo == null) {
+          unreadable++;
+        } else {
+          final result = await send(
+            repository,
+            .new(id: id, photo: photo.photo, small: photo.small),
+          );
+          if (!result.isOk) {
+            return result;
+          }
+        }
+        onProgress?.call(index + 1);
+      }
+      return const Ok(null);
+    });
+    return PhotoUpload(unreadable: unreadable, error: result.errorOrNull);
+  }
+
   bool _reportRefusal(ApiResult<Object?> result) {
     final isRefused = isRefusal(result.errorOrNull);
     if (isRefused) {
@@ -131,6 +172,19 @@ class EventsAdminCubit extends Cubit<EventsAdminState> {
     }
     return isRefused;
   }
+}
+
+/// What did not work when photos were added.
+@immutable
+class PhotoUpload {
+  /// Creates the outcome.
+  const PhotoUpload({required this.unreadable, required this.error});
+
+  /// How many files were not pictures that the device can read.
+  final int unreadable;
+
+  /// Why the server did not take one, and so none of those after it.
+  final ApiError? error;
 }
 
 /// Whether [error] is about who asks. The app itself deals with those.
