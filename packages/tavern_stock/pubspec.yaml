@@ -24,4 +24,5 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  realm_core: ^0.1.0
   realm_lints: ^0.1.0
