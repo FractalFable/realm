@@ -56,7 +56,10 @@ void main() {
   }
 
   EditableText field(WidgetTester tester) => tester.widget(
-    find.descendant(of: _key('key_field'), matching: find.byType(EditableText)),
+    find.descendant(
+      of: _key('api_key_field'),
+      matching: find.byType(EditableText),
+    ),
   );
 
   testWidgets('says which services have a key', (tester) async {
@@ -74,18 +77,20 @@ void main() {
   testWidgets('adds a key, hidden unless asked', (tester) async {
     await pump(tester);
     await tap(tester, 'edit_aiLlm');
+    await tester.enterText(_key('model_field'), 'example');
     expect(find.text('Add key: AI assistant'), findsOneWidget);
     expect(field(tester).obscureText, isTrue);
+    await tester.enterText(_key('api_key_field'), 'a b');
     await tap(tester, 'confirm_button');
     expect(find.textContaining('Paste the whole key'), findsOneWidget);
-    await tester.enterText(_key('key_field'), ' example-key-012345 ');
+    await tester.enterText(_key('api_key_field'), ' example-key-012345 ');
     await tap(tester, 'show_button');
     expect(field(tester).obscureText, isFalse);
     await tester.tapAt(const Offset(5, 5)); // Must not lose what was pasted.
     await tester.pumpAndSettle();
     await tap(tester, 'confirm_button');
     expect(_key('dialog'), findsNothing);
-    expect(repository.lastKey, 'example-key-012345');
+    expect(repository.lastKey, 'anthropic:example:example-key-012345');
     expect(find.text('Saved on 2030-01-02\nEnds in 2345'), findsOneWidget);
     expect(find.textContaining('example-key'), findsNothing);
   });
@@ -105,14 +110,15 @@ void main() {
   testWidgets('keeps the key in the dialog if saving fails', (tester) async {
     await pump(tester);
     await tap(tester, 'edit_aiLlm');
-    await tester.enterText(_key('key_field'), 'new-key');
+    await tester.enterText(_key('model_field'), 'example');
+    await tester.enterText(_key('api_key_field'), 'new-key');
     repository.errors.add(offline);
     await tap(tester, 'confirm_button');
     expect(find.textContaining('could not reach'), findsOneWidget);
     expect(field(tester).controller.text, 'new-key');
     await tap(tester, 'confirm_button');
     expect(_key('dialog'), findsNothing);
-    expect(repository.lastKey, 'new-key');
+    expect(repository.lastKey, 'anthropic:example:new-key');
   });
 
   testWidgets('asks for every part of a payment key', (tester) async {
@@ -170,10 +176,52 @@ void main() {
     expect(repository.lastKey, 'eblagajna:till.example.com:7:c:s%3A1');
   });
 
+  testWidgets('asks which service has the language model', (tester) async {
+    await pump(tester);
+    await tap(tester, 'edit_payments');
+    expect(_key('service_button'), findsNothing); // Only one can do it.
+    await tap(tester, 'cancel_button');
+
+    await tap(tester, 'edit_aiLlm');
+    await tester.enterText(_key('api_key_field'), 'for-the-first');
+    await tap(tester, 'confirm_button');
+    expect(find.text('This is missing.'), findsOneWidget);
+    await tap(tester, 'service_openai');
+    expect(find.text('This is missing.'), findsNothing);
+    expect(find.textContaining('with the same API'), findsOneWidget);
+    expect(field(tester).controller.text, isEmpty); // Not for this service.
+    await tester.enterText(_key('model_field'), 'example/model');
+    await tester.enterText(_key('api_key_field'), 'new-key');
+    for (final wrong in [
+      'http://api.example.com/v1',
+      'http://127.0.0.1.example.com',
+      'api.example.com/v1?a=b',
+      'me@api.example.com',
+    ]) {
+      await tester.enterText(_key('server_field'), wrong);
+      await tap(tester, 'confirm_button');
+      expect(find.textContaining('Enter an address such'), findsOneWidget);
+    }
+    expect(repository.lastKey, isNull);
+    await tester.enterText(_key('server_field'), 'HTTPS://API.example.com');
+    await tester.enterText(_key('model_field'), 'example model');
+    await tap(tester, 'confirm_button');
+    expect(find.textContaining('Enter an address such'), findsNothing);
+    expect(find.textContaining('Enter this without spaces'), findsOneWidget);
+    await tester.enterText(_key('model_field'), 'example/model');
+    await tester.enterText(_key('server_field'), ' api.example.com/v1 ');
+    await tap(tester, 'confirm_button');
+    expect(
+      repository.lastKey,
+      'openai:api.example.com%2Fv1:example%2Fmodel:new-key',
+    );
+  });
+
   testWidgets('sends once, and stays open meanwhile', (tester) async {
     await pump(tester);
     await tap(tester, 'edit_aiLlm');
-    await tester.enterText(_key('key_field'), 'new-key');
+    await tester.enterText(_key('model_field'), 'example');
+    await tester.enterText(_key('api_key_field'), 'new-key');
     final late = Completer<void>();
     repository
       ..delay = late.future
@@ -225,7 +273,8 @@ void main() {
   testWidgets('explains what the server refuses', (tester) async {
     await pump(tester);
     await tap(tester, 'edit_aiLlm');
-    await tester.enterText(_key('key_field'), 'new-key');
+    await tester.enterText(_key('model_field'), 'example');
+    await tester.enterText(_key('api_key_field'), 'new-key');
     for (final (code, field, text) in [
       (ApiErrorCode.conflict, 'masterKey', 'REALM_MASTER_KEY'),
       (ApiErrorCode.conflict, 'provider', 'changed meanwhile'),
@@ -278,9 +327,12 @@ void main() {
       repository.canSave = true;
       await tap(tester, 'delete_sms');
       await tap(tester, 'confirm_button'); // Fetches the list again.
-      await tap(tester, 'edit_payments');
-      await tap(tester, 'confirm_button'); // Shows the error.
-      await check();
+      for (final dialog in ['edit_payments', 'edit_aiLlm']) {
+        await tap(tester, dialog);
+        await tap(tester, 'confirm_button'); // Shows the error.
+        await check();
+        await tap(tester, 'cancel_button');
+      }
       semantics.dispose();
     });
   }

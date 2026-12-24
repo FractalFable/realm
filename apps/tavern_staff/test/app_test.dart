@@ -647,9 +647,10 @@ void main() {
     await tester.enterText(key('tavern_auth_password_field'), 'kava ob petih');
     await tap(key('tavern_auth_submit_button'));
     await tap(key('tavern_integrations_edit_aiLlm'));
-    await tester.enterText(key('tavern_integrations_key_field'), 'new-key');
+    await tester.enterText(key('tavern_integrations_model_field'), 'example');
+    await tester.enterText(key('tavern_integrations_api_key_field'), 'new-key');
     await tap(key('tavern_integrations_confirm_button'));
-    expect(integrations.lastKey, 'new-key');
+    expect(integrations.lastKey, 'anthropic:example:new-key');
 
     // The server no longer counts the password.
     auth.session = auth.session!.copyWith(isElevated: false);

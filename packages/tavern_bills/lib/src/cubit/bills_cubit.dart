@@ -8,6 +8,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../repositories/bill_repository.dart';
+import 'paid_bills_cubit.dart';
 
 /// What the bills screen shows.
 @immutable
@@ -119,6 +120,9 @@ class BillsCubit extends Cubit<BillsState> {
   Timer? _poll;
   Future<void>? _fetching;
   bool _fetchAgain = false;
+
+  /// The refunds whose answer got lost, for each [paidBills].
+  final Map<int, RefundPaymentRequest> _refunds = {};
 
   /// Where the payments in [BillsState.unanswered] were taken, by their bill.
   final Map<String, BillTableDto> _tables = {};
@@ -247,16 +251,7 @@ class BillsCubit extends Cubit<BillsState> {
     _checkRefused(answer);
     final result = switch (answer) {
       Ok() => PaymentRecorded(request),
-      // The server names the reason in the field errors. Without them it can be
-      // a proxy, or an error that came after the money counted.
-      Err(:final error)
-          when error.fieldErrors.isNotEmpty &&
-              const {
-                ApiErrorCode.conflict,
-                ApiErrorCode.notFound,
-                ApiErrorCode.validationFailed,
-              }.contains(error.code) =>
-        PaymentRefused(request, error),
+      Err(:final error) when isRefusal(error) => PaymentRefused(request, error),
       Err(:final error) => PaymentUnanswered(request, error),
     };
     if (!isClosed) {
@@ -265,7 +260,11 @@ class BillsCubit extends Cubit<BillsState> {
         unanswered: result is PaymentUnanswered
             ? {...others, billId: request}
             : others,
-        lost: wasUnanswered && result is PaymentRefused
+        // Whoever undid it knows that it does not count.
+        lost:
+            wasUnanswered &&
+                result is PaymentRefused &&
+                result.error.fieldErrors['key'] != 'undone'
             ? [...state.lost, (request: request, table: _tables[billId]!)]
             : null,
       );
@@ -293,6 +292,23 @@ class BillsCubit extends Cubit<BillsState> {
     BillTableDto table,
   ) => _change(bill.id, () => _repository.moveOrder(order.id, table.id));
 
+  /// Says that [payment] of [bill] never happened. Returns why that failed, or
+  /// `null`.
+  Future<ApiError?> undo(BillDto bill, PaymentDto payment) =>
+      _change(bill.id, () => _repository.undoPayment(payment.id!));
+
+  /// Creates a cubit for the bills that are paid already.
+  PaidBillsCubit paidBills() => PaidBillsCubit(
+    _repository,
+    unanswered: _refunds,
+    onRefused: onRefused,
+    onReopened: () {
+      if (!isClosed) {
+        unawaited(refresh());
+      }
+    },
+  );
+
   /// Says that a guest has got [money] back. Returns why that failed, or
   /// `null`.
   Future<ApiError?> finishMoneyBack(MoneyBackDto money) =>
@@ -301,11 +317,16 @@ class BillsCubit extends Cubit<BillsState> {
   Future<ApiError?> _change(
     String id,
     Future<ApiResult<void>> Function() send,
-  ) => _whileBusy(id, () async {
-    final result = await send();
-    _checkRefused(result);
-    return result.errorOrNull;
-  });
+  ) async {
+    // What is not even sent must never look like a success.
+    ApiError? error = ApiError(code: .conflict, message: 'Busy.');
+    await _whileBusy(id, () async {
+      final result = await send();
+      _checkRefused(result);
+      error = result.errorOrNull;
+    });
+    return error;
+  }
 
   /// Runs [change], and fetches the bills after it. Does nothing if the bill is
   /// busy already, such as after a double tap.

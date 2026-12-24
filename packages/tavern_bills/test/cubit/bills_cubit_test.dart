@@ -39,6 +39,74 @@ void main() {
     await pumpEventQueue();
   }
 
+  test('undoes a part payment, and one that closed the bill', () async {
+    await connect();
+    await cubit.pay(bill(), .cash, euros(1000));
+    expect(await cubit.undo(bill(), bill().payments.single), isNull);
+    expect(due(), '1:3180 2:1590');
+
+    await cubit.pay(bill('2'), .cash, euros(1590));
+    expect(due(), '1:3180');
+    final paid = cubit.paidBills();
+    addTearDown(paid.close);
+    await paid.load();
+    await paid.undo(paid.state.paid!.bills.single.payments.single);
+    await pumpEventQueue();
+    expect(due(), '1:3180 2:1590');
+
+    repository.errors.add(failure(.unauthorized));
+    await paid.load();
+    expect(refusals, 1);
+  });
+
+  test('an undo that is not sent does not look like a success', () async {
+    await connect();
+    await cubit.pay(bill(), .cash, euros(1000));
+    final payment = bill().payments.single;
+    final other = cubit.pay(bill(), .card, euros(100));
+    expect(await cubit.undo(bill(), payment), isNotNull);
+    await other;
+    expect(due(), '1:2080 2:1590');
+  });
+
+  test('a payment that was undone before its answer is a new one', () async {
+    await connect();
+    repository.lostAnswers = 1;
+    await cubit.pay(bill(), .cash, euros(1000));
+    expect(cubit.state.unanswered, hasLength(1));
+    expect(due(), '1:2180 2:1590'); // It did arrive.
+    await cubit.undo(bill(), bill().payments.single);
+    expect(due(), '1:3180 2:1590');
+
+    final first = await cubit.pay(bill(), .cash, euros(1000));
+    expect(first, isA<PaymentRefused>());
+    expect(cubit.state.lost, isEmpty); // Nobody has lost anything.
+    final next = await cubit.pay(bill(), .cash, euros(1000));
+    expect(next, isA<PaymentRecorded>());
+    expect(due(), '1:2180 2:1590');
+  });
+
+  test('remembers a refund without an answer, also in a new list', () async {
+    await connect();
+    await cubit.pay(bill('2'), .cash, euros(1590));
+    final paid = cubit.paidBills();
+    await paid.load();
+    final payment = paid.state.paid!.bills.single.payments.single;
+    final request = RefundPaymentRequest(
+      key: .random(),
+      paymentId: payment.id!,
+      method: .cash,
+      amount: euros(500),
+      reason: 'Cold soup',
+    );
+    repository.lostAnswers = 1;
+    await paid.refund(request);
+    await paid.close();
+    final again = cubit.paidBills();
+    addTearDown(again.close);
+    expect(again.unansweredOf(payment), request);
+  });
+
   group('states', () {
     late OpenBillsDto open;
     setUp(
@@ -151,7 +219,8 @@ void main() {
       final first = cubit.pay(bill(), .cash, euros(1000));
       expect(cubit.state.busy, {'b1'});
       expect(await cubit.pay(bill(), .cash, euros(1000)), isNull);
-      expect(await cubit.moveBill(bill(), sampleTable('3')), isNull);
+      // It has not moved, so nobody may be told so.
+      expect(await cubit.moveBill(bill(), sampleTable('3')), isNotNull);
       await first;
       expect(repository.sent, hasLength(1));
       expect(due(), '1:2180 2:1590');

@@ -38,6 +38,7 @@ services:
     environment:
       DATABASE_URL_FILE: /run/secrets/database_url
       REALM_MASTER_KEY_FILE: /run/secrets/realm_master_key
+      EVENTS: ${EVENTS:-true}
       ONLINE_ORDERING: ${ONLINE_ORDERING:-true}
       ITEM_OPTIONS: ${ITEM_OPTIONS:-true}
       PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}

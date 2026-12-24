@@ -39,6 +39,11 @@ enum IntegrationsStrings {
     paymentKey: 'Payment key',
     testAccount: 'This is a test account. No real money moves.',
     from: 'From your account at',
+    model: 'Model',
+    compatible:
+        'Other services with the same API work too. Enter their address.',
+    invalidText: 'Enter this without spaces or special characters.',
+    invalidAddress: 'Enter an address such as api.example.com/v1.',
     missing: 'This is missing.',
     replaceText: 'The key that is saved now is lost.',
     deleteText: 'What needs this key stops working. You can add a key again.',
@@ -86,6 +91,11 @@ enum IntegrationsStrings {
     paymentKey: 'Plačilni ključ (Payment key)',
     testAccount: 'To je testni račun. Pravi denar se ne premika.',
     from: 'Iz vašega računa pri ponudniku',
+    model: 'Model',
+    compatible:
+        'Delujejo tudi druge storitve z enakim API-jem. Vnesite njihov naslov.',
+    invalidText: 'Vnesite to brez presledkov in posebnih znakov.',
+    invalidAddress: 'Vnesite naslov, na primer api.example.com/v1.',
     missing: 'To manjka.',
     replaceText: 'Zdaj shranjeni ključ bo izgubljen.',
     deleteText:
@@ -128,6 +138,10 @@ enum IntegrationsStrings {
     required this.paymentKey,
     required this.testAccount,
     required this.from,
+    required this.model,
+    required this.compatible,
+    required this.invalidText,
+    required this.invalidAddress,
     required this.missing,
     required this.replaceText,
     required this.deleteText,
@@ -168,6 +182,10 @@ enum IntegrationsStrings {
   final String paymentKey;
   final String testAccount;
   final String from;
+  final String model;
+  final String compatible;
+  final String invalidText;
+  final String invalidAddress;
   final String missing;
   final String replaceText;
   final String deleteText;

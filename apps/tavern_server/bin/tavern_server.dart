@@ -223,6 +223,7 @@ Future<void> _serve() async {
   final besteronStandIn = _readStandIn();
   final isOrderingOn = _readSwitch('ONLINE_ORDERING', ifUnset: true);
   final areOptionsOn = _readSwitch('ITEM_OPTIONS', ifUnset: true);
+  final hasEvents = _readSwitch('EVENTS', ifUnset: true);
 
   final database = await _openDatabase(publicUrl: publicUrl);
   if (database == null) {
@@ -250,6 +251,7 @@ Future<void> _serve() async {
       cashReports: database?.cashReports,
       shifts: database?.shifts,
       recipes: database?.recipes,
+      events: database?.eventPublishing,
       statistics: database?.statistics,
       stock: database?.stock,
       integrations: database?.integrations,
@@ -259,7 +261,8 @@ Future<void> _serve() async {
       live: database?.live,
       push: database?.push,
       capabilities: VenueCapabilities(
-        // On by default. Without a database there is nowhere to keep an order.
+        // On by default. Without a database there is nowhere to keep anything.
+        eventsEnabled: database != null && hasEvents,
         onlineOrderingEnabled: database != null && isOrderingOn,
         itemOptionsEnabled: areOptionsOn,
       ),

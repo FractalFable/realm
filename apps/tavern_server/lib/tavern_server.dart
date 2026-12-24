@@ -11,6 +11,8 @@ import 'src/calls/endpoints/table_call_endpoints.dart';
 import 'src/calls/services/table_call_service.dart';
 import 'src/cash_reports/endpoints/cash_report_endpoints.dart';
 import 'src/cash_reports/services/cash_report_service.dart';
+import 'src/events/endpoints/event_endpoints.dart';
+import 'src/events/services/event_service.dart';
 import 'src/fiscal/endpoints/fiscal_endpoints.dart';
 import 'src/fiscal/services/fiscal_service.dart';
 import 'src/integrations/endpoints/integration_endpoints.dart';
@@ -56,6 +58,7 @@ export 'src/cash_reports/repositories/cash_report_repository.dart';
 export 'src/cash_reports/services/cash_report_service.dart';
 export 'src/db/tavern_database.dart';
 export 'src/events/repositories/event_repository.dart';
+export 'src/events/services/event_service.dart';
 export 'src/events/services/jpeg.dart';
 export 'src/fiscal/eblagajna/eblagajna_client.dart';
 export 'src/fiscal/eblagajna/eblagajna_provider.dart';
@@ -115,6 +118,7 @@ export 'src/venue/repositories/venue_repository.dart';
 /// The bar and the kitchen see their part of the orders in [tickets].
 /// Their screens hear about changes through [live], and their phones about new
 /// orders and calls through [push].
+/// Admins publish [events] and photos, if [capabilities] has them turned on.
 /// Admins see in [statistics] how much the venue sells. Orders take from the
 /// [stock], if the venue counts any.
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
@@ -131,6 +135,7 @@ RelicApp createTavernServerApp({
   CashReportService? cashReports,
   ShiftService? shifts,
   RecipeService? recipes,
+  EventService? events,
   IntegrationService? integrations,
   FiscalService? fiscal,
   TableCallService? calls,
@@ -200,6 +205,16 @@ RelicApp createTavernServerApp({
         }
         if (recipes != null) {
           registerRecipeEndpoints(app, recipes, staff.auth);
+        }
+        if (events != null && capabilities.eventsEnabled) {
+          registerEventEndpoints(
+            app,
+            events,
+            staff.auth,
+            reads: reads(),
+            // Each guest who opens a gallery asks for all of its photos.
+            photoReads: RateLimiter(maxRequests: 6000, trustProxy: trustProxy),
+          );
         }
         if (fiscal != null) {
           registerFiscalEndpoints(app, fiscal, staff.auth);
