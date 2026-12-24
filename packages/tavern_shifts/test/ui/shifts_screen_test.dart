@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
-import 'package:tavern_shifts/src/ui/shift_dialogs.dart';
 import 'package:tavern_shifts/src/ui/shifts_strings.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 
