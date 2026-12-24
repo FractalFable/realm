@@ -9,10 +9,10 @@ import 'events_page.dart';
 import 'events_strings.dart';
 import 'every_minute.dart';
 
-/// Opens the venue's events.
+/// Opens the venue's events and photos.
 ///
 /// Needs an [EventsCubit] above the navigator. Takes no space while there is
-/// nothing coming.
+/// nothing to show.
 class EventsButton extends StatefulWidget {
   /// Creates the button in the language [languageCode].
   const EventsButton({
@@ -36,15 +36,23 @@ class _EventsButtonState extends State<EventsButton> with EveryMinute {
   Widget build(BuildContext context) {
     final strings = EventsStrings.fromCode(widget.languageCode);
     final all = context.watch<EventsCubit>().state;
-    if (upcoming(all, widget.clock()).isEmpty) {
+    final hasEvents = upcoming(all, widget.clock()).isNotEmpty;
+    final hasPhotos = all?.galleries.isNotEmpty ?? false;
+    if (!hasEvents && !hasPhotos) {
       return const SizedBox.shrink();
     }
     return Semantics(
       identifier: 'tavern_events_button',
       child: TextButton.icon(
         key: const ValueKey('tavern_events_button'),
-        icon: const Icon(Icons.celebration_outlined),
-        label: Text(strings.events),
+        icon: Icon(
+          hasEvents ? Icons.celebration_outlined : Icons.photo_library_outlined,
+        ),
+        label: Text(switch ((hasEvents, hasPhotos)) {
+          (true, true) => strings.eventsAndPhotos,
+          (true, false) => strings.events,
+          _ => strings.photos,
+        }),
         onPressed: _open,
       ),
     );
