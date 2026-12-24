@@ -1,0 +1,123 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import 'tickets_strings.dart';
+
+/// One ticket, large enough to read from a few steps away.
+class TicketCard extends StatelessWidget {
+  /// Creates a card for [ticket].
+  const TicketCard({
+    required this.ticket,
+    required this.wait,
+    required this.isLate,
+    required this.strings,
+    required this.onDone,
+    super.key,
+  });
+
+  /// What to make.
+  final TicketDto ticket;
+
+  /// How long the guest has waited.
+  final Duration wait;
+
+  /// Whether that is too long.
+  final bool isLate;
+
+  /// The texts.
+  final TicketsStrings strings;
+
+  /// Called when it is made, or `null` while that is on its way.
+  final VoidCallback? onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final (background, foreground) = isLate
+        ? (colorScheme.errorContainer, colorScheme.onErrorContainer)
+        : (colorScheme.surfaceContainerHighest, colorScheme.onSurfaceVariant);
+    final id = 'tavern_tickets_done_${ticket.number}';
+    return Card.outlined(
+      margin: EdgeInsets.zero,
+      clipBehavior: .antiAlias,
+      child: Column(
+        crossAxisAlignment: .stretch,
+        children: [
+          ColoredBox(
+            color: background,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: Text(
+                      strings.table(ticket.table),
+                      style: textTheme.titleLarge?.copyWith(color: foreground),
+                    ),
+                  ),
+                  if (isLate)
+                    Icon(
+                      Icons.timer_outlined,
+                      color: foreground,
+                      semanticLabel: strings.late,
+                    ),
+                  Text(
+                    strings.wait(wait),
+                    style: textTheme.titleMedium?.copyWith(color: foreground),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: .stretch,
+              spacing: 8,
+              children: [
+                Text(strings.order(ticket.number), style: textTheme.bodyMedium),
+                for (final line in ticket.lines)
+                  Text(
+                    '${line.quantity} × ${line.name.resolve(strings.name)}',
+                    style: textTheme.titleLarge,
+                  ),
+                if (ticket.note case final note?)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colorScheme.tertiaryContainer,
+                      borderRadius: .circular(8),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(
+                        note,
+                        style: textTheme.bodyLarge?.copyWith(
+                          color: colorScheme.onTertiaryContainer,
+                        ),
+                      ),
+                    ),
+                  ),
+                Semantics(
+                  identifier: id,
+                  child: FilledButton(
+                    key: ValueKey(id),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(56),
+                    ),
+                    onPressed: onDone,
+                    child: Text(
+                      strings.done,
+                      semanticsLabel:
+                          '${strings.done}: ${strings.order(ticket.number)}',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
