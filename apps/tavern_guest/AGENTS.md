@@ -1,7 +1,7 @@
 # apps/tavern_guest
 
 - **Purpose**: Responsive Flutter web shell for Tavern guest ordering and discovery.
-- **Allowed deps**: `flutter_bloc`, `material_ui`, `realm_client`, `realm_core`, `realm_ui`, `tavern_core`, `tavern_guest_order`, `tavern_menu`, `tavern_venue` (zero `dart:io`, zero `grimoire_*`).
+- **Allowed deps**: `flutter_bloc`, `material_ui`, `realm_client`, `realm_core`, `realm_ui`, `tavern_core`, `tavern_guest_order`, `tavern_menu`, `tavern_protocol`, `tavern_venue` (zero `dart:io`, zero `grimoire_*`).
 - **Public API**: `lib/src/app.dart` (`TavernGuestApp`, `tableCodeIn`) and `lib/main.dart`.
 - **Commands**: `(cd apps/tavern_guest && flutter test --reporter=failures-only)` and `./scripts/check.sh --quiet`; start `tavern_server` with the example menu, then `node scripts/preview_app.mjs tavern_guest --api http://localhost:8080`.
 - **Ordering and calling the staff**: only with a scanned code (`/t/<code>`) and the capability `onlineOrderingEnabled`; preview it with `--page /t/<code>`.

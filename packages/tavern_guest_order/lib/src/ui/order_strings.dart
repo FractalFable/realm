@@ -42,6 +42,31 @@ enum OrderStrings {
     calledTooOften:
         'You have called several times already. Please wait a minute.',
     callFailed: 'We could not reach our staff. Please try again.',
+    payOnline: 'Pay online',
+    payAgain: 'Open the payment page again',
+    openingPayment: 'Opening the payment page',
+    bill: 'Your bill',
+    noBill: 'There is no bill yet.',
+    wholeTable:
+        'This is the bill for your whole table. You can only pay all of it '
+        'here. To split it, please ask our staff.',
+    due: 'To pay',
+    email: 'Email',
+    emailUse: 'The payment service needs your address. We do not keep it.',
+    badEmail: 'Please enter your email address.',
+    paymentPending:
+        'Somebody is paying this bill now. If you have paid, the '
+        'confirmation will show here. You do not need to pay again.',
+    paymentPaid: 'Your bill is paid. Thank you!',
+    paymentFailed: 'The payment did not go through.',
+    amountChanged: 'The bill has changed. Please check the new amount.',
+    somebodyPays:
+        'Somebody else at your table is paying right now. Please wait a '
+        'moment.',
+    paidTooOften: 'You have tried several times already. Please wait a minute.',
+    paymentAway:
+        'Online payment does not work right now. Please try again later, or '
+        'pay with our staff.',
   ),
   sl(
     add: 'Dodaj',
@@ -76,6 +101,30 @@ enum OrderStrings {
     billComes: 'Račun prihaja',
     calledTooOften: 'Klicali ste že večkrat. Počakajte minuto.',
     callFailed: 'Osebja nismo mogli poklicati. Poskusite znova.',
+    payOnline: 'Plačaj na spletu',
+    payAgain: 'Znova odpri stran za plačilo',
+    openingPayment: 'Odpiranje strani za plačilo',
+    bill: 'Vaš račun',
+    noBill: 'Računa še ni.',
+    wholeTable:
+        'To je račun za celo mizo. Tukaj ga lahko plačate samo v celoti. Če '
+        'ga želite razdeliti, se obrnite na osebje.',
+    due: 'Za plačilo',
+    email: 'E-pošta',
+    emailUse: 'Naslov potrebuje plačilna storitev. Mi ga ne shranimo.',
+    badEmail: 'Vnesite svoj e-poštni naslov.',
+    paymentPending:
+        'Ta račun nekdo pravkar plačuje. Če ste že plačali, se bo potrditev '
+        'pokazala tukaj. Ni vam treba plačati znova.',
+    paymentPaid: 'Račun je plačan. Hvala!',
+    paymentFailed: 'Plačilo ni uspelo.',
+    amountChanged: 'Račun se je spremenil. Preverite novi znesek.',
+    somebodyPays:
+        'Nekdo drug pri vaši mizi pravkar plačuje. Počakajte trenutek.',
+    paidTooOften: 'Poskusili ste že večkrat. Počakajte minuto.',
+    paymentAway:
+        'Spletno plačilo trenutno ne deluje. Poskusite pozneje ali plačajte '
+        'pri osebju.',
   );
 
   const OrderStrings({
@@ -105,6 +154,23 @@ enum OrderStrings {
     required this.billComes,
     required this.calledTooOften,
     required this.callFailed,
+    required this.payOnline,
+    required this.payAgain,
+    required this.openingPayment,
+    required this.bill,
+    required this.noBill,
+    required this.wholeTable,
+    required this.due,
+    required this.email,
+    required this.emailUse,
+    required this.badEmail,
+    required this.paymentPending,
+    required this.paymentPaid,
+    required this.paymentFailed,
+    required this.amountChanged,
+    required this.somebodyPays,
+    required this.paidTooOften,
+    required this.paymentAway,
   });
 
   /// Label of the button that puts an item in the cart.
@@ -185,6 +251,57 @@ enum OrderStrings {
   /// Shown when a call failed for any other reason.
   final String callFailed;
 
+  /// Label of the button that opens the payment page.
+  final String payOnline;
+
+  /// Label of the same button while a payment is open.
+  final String payAgain;
+
+  /// Read aloud while the payment page is on its way.
+  final String openingPayment;
+
+  /// Title of the page with the bill.
+  final String bill;
+
+  /// Shown there without a bill.
+  final String noBill;
+
+  /// Says whose bill it is.
+  final String wholeTable;
+
+  /// Label before what is left to pay.
+  final String due;
+
+  /// Label of the email address.
+  final String email;
+
+  /// Says what the address is for.
+  final String emailUse;
+
+  /// Shown under an address that is none.
+  final String badEmail;
+
+  /// Shown while a payment is open.
+  final String paymentPending;
+
+  /// Shown after the payment has arrived.
+  final String paymentPaid;
+
+  /// Shown after a payment that failed.
+  final String paymentFailed;
+
+  /// Shown when something else is due by now.
+  final String amountChanged;
+
+  /// Shown when another guest was first.
+  final String somebodyPays;
+
+  /// Shown when the server holds the table back for a while.
+  final String paidTooOften;
+
+  /// Shown when the payment service cannot be reached.
+  final String paymentAway;
+
   /// The texts for [languageCode], or the English ones.
   static OrderStrings fromCode(String languageCode) =>
       values.asNameMap()[languageCode] ?? en;
@@ -241,6 +358,23 @@ enum OrderStrings {
     .rateLimited => calledTooOften,
     .notFound => tableGone,
     _ => callFailed,
+  };
+
+  /// Says how the last payment for [bill] is doing. Once more is due, one that
+  /// has arrived is old news, and so is any other once nothing is due.
+  String? payment(GuestBillDto bill) => switch (bill.onlinePayment) {
+    .pending when bill.due.minorUnits > 0 => paymentPending,
+    .failed when bill.due.minorUnits > 0 => paymentFailed,
+    _ when bill.due.minorUnits == 0 => paymentPaid,
+    _ => null,
+  };
+
+  /// Says why a payment did not start.
+  String explainPayment(ApiError error) => switch (error) {
+    ApiError(code: .conflict, fieldErrors: {'payment': _}) => somebodyPays,
+    ApiError(code: .conflict) => amountChanged,
+    ApiError(code: .rateLimited) => paidTooOften,
+    _ => paymentAway,
   };
 
   /// Says why the server refused an order.
