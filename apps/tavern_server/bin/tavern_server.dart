@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:postgres/postgres.dart' show PgException;
-import 'package:realm_core/realm_core.dart' show parseHttpUri;
+import 'package:realm_core/realm_core.dart'
+    show IntegrationProvider, parseHttpUri;
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart';
 import 'package:tavern_core/tavern_core.dart' show VenueCapabilities;
@@ -152,6 +153,11 @@ const _venueHint =
     'No venue details yet, so guests see a placeholder. Add them with '
     '`tavern_server import-venue <file>`.';
 
+String _unreadableHint(List<IntegrationProvider> providers) =>
+    'The saved API keys for ${providers.map((p) => p.name).join(', ')} cannot be '
+    'read. Set REALM_MASTER_KEY to the master key that they were saved with, '
+    'or enter them again in the staff app.';
+
 /// The token is behind the `#`, which browsers never send to a server.
 String _setupHint(String token, Uri? publicUrl) {
   final path = '/staff/#/setup/$token';
@@ -208,6 +214,7 @@ Future<void> _serve() async {
       tables: database?.tables,
       orders: database?.orders,
       shifts: database?.shifts,
+      integrations: database?.integrations,
       live: database?.live,
       capabilities: VenueCapabilities(
         // Off by default, because staff cannot close a table's bill yet.
@@ -216,6 +223,8 @@ Future<void> _serve() async {
       ),
       trustProxy: _setting('TRUST_PROXY') == 'true',
     );
+    final unreadableKeys =
+        await database?.integrations.useNewestMasterKey() ?? const [];
     final setupToken = await database?.auth.newSetupToken();
     await _serveUntilStopped(
       app,
@@ -223,6 +232,7 @@ Future<void> _serve() async {
       port,
       hints: [
         if (needsVenue) _venueHint,
+        if (unreadableKeys.isNotEmpty) _unreadableHint(unreadableKeys),
         if (setupToken != null) _setupHint(setupToken, publicUrl),
       ],
     );

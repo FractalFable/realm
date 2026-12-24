@@ -5,6 +5,8 @@ import 'package:relic/relic.dart' hide Result;
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import 'src/integrations/endpoints/integration_endpoints.dart';
+import 'src/integrations/services/integration_service.dart';
 import 'src/menu/endpoints/menu_edit_endpoints.dart';
 import 'src/menu/endpoints/menu_endpoints.dart';
 import 'src/menu/repositories/menu_repository.dart';
@@ -21,6 +23,8 @@ import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
 
 export 'src/db/tavern_database.dart';
+export 'src/integrations/integration_settings.dart';
+export 'src/integrations/services/integration_service.dart';
 export 'src/menu/repositories/menu_edit_repository.dart';
 export 'src/menu/repositories/menu_repository.dart';
 export 'src/menu/repositories/postgres_menu_repository.dart';
@@ -39,7 +43,8 @@ export 'src/venue/repositories/venue_repository.dart';
 /// Creates the Tavern [RelicApp] router, serving [venue] and [menu].
 ///
 /// Staff can sign in only with [staff], which needs a database, and can then
-/// change the menu with [menuEditing], the [tables], and the [shifts].
+/// change the menu with [menuEditing], the [tables], the [shifts], and the API
+/// keys in [integrations].
 /// Guests can place [orders] if [capabilities] has online ordering turned on.
 /// Their screens hear about changes through [live].
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
@@ -52,6 +57,7 @@ RelicApp createTavernServerApp({
   TableService? tables,
   OrderService? orders,
   ShiftService? shifts,
+  IntegrationService? integrations,
   LiveHub? live,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
@@ -97,6 +103,9 @@ RelicApp createTavernServerApp({
         }
         if (shifts != null) {
           registerShiftEndpoints(app, shifts, staff.auth);
+        }
+        if (integrations != null) {
+          registerIntegrationEndpoints(app, integrations, staff.auth);
         }
         if (live != null) {
           app.serveLive(
