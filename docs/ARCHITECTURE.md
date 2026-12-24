@@ -116,6 +116,7 @@ apps/tavern_server  ──► tavern_protocol, tavern_core, realm_server_kit, re
 apps/grimoire_server ──► grimoire_core, realm_server_kit, realm_auth, realm_core
 packages/realm_vault                    (pure Dart server BYOK crypto, Tier 4)
 packages/realm_crypto                   (pure Dart AEAD and key derivation, app-neutral, Tier 4)
+packages/realm_web_push                 (Dart servers: notifications to browsers, app-neutral, Tier 4)
 ```
 
 | Package | Contains | May depend on | Never |
@@ -132,6 +133,7 @@ packages/realm_crypto                   (pure Dart AEAD and key derivation, app-
 | `realm_auth` | Accounts, sessions, invites, setup link, password hashing, with its own migrations | `realm_core`, `realm_protocol`, `realm_server_kit`, crypto lib | Flutter, any app's packages |
 | `realm_vault` | Server BYOK AEAD envelope encryption, key ring, `keyHint` masking, all under `lib/src/crypto/` | `realm_crypto` (its AEAD wrapper), `meta` | DB access, HTTP, any app's packages |
 | `realm_crypto` | AEAD (for client-side E2EE and `realm_vault`) + Argon2id/HKDF key derivation under `lib/src/crypto/` (Tier 4) | `cryptography`, `meta` | Flutter, IO, network, any app's packages |
+| `realm_web_push` | Web Push for servers: message encryption (RFC 8291), the sender's key (VAPID), and the client for push services (Tier 4) | `pointycastle` (pure Dart P-256; `cryptography` has none), `meta` | Flutter, DB access, any app's packages |
 | `realm_a2ui` | Optional generative UI ([A2UI](A2UI.md)) | `realm_core`, `realm_ui`, `a2ui_*` | Required by any non-AI core feature, any app's packages |
 
 Every package also takes `realm_lints` as a dev dependency and references siblings by version constraint, as [Monorepo](MONOREPO.md) requires.
