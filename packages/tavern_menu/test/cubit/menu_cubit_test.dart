@@ -90,4 +90,38 @@ void main() {
     slow.complete(ok);
     await expectLater(load, completes);
   });
+
+  test('hides an item only if no choice avoids the allergen', () {
+    bool isVisible(Set<Allergen> avoided) =>
+        MenuReady(coffeeMenu, avoided: avoided).visibleCategories.isNotEmpty;
+    expect(MenuReady(coffeeMenu).menuAllergens, [
+      Allergen.gluten,
+      Allergen.milk,
+      Allergen.nuts,
+    ]);
+    expect(isVisible(const {.milk}), isTrue);
+    expect(isVisible(const {.nuts}), isTrue);
+    expect(isVisible(const {.milk, .gluten}), isFalse);
+  });
+
+  test('a sold-out option is no way around an allergen', () {
+    MenuDto without(Set<String> soldOut) => coffeeMenu.copyWith(
+      optionGroups: [
+        for (final group in coffeeMenu.optionGroups)
+          group.withOptions([
+            for (final option in group.options)
+              option.withAvailability(
+                isAvailable: !soldOut.contains(option.id),
+              ),
+          ]),
+      ],
+    );
+    bool isVisible(Set<String> soldOut) => MenuReady(
+      without(soldOut),
+      avoided: const {.milk},
+    ).visibleCategories.isNotEmpty;
+    expect(isVisible(const {'Oat'}), isFalse); // Only cow's milk is left.
+    expect(isVisible(const {'Cow'}), isTrue);
+    expect(isVisible(const {'Cow', 'Oat'}), isTrue); // It is sold out.
+  });
 }

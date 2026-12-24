@@ -34,7 +34,7 @@ final class MenuFailure extends MenuState {
   int get hashCode => error.hashCode;
 }
 
-/// The menu, without items that contain an avoided allergen.
+/// The menu, without items that guests cannot have without an avoided allergen.
 final class MenuReady extends MenuState {
   /// Creates a ready state for [menu].
   MenuReady(this.menu, {Set<Allergen> avoided = const {}})
@@ -59,12 +59,39 @@ final class MenuReady extends MenuState {
     for (final allergen in Allergen.values)
       if (menu.categories
           .expand((category) => category.items)
-          .any((item) => item.allergens.contains(allergen)))
+          .any((item) => _allergensOf(item).contains(allergen)))
         allergen,
   ];
 
-  bool _isAllowed(MenuItemDto item) =>
-      item.allergens.intersection(avoided).isEmpty;
+  /// Also those that only an option brings along.
+  Iterable<Allergen> _allergensOf(MenuItemDto item) => [
+    ...item.allergens,
+    for (final group in menu.groupsOf(item))
+      for (final option in group.options) ...option.allergens,
+  ];
+
+  /// Whether a guest can have [item] without what they avoid. Each option says
+  /// what it contains, so one that they do not have to pick hides nothing.
+  bool _isAllowed(MenuItemDto item) {
+    bool isFree(Set<Allergen> allergens) =>
+        allergens.intersection(avoided).isEmpty;
+    // An item that is sold out stays, so there the sold-out options count too.
+    final isSoldOut = !menu.canOrder(item);
+    return isFree(item.allergens) &&
+        menu
+            .groupsOf(item)
+            .every(
+              (group) =>
+                  group.options
+                      .where(
+                        (option) =>
+                            (option.isAvailable || isSoldOut) &&
+                            isFree(option.allergens),
+                      )
+                      .length >=
+                  group.min,
+            );
+  }
 
   @override
   bool operator ==(Object other) =>

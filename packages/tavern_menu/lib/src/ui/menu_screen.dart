@@ -15,7 +15,7 @@ class MenuScreen extends StatelessWidget {
   final MenuLanguage language;
 
   /// Builds what a guest can do with an item that is not sold out, if anything.
-  final Widget Function(MenuItemDto item)? itemAction;
+  final Widget Function(MenuDto menu, MenuItemDto item)? itemAction;
 
   @override
   Widget build(BuildContext context) => BlocBuilder<MenuCubit, MenuState>(
@@ -81,7 +81,7 @@ class _MenuList extends StatelessWidget {
 
   final MenuReady state;
   final MenuLanguage language;
-  final Widget Function(MenuItemDto item)? itemAction;
+  final Widget Function(MenuDto menu, MenuItemDto item)? itemAction;
 
   @override
   Widget build(BuildContext context) {
@@ -119,10 +119,15 @@ class _MenuList extends StatelessWidget {
                 _MenuItemTile(
                   key: ValueKey('tavern_menu_item_${item.id}'),
                   item: item,
+                  groups: state.menu.groupsOf(item),
+                  isAvailable: state.menu.canOrder(item),
                   language: language,
                 ),
-                if (itemAction case final build? when item.isAvailable)
-                  Align(alignment: .centerRight, child: build(item)),
+                if (itemAction case final build? when state.menu.canOrder(item))
+                  Align(
+                    alignment: .centerRight,
+                    child: build(state.menu, item),
+                  ),
               ],
             ],
           ],
@@ -169,9 +174,19 @@ class _AllergenFilter extends StatelessWidget {
 }
 
 class _MenuItemTile extends StatelessWidget {
-  const _MenuItemTile({required this.item, required this.language, super.key});
+  const _MenuItemTile({
+    required this.item,
+    required this.groups,
+    required this.isAvailable,
+    required this.language,
+    super.key,
+  });
 
   final MenuItemDto item;
+
+  /// What guests can choose about it.
+  final List<OptionGroupDto> groups;
+  final bool isAvailable;
   final MenuLanguage language;
 
   @override
@@ -179,13 +194,9 @@ class _MenuItemTile extends StatelessWidget {
     final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
     final muted = colorScheme.onSurfaceVariant;
     final titleStyle = textTheme.titleMedium?.copyWith(
-      color: item.isAvailable ? null : muted,
+      color: isAvailable ? null : muted,
     );
-    final allergens = [
-      for (final allergen in Allergen.values)
-        if (item.allergens.contains(allergen))
-          allergen.label.resolve(language.name),
-    ];
+    final allergens = _names(item.allergens);
     return MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -204,9 +215,7 @@ class _MenuItemTile extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  item.isAvailable
-                      ? language.price(item.price)
-                      : language.soldOut,
+                  isAvailable ? language.price(item.price) : language.soldOut,
                   style: titleStyle,
                 ),
               ],
@@ -218,12 +227,32 @@ class _MenuItemTile extends StatelessWidget {
               ),
             if (allergens.isNotEmpty)
               Text(
-                '${language.contains}: ${allergens.join(', ')}',
+                '${language.contains}: $allergens',
                 style: textTheme.bodySmall?.copyWith(color: muted),
               ),
+            for (final group in groups)
+              if (group.options.any((option) => option.isAvailable))
+                Text(
+                  '${group.name.resolve(language.name)}: '
+                  '${group.options.where((o) => o.isAvailable).map(_option).join(', ')}',
+                  style: textTheme.bodySmall?.copyWith(color: muted),
+                ),
           ],
         ),
       ),
     );
   }
+
+  /// Such as `Oat milk +€0.40 (Gluten)`.
+  String _option(MenuOptionDto option) => [
+    option.name.resolve(language.name),
+    if (option.price.minorUnits > 0) '+${language.price(option.price)}',
+    if (_names(option.allergens) case final names when names.isNotEmpty)
+      '($names)',
+  ].join(' ');
+
+  String _names(Set<Allergen> allergens) => [
+    for (final allergen in Allergen.values)
+      if (allergens.contains(allergen)) allergen.label.resolve(language.name),
+  ].join(', ');
 }
