@@ -5,7 +5,13 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import '../repositories/table_repository.dart';
 
 /// Manages the venue's tables and the codes that guests scan.
-class TableService(final TableRepository _tables) {
+class TableService(
+  final TableRepository _tables, {
+
+  /// Called after a table has another name, or is gone, such as to tell the
+  /// staff's screens.
+  final void Function()? _onChanged,
+}) {
   /// Every table, with its code.
   Future<TableListDto> list() => _tables.list();
 
@@ -32,7 +38,7 @@ class TableService(final TableRepository _tables) {
     }
     return switch (request.id) {
       null => await _tables.add(name: name, zone: zone, code: .random()),
-      final id => await _tables.rename(id, name: name, zone: zone),
+      final id => _announced(await _tables.rename(id, name: name, zone: zone)),
     };
   }
 
@@ -41,5 +47,13 @@ class TableService(final TableRepository _tables) {
       _tables.setCode(id, .random());
 
   /// Removes a table.
-  Future<ApiResult<void>> delete(String id) => _tables.delete(id);
+  Future<ApiResult<void>> delete(String id) async =>
+      _announced(await _tables.delete(id));
+
+  ApiResult<void> _announced(ApiResult<void> result) {
+    if (result.isOk) {
+      _onChanged?.call();
+    }
+    return result;
+  }
 }
