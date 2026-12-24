@@ -34,6 +34,7 @@ RULES: list[tuple[int, list[str]]] = [
         "**/e2ee/**", "**/migrations/**", "**/integrations/**",
         "packages/realm_auth/**", "packages/realm_vault/**", "packages/realm_crypto/**",
         "docs/CONFIG_AND_SECRETS.md", "scripts/deploy*", "compose*.y*ml", "compose.production*", "**/Caddyfile",
+        "deploy/**",
         ".claude/agents/security-auditor.md",
     ]),
     (3, [
@@ -44,7 +45,7 @@ RULES: list[tuple[int, list[str]]] = [
         # What judges the agents' work: a change always gets a review.
         "scripts/changes.py", "scripts/pr_gate.py", "scripts/ship.py", "scripts/check.sh",
         "scripts/check_hygiene.py", "scripts/run_flows.mjs", "scripts/preview_app.mjs",
-        "scripts/run_order_e2e.mjs", "scripts/evals.py", "scripts/post_edit_format.sh", "evals/**",
+        "scripts/run_order_e2e.mjs", "scripts/test_deploy.sh", "scripts/evals.py", "scripts/post_edit_format.sh", "evals/**",
     ]),
     (1, ["**/*.md", ".gitignore", "scripts/check_updates.py"]),
 ]

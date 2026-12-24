@@ -1,0 +1,8 @@
+.git
+.claude
+**/.dart_tool
+**/build
+# Never let secrets or a venue's data into an image.
+**/.env
+**/secrets
+**/backups
