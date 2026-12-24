@@ -20,6 +20,14 @@ abstract interface class GuestOrderRepository {
 
   /// Fetches what the table has called for, and nobody has finished yet.
   Future<ApiResult<MyTableCallsDto>> fetchCalls(TableCode code);
+
+  /// Fetches the bill of the newest order that belongs to [tokens].
+  Future<ApiResult<MyBillDto>> fetchBill(List<OrderToken> tokens);
+
+  /// Prepares the page where the guest pays that bill.
+  Future<ApiResult<StartedOnlinePaymentDto>> startPayment(
+    StartOnlinePaymentRequest request,
+  );
 }
 
 /// Talks to the Tavern server.
@@ -48,6 +56,20 @@ final class ApiGuestOrderRepository implements GuestOrderRepository {
   @override
   Future<ApiResult<MyTableCallsDto>> fetchCalls(TableCode code) =>
       _api.call(getMyTableCalls, MyTableCallsRequest(code));
+
+  @override
+  Future<ApiResult<MyBillDto>> fetchBill(List<OrderToken> tokens) =>
+      _api.call(getMyBill, MyOrdersRequest(tokens));
+
+  @override
+  Future<ApiResult<StartedOnlinePaymentDto>> startPayment(
+    StartOnlinePaymentRequest request,
+  ) => _api.call(
+    startOnlinePayment,
+    request,
+    // The server asks the payment service up to four questions first.
+    timeout: const Duration(seconds: 75),
+  );
 }
 
 /// Keeps orders in memory. For tests and previews.
@@ -75,6 +97,15 @@ class FakeGuestOrderRepository implements GuestOrderRepository {
   /// The errors for the next requests about [calls].
   final List<ApiError> callErrors = [];
 
+  /// The bill of the table.
+  GuestBillDto? bill;
+
+  /// Every payment that somebody started.
+  final List<StartOnlinePaymentRequest> payments = [];
+
+  /// The errors for the next requests about [bill] and [payments].
+  final List<ApiError> billErrors = [];
+
   /// Whether the next order or call arrives although its answer is an error.
   bool losesAnswer = false;
 
@@ -83,9 +114,9 @@ class FakeGuestOrderRepository implements GuestOrderRepository {
 
   Future<ApiResult<T>> _answer<T>(
     T Function() run, [
-    List<ApiError>? callErrors,
+    List<ApiError>? otherErrors,
   ]) async {
-    final errors = callErrors ?? this.errors;
+    final errors = otherErrors ?? this.errors;
     final error = errors.isEmpty ? null : errors.removeAt(0);
     await delay;
     return error == null ? Ok(run()) : Err(error);
@@ -145,4 +176,19 @@ class FakeGuestOrderRepository implements GuestOrderRepository {
   @override
   Future<ApiResult<MyTableCallsDto>> fetchCalls(TableCode code) =>
       _answer(() => MyTableCallsDto(calls), callErrors);
+
+  @override
+  Future<ApiResult<MyBillDto>> fetchBill(List<OrderToken> tokens) =>
+      _answer(() => MyBillDto(bill), billErrors);
+
+  @override
+  Future<ApiResult<StartedOnlinePaymentDto>> startPayment(
+    StartOnlinePaymentRequest request,
+  ) {
+    payments.add(request);
+    return _answer(
+      () => StartedOnlinePaymentDto(Uri.https('example.com', '/pay')),
+      billErrors,
+    );
+  }
 }

@@ -1,10 +1,14 @@
-/// Guest ordering for Tavern: cart, placing an order, and how it is doing.
+/// Guest ordering for Tavern: cart, placing an order, how it is doing, and
+/// paying online.
 library;
 
+export 'src/cubit/bill_cubit.dart';
 export 'src/cubit/cart_cubit.dart';
 export 'src/cubit/my_orders_cubit.dart';
 export 'src/cubit/table_calls_cubit.dart';
 export 'src/cubit/table_cubit.dart';
+export 'src/payment/no_payment_page.dart'
+    if (dart.library.js_interop) 'src/payment/browser_payment_page.dart';
 export 'src/repositories/guest_order_repository.dart';
 export 'src/storage/memory_store.dart'
     if (dart.library.js_interop) 'src/storage/browser_store.dart';

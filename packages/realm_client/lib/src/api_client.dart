@@ -17,10 +17,13 @@ class ApiClient({
   final http.Client _http = httpClient ?? http.Client();
 
   /// Sends [body] to [endpoint], filling `:name` path segments from [params].
+  /// Some answers need another [timeout], such as when the server has to ask
+  /// somebody else first.
   Future<ApiResult<Res>> call<Req, Res>(
     Endpoint<Req, Res> endpoint,
     Req body, {
     Map<String, String> params = const {},
+    Duration? timeout,
   }) async {
     final request = http.Request(
       endpoint.method.wireName,
@@ -33,7 +36,7 @@ class ApiClient({
 
     final http.Response response;
     try {
-      response = await _send(request).timeout(timeout);
+      response = await _send(request).timeout(timeout ?? this.timeout);
     } on TimeoutException {
       return Err(
         ApiError(code: .networkError, message: 'The server did not answer.'),
