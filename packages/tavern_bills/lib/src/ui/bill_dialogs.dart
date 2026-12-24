@@ -78,7 +78,7 @@ Future<bool> confirmPayment(
     builder: (context) => AlertDialog(
       scrollable: true,
       title: Text(strings.takeQuestion(method, amount)),
-      content: Text(strings.cannotUndo),
+      content: Text(strings.canUndo),
       actions: [
         _cancelButton(context, strings),
         control(

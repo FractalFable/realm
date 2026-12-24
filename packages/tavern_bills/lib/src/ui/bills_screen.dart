@@ -9,6 +9,7 @@ import 'bill_controls.dart';
 import 'bill_dialogs.dart';
 import 'bill_view.dart';
 import 'bills_strings.dart';
+import 'paid_bills_view.dart';
 
 /// Shows [bill], to take payments for it or to move it, and says afterwards what
 /// happened. Needs a [BillsCubit] above [context].
@@ -35,12 +36,27 @@ class BillsScreen extends StatelessWidget {
         builder: (context, screen) => Column(
           crossAxisAlignment: .stretch,
           children: [
-            Semantics(
-              header: true,
-              child: Text(
-                strings.title,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      strings.title,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                  ),
+                ),
+                control(
+                  'paid_button',
+                  (key) => TextButton.icon(
+                    key: key,
+                    onPressed: () => unawaited(showPaidBills(context)),
+                    icon: const Icon(Icons.history),
+                    label: Text(strings.paidBills),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             if (state.open != null && (state.error != null || !state.isLive))
