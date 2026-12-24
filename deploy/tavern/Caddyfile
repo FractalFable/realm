@@ -1,0 +1,53 @@
+# One address for everything: guests at /, staff at /staff/, the server at /api/.
+{
+	admin off
+}
+
+# Unknown paths, such as a table's /t/<code>, open the app. File names stay the
+# same between versions, so browsers ask each time whether a file has changed.
+(app) {
+	header Cache-Control no-cache
+	try_files {path} /index.html
+	file_server
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# Pages may load and reach only this server, so injected code can neither
+		# run nor send anything away. Flutter needs 'wasm-unsafe-eval' to draw, and
+		# 'unsafe-inline' for its <style> elements; neither lets a script in.
+		# scripts/run_order_e2e.mjs runs the apps under this line.
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
+		Cross-Origin-Opener-Policy same-origin
+		Cross-Origin-Resource-Policy same-origin
+		Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
+		Referrer-Policy same-origin
+		Strict-Transport-Security max-age=31536000
+		X-Content-Type-Options nosniff
+		-Server
+		defer
+	}
+
+	handle /api/* {
+		reverse_proxy tavern_server:8080
+	}
+
+	# The venue's own pictures, such as its logo.
+	handle_path /branding/* {
+		root /srv/branding
+		header Cache-Control no-cache
+		file_server
+	}
+
+	redir /staff /staff/ 308
+	handle_path /staff/* {
+		root /srv/staff
+		import app
+	}
+	handle {
+		root /srv/guest
+		import app
+	}
+}

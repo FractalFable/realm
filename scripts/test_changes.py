@@ -31,6 +31,8 @@ class TierOf(unittest.TestCase):
             "packages/realm_crypto/README.md": 4,
             "docs/CONFIG_AND_SECRETS.md": 4,
             "compose.yaml": 4,
+            "deploy/tavern/backup.sh": 4,
+            "scripts/test_deploy.sh": 3,
             "compose.production.yml": 4,
             "compose.production.env": 4,
             ".claude/agents/security-auditor.md": 4,

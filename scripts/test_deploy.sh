@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Installs Tavern from deploy/tavern as its README says, orders something in a
+# real browser, and restores a backup. Needs Docker, Node with Playwright, and
+# ports 80 and 443. Everything it creates is gone afterwards.
+#
+#   ./scripts/test_deploy.sh [--no-build]
+set -euo pipefail
+cd "$(dirname "$0")/../deploy/tavern"
+
+fail() { echo "DEPLOY_FAILED: $*" >&2; exit 1; }
+
+# These would belong to a real installation, which this must not touch.
+for path in .env secrets backups branding import; do
+  [[ ! -e "$path" ]] || fail "deploy/tavern/$path is already there"
+done
+export COMPOSE_PROJECT_NAME=tavern_test
+export DOMAIN=localhost ONLINE_ORDERING=true
+# As the README says for a machine without IPv6.
+[[ -e /proc/sys/net/ipv6 ]] || export IPV6=false
+
+clean_up() {
+  local status=$?
+  ((status == 0)) || docker compose logs --tail 40 >&2 || true
+  docker compose down --volumes --timeout 5 > /dev/null 2>&1 || true
+  # Docker made the backup folder, so it belongs to root.
+  docker run --rm --volume "$PWD:/here" postgres:16-alpine rm -rf /here/backups || true
+  rm -rf .env secrets branding import
+}
+trap clean_up EXIT
+trap 'echo "DEPLOY_FAILED: line $LINENO" >&2' ERR
+
+./init.sh
+[[ "${1:-}" == --no-build ]] || docker compose build --quiet
+docker compose up --detach --no-build --wait --wait-timeout 120
+
+# The example venue, with a logo of its own.
+mkdir import
+cp ../../apps/tavern_server/example/menu.json import/
+base64 -d > branding/logo.png <<< iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
+python3 - << 'PY'
+import json
+venue = json.load(open("../../apps/tavern_server/example/example_venue.json"))
+venue["branding"]["logoUrl"] = "https://localhost/branding/logo.png"
+json.dump(venue, open("import/example_venue.json", "w"))
+PY
+chmod -R a+rX import branding
+server=(docker compose run --rm -T --volume "$PWD/import:/import:ro" tavern_server)
+"${server[@]}" import-venue /import/example_venue.json
+"${server[@]}" import-menu /import/menu.json
+
+headers="$(curl -sk --head https://localhost/t/unknown)"
+for wanted in "^HTTP/2 200" "^content-security-policy: default-src 'none'" "^x-content-type-options: nosniff"; do
+  grep -qi "$wanted" <<< "$headers" || fail "no $wanted in: $headers"
+done
+
+token="$(docker compose logs tavern_server | grep -o '/setup/[A-Za-z0-9_-]*' | tail -1 | cut -d/ -f3)"
+node ../../scripts/run_order_e2e.mjs --deployed https://localhost "$token"
+
+# Guests cannot get around the limits by making up an address.
+# 1300 is more than two of its one-minute windows allow.
+codes="$(seq 1300 | xargs -P 20 -I{} curl -sk -o /dev/null -w '%{http_code}\n' \
+  -H 'X-Forwarded-For: 192.0.2.{}' https://localhost/api/v1/bootstrap | sort -u)"
+grep -q 429 <<< "$codes" || fail "a made-up X-Forwarded-For avoids the rate limit"
+
+# Back up, lose the orders, and get them back.
+query() { docker compose exec -T postgres psql -U postgres -d tavern -XAtc "$1"; }
+restore() { docker compose run --rm -T backup restore "$@"; }
+before="$(docker compose exec -T postgres pg_dump -U postgres --data-only --restrict-key=x tavern | sha256sum)"
+docker compose exec -T backup sh /backup.sh now
+file="$(docker compose exec -T backup sh -c 'ls -t /backups/tavern-*.dump | head -1')"
+file="${file##*/}"
+refusal="$(restore "$file" 2>&1)" && fail "restored while the server was running"
+grep -q "database is in use" <<< "$refusal" || fail "$refusal"
+docker compose stop tavern_server
+query 'SET ROLE tavern; DROP TABLE orders CASCADE; CREATE TABLE newer (id int)' > /dev/null
+restore "$file"
+restore "$file" --discard # A restored database can be restored again.
+after="$(docker compose exec -T postgres pg_dump -U postgres --data-only --restrict-key=x tavern | sha256sum)"
+[[ "$before" == "$after" ]] || fail "the restored data differs"
+docker compose up --detach --no-build --wait --wait-timeout 60 tavern_server
+echo "DEPLOY_OK: installed, ordered, and restored a backup"

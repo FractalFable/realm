@@ -4,11 +4,13 @@
 // goes. Real apps, real server, and an empty Postgres that is gone afterwards.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
+//        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
 // `--no-build` uses the web builds that are there, such as those of
 // run_flows.mjs, and builds only what is missing. Needs the Postgres programs,
-// as the server tests do. Saves screenshots in build/preview/order_e2e.
+// as the server tests do. `--deployed` uses a new installation
+// that is already running (see test_deploy.sh). Saves screenshots in build/preview/order_e2e.
 import { execFileSync, spawn } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { createRequire } from 'node:module';
 import { createServer as createNetServer } from 'node:net';
@@ -92,6 +94,9 @@ const types = {
   '.json': 'application/json', '.wasm': 'application/wasm', '.css': 'text/css',
 };
 
+// What the apps may load and reach once deployed. Breaking it is a console error.
+const policy = readFileSync(join(root, 'deploy/tavern/Caddyfile'), 'utf8').match(/Content-Security-Policy "(.+)"/)[1];
+
 /** Serves the web build of `app`, and passes /api/ on, as Caddy does. */
 async function serveApp(app, apiPort) {
   const dir = join(root, 'apps', app, 'build/web');
@@ -115,7 +120,7 @@ async function serveApp(app, apiPort) {
       if (extname(file)) return res.writeHead(404).end();
       file = join(dir, 'index.html'); // Such as /t/<code>.
     }
-    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'content-security-policy': policy });
     createReadStream(file).pipe(res);
   });
   server.on('upgrade', (req, socket) => {
@@ -136,15 +141,18 @@ async function serveApp(app, apiPort) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
+const deployed = process.argv[2] === '--deployed';
 const problems = [];
+const loaded = new Set(); // Addresses.
 
 /** Opens `url` for `who`, with helpers that find things as a screen reader does. */
 async function open(browser, who, url, viewport) {
-  const page = await browser.newPage({ viewport, locale: 'en-GB' });
+  const page = await browser.newPage({ viewport, locale: 'en-GB', ignoreHTTPSErrors: deployed });
   page.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
   page.on('console', (m) => {
     if (m.type() === 'error' || m.text().includes('EXCEPTION CAUGHT')) problems.push(`${who}: ${m.text().slice(0, 600)}`);
   });
+  page.on('response', (r) => r.ok() && loaded.add(r.url()));
   await page.goto(url);
   const enable = page.locator('flt-semantics-placeholder');
   await enable.waitFor({ state: 'attached', timeout: 45000 });
@@ -160,7 +168,18 @@ async function open(browser, who, url, viewport) {
   return {
     page,
     tap: (id) => act(id),
-    type: (id, text) => act(id, () => page.keyboard.insertText(text)),
+    // Flutter moves the focus to its own field a moment after the tap, and text
+    // that comes before that is lost.
+    type: async (id, text) => {
+      for (let tries = 0; tries < 5; tries++) {
+        await act(id);
+        await page.keyboard.press('ControlOrMeta+A');
+        await page.keyboard.insertText(text);
+        await page.waitForTimeout(200);
+        if ((await page.evaluate(() => document.activeElement?.value)) === text) return;
+      }
+      throw new Error(`${who}: cannot type into ${id}`);
+    },
     sees: (text, timeout = 10000) =>
       page
         .waitForFunction(
@@ -183,9 +202,14 @@ mkdirSync(outDir, { recursive: true });
 let browser;
 let pages = {};
 try {
-  const { port, token } = await startTavern(await startPostgres());
-  const guestUrl = await serveApp('tavern_guest', port);
-  const staffUrl = await serveApp('tavern_staff', port);
+  let [, , , guestUrl, token] = process.argv;
+  let staffUrl = `${guestUrl}/staff`;
+  if (!deployed) {
+    const tavern = await startTavern(await startPostgres());
+    token = tavern.token;
+    guestUrl = await serveApp('tavern_guest', tavern.port);
+    staffUrl = await serveApp('tavern_staff', tavern.port);
+  }
   browser = await chromium.launch({ channel: process.env.PREVIEW_CHANNEL });
 
   const staff = await open(browser, 'staff', `${staffUrl}/#/setup/${token}`, { width: 1280, height: 800 });
@@ -205,6 +229,10 @@ try {
   const guest = await open(browser, 'guest', `${guestUrl}/t/${tables[0].code}`, { width: 390, height: 844 });
   pages.guest = guest.page;
   await guest.sees('Table 12');
+  for (let waits = 0; deployed && !loaded.has(`${guestUrl}/branding/logo.png`); waits++) {
+    if (waits === 40) throw new Error('guest: no logo');
+    await guest.page.waitForTimeout(250);
+  }
   await guest.tap('tavern_order_add_lager');
   await guest.tap('tavern_order_more_lager');
   await guest.tap('tavern_order_cart_button');

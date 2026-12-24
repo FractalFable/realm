@@ -33,3 +33,8 @@ config.local.json
 # Agent worktrees
 .claude/worktrees/
 .claude/settings.local.json
+
+# Passwords, settings and backups of a server (deploy/)
+deploy/*/secrets/
+deploy/*/backups/
+deploy/*/branding/
