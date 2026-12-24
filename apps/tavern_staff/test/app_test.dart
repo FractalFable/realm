@@ -19,6 +19,7 @@ import 'package:tavern_staff/src/muted_sounds.dart';
 import 'package:tavern_staff/src/order_board.dart';
 import 'package:tavern_staff/src/station_display.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
+import 'package:tavern_statistics/tavern_statistics.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
 
@@ -80,6 +81,7 @@ void main() {
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -103,6 +105,7 @@ void main() {
     final server = FakeNotificationRepository();
     await tester.pumpWidget(
       TavernStaffApp(
+        statisticsRepository: FakeStatisticsRepository(),
         cashReportRepository: FakeCashReportRepository(),
         bootstrap: _venue,
         authRepository: staff,
@@ -147,6 +150,7 @@ void main() {
     final server = FakeNotificationRepository();
     await tester.pumpWidget(
       TavernStaffApp(
+        statisticsRepository: FakeStatisticsRepository(),
         cashReportRepository: FakeCashReportRepository(),
         bootstrap: _venue,
         authRepository: staff,
@@ -199,6 +203,7 @@ void main() {
           billRepository: FakeBillRepository(),
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
+          statisticsRepository: FakeStatisticsRepository(),
         ),
       );
       await tester.pumpAndSettle();
@@ -243,6 +248,7 @@ void main() {
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -274,6 +280,7 @@ void main() {
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -342,6 +349,7 @@ void main() {
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -387,6 +395,7 @@ void main() {
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -427,6 +436,7 @@ void main() {
     );
     await tester.pumpWidget(
       TavernStaffApp(
+        statisticsRepository: FakeStatisticsRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         billRepository: FakeBillRepository(),
@@ -478,6 +488,7 @@ void main() {
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
         bootstrap: _venue,
         authRepository: auth,
         staffRepository: FakeStaffRepository(const []),
@@ -523,6 +534,7 @@ void main() {
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
         bootstrap: _venue,
         authRepository: auth,
         staffRepository: FakeStaffRepository(const []),
@@ -590,6 +602,7 @@ void main() {
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -657,6 +670,7 @@ void main() {
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -713,6 +727,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        statisticsRepository: FakeStatisticsRepository(),
         bootstrap: _venue,
         authRepository: _signedIn(),
         staffRepository: FakeStaffRepository(const []),
@@ -832,6 +847,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
       ),
@@ -984,6 +1000,7 @@ void main() {
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
         themeMode: .light,
       ),
     );
@@ -1011,6 +1028,7 @@ void main() {
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
         themeMode: .dark,
       ),
     );
@@ -1021,6 +1039,48 @@ void main() {
     ).colorScheme;
     expect(darkScheme.brightness, Brightness.dark);
     expect(darkScheme.primary, isNot(equals(lightScheme.primary)));
+  });
+
+  testWidgets('admins see the statistics until the role is gone', (
+    tester,
+  ) async {
+    final auth = _signedIn();
+    auth.session = auth.session!.copyWith(role: .admin);
+    final statistics = FakeStatisticsRepository();
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      TavernStaffApp(
+        cashReportRepository: FakeCashReportRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
+        bootstrap: _venue,
+        authRepository: auth,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
+        shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
+        statisticsRepository: statistics,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(find.text('More'));
+    await tap(find.text('Statistics'));
+    expect(find.text('Nothing was sold in this time.'), findsOneWidget);
+
+    auth.session = auth.session!.copyWith(role: .member);
+    statistics.errors.add(ApiError(code: .forbidden, message: 'No.'));
+    await tap(key('tavern_statistics_refresh_button'));
+    expect(key('tavern_statistics_period'), findsNothing);
+    expect(find.text('Settings'), findsWidgets);
   });
 
   testWidgets('phones keep what does not fit behind a button', (tester) async {
@@ -1048,6 +1108,7 @@ void main() {
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -1111,6 +1172,7 @@ void main() {
           billRepository: FakeBillRepository(),
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
+          statisticsRepository: FakeStatisticsRepository(),
           themeMode: .light,
         ),
       );

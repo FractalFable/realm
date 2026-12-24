@@ -13,6 +13,7 @@ import 'order_board.dart';
 import 'settings.dart';
 import 'shift_schedule.dart';
 import 'staff_accounts.dart';
+import 'statistics.dart';
 import 'table_editing.dart';
 
 /// The frame around every section of the staff app.
@@ -46,6 +47,7 @@ class _StaffShellState extends State<StaffShell> {
   static const _forAdmins = <_Section>[
     (key: 'tables', label: 'Tables', icon: Icons.table_bar_outlined),
     (key: 'staff', label: 'Staff', icon: Icons.groups_outlined),
+    (key: 'statistics', label: 'Statistics', icon: Icons.bar_chart_outlined),
   ];
 
   void _select(int index) => setState(() => _selected = index);
@@ -159,6 +161,7 @@ class _StaffShellState extends State<StaffShell> {
                           venueName: widget.bootstrap.branding.name,
                         ),
                         'staff' => const StaffAccounts(),
+                        'statistics' => const Statistics(),
                         'settings' => SettingsSection(
                           capabilities: widget.bootstrap.capabilities,
                           isAdmin: isAdmin,
