@@ -7,6 +7,7 @@ import 'package:tavern_core/tavern_core.dart';
 
 import 'menu_editing.dart';
 import 'order_board.dart';
+import 'settings.dart';
 import 'shift_schedule.dart';
 import 'staff_accounts.dart';
 import 'table_editing.dart';
@@ -97,34 +98,13 @@ class _StaffShellState extends State<StaffShell> {
                         venueName: widget.bootstrap.branding.name,
                       ),
                       'staff' => const StaffAccounts(),
-                      _ => Column(
-                        crossAxisAlignment: .start,
-                        children: [
-                          Text(
-                            active.label,
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                          const SizedBox(height: 12),
-                          Card.outlined(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: .start,
-                                children: [
-                                  Text(
-                                    'Online Ordering: '
-                                    '${widget.bootstrap.capabilities.onlineOrderingEnabled ? "Enabled" : "Off"}',
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'A2UI Copilot: '
-                                    '${widget.bootstrap.capabilities.aiAssistantEnabled ? "Ready" : "Configure BYOK key"}',
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
+                      'settings' => SettingsSection(
+                        capabilities: widget.bootstrap.capabilities,
+                        isAdmin: isAdmin,
+                      ),
+                      _ => Text(
+                        active.label,
+                        style: Theme.of(context).textTheme.headlineSmall,
                       ),
                     },
                   ),

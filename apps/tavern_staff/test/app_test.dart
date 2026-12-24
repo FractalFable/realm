@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
@@ -67,6 +68,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -98,6 +100,7 @@ void main() {
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
           shiftRepository: FakeShiftRepository(),
+          integrationRepository: FakeIntegrationRepository(),
         ),
       );
       await tester.pumpAndSettle();
@@ -136,6 +139,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -161,6 +165,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -219,6 +224,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -258,6 +264,7 @@ void main() {
         tableRepository: tables,
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -299,6 +306,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: shifts,
+        integrationRepository: FakeIntegrationRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -318,6 +326,54 @@ void main() {
     await tap(key('save_button'));
     expect(shifts.shifts.single.accountId, 'a1');
     expect(find.text('Ana (you)'), findsOneWidget);
+  });
+
+  testWidgets('admins manage API keys in the settings', (tester) async {
+    final auth = _signedIn();
+    final integrations = FakeIntegrationRepository();
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: auth,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        shiftRepository: FakeShiftRepository(),
+        integrationRepository: integrations,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(find.text('Settings'));
+    expect(key('tavern_staff_api_keys'), findsNothing); // Not for everyone.
+
+    auth.session = auth.session!.copyWith(role: .admin);
+    final context = tester.element(key('tavern_staff_scaffold'));
+    await context.read<SessionCubit>().refresh();
+    await tester.pumpAndSettle();
+    await tap(key('tavern_staff_api_keys'));
+    await tester.enterText(key('tavern_auth_password_field'), 'kava ob petih');
+    await tap(key('tavern_auth_submit_button'));
+    await tap(key('tavern_integrations_edit_aiLlm'));
+    await tester.enterText(key('tavern_integrations_key_field'), 'new-key');
+    await tap(key('tavern_integrations_confirm_button'));
+    expect(integrations.lastKey, 'new-key');
+
+    // The server no longer counts the password.
+    auth.session = auth.session!.copyWith(isElevated: false);
+    integrations.errors.add(ApiError(code: .forbidden, message: 'Confirm.'));
+    await tap(key('tavern_integrations_delete_aiLlm'));
+    await tap(key('tavern_integrations_confirm_button'));
+    expect(key('tavern_auth_password_field'), findsOneWidget);
+
+    await tap(key('tavern_staff_settings_back'));
+    expect(key('tavern_staff_api_keys'), findsOneWidget);
   });
 
   testWidgets('an own change counts, also after leaving the section', (
@@ -341,6 +397,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -401,6 +458,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: orders,
         shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -517,6 +575,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
         themeMode: .light,
       ),
     );
@@ -538,6 +597,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
         themeMode: .dark,
       ),
     );
@@ -565,6 +625,7 @@ void main() {
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
           shiftRepository: FakeShiftRepository(),
+          integrationRepository: FakeIntegrationRepository(),
           themeMode: .light,
         ),
       );
