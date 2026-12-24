@@ -332,7 +332,16 @@ try {
   await staff.tap('tavern_integrations_confirm_button');
   await staff.sees('Ends in 6789');
   await staff.page.screenshot({ path: join(outDir, 'api_keys.png') });
+
+  // On a phone, the sections that do not fit are behind a button.
+  await staff.page.setViewportSize({ width: 390, height: 844 });
+  await staff.tap('tavern_staff_nav_more');
+  await staff.page.waitForTimeout(500); // Until the menu is open.
+  await staff.page.screenshot({ path: join(outDir, 'more.png') });
+  await staff.tap('tavern_staff_nav_tables');
+  await staff.sees('Add table');
   if (problems.length) throw new Error(problems.join('\n'));
+
   console.log('ORDER_E2E_OK: a guest ordered, called, moved, and paid, and the admin planned a shift and saved an API key');
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {

@@ -28,8 +28,12 @@ class StaffShell extends StatefulWidget {
 
 class _StaffShellState extends State<StaffShell> {
   int _selected = 0;
+  final _more = MenuController();
 
-  static const _forEveryone = <({String key, String label, IconData icon})>[
+  /// How many buttons fit at the bottom of a phone.
+  static const _maxButtons = 5;
+
+  static const _forEveryone = <_Section>[
     (key: 'orders', label: 'Orders', icon: Icons.receipt_long_outlined),
     (key: 'bills', label: 'Bills', icon: Icons.point_of_sale_outlined),
     (key: 'menu', label: 'Menu', icon: Icons.restaurant_menu_outlined),
@@ -37,17 +41,61 @@ class _StaffShellState extends State<StaffShell> {
     (key: 'settings', label: 'Settings', icon: Icons.tune_outlined),
   ];
 
-  static const _forAdmins = <({String key, String label, IconData icon})>[
+  static const _forAdmins = <_Section>[
     (key: 'tables', label: 'Tables', icon: Icons.table_bar_outlined),
     (key: 'staff', label: 'Staff', icon: Icons.groups_outlined),
   ];
 
   void _select(int index) => setState(() => _selected = index);
 
-  static Widget _icon(({String key, String label, IconData icon}) section) =>
-      section.key == 'orders'
-      ? OrdersIcon(icon: section.icon)
-      : Icon(section.icon);
+  static Widget _icon(_Section section) => Semantics(
+    identifier: 'tavern_staff_nav_${section.key}',
+    child: section.key == 'orders'
+        ? OrdersIcon(icon: section.icon)
+        : Icon(section.icon),
+  );
+
+  /// The buttons at the bottom of a phone. What does not fit is behind "More".
+  Widget _bottomBar(List<_Section> sections, int selected) {
+    final direct = sections.length <= _maxButtons
+        ? sections.length
+        : _maxButtons - 1;
+    return NavigationBar(
+      key: const ValueKey('tavern_staff_nav_bar'),
+      selectedIndex: min(selected, direct),
+      onDestinationSelected: (index) {
+        if (index < direct) {
+          _select(index);
+        } else {
+          _more.isOpen ? _more.close() : _more.open();
+        }
+      },
+      destinations: [
+        for (final section in sections.take(direct))
+          NavigationDestination(icon: _icon(section), label: section.label),
+        if (direct < sections.length)
+          NavigationDestination(
+            icon: MenuAnchor(
+              controller: _more,
+              menuChildren: [
+                for (final (index, section) in sections.indexed.skip(direct))
+                  MenuItemButton(
+                    key: ValueKey('tavern_staff_more_${section.key}'),
+                    leadingIcon: _icon(section),
+                    onPressed: () => _select(index),
+                    child: Text(section.label),
+                  ),
+              ],
+              child: Semantics(
+                identifier: 'tavern_staff_nav_more',
+                child: const Icon(Icons.more_horiz),
+              ),
+            ),
+            label: 'More',
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,13 +127,11 @@ class _StaffShellState extends State<StaffShell> {
                       selectedIndex: selected,
                       onDestinationSelected: _select,
                       labelType: .all,
+                      scrollable: true,
                       destinations: [
                         for (final section in sections)
                           NavigationRailDestination(
-                            icon: Semantics(
-                              identifier: 'tavern_staff_nav_${section.key}',
-                              child: _icon(section),
-                            ),
+                            icon: _icon(section),
                             label: Text(section.label),
                           ),
                       ],
@@ -117,21 +163,7 @@ class _StaffShellState extends State<StaffShell> {
               ),
               bottomNavigationBar: isExpanded
                   ? null
-                  : NavigationBar(
-                      key: const ValueKey('tavern_staff_nav_bar'),
-                      selectedIndex: selected,
-                      onDestinationSelected: _select,
-                      destinations: [
-                        for (final section in sections)
-                          NavigationDestination(
-                            icon: Semantics(
-                              identifier: 'tavern_staff_nav_${section.key}',
-                              child: _icon(section),
-                            ),
-                            label: section.label,
-                          ),
-                      ],
-                    ),
+                  : _bottomBar(sections, selected),
             );
           },
         ),
@@ -139,3 +171,5 @@ class _StaffShellState extends State<StaffShell> {
     );
   }
 }
+
+typedef _Section = ({String key, String label, IconData icon});
