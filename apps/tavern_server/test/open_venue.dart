@@ -15,6 +15,8 @@ const _password = 'kava ob petih';
 /// A running server with the example menu, and people who use it: a guest, an
 /// admin, and a waiter called Ana.
 typedef OpenVenue = ({
+  OnlinePaymentService onlinePayments,
+  int port,
   TavernDatabase database,
   String databaseUrl,
   Browser guest,
@@ -29,6 +31,7 @@ Future<OpenVenue> openVenue(
   Map<String, String> environment = const {},
   Uri? publicUrl,
   HttpClient? http,
+  Uri? besteron,
 }) async {
   final databaseUrl = postgres.url(await postgres.createDatabase());
   final database = (await TavernDatabase.open(
@@ -39,6 +42,7 @@ Future<OpenVenue> openVenue(
     http: http,
   ))!;
   await database.menu.replace(readMenuFile(File('example/menu.json')));
+  final onlinePayments = database.onlinePayments(besteronStandIn: besteron);
   final app = createTavernServerApp(
     menu: database.menu,
     staff: database.staff,
@@ -53,6 +57,7 @@ Future<OpenVenue> openVenue(
     integrations: database.integrations,
     fiscal: database.fiscal,
     calls: database.calls,
+    onlinePayments: onlinePayments,
     live: database.live,
     push: database.push,
     capabilities: VenueCapabilities(onlineOrderingEnabled: onlineOrdering),
@@ -98,6 +103,8 @@ Future<OpenVenue> openVenue(
     AcceptInviteRequest(token: invite.valueOrNull!.token, password: _password),
   );
   return (
+    onlinePayments: onlinePayments,
+    port: server.port,
     database: database,
     databaseUrl: databaseUrl,
     guest: open(),

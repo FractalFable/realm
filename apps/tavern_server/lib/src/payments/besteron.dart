@@ -14,7 +14,11 @@ import 'payment_provider.dart';
 /// are doing. Each has its own secret and its own tokens. Notifications are not
 /// signed, so they are only a reason to ask `passive`.
 class Besteron._(
-  final String _domain,
+  /// The address of a service, such as `gate`.
+  final Uri Function(String service, String path) _address,
+
+  /// Whether guests may be sent to this address to pay.
+  final bool Function(Uri url) _isPaymentPage,
   final _Service _gate,
   final _Service _passive,
   final http.Client _http,
@@ -22,9 +26,12 @@ class Besteron._(
 ) implements PaymentProvider {
   /// Reads the [key] `besteron:<client ID>:<payment key>:<API key>`. With
   /// `besteron-test`, it uses the sandbox. Returns `null` for any other key.
+  ///
+  /// Tests run a [standIn] for both services on this computer.
   static Besteron? tryParse(
     String key, {
     required http.Client client,
+    Uri? standIn,
     DateTime Function() clock = DateTime.now,
   }) => switch (ServiceKey.tryParse(key)) {
     ServiceKey(
@@ -32,7 +39,18 @@ class Besteron._(
       parts: [final clientId, final paymentKey, final apiKey],
     ) =>
       Besteron._(
-        name == 'besteron' ? 'besteron.com' : 'snd.besteron.com',
+        standIn == null
+            ? (service, path) => Uri.https(
+                name == 'besteron'
+                    ? '$service.besteron.com'
+                    : '$service.snd.besteron.com',
+                path,
+              )
+            : (service, path) => standIn.resolve('/$service$path'),
+        standIn == null
+            ? (url) =>
+                  url.isScheme('https') && url.host.endsWith('.besteron.com')
+            : (url) => url.origin == standIn.origin,
         _Service('gate', clientId, paymentKey),
         _Service('passive', clientId, apiKey),
         client,
@@ -69,15 +87,12 @@ class Besteron._(
         when status == 200 && transactionId.isNotEmpty) {
       final page = Uri.tryParse(url);
       // The guest types their card there.
-      if (page != null && page.isScheme('https') && _isOwn(page.host)) {
+      if (page != null && page.hasAuthority && _isPaymentPage(page)) {
         return (transactionId: transactionId.toLowerCase(), url: page);
       }
     }
     throw _refused(_gate, status);
   }
-
-  bool _isOwn(String host) =>
-      host == 'besteron.com' || host.endsWith('.besteron.com');
 
   Map<String, Object?> _intent(PaymentOrder order, String language) => {
     // Of its own for each language, because Besteron refuses a key that comes
@@ -242,7 +257,7 @@ class Besteron._(
     try {
       final response = await _http
           .post(
-            Uri.https('${service.name}.$_domain', path),
+            _address(service.name, path),
             headers: {'accept': 'application/json', ...?headers},
             body: body,
           )
