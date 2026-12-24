@@ -42,6 +42,10 @@ import 'src/tickets/services/ticket_service.dart';
 import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
 
+export 'src/assistant/llm/anthropic_llm.dart';
+export 'src/assistant/llm/chat_completions_llm.dart';
+export 'src/assistant/llm/llm_key.dart';
+export 'src/assistant/llm/llm_provider.dart';
 export 'src/bills/repositories/bill_move_repository.dart';
 export 'src/bills/repositories/bill_repository.dart';
 export 'src/bills/repositories/payment_undo_repository.dart';
