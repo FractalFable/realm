@@ -8,6 +8,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_stock/src/ui/stock_controls.dart';
 import 'package:tavern_stock/src/ui/stock_strings.dart';
 import 'package:tavern_stock/tavern_stock.dart';
 
@@ -55,10 +56,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  StockLevel level(String id) =>
+      repository.items.singleWhere((item) => item.id == id).level;
+
   testWidgets('shows what is there, and what is urgent first', (tester) async {
     await pump(tester, size: const Size(390, 1600));
-    double top(String id) =>
-        tester.getTopLeft(find.byKey(ValueKey('stock $id'))).dy;
+    double top(String id) => tester.getTopLeft(_key('count_$id')).dy;
     final order = ['water', 'stout', 'tonic', 'cola', 'lager'];
     expect([...order]..sort((a, b) => top(a).compareTo(top(b))), order);
     expect(find.text('Out of stock'), findsOneWidget);
@@ -68,6 +71,75 @@ void main() {
     expect(find.text('3 full'), findsOneWidget);
     expect(find.text('Open: 34.5 of 50 l'), findsOneWidget);
     expect(find.text('Open: 0 of 50 l'), findsOneWidget);
+  });
+
+  testWidgets('counts a keg, and stays open on an error', (tester) async {
+    await pump(tester);
+    await tap(tester, 'count_lager');
+    await tap(tester, 'save_button');
+    expect(find.text('A whole number, such as 24'), findsOneWidget);
+    expect(find.text('Such as 0.5'), findsOneWidget);
+    await tester.enterText(_key('count_field'), '2');
+    await tester.enterText(_key('open_field'), '50.1'); // More than fits.
+    await tap(tester, 'save_button');
+    expect(find.text('Such as 0.5'), findsOneWidget);
+    await tester.enterText(_key('open_field'), '12,5');
+    repository.errors.add(offline);
+    await tap(tester, 'save_button');
+    expect(find.textContaining('could not reach'), findsOneWidget);
+    await tap(tester, 'save_button');
+    expect(_key('form_dialog'), findsNothing);
+    expect(level('lager'), const StockLevel(inStock: 2, openMl: 12500));
+  });
+
+  testWidgets('counts pieces, and adds a delivery', (tester) async {
+    await pump(tester);
+    await tap(tester, 'count_cola');
+    expect(_key('open_field'), findsNothing);
+    await tester.enterText(_key('count_field'), '0');
+    await tap(tester, 'save_button');
+    expect(level('cola').inStock, 0);
+    await tap(tester, 'receive_cola');
+    await tester.enterText(_key('count_field'), '0');
+    await tap(tester, 'save_button');
+    expect(find.text('A whole number, such as 24'), findsOneWidget);
+    await tester.enterText(_key('count_field'), '24');
+    await tap(tester, 'save_button');
+    expect(find.text('24 pieces'), findsOneWidget);
+  });
+
+  testWidgets('opens the next keg, and asks if the old one is not empty', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tap(tester, 'open_stout');
+    expect(level('stout'), const StockLevel(inStock: 1, openMl: 50000));
+    await tap(tester, 'open_lager');
+    expect(find.textContaining('no longer counted: 34.5 l'), findsOneWidget);
+    await tap(tester, 'cancel_button');
+    expect(level('lager').inStock, 3);
+    await tap(tester, 'open_lager');
+    repository.errors.add(
+      ApiError(
+        code: .conflict,
+        message: 'Changed.',
+        fieldErrors: const {'inStock': 'changed'},
+      ),
+    );
+    await tap(tester, 'confirm_button');
+    expect(find.textContaining('A colleague was faster'), findsOneWidget);
+    expect(level('lager').inStock, 3);
+  });
+
+  testWidgets('closes the form when the person may not do it any more', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tap(tester, 'count_cola');
+    await tester.enterText(_key('count_field'), '1');
+    repository.errors.add(refusal);
+    await tap(tester, 'save_button');
+    expect(_key('form_dialog'), findsNothing);
   });
 
   testWidgets('can retry, and says when the numbers are old', (tester) async {
@@ -108,6 +180,30 @@ void main() {
     expect(StockStrings.en.open(poured), 'Open: 0.7 of 0.75 l');
   });
 
+  test('reads the numbers that people type', () {
+    for (final (text, ml) in [
+      ('50', 50000),
+      (' 0.5 ', 500),
+      ('0,04', 40),
+      ('0.333', 333),
+      ('0', 0),
+      ('0.3333', null),
+      ('.5', null),
+      ('-1', null),
+      ('', null),
+    ]) {
+      expect(parseLitres(text), ml, reason: text);
+      if (ml != null) {
+        expect(parseLitres(StockStrings.sl.litres(ml)), ml);
+        expect(parseLitres(StockStrings.en.litres(ml)), ml);
+      }
+    }
+    expect(parseCount(' 24 '), 24);
+    for (final text in ['', '-1', '2.5', '1234567890']) {
+      expect(parseCount(text), isNull, reason: text);
+    }
+  });
+
   test('explains every refusal of the server', () {
     ApiError error(ApiErrorCode code, [String? field]) =>
         ApiError(code: code, message: 'No.', fieldErrors: {?field: 'x'});
@@ -140,6 +236,12 @@ void main() {
       }
 
       await pump(tester, brightness: brightness, seed: seed, size: size);
+      await check();
+      await tap(tester, 'count_lager');
+      await tap(tester, 'save_button'); // Shows errors.
+      await check();
+      await tap(tester, 'cancel_button');
+      await tap(tester, 'open_lager');
       await check();
       semantics.dispose();
     });
