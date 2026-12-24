@@ -12,8 +12,10 @@ final _ticket = TicketDto(
   placedAt: DateTime.utc(2030, 1, 2, 3, 4),
   lines: [
     TicketLineDto(
+      itemId: 'soup',
       name: LocalizedText(const {'en': 'Soup', 'sl': 'Juha'}),
       quantity: 2,
+      hasRecipe: true,
     ),
   ],
   note: 'No onion',
@@ -44,6 +46,16 @@ void main() {
     ]) {
       expect(
         () => TicketDto.fromJson({..._ticket.toJson(), field: value}),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', field)),
+      );
+    }
+  });
+
+  test('a damaged line names the field', () {
+    final line = _ticket.lines.single.toJson();
+    for (final (field, value) in [('itemId', null), ('hasRecipe', 'yes')]) {
+      expect(
+        () => TicketLineDto.fromJson({...line, field: value}),
         throwsA(isA<ArgumentError>().having((e) => e.name, 'name', field)),
       );
     }

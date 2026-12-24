@@ -7,29 +7,40 @@ import 'tables.dart';
 /// How many of one thing to make.
 @immutable
 class const TicketLineDto({
+  /// The item on the menu. It can be gone from there.
+  required final String itemId,
   required final LocalizedText name,
   required final int quantity,
+
+  /// Whether a recipe says how to make it.
+  required final bool hasRecipe,
 }) {
   /// Decodes a [TicketLineDto] from JSON.
   factory TicketLineDto.fromJson(Map<String, Object?> json) => TicketLineDto(
+    itemId: field(json, 'itemId'),
     name: LocalizedText.fromJson(field(json, 'name')),
     quantity: field(json, 'quantity'),
+    hasRecipe: field(json, 'hasRecipe'),
   );
 
   /// Serializes this line to JSON.
   Map<String, Object?> toJson() => {
+    'itemId': itemId,
     'name': name.toJson(),
     'quantity': quantity,
+    'hasRecipe': hasRecipe,
   };
 
   @override
   bool operator ==(Object other) =>
       other is TicketLineDto &&
+      other.itemId == itemId &&
       other.name == name &&
-      other.quantity == quantity;
+      other.quantity == quantity &&
+      other.hasRecipe == hasRecipe;
 
   @override
-  int get hashCode => Object.hash(name, quantity);
+  int get hashCode => Object.hash(itemId, name, quantity, hasRecipe);
 }
 
 /// The part of an order that one station still has to make.
