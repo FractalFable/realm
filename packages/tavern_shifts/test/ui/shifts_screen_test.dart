@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_shifts/src/ui/shift_dialogs.dart';
 import 'package:tavern_shifts/src/ui/shifts_strings.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 
@@ -19,6 +20,7 @@ void main() {
 
   Future<void> pump(
     WidgetTester tester, {
+    bool isAdmin = true,
     Brightness brightness = .light,
     int seed = 0xFF6B2D5C,
     Size size = const Size(390, 844),
@@ -37,7 +39,11 @@ void main() {
         home: Scaffold(
           body: BlocProvider.value(
             value: cubit,
-            child: ShiftsScreen(ownId: 'ana', clock: () => today),
+            child: ShiftsScreen(
+              ownId: 'ana',
+              isAdmin: isAdmin,
+              clock: () => today,
+            ),
           ),
         ),
       ),
@@ -52,14 +58,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('shows who works when, and whose shift is whose', (tester) async {
-    await pump(tester);
+  Future<void> pick(WidgetTester tester, String field, String text) async {
+    await tap(tester, field);
+    await tester.tap(find.text(text).last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('staff see the week and cannot change it', (tester) async {
+    await pump(tester, isAdmin: false);
     expect(find.text('Dec 28 – Jan 3, 2027'), findsOneWidget);
     expect(find.text('Wednesday, Dec 30 · Today'), findsOneWidget);
     expect(find.text('Ana (you)'), findsOneWidget);
     expect(find.text('Morning'), findsOneWidget);
     expect(find.text('16:00–00:00'), findsOneWidget);
     expect(find.text('Nobody'), findsNWidgets(5));
+    for (final id in ['add_button', 'menu_s1', 'add_1']) {
+      expect(_key(id), findsNothing);
+    }
   });
 
   testWidgets('goes to other weeks and back', (tester) async {
@@ -74,6 +89,84 @@ void main() {
     expect(find.text('Dec 21 – Dec 27, 2026'), findsOneWidget);
   });
 
+  testWidgets('adds a shift of a kind, and stays open on an error', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tap(tester, 'add_button');
+    expect(find.text('Wednesday, Dec 30'), findsOneWidget); // Today.
+    await tap(tester, 'save_button');
+    expect(find.text('Pick someone.'), findsOneWidget);
+    expect(find.text('Such as 16:00'), findsNWidgets(2));
+    final behind = find.text('Cene').evaluate().length;
+    await tap(tester, 'person_field');
+    // The list does not offer someone who left.
+    expect(find.text('Cene'), findsNWidgets(behind));
+    await tester.tap(find.text('Bor').last);
+    await tester.pumpAndSettle();
+    await tap(tester, 'use_eve');
+    expect(find.text('7 h 30 min, ends the next day'), findsOneWidget);
+    repository.errors.add(overlap);
+    await tap(tester, 'save_button');
+    expect(find.textContaining('already works at that time'), findsOneWidget);
+    await pick(tester, 'day_field', 'Thursday, Dec 31');
+    await tap(tester, 'save_button');
+    expect(_key('edit_dialog'), findsNothing);
+    final added = repository.shifts.last;
+    expect(
+      (added.accountId, added.day, added.name, added.hours),
+      ('bor', DateTime.utc(2026, 12, 31), 'Evening', hours('18:00', '01:30')),
+    );
+  });
+
+  testWidgets('changes a shift with typed times', (tester) async {
+    await pump(tester);
+    await tap(tester, 'menu_s1');
+    await tap(tester, 'edit');
+    await tester.enterText(_key('starts_field'), '9.30');
+    await tester.enterText(_key('ends_field'), '17');
+    await tester.enterText(_key('name_field'), ' ');
+    await tap(tester, 'save_button');
+    final changed = repository.shifts.first;
+    expect(changed.id, 's1');
+    expect((changed.name, changed.hours), (null, hours('09:30', '17:00')));
+  });
+
+  testWidgets('keeps someone who left on their old shift', (tester) async {
+    await pump(tester);
+    await tap(tester, 'menu_s3');
+    await tap(tester, 'edit');
+    repository.errors.add(
+      ApiError(
+        code: .notFound,
+        message: 'Left.',
+        fieldErrors: const {'accountId': 'notFound'},
+      ),
+    );
+    await tap(tester, 'save_button');
+    expect(find.textContaining('no longer works here'), findsOneWidget);
+    await pick(tester, 'person_field', 'Admin without a name');
+    await tap(tester, 'save_button');
+    expect(repository.shifts[2].accountId, 'boss');
+  });
+
+  testWidgets('asks before it deletes a shift', (tester) async {
+    await pump(tester);
+    await tap(tester, 'menu_s1');
+    await tap(tester, 'delete');
+    await tap(tester, 'cancel_button');
+    expect(repository.shifts, hasLength(4));
+    await tap(tester, 'menu_s1');
+    await tap(tester, 'delete');
+    repository.errors.add(offline);
+    await tap(tester, 'confirm_button');
+    expect(find.textContaining('could not reach'), findsOneWidget);
+    await tap(tester, 'menu_s1');
+    await tap(tester, 'delete');
+    await tap(tester, 'confirm_button');
+    expect(repository.shifts.map((s) => s.id), isNot(contains('s1')));
+  });
+
   testWidgets('can retry, and speaks Slovenian', (tester) async {
     tester.platformDispatcher.localeTestValue = const Locale('sl');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
@@ -83,6 +176,24 @@ void main() {
     await tap(tester, 'retry_button');
     expect(find.text('Sreda, 30. 12. · Danes'), findsOneWidget);
     expect(find.text('Ana (vi)'), findsOneWidget);
+  });
+
+  test('reads the times that people type', () {
+    for (final (text, minutes) in [
+      ('16:00', 960),
+      (' 16.30 ', 990),
+      ('1630', 990),
+      ('830', 510),
+      ('8', 480),
+      ('0:00', 0),
+      ('24:00', null),
+      ('16:60', null),
+      ('16:3', null),
+      ('', null),
+      ('noon', null),
+    ]) {
+      expect(parseTypedTime(text), minutes, reason: text);
+    }
   });
 
   test('explains every refusal of the server', () {
@@ -112,6 +223,12 @@ void main() {
       }
 
       await pump(tester, brightness: brightness, seed: seed, size: size);
+      await check();
+      await tap(tester, 'menu_s2');
+      await check();
+      await tap(tester, 'edit');
+      await tester.enterText(_key('starts_field'), '');
+      await tap(tester, 'save_button'); // Shows an error.
       await check();
       semantics.dispose();
     });
