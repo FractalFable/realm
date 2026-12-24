@@ -39,6 +39,14 @@ void registerFiscalEndpoints(
       )).map((_) => const EmptyPayload()),
     )
     ..handleAs(
+      finishFiscalCorrection,
+      anyone,
+      (_, current, body) async => (await fiscal.finishCorrection(
+        body,
+        accountId: current.details.accountId,
+      )).map((_) => const EmptyPayload()),
+    )
+    ..handleAs(
       getFiscalSetup,
       admin,
       (_, _, _) async => Ok(await fiscal.setup()),

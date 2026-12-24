@@ -55,7 +55,55 @@ ORDER BY r.finished_at DESC NULLS FIRST, r.status <> 'stopped', b.closed_at'''),
             tableName: row[8]! as String,
           ),
       ],
+      corrections: await _corrections(),
     );
+  }
+
+  Future<List<FiscalCorrectionDto>> _corrections() async => [
+    for (final row in await _database.execute('''
+SELECT c.id, c.kind, c.bill_id::text, c.amount_minor_units, b.currency_code,
+  c.created_at, coalesce(c.office_code, r.office_code),
+  coalesce(
+    (SELECT concat_ws(' ', table_zone::text, table_name::text) FROM orders o
+     WHERE o.bill_id = b.id ORDER BY number DESC LIMIT 1),
+    -- All orders have moved to other bills since.
+    (SELECT concat_ws(' ', zone::text, name::text) FROM venue_tables t
+     WHERE t.id = b.table_id),
+    '?'
+  )
+FROM fiscal_corrections c JOIN bills b ON b.id = c.bill_id
+  -- After an undo, the bill's receipt is another one.
+  LEFT JOIN fiscal_receipts r ON r.bill_id = c.bill_id AND c.kind = 'refund'
+WHERE c.done_at IS NULL ORDER BY c.id'''))
+      FiscalCorrectionDto(
+        id: row[0]! as int,
+        kind: .fromName(row[1]! as String),
+        billId: row[2]! as String,
+        amount: Money(
+          minorUnits: row[3]! as int,
+          currencyCode: row[4]! as String,
+        ),
+        createdAt: row[5]! as DateTime,
+        officeCode: row[6] as String?,
+        tableName: row[7]! as String,
+      ),
+  ];
+
+  /// Notes that [accountId] has made the correction [id] in the till. Does
+  /// nothing if somebody has already.
+  Future<ApiResult<void>> finishCorrection(
+    int id, {
+    required String accountId,
+  }) async {
+    final rows = await _database.execute(
+      Sql.named('''
+UPDATE fiscal_corrections SET
+  done_by = CASE WHEN done_at IS NULL THEN @account:uuid ELSE done_by END,
+  done_at = coalesce(done_at, now())
+WHERE id = @id:int8 RETURNING 1'''),
+      parameters: {'id': id, 'account': accountId},
+    );
+    return rows.isEmpty ? Err(_noCorrection) : const Ok(null);
   }
 
   /// Has a receipt sent again, or sooner, for the staff member [accountId].
@@ -222,6 +270,7 @@ WHERE status = 'queued'
 }
 
 final _notFound = ApiError(code: .notFound, message: 'No such receipt.');
+final _noCorrection = ApiError(code: .notFound, message: 'No such correction.');
 final _changed = ApiError(
   code: .conflict,
   message: 'This receipt is finished, or on its way to the till.',

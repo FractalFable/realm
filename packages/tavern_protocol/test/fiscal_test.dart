@@ -56,6 +56,51 @@ void main() {
     );
   });
 
+  test('corrections survive JSON', () {
+    FiscalCorrectionDto correction(FiscalCorrectionKind kind, {String? code}) =>
+        FiscalCorrectionDto(
+          id: 3,
+          kind: kind,
+          billId: 'b1',
+          tableName: 'Terrace 4',
+          amount: _receipt.total,
+          createdAt: _receipt.closedAt,
+          officeCode: code,
+        );
+    final all = FiscalReceiptsDto(
+      isOn: true,
+      receipts: const [],
+      corrections: [
+        correction(.undo, code: 'eor'),
+        correction(.refund),
+      ],
+    );
+    final decoded = getFiscalReceipts.decodeResponse(_json(all));
+    expect(decoded, all);
+    expect(decoded.hashCode, all.hashCode);
+    expect(decoded, isNot(FiscalReceiptsDto(isOn: true, receipts: const [])));
+    // An older server does not know them.
+    final old = _json(all)..remove('corrections');
+    expect(FiscalReceiptsDto.fromJson(old).corrections, isEmpty);
+    final request = finishFiscalCorrection.decodeRequest(
+      _json(const FinishFiscalCorrectionRequest(3)),
+    );
+    expect(request.id, 3);
+    for (final (field, value) in [
+      ('kind', 'gift'),
+      ('createdAt', 'soon'),
+      ('id', '3'),
+    ]) {
+      expect(
+        () => FiscalCorrectionDto.fromJson({
+          ..._json(correction(.undo)),
+          field: value,
+        }),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', field)),
+      );
+    }
+  });
+
   test('the setup survives JSON', () {
     FiscalSetupDto setup(FiscalSettingsDto settings) => FiscalSetupDto(
       settings: settings,

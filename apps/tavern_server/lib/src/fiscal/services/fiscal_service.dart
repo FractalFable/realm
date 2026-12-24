@@ -34,6 +34,14 @@ class FiscalService(
   }) async =>
       _announced(await _receipts.finishByHand(request, accountId: accountId));
 
+  /// Notes that [accountId] has made a correction in the till.
+  Future<ApiResult<void>> finishCorrection(
+    FinishFiscalCorrectionRequest request, {
+    required String accountId,
+  }) async => _announced(
+    await _receipts.finishCorrection(request.id, accountId: accountId),
+  );
+
   ApiResult<void> _announced(ApiResult<void> result) {
     if (result.isOk) {
       _onChanged?.call();
