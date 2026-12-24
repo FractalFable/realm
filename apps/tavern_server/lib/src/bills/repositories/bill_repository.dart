@@ -49,18 +49,7 @@ WHERE closed_at IS NULL'''))
       )) {
         (orders[billId] ??= []).add(order);
       }
-      final payments = <String, List<(PaymentMethod, int)>>{};
-      for (final row in await tx.execute(
-        '''
-SELECT p.bill_id::text, p.method, p.amount_minor_units
-FROM payment_events p JOIN bills b ON b.id = p.bill_id
-WHERE b.closed_at IS NULL AND p.kind = 'payment' AND $isNotUndone ORDER BY p.id''',
-      )) {
-        (payments[row[0]! as String] ??= []).add((
-          .fromName(row[1]! as String),
-          row[2]! as int,
-        ));
-      }
+      final payments = await _payments(tx, 'b.closed_at IS NULL', const {});
       final payingOnline = {
         for (final row in await tx.execute('''
 SELECT bill_id::text FROM online_payments
@@ -98,25 +87,114 @@ WHERE status = 'pending' AND expires_at > now()'''))
     required DateTime openedAt,
     required String currency,
     required List<OrderDto> orders,
-    required List<(PaymentMethod, int)> payments,
+    required List<PaymentDto> payments,
     required bool isPayingOnline,
   }) {
     Money money(int minorUnits) =>
         Money(minorUnits: minorUnits, currencyCode: currency);
     final total = orders.fold(0, (sum, order) => sum + order.total.minorUnits);
-    final paid = payments.fold(0, (sum, payment) => sum + payment.$2);
+    final paid = payments.fold(
+      0,
+      (sum, payment) => sum + payment.amount.minorUnits,
+    );
     return BillDto(
       id: id,
       table: table,
       openedAt: openedAt,
       orders: orders,
-      payments: [
-        for (final (method, amount) in payments)
-          PaymentDto(method: method, amount: money(amount)),
-      ],
+      payments: payments,
       total: money(total),
       due: money(total - paid),
       isPayingOnline: isPayingOnline,
+    );
+  }
+
+  /// The payments that count, by their bill, for the bills `b` with
+  /// [condition].
+  static Future<Map<String, List<PaymentDto>>> _payments(
+    TxSession tx,
+    String condition,
+    Map<String, Object?> parameters,
+  ) async {
+    final payments = <String, List<PaymentDto>>{};
+    for (final row in await tx.execute(
+      Sql.named('''
+SELECT p.bill_id::text, p.id, p.method, p.amount_minor_units, b.currency_code,
+  p.method <> 'online'
+    AND NOT EXISTS (SELECT FROM payment_events r WHERE r.payment_id = p.id)
+    AND NOT EXISTS (SELECT FROM cash_report_payments c WHERE c.payment_id = p.id)
+FROM payment_events p JOIN bills b ON b.id = p.bill_id
+WHERE $condition AND p.kind = 'payment' AND $isNotUndone ORDER BY p.id'''),
+      parameters: parameters,
+    )) {
+      (payments[row[0]! as String] ??= []).add(
+        PaymentDto(
+          id: row[1]! as int,
+          method: .fromName(row[2]! as String),
+          amount: Money(
+            minorUnits: row[3]! as int,
+            currencyCode: row[4]! as String,
+          ),
+          canUndo: row[5]! as bool,
+        ),
+      );
+    }
+    return payments;
+  }
+
+  /// How many paid bills one answer has at most.
+  static const paidPageSize = 30;
+
+  /// The bills that guests have paid, the last one first: those that closed
+  /// before the bill [after], or the newest.
+  Future<PaidBillsDto> paid({required String? after}) async {
+    if (after != null && !isUuid(after)) {
+      return PaidBillsDto(bills: const [], hasMore: false);
+    }
+    return await _database.runTx(
+      settings: TransactionSettings(
+        isolationLevel: .repeatableRead,
+        accessMode: .readOnly,
+      ),
+      (tx) async {
+        final rows = await tx.execute(
+          Sql.named('''
+SELECT b.id::text, b.closed_at, o.table_name::text, o.table_zone::text
+FROM bills b CROSS JOIN LATERAL (
+  SELECT table_name, table_zone FROM orders WHERE bill_id = b.id
+  ORDER BY number DESC LIMIT 1
+) o
+WHERE b.closed_at IS NOT NULL
+  AND (@after:uuid IS NULL OR (b.closed_at, b.id)
+    < (SELECT closed_at, id FROM bills WHERE id = @after:uuid))
+  AND EXISTS (
+    SELECT FROM payment_events p WHERE p.bill_id = b.id AND $isNotUndone
+  )
+ORDER BY b.closed_at DESC, b.id DESC LIMIT ${paidPageSize + 1}'''),
+          parameters: {'after': after},
+        );
+        final payments = await _payments(tx, 'b.id = ANY(@bills:_uuid)', {
+          'bills': [for (final row in rows) row.first],
+        });
+        return PaidBillsDto(
+          bills: [
+            for (final [id, closedAt, name, zone] in rows.take(paidPageSize))
+              PaidBillDto(
+                id: id! as String,
+                table: GuestTableDto(
+                  name: name! as String,
+                  zone: zone as String?,
+                ),
+                closedAt: closedAt! as DateTime,
+                total: payments[id]!
+                    .map((payment) => payment.amount)
+                    .reduce((a, b) => a + b),
+                payments: payments[id]!,
+              ),
+          ],
+          hasMore: rows.length > paidPageSize,
+        );
+      },
     );
   }
 

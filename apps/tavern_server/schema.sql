@@ -237,6 +237,9 @@ CREATE TABLE bills (
 CREATE INDEX bills_table_id_idx ON bills (table_id);
 CREATE UNIQUE INDEX bills_one_open_idx ON bills (table_id)
   WHERE closed_at IS NULL;
+-- To list the bills that were paid last.
+CREATE INDEX bills_closed_at_idx ON bills (closed_at, id)
+  WHERE closed_at IS NOT NULL;
 
 CREATE TABLE orders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

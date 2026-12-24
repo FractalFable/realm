@@ -33,7 +33,9 @@ final _bill = BillDto(
       total: _eur(760),
     ),
   ],
-  payments: [PaymentDto(method: .card, amount: _eur(300))],
+  payments: [
+    PaymentDto(method: .card, amount: _eur(300), id: 5, canUndo: true),
+  ],
   total: _eur(760),
   due: _eur(460),
   isPayingOnline: true,
@@ -104,6 +106,47 @@ void main() {
         _refuses(field),
       );
     }
+  });
+
+  test('paid bills survive the trip', () {
+    final paid = PaidBillDto(
+      id: 'b1',
+      table: _table.table,
+      closedAt: DateTime.utc(2030, 1, 2, 4),
+      total: _eur(760),
+      payments: _bill.payments,
+    );
+    final page = PaidBillsDto(bills: [paid], hasMore: true);
+    final sent = getPaidBills.decodeResponse(_wire(page.toJson()));
+    expect(sent, page);
+    expect(sent.hashCode, page.hashCode);
+    expect(sent, isNot(PaidBillsDto(bills: const [], hasMore: true)));
+    expect(sent.bills.single.payments.single.canUndo, isTrue);
+    for (final (field, value) in [
+      ('closedAt', 'soon'),
+      ('table', '12'),
+      ('payments', null),
+    ]) {
+      expect(
+        () => PaidBillDto.fromJson({...paid.toJson(), field: value}),
+        _refuses(field),
+      );
+    }
+    for (final after in [null, 'b1']) {
+      final request = PaidBillsRequest(after: after);
+      expect(getPaidBills.decodeRequest(_wire(request.toJson())).after, after);
+    }
+  });
+
+  test('a payment from an older server can be read', () {
+    // An older server says less.
+    final old = {..._bill.payments.single.toJson()}
+      ..remove('id')
+      ..remove('canUndo');
+    expect(
+      PaymentDto.fromJson(old),
+      PaymentDto(method: .card, amount: _eur(300)),
+    );
   });
 
   test('a damaged bill names the field', () {

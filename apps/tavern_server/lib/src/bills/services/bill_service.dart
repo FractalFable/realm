@@ -25,6 +25,10 @@ class BillService(
   }) async =>
       _announced(await _bills.pay(request, accountId: accountId), _onPaid);
 
+  /// The bills that are paid, the last one first.
+  Future<PaidBillsDto> paid(PaidBillsRequest request) =>
+      _bills.paid(after: request.after);
+
   /// Notes that a guest has got their money back from [accountId].
   Future<ApiResult<void>> finishMoneyBack(
     String id, {

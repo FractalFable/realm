@@ -40,30 +40,46 @@ class const BillTableDto({
   int get hashCode => Object.hash(id, table, spot);
 }
 
-/// Money that a guest has paid for a bill.
+/// Money that a guest has paid for a bill. Payments that somebody has undone are
+/// never shown.
 @immutable
 class const PaymentDto({
   required final PaymentMethod method,
   required final Money amount,
+
+  /// Says which payment to undo. `null` only for one that is not stored yet.
+  final int? id,
+
+  /// Whether staff can say that it never happened. They cannot for money that
+  /// has really moved: online payments, and what is already in a cash report.
+  final bool canUndo = false,
 }) {
   /// Decodes a [PaymentDto] from JSON.
   factory PaymentDto.fromJson(Map<String, Object?> json) => PaymentDto(
     method: PaymentMethod.fromName(field(json, 'method')),
     amount: Money.fromJson(field(json, 'amount')),
+    id: field(json, 'id'),
+    canUndo: field<bool?>(json, 'canUndo') ?? false,
   );
 
   /// Serializes this payment to JSON.
   Map<String, Object?> toJson() => {
     'method': method.name,
     'amount': amount.toJson(),
+    'id': ?id,
+    'canUndo': canUndo,
   };
 
   @override
   bool operator ==(Object other) =>
-      other is PaymentDto && other.method == method && other.amount == amount;
+      other is PaymentDto &&
+      other.method == method &&
+      other.amount == amount &&
+      other.id == id &&
+      other.canUndo == canUndo;
 
   @override
-  int get hashCode => Object.hash(method, amount);
+  int get hashCode => Object.hash(method, amount, id, canUndo);
 }
 
 /// What a table has ordered and paid so far.
