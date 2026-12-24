@@ -1,0 +1,514 @@
+import 'dart:async';
+
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+
+import '../repositories/lobby_repository.dart';
+import 'lobby_state.dart';
+
+/// Manages lobby rooms, matchmaking queue, recent replays, and live refresh
+/// hints.
+class LobbyCubit extends Cubit<LobbyState> {
+  /// Creates a [LobbyCubit] backed by a [LobbyRepository].
+  LobbyCubit(this._repository, {String? initialDeckId})
+    : _selectedDeckId = initialDeckId,
+      super(const LobbyLoading());
+
+  final LobbyRepository _repository;
+  StreamSubscription<LiveSignal>? _liveSubscription;
+  String? _selectedDeckId;
+  String? _hostedRoomId;
+
+  /// ID of a waiting room created by this client session, if any.
+  String? get hostedRoomId => _hostedRoomId;
+
+  /// Loads rooms, matchmaking status, and replays, and subscribes to live
+  /// server refresh hints.
+  Future<void> load() async {
+    _ensureLiveSubscription();
+
+    final prior = state;
+    if (prior is LobbyFailure) {
+      emit(const LobbyLoading());
+    }
+
+    final (roomsResult, queueResult, replaysResult) = await (
+      _repository.listRooms(),
+      _repository.getQueueStatus(),
+      _repository.listReplays(),
+    ).wait;
+
+    if (isClosed) {
+      return;
+    }
+
+    final rooms = roomsResult.valueOrNull;
+    final queue = queueResult.valueOrNull;
+    final replays = replaysResult.valueOrNull;
+    final firstError =
+        roomsResult.errorOrNull ??
+        queueResult.errorOrNull ??
+        replaysResult.errorOrNull;
+
+    if (prior is LobbyReady) {
+      final nextRooms = rooms ?? prior.rooms;
+      final nextQueue = queue ?? prior.queueStatus;
+      final nextReplays = replays ?? prior.replays;
+      emit(
+        prior.copyWith(
+          rooms: nextRooms,
+          queueStatus: nextQueue,
+          replays: nextReplays,
+          errorMessage: firstError?.message,
+          activeMatchId: _resolveMatchId(
+            queue: nextQueue,
+            rooms: nextRooms,
+            fallback: prior.activeMatchId,
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (firstError != null ||
+        rooms == null ||
+        queue == null ||
+        replays == null) {
+      emit(
+        LobbyFailure(
+          firstError?.message ?? 'Could not load the multiplayer lobby.',
+        ),
+      );
+      return;
+    }
+
+    emit(
+      LobbyReady(
+        rooms: rooms,
+        queueStatus: queue,
+        replays: replays,
+        selectedDeckId: _selectedDeckId,
+        activeMatchId: _resolveMatchId(queue: queue, rooms: rooms),
+      ),
+    );
+  }
+
+  /// Selects the active deck ID used for creating/joining rooms and queueing.
+  void selectDeck(String deckId) {
+    _selectedDeckId = deckId;
+    if (state case final LobbyReady ready) {
+      emit(ready.copyWith(selectedDeckId: deckId, errorMessage: null));
+    }
+  }
+
+  /// Creates a new public or private room using the currently selected deck.
+  Future<RoomSummaryDto?> createRoom({
+    required String title,
+    required RoomVisibility visibility,
+    bool allowSpectators = true,
+  }) async {
+    final ready = _readyOrNull();
+    if (ready == null) {
+      return null;
+    }
+    final deckId = ready.selectedDeckId;
+    if (deckId == null || deckId.trim().isEmpty) {
+      emit(ready.copyWith(errorMessage: 'Select a valid deck first.'));
+      return null;
+    }
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) {
+      emit(ready.copyWith(errorMessage: 'Enter a room title.'));
+      return null;
+    }
+
+    emit(ready.copyWith(busy: true, errorMessage: null));
+    final result = await _repository.createRoom(
+      CreateRoomRequest(
+        title: trimmedTitle,
+        visibility: visibility,
+        deckId: deckId,
+        allowSpectators: allowSpectators,
+      ),
+    );
+    if (isClosed) {
+      return null;
+    }
+    final current = _readyOrNull();
+    if (current == null) {
+      return null;
+    }
+
+    switch (result) {
+      case Ok(:final value):
+        _hostedRoomId = value.id;
+        final updatedRooms = _upsertRoom(current.rooms, value);
+        emit(
+          current.copyWith(
+            rooms: updatedRooms,
+            busy: false,
+            errorMessage: null,
+            activeMatchId: value.matchId ?? current.activeMatchId,
+          ),
+        );
+        return value;
+      case Err(:final error):
+        emit(current.copyWith(busy: false, errorMessage: error.message));
+        return null;
+    }
+  }
+
+  /// Joins a waiting room by its 6-character [code] using the selected deck.
+  Future<RoomSummaryDto?> joinByCode(String code) async {
+    final ready = _readyOrNull();
+    if (ready == null) {
+      return null;
+    }
+    final deckId = ready.selectedDeckId;
+    if (deckId == null || deckId.trim().isEmpty) {
+      emit(ready.copyWith(errorMessage: 'Select a valid deck first.'));
+      return null;
+    }
+    final normalized = code.trim().toUpperCase();
+    if (normalized.isEmpty) {
+      emit(ready.copyWith(errorMessage: 'Enter a room code to join.'));
+      return null;
+    }
+
+    emit(ready.copyWith(busy: true, errorMessage: null));
+    final result = await _repository.joinRoom(
+      JoinRoomRequest(code: normalized, deckId: deckId),
+    );
+    if (isClosed) {
+      return null;
+    }
+    final current = _readyOrNull();
+    if (current == null) {
+      return null;
+    }
+
+    switch (result) {
+      case Ok(:final value):
+        final updatedRooms = _upsertRoom(current.rooms, value);
+        emit(
+          current.copyWith(
+            rooms: updatedRooms,
+            busy: false,
+            errorMessage: null,
+            activeMatchId: value.matchId ?? current.activeMatchId,
+          ),
+        );
+        return value;
+      case Err(:final error):
+        emit(current.copyWith(busy: false, errorMessage: error.message));
+        return null;
+    }
+  }
+
+  /// Leaves or cancels a waiting room by [roomId].
+  Future<bool> leaveRoom(String roomId) async {
+    final ready = _readyOrNull();
+    if (ready == null) {
+      return false;
+    }
+
+    emit(ready.copyWith(busy: true, errorMessage: null));
+    final result = await _repository.leaveRoom(roomId);
+    if (isClosed) {
+      return false;
+    }
+    final current = _readyOrNull();
+    if (current == null) {
+      return false;
+    }
+
+    switch (result) {
+      case Ok():
+        if (_hostedRoomId == roomId) {
+          _hostedRoomId = null;
+        }
+        final remaining = [
+          for (final room in current.rooms)
+            if (room.id != roomId) room,
+        ];
+        emit(
+          current.copyWith(rooms: remaining, busy: false, errorMessage: null),
+        );
+        return true;
+      case Err(:final error):
+        emit(current.copyWith(busy: false, errorMessage: error.message));
+        return false;
+    }
+  }
+
+  /// Enters Casual or Ranked matchmaking with the selected deck.
+  Future<void> enqueue(QueueMode mode) async {
+    final ready = _readyOrNull();
+    if (ready == null) {
+      return;
+    }
+    final deckId = ready.selectedDeckId;
+    if (deckId == null || deckId.trim().isEmpty) {
+      emit(ready.copyWith(errorMessage: 'Select a valid deck first.'));
+      return;
+    }
+
+    emit(ready.copyWith(busy: true, errorMessage: null));
+    final result = await _repository.enqueue(
+      EnqueueMatchmakingRequest(mode: mode, deckId: deckId),
+    );
+    if (isClosed) {
+      return;
+    }
+    final current = _readyOrNull();
+    if (current == null) {
+      return;
+    }
+
+    switch (result) {
+      case Ok(:final value):
+        emit(
+          current.copyWith(
+            queueStatus: value,
+            busy: false,
+            errorMessage: null,
+            activeMatchId: value.matchedMatchId ?? current.activeMatchId,
+          ),
+        );
+      case Err(:final error):
+        emit(current.copyWith(busy: false, errorMessage: error.message));
+    }
+  }
+
+  /// Cancels an active matchmaking queue ticket.
+  Future<void> cancelQueue() async {
+    final ready = _readyOrNull();
+    if (ready == null) {
+      return;
+    }
+
+    emit(ready.copyWith(busy: true, errorMessage: null));
+    final result = await _repository.cancelQueue();
+    if (isClosed) {
+      return;
+    }
+    final current = _readyOrNull();
+    if (current == null) {
+      return;
+    }
+
+    switch (result) {
+      case Ok(:final value):
+        emit(
+          current.copyWith(queueStatus: value, busy: false, errorMessage: null),
+        );
+      case Err(:final error):
+        emit(current.copyWith(busy: false, errorMessage: error.message));
+    }
+  }
+
+  /// Fetches the full deterministic replay payload for [matchId].
+  Future<MatchReplayResponse?> loadReplay(String matchId) async {
+    final ready = _readyOrNull();
+    if (ready == null) {
+      return null;
+    }
+
+    emit(ready.copyWith(busy: true, errorMessage: null));
+    final result = await _repository.getReplay(matchId);
+    if (isClosed) {
+      return null;
+    }
+    final current = _readyOrNull();
+    if (current == null) {
+      return null;
+    }
+
+    switch (result) {
+      case Ok(:final value):
+        emit(current.copyWith(busy: false, errorMessage: null));
+        return value;
+      case Err(:final error):
+        emit(current.copyWith(busy: false, errorMessage: error.message));
+        return null;
+    }
+  }
+
+  /// Clears [LobbyReady.activeMatchId] after navigation has handled it.
+  void clearActiveMatch() {
+    if (state case final LobbyReady ready when ready.activeMatchId != null) {
+      emit(ready.copyWith(activeMatchId: null));
+    }
+  }
+
+  /// Clears a non-fatal [LobbyReady.errorMessage] banner.
+  void clearError() {
+    if (state case final LobbyReady ready when ready.errorMessage != null) {
+      emit(ready.copyWith(errorMessage: null));
+    }
+  }
+
+  void _ensureLiveSubscription() {
+    _liveSubscription ??= _repository.liveSignals().listen(_onLiveSignal);
+  }
+
+  void _onLiveSignal(LiveSignal signal) {
+    if (isClosed) {
+      return;
+    }
+    switch (signal) {
+      case LiveConnected():
+        unawaited(_refreshAllSilent());
+      case LiveLost():
+        break;
+      case LiveReceived(:final event):
+        if (event.type == CorsairLiveEvents.roomsChanged) {
+          unawaited(_refreshRooms());
+        } else if (event.type == CorsairLiveEvents.matchmakingUpdated) {
+          unawaited(_refreshQueueStatus());
+        }
+    }
+  }
+
+  Future<void> _refreshAllSilent() async {
+    if (state is! LobbyReady) {
+      return;
+    }
+    final (roomsResult, queueResult, replaysResult) = await (
+      _repository.listRooms(),
+      _repository.getQueueStatus(),
+      _repository.listReplays(),
+    ).wait;
+    if (isClosed) {
+      return;
+    }
+    final current = _readyOrNull();
+    if (current == null) {
+      return;
+    }
+    final nextRooms = roomsResult.valueOrNull ?? current.rooms;
+    final nextQueue = queueResult.valueOrNull ?? current.queueStatus;
+    final nextReplays = replaysResult.valueOrNull ?? current.replays;
+    emit(
+      current.copyWith(
+        rooms: nextRooms,
+        queueStatus: nextQueue,
+        replays: nextReplays,
+        activeMatchId: _resolveMatchId(
+          queue: nextQueue,
+          rooms: nextRooms,
+          fallback: current.activeMatchId,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _refreshRooms() async {
+    if (state is! LobbyReady) {
+      return;
+    }
+    final result = await _repository.listRooms();
+    if (isClosed) {
+      return;
+    }
+    final current = _readyOrNull();
+    if (current == null) {
+      return;
+    }
+    switch (result) {
+      case Ok(:final value):
+        emit(
+          current.copyWith(
+            rooms: value,
+            activeMatchId: _resolveMatchId(
+              queue: current.queueStatus,
+              rooms: value,
+              fallback: current.activeMatchId,
+            ),
+          ),
+        );
+      case Err(:final error):
+        emit(current.copyWith(errorMessage: error.message));
+    }
+  }
+
+  Future<void> _refreshQueueStatus() async {
+    if (state is! LobbyReady) {
+      return;
+    }
+    final result = await _repository.getQueueStatus();
+    if (isClosed) {
+      return;
+    }
+    final current = _readyOrNull();
+    if (current == null) {
+      return;
+    }
+    switch (result) {
+      case Ok(:final value):
+        emit(
+          current.copyWith(
+            queueStatus: value,
+            activeMatchId: value.matchedMatchId ?? current.activeMatchId,
+          ),
+        );
+      case Err(:final error):
+        emit(current.copyWith(errorMessage: error.message));
+    }
+  }
+
+  String? _resolveMatchId({
+    required MatchmakingStatusDto queue,
+    required List<RoomSummaryDto> rooms,
+    String? fallback,
+  }) {
+    if (queue.matchedMatchId case final matched?) {
+      return matched;
+    }
+    if (_hostedRoomId case final hostedId?) {
+      for (final room in rooms) {
+        if (room.id == hostedId &&
+            room.status == .active &&
+            room.matchId != null) {
+          _hostedRoomId = null;
+          return room.matchId;
+        }
+      }
+    }
+    return fallback;
+  }
+
+  LobbyReady? _readyOrNull() => switch (state) {
+    final LobbyReady ready => ready,
+    LobbyLoading() || LobbyFailure() => null,
+  };
+
+  static List<RoomSummaryDto> _upsertRoom(
+    List<RoomSummaryDto> existing,
+    RoomSummaryDto room,
+  ) {
+    final updated = <RoomSummaryDto>[];
+    var replaced = false;
+    for (final item in existing) {
+      if (item.id == room.id) {
+        updated.add(room);
+        replaced = true;
+      } else {
+        updated.add(item);
+      }
+    }
+    if (!replaced) {
+      updated.insert(0, room);
+    }
+    return updated;
+  }
+
+  @override
+  Future<void> close() async {
+    await _liveSubscription?.cancel();
+    _liveSubscription = null;
+    await super.close();
+  }
+}

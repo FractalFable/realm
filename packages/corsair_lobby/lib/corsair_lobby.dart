@@ -1,0 +1,9 @@
+/// Public rooms, private room codes, matchmaking queue, and replay browser for
+/// Corsair.
+library;
+
+export 'src/cubit/lobby_cubit.dart';
+export 'src/cubit/lobby_state.dart';
+export 'src/repositories/lobby_repository.dart';
+export 'src/ui/create_room_dialog.dart';
+export 'src/ui/lobby_screen.dart';

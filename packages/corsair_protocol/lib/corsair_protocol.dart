@@ -1,0 +1,9 @@
+/// Pure-Dart wire DTOs, typed endpoints, and WebSocket message contracts for
+/// Corsair.
+library;
+
+export 'src/corsair_config.dart';
+export 'src/decks.dart';
+export 'src/matches.dart';
+export 'src/profiles.dart';
+export 'src/rooms.dart';

@@ -1,0 +1,179 @@
+import 'dart:io';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:postgres/postgres.dart';
+import 'package:realm_auth/realm_auth.dart';
+import 'package:realm_server_kit/realm_server_kit.dart';
+
+import '../auth/player_registration_service.dart';
+import '../config/corsair_server_config.dart';
+import '../decks/deck_repository.dart';
+import '../decks/deck_service.dart';
+import '../live/match_socket_hub.dart';
+import '../matches/match_repository.dart';
+import '../matches/match_service.dart';
+import '../matchmaking/matchmaking_repository.dart';
+import '../matchmaking/matchmaking_service.dart';
+import '../profiles/profile_repository.dart';
+import '../profiles/profile_service.dart';
+import '../rooms/room_repository.dart';
+import '../rooms/room_service.dart';
+
+/// Corsair's Postgres database, migrations, and wired application services.
+final class CorsairDatabase._(
+  final Pool<void> _pool,
+  final CorsairServerConfig _config,
+  final CardCatalog _catalog,
+  final String _packVersion,
+  final Duration _disconnectGrace,
+  final PasswordHasher _hasher,
+  final DateTime Function() _clock,
+) {
+  /// Opens the database configured by `DATABASE_URL_FILE` or `DATABASE_URL` in
+  /// [environment] and applies `realm_auth` + `corsair` migrations.
+  ///
+  /// Returns `null` if neither variable is set.
+  static Future<CorsairDatabase?> open(
+    Map<String, String> environment, {
+    required Directory defaultMigrations,
+    required Directory defaultAuthMigrations,
+    CorsairServerConfig? config,
+    CardCatalog? catalog,
+    String packVersion = starterPackVersion,
+    Duration disconnectGrace = const Duration(seconds: 90),
+    PasswordHasher hasher = const PasswordHasher(),
+    DateTime Function() clock = DateTime.now,
+  }) async {
+    final resolvedConfig =
+        config ?? CorsairServerConfig.fromEnvironment(environment);
+    final url = resolvedConfig.databaseUrl;
+    if (url == null) {
+      return null;
+    }
+
+    Directory folder(String name, Directory fallback) =>
+        switch (environment[name]?.trim()) {
+          null || '' => fallback,
+          final path => Directory(path),
+        };
+
+    final migrations = [
+      authMigrations(folder('AUTH_MIGRATIONS_DIR', defaultAuthMigrations)),
+      MigrationSource.fromDirectory(
+        'corsair',
+        folder('MIGRATIONS_DIR', defaultMigrations),
+      ),
+    ];
+
+    final pool = openDatabase(url);
+    try {
+      await migrate(pool, migrations);
+    } on Object {
+      await pool.close();
+      rethrow;
+    }
+
+    return CorsairDatabase._(
+      pool,
+      resolvedConfig,
+      catalog ?? buildStarterCatalog(),
+      packVersion,
+      disconnectGrace,
+      hasher,
+      clock,
+    );
+  }
+
+  /// Runtime configuration used to wire this database.
+  CorsairServerConfig get config => _config;
+
+  /// Active card catalog for deck validation and rules enforcement.
+  CardCatalog get catalog => _catalog;
+
+  /// Active card pack version string.
+  String get packVersion => _packVersion;
+
+  late final HashQueue _hashes = HashQueue();
+  late final AuthRepository _authRepository = AuthRepository(_pool);
+
+  /// Signs players and admins in and out.
+  late final AuthService auth = AuthService(
+    _authRepository,
+    OneTimeTokenRepository(_pool),
+    hasher: _hasher,
+    hashes: _hashes,
+    clock: _clock,
+  );
+
+  /// Handles open player self-registration when enabled.
+  late final PlayerRegistrationService registration = PlayerRegistrationService(
+    _pool,
+    _authRepository,
+    registrationMode: _config.registrationMode,
+    hasher: _hasher,
+    hashes: _hashes,
+    clock: _clock,
+  );
+
+  /// Player profiles and Elo ratings.
+  late final ProfileService profiles = ProfileService(ProfileRepository(_pool));
+
+  /// Cloud-saved decks with server-side constructed legality validation.
+  late final DeckService decks = DeckService(
+    DeckRepository(_pool),
+    _catalog,
+    clock: _clock,
+  );
+
+  late final RoomRepository _roomRepository = RoomRepository(_pool);
+
+  /// Authoritative match state, persistence, and deterministic replays.
+  late final MatchService matches = MatchService(
+    MatchRepository(_pool),
+    profiles,
+    _catalog,
+    packVersion: _packVersion,
+    clock: _clock,
+    onMatchFinished: (matchId) async {
+      await _roomRepository.markMatchFinished(matchId);
+      live.publish(CorsairLiveEvents.roomsChanged);
+    },
+  );
+
+  /// Public and private game rooms.
+  late final RoomService rooms = RoomService(
+    _roomRepository,
+    decks,
+    matches,
+    profiles,
+    clock: _clock,
+    onChanged: () => live.publish(CorsairLiveEvents.roomsChanged),
+  );
+
+  /// Casual and Ranked matchmaking queues.
+  late final MatchmakingService matchmaking = MatchmakingService(
+    MatchmakingRepository(_pool),
+    decks,
+    matches,
+    profiles,
+    clock: _clock,
+    onUpdated: () => live.publish(CorsairLiveEvents.matchmakingUpdated),
+  );
+
+  /// Live lobby/matchmaking hint hub (`/api/v1/ws`).
+  late final LiveHub live = LiveHub(clock: _clock);
+
+  /// Per-match authoritative WebSocket hub (`/api/v1/matches/:matchId/ws`).
+  late final MatchSocketHub matchSockets = MatchSocketHub(
+    matches,
+    disconnectGrace: _disconnectGrace,
+    clock: _clock,
+  );
+
+  /// Closes active match sockets, timers, and the Postgres connection pool.
+  Future<void> close() async {
+    await matchSockets.close();
+    await _pool.close();
+  }
+}

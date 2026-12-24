@@ -1,0 +1,109 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:realm_auth/realm_auth.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_server_kit/realm_server_kit.dart';
+import 'package:relic/relic.dart' hide Result;
+
+import '../auth/player_auth_endpoints.dart';
+import '../auth/player_registration_service.dart';
+import '../config/corsair_server_config.dart';
+import '../decks/deck_endpoints.dart';
+import '../decks/deck_service.dart';
+import '../live/match_socket_hub.dart';
+import '../matches/match_endpoints.dart';
+import '../matches/match_service.dart';
+import '../matchmaking/matchmaking_endpoints.dart';
+import '../matchmaking/matchmaking_service.dart';
+import '../profiles/profile_endpoints.dart';
+import '../profiles/profile_service.dart';
+import '../rooms/room_endpoints.dart';
+import '../rooms/room_service.dart';
+
+/// Builds the Corsair [RelicApp] router serving health, bootstrap, public
+/// config, auth, decks, rooms, matchmaking, replays, and live WebSockets.
+RelicApp createCorsairServerApp({
+  CorsairServerConfig config = const CorsairServerConfig(),
+  String packVersion = starterPackVersion,
+  AuthService? auth,
+  PlayerRegistrationService? registration,
+  ProfileService? profiles,
+  DeckService? decks,
+  RoomService? rooms,
+  MatchmakingService? matchmaking,
+  MatchService? matches,
+  LiveHub? live,
+  MatchSocketHub? matchSockets,
+  bool? trustProxy,
+}) {
+  final effectiveTrustProxy = trustProxy ?? config.trustProxy;
+  RateLimiter reads() =>
+      RateLimiter(maxRequests: 600, trustProxy: effectiveTrustProxy);
+
+  return createRealmApp(
+    RealmServerSpec(
+      serviceName: 'corsair_server',
+      bootstrapPayload: () => AppBootstrap(
+        branding: AppBranding(name: 'Corsair', primaryColorArgb: 0xFF1D4ED8),
+        capabilities: AppCapabilities(
+          enabledModules: const {
+            'corsair',
+            'decks',
+            'rooms',
+            'matchmaking',
+            'replays',
+          },
+        ),
+      ).toJson(),
+      bootstrapLimiter: reads(),
+    ),
+    configureRoutes: (app) {
+      app.handle(
+        getCorsairConfig,
+        (_, _) => Ok(config.toConfigDto(packVersion: packVersion)),
+        limiter: reads(),
+      );
+
+      if (auth != null) {
+        registerAuthEndpoints(app, auth, trustProxy: effectiveTrustProxy);
+        if (registration != null) {
+          registerPlayerAuthEndpoints(
+            app,
+            registration,
+            auth,
+            trustProxy: effectiveTrustProxy,
+          );
+        }
+        if (profiles != null) {
+          registerProfileEndpoints(app, profiles, auth);
+        }
+        if (decks != null) {
+          registerDeckEndpoints(app, decks, auth);
+        }
+        if (rooms != null) {
+          registerRoomEndpoints(app, rooms, auth);
+        }
+        if (matchmaking != null) {
+          registerMatchmakingEndpoints(app, matchmaking, auth);
+        }
+        if (matches != null) {
+          registerMatchEndpoints(app, matches, auth);
+        }
+        if (live != null) {
+          app.serveLive(
+            '/api/v1/ws',
+            live,
+            SessionAuthenticator.inBackground(auth),
+          );
+        }
+        matchSockets?.register(app, auth);
+      } else {
+        app.handleSignIn(
+          resumeSession,
+          (_, _) => const Ok(Reply(ResumedSessionDto(null))),
+        );
+      }
+    },
+  );
+}

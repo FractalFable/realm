@@ -1,0 +1,9 @@
+/// Responsive interactive card battle playmat, solo bot, online match, and replay UI.
+library;
+
+export 'src/cubit/table_cubit.dart';
+export 'src/cubit/table_state.dart';
+export 'src/repositories/match_repository.dart';
+export 'src/ui/card_tile.dart';
+export 'src/ui/game_table_screen.dart';
+export 'src/ui/table_dialogs.dart';

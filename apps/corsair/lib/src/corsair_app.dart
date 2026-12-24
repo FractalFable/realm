@@ -1,0 +1,755 @@
+import 'dart:async';
+
+import 'package:corsair_auth_ui/corsair_auth_ui.dart';
+import 'package:corsair_catalog/corsair_catalog.dart';
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_lobby/corsair_lobby.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+import 'offline_repositories.dart';
+import 'routes.dart';
+
+export 'offline_repositories.dart'
+    show
+        CorsairDependencies,
+        CorsairSessionStatus,
+        OfflineFallbackAuthRepository,
+        OfflineFallbackDeckRepository,
+        OfflineFallbackLobbyRepository,
+        defaultCorsairBranding;
+export 'routes.dart' show CorsairNavigation, CorsairRoutes, CorsairTab;
+
+/// Material 3 medium-window breakpoint switching from [NavigationBar] to
+/// [NavigationRail].
+const double corsairMediumBreakpoint = 600;
+
+/// Root Flutter shell for the Corsair online card battle simulator.
+///
+/// Wires shared repositories, feature cubits, adaptive Material 3 navigation,
+/// light/dark theming via [buildRealmTheme], and hand-written `go_router`
+/// routes without embedding domain or engine rules.
+class CorsairApp extends StatefulWidget {
+  /// Creates a [CorsairApp] with injectable [dependencies].
+  const CorsairApp({
+    required this.dependencies,
+    super.key,
+    this.themeMode = .system,
+    this.initialLocation,
+  });
+
+  /// Injectable repositories and optional branding/cleanup hooks.
+  final CorsairDependencies dependencies;
+
+  /// Initial theme brightness mode used by [MaterialApp.router].
+  final ThemeMode themeMode;
+
+  /// Optional initial route path override, useful in widget tests.
+  final String? initialLocation;
+
+  @override
+  State<CorsairApp> createState() => _CorsairAppState();
+}
+
+class _CorsairAppState extends State<CorsairApp> {
+  late ThemeMode _themeMode = widget.themeMode;
+  late CardCatalog _activeCatalog = buildStarterCatalog();
+  late final CatalogCubit _catalogCubit;
+  late final PlayerAuthCubit _authCubit;
+  late final LobbyCubit _lobbyCubit;
+  late DeckBuilderCubit _deckBuilderCubit;
+  late TableCubit _tableCubit;
+
+  StreamSubscription<CatalogState>? _catalogSubscription;
+  StreamSubscription<PlayerAuthState>? _authSubscription;
+  String? _lastSignedInAccountId;
+
+  AppBranding get _branding =>
+      widget.dependencies.branding ?? defaultCorsairBranding();
+
+  late final GoRouter _router = GoRouter(
+    initialLocation: widget.initialLocation,
+    onException: (_, _, router) => router.go(CorsairRoutes.lobby),
+    routes: [
+      GoRoute(
+        path: CorsairRoutes.root,
+        redirect: (_, _) => CorsairRoutes.lobby,
+      ),
+      ShellRoute(
+        builder: (context, state, child) => _CorsairShell(
+          branding: _branding,
+          location: state.uri.path,
+          onSelectTab: _onSelectTab,
+          onToggleTheme: _toggleTheme,
+          child: child,
+        ),
+        routes: [
+          GoRoute(
+            path: CorsairRoutes.lobby,
+            builder: (context, _) => _LobbyTabView(
+              onPlaySolo: _openSoloPlay,
+              onPlayGoldfish: _openGoldfishPlay,
+              onOpenMatch: (matchId) =>
+                  _router.go(CorsairRoutes.match(matchId)),
+              onOpenReplay: (replay) =>
+                  _router.go(CorsairRoutes.replay, extra: replay),
+              onOpenDeckBuilder: () => _router.go(CorsairRoutes.decks),
+              onOpenSignIn: () => _router.go(CorsairRoutes.auth),
+            ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.decks,
+            builder: (context, _) => _DecksTabView(
+              catalog: _activeCatalog,
+              onPlaySolo: (deck) => _openSoloPlay(deck: deck),
+              onSelectForOnline: (deck) {
+                _lobbyCubit.selectDeck(deck.id);
+                _router.go(CorsairRoutes.lobby);
+              },
+            ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.catalog,
+            builder: (_, _) => const CatalogScreen(),
+          ),
+          GoRoute(
+            path: CorsairRoutes.auth,
+            builder: (_, _) => _AccountTabView(
+              title: _branding.name,
+              onContinueSolo: _openSoloPlay,
+            ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.profile,
+            builder: (_, _) => _AccountTabView(
+              title: _branding.name,
+              onContinueSolo: _openSoloPlay,
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: CorsairRoutes.playSolo,
+        builder: (_, state) => _TableRouteScreen(
+          launch: _SoloLaunch(
+            deck: state.extra is DeckList ? state.extra! as DeckList : null,
+          ),
+          resolveDefaultDeck: _resolveActiveDeck,
+          resolvePlayerHandle: _resolvePlayerHandle,
+          onBack: _exitTable,
+        ),
+      ),
+      GoRoute(
+        path: CorsairRoutes.playGoldfish,
+        builder: (_, state) => _TableRouteScreen(
+          launch: _GoldfishLaunch(
+            deck: state.extra is DeckList ? state.extra! as DeckList : null,
+          ),
+          resolveDefaultDeck: _resolveActiveDeck,
+          resolvePlayerHandle: _resolvePlayerHandle,
+          onBack: _exitTable,
+        ),
+      ),
+      GoRoute(
+        path: CorsairRoutes.matchPattern,
+        builder: (_, state) => _TableRouteScreen(
+          launch: _OnlineMatchLaunch(
+            matchId: state.pathParameters['matchId'] ?? '',
+          ),
+          resolveDefaultDeck: _resolveActiveDeck,
+          resolvePlayerHandle: _resolvePlayerHandle,
+          onBack: _exitTable,
+        ),
+      ),
+      GoRoute(
+        path: CorsairRoutes.replay,
+        builder: (_, state) => _TableRouteScreen(
+          launch: _ReplayLaunch(
+            replay: state.extra is MatchReplayResponse
+                ? state.extra! as MatchReplayResponse
+                : null,
+          ),
+          resolveDefaultDeck: _resolveActiveDeck,
+          resolvePlayerHandle: _resolvePlayerHandle,
+          onBack: _exitTable,
+        ),
+      ),
+    ],
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    final deps = widget.dependencies;
+    _catalogCubit = CatalogCubit(deps.catalogRepository);
+    _authCubit = PlayerAuthCubit(deps.authRepository);
+    _lobbyCubit = LobbyCubit(deps.lobbyRepository);
+    _deckBuilderCubit = DeckBuilderCubit(
+      repository: deps.deckRepository,
+      catalog: _activeCatalog,
+    );
+    _tableCubit = TableCubit(
+      catalog: _activeCatalog,
+      onlineRepository: deps.matchRepository,
+    );
+
+    _catalogSubscription = _catalogCubit.stream.listen(_onCatalogStateChanged);
+    _authSubscription = _authCubit.stream.listen(_onAuthStateChanged);
+
+    unawaited(_catalogCubit.load());
+    unawaited(_authCubit.bootstrap());
+    unawaited(_deckBuilderCubit.load());
+    unawaited(_lobbyCubit.load());
+  }
+
+  @override
+  void didUpdateWidget(covariant CorsairApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.themeMode != widget.themeMode) {
+      _themeMode = widget.themeMode;
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_catalogSubscription?.cancel());
+    unawaited(_authSubscription?.cancel());
+    _router.dispose();
+    unawaited(_catalogCubit.close());
+    unawaited(_authCubit.close());
+    unawaited(_lobbyCubit.close());
+    unawaited(_deckBuilderCubit.close());
+    unawaited(_tableCubit.close());
+    widget.dependencies.onDispose?.call();
+    super.dispose();
+  }
+
+  void _onCatalogStateChanged(CatalogState state) {
+    if (state is! CatalogReady) {
+      return;
+    }
+    if (identical(state.catalog, _activeCatalog) ||
+        (state.catalog.manifest.packId == _activeCatalog.manifest.packId &&
+            state.catalog.manifest.version == _activeCatalog.manifest.version &&
+            state.catalog.manifest.resourceLabel ==
+                _activeCatalog.manifest.resourceLabel &&
+            state.catalog.byId.length == _activeCatalog.byId.length)) {
+      return;
+    }
+    final oldDecks = _deckBuilderCubit;
+    final oldTable = _tableCubit;
+    final deps = widget.dependencies;
+    final nextCatalog = state.catalog;
+    final nextDecks = DeckBuilderCubit(
+      repository: deps.deckRepository,
+      catalog: nextCatalog,
+    );
+    final nextTable = TableCubit(
+      catalog: nextCatalog,
+      onlineRepository: deps.matchRepository,
+    );
+    setState(() {
+      _activeCatalog = nextCatalog;
+      _deckBuilderCubit = nextDecks;
+      _tableCubit = nextTable;
+    });
+    unawaited(oldDecks.close());
+    unawaited(oldTable.close());
+    unawaited(nextDecks.load());
+  }
+
+  void _onAuthStateChanged(PlayerAuthState state) {
+    final nextAccountId = switch (state) {
+      PlayerAuthSignedIn(:final session) => session.accountId,
+      PlayerAuthSignedOut() || PlayerAuthLoading() => null,
+    };
+    final isSignedIn = nextAccountId != null;
+    widget.dependencies.sessionStatus?.isSignedIn = isSignedIn;
+
+    if (nextAccountId == _lastSignedInAccountId) {
+      return;
+    }
+    _lastSignedInAccountId = nextAccountId;
+    unawaited(_deckBuilderCubit.load());
+    unawaited(_lobbyCubit.load());
+  }
+
+  void _onSelectTab(CorsairTab tab) {
+    switch (tab) {
+      case .lobby:
+        _router.go(CorsairRoutes.lobby);
+      case .decks:
+        _router.go(CorsairRoutes.decks);
+      case .catalog:
+        _router.go(CorsairRoutes.catalog);
+      case .account:
+        final isSignedIn = _authCubit.state is PlayerAuthSignedIn;
+        _router.go(isSignedIn ? CorsairRoutes.profile : CorsairRoutes.auth);
+    }
+  }
+
+  void _toggleTheme(Brightness currentBrightness) {
+    setState(() {
+      _themeMode = currentBrightness == .dark ? .light : .dark;
+    });
+  }
+
+  void _openSoloPlay({DeckList? deck}) {
+    _router.go(CorsairRoutes.playSolo, extra: deck ?? _resolveActiveDeck());
+  }
+
+  void _openGoldfishPlay({DeckList? deck}) {
+    _router.go(CorsairRoutes.playGoldfish, extra: deck ?? _resolveActiveDeck());
+  }
+
+  void _exitTable() {
+    unawaited(_tableCubit.reset());
+    _router.go(CorsairRoutes.lobby);
+  }
+
+  DeckList _resolveActiveDeck() {
+    if (_deckBuilderCubit.state case final DeckBuilderReady ready) {
+      if (ready.isLegal) {
+        return ready.toDeckList();
+      }
+      for (final saved in ready.decks) {
+        if (saved.isValid) {
+          final candidate = DeckList(
+            name: saved.name,
+            leaderId: saved.leaderId,
+            mainDeck: saved.mainDeck,
+          );
+          if (validateDeck(candidate, _activeCatalog).isEmpty) {
+            return candidate;
+          }
+        }
+      }
+    }
+    return buildStarterDeck(.red);
+  }
+
+  String _resolvePlayerHandle() => switch (_authCubit.state) {
+    PlayerAuthSignedIn(:final profile) => profile.handle,
+    PlayerAuthSignedOut() || PlayerAuthLoading() => 'You',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final deps = widget.dependencies;
+    final branding = _branding;
+
+    return MultiRepositoryProvider(
+      providers: [
+        RepositoryProvider<CatalogRepository>.value(
+          value: deps.catalogRepository,
+        ),
+        RepositoryProvider<DeckRepository>.value(value: deps.deckRepository),
+        RepositoryProvider<PlayerAuthRepository>.value(
+          value: deps.authRepository,
+        ),
+        RepositoryProvider<LobbyRepository>.value(value: deps.lobbyRepository),
+      ],
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<CatalogCubit>.value(value: _catalogCubit),
+          BlocProvider<PlayerAuthCubit>.value(value: _authCubit),
+          BlocProvider<LobbyCubit>.value(value: _lobbyCubit),
+          BlocProvider<DeckBuilderCubit>.value(value: _deckBuilderCubit),
+          BlocProvider<TableCubit>.value(value: _tableCubit),
+        ],
+        child: MaterialApp.router(
+          debugShowCheckedModeBanner: false,
+          title: branding.name,
+          theme: buildRealmTheme(branding),
+          darkTheme: buildRealmTheme(branding, brightness: .dark),
+          themeMode: _themeMode,
+          routerConfig: _router,
+        ),
+      ),
+    );
+  }
+}
+
+class _CorsairShell extends StatelessWidget {
+  const _CorsairShell({
+    required this.branding,
+    required this.location,
+    required this.onSelectTab,
+    required this.onToggleTheme,
+    required this.child,
+  });
+
+  final AppBranding branding;
+  final String location;
+  final void Function(CorsairTab tab) onSelectTab;
+  final void Function(Brightness currentBrightness) onToggleTheme;
+  final Widget child;
+
+  static Widget _tabIcon(CorsairTab tab, {required bool selected}) => Semantics(
+    identifier: 'corsair_nav_${tab.key}',
+    child: Icon(
+      selected ? tab.selectedIcon : tab.icon,
+      key: ValueKey('corsair_nav_${tab.key}'),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final activeTab = CorsairTab.fromLocation(location);
+    final selectedIndex = CorsairTab.values.indexOf(activeTab);
+    final brightness = Theme.of(context).brightness;
+    final authState = context.watch<PlayerAuthCubit>().state;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useRail = constraints.maxWidth >= corsairMediumBreakpoint;
+        return Scaffold(
+          key: const ValueKey('corsair_shell_scaffold'),
+          appBar: AppBar(
+            title: Text(
+              branding.name,
+              key: const ValueKey('corsair_app_title'),
+            ),
+            actions: [
+              if (useRail && authState is PlayerAuthSignedIn)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Semantics(
+                    identifier: 'corsair_appbar_profile_button',
+                    child: TextButton.icon(
+                      key: const ValueKey('corsair_appbar_profile_button'),
+                      onPressed: () => onSelectTab(.account),
+                      icon: const Icon(Icons.person_outline, size: 18),
+                      label: Text(authState.profile.handle),
+                    ),
+                  ),
+                ),
+              Semantics(
+                identifier: 'corsair_theme_toggle_button',
+                child: IconButton(
+                  key: const ValueKey('corsair_theme_toggle_button'),
+                  tooltip: brightness == .dark
+                      ? 'Switch to light theme'
+                      : 'Switch to dark theme',
+                  onPressed: () => onToggleTheme(brightness),
+                  icon: Icon(
+                    brightness == .dark
+                        ? Icons.light_mode_outlined
+                        : Icons.dark_mode_outlined,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          body: useRail
+              ? Row(
+                  children: [
+                    NavigationRail(
+                      key: const ValueKey('corsair_nav_rail'),
+                      selectedIndex: selectedIndex,
+                      labelType: .all,
+                      onDestinationSelected: (index) =>
+                          onSelectTab(CorsairTab.values[index]),
+                      destinations: [
+                        for (final tab in CorsairTab.values)
+                          NavigationRailDestination(
+                            icon: _tabIcon(tab, selected: false),
+                            selectedIcon: _tabIcon(tab, selected: true),
+                            label: Text(tab.label),
+                          ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: child),
+                  ],
+                )
+              : child,
+          bottomNavigationBar: useRail
+              ? null
+              : NavigationBar(
+                  key: const ValueKey('corsair_nav_bar'),
+                  selectedIndex: selectedIndex,
+                  onDestinationSelected: (index) =>
+                      onSelectTab(CorsairTab.values[index]),
+                  destinations: [
+                    for (final tab in CorsairTab.values)
+                      NavigationDestination(
+                        icon: _tabIcon(tab, selected: false),
+                        selectedIcon: _tabIcon(tab, selected: true),
+                        label: tab.label,
+                      ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}
+
+class _LobbyTabView extends StatelessWidget {
+  const _LobbyTabView({
+    required this.onPlaySolo,
+    required this.onPlayGoldfish,
+    required this.onOpenMatch,
+    required this.onOpenReplay,
+    required this.onOpenDeckBuilder,
+    required this.onOpenSignIn,
+  });
+
+  final VoidCallback onPlaySolo;
+  final VoidCallback onPlayGoldfish;
+  final void Function(String matchId) onOpenMatch;
+  final void Function(MatchReplayResponse replay) onOpenReplay;
+  final VoidCallback onOpenDeckBuilder;
+  final VoidCallback onOpenSignIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final deckState = context.watch<DeckBuilderCubit>().state;
+    final authState = context.watch<PlayerAuthCubit>().state;
+    final availableDecks = switch (deckState) {
+      DeckBuilderReady(:final decks) => decks,
+      DeckBuilderLoading() || DeckBuilderFailure() => const <SavedDeckDto>[],
+    };
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        ColoredBox(
+          color: colorScheme.surfaceContainerLow,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Wrap(
+              alignment: .spaceBetween,
+              crossAxisAlignment: .center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: .center,
+                  children: [
+                    Semantics(
+                      identifier: 'corsair_quick_solo_button',
+                      child: FilledButton.icon(
+                        key: const ValueKey('corsair_quick_solo_button'),
+                        onPressed: onPlaySolo,
+                        icon: const Icon(Icons.smart_toy_outlined),
+                        label: const Text('Quick Solo Bot'),
+                      ),
+                    ),
+                    Semantics(
+                      identifier: 'corsair_quick_goldfish_button',
+                      child: FilledButton.tonalIcon(
+                        key: const ValueKey('corsair_quick_goldfish_button'),
+                        onPressed: onPlayGoldfish,
+                        icon: const Icon(Icons.science_outlined),
+                        label: const Text('Goldfish Practice'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (authState is PlayerAuthSignedOut)
+                  Semantics(
+                    identifier: 'corsair_lobby_sign_in_button',
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('corsair_lobby_sign_in_button'),
+                      onPressed: onOpenSignIn,
+                      icon: const Icon(Icons.login),
+                      label: Text(
+                        'Sign in for Online',
+                        style: textTheme.labelLarge,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: CorsairLobbyScreen(
+            availableDecks: availableDecks,
+            onOpenMatch: onOpenMatch,
+            onOpenReplay: onOpenReplay,
+            onOpenDeckBuilder: onOpenDeckBuilder,
+            onPlaySolo: onPlaySolo,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DecksTabView extends StatelessWidget {
+  const _DecksTabView({
+    required this.catalog,
+    required this.onPlaySolo,
+    required this.onSelectForOnline,
+  });
+
+  final CardCatalog catalog;
+  final void Function(DeckList deck) onPlaySolo;
+  final void Function(SavedDeckDto deck) onSelectForOnline;
+
+  @override
+  Widget build(BuildContext context) => DeckBuilderScreen(
+    key: ValueKey(
+      'corsair_decks_${catalog.manifest.packId}_${catalog.manifest.version}',
+    ),
+    catalog: catalog,
+    onPlaySolo: onPlaySolo,
+    onSelectForOnline: onSelectForOnline,
+  );
+}
+
+class _AccountTabView extends StatelessWidget {
+  const _AccountTabView({required this.title, required this.onContinueSolo});
+
+  final String title;
+  final VoidCallback onContinueSolo;
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocBuilder<PlayerAuthCubit, PlayerAuthState>(
+        builder: (context, state) => switch (state) {
+          PlayerAuthLoading() => const Center(
+            child: CircularProgressIndicator(
+              key: ValueKey('corsair_account_loading'),
+              semanticsLabel: 'Checking player session',
+            ),
+          ),
+          PlayerAuthSignedIn() => const CorsairProfileScreen(),
+          PlayerAuthSignedOut() => CorsairSignInScreen(
+            title: title,
+            onContinueSolo: onContinueSolo,
+          ),
+        },
+      );
+}
+
+sealed class _TableLaunch {
+  const _TableLaunch();
+}
+
+final class _SoloLaunch extends _TableLaunch {
+  const _SoloLaunch({this.deck});
+
+  final DeckList? deck;
+}
+
+final class _GoldfishLaunch extends _TableLaunch {
+  const _GoldfishLaunch({this.deck});
+
+  final DeckList? deck;
+}
+
+final class _OnlineMatchLaunch extends _TableLaunch {
+  const _OnlineMatchLaunch({required this.matchId});
+
+  final String matchId;
+}
+
+final class _ReplayLaunch extends _TableLaunch {
+  const _ReplayLaunch({this.replay});
+
+  final MatchReplayResponse? replay;
+}
+
+class _TableRouteScreen extends StatefulWidget {
+  const _TableRouteScreen({
+    required this.launch,
+    required this.resolveDefaultDeck,
+    required this.resolvePlayerHandle,
+    required this.onBack,
+  });
+
+  final _TableLaunch launch;
+  final DeckList Function() resolveDefaultDeck;
+  final String Function() resolvePlayerHandle;
+  final VoidCallback onBack;
+
+  @override
+  State<_TableRouteScreen> createState() => _TableRouteScreenState();
+}
+
+class _TableRouteScreenState extends State<_TableRouteScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _triggerLaunch(widget.launch);
+  }
+
+  @override
+  void didUpdateWidget(covariant _TableRouteScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_shouldRelaunch(oldWidget.launch, widget.launch)) {
+      _triggerLaunch(widget.launch);
+    }
+  }
+
+  bool _shouldRelaunch(_TableLaunch previous, _TableLaunch next) => switch ((
+    previous,
+    next,
+  )) {
+    (_SoloLaunch(deck: final a), _SoloLaunch(deck: final b)) => a != b,
+    (_GoldfishLaunch(deck: final a), _GoldfishLaunch(deck: final b)) => a != b,
+    (
+      _OnlineMatchLaunch(matchId: final a),
+      _OnlineMatchLaunch(matchId: final b),
+    ) =>
+      a != b,
+    (_ReplayLaunch(replay: final a), _ReplayLaunch(replay: final b)) =>
+      a?.summary.matchId != b?.summary.matchId,
+    _ => true,
+  };
+
+  void _triggerLaunch(_TableLaunch launch) {
+    final table = context.read<TableCubit>();
+    final handle = widget.resolvePlayerHandle();
+    switch (launch) {
+      case _SoloLaunch(:final deck):
+        unawaited(
+          table.startSoloBot(
+            playerDeck: deck ?? widget.resolveDefaultDeck(),
+            playerHandle: handle,
+          ),
+        );
+      case _GoldfishLaunch(:final deck):
+        unawaited(
+          table.startGoldfish(
+            playerDeck: deck ?? widget.resolveDefaultDeck(),
+            playerHandle: handle,
+          ),
+        );
+      case _OnlineMatchLaunch(:final matchId):
+        if (matchId.trim().isNotEmpty) {
+          unawaited(table.joinOnlineMatch(matchId: matchId));
+        }
+      case _ReplayLaunch(:final replay):
+        if (replay != null) {
+          unawaited(
+            table.loadReplay(
+              record: replay.record,
+              p1Handle: replay.summary.p1Handle,
+              p2Handle: replay.summary.p2Handle,
+            ),
+          );
+        } else if (table.localReplayRecord case final local?) {
+          unawaited(table.loadReplay(record: local));
+        }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => GameTableScreen(onBack: widget.onBack);
+}

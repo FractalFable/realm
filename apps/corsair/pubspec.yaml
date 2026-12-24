@@ -1,0 +1,36 @@
+name: corsair
+description: Responsive Flutter web shell for the Corsair online card battle simulator.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+resolution: workspace
+
+dependencies:
+  corsair_auth_ui: ^0.1.0
+  corsair_catalog: ^0.1.0
+  corsair_core: ^0.1.0
+  corsair_decks: ^0.1.0
+  corsair_lobby: ^0.1.0
+  corsair_protocol: ^0.1.0
+  corsair_table: ^0.1.0
+  flutter:
+    sdk: flutter
+  flutter_bloc: ^9.1.1
+  go_router: ^18.2.1
+  material_ui: ^1.8.0
+  realm_client: ^0.1.0
+  realm_core: ^0.1.0
+  realm_protocol: ^0.1.0
+  realm_ui: ^0.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  realm_lints: ^0.1.0
+
+flutter:
+  uses-material-design: true

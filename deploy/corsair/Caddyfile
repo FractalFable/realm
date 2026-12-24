@@ -1,0 +1,56 @@
+# One address for everything: the web app at /, the API and WebSockets at /api/.
+{
+	admin off
+}
+
+# Unknown paths (such as /decks, /lobby, /match/<id>) open the SPA. File names
+# stay the same between versions, so browsers ask each time whether a file changed.
+(app) {
+	header Cache-Control no-cache
+	try_files {path} /index.html
+	file_server
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# Pages may load and reach only this server (including same-origin wss://
+		# WebSockets for /api/v1/ws and /api/v1/matches/*/ws), so injected code can
+		# neither run nor send anything away. Flutter needs 'wasm-unsafe-eval' to
+		# draw, and 'unsafe-inline' for its <style> elements; neither lets a script in.
+		#
+		# External card artwork CDN: if you configure CORSAIR_CARD_PACK_URL with
+		# artwork hosted on another HTTPS origin, append that specific origin to
+		# `img-src` below (never use `*`), e.g.:
+		#   img-src 'self' data: blob: https://cards.example.com;
+		# Then rebuild Caddy with `docker compose up --detach --build caddy`.
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://{$DOMAIN}; font-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
+		Cross-Origin-Opener-Policy same-origin
+		Cross-Origin-Resource-Policy same-origin
+		Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
+		Referrer-Policy same-origin
+		Strict-Transport-Security max-age=31536000
+		X-Content-Type-Options nosniff
+		-Server
+		defer
+	}
+
+	# REST API and real-time WebSockets (/api/v1/ws, /api/v1/matches/*/ws).
+	# Caddy transparently proxies HTTP/1.1 WebSocket Upgrade connections.
+	handle /api/* {
+		reverse_proxy corsair_server:8080
+	}
+
+	# Optional operator-hosted static assets (e.g. logo or self-hosted card artwork).
+	handle_path /branding/* {
+		root /srv/branding
+		header Cache-Control no-cache
+		file_server
+	}
+
+	handle {
+		root /srv/corsair
+		import app
+	}
+}

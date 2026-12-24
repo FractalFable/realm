@@ -1,0 +1,41 @@
+{
+  "server": {
+    "app": "corsair_server"
+  },
+  "flows": [
+    {
+      "name": "open_lobby",
+      "args": [
+        "--all",
+        "--expect",
+        "Corsair",
+        "--expect",
+        "Quick Solo Bot",
+        "--expect",
+        "Multiplayer Lobby"
+      ]
+    },
+    {
+      "name": "browse_decks_and_catalog",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--expect",
+        "Crimson Fleet Starter",
+        "--tap",
+        "corsair_nav_catalog",
+        "--expect",
+        "Corsair Horizons Starter Set"
+      ]
+    },
+    {
+      "name": "start_solo_bot",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--expect",
+        "Solo Bot"
+      ]
+    }
+  ]
+}

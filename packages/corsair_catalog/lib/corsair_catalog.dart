@@ -1,0 +1,8 @@
+/// Card pack loader, search, and geometric card frame widgets for Corsair.
+library;
+
+export 'src/cubit/catalog_cubit.dart';
+export 'src/cubit/catalog_state.dart';
+export 'src/repositories/catalog_repository.dart';
+export 'src/ui/card_frame.dart';
+export 'src/ui/catalog_screen.dart';

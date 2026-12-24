@@ -1,0 +1,250 @@
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+
+import '../repositories/player_auth_repository.dart';
+import 'player_auth_state.dart';
+
+/// Conservative fallback configuration used if `/api/v1/corsair/config` cannot
+/// be reached during bootstrap.
+const _fallbackConfig = CorsairConfigDto(registrationMode: .inviteOnly);
+
+/// Coordinates Corsair player authentication, registration, and profile edits.
+class PlayerAuthCubit extends Cubit<PlayerAuthState> {
+  /// Creates a cubit backed by [_repository], starting in [PlayerAuthLoading].
+  PlayerAuthCubit(this._repository) : super(const PlayerAuthLoading());
+
+  final PlayerAuthRepository _repository;
+
+  /// Monotonic counter so stale async replies are ignored after newer actions.
+  int _turn = 0;
+
+  CorsairConfigDto get _currentConfig => switch (state) {
+    PlayerAuthSignedOut(:final config) => config,
+    PlayerAuthSignedIn(:final config) => config,
+    PlayerAuthLoading() => _fallbackConfig,
+  };
+
+  bool _isStale(int turn) => isClosed || turn != _turn;
+
+  /// Loads public Corsair config and resumes any existing player session.
+  Future<void> bootstrap() async {
+    final turn = ++_turn;
+    emit(const PlayerAuthLoading());
+
+    final configResult = await _repository.loadConfig();
+    if (_isStale(turn)) {
+      return;
+    }
+
+    final config = switch (configResult) {
+      Ok(:final value) => value,
+      Err(:final error) => () {
+        emit(
+          PlayerAuthSignedOut(
+            config: _fallbackConfig,
+            errorMessage: error.message,
+          ),
+        );
+        return null;
+      }(),
+    };
+    if (config == null) {
+      return;
+    }
+
+    final sessionResult = await _repository.resumeSession();
+    if (_isStale(turn)) {
+      return;
+    }
+
+    switch (sessionResult) {
+      case Ok(value: final session?):
+        await _completeSignIn(config: config, session: session, turn: turn);
+      case Ok():
+        emit(PlayerAuthSignedOut(config: config));
+      case Err(:final error):
+        emit(PlayerAuthSignedOut(config: config, errorMessage: error.message));
+    }
+  }
+
+  /// Signs in with [email] and [password] and loads the player's profile.
+  Future<void> signIn({required String email, required String password}) async {
+    final turn = ++_turn;
+    final config = _currentConfig;
+    final normalizedEmail = normalizeEmail(email) ?? email.trim();
+    emit(PlayerAuthSignedOut(config: config, busy: true));
+
+    final result = await _repository.signIn(
+      email: normalizedEmail,
+      password: password,
+    );
+    if (_isStale(turn)) {
+      return;
+    }
+
+    switch (result) {
+      case Ok(value: final session):
+        await _completeSignIn(config: config, session: session, turn: turn);
+      case Err(:final error):
+        emit(PlayerAuthSignedOut(config: config, errorMessage: error.message));
+    }
+  }
+
+  /// Registers a new player account when [RegistrationMode.open] is active and
+  /// loads their initial profile.
+  Future<void> register({
+    required String email,
+    required String password,
+    required String handle,
+  }) async {
+    final turn = ++_turn;
+    final config = _currentConfig;
+    if (config.registrationMode != .open) {
+      emit(
+        PlayerAuthSignedOut(
+          config: config,
+          errorMessage: 'Registration is invite-only on this server.',
+        ),
+      );
+      return;
+    }
+
+    final normalizedEmail = normalizeEmail(email) ?? email.trim();
+    final trimmedHandle = handle.trim();
+    emit(PlayerAuthSignedOut(config: config, busy: true));
+
+    final result = await _repository.register(
+      email: normalizedEmail,
+      password: password,
+      handle: trimmedHandle,
+    );
+    if (_isStale(turn)) {
+      return;
+    }
+
+    switch (result) {
+      case Ok(value: final session):
+        await _completeSignIn(config: config, session: session, turn: turn);
+      case Err(:final error):
+        emit(PlayerAuthSignedOut(config: config, errorMessage: error.message));
+    }
+  }
+
+  /// Updates the signed-in player's [handle] and [avatarSeed].
+  Future<void> updateProfile({
+    required String handle,
+    required int avatarSeed,
+  }) async {
+    final current = state;
+    if (current is! PlayerAuthSignedIn) {
+      return;
+    }
+    final turn = ++_turn;
+    emit(
+      current.copyWith(
+        savingProfile: true,
+        clearError: true,
+        clearSuccess: true,
+      ),
+    );
+
+    final result = await _repository.updateProfile(
+      UpdateProfileRequest(handle: handle.trim(), avatarSeed: avatarSeed),
+    );
+    if (_isStale(turn)) {
+      return;
+    }
+
+    switch (result) {
+      case Ok(value: final updated):
+        emit(
+          PlayerAuthSignedIn(
+            config: current.config,
+            session: current.session,
+            profile: updated,
+            successMessage: 'Profile updated.',
+          ),
+        );
+      case Err(:final error):
+        emit(
+          PlayerAuthSignedIn(
+            config: current.config,
+            session: current.session,
+            profile: current.profile,
+            errorMessage: error.message,
+          ),
+        );
+    }
+  }
+
+  /// Signs out on the server and returns to [PlayerAuthSignedOut] once
+  /// confirmed.
+  Future<void> signOut() async {
+    final turn = ++_turn;
+    final previous = state;
+    final config = _currentConfig;
+
+    final result = await _repository.signOut();
+    if (_isStale(turn)) {
+      return;
+    }
+
+    switch (result) {
+      case Ok():
+        emit(PlayerAuthSignedOut(config: config));
+      case Err(:final error):
+        if (previous is PlayerAuthSignedIn) {
+          emit(
+            previous.copyWith(
+              savingProfile: false,
+              errorMessage: error.message,
+              clearSuccess: true,
+            ),
+          );
+        } else {
+          emit(
+            PlayerAuthSignedOut(config: config, errorMessage: error.message),
+          );
+        }
+    }
+  }
+
+  /// Clears any transient error or success message from the current state.
+  void clearMessages() {
+    switch (state) {
+      case final PlayerAuthSignedOut signedOut
+          when signedOut.errorMessage != null:
+        emit(signedOut.copyWith(clearError: true));
+      case final PlayerAuthSignedIn signedIn
+          when signedIn.errorMessage != null || signedIn.successMessage != null:
+        emit(signedIn.copyWith(clearError: true, clearSuccess: true));
+      case PlayerAuthLoading() || PlayerAuthSignedOut() || PlayerAuthSignedIn():
+        break;
+    }
+  }
+
+  Future<void> _completeSignIn({
+    required CorsairConfigDto config,
+    required SessionDto session,
+    required int turn,
+  }) async {
+    final profileResult = await _repository.loadProfile();
+    if (_isStale(turn)) {
+      return;
+    }
+    switch (profileResult) {
+      case Ok(value: final profile):
+        emit(
+          PlayerAuthSignedIn(
+            config: config,
+            session: session,
+            profile: profile,
+          ),
+        );
+      case Err(:final error):
+        emit(PlayerAuthSignedOut(config: config, errorMessage: error.message));
+    }
+  }
+}

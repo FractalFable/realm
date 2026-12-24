@@ -1,0 +1,254 @@
+import 'dart:async';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+void main() {
+  final catalog = buildStarterCatalog();
+  final fixedTime = DateTime.utc(2026, 12, 24, 12);
+
+  Future<DeckBuilderCubit> pumpBuilder(
+    WidgetTester tester, {
+    FakeDeckRepository? repository,
+    Brightness brightness = .light,
+    int seed = 0xFF1565C0,
+    Size size = const Size(1280, 800),
+    void Function(DeckList deck)? onPlaySolo,
+    void Function(SavedDeckDto deck)? onSelectForOnline,
+  }) async {
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final repo =
+        repository ??
+        FakeDeckRepository(catalog: catalog, clock: () => fixedTime);
+    final cubit = DeckBuilderCubit(repository: repo, catalog: catalog);
+    addTearDown(cubit.close);
+    unawaited(cubit.load());
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildRealmTheme(
+          AppBranding(name: 'Example Arena', primaryColorArgb: seed),
+          brightness: brightness,
+        ),
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: cubit,
+            child: DeckBuilderScreen(
+              catalog: catalog,
+              onPlaySolo: onPlaySolo,
+              onSelectForOnline: onSelectForOnline,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return cubit;
+  }
+
+  testWidgets('renders expanded 2-pane layout on wide screens', (tester) async {
+    await pumpBuilder(tester);
+    expect(
+      find.byKey(const ValueKey('corsair_decks_expanded_layout')),
+      findsOneWidget,
+    );
+    expect(find.text('50/50 Legal'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('corsair_decks_cost_curve')),
+      findsOneWidget,
+    );
+    expect(find.text('Crimson Lookout'), findsWidgets);
+  });
+
+  testWidgets('renders compact tabbed layout on narrow screens', (
+    tester,
+  ) async {
+    await pumpBuilder(tester, size: const Size(390, 844));
+    expect(
+      find.byKey(const ValueKey('corsair_decks_compact_layout')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('corsair_decks_tab_cards')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('corsair_decks_tab_deck')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_tab_deck')));
+    await tester.pumpAndSettle();
+    expect(find.text('50/50 Legal'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('corsair_decks_cost_curve')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('updates legality live and invokes Play Solo & Use Online', (
+    tester,
+  ) async {
+    DeckList? soloDeck;
+    SavedDeckDto? onlineDeck;
+    await pumpBuilder(
+      tester,
+      onPlaySolo: (deck) => soloDeck = deck,
+      onSelectForOnline: (deck) => onlineDeck = deck,
+    );
+
+    // Legal initially: tapping Play Solo and Use Online both succeed.
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_decks_play_solo_button')),
+    );
+    expect(soloDeck?.leaderId, 'EX01-001');
+    expect(soloDeck?.mainDeckCount, 50);
+
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_decks_select_online_button')),
+    );
+    expect(onlineDeck?.id, 'starter-red');
+
+    // Removing one copy makes deck 49/50 illegal and disables Play Solo.
+    soloDeck = null;
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_decks_pool_remove_EX01-002')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('49/50 — 1 issue(s)'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_decks_play_solo_button')),
+    );
+    expect(soloDeck, isNull);
+
+    // Adding the copy back restores legality.
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_decks_pool_add_EX01-002')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('50/50 Legal'), findsOneWidget);
+  });
+
+  testWidgets('filters card pool by search query and type chips', (
+    tester,
+  ) async {
+    await pumpBuilder(tester);
+
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_type_event')));
+    await tester.pumpAndSettle();
+    expect(find.text('Flare Volley'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey('corsair_decks_pool_tile_EX01-002')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_type_all')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('corsair_decks_search_field')),
+      'Ignis',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('corsair_decks_pool_tile_EX01-014')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('supports New Deck, Leader Picker, and Import/Export dialogs', (
+    tester,
+  ) async {
+    await pumpBuilder(tester);
+
+    // New Deck -> Blue
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_new_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_decks_new_color_blue')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('corsair_decks_unsaved_chip')),
+      findsOneWidget,
+    );
+
+    // Import / Export -> import Green starter text
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_decks_import_export_button')),
+    );
+    await tester.pumpAndSettle();
+    final greenText = formatDeckListText(buildStarterDeck(.green));
+    await tester.enterText(
+      find.byKey(const ValueKey('corsair_decks_import_export_field')),
+      greenText,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_decks_apply_import_button')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('50/50 Legal'), findsOneWidget);
+    expect(find.textContaining('EX01-015'), findsWidgets);
+
+    // Leader Picker -> switch to Red Leader -> color mismatch issues appear
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_leader_picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_decks_leader_option_EX01-001')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('color(s) do not match'), findsWidgets);
+  });
+
+  testWidgets('shows failure screen and retries successfully', (tester) async {
+    final repo = FakeDeckRepository(
+      catalog: catalog,
+      clock: () => fixedTime,
+      listError: ApiError(code: .networkError, message: 'Server unreachable.'),
+    );
+    await pumpBuilder(tester, repository: repo);
+    expect(find.text('Server unreachable.'), findsOneWidget);
+
+    repo.listError = null;
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_retry_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('50/50 Legal'), findsOneWidget);
+  });
+
+  for (final (brightness, seed, size, label) in [
+    (Brightness.light, 0xFF1565C0, const Size(390, 844), 'light compact blue'),
+    (Brightness.dark, 0xFF1565C0, const Size(1280, 800), 'dark expanded blue'),
+    (
+      Brightness.light,
+      0xFF8E24AA,
+      const Size(1280, 800),
+      'light expanded purple',
+    ),
+    (Brightness.dark, 0xFF2E7D32, const Size(390, 844), 'dark compact green'),
+  ]) {
+    testWidgets('meets accessibility guidelines ($label)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpBuilder(
+        tester,
+        brightness: brightness,
+        seed: seed,
+        size: size,
+        onPlaySolo: (_) {},
+      );
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      semantics.dispose();
+    });
+  }
+}

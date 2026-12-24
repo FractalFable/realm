@@ -1,0 +1,446 @@
+import 'dart:async';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart'
+    hide
+        cancelMatchmaking,
+        createRoom,
+        enqueueMatchmaking,
+        getMatchmakingStatus,
+        getReplay,
+        joinRoom,
+        leaveRoom,
+        listReplays,
+        listRooms;
+import 'package:corsair_protocol/corsair_protocol.dart' as protocol;
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+
+/// WebSocket path used for server-pushed lobby refresh hints.
+const String lobbyLiveUpdatesPath = '/api/v1/ws';
+
+/// Data gateway for multiplayer rooms, matchmaking queues, and match replays.
+abstract interface class LobbyRepository {
+  /// Lists open public rooms and active spectatable rooms.
+  Future<ApiResult<List<RoomSummaryDto>>> listRooms();
+
+  /// Creates a new public or private multiplayer room.
+  Future<ApiResult<RoomSummaryDto>> createRoom(CreateRoomRequest request);
+
+  /// Joins a waiting room by its short code and starts the match.
+  Future<ApiResult<RoomSummaryDto>> joinRoom(JoinRoomRequest request);
+
+  /// Leaves or closes a waiting room by [roomId].
+  Future<ApiResult<EmptyPayload>> leaveRoom(String roomId);
+
+  /// Enqueues the player into Casual or Ranked matchmaking.
+  Future<ApiResult<MatchmakingStatusDto>> enqueue(
+    EnqueueMatchmakingRequest request,
+  );
+
+  /// Cancels the player's active matchmaking queue ticket.
+  Future<ApiResult<MatchmakingStatusDto>> cancelQueue();
+
+  /// Checks the player's current matchmaking status.
+  Future<ApiResult<MatchmakingStatusDto>> getQueueStatus();
+
+  /// Lists recent completed replays for the signed-in player.
+  Future<ApiResult<List<ReplaySummaryDto>>> listReplays();
+
+  /// Fetches the full deterministic replay payload for [matchId].
+  Future<ApiResult<MatchReplayResponse>> getReplay(String matchId);
+
+  /// Emits live hints from `/api/v1/ws` so clients know when to refetch rooms
+  /// or matchmaking status.
+  Stream<LiveSignal> liveSignals();
+}
+
+/// Live HTTP + WebSocket implementation backed by `corsair_protocol` endpoints.
+final class const ApiLobbyRepository({
+  required final ApiClient api,
+  final LiveConnection? live,
+}) implements LobbyRepository {
+  @override
+  Future<ApiResult<List<RoomSummaryDto>>> listRooms() async => (await api.call(
+    protocol.listRooms,
+    const EmptyPayload(),
+  )).map((response) => response.rooms);
+
+  @override
+  Future<ApiResult<RoomSummaryDto>> createRoom(CreateRoomRequest request) =>
+      api.call(protocol.createRoom, request);
+
+  @override
+  Future<ApiResult<RoomSummaryDto>> joinRoom(JoinRoomRequest request) =>
+      api.call(protocol.joinRoom, request);
+
+  @override
+  Future<ApiResult<EmptyPayload>> leaveRoom(String roomId) =>
+      api.call(protocol.leaveRoom, LeaveRoomRequest(roomId: roomId));
+
+  @override
+  Future<ApiResult<MatchmakingStatusDto>> enqueue(
+    EnqueueMatchmakingRequest request,
+  ) => api.call(protocol.enqueueMatchmaking, request);
+
+  @override
+  Future<ApiResult<MatchmakingStatusDto>> cancelQueue() =>
+      api.call(protocol.cancelMatchmaking, const EmptyPayload());
+
+  @override
+  Future<ApiResult<MatchmakingStatusDto>> getQueueStatus() =>
+      api.call(protocol.getMatchmakingStatus, const EmptyPayload());
+
+  @override
+  Future<ApiResult<List<ReplaySummaryDto>>> listReplays() async =>
+      (await api.call(
+        protocol.listReplays,
+        const EmptyPayload(),
+      )).map((response) => response.replays);
+
+  @override
+  Future<ApiResult<MatchReplayResponse>> getReplay(String matchId) =>
+      api.call(protocol.getReplay, GetReplayRequest(matchId: matchId));
+
+  @override
+  Stream<LiveSignal> liveSignals() =>
+      (live ?? LiveConnection(config: api.config, path: lobbyLiveUpdatesPath))
+          .signals;
+}
+
+/// In-memory [LobbyRepository] for offline previews and deterministic tests.
+class FakeLobbyRepository implements LobbyRepository {
+  /// Creates a [FakeLobbyRepository] initialized with optional in-memory state.
+  FakeLobbyRepository({
+    List<RoomSummaryDto> rooms = const [],
+    this.queueStatus = const MatchmakingStatusDto(inQueue: false),
+    List<ReplaySummaryDto> replays = const [],
+    Map<String, MatchReplayResponse> replayPayloads = const {},
+    this.currentHandle = 'Navigator',
+    this.autoMatchOnEnqueue = false,
+    DateTime Function()? clock,
+  }) : _rooms = List<RoomSummaryDto>.of(rooms),
+       _replays = List<ReplaySummaryDto>.of(replays),
+       _replayPayloads = Map<String, MatchReplayResponse>.of(replayPayloads),
+       _clock = clock ?? DateTime.now;
+
+  /// Creates a pre-seeded [FakeLobbyRepository] with sample rooms and replays
+  /// for offline UI previews.
+  factory FakeLobbyRepository.preview({DateTime Function()? clock}) {
+    final now = (clock ?? DateTime.now)().toUtc();
+    final sampleSummary = ReplaySummaryDto(
+      matchId: 'match-preview-1',
+      p1Handle: 'Captain',
+      p2Handle: 'Quartermaster',
+      winnerSeat: .p1,
+      endReason: .zeroLifeDamage,
+      actionCount: 18,
+      startedAt: now.subtract(const Duration(minutes: 25)),
+      endedAt: now.subtract(const Duration(minutes: 12)),
+    );
+    final sampleReplay = MatchReplayResponse(
+      summary: sampleSummary,
+      record: ReplayRecord(
+        matchId: sampleSummary.matchId,
+        packVersion: starterPackVersion,
+        seed: 4242,
+        p1Deck: buildStarterDeck(.red),
+        p2Deck: buildStarterDeck(.blue),
+        actions: const [
+          ReplayActionEntry(
+            seq: 1,
+            actor: .p1,
+            action: ChooseTurnOrderAction(goFirst: true),
+          ),
+          ReplayActionEntry(seq: 2, actor: .p2, action: ConcedeAction()),
+        ],
+      ),
+    );
+    return FakeLobbyRepository(
+      clock: clock,
+      currentHandle: 'Captain',
+      rooms: [
+        RoomSummaryDto(
+          id: 'room-preview-1',
+          code: 'HARBOR',
+          title: 'Open Sea Skirmish',
+          visibility: .publicRoom,
+          status: .waiting,
+          hostHandle: 'FirstMate',
+          allowSpectators: true,
+          createdAt: now.subtract(const Duration(minutes: 4)),
+        ),
+        RoomSummaryDto(
+          id: 'room-preview-2',
+          code: 'REEF88',
+          title: 'Ranked Practice Arena',
+          visibility: .publicRoom,
+          status: .active,
+          hostHandle: 'Lookout',
+          guestHandle: 'Helmsman',
+          allowSpectators: true,
+          matchId: 'match-live-2',
+          createdAt: now.subtract(const Duration(minutes: 9)),
+        ),
+      ],
+      replays: [sampleSummary],
+      replayPayloads: {sampleSummary.matchId: sampleReplay},
+    );
+  }
+
+  /// Display handle assigned to rooms created or joined through this fake.
+  final String currentHandle;
+
+  /// Current matchmaking status held in memory.
+  MatchmakingStatusDto queueStatus;
+
+  /// When `true`, [enqueue] immediately produces a matched `matchedMatchId`.
+  bool autoMatchOnEnqueue;
+
+  /// Optional error returned by [listRooms].
+  ApiError? listRoomsError;
+
+  /// Optional error returned by [createRoom].
+  ApiError? createRoomError;
+
+  /// Optional error returned by [joinRoom].
+  ApiError? joinRoomError;
+
+  /// Optional error returned by [leaveRoom].
+  ApiError? leaveRoomError;
+
+  /// Optional error returned by [enqueue].
+  ApiError? enqueueError;
+
+  /// Optional error returned by [cancelQueue].
+  ApiError? cancelQueueError;
+
+  /// Optional error returned by [getQueueStatus].
+  ApiError? getQueueStatusError;
+
+  /// Optional error returned by [listReplays].
+  ApiError? listReplaysError;
+
+  /// Optional error returned by [getReplay].
+  ApiError? getReplayError;
+
+  /// Number of times [listRooms] was called.
+  int listRoomsCalls = 0;
+
+  /// Number of times [getQueueStatus] was called.
+  int getQueueStatusCalls = 0;
+
+  /// Number of times [listReplays] was called.
+  int listReplaysCalls = 0;
+
+  final List<RoomSummaryDto> _rooms;
+  final List<ReplaySummaryDto> _replays;
+  final Map<String, MatchReplayResponse> _replayPayloads;
+  final DateTime Function() _clock;
+  final StreamController<LiveSignal> _signals = StreamController.broadcast();
+  int _counter = 0;
+
+  /// Current rooms held in memory.
+  List<RoomSummaryDto> get rooms => List.unmodifiable(_rooms);
+
+  /// Current replay summaries held in memory.
+  List<ReplaySummaryDto> get replays => List.unmodifiable(_replays);
+
+  /// Whether at least one listener is subscribed to [liveSignals].
+  bool get hasLiveListener => _signals.hasListener;
+
+  /// Replaces the in-memory rooms list for tests.
+  void setRooms(List<RoomSummaryDto> rooms) {
+    _rooms
+      ..clear()
+      ..addAll(rooms);
+  }
+
+  /// Replaces the in-memory replay list for tests.
+  void setReplays(List<ReplaySummaryDto> replays) {
+    _replays
+      ..clear()
+      ..addAll(replays);
+  }
+
+  /// Registers a full [MatchReplayResponse] payload for [getReplay].
+  void putReplay(MatchReplayResponse replay) {
+    _replayPayloads[replay.summary.matchId] = replay;
+  }
+
+  /// Emits a raw [LiveSignal] to subscribers.
+  void emitSignal(LiveSignal signal) {
+    if (!_signals.isClosed) {
+      _signals.add(signal);
+    }
+  }
+
+  /// Emits a [LiveReceived] event with [type] (e.g.
+  /// [CorsairLiveEvents.roomsChanged]).
+  void emitLiveEvent(String type) {
+    emitSignal(
+      LiveReceived(
+        LiveEvent(
+          type: type,
+          eventId: 'evt-${++_counter}',
+          occurredAt: _clock().toUtc(),
+        ),
+      ),
+    );
+  }
+
+  /// Closes the fake live signal stream.
+  Future<void> dispose() => _signals.close();
+
+  @override
+  Future<ApiResult<List<RoomSummaryDto>>> listRooms() async {
+    listRoomsCalls++;
+    if (listRoomsError case final error?) {
+      return Err(error);
+    }
+    return Ok(List<RoomSummaryDto>.unmodifiable(_rooms));
+  }
+
+  @override
+  Future<ApiResult<RoomSummaryDto>> createRoom(
+    CreateRoomRequest request,
+  ) async {
+    if (createRoomError case final error?) {
+      return Err(error);
+    }
+    final index = ++_counter;
+    final code = 'CR${index.toString().padLeft(4, '0')}';
+    final room = RoomSummaryDto(
+      id: 'room-$index',
+      code: code,
+      title: request.title,
+      visibility: request.visibility,
+      status: .waiting,
+      hostHandle: currentHandle,
+      allowSpectators: request.allowSpectators,
+      createdAt: _clock().toUtc(),
+    );
+    _rooms.insert(0, room);
+    return Ok(room);
+  }
+
+  @override
+  Future<ApiResult<RoomSummaryDto>> joinRoom(JoinRoomRequest request) async {
+    if (joinRoomError case final error?) {
+      return Err(error);
+    }
+    final normalizedCode = request.code.trim().toUpperCase();
+    final idx = _rooms.indexWhere(
+      (room) => room.code.toUpperCase() == normalizedCode,
+    );
+    if (idx < 0) {
+      return Err(
+        ApiError(
+          code: .notFound,
+          message: 'No waiting room found for code $normalizedCode.',
+        ),
+      );
+    }
+    final existing = _rooms[idx];
+    if (existing.status != .waiting) {
+      return Err(
+        ApiError(
+          code: .conflict,
+          message: 'Room $normalizedCode is no longer waiting for a player.',
+        ),
+      );
+    }
+    final updated = RoomSummaryDto(
+      id: existing.id,
+      code: existing.code,
+      title: existing.title,
+      visibility: existing.visibility,
+      status: .active,
+      hostHandle: existing.hostHandle,
+      guestHandle: currentHandle,
+      allowSpectators: existing.allowSpectators,
+      matchId: existing.matchId ?? 'match-${existing.id}',
+      createdAt: existing.createdAt,
+    );
+    _rooms[idx] = updated;
+    return Ok(updated);
+  }
+
+  @override
+  Future<ApiResult<EmptyPayload>> leaveRoom(String roomId) async {
+    if (leaveRoomError case final error?) {
+      return Err(error);
+    }
+    final idx = _rooms.indexWhere((room) => room.id == roomId);
+    if (idx < 0) {
+      return Err(ApiError(code: .notFound, message: 'Room not found.'));
+    }
+    _rooms.removeAt(idx);
+    return const Ok(EmptyPayload());
+  }
+
+  @override
+  Future<ApiResult<MatchmakingStatusDto>> enqueue(
+    EnqueueMatchmakingRequest request,
+  ) async {
+    if (enqueueError case final error?) {
+      return Err(error);
+    }
+    if (autoMatchOnEnqueue) {
+      queueStatus = MatchmakingStatusDto(
+        inQueue: false,
+        mode: request.mode,
+        matchedMatchId: 'match-queue-${++_counter}',
+      );
+    } else {
+      queueStatus = MatchmakingStatusDto(
+        inQueue: true,
+        mode: request.mode,
+        queuedAt: _clock().toUtc(),
+      );
+    }
+    return Ok(queueStatus);
+  }
+
+  @override
+  Future<ApiResult<MatchmakingStatusDto>> cancelQueue() async {
+    if (cancelQueueError case final error?) {
+      return Err(error);
+    }
+    queueStatus = const MatchmakingStatusDto(inQueue: false);
+    return Ok(queueStatus);
+  }
+
+  @override
+  Future<ApiResult<MatchmakingStatusDto>> getQueueStatus() async {
+    getQueueStatusCalls++;
+    if (getQueueStatusError case final error?) {
+      return Err(error);
+    }
+    return Ok(queueStatus);
+  }
+
+  @override
+  Future<ApiResult<List<ReplaySummaryDto>>> listReplays() async {
+    listReplaysCalls++;
+    if (listReplaysError case final error?) {
+      return Err(error);
+    }
+    return Ok(List<ReplaySummaryDto>.unmodifiable(_replays));
+  }
+
+  @override
+  Future<ApiResult<MatchReplayResponse>> getReplay(String matchId) async {
+    if (getReplayError case final error?) {
+      return Err(error);
+    }
+    final replay = _replayPayloads[matchId];
+    if (replay == null) {
+      return Err(ApiError(code: .notFound, message: 'Replay not found.'));
+    }
+    return Ok(replay);
+  }
+
+  @override
+  Stream<LiveSignal> liveSignals() => _signals.stream;
+}
