@@ -78,7 +78,7 @@ void _fail(String message) {
 }
 
 /// Tavern's database, or `null` if none is configured.
-Future<TavernDatabase?> _openDatabase() => TavernDatabase.open(
+Future<TavernDatabase?> _openDatabase({Uri? publicUrl}) => TavernDatabase.open(
   Platform.environment,
   // The same place next to `bin/` in this repository and in a container.
   defaultMigrations: Directory.fromUri(
@@ -88,6 +88,7 @@ Future<TavernDatabase?> _openDatabase() => TavernDatabase.open(
   defaultAuthMigrations: Directory.fromUri(
     Platform.script.resolve('../../../packages/realm_auth/migrations/'),
   ),
+  publicUrl: publicUrl,
 );
 
 /// Runs [command] on the database, which has to be configured.
@@ -207,7 +208,7 @@ Future<void> _serve() async {
   final venue = venueFile == null ? null : readVenueFile(File(venueFile));
   final isOrderingOn = _readSwitch('ONLINE_ORDERING', ifUnset: true);
 
-  final database = await _openDatabase();
+  final database = await _openDatabase(publicUrl: publicUrl);
   if (database == null) {
     stdout.writeln('No DATABASE_URL set: running without a database.');
   }
@@ -231,6 +232,7 @@ Future<void> _serve() async {
       integrations: database?.integrations,
       calls: database?.calls,
       live: database?.live,
+      push: database?.push,
       capabilities: VenueCapabilities(
         // On by default. Without a database there is nowhere to keep an order.
         onlineOrderingEnabled: database != null && isOrderingOn,
@@ -239,6 +241,8 @@ Future<void> _serve() async {
     );
     final unreadableKeys =
         await database?.integrations.useNewestMasterKey() ?? const [];
+    // Now, so that the operator can remove an older master key after this.
+    await database?.push.key();
     final setupToken = await database?.auth.newSetupToken();
     await _serveUntilStopped(
       app,

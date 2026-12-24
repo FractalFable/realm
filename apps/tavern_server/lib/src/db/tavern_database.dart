@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:postgres/postgres.dart';
@@ -19,6 +20,8 @@ import '../menu/repositories/postgres_menu_repository.dart';
 import '../menu/services/menu_edit_service.dart';
 import '../orders/repositories/order_repository.dart';
 import '../orders/services/order_service.dart';
+import '../push/repositories/push_repository.dart';
+import '../push/services/push_service.dart';
 import '../shifts/repositories/shift_repository.dart';
 import '../shifts/services/shift_service.dart';
 import '../staff/repositories/staff_repository.dart';
@@ -33,6 +36,8 @@ import '../venue/repositories/postgres_venue_repository.dart';
 final class TavernDatabase._(
   final Pool<void> _pool,
   final IntegrationSettings _integrationSettings,
+  final Uri? _publicUrl,
+  final HttpClient? _http,
 ) {
   /// Opens the database that `DATABASE_URL_FILE` or `DATABASE_URL` in
   /// [environment] names, and applies pending migrations. Returns `null` if
@@ -41,10 +46,15 @@ final class TavernDatabase._(
   /// Tavern's migrations come from the folder `MIGRATIONS_DIR`, or
   /// [defaultMigrations]. Those of `realm_auth`, which run first, come from
   /// `AUTH_MIGRATIONS_DIR`, or [defaultAuthMigrations].
+  ///
+  /// [publicUrl] is where people reach this server. Notifications need it, and
+  /// go out through [http].
   static Future<TavernDatabase?> open(
     Map<String, String> environment, {
     required Directory defaultMigrations,
     required Directory defaultAuthMigrations,
+    Uri? publicUrl,
+    HttpClient? http,
   }) async {
     final url = readSecret(environment, 'DATABASE_URL');
     if (url == null) {
@@ -72,7 +82,7 @@ final class TavernDatabase._(
       await pool.close();
       rethrow;
     }
-    return TavernDatabase._(pool, integrationSettings);
+    return TavernDatabase._(pool, integrationSettings, publicUrl, http);
   }
 
   /// The venue's menu.
@@ -110,6 +120,7 @@ final class TavernDatabase._(
   late final OrderService orders = OrderService(
     OrderRepository(_pool),
     onChanged: () => live.publish(ordersChangedEvent),
+    onPlaced: (order) => unawaited(push.notify(.order, order.table)),
   );
 
   /// What the bar and the kitchen have to make.
@@ -132,18 +143,37 @@ final class TavernDatabase._(
   /// The venue's API keys for outside services.
   late final IntegrationService integrations = IntegrationService(
     _integrationSettings,
-    IntegrationRepository(_pool),
+    _integrationKeys,
+  );
+  late final _integrationKeys = IntegrationRepository(_pool);
+
+  /// Notifies the staff's phones and tablets.
+  late final PushService push = PushService(
+    PushRepository(_pool),
+    vault: _integrationSettings.vault,
+    venueId: _integrationKeys.venueId,
+    publicUrl: _publicUrl,
+    http: _http,
   );
 
   /// Guests who want the staff to come to their table.
   late final TableCallService calls = TableCallService(
     TableCallRepository(_pool),
     onChanged: () => live.publish(tableCallsChangedEvent),
+    onCall: (kind, table) => unawaited(
+      push.notify(switch (kind) {
+        .waiter => .waiter,
+        .bill => .bill,
+      }, table),
+    ),
   );
 
   /// Tells the staff's screens about changes.
   final LiveHub live = LiveHub();
 
   /// Closes all connections.
-  Future<void> close() => _pool.close();
+  Future<void> close() async {
+    await push.close();
+    await _pool.close();
+  }
 }

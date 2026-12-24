@@ -16,6 +16,7 @@ dependencies:
   realm_protocol: ^0.1.0
   realm_server_kit: ^0.1.0
   realm_vault: ^0.1.0
+  realm_web_push: ^0.1.0
   relic: ^2.0.0
   tavern_core: ^0.1.0
   tavern_protocol: ^0.1.0
