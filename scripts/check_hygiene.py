@@ -47,7 +47,7 @@ def iter_markdown_files() -> list[pathlib.Path]:
             files.extend(
                 p for p in sorted(d.rglob("*.md")) if "worktrees" not in p.parts
             )
-    for pattern in ("packages/*/AGENTS.md", "apps/*/AGENTS.md", "packages/*/CLAUDE.md", "apps/*/CLAUDE.md"):
+    for pattern in ("packages/*/AGENTS.md", "apps/*/AGENTS.md", "packages/*/CLAUDE.md", "apps/*/CLAUDE.md", "deploy/*/README.md"):
         files.extend(sorted(ROOT.glob(pattern)))
     return files
 
