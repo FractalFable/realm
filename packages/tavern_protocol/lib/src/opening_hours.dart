@@ -33,7 +33,7 @@ class const SpecialDayDto._({
 
   /// Decodes and validates a [SpecialDayDto] from JSON.
   factory SpecialDayDto.fromJson(Map<String, Object?> json) => SpecialDayDto(
-    date: _parseDate(field(json, 'date')),
+    date: dateField(json, 'date'),
     periods: listField(json, 'periods', _periodFromJson),
     note: switch (field<Map<String, Object?>?>(json, 'note')) {
       null => null,
@@ -43,7 +43,7 @@ class const SpecialDayDto._({
 
   /// Serializes this day to JSON, with a date such as `2026-12-25`.
   Map<String, Object?> toJson() => {
-    'date': date.toIso8601String().substring(0, 10),
+    'date': dateText(date),
     'periods': [for (final period in periods) _periodToJson(period)],
     'note': ?note?.toJson(),
   };
@@ -210,13 +210,3 @@ Map<String, Object?> _periodToJson(OpeningPeriod period) => {
   'opens': period.opens,
   'closes': period.closes,
 };
-
-/// Reads `2026-12-25`. [DateTime.parse] alone accepts more, and turns
-/// 30 February into March.
-DateTime _parseDate(String text) {
-  final date = DateTime.tryParse('${text}T00:00:00Z');
-  if (date == null || date.toIso8601String().substring(0, 10) != text) {
-    throw ArgumentError.value(text, 'date', 'Expected a date as YYYY-MM-DD.');
-  }
-  return date;
-}
