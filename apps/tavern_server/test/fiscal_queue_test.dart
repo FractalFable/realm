@@ -133,6 +133,7 @@ SELECT (SELECT count(*) FROM bills), (SELECT count(*) FROM fiscal_receipts),
     FiscalSale sale(int paid) => FiscalSale(
       name: '1',
       reference: 'x',
+      currencyCode: 'EUR',
       lines: const [(articleId: '7', quantity: 2, unitPrice: 380)],
       payments: [(methodId: '1', amount: paid)],
     );
