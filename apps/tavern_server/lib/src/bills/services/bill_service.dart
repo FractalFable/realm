@@ -25,6 +25,15 @@ class BillService(
   }) async =>
       _announced(await _bills.pay(request, accountId: accountId), _onPaid);
 
+  /// Notes that a guest has got their money back from [accountId].
+  Future<ApiResult<void>> finishMoneyBack(
+    String id, {
+    required String accountId,
+  }) async => _announced(
+    await _bills.finishMoneyBack(id, accountId: accountId),
+    _onPaid,
+  );
+
   /// Moves a whole bill to another table.
   Future<ApiResult<void>> moveBill(MoveToTableRequest request) async =>
       _announced(

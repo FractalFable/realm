@@ -17,6 +17,13 @@ void main() {
     expect(normalizeCashReportNote('a' * 201), isNull);
   });
 
+  test('knows the notes and coins of the euro only', () {
+    final pieces = cashPieces('EUR');
+    expect(pieces, hasLength(15));
+    expect(pieces, [...pieces]..sort((a, b) => b - a));
+    expect(cashPieces('CHF'), isEmpty);
+  });
+
   test('cash is never negative, and stays exact in a browser', () {
     bool isCash(int units) =>
         isCashAmount(Money(minorUnits: units, currencyCode: 'EUR'));

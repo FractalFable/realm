@@ -45,7 +45,7 @@ WHERE id = @keep:uuid'''),
           ),
           parameters: {'keep': keep, 'drop': drop},
         );
-        await _remove(tx, drop);
+        await _remove(tx, drop, into: keep);
         await _seat(tx, keep, tableId);
         return const Ok(null);
       });
@@ -86,11 +86,17 @@ WHERE id = @keep:uuid'''),
       );
       await _seat(tx, billId!, tableId);
       final left = await tx.execute(
-        Sql.named('SELECT 1 FROM orders WHERE bill_id = @bill:uuid LIMIT 1'),
+        Sql.named(
+          'SELECT DISTINCT status FROM orders WHERE bill_id = @bill:uuid',
+        ),
         parameters: {'bill': from.billId},
       );
+      if (left.every((row) => row.single == 'cancelled')) {
+        // Nothing to pay stays here, so a guest who is paying pays for this.
+        await _moveOnlinePayments(tx, from.billId, to: billId);
+      }
       if (left.isEmpty) {
-        await _remove(tx, from.billId);
+        await _remove(tx, from.billId, into: billId);
       } else {
         await closeIfSettled(tx, from.billId);
       }
@@ -178,11 +184,30 @@ FROM venue_tables t WHERE t.id = @table:uuid AND bill_id = @bill:uuid'''),
     );
   }
 
-  /// Removes a bill that has no orders and no payments any more.
-  static Future<void> _remove(TxSession tx, String billId) => tx.execute(
-    Sql.named('DELETE FROM bills WHERE id = @bill:uuid'),
-    parameters: {'bill': billId},
+  /// Moves what guests are paying online, or paid for nothing.
+  static Future<void> _moveOnlinePayments(
+    TxSession tx,
+    String billId, {
+    required String to,
+  }) => tx.execute(
+    Sql.named('''
+UPDATE online_payments SET bill_id = @to:uuid WHERE bill_id = @bill:uuid'''),
+    parameters: {'bill': billId, 'to': to},
   );
+
+  /// Removes a bill that has no orders and no payments any more. Those on the
+  /// website go to the bill [into].
+  static Future<void> _remove(
+    TxSession tx,
+    String billId, {
+    required String into,
+  }) async {
+    await _moveOnlinePayments(tx, billId, to: into);
+    await tx.execute(
+      Sql.named('DELETE FROM bills WHERE id = @bill:uuid'),
+      parameters: {'bill': billId},
+    );
+  }
 }
 
 typedef _Source = ({String billId, String tableId, String currency});

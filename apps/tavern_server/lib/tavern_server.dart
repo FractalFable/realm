@@ -63,6 +63,7 @@ export 'src/orders/repositories/order_repository.dart';
 export 'src/orders/services/order_service.dart';
 export 'src/payments/besteron.dart';
 export 'src/payments/payment_provider.dart';
+export 'src/payments/repositories/online_payment_repository.dart';
 export 'src/push/repositories/push_repository.dart';
 export 'src/push/services/push_service.dart';
 export 'src/shifts/repositories/shift_repository.dart';
