@@ -84,7 +84,8 @@ void main() {
       ('day', '2026-12-28T10:00:00Z', 'day'),
       ('day', null, 'day'),
       ('name', 3, 'name'),
-      ('starts', '24:00', 'opens'),
+      ('starts', '24:00', 'starts'),
+      ('ends', '2:00', 'ends'),
       ('ends', null, 'ends'),
     ]) {
       expect(

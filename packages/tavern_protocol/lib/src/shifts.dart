@@ -262,9 +262,9 @@ class const ShiftIdRequest(final String id) {
   Map<String, Object?> toJson() => {'id': id};
 }
 
-OpeningPeriod _hoursFromJson(Map<String, Object?> json) => OpeningPeriod.parse(
-  opens: field(json, 'starts'),
-  closes: field(json, 'ends'),
+OpeningPeriod _hoursFromJson(Map<String, Object?> json) => OpeningPeriod(
+  opensAt: OpeningPeriod.parseTime(field(json, 'starts'), 'starts'),
+  closesAt: OpeningPeriod.parseTime(field(json, 'ends'), 'ends'),
 );
 
 Map<String, Object?> _hoursToJson(OpeningPeriod hours) => {
