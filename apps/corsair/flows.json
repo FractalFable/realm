@@ -16,12 +16,17 @@
       ]
     },
     {
-      "name": "browse_decks_and_catalog",
+      "name": "browse_decks",
       "args": [
         "--tap",
         "corsair_nav_decks",
         "--expect",
-        "Crimson Fleet Starter",
+        "Crimson Fleet Starter"
+      ]
+    },
+    {
+      "name": "browse_catalog",
+      "args": [
         "--tap",
         "corsair_nav_catalog",
         "--expect",
