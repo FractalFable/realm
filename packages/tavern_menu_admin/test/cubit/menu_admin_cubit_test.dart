@@ -150,4 +150,47 @@ void main() {
     expect(await refresh, isNull);
     expect(isOnSale('lager'), isTrue);
   });
+
+  test('shows a sold-out option, also if the menu cannot be fetched', () async {
+    repository.menu = milkMenu;
+    await cubit.load();
+    final result = cubit.setOptionAvailability('oat', isAvailable: false);
+    repository.errors.add(offline); // For the fetch after it.
+    expect((await result).isOk, isTrue);
+    await pumpEventQueue();
+    expect(repository.errors, isEmpty);
+    final options = menu().optionGroups.single.options;
+    expect([for (final option in options) option.isAvailable], [true, false]);
+  });
+
+  test('saves a group of options, and takes a deleted one off items', () async {
+    repository.menu = milkMenu;
+    await repository.setOptionAvailability(
+      const .new('oat', isAvailable: false),
+    );
+    final edited = SaveOptionGroupRequest(
+      id: 'milk',
+      name: lager.name,
+      min: 0,
+      max: 1,
+      options: [
+        SaveMenuOption(
+          id: 'oat',
+          name: oat.name,
+          price: oat.price,
+          allergens: const {},
+        ),
+      ],
+    );
+    await cubit.load();
+    await cubit.change((menu) => menu.saveOptionGroup(edited));
+    await pumpEventQueue();
+    final group = menu().optionGroups.single;
+    expect(group.min, 0);
+    expect(group.options, [oat.withAvailability(isAvailable: false)]);
+
+    await cubit.change((menu) => menu.deleteOptionGroup('milk'));
+    await pumpEventQueue();
+    expect(menu(), sampleMenu);
+  });
 }

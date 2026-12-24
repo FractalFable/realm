@@ -36,4 +36,39 @@ final sampleMenu = MenuDto(
   ],
 );
 
+final cow = MenuOptionDto(
+  id: 'cow',
+  name: LocalizedText(const {'en': "Cow's milk", 'de': 'Kuhmilch'}),
+  price: Money(minorUnits: 0, currencyCode: 'EUR'),
+  allergens: const {.milk},
+);
+
+final oat = MenuOptionDto(
+  id: 'oat',
+  name: LocalizedText(const {'en': 'Oat milk'}),
+  price: Money(minorUnits: 50, currencyCode: 'EUR'),
+);
+
+/// The [sampleMenu], where guests choose a milk for the [lager].
+final milkMenu = MenuDto(
+  categories: [
+    sampleMenu.categories.first.copyWith(
+      items: [
+        lager.copyWith(optionGroupIds: const ['milk']),
+        lemonade,
+      ],
+    ),
+    sampleMenu.categories.last,
+  ],
+  optionGroups: [
+    OptionGroupDto(
+      id: 'milk',
+      name: LocalizedText(const {'en': 'Milk'}),
+      min: 1,
+      max: 1,
+      options: [cow, oat],
+    ),
+  ],
+);
+
 final offline = ApiError(code: .networkError, message: 'Offline.');
