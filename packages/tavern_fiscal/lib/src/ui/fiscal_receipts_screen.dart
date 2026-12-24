@@ -157,12 +157,11 @@ class _ReceiptCard extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  if (problem != .mixedPayment)
-                    _button(
-                      'retry',
-                      receipt.needsStaff ? strings.send : strings.sooner,
-                      isBusy ? null : () => _retry(context),
-                    ),
+                  _button(
+                    'retry',
+                    receipt.needsStaff ? strings.send : strings.sooner,
+                    isBusy ? null : () => _retry(context),
+                  ),
                   _button(
                     'by_hand',
                     strings.done,

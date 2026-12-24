@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:postgres/postgres.dart' show Pool;
+import 'package:realm_auth/realm_auth.dart' show hashSecretToken;
 import 'package:realm_core/realm_core.dart' show ServiceKey;
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
@@ -99,13 +100,17 @@ void main() {
         .firstWhere((item) => item.isAvailable && item.price.minorUnits > 0);
   }
 
-  FiscalSettingsDto settings({bool isOn = true, String? article = '42'}) =>
-      FiscalSettingsDto(
-        isOn: isOn,
-        cashMethodId: '1',
-        cardMethodId: '2',
-        articleIds: {item.id: ?article},
-      );
+  FiscalSettingsDto settings({
+    bool isOn = true,
+    String? article = '42',
+    String? online,
+  }) => FiscalSettingsDto(
+    onlineMethodId: online,
+    isOn: isOn,
+    cashMethodId: '1',
+    cardMethodId: '2',
+    articleIds: {item.id: ?article},
+  );
   Future<FiscalSettingsDto> saved() async =>
       (await venue.boss.call(getFiscalSetup, _none)).valueOrNull!.settings;
   Future<ApiResult<void>> save(
@@ -116,13 +121,16 @@ void main() {
     saveFiscalSettings,
     SaveFiscalSettingsRequest(settings, before: before ?? await saved()),
   );
-  Future<void> sell() async {
+
+  /// Sells one item, and has the guest pay [online] units of it.
+  Future<void> sell({int online = 0}) async {
+    final token = OrderToken.random();
     final tables = await venue.boss.call(getTables, _none);
     final order = await venue.guest.call(
       placeOrder,
       PlaceOrderRequest(
         tableCode: tables.valueOrNull!.tables.single.code,
-        token: .random(),
+        token: token,
         items: [OrderItemRequest(itemId: item.id, quantity: 1)],
         note: null,
         expectedTotal: item.price,
@@ -130,16 +138,29 @@ void main() {
     );
     expect(order.isOk, isTrue);
     final bills = await venue.waiter.call(getOpenBills, _none);
-    final paid = await venue.waiter.call(
-      recordPayment,
-      RecordPaymentRequest(
-        key: .random(),
-        billId: bills.valueOrNull!.bills.single.id,
-        method: .cash,
-        amount: item.price,
-      ),
-    );
-    expect(paid.isOk, isTrue);
+    final cash = item.price.minorUnits - online;
+    Money euros(int units) => Money(minorUnits: units, currencyCode: 'EUR');
+    if (cash > 0) {
+      final paid = await venue.waiter.call(
+        recordPayment,
+        RecordPaymentRequest(
+          key: .random(),
+          billId: bills.valueOrNull!.bills.single.id,
+          method: .cash,
+          amount: euros(cash),
+        ),
+      );
+      expect(paid.isOk, isTrue);
+    }
+    if (online > 0) {
+      final payments = OnlinePaymentRepository(pool);
+      final started = await payments.start([
+        hashSecretToken(token.value),
+      ], euros(online));
+      final id = started.valueOrNull!.id;
+      await payments.setTransaction(id, id);
+      expect(await payments.settle(id), isTrue);
+    }
   }
 
   Future<FiscalReceiptsDto> receipts() async =>
@@ -232,6 +253,58 @@ INSERT INTO till_hours VALUES ('2026-12-21', 18, 1, 380), ('2026-12-23', 18, 1, 
     await save(venue.boss, settings());
     await work();
     expect((await receipts()).receipts.single.status, FiscalStatus.issued);
+  });
+
+  test('money from online is on the receipt once an admin says how', () async {
+    await open();
+    await save(venue.boss, settings());
+    final price = item.price.minorUnits;
+    await sell(online: price);
+    await sell(online: price - 1);
+    await work();
+    expect(till.sales, isEmpty);
+    expect([
+      for (final r in (await receipts()).receipts) (r.status, r.problem),
+    ], List.filled(2, (FiscalStatus.stopped, FiscalProblem.mixedPayment)));
+
+    expect((await save(venue.boss, settings(online: '3'))).isOk, isTrue);
+    expect(await saved(), settings(online: '3'));
+    await work();
+    expect([
+      for (final r in (await receipts()).receipts) r.status,
+    ], List.filled(2, FiscalStatus.issued));
+    expect(
+      [
+        for (final sale in till.sales)
+          if (sale case {'payments': final List<Object?> payments}) payments,
+      ],
+      unorderedEquals([
+        [
+          {'payment_id': 3, 'price': price / 100},
+        ],
+        [
+          {'payment_id': 1, 'price': 0.01},
+          {'payment_id': 3, 'price': (price - 1) / 100},
+        ],
+      ]),
+    );
+    expectError(
+      await save(venue.boss, settings(online: 'ž')),
+      .validationFailed,
+    );
+  });
+
+  test('two ways to pay that are one in the till are one payment', () async {
+    await open();
+    await save(venue.boss, settings(online: '1'));
+    await sell(online: 1);
+    await work();
+    expect(till.sales.single, {
+      ...till.sales.single! as Map<String, Object?>,
+      'payments': [
+        {'payment_id': 1, 'price': item.price.minorUnits / 100},
+      ],
+    });
   });
 
   test('a sale that may be in the till needs a look there first', () async {

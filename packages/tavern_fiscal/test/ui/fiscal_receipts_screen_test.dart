@@ -66,7 +66,7 @@ void main() {
       all: [sampleReceipt('1', problem: .mixedPayment)],
     );
     await pumpFiscal(tester, screen(repository));
-    expect(key('retry_1'), findsNothing);
+    expect(find.textContaining('was paid online'), findsOneWidget);
     await tap(tester, 'by_hand_1');
     await tap(tester, 'cancel');
     expect(repository.byHand, isEmpty);

@@ -306,6 +306,7 @@ class FiscalSetupCubit extends Cubit<FiscalSetupState> {
     isOn: isOn ?? draft.isOn,
     cashMethodId: cash ?? draft.cashMethodId,
     cardMethodId: card ?? draft.cardMethodId,
+    onlineMethodId: draft.onlineMethodId,
     articleIds: articles ?? draft.articleIds,
   );
 

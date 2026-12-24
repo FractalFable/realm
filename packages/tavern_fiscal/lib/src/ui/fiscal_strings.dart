@@ -32,8 +32,8 @@ enum FiscalStrings {
         'Some items have no article in the till. Tavern sends this by itself '
         'once an admin has set them.',
     mixedPayment:
-        'Part of this bill was paid online, so Tavern does not send it. Take '
-        'it over, then make the receipt for the rest in the till.',
+        'Some or all of this was paid online, and no admin has chosen what the '
+        'till calls that. Tavern sends it by itself once they have.',
     refused: 'The till refused this bill.',
     unclear:
         'The till did not answer, so it may have this sale already. Look for '
@@ -90,8 +90,8 @@ enum FiscalStrings {
         'Nekatere postavke nimajo artikla v blagajni. Tavern račun pošlje '
         'sam, ko jih skrbnik nastavi.',
     mixedPayment:
-        'Del tega računa je bil plačan na spletu, zato ga Tavern ne pošlje. '
-        'Prevzemite ga in nato račun za ostalo izdajte v blagajni.',
+        'To je bilo v celoti ali delno plačano na spletu, skrbnik pa še ni '
+        'izbral, kaj je to v blagajni. Tavern račun pošlje sam, ko to izbere.',
     refused: 'Blagajna je ta račun zavrnila.',
     unclear:
         'Blagajna ni odgovorila, zato to prodajo morda že ima. Poiščite jo '
