@@ -4,3 +4,4 @@ library;
 export 'src/cubit/sales_period.dart';
 export 'src/cubit/statistics_cubit.dart';
 export 'src/repositories/statistics_repository.dart';
+export 'src/ui/statistics_screen.dart';

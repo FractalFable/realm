@@ -2,8 +2,9 @@
 // The one path that has to work: an admin sets up the venue and a table, a guest
 // orders from the QR link, the staff see it at once, the guest sees how it goes,
 // asks for the bill, moves to another table, and pays. Then the admin counts
-// the cash, plans a shift, saves an API key, and gets a notification. Real
-// apps, real server, and an empty Postgres that is gone afterwards.
+// the cash, plans a shift, looks at the statistics, saves an API key, and gets
+// a notification. Real apps, real server, and an empty Postgres that is gone
+// afterwards.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -403,6 +404,13 @@ try {
   await staff.sees('Admin without a name (you)');
   await staff.sees('Hours this week');
   await staff.page.screenshot({ path: join(outDir, 'shifts.png') });
+
+  // One paid order with two beers.
+  await staff.tap('tavern_staff_nav_statistics');
+  await staff.sees('€7.60');
+  await staff.sees('Card €3.80');
+  await staff.sees('2 × House lager');
+  await staff.page.screenshot({ path: join(outDir, 'statistics.png') });
 
   await staff.tap('tavern_staff_nav_settings');
   await staff.tap('tavern_staff_api_keys');
