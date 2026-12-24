@@ -22,6 +22,7 @@ dependencies:
   tavern_bills: ^0.1.0
   tavern_cash_reports: ^0.1.0
   tavern_core: ^0.1.0
+  tavern_fiscal: ^0.1.0
   tavern_integrations: ^0.1.0
   tavern_menu_admin: ^0.1.0
   tavern_notifications: ^0.1.0

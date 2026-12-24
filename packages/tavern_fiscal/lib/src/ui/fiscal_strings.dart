@@ -205,6 +205,12 @@ enum FiscalStrings {
           .languageCode] ??
       en;
 
+  /// Where the guests sat.
+  String table(String name) => switch (this) {
+    en => 'Table $name',
+    sl => 'Miza $name',
+  };
+
   /// How far a receipt is.
   String status(FiscalStatus status) => switch (status) {
     .queued => queued,

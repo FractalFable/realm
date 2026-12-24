@@ -208,7 +208,13 @@ class _Setup extends StatelessWidget {
         initialValue: chosen,
         items: [
           for (final MapEntry(key: id, value: name) in methods.entries)
-            DropdownMenuItem(value: id, child: Text(name)),
+            DropdownMenuItem(
+              value: id,
+              child: Semantics(
+                identifier: 'tavern_fiscal_${key}_$id',
+                child: Text(name),
+              ),
+            ),
           if (chosen != null && !methods.containsKey(chosen))
             DropdownMenuItem(value: chosen, child: Text(chosen)),
         ],

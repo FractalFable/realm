@@ -8,6 +8,7 @@ import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_cash_reports/tavern_cash_reports.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_fiscal/tavern_fiscal.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
@@ -41,6 +42,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.cashReportRepository,
     required this.notificationRepository,
     required this.pushDevice,
+    required this.fiscalRepository,
     super.key,
     this.themeMode = .system,
   });
@@ -86,6 +88,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Shows notifications while the app is closed.
   final PushDevice pushDevice;
+
+  /// Follows fiscal receipts, and sets the till up.
+  final FiscalRepository fiscalRepository;
 
   /// Theme brightness mode used by [MaterialApp].
   final ThemeMode themeMode;
@@ -181,6 +186,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.integrationRepository),
         RepositoryProvider.value(value: widget.billRepository),
         RepositoryProvider.value(value: widget.cashReportRepository),
+        RepositoryProvider.value(value: widget.fiscalRepository),
       ],
       child: MultiBlocProvider(
         providers: [
