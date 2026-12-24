@@ -49,6 +49,16 @@ enum BillsStrings {
     currency: 'That table has an open bill in another currency.',
     unreachable: 'We could not reach the server. Look at the bill again.',
     failed: 'Something went wrong. Try again.',
+    payingOnline: 'A guest is paying online now',
+    payingOnlineAdvice:
+        'A guest is paying this bill online now. Wait a moment before you take '
+        'money, or somebody pays twice.',
+    givenBackUnclear:
+        'We could not reach the server. If the entry is still on the list, try '
+        'again.',
+    givenBack: 'Given back',
+    givenBackOnly:
+        'Tavern only takes this off the list. It does not send any money.',
   ),
   sl(
     title: 'Računi',
@@ -89,6 +99,14 @@ enum BillsStrings {
     currency: 'Ta miza ima odprt račun v drugi valuti.',
     unreachable: 'Strežnik ni dosegljiv. Znova poglejte račun.',
     failed: 'Nekaj je šlo narobe. Poskusite znova.',
+    payingOnline: 'Gost pravkar plačuje na spletu',
+    payingOnlineAdvice:
+        'Gost ta račun pravkar plačuje na spletu. Počakajte trenutek, preden '
+        'vzamete denar, sicer bo kdo plačal dvakrat.',
+    givenBackUnclear:
+        'Strežnik ni dosegljiv. Če je vnos še na seznamu, poskusite znova.',
+    givenBack: 'Vrnjeno',
+    givenBackOnly: 'Tavern to le umakne s seznama. Denarja ne nakaže nikomur.',
   );
 
   const BillsStrings({
@@ -128,6 +146,11 @@ enum BillsStrings {
     required this.currency,
     required this.unreachable,
     required this.failed,
+    required this.payingOnline,
+    required this.payingOnlineAdvice,
+    required this.givenBackUnclear,
+    required this.givenBack,
+    required this.givenBackOnly,
   });
 
   final String title;
@@ -167,6 +190,21 @@ enum BillsStrings {
   final String unreachable;
   final String failed;
 
+  /// Shown on a bill that a guest is paying on the website.
+  final String payingOnline;
+
+  /// Shown when the waiter opens such a bill.
+  final String payingOnlineAdvice;
+
+  /// Shown when nobody knows whether money to give back is off the list.
+  final String givenBackUnclear;
+
+  /// Label of the button that takes money to give back off the list.
+  final String givenBack;
+
+  /// Says what that button does not do.
+  final String givenBackOnly;
+
   /// The texts in the language of the device, or in English.
   static BillsStrings of(BuildContext context) =>
       values.asNameMap()[View.of(context)
@@ -176,12 +214,14 @@ enum BillsStrings {
       en;
 
   /// Names a table, such as `Table 12, Terrace`.
-  String table(BillTableDto table) => [
+  String table(BillTableDto table) => _table(table.table);
+
+  String _table(GuestTableDto table) => [
     switch (this) {
-      en => 'Table ${table.table.name}',
-      sl => 'Miza ${table.table.name}',
+      en => 'Table ${table.name}',
+      sl => 'Miza ${table.name}',
     },
-    ?table.table.zone,
+    ?table.zone,
   ].join(', ');
 
   /// Says what the whole bill came to, once a part of it is paid.
@@ -206,6 +246,35 @@ enum BillsStrings {
             'znova zabeležite ali vrnite denar.',
     };
   }
+
+  /// Says that a guest has to get [money] back.
+  String giveBack(MoneyBackDto money) {
+    final amount = price(money.amount);
+    final from = '${_table(money.table)}, ${_time(money)}';
+    return switch (this) {
+      en =>
+        '$from: a guest paid $amount online that was no longer due. Give it '
+            'back.',
+      sl =>
+        '$from: gost je na spletu plačal $amount, čeprav ni bilo več treba. '
+            'Vrnite mu denar.',
+    };
+  }
+
+  /// Asks whether [money] is back with the guest.
+  String givenBackQuestion(MoneyBackDto money) => switch (this) {
+    en => 'Has the guest got ${price(money.amount)} back?',
+    sl => 'Je gost dobil nazaj ${price(money.amount)}?',
+  };
+
+  /// Says which [money] that is about.
+  String givenBackDetails(MoneyBackDto money) =>
+      '${_table(money.table)}, ${_time(money)}\n\n$givenBackOnly';
+
+  String _time(MoneyBackDto money) => DateFormat(switch (this) {
+    en => 'd MMM, HH:mm',
+    sl => 'd. M., HH:mm',
+  }).format(money.paidAt.toLocal());
 
   /// Says how many orders a bill has.
   String orders(int count) => switch (this) {
@@ -293,6 +362,12 @@ enum BillsStrings {
     .conflict when error.fieldErrors['bill'] == 'currency' => currency,
     .conflict => changed,
     .notFound => gone,
+    _ => failed,
+  };
+
+  /// What to tell the waiter if money to give back is still on the list.
+  String explainGivenBack(ApiError error) => switch (error.code) {
+    .networkError || .serviceUnavailable => givenBackUnclear,
     _ => failed,
   };
 

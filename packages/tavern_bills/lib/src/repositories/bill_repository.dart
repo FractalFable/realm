@@ -17,6 +17,9 @@ abstract interface class BillRepository {
   /// Moves one order to the bill of another table.
   Future<ApiResult<void>> moveOrder(String id, String tableId);
 
+  /// Says that a guest has got back the money with this [id].
+  Future<ApiResult<void>> finishMoneyBack(String id);
+
   /// Says when to fetch again. The connection lasts as long as somebody
   /// listens.
   Stream<LiveSignal> listen();
@@ -44,6 +47,10 @@ final class ApiBillRepository implements BillRepository {
   @override
   Future<ApiResult<void>> moveOrder(String id, String tableId) =>
       _api.call(api.moveOrder, MoveToTableRequest(id, tableId: tableId));
+
+  @override
+  Future<ApiResult<void>> finishMoneyBack(String id) =>
+      _api.call(api.finishMoneyBack, FinishMoneyBackRequest(id));
 
   @override
   Stream<LiveSignal> listen() =>

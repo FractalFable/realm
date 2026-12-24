@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_client/realm_client.dart';
+import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_bills/src/ui/bills_strings.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
@@ -58,6 +59,68 @@ void main() {
     await tester.pump();
     expect(find.textContaining('may be out of date'), findsOneWidget);
     expect(find.text('Table 1, Terrace'), findsOneWidget);
+  });
+
+  testWidgets('says who pays online, and who gets money back', (tester) async {
+    final bill = repository.bills.last;
+    final local = noon.toLocal();
+    final time =
+        '${'${local.hour}'.padLeft(2, '0')}:${'${local.minute}'.padLeft(2, '0')}';
+    repository
+      ..bills = [paidOnline(bill)]
+      ..moneyBack = [sampleMoneyBack('m1')];
+    await checkEverywhere(tester, repository, () async {
+      expect(find.text('A guest is paying online now'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'Table 3, Terrace, 1 Jan, $time: a guest paid €7.60 online',
+        ),
+        findsOneWidget,
+      );
+    });
+    await tap(tester, 'open_2');
+    expect(find.textContaining('or somebody pays twice'), findsOneWidget);
+    await tap(tester, 'close_button');
+
+    await tap(tester, 'given_back_button');
+    expect(find.textContaining('does not send any money'), findsOneWidget);
+    await tap(tester, 'cancel_button');
+    expect(repository.moneyBack, hasLength(1));
+    for (final (code, text) in [
+      (ApiErrorCode.internalError, 'Something went wrong'),
+      (ApiErrorCode.networkError, 'still on the list'),
+    ]) {
+      repository.errors.add(failure(code));
+      await tap(tester, 'given_back_button');
+      await tap(tester, 'confirm_button');
+      expect(find.textContaining(text), findsOneWidget);
+    }
+    await tap(tester, 'given_back_button');
+    await tap(tester, 'confirm_button');
+    expect(repository.moneyBack, isEmpty);
+    expect(key('money_back'), findsNothing);
+  });
+
+  testWidgets('leaves room for the bills on a low screen', (tester) async {
+    repository.moneyBack = [for (var i = 0; i < 6; i++) sampleMoneyBack('m$i')];
+    await pumpBills(tester, repository, size: const Size(740, 200));
+    await tester.ensureVisible(key('open_2'));
+    await tester.pumpAndSettle();
+    expect(key('open_2').hitTestable(), findsOneWidget);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('money back m5'), skipOffstage: false),
+    );
+  });
+
+  testWidgets('notices when the time to pay online is over', (tester) async {
+    final bill = repository.bills.last;
+    repository.bills = [paidOnline(bill)];
+    await pumpBills(tester, repository);
+    expect(key('card_paying_online'), findsOneWidget);
+    repository.bills = [bill]; // No event says so.
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pump();
+    expect(key('card_paying_online'), findsNothing);
   });
 
   /// Takes money for a bill that a colleague then closes.

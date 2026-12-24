@@ -6,6 +6,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/bills_cubit.dart';
 import 'bill_controls.dart';
+import 'bill_dialogs.dart';
 import 'bill_view.dart';
 import 'bills_strings.dart';
 
@@ -18,51 +19,112 @@ class BillsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = BillsStrings.of(context);
     return BlocBuilder<BillsCubit, BillsState>(
-      builder: (context, state) => Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              strings.title,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (state.open != null && (state.error != null || !state.isLive))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: LiveText(
-                state.error == null ? strings.offline : strings.outdated,
-                id: 'connection',
+      builder: (context, state) => LayoutBuilder(
+        builder: (context, screen) => Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                strings.title,
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
             ),
-          for (final payment in state.lost)
-            Padding(
-              key: ValueKey(payment.request.key),
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: LiveText(strings.notRecorded(payment), id: 'lost'),
-                  ),
-                  control(
-                    'dismiss_button',
-                    (key) => TextButton(
-                      key: key,
-                      onPressed: () =>
-                          context.read<BillsCubit>().dismiss(payment),
-                      child: Text(strings.understood),
+            const SizedBox(height: 8),
+            if (state.open != null && (state.error != null || !state.isLive))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: LiveText(
+                  state.error == null ? strings.offline : strings.outdated,
+                  id: 'connection',
+                ),
+              ),
+            for (final payment in state.lost)
+              Padding(
+                key: ValueKey(payment.request.key),
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: LiveText(strings.notRecorded(payment), id: 'lost'),
                     ),
-                  ),
-                ],
+                    control(
+                      'dismiss_button',
+                      (key) => TextButton(
+                        key: key,
+                        onPressed: () =>
+                            context.read<BillsCubit>().dismiss(payment),
+                        child: Text(strings.understood),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          Expanded(child: _body(context, state, strings)),
-        ],
+            if (state.open?.moneyBack case final list? when list.isNotEmpty)
+              ConstrainedBox(
+                // However many there are, the bills stay in sight.
+                constraints: BoxConstraints(maxHeight: screen.maxHeight / 3),
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      for (final money in list)
+                        _moneyBack(context, state, money, strings),
+                    ],
+                  ),
+                ),
+              ),
+            Expanded(child: _body(context, state, strings)),
+          ],
+        ),
       ),
     );
+  }
+
+  Widget _moneyBack(
+    BuildContext context,
+    BillsState state,
+    MoneyBackDto money,
+    BillsStrings strings,
+  ) => Padding(
+    key: ValueKey('money back ${money.id}'),
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      spacing: 8,
+      children: [
+        Expanded(child: LiveText(strings.giveBack(money), id: 'money_back')),
+        control(
+          'given_back_button',
+          (key) => TextButton(
+            key: key,
+            onPressed: state.busy.contains(money.id)
+                ? null
+                : () => unawaited(_finishMoneyBack(context, money, strings)),
+            child: Text(strings.givenBack),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _finishMoneyBack(
+    BuildContext context,
+    MoneyBackDto money,
+    BillsStrings strings,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final bills = context.read<BillsCubit>();
+    if (!await confirmGivenBack(context, money)) {
+      return;
+    }
+    final error = await bills.finishMoneyBack(money);
+    if (error != null && messenger.mounted) {
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(content: Text(strings.explainGivenBack(error))),
+        );
+    }
   }
 
   Widget _body(BuildContext context, BillsState state, BillsStrings strings) =>
@@ -168,6 +230,12 @@ class _BillCard extends StatelessWidget {
                 if (bill.payments.isNotEmpty) Text(strings.ofTotal(bill.total)),
                 const SizedBox(height: 8),
                 Text(strings.orders(bill.orders.length)),
+                if (bill.isPayingOnline)
+                  Text(
+                    strings.payingOnline,
+                    key: const ValueKey('tavern_bills_card_paying_online'),
+                    style: TextStyle(color: colorScheme.primary),
+                  ),
                 if (isUnclear)
                   Text(
                     strings.unclear,

@@ -8,8 +8,10 @@ enum IntegrationsStrings {
     title: 'API keys',
     intro:
         'Keys for the services that you have a contract with. The server '
-        'encrypts them, and nobody can read them here again. You can save them '
-        'now; Tavern uses each one once its feature is ready.',
+        'encrypts them, and nobody can read them here again. Guests '
+        'can pay on the website once there is a key for online payments and '
+        'the server has its public address. Tavern uses the other keys once '
+        'their feature is ready.',
     loading: 'Loading',
     retry: 'Try again',
     aiLlm: 'AI assistant',
@@ -49,8 +51,10 @@ enum IntegrationsStrings {
     title: 'Ključi API',
     intro:
         'Ključi za storitve, s katerimi imate pogodbo. Strežnik jih šifrira in '
-        'tukaj jih nihče ne more več prebrati. Shranite jih lahko že zdaj; '
-        'Tavern vsakega uporabi, ko je njegova funkcija pripravljena.',
+        'tukaj jih nihče ne more več prebrati. Gostje '
+        'lahko plačujejo na spletu, ko imate ključ za spletna plačila in ima '
+        'strežnik nastavljen javni naslov. Druge ključe Tavern uporabi, ko so '
+        'njihove funkcije pripravljene.',
     loading: 'Nalaganje',
     retry: 'Poskusi znova',
     aiLlm: 'Pomočnik UI',

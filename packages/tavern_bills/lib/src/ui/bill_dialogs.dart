@@ -95,6 +95,31 @@ Future<bool> confirmPayment(
   return isSure ?? false;
 }
 
+/// Asks whether a guest has got [money] back, because nobody can undo that.
+Future<bool> confirmGivenBack(BuildContext context, MoneyBackDto money) async {
+  final strings = BillsStrings.of(context);
+  final isSure = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      title: Text(strings.givenBackQuestion(money)),
+      content: Text(strings.givenBackDetails(money)),
+      actions: [
+        _cancelButton(context, strings),
+        control(
+          'confirm_button',
+          (key) => FilledButton(
+            key: key,
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(strings.givenBack),
+          ),
+        ),
+      ],
+    ),
+  );
+  return isSure ?? false;
+}
+
 Widget _cancelButton(BuildContext context, BillsStrings strings) => control(
   'cancel_button',
   (key) => TextButton(

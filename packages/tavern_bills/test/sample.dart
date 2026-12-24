@@ -55,3 +55,22 @@ ApiError failure(
   ApiErrorCode code, [
   Map<String, String> fieldErrors = const {},
 ]) => ApiError(code: code, message: 'Failed.', fieldErrors: fieldErrors);
+
+/// [bill] while a guest is on the payment page.
+BillDto paidOnline(BillDto bill) => BillDto(
+  id: bill.id,
+  table: bill.table,
+  openedAt: bill.openedAt,
+  orders: bill.orders,
+  payments: bill.payments,
+  total: bill.total,
+  due: bill.due,
+  isPayingOnline: true,
+);
+
+MoneyBackDto sampleMoneyBack(String id) => MoneyBackDto(
+  id: id,
+  table: sampleTable('3').table,
+  amount: euros(760),
+  paidAt: noon,
+);
