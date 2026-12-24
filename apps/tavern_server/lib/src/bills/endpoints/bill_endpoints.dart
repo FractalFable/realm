@@ -8,6 +8,7 @@ import '../services/bill_service.dart';
 
 /// Registers the routes for bills, for everyone who works here.
 void registerBillEndpoints(RelicApp app, BillService bills, AuthService auth) {
+  final anyone = SessionAuthenticator.anyone(auth);
   app
     ..handleAs(
       getOpenBills,
@@ -17,10 +18,22 @@ void registerBillEndpoints(RelicApp app, BillService bills, AuthService auth) {
     )
     ..handleAs(
       recordPayment,
-      SessionAuthenticator.anyone(auth),
+      anyone,
       (_, current, body) async => (await bills.pay(
         body,
         accountId: current.details.accountId,
       )).map((_) => const EmptyPayload()),
+    )
+    ..handleAs(
+      moveBill,
+      anyone,
+      (_, _, body) async =>
+          (await bills.moveBill(body)).map((_) => const EmptyPayload()),
+    )
+    ..handleAs(
+      moveOrder,
+      anyone,
+      (_, _, body) async =>
+          (await bills.moveOrder(body)).map((_) => const EmptyPayload()),
     );
 }

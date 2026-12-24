@@ -24,6 +24,7 @@ import 'src/tables/services/table_service.dart';
 import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
 
+export 'src/bills/repositories/bill_move_repository.dart';
 export 'src/bills/repositories/bill_repository.dart';
 export 'src/bills/services/bill_service.dart';
 export 'src/db/tavern_database.dart';
@@ -50,7 +51,7 @@ export 'src/venue/repositories/venue_repository.dart';
 /// change the menu with [menuEditing], the [tables], the [shifts], and the API
 /// keys in [integrations].
 /// Guests can place [orders] if [capabilities] has online ordering turned on,
-/// and staff take payments for their [bills].
+/// and staff take payments for their [bills] and move them to other tables.
 /// Their screens hear about changes through [live].
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.

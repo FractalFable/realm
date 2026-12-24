@@ -16,7 +16,11 @@ const getOpenBills = Endpoint<EmptyPayload, OpenBillsDto>.get(
 ///
 /// A `conflict` means that less than this is due, because the bill has changed
 /// or somebody else has closed it. Nothing is recorded then. A payment that was
-/// recorded before is a success, also if the bill is closed by now.
+/// recorded before is a success, also if the bill is closed by now. A `notFound`
+/// can mean that the bill has become one with that of another table.
+///
+/// Every refusal has field errors. An error without them can come from a proxy,
+/// so it says nothing about the payment: send that again with the same key.
 const recordPayment = Endpoint<RecordPaymentRequest, EmptyPayload>.post(
   '/api/v1/bills/pay',
   decodeRequest: RecordPaymentRequest.fromJson,
@@ -30,7 +34,7 @@ const recordPayment = Endpoint<RecordPaymentRequest, EmptyPayload>.post(
 ///
 /// A `conflict` names the reason in its field errors: `payments` if both have
 /// part payments, so one of them has to be paid first, or `bill` if the other
-/// one has another currency.
+/// one has another currency. A `notFound` can mean that it has moved already.
 const moveBill = Endpoint<MoveToTableRequest, EmptyPayload>.post(
   '/api/v1/bills/move',
   decodeRequest: MoveToTableRequest.fromJson,

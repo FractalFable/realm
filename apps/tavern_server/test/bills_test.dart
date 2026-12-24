@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:postgres/postgres.dart';
+import 'package:postgres/postgres.dart' hide Endpoint;
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
@@ -95,7 +95,7 @@ FROM menu_categories LIMIT 1'''),
   Future<ApiResult<void>> move(OrderDto order, OrderStatus status) => venue
       .waiter
       .call(setOrderStatus, SetOrderStatusRequest(order.id, status: status));
-  void expectRefused(ApiResult<void> result, Map<String, String>? fields) {
+  void expectRefused(ApiResult<void> result, Map<String, String> fields) {
     expect(result.errorOrNull?.code, ApiErrorCode.conflict);
     expect(result.errorOrNull?.fieldErrors, fields);
   }
@@ -264,7 +264,187 @@ FROM menu_categories LIMIT 1'''),
     for (final id in ['x', '00000000-0000-0000-0000-000000000000']) {
       final result = await pay(id, 1);
       expect(result.errorOrNull?.code, ApiErrorCode.notFound);
+      expect(result.errorOrNull?.fieldErrors, {'bill': 'unknown'});
     }
+  });
+
+  Future<ApiResult<void>> toTable(
+    Endpoint<MoveToTableRequest, EmptyPayload> endpoint,
+    String id,
+    String table,
+  ) => venue.waiter.call(
+    endpoint,
+    MoveToTableRequest(id, tableId: tables[table]!.id),
+  );
+  Map<String, List<int>> numbers(List<BillDto> bills) => {
+    for (final bill in bills)
+      bill.table.table.name: [for (final order in bill.orders) order.number],
+  };
+
+  test('a bill moves to a free table, and its orders with it', () async {
+    final beer = await order('1', {'beer': 1});
+    final bill = (await bills()).single;
+    await pay(bill.id, 80);
+    expect((await toTable(moveBill, bill.id, '1')).isOk, isTrue); // No change.
+    expect((await bills()).single.table.table.name, '1');
+    expect((await toTable(moveBill, bill.id, '2')).isOk, isTrue);
+    final moved = (await bills()).single;
+    expect((moved.id, moved.due), (bill.id, _money(300)));
+    expect(moved.table.id, tables['2']!.id);
+    // The board has to say where the order goes.
+    final open = await venue.waiter.call(getOpenOrders, _none);
+    expect(open.valueOrNull!.orders.single.id, beer.id);
+    expect(open.valueOrNull!.orders.single.table.name, '2');
+    // Both tables take orders again.
+    await order('1', {'soup': 1});
+    await order('2', {'soup': 1});
+    expect(numbers(await bills()), {
+      '1': [2],
+      '2': [1, 3],
+    });
+  });
+
+  test('two bills become one, whichever has payments', () async {
+    for (final paidTable in [null, '1', '2']) {
+      await order('1', {'beer': 1});
+      await order('2', {'soup': 1});
+      final [one, two] = await bills();
+      final paid = {'1': one, '2': two}[paidTable];
+      if (paid != null) {
+        await pay(paid.id, 100);
+      }
+      expect((await toTable(moveBill, one.id, '2')).isOk, isTrue);
+      final bill = (await bills()).single;
+      expect(bill.table.table.name, '2');
+      final gone = bill.id == one.id ? two.id : one.id;
+      final late = await pay(gone, 1); // From a screen that is behind.
+      expect(late.errorOrNull?.code, ApiErrorCode.notFound);
+      expect(bill.orders, hasLength(2));
+      expect(bill.orders.map((order) => order.table.name).toSet(), {'2'});
+      expect(bill.openedAt, one.openedAt);
+      expect(bill.due, _money(880 - (paid == null ? 0 : 100)));
+      expect((await pay(bill.id, bill.due.minorUnits)).isOk, isTrue);
+      expect(await bills(), isEmpty);
+    }
+  });
+
+  test('bills that cannot become one stay as they are', () async {
+    await order('1', {'beer': 1});
+    await order('2', {'soup': 1});
+    final [one, two] = await bills();
+    await pay(one.id, 100);
+    await pay(two.id, 100);
+    final before = await bills();
+    expectRefused(await toTable(moveBill, one.id, '2'), {'payments': 'both'});
+    expect(await bills(), before);
+
+    await pool.execute(
+      Sql.named("UPDATE bills SET currency_code = 'USD' WHERE id = @id:uuid"),
+      parameters: {'id': two.id},
+    );
+    final beer = one.orders.single.id;
+    await order('1', {'soup': 1});
+    for (final (endpoint, id) in [(moveBill, one.id), (moveOrder, beer)]) {
+      expectRefused(await toTable(endpoint, id, '2'), {'bill': 'currency'});
+    }
+  });
+
+  test('an order moves to the bill of another table', () async {
+    final beer = await order('1', {'beer': 1});
+    final soup = await order('1', {'soup': 1});
+    expect((await toTable(moveOrder, soup.id, '2')).isOk, isTrue);
+    expect(numbers(await bills()), {
+      '1': [1],
+      '2': [2],
+    });
+    expect((await bills()).last.orders.single.table.name, '2');
+    expect((await toTable(moveOrder, beer.id, '2')).isOk, isTrue);
+    expect(numbers(await bills()), {
+      '2': [1, 2],
+    });
+    expect(await query('SELECT count(*) FROM bills'), 1); // None left empty.
+  });
+
+  test('an order that is paid stays, and the rest can settle a bill', () async {
+    final beer = await order('1', {'beer': 1});
+    final soup = await order('1', {'soup': 1});
+    await pay((await bills()).single.id, 500);
+    expectRefused(await toTable(moveOrder, soup.id, '2'), {'payments': 'paid'});
+    expect(numbers(await bills()).keys, ['1']); // No empty bill at table 2.
+    expect((await toTable(moveOrder, beer.id, '2')).isOk, isTrue);
+    expect(numbers(await bills()), {
+      '2': [1],
+    });
+    // The soup is on a closed bill now.
+    expectRefused(await toTable(moveOrder, soup.id, '2'), {});
+  });
+
+  test('a served order that costs nothing opens no bill', () async {
+    await order('1', {'beer': 1});
+    final water = await order('1', {'water': 1});
+    await move(water, .served);
+    expect((await toTable(moveOrder, water.id, '2')).isOk, isTrue);
+    expect(numbers(await bills()), {
+      '1': [1],
+    });
+  });
+
+  test('moving, paying and ordering at once keeps every order', () async {
+    for (var i = 0; i < 4; i++) {
+      await order('1', {'beer': 1});
+      await order('2', {'beer': 1});
+    }
+    final [one, two] = await bills();
+    final changes = await Future.wait([
+      toTable(moveBill, one.id, '2'),
+      toTable(moveBill, two.id, '1'),
+      for (final order in one.orders) toTable(moveOrder, order.id, '2'),
+      for (final order in two.orders) toTable(moveOrder, order.id, '1'),
+      pay(one.id, 380),
+      pay(two.id, 380),
+      for (final table in ['1', '2'])
+        for (var i = 0; i < 3; i++)
+          order(table, {'beer': 1}).then(Ok<OrderDto, ApiError>.new),
+    ]);
+    // Somebody else may have been faster, but nothing ever breaks.
+    expect(
+      changes.map((result) => result.errorOrNull?.code).toSet(),
+      everyElement(anyOf(isNull, ApiErrorCode.conflict, ApiErrorCode.notFound)),
+    );
+    final paid = await query(
+      'SELECT coalesce(sum(amount_minor_units), 0)::int8 FROM payment_events',
+    );
+    expect(
+      (await bills()).fold(0, (sum, bill) => sum + bill.due.minorUnits),
+      14 * 380 - (paid! as int),
+    );
+  });
+
+  test('refuses to move what is not there', () async {
+    final beer = await order('1', {'beer': 1});
+    final bill = (await bills()).single;
+    const nowhere = '00000000-0000-0000-0000-000000000000';
+    for (final (endpoint, id) in [(moveBill, bill.id), (moveOrder, beer.id)]) {
+      for (final request in [
+        const MoveToTableRequest('x', tableId: nowhere),
+        MoveToTableRequest(id, tableId: 'x'),
+        MoveToTableRequest(id, tableId: nowhere),
+        MoveToTableRequest(nowhere, tableId: tables['2']!.id),
+      ]) {
+        final result = await venue.waiter.call(endpoint, request);
+        expect(result.errorOrNull?.code, ApiErrorCode.notFound);
+      }
+      final asGuest = await venue.guest.call(
+        endpoint,
+        MoveToTableRequest(id, tableId: tables['2']!.id),
+      );
+      expect(asGuest.errorOrNull?.code, ApiErrorCode.unauthorized);
+    }
+    final soup = await order('1', {'soup': 1});
+    await move(soup, .cancelled);
+    expectRefused(await toTable(moveOrder, soup.id, '2'), {});
+    await pay(bill.id, 380);
+    expectRefused(await toTable(moveBill, bill.id, '2'), {});
   });
 
   test('payments cannot be changed or removed', () async {
