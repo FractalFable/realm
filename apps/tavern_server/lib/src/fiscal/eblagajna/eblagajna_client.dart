@@ -87,8 +87,8 @@ class EblagajnaClient(
   Future<Object?> post(List<String> path, [Object? body]) =>
       _call('POST', path, body: body);
 
-  /// Stops all requests.
-  void close() => _http.close(force: true);
+  /// Takes no more requests. Those that are out still get their answer.
+  void close() => _http.close();
 
   Future<Object?> _call(
     String method,

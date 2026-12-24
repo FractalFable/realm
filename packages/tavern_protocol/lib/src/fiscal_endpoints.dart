@@ -43,13 +43,14 @@ const getFiscalSetup = Endpoint<EmptyPayload, FiscalSetupDto>.get(
 );
 
 /// `POST /api/v1/fiscal/settings`: replaces all settings.
-const saveFiscalSettings = Endpoint<FiscalSettingsDto, EmptyPayload>.post(
-  '/api/v1/fiscal/settings',
-  decodeRequest: FiscalSettingsDto.fromJson,
-  encodeRequest: _encodeSettings,
-  decodeResponse: EmptyPayload.fromJson,
-  encodeResponse: _encodeEmpty,
-);
+const saveFiscalSettings =
+    Endpoint<SaveFiscalSettingsRequest, EmptyPayload>.post(
+      '/api/v1/fiscal/settings',
+      decodeRequest: SaveFiscalSettingsRequest.fromJson,
+      encodeRequest: _encodeSettings,
+      decodeResponse: EmptyPayload.fromJson,
+      encodeResponse: _encodeEmpty,
+    );
 
 Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
 
@@ -63,4 +64,5 @@ Map<String, Object?> _encodeByHand(FiscalReceiptByHandRequest value) =>
 
 Map<String, Object?> _encodeSetup(FiscalSetupDto value) => value.toJson();
 
-Map<String, Object?> _encodeSettings(FiscalSettingsDto value) => value.toJson();
+Map<String, Object?> _encodeSettings(SaveFiscalSettingsRequest value) =>
+    value.toJson();

@@ -5,7 +5,11 @@ import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:tavern_protocol/tavern_protocol.dart'
-    show billsChangedEvent, ordersChangedEvent, tableCallsChangedEvent;
+    show
+        billsChangedEvent,
+        fiscalChangedEvent,
+        ordersChangedEvent,
+        tableCallsChangedEvent;
 
 import '../bills/repositories/bill_move_repository.dart';
 import '../bills/repositories/bill_repository.dart';
@@ -14,6 +18,11 @@ import '../calls/repositories/table_call_repository.dart';
 import '../calls/services/table_call_service.dart';
 import '../cash_reports/repositories/cash_report_repository.dart';
 import '../cash_reports/services/cash_report_service.dart';
+import '../fiscal/eblagajna/eblagajna_till.dart';
+import '../fiscal/repositories/fiscal_queue_repository.dart';
+import '../fiscal/repositories/fiscal_repository.dart';
+import '../fiscal/services/fiscal_service.dart';
+import '../fiscal/services/fiscal_worker.dart';
 import '../integrations/integration_settings.dart';
 import '../integrations/repositories/integration_repository.dart';
 import '../integrations/services/integration_service.dart';
@@ -164,6 +173,25 @@ final class TavernDatabase._(
     http: _http,
   );
 
+  late final EblagajnaTill _till = EblagajnaTill(
+    () => integrations.keyFor(.posFiscal),
+  );
+
+  /// The fiscal receipts that the venue's till makes.
+  late final FiscalService fiscal = FiscalService(
+    FiscalRepository(_pool),
+    till: _till.current,
+    onChanged: () => live.publish(fiscalChangedEvent),
+  );
+
+  /// Sends closed bills to the till once it is started. Stop it before [close].
+  late final FiscalWorker fiscalWorker = FiscalWorker(
+    FiscalQueueRepository(_pool),
+    till: _till.current,
+    onChanged: () => live.publish(fiscalChangedEvent),
+    onError: (error) => stderr.writeln('Fiscal receipts: $error'),
+  );
+
   /// Guests who want the staff to come to their table.
   late final TableCallService calls = TableCallService(
     TableCallRepository(_pool),
@@ -185,6 +213,7 @@ final class TavernDatabase._(
   /// Closes all connections.
   Future<void> close() async {
     await push.close();
+    _till.close();
     await _pool.close();
   }
 }

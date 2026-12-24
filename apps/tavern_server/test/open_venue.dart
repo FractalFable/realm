@@ -51,6 +51,7 @@ Future<OpenVenue> openVenue(
     shifts: database.shifts,
     statistics: database.statistics,
     integrations: database.integrations,
+    fiscal: database.fiscal,
     calls: database.calls,
     live: database.live,
     push: database.push,
