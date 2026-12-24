@@ -125,6 +125,72 @@ void main() {
     expect(control('open_quiz'), findsNothing);
   });
 
+  testWidgets('gives an event a photo, and takes it away', (tester) async {
+    final picker = FakePhotoPicker();
+    await pumpEvents(tester, repository, picker: picker);
+    await tap(tester, 'menu_band');
+    expect(control('removePhoto'), findsNothing);
+    await tap(tester, 'choosePhoto');
+    expect(picker.wasMultiple, isFalse);
+    expect(control('upload_dialog'), findsNothing);
+    expect(repository.events.last.photo, isNotNull);
+    await tap(tester, 'menu_band');
+    await tap(tester, 'removePhoto');
+    await tap(tester, 'confirm_button');
+    expect(repository.events.last.photo, isNull);
+  });
+
+  testWidgets('says so when a file is not a picture', (tester) async {
+    final picker = FakePhotoPicker()
+      ..files = const [FakePhotoFile(isReadable: false)];
+    final semantics = tester.ensureSemantics();
+    await pumpEvents(tester, repository, picker: picker);
+    await tap(tester, 'menu_band');
+    await tap(tester, 'choosePhoto');
+    expect(find.textContaining('cannot read one file'), findsOneWidget);
+    await expectAccessible(tester);
+    expect(find.text('0 of 1 added.'), findsOneWidget);
+    await tap(tester, 'close_button');
+    expect(control('upload_dialog'), findsNothing);
+    expect(repository.events.last.photo, isNull);
+    semantics.dispose();
+  });
+
+  testWidgets('says why the server did not take a photo', (tester) async {
+    await pumpEvents(tester, repository);
+    await tap(tester, 'menu_band');
+    repository.errors.add(offline);
+    await tap(tester, 'choosePhoto');
+    expect(find.textContaining('could not reach'), findsOneWidget);
+    expect(find.text('0 of 1 added.'), findsOneWidget);
+  });
+
+  testWidgets('adds the photo also if the list changes meanwhile', (
+    tester,
+  ) async {
+    final chosen = Completer<void>();
+    final cubit = await pumpEvents(
+      tester,
+      repository,
+      picker: _SlowPhotoPicker(chosen.future),
+    );
+    await tap(tester, 'menu_band');
+    await tap(tester, 'choosePhoto');
+    // The row with the menu goes for good.
+    final answer = Completer<void>();
+    repository.delay = answer.future;
+    unawaited(cubit.load());
+    await tester.pump();
+    await tester.pump();
+    expect(control('menu_band'), findsNothing);
+    answer.complete();
+    await tester.pumpAndSettle();
+    chosen.complete();
+    await tester.pumpAndSettle();
+    expect(repository.events.last.photo, isNotNull);
+    expect(control('upload_dialog'), findsNothing);
+  });
+
   testWidgets('leaves it to the app when no longer an admin', (tester) async {
     await pumpEvents(tester, repository);
     await tap(tester, 'menu_quiz');
@@ -187,5 +253,14 @@ void main() {
       await expectAccessible(tester);
       semantics.dispose();
     });
+  }
+}
+
+/// The person needs until [_chosen] to choose a photo.
+class _SlowPhotoPicker(final Future<void> _chosen) implements PhotoPicker {
+  @override
+  Future<List<PhotoFile>> pick({required bool isMultiple}) async {
+    await _chosen;
+    return const [FakePhotoFile()];
   }
 }

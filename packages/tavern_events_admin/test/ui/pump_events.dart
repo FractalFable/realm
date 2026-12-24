@@ -15,6 +15,7 @@ Finder control(String name) =>
 Future<EventsAdminCubit> pumpEvents(
   WidgetTester tester,
   EventAdminRepository repository, {
+  PhotoPicker? picker,
   Brightness brightness = .light,
   int seed = 0xFF6B2D5C,
   Size size = const Size(390, 844),
@@ -33,7 +34,10 @@ Future<EventsAdminCubit> pumpEvents(
       home: Scaffold(
         body: BlocProvider.value(
           value: cubit,
-          child: EventsAdminScreen(clock: () => DateTime(2026, 12, 30, 20)),
+          child: EventsAdminScreen(
+            picker: picker ?? FakePhotoPicker(),
+            clock: () => DateTime(2026, 12, 30, 20),
+          ),
         ),
       ),
     ),
@@ -42,10 +46,22 @@ Future<EventsAdminCubit> pumpEvents(
   return cubit;
 }
 
-/// Taps the control called [name], also if it is further down.
-Future<void> tap(WidgetTester tester, String name) async {
+/// Scrolls to the control called [name], also if the list has not built it yet.
+Future<void> scrollTo(WidgetTester tester, String name) async {
+  if (control(name).evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      control(name),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
   await tester.ensureVisible(control(name));
   await tester.pumpAndSettle();
+}
+
+/// Taps the control called [name], also if it is further down.
+Future<void> tap(WidgetTester tester, String name) async {
+  await scrollTo(tester, name);
   await tester.tap(control(name));
   await tester.pumpAndSettle();
 }

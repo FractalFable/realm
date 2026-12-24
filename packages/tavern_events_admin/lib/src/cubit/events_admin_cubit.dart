@@ -66,6 +66,9 @@ class EventsAdminCubit extends Cubit<EventsAdminState> {
   /// Called when the server refuses this person.
   final void Function() onRefused;
 
+  /// Where the version of a photo with few pixels is.
+  Uri smallPhotoUrl(String id) => _repository.smallPhotoUrl(id);
+
   Future<ApiError?>? _latestFetch;
 
   /// Fetches the events, and shows nothing until they are there.
@@ -140,7 +143,7 @@ class EventsAdminCubit extends Cubit<EventsAdminState> {
     send,
     void Function(int done)? onProgress,
   }) async {
-    var unreadable = 0;
+    var (added, unreadable) = (0, 0);
     final result = await change((repository) async {
       for (final (index, file) in files.indexed) {
         final photo = await file.prepare();
@@ -157,12 +160,17 @@ class EventsAdminCubit extends Cubit<EventsAdminState> {
           if (!result.isOk) {
             return result;
           }
+          added++;
         }
         onProgress?.call(index + 1);
       }
       return const Ok(null);
     });
-    return PhotoUpload(unreadable: unreadable, error: result.errorOrNull);
+    return PhotoUpload(
+      added: added,
+      unreadable: unreadable,
+      error: result.errorOrNull,
+    );
   }
 
   bool _reportRefusal(ApiResult<Object?> result) {
@@ -174,11 +182,18 @@ class EventsAdminCubit extends Cubit<EventsAdminState> {
   }
 }
 
-/// What did not work when photos were added.
+/// What came of adding photos.
 @immutable
 class PhotoUpload {
   /// Creates the outcome.
-  const PhotoUpload({required this.unreadable, required this.error});
+  const PhotoUpload({
+    required this.added,
+    required this.unreadable,
+    required this.error,
+  });
+
+  /// How many photos the server has now.
+  final int added;
 
   /// How many files were not pictures that the device can read.
   final int unreadable;
