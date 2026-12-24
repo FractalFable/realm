@@ -33,6 +33,7 @@ void registerTableEndpoints(
     )
     ..handleAs(getTables, admin, (_, _, _) async => Ok(await tables.list()));
   change(saveTable, tables.save);
+  change(saveFloorPlan, tables.savePlan);
   change(renewTableCode, (body) => tables.renewCode(body.id));
   change(deleteTable, (body) => tables.delete(body.id));
 }

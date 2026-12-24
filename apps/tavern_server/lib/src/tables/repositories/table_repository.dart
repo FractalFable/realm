@@ -11,7 +11,9 @@ class TableRepository(final Pool<void> _database) {
   Future<TableListDto> list() async {
     final rows = await _database.execute(
       '''
-SELECT id::text, name::text, zone::text, code FROM venue_tables
+SELECT id::text, name::text, zone::text, code,
+  plan_x, plan_y, plan_width, plan_height, plan_shape
+FROM venue_tables
 ORDER BY zone COLLATE natural_order NULLS FIRST, name COLLATE natural_order, id''',
     );
     return TableListDto([
@@ -21,6 +23,15 @@ ORDER BY zone COLLATE natural_order NULLS FIRST, name COLLATE natural_order, id'
           name: row[1]! as String,
           zone: row[2] as String?,
           code: TableCode(value: row[3]! as String),
+          spot: row[4] == null
+              ? null
+              : TableSpot(
+                  x: row[4]! as int,
+                  y: row[5]! as int,
+                  width: row[6]! as int,
+                  height: row[7]! as int,
+                  shape: .fromName(row[8]! as String),
+                ),
         ),
     ]);
   }
@@ -71,6 +82,31 @@ ORDER BY zone COLLATE natural_order NULLS FIRST, name COLLATE natural_order, id'
       {'name': name, 'zone': zone},
     ),
   );
+
+  /// Puts tables on the floor plan, or takes them off where the spot is `null`.
+  /// Leaves out those that do not exist.
+  Future<void> setSpots(Map<String, TableSpot?> spots) =>
+      _database.runTx((tx) async {
+        // Everyone who locks more than one table does so in this order.
+        final ids = spots.keys.where(isUuid).toList()..sort();
+        for (final id in ids) {
+          final spot = spots[id];
+          await tx.execute(
+            Sql.named('''
+UPDATE venue_tables SET plan_x = @x:int2, plan_y = @y:int2,
+  plan_width = @width:int2, plan_height = @height:int2, plan_shape = @shape:text
+WHERE id = @id:uuid'''),
+            parameters: {
+              'id': id,
+              'x': spot?.x,
+              'y': spot?.y,
+              'width': spot?.width,
+              'height': spot?.height,
+              'shape': spot?.shape.name,
+            },
+          );
+        }
+      });
 
   /// Gives a table another code.
   Future<ApiResult<void>> setCode(String id, TableCode code) => _changeOne(
