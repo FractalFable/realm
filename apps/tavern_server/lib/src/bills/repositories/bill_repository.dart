@@ -55,8 +55,15 @@ WHERE closed_at IS NULL ORDER BY payment_events.id''')) {
           row[2]! as int,
         ));
       }
+      final payingOnline = {
+        for (final row in await tx.execute('''
+SELECT bill_id::text FROM online_payments
+WHERE status = 'pending' AND expires_at > now()'''))
+          row.single! as String,
+      };
       return OpenBillsDto(
         tables: tables,
+        moneyBack: await _moneyBack(tx),
         bills: [
           for (final table in tables)
             if (bills[table.id] case [
@@ -72,6 +79,7 @@ WHERE closed_at IS NULL ORDER BY payment_events.id''')) {
                 currency: currency,
                 orders: orders[id] ?? const [],
                 payments: payments[id] ?? const [],
+                isPayingOnline: payingOnline.contains(id),
               ),
         ],
       );
@@ -85,6 +93,7 @@ WHERE closed_at IS NULL ORDER BY payment_events.id''')) {
     required String currency,
     required List<OrderDto> orders,
     required List<(PaymentMethod, int)> payments,
+    required bool isPayingOnline,
   }) {
     Money money(int minorUnits) =>
         Money(minorUnits: minorUnits, currencyCode: currency);
@@ -101,7 +110,47 @@ WHERE closed_at IS NULL ORDER BY payment_events.id''')) {
       ],
       total: money(total),
       due: money(total - paid),
+      isPayingOnline: isPayingOnline,
     );
+  }
+
+  static Future<List<MoneyBackDto>> _moneyBack(TxSession tx) async => [
+    for (final row in await tx.execute('''
+SELECT p.id::text, p.table_name::text, p.table_zone::text,
+  p.excess_minor_units, b.currency_code, p.paid_at
+FROM online_payments p JOIN bills b ON b.id = p.bill_id
+WHERE p.excess_minor_units > 0 AND p.returned_at IS NULL
+ORDER BY p.paid_at, p.id'''))
+      MoneyBackDto(
+        id: row[0]! as String,
+        table: GuestTableDto(name: row[1]! as String, zone: row[2] as String?),
+        amount: Money(
+          minorUnits: row[3]! as int,
+          currencyCode: row[4]! as String,
+        ),
+        paidAt: row[5]! as DateTime,
+      ),
+  ];
+
+  /// Notes that [accountId] gave a guest back what they paid for nothing. Does
+  /// nothing if somebody has already.
+  Future<ApiResult<void>> finishMoneyBack(
+    String id, {
+    required String accountId,
+  }) async {
+    if (!isUuid(id)) {
+      return Err(_noMoneyBack);
+    }
+    final rows = await _database.execute(
+      Sql.named('''
+UPDATE online_payments SET
+  returned_by = CASE WHEN returned_at IS NULL THEN @account:uuid
+    ELSE returned_by END,
+  returned_at = coalesce(returned_at, now())
+WHERE id = @id:uuid AND excess_minor_units > 0 RETURNING 1'''),
+      parameters: {'id': id, 'account': accountId},
+    );
+    return rows.isEmpty ? Err(_noMoneyBack) : const Ok(null);
   }
 
   /// Records a payment that [accountId] took, unless it has been already, and
@@ -157,6 +206,10 @@ VALUES (@key, @bill:uuid, @method, @amount:int8, @account:uuid)'''),
   }
 }
 
+final _noMoneyBack = ApiError(
+  code: .notFound,
+  message: 'No guest is owed this money.',
+);
 final _noBill = ApiError(
   code: .notFound,
   message: 'No such bill.',

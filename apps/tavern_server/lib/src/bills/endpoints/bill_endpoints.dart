@@ -25,6 +25,14 @@ void registerBillEndpoints(RelicApp app, BillService bills, AuthService auth) {
       )).map((_) => const EmptyPayload()),
     )
     ..handleAs(
+      finishMoneyBack,
+      anyone,
+      (_, current, body) async => (await bills.finishMoneyBack(
+        body.id,
+        accountId: current.details.accountId,
+      )).map((_) => const EmptyPayload()),
+    )
+    ..handleAs(
       moveBill,
       anyone,
       (_, _, body) async =>
