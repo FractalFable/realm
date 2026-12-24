@@ -10,12 +10,14 @@ void main() {
       expect(capabilities.eventsEnabled, isFalse);
       expect(capabilities.onlineOrderingEnabled, isFalse);
       expect(capabilities.paymentsEnabled, isFalse);
+      expect(capabilities.itemOptionsEnabled, isFalse);
     });
 
     test('round-trips JSON and validates field types', () {
       const capabilities = VenueCapabilities(
         aiAssistantEnabled: true,
         paymentsEnabled: true,
+        itemOptionsEnabled: true,
       );
 
       final decoded = VenueCapabilities.fromJson(capabilities.toJson());

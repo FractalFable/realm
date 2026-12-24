@@ -19,6 +19,9 @@ class const VenueCapabilities({
   final bool eventsEnabled = false,
   final bool onlineOrderingEnabled = false,
   final bool paymentsEnabled = false,
+
+  /// Whether items can have choices and paid extras.
+  final bool itemOptionsEnabled = false,
 }) {
   /// Decodes a [VenueCapabilities] payload from JSON.
   factory VenueCapabilities.fromJson(Map<String, Object?> json) =>
@@ -27,6 +30,7 @@ class const VenueCapabilities({
         eventsEnabled: _readBoolField(json, 'eventsEnabled'),
         onlineOrderingEnabled: _readBoolField(json, 'onlineOrderingEnabled'),
         paymentsEnabled: _readBoolField(json, 'paymentsEnabled'),
+        itemOptionsEnabled: _readBoolField(json, 'itemOptionsEnabled'),
       );
 
   /// Serializes these capability flags to JSON.
@@ -35,6 +39,7 @@ class const VenueCapabilities({
     'eventsEnabled': eventsEnabled,
     'onlineOrderingEnabled': onlineOrderingEnabled,
     'paymentsEnabled': paymentsEnabled,
+    'itemOptionsEnabled': itemOptionsEnabled,
   };
 
   /// Returns a copy of these capabilities with the given fields updated.
@@ -43,11 +48,13 @@ class const VenueCapabilities({
     bool? eventsEnabled,
     bool? onlineOrderingEnabled,
     bool? paymentsEnabled,
+    bool? itemOptionsEnabled,
   }) => VenueCapabilities(
     aiAssistantEnabled: aiAssistantEnabled ?? this.aiAssistantEnabled,
     eventsEnabled: eventsEnabled ?? this.eventsEnabled,
     onlineOrderingEnabled: onlineOrderingEnabled ?? this.onlineOrderingEnabled,
     paymentsEnabled: paymentsEnabled ?? this.paymentsEnabled,
+    itemOptionsEnabled: itemOptionsEnabled ?? this.itemOptionsEnabled,
   );
 
   @override
@@ -57,7 +64,8 @@ class const VenueCapabilities({
           other.aiAssistantEnabled == aiAssistantEnabled &&
           other.eventsEnabled == eventsEnabled &&
           other.onlineOrderingEnabled == onlineOrderingEnabled &&
-          other.paymentsEnabled == paymentsEnabled;
+          other.paymentsEnabled == paymentsEnabled &&
+          other.itemOptionsEnabled == itemOptionsEnabled;
 
   @override
   int get hashCode => Object.hash(
@@ -65,6 +73,7 @@ class const VenueCapabilities({
     eventsEnabled,
     onlineOrderingEnabled,
     paymentsEnabled,
+    itemOptionsEnabled,
   );
 
   @override
@@ -72,5 +81,6 @@ class const VenueCapabilities({
       'VenueCapabilities(aiAssistantEnabled: $aiAssistantEnabled, '
       'eventsEnabled: $eventsEnabled, '
       'onlineOrderingEnabled: $onlineOrderingEnabled, '
-      'paymentsEnabled: $paymentsEnabled)';
+      'paymentsEnabled: $paymentsEnabled, '
+      'itemOptionsEnabled: $itemOptionsEnabled)';
 }

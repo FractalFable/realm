@@ -19,7 +19,7 @@ Use [`ClientEndpointConfig.endpoint`](../packages/realm_core/lib/src/client_endp
 
 Rather than baking venue names, colors, logos, or feature toggles into builds, clients fetch [`VenueBootstrap`](../packages/realm_core/lib/src/venue_bootstrap.dart) from the backend at startup:
 - **`VenueBranding`**: operator name, `primaryColorArgb`, optional `tagline` and `logoUrl` (applied directly via `realm_ui` theming).
-- **`VenueCapabilities`**: strictly public, non-secret booleans (`aiAssistantEnabled`, `onlineOrderingEnabled`, `paymentsEnabled`) computed server-side from configured BYOK keys so clients gracefully enable or hide optional modules. *(Note: `IntegrationKeyStatus` covers additional backend-only providers like `posFiscal`, `email`, and `sms`; never expose `IntegrationKeyStatus` on `/api/v1/bootstrap`.)*
+- **`VenueCapabilities`**: strictly public, non-secret booleans (`aiAssistantEnabled`, `onlineOrderingEnabled`, `paymentsEnabled`, `itemOptionsEnabled`) computed server-side from configured BYOK keys so clients gracefully enable or hide optional modules. *(Note: `IntegrationKeyStatus` covers additional backend-only providers like `posFiscal`, `email`, and `sms`; never expose `IntegrationKeyStatus` on `/api/v1/bootstrap`.)*
 - **`HostingMode`**: `.selfHosted` or `.managed`.
 
 ## 3. Server-Only Secrets & BYOK API Keys

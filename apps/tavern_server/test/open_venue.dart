@@ -28,6 +28,7 @@ typedef OpenVenue = ({
 Future<OpenVenue> openVenue(
   TestPostgres postgres, {
   bool onlineOrdering = true,
+  bool itemOptions = true,
   Map<String, String> environment = const {},
   Uri? publicUrl,
   HttpClient? http,
@@ -62,7 +63,10 @@ Future<OpenVenue> openVenue(
     onlinePayments: onlinePayments,
     live: database.live,
     push: database.push,
-    capabilities: VenueCapabilities(onlineOrderingEnabled: onlineOrdering),
+    capabilities: VenueCapabilities(
+      onlineOrderingEnabled: onlineOrdering,
+      itemOptionsEnabled: itemOptions,
+    ),
   );
   final server = await app.serve(
     address: InternetAddress.loopbackIPv4,

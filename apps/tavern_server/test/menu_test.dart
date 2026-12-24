@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:relic/relic.dart';
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_server/tavern_server.dart';
 import 'package:test/test.dart';
@@ -12,8 +13,14 @@ File _tempFile(String content) {
   return File('${dir.path}/menu.json')..writeAsStringSync(content);
 }
 
-Future<(int, MenuDto)> _getMenu(MenuRepository? menu) async {
-  final app = createTavernServerApp(menu: menu);
+Future<(int, MenuDto)> _getMenu(
+  MenuRepository? menu, {
+  bool hasOptions = false,
+}) async {
+  final app = createTavernServerApp(
+    menu: menu,
+    capabilities: VenueCapabilities(itemOptionsEnabled: hasOptions),
+  );
   final server = await app.serve(
     address: InternetAddress.loopbackIPv4,
     port: 0,
@@ -38,6 +45,39 @@ void main() {
     expect(menu.categories.map((c) => c.id), ['drinks', 'kitchen']);
     final items = menu.categories.expand((c) => c.items);
     expect(items.where((i) => !i.isAvailable), hasLength(1));
+  });
+
+  test('serves choices and extras only to a venue that uses them', () async {
+    final price = Money(minorUnits: 40, currencyCode: 'EUR');
+    final name = LocalizedText({'en': 'Oat'});
+    final menu = MenuDto(
+      categories: [
+        MenuCategoryDto(
+          id: 'drinks',
+          name: name,
+          items: [
+            MenuItemDto(
+              id: 'coffee',
+              name: name,
+              price: price,
+              optionGroupIds: const ['milk'],
+            ),
+          ],
+        ),
+      ],
+      optionGroups: [
+        OptionGroupDto(
+          id: 'milk',
+          name: name,
+          min: 1,
+          max: 1,
+          options: [MenuOptionDto(id: 'oat', name: name, price: price)],
+        ),
+      ],
+    );
+    final repository = InMemoryMenuRepository(menu);
+    expect(await _getMenu(repository, hasOptions: true), (200, menu));
+    expect(await _getMenu(repository), (200, menu.withoutOptions()));
   });
 
   test('serves an empty menu when none is configured', () async {
