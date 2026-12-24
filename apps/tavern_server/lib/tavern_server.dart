@@ -34,6 +34,8 @@ export 'src/bills/services/bill_service.dart';
 export 'src/calls/repositories/table_call_repository.dart';
 export 'src/calls/services/table_call_service.dart';
 export 'src/db/tavern_database.dart';
+export 'src/fiscal/eblagajna/eblagajna_client.dart';
+export 'src/fiscal/eblagajna/eblagajna_provider.dart';
 export 'src/fiscal/pos_fiscal_provider.dart';
 export 'src/integrations/integration_settings.dart';
 export 'src/integrations/services/integration_service.dart';

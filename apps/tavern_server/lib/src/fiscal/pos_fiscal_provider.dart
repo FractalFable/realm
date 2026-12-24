@@ -47,6 +47,7 @@ class FiscalSale({
 
   /// Says which bill this is, so that staff can find it in the till.
   required final String reference,
+  required final String currencyCode,
   required List<FiscalLine> lines,
   required List<FiscalPayment> payments,
 }) {
