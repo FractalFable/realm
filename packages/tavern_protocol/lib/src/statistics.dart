@@ -70,7 +70,8 @@ class SalesStatisticsDto(List<CurrencySalesDto> currencies) {
 /// What was sold and paid in one currency. All amounts are in its minor units.
 ///
 /// Sales are what guests ordered, at the time of the order, without what was
-/// cancelled. Payments count when staff took them, so the two can differ.
+/// cancelled. Payments count when staff took them, and refunds when staff gave
+/// the money back, so these can differ.
 @immutable
 class CurrencySalesDto({
   required final String currencyCode,
@@ -78,6 +79,7 @@ class CurrencySalesDto({
   required List<SalesDto> hours,
   required List<ItemSalesDto> items,
   required Map<PaymentMethod, int> payments,
+  Map<PaymentMethod, int> refunds = const {},
 }) {
   /// Decodes a [CurrencySalesDto] from JSON.
   factory CurrencySalesDto.fromJson(Map<String, Object?> json) =>
@@ -86,21 +88,21 @@ class CurrencySalesDto({
         days: listField(json, 'days', SalesDto.fromJson),
         hours: listField(json, 'hours', SalesDto.fromJson),
         items: listField(json, 'items', ItemSalesDto.fromJson),
-        payments: {
-          for (final MapEntry(:key, :value) in field<Map<String, Object?>>(
-            json,
-            'payments',
-          ).entries)
-            .fromName(key): switch (value) {
-              final int amount => amount,
-              _ => throw ArgumentError.value(
-                value,
-                'payments',
-                'Expected int.',
-              ),
-            },
-        },
+        payments: _amounts('payments', field(json, 'payments')),
+        // An older server does not say.
+        refunds: _amounts('refunds', field(json, 'refunds') ?? const {}),
       );
+
+  static Map<PaymentMethod, int> _amounts(
+    String name,
+    Map<String, Object?> json,
+  ) => {
+    for (final MapEntry(:key, :value) in json.entries)
+      .fromName(key): switch (value) {
+        final int amount => amount,
+        _ => throw ArgumentError.value(value, name, 'Expected int.'),
+      },
+  };
 
   /// One for each day, in order, also if nothing was sold.
   final List<SalesDto> days = List.unmodifiable(days);
@@ -112,8 +114,12 @@ class CurrencySalesDto({
   /// The items that brought in the most, best first.
   final List<ItemSalesDto> items = List.unmodifiable(items);
 
-  /// What was paid, by how. Without what nobody used.
+  /// What was paid, by how. Without what nobody used. [refunds] are not taken
+  /// off.
   final Map<PaymentMethod, int> payments = Map.unmodifiable(payments);
+
+  /// What guests got back, by how. The amounts are positive.
+  final Map<PaymentMethod, int> refunds = Map.unmodifiable(refunds);
 
   /// Serializes these sales to JSON.
   Map<String, Object?> toJson() => {
@@ -123,6 +129,9 @@ class CurrencySalesDto({
     'items': [for (final item in items) item.toJson()],
     'payments': {
       for (final MapEntry(:key, :value) in payments.entries) key.name: value,
+    },
+    'refunds': {
+      for (final MapEntry(:key, :value) in refunds.entries) key.name: value,
     },
   };
 
@@ -134,7 +143,9 @@ class CurrencySalesDto({
       listEquals(other.hours, hours) &&
       listEquals(other.items, items) &&
       other.payments.length == payments.length &&
-      payments.entries.every((e) => other.payments[e.key] == e.value);
+      payments.entries.every((e) => other.payments[e.key] == e.value) &&
+      other.refunds.length == refunds.length &&
+      refunds.entries.every((e) => other.refunds[e.key] == e.value);
 
   @override
   int get hashCode => Object.hash(
@@ -143,6 +154,7 @@ class CurrencySalesDto({
     Object.hashAll(hours),
     Object.hashAll(items),
     Object.hashAllUnordered(payments.values),
+    Object.hashAllUnordered(refunds.values),
   );
 }
 

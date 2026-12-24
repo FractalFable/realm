@@ -17,6 +17,7 @@ final _sales = CurrencySalesDto(
     ),
   ],
   payments: const {.cash: 260, .card: 500},
+  refunds: const {.cash: 10},
 );
 
 Map<String, Object?> _wire(Map<String, Object?> json) =>
@@ -35,6 +36,10 @@ void main() {
       }),
       isNot(_sales),
     );
+    final old = _wire(_sales.toJson())..remove('refunds');
+    final fromOld = CurrencySalesDto.fromJson(old);
+    expect(fromOld.refunds, isEmpty);
+    expect(fromOld, isNot(_sales));
   });
 
   test('a request sends its days in UTC', () {
@@ -84,6 +89,7 @@ void main() {
       ('hours', [1]),
       ('items', 'none'),
       ('payments', {'cash': '260'}),
+      ('refunds', {'cash': '10'}),
     ]) {
       expect(
         () => CurrencySalesDto.fromJson({..._sales.toJson(), field: value}),

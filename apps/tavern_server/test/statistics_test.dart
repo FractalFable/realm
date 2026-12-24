@@ -94,6 +94,22 @@ FROM accounts LIMIT 1'''),
         },
       );
 
+  /// Gives back some of the payment [of] that amount.
+  Future<void> giveBack(
+    String at,
+    String method,
+    int amount, {
+    required int of,
+  }) => pool.execute(
+    Sql.named('''
+INSERT INTO payment_events (key, bill_id, method, amount_minor_units,
+  account_id, recorded_at, kind, payment_id, reason)
+SELECT left(translate(gen_random_uuid()::text, '-', ''), 22), bill_id, @method,
+  -@amount::int8, account_id, @at::text::timestamptz, 'refund', id, 'Cold'
+FROM payment_events WHERE amount_minor_units = @of:int8'''),
+    parameters: {'method': method, 'amount': amount, 'at': at, 'of': of},
+  );
+
   Future<List<CurrencySalesDto>> load() async => (await venue.boss.call(
     getSalesStatistics,
     _request,
@@ -126,6 +142,11 @@ FROM accounts LIMIT 1'''),
     await pay(first, '2030-10-25T20:00:00Z', 'cash', 1000);
     await pay(first, '2030-10-27T20:00:00Z', 'cash', 200);
     await pay(first, '2030-10-27T20:00:00Z', 'card', 700);
+    // The first one is about a payment from before these days.
+    await giveBack('2030-10-26T20:00:00Z', 'cash', 1, of: 1);
+    await giveBack('2030-10-27T21:00:00Z', 'cash', 50, of: 700);
+    await giveBack('2030-10-27T21:00:00Z', 'card', 30, of: 700);
+    await giveBack('2030-10-28T04:00:00Z', 'card', 20, of: 700);
 
     final sales = (await load()).single;
     expect(sales.currencyCode, 'EUR');
@@ -152,6 +173,7 @@ FROM accounts LIMIT 1'''),
       ],
     );
     expect(sales.payments, {PaymentMethod.cash: 1200, PaymentMethod.card: 700});
+    expect(sales.refunds, {PaymentMethod.cash: 51, PaymentMethod.card: 30});
   });
 
   test('keeps currencies apart, and lists only the best items', () async {
