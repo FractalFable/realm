@@ -44,8 +44,8 @@ class const OpeningPeriod._({
     required String opens,
     required String closes,
   }) => OpeningPeriod._(
-    opensAt: _parse(opens, 'opens'),
-    closesAt: _parse(closes, 'closes'),
+    opensAt: parseTime(opens, 'opens'),
+    closesAt: parseTime(closes, 'closes'),
   );
 
   /// Minutes in a day.
@@ -90,7 +90,9 @@ class const OpeningPeriod._({
         spans.last.end - cycleDays * minutesPerDay > spans.first.start;
   }
 
-  static int _parse(String text, String name) =>
+  /// The minutes from midnight to a time such as `09:30`. The [ArgumentError]
+  /// for anything else says that [name] is wrong.
+  static int parseTime(String text, String name) =>
       switch (_time.firstMatch(text)) {
         final match? => int.parse(match[1]!) * 60 + int.parse(match[2]!),
         null => throw ArgumentError.value(

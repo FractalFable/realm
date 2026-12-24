@@ -18,6 +18,21 @@ List<T> listField<S, T>(
     },
 ];
 
+/// Reads [key] as a date such as `2026-12-25`, as midnight UTC.
+///
+/// [DateTime.parse] alone accepts more, and turns 30 February into March.
+DateTime dateField(Map<String, Object?> json, String key) {
+  final text = field<String>(json, key);
+  final date = DateTime.tryParse('${text}T00:00:00Z');
+  if (date == null || dateText(date) != text) {
+    throw ArgumentError.value(text, key, 'Expected a date as YYYY-MM-DD.');
+  }
+  return date;
+}
+
+/// The date of [date], such as `2026-12-25`.
+String dateText(DateTime date) => date.toIso8601String().substring(0, 10);
+
 /// Whether [a] and [b] hold equal elements in the same order.
 bool listEquals<T>(List<T> a, List<T> b) =>
     a.length == b.length &&

@@ -9,6 +9,8 @@ export 'src/menu_endpoints.dart';
 export 'src/opening_hours.dart';
 export 'src/orders.dart';
 export 'src/orders_endpoints.dart';
+export 'src/shifts.dart';
+export 'src/shifts_endpoints.dart';
 export 'src/staff.dart';
 export 'src/staff_endpoints.dart';
 export 'src/tables.dart';
