@@ -213,6 +213,7 @@ Future<void> _serve() async {
       menuEditing: database?.menuEditing,
       tables: database?.tables,
       orders: database?.orders,
+      bills: database?.bills,
       shifts: database?.shifts,
       integrations: database?.integrations,
       live: database?.live,

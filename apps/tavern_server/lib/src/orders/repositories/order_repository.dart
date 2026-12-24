@@ -6,6 +6,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../bills/repositories/bill_ledger.dart';
 import '../../db/uuid.dart';
 
 /// An item as it is on the menu now, with how many of it a guest wants.
@@ -60,7 +61,7 @@ WHERE code = @code FOR NO KEY UPDATE'''),
       return Err(error);
     }
     final currency = items.first.price.currencyCode;
-    final billId = await _openBill(tx, tableId, currency);
+    final billId = await openBillOf(tx, tableId, currency: currency);
     if (billId == null) {
       return Err(_otherCurrency);
     }
@@ -132,31 +133,6 @@ FROM menu_items WHERE id = ANY(@ids:_text)'''),
     ];
   }
 
-  /// The id of the table's open bill, or `null` if that has another currency.
-  static Future<String?> _openBill(
-    TxSession tx,
-    String tableId,
-    String currency,
-  ) async {
-    // The lock keeps the bill open until the order is on it.
-    final open = await tx.execute(
-      Sql.named('''
-SELECT id::text, currency_code FROM bills
-WHERE table_id = @table:uuid AND closed_at IS NULL FOR NO KEY UPDATE'''),
-      parameters: {'table': tableId},
-    );
-    if (open.isNotEmpty) {
-      return open.single[1] == currency ? open.single.first! as String : null;
-    }
-    final added = await tx.execute(
-      Sql.named('''
-INSERT INTO bills (table_id, currency_code)
-VALUES (@table:uuid, @currency:text) RETURNING id::text'''),
-      parameters: {'table': tableId, 'currency': currency},
-    );
-    return added.single.first! as String;
-  }
-
   /// The orders with these token hashes, oldest first.
   Future<OrderListDto> withTokens(List<List<int>> hashes) async => OrderListDto(
     await _read(_database, 'token_hash = ANY(@hashes:_bytea)', {
@@ -179,8 +155,10 @@ VALUES (@table:uuid, @currency:text) RETURNING id::text'''),
       return Err(_notFound);
     }
     return await _database.runTx((tx) async {
+      await lockAllBills(tx);
       final rows = await tx.execute(
-        Sql.named('SELECT status FROM orders WHERE id = @id:uuid FOR UPDATE'),
+        Sql.named('''
+SELECT status, bill_id::text FROM orders WHERE id = @id:uuid FOR UPDATE'''),
         parameters: {'id': id},
       );
       if (rows.isEmpty) {
@@ -189,6 +167,14 @@ VALUES (@table:uuid, @currency:text) RETURNING id::text'''),
       final now = OrderStatus.fromName(rows.single.first! as String);
       if (!now.canBecome(status)) {
         return Err(_tooLate);
+      }
+      final billId = rows.single[1]! as String;
+      await lockBill(tx, billId);
+      if (status == .cancelled) {
+        final (:total, :paid, isWaiting: _) = await balanceOf(tx, billId);
+        if (total - await priceOf(tx, id) < paid) {
+          return Err(_paid);
+        }
       }
       await tx.execute(
         Sql.named('UPDATE orders SET status = @status WHERE id = @id:uuid'),
@@ -200,12 +186,25 @@ INSERT INTO order_status_changes (order_id, status, account_id)
 VALUES (@id:uuid, @status, @account:uuid)'''),
         parameters: {'id': id, 'status': status.name, 'account': accountId},
       );
+      if (status.isFinal) {
+        await closeIfSettled(tx, billId);
+      }
       return const Ok(null);
     });
   }
 
-  /// Reads the orders that match [where], oldest first.
   static Future<List<OrderDto>> _read(
+    Session session,
+    String where,
+    Map<String, Object?> parameters,
+  ) async => [
+    for (final (billId: _, :order) in await read(session, where, parameters))
+      order,
+  ];
+
+  /// Reads the orders that match [where], oldest first, each with the id of its
+  /// bill.
+  static Future<List<({String billId, OrderDto order})>> read(
     Session session,
     String where,
     Map<String, Object?> parameters,
@@ -215,7 +214,7 @@ VALUES (@id:uuid, @status, @account:uuid)'''),
       Sql.named('''
 SELECT o.id::text, o.number, o.status, o.note::text, o.placed_at,
   o.table_name::text, o.table_zone::text, b.currency_code,
-  l.name, l.quantity, l.unit_price_minor_units
+  l.name, l.quantity, l.unit_price_minor_units, b.id::text
 FROM (SELECT * FROM orders WHERE $where) o
 JOIN bills b ON b.id = o.bill_id
 JOIN order_lines l ON l.order_id = o.id
@@ -226,7 +225,10 @@ ORDER BY o.number, l.position'''),
     for (final row in rows) {
       (byId[row.first! as String] ??= []).add(row);
     }
-    return byId.values.map(_order).toList();
+    return [
+      for (final rows in byId.values)
+        (billId: rows.first[11]! as String, order: _order(rows)),
+    ];
   }
 
   static OrderDto _order(List<ResultRow> rows) {
@@ -273,6 +275,11 @@ final _notFound = ApiError(code: .notFound, message: 'No such order.');
 final _tooLate = ApiError(
   code: .conflict,
   message: 'The order is already further than that.',
+);
+final _paid = ApiError(
+  code: .conflict,
+  message: 'Guests have already paid for this order.',
+  fieldErrors: const {'payments': 'paid'},
 );
 final _otherCurrency = ApiError(
   code: .conflict,
