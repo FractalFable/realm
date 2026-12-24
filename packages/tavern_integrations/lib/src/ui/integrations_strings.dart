@@ -10,8 +10,9 @@ enum IntegrationsStrings {
         'Keys for the services that you have a contract with. The server '
         'encrypts them, and nobody can read them here again. Guests '
         'can pay on the website once there is a key for online payments and '
-        'the server has its public address. Tavern uses the other keys once '
-        'their feature is ready.',
+        'the server has its public address. Staff can ask the assistant once '
+        'there is a key for it, and they open Tavern again. Tavern uses the '
+        'other keys once their feature is ready.',
     loading: 'Loading',
     retry: 'Try again',
     aiLlm: 'AI assistant',
@@ -62,8 +63,9 @@ enum IntegrationsStrings {
         'Ključi za storitve, s katerimi imate pogodbo. Strežnik jih šifrira in '
         'tukaj jih nihče ne more več prebrati. Gostje '
         'lahko plačujejo na spletu, ko imate ključ za spletna plačila in ima '
-        'strežnik nastavljen javni naslov. Druge ključe Tavern uporabi, ko so '
-        'njihove funkcije pripravljene.',
+        'strežnik nastavljen javni naslov. Ko imate ključ za pomočnika, '
+        'ga osebje lahko sprašuje, potem ko znova odpre Tavern. Druge ključe '
+        'Tavern uporabi, ko so njihove funkcije pripravljene.',
     loading: 'Nalaganje',
     retry: 'Poskusi znova',
     aiLlm: 'Pomočnik UI',

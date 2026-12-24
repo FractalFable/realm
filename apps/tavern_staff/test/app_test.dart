@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_cash_reports/tavern_cash_reports.dart';
@@ -81,6 +82,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -123,6 +125,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: server,
@@ -171,6 +174,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: server,
@@ -212,6 +216,7 @@ void main() {
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
           recipeRepository: FakeRecipeRepository(),
+          assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
           notificationRepository: FakeNotificationRepository(),
@@ -260,6 +265,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -295,6 +301,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -367,6 +374,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -416,6 +424,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -478,6 +487,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
         cashReportRepository: reports,
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
       ),
@@ -531,6 +541,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: shifts,
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
       ),
     );
@@ -583,6 +594,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         recipeRepository: recipes,
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
       ),
     );
@@ -602,6 +614,101 @@ void main() {
     await tap(key('save_button'));
     expect(recipes.recipes.single.name, 'Shandy');
     expect(find.text('Shandy'), findsOneWidget);
+  });
+
+  testWidgets('keeps the talk with the assistant until people sign out', (
+    tester,
+  ) async {
+    final assistant = FakeAssistantRepository();
+    final auth = _signedIn();
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Future<void> show({required bool hasAssistant}) async {
+      await tester.pumpWidget(
+        TavernStaffApp(
+          key: ValueKey(hasAssistant),
+          bootstrap: VenueBootstrap(
+            branding: _venue.branding,
+            capabilities: VenueCapabilities(aiAssistantEnabled: hasAssistant),
+          ),
+          authRepository: auth,
+          staffRepository: FakeStaffRepository(const []),
+          menuRepository: _menu(),
+          tableRepository: FakeTableRepository(const []),
+          orderRepository: FakeOrderBoardRepository(),
+          ticketRepository: FakeTicketRepository(),
+          cashReportRepository: FakeCashReportRepository(),
+          shiftRepository: FakeShiftRepository(),
+          recipeRepository: FakeRecipeRepository(),
+          assistantRepository: assistant,
+          integrationRepository: FakeIntegrationRepository(),
+          billRepository: FakeBillRepository(),
+          notificationRepository: FakeNotificationRepository(),
+          pushDevice: FakePushDevice(),
+          statisticsRepository: FakeStatisticsRepository(),
+          fiscalRepository: FakeFiscalRepository(isOn: false),
+          stockRepository: FakeStockRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openAssistant() async {
+      await tap(find.text('More'));
+      await tap(find.text('Assistant'));
+    }
+
+    Future<void> ask() async {
+      await tap(key('tavern_assistant_example_0'));
+      expect(find.text('OK.'), findsOneWidget);
+    }
+
+    await show(hasAssistant: false);
+    await tap(find.text('More'));
+    expect(find.text('Assistant'), findsNothing);
+
+    await show(hasAssistant: true);
+    await openAssistant();
+    // Only admins can ask what was sold.
+    expect(find.text('What sold best yesterday?'), findsNothing);
+    await ask();
+    await tap(find.text('Orders').last);
+    expect(find.text('OK.'), findsNothing);
+    await tap(key('tavern_staff_open_bar'));
+    await tap(key('tavern_staff_back_button'));
+    await openAssistant();
+    expect(find.text('OK.'), findsOneWidget);
+
+    // The same person signs in again.
+    final session = auth.session;
+    await tap(find.text('Sign out'));
+    auth.session = session;
+    await tester.enterText(key('tavern_auth_email_field'), 'ana@example.com');
+    await tester.enterText(key('tavern_auth_password_field'), 'kava ob petih');
+    await tap(key('tavern_auth_submit_button'));
+    await openAssistant();
+    expect(find.text('OK.'), findsNothing);
+    await ask();
+
+    // Somebody else signs in, without a sign-out in between.
+    auth.session = const SessionDto(
+      accountId: 'a2',
+      email: 'bor@example.com',
+      role: .member,
+      idleMinutes: 30,
+    );
+    final sessions = tester
+        .element(key('tavern_staff_scaffold'))
+        .read<SessionCubit>();
+    await sessions.enter(auth.session!);
+    await tester.pumpAndSettle();
+    await openAssistant();
+    expect(find.text('OK.'), findsNothing);
+    expect(key('tavern_assistant_example_0'), findsOneWidget);
   });
 
   testWidgets('admins manage API keys in the settings', (tester) async {
@@ -631,6 +738,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: integrations,
       ),
     );
@@ -686,6 +794,7 @@ void main() {
           ticketRepository: FakeTicketRepository(),
           shiftRepository: FakeShiftRepository(),
           recipeRepository: FakeRecipeRepository(),
+          assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
           cashReportRepository: FakeCashReportRepository(),
@@ -799,6 +908,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -870,6 +980,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -930,6 +1041,7 @@ void main() {
     addTearDown(bills.close);
     await tester.pumpWidget(
       TavernStaffApp(
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -1067,6 +1179,7 @@ void main() {
         stockRepository: FakeStockRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
       ),
     );
@@ -1272,6 +1385,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -1303,6 +1417,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -1351,6 +1466,7 @@ void main() {
           shiftRepository: FakeShiftRepository(),
           statisticsRepository: FakeStatisticsRepository(),
           stockRepository: stock,
+          assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
         ),
@@ -1396,6 +1512,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         statisticsRepository: statistics,
@@ -1464,6 +1581,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: bills,
         notificationRepository: FakeNotificationRepository(),
@@ -1509,6 +1627,7 @@ void main() {
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         recipeRepository: FakeRecipeRepository(),
+        assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
@@ -1576,6 +1695,7 @@ void main() {
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
           recipeRepository: FakeRecipeRepository(),
+          assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
           notificationRepository: FakeNotificationRepository(),

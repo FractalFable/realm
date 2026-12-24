@@ -170,7 +170,14 @@ void main() {
   });
 
   test('lists open tables, without what a guest wrote', () async {
-    final (item, token) = await order();
+    final (item, _) = await order();
+    final pool = Pool<void>.withUrl(venue.databaseUrl);
+    addTearDown(pool.close);
+    await pool.execute('''
+UPDATE order_lines SET options = '[
+  {"id": "large", "name": {"en": "Large"}, "priceMinorUnits": 0},
+  {"id": "cold", "name": {"en": "Cold"}, "priceMinorUnits": 0}]'
+''');
     final answer = await text('look_up_open_tables');
     expect(answer, isNot(contains('Maja')));
     final [bill, call] = decode(answer);
@@ -178,7 +185,7 @@ void main() {
     expect(bill, containsPair('zone', 'Garden'));
     expect(bill['total'], bill['left_to_pay']);
     final [placed as Map<String, Object?>] = bill['orders']! as List<Object?>;
-    expect(placed['items'], ['2 x ${item.name.resolve('en')}']);
+    expect(placed['items'], ['2 x ${item.name.resolve('en')}, Large, Cold']);
     expect(call, containsPair('calls_for', 'bill'));
     // The clock of the venue, and not UTC.
     final at = DateTime.parse('${placed['at']}Z');

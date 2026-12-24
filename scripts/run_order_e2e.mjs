@@ -4,10 +4,11 @@
 // once and the keg has less in it, the guest sees how it goes, asks for the
 // bill, moves to another table, and pays. Then the admin counts the cash, plans
 // a shift, writes a recipe, looks at the statistics, and saves the keys for
-// online payments and the AI assistant, and the guest pays the next bill on the website. At last the
-// admin gets a notification, connects a pretend till, and sends a receipt again
-// that it refused. Real apps, real server, an empty Postgres that is gone
-// afterwards, and something that plays Besteron.
+// online payments and the AI assistant, and the guest pays the next bill on the
+// website. At last the admin gets a notification, connects a pretend till, sends
+// a receipt again that it refused, and lets the assistant add a delivery. Real
+// apps, real server, an empty Postgres that is gone afterwards, and something
+// that plays Besteron and the language model.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -165,6 +166,36 @@ async function startTill() {
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   return { address: `http://127.0.0.1:${server.address().port}`, sales };
+}
+
+/** Plays a language model that looks at the stock, and suggests to add 2 kegs. */
+async function startModel() {
+  const problems = [];
+  const server = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const { messages } = JSON.parse(body);
+    if (req.headers.authorization !== 'Bearer example-key-1212343456') problems.push('wrong key');
+    if (/ana@example\.com|guest@example\.com/.test(body)) problems.push('it got an email address');
+    const results = messages.filter((m) => m.role === 'tool');
+    const call = (name, input) => ({
+      finish_reason: 'tool_calls',
+      message: {
+        role: 'assistant',
+        content: null,
+        tool_calls: [{ id: `call_${results.length}`, type: 'function', function: { name, arguments: JSON.stringify(input) } }],
+      },
+    });
+    const id = results[0]?.content.match(/"id":"([^"]+)"/)?.[1];
+    const choice = [
+      () => call('look_up_stock', {}),
+      () => call('suggest_delivery', { stock_id: id, count: 2 }),
+      () => ({ finish_reason: 'stop', message: { role: 'assistant', content: 'I can add 2 kegs of lager to the stock for you.' } }),
+    ][results.length]();
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ choices: [choice] }));
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  return { address: `http://127.0.0.1:${server.address().port}`, problems };
 }
 
 const types = {
@@ -739,6 +770,36 @@ try {
     await guest.sees('Your bill is paid');
     for (let i = 0; i < 20 && till.sales.length < 3; i++) await staff.page.waitForTimeout(500);
     if (till.sales[2]?.payments[0].payment_id !== 2) throw new Error(`the till got ${JSON.stringify(till.sales)}`);
+
+    // The assistant only suggests. The stock changes when the admin confirms.
+    const model = await startModel();
+    await staff.tap('tavern_staff_nav_settings');
+    await staff.tap('tavern_staff_api_keys');
+    await staff.tap('tavern_integrations_edit_aiLlm');
+    await staff.tap('tavern_integrations_service_openai');
+    await staff.type('tavern_integrations_server_field', model.address);
+    await staff.type('tavern_integrations_model_field', 'example-model');
+    await staff.type('tavern_integrations_api_key_field', 'example-key-1212343456');
+    await staff.tap('tavern_integrations_confirm_button');
+    await staff.sees('Ends in 3456');
+    const count = () =>
+      staff.page.evaluate(() => fetch('/api/v1/stock').then((r) => r.json())).then(({ items }) => items[0].inStock);
+    const before = await count();
+    await staff.page.reload();
+    await staff.start();
+    await staff.tap('tavern_staff_nav_assistant');
+    await staff.sees('What is sold out?');
+    await staff.page.screenshot({ path: join(outDir, 'assistant.png') });
+    await staff.type('tavern_assistant_question_field', '2 kegs of lager came. Add them.');
+    await staff.tap('tavern_assistant_send_button');
+    await staff.sees('I can add 2 kegs of lager');
+    await staff.page.screenshot({ path: join(outDir, 'assistant_suggests.png') });
+    if ((await count()) !== before) throw new Error('the assistant changed the stock by itself');
+    await staff.tap('tavern_assistant_confirm_0_0');
+    await staff.sees('Done');
+    await staff.page.screenshot({ path: join(outDir, 'assistant_done.png') });
+    if ((await count()) !== before + 2) throw new Error(`there are ${await count()} kegs, not ${before + 2}`);
+    if (model.problems.length) throw new Error(`the model: ${model.problems.join(', ')}`);
   }
 
   // On a phone, the sections that do not fit are behind a button.
@@ -750,7 +811,7 @@ try {
   await staff.sees('Add table');
   if (problems.length) throw new Error(problems.join('\n'));
 
-  const [online, till] = deployed ? ['', ''] : [', also online', ', and the till made receipts'];
+  const [online, till] = deployed ? ['', ''] : [', also online', ', the till made receipts, and the assistant added a delivery'];
   console.log(`ORDER_E2E_OK: a guest ordered, called, moved, and paid${online}, and the admin counted the cash, planned a shift, wrote a recipe, saved API keys, and got notifications${till}`);
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {

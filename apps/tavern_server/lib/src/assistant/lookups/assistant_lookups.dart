@@ -70,8 +70,8 @@ class const AssistantLookups({
     LlmTool(
       name: 'look_up_open_tables',
       description:
-          'Lists every table with an open bill: what it has ordered, how far '
-          'each order is, the total and what is left to pay. Nobody may take '
+          'Lists every table with an open bill: what it has ordered and with '
+          'which choices, how far each order is, the total and what is left to pay. Nobody may take '
           'money for a bill while guest_is_paying_online, or the guest pays '
           'twice. Then the tables that call for a waiter or the bill.',
       inputSchema: _nothing,
@@ -237,7 +237,10 @@ class const AssistantLookups({
               'status': order.status.name,
               'items': [
                 for (final line in order.lines)
-                  '${line.quantity} x ${line.name.resolve('en')}',
+                  [
+                    '${line.quantity} x ${line.name.resolve('en')}',
+                    for (final option in line.options) option.resolve('en'),
+                  ].join(', '),
               ],
             },
         ],
