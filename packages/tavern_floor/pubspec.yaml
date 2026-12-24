@@ -1,0 +1,25 @@
+name: tavern_floor
+description: "The live floor plan where Tavern staff see open bills and calls."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  intl: ^0.20.3
+  material_ui: ^1.8.0
+  tavern_core: ^0.1.0
+  tavern_protocol: ^0.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  realm_core: ^0.1.0
+  realm_lints: ^0.1.0
+  realm_ui: ^0.1.0
