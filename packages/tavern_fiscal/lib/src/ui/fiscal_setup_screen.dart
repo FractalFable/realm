@@ -73,6 +73,11 @@ class _Setup extends StatelessWidget {
         child: Text(strings.title, style: textTheme.headlineSmall),
       ),
       Text(strings.intro),
+      if (setup.lastSalesDay case final day?)
+        Text(
+          strings.lastSalesDay(day),
+          key: const ValueKey('tavern_fiscal_last_sales'),
+        ),
       if (setup.problem case final problem?) ...[
         Text(
           problem == .credentials ? strings.noKey : strings.noTill,

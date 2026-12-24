@@ -58,12 +58,22 @@ void main() {
       articles: const [TillEntryDto(id: '42', name: 'Beer')],
       paymentMethods: const [TillEntryDto(id: '1', name: 'Cash')],
       problem: .unavailable,
+      lastSalesDay: DateTime.utc(2026, 12, 23),
     );
     final decoded = FiscalSetupDto.fromJson(_json(setup(_settings())));
     expect(decoded, setup(_settings()));
     expect(decoded.hashCode, setup(_settings()).hashCode);
     expect(decoded, isNot(setup(_settings(isOn: false))));
     expect(decoded, isNot(setup(_settings(article: '43'))));
+    expect(decoded.lastSalesDay, DateTime.utc(2026, 12, 23));
+    expect(decoded.withSettings(_settings()), decoded);
+    expect(
+      () => FiscalSetupDto.fromJson({
+        ..._json(setup(_settings())),
+        'lastSalesDay': 'yesterday',
+      }),
+      throwsFormatException,
+    );
   });
 
   test('requests survive JSON', () {

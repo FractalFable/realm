@@ -183,6 +183,20 @@ void main() {
     await open();
     final setup = (await venue.boss.call(getFiscalSetup, _none)).valueOrNull!;
     expect(setup.problem, isNull);
+    expect(setup.lastSalesDay, isNull);
+    await pool.executeAll(
+      '''
+INSERT INTO till_days (day, till_hash, currency_code, is_complete)
+  VALUES ('2026-12-21', sha256('127.0.0.1/venue-1'), 'EUR', true),
+    ('2026-12-22', sha256('127.0.0.1/venue-1'), 'EUR', false),
+    ('2026-12-23', sha256('another'), 'EUR', true);
+INSERT INTO till_hours VALUES ('2026-12-21', 18, 1, 380), ('2026-12-23', 18, 1, 380);''',
+    );
+    expect(
+      (await venue.boss.call(getFiscalSetup, _none)).valueOrNull!.lastSalesDay,
+      // Nothing was sold on the next, and then it was another till.
+      DateTime.utc(2026, 12, 21),
+    );
     expect(setup.settings.isOn, isFalse);
     expect(setup.articles, const [TillEntryDto(id: '42', name: 'Beer')]);
     expect(setup.paymentMethods.map((method) => method.name), ['Cash', 'Card']);
@@ -367,6 +381,7 @@ SELECT status, email FROM fiscal_receipts JOIN accounts a ON a.id = account_id''
   test('refuses settings that cannot work', () async {
     await open(hasKey: false);
     final setup = (await venue.boss.call(getFiscalSetup, _none)).valueOrNull!;
+    expect(setup.lastSalesDay, isNull);
     expect(setup.problem, FiscalProblem.credentials);
     expectError(await save(venue.boss, settings()), .conflict, {
       'key': 'missing',

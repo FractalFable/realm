@@ -188,10 +188,16 @@ final class TavernDatabase._(
     () => integrations.keyFor(.posFiscal),
   );
 
+  late final _tillSales = TillSalesRepository(_pool);
+
   /// The fiscal receipts that the venue's till makes.
   late final FiscalService fiscal = FiscalService(
     FiscalRepository(_pool),
     till: _till.current,
+    lastSalesDay: () async => switch (await _till.reports()) {
+      null => null,
+      final till => await _tillSales.latestDay(till.tillId),
+    },
     onChanged: () => live.publish(fiscalChangedEvent),
   );
 
@@ -205,7 +211,7 @@ final class TavernDatabase._(
 
   /// Reads what the till sold once it is started. Stop it before [close].
   late final TillSalesWorker tillSalesWorker = TillSalesWorker(
-    TillSalesRepository(_pool),
+    _tillSales,
     till: _till.reports,
     onError: (error) => stderr.writeln("The till's sales: $error"),
   );

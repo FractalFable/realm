@@ -46,6 +46,7 @@ FiscalSetupDto sampleSetup({
   bool hasMethods = true,
   Map<String, String> articleIds = const {},
   FiscalProblem? problem,
+  DateTime? lastSalesDay,
 }) => FiscalSetupDto(
   settings: FiscalSettingsDto(
     isOn: isOn,
@@ -69,4 +70,5 @@ FiscalSetupDto sampleSetup({
         TillEntryDto(id: id, name: name),
   ],
   problem: problem,
+  lastSalesDay: lastSalesDay,
 );
