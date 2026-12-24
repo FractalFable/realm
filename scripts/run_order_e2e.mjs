@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// The one path that has to work: an admin sets up the venue and a table, a guest
-// orders from the QR link, the staff see it at once, the guest sees how it goes,
+// The one path that has to work: an admin sets up the venue, two tables,
+// and their floor plan, a guest orders from the QR link, the staff see it at once, the guest sees how it goes,
 // asks for the bill, moves to another table, and pays. Then the admin counts the
 // cash, plans a shift, writes a recipe, looks at the statistics, and saves the
 // keys for online payments, and the guest pays the next bill on the website. At
@@ -337,6 +337,33 @@ async function getNotified(staff) {
   if (`${shown}` !== `${wanted}`) throw new Error(`staff: wrong notifications: ${shown}`);
 }
 
+/** Puts two tables on the floor plan, drags the first one, and saves. */
+async function drawFloorPlan(staff, [first, second]) {
+  const { page } = staff;
+  await staff.tap('tavern_tables_plan_button');
+  await staff.tap(`tavern_tables_plan_place_${second.id}`);
+  await staff.tap('tavern_tables_plan_round');
+  await staff.tap(`tavern_tables_plan_place_${first.id}`);
+  const box = await page.locator(`[flt-semantics-identifier="tavern_tables_spot_${first.id}"]`).boundingBox();
+  const cell = box.width / 3;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 4 * cell, y + 5 * cell, { steps: 10 });
+  await page.mouse.up();
+  await staff.tap('tavern_tables_plan_wider');
+  await page.screenshot({ path: join(outDir, 'floor_plan.png') });
+  await staff.tap('tavern_tables_plan_save_button');
+  await staff.sees('Print all cards');
+  const { tables } = await page.evaluate(() => fetch('/api/v1/tables').then((r) => r.json()));
+  const spots = JSON.stringify(tables.map(({ spot }) => spot));
+  const wanted = JSON.stringify([
+    { x: 9, y: 6, width: 4, height: 3, shape: 'rectangle' },
+    { x: 1, y: 1, width: 3, height: 3, shape: 'round' },
+  ]);
+  if (spots !== wanted) throw new Error(`staff: the plan is ${spots}`);
+}
+
 const outDir = join(root, 'build/preview/order_e2e');
 mkdirSync(outDir, { recursive: true });
 let browser;
@@ -371,6 +398,7 @@ try {
     await staff.sees(name);
   }
   const { tables } = await staff.page.evaluate(() => fetch('/api/v1/tables').then((r) => r.json()));
+  await drawFloorPlan(staff, tables);
   await staff.tap('tavern_staff_nav_orders');
 
   const guest = await open(browser, 'guest', `${guestUrl}/t/${tables[0].code}`, { width: 390, height: 844 });
