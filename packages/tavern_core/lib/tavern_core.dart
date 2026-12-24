@@ -24,3 +24,4 @@ export 'src/stock_rules.dart';
 export 'src/table_call.dart';
 export 'src/table_code.dart';
 export 'src/table_rules.dart';
+export 'src/table_spot.dart';

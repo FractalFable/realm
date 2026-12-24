@@ -42,6 +42,21 @@ class TableService(
     };
   }
 
+  /// Puts tables on the floor plan, or takes them off.
+  Future<ApiResult<void>> savePlan(SavePlanRequest request) async {
+    if (!request.spots.values.nonNulls.every((spot) => spot.isOnPlan)) {
+      return Err(
+        ApiError(
+          code: .validationFailed,
+          message: 'A table is too small, too large, or not on the plan.',
+          fieldErrors: const {'spot': 'invalid'},
+        ),
+      );
+    }
+    await _tables.setSpots(request.spots);
+    return const Ok(null);
+  }
+
   /// Makes the printed code of a table useless, and gives it another one.
   Future<ApiResult<void>> renewCode(String id) =>
       _tables.setCode(id, .random());

@@ -242,18 +242,20 @@ void main() {
           ),
         ))!;
     final before = await open(old);
-    await before.tables.save(
-      const SaveTableRequest(id: null, name: '12', zone: null),
-    );
-    final tables = await before.tables.list();
     await before.close();
+    final pool = openDatabase(url);
+    addTearDown(pool.close);
+    await pool.execute(
+      "INSERT INTO venue_tables (name, code) VALUES ('12', 'AbCdEfGhIjKl')",
+    );
 
     final after = await open(Directory('migrations'));
     addTearDown(after.close);
-    expect(await after.tables.list(), tables);
+    final kept = (await after.tables.list()).tables.single;
+    expect((kept.name, kept.code.value), ('12', 'AbCdEfGhIjKl'));
     expect((await after.calls.open()).calls, isEmpty);
     final called = await after.calls.call(
-      CallStaffRequest(tableCode: tables.tables.single.code, kind: .waiter),
+      CallStaffRequest(tableCode: kept.code, kind: .waiter),
     );
     expect(called.isOk, isTrue);
   });

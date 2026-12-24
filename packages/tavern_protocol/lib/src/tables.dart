@@ -18,6 +18,9 @@ class const TableDto({
 
   /// Ends the link in the QR code.
   required final TableCode code,
+
+  /// Where it is on the floor plan of its zone, or `null` if it is not there.
+  final TableSpot? spot,
 }) {
   /// Decodes a [TableDto] from JSON.
   factory TableDto.fromJson(Map<String, Object?> json) => TableDto(
@@ -25,6 +28,7 @@ class const TableDto({
     name: field(json, 'name'),
     zone: field(json, 'zone'),
     code: TableCode.fromJson(json['code']),
+    spot: _spotField(json),
   );
 
   /// Serializes this table to JSON.
@@ -33,6 +37,7 @@ class const TableDto({
     'name': name,
     'zone': ?zone,
     'code': code.toJson(),
+    'spot': ?_spotJson(spot),
   };
 
   /// Copies this table with some values replaced.
@@ -41,6 +46,7 @@ class const TableDto({
     name: name ?? this.name,
     zone: zone,
     code: code ?? this.code,
+    spot: spot,
   );
 
   @override
@@ -49,10 +55,11 @@ class const TableDto({
       other.id == id &&
       other.name == name &&
       other.zone == zone &&
-      other.code == code;
+      other.code == code &&
+      other.spot == spot;
 
   @override
-  int get hashCode => Object.hash(id, name, zone, code);
+  int get hashCode => Object.hash(id, name, zone, code, spot);
 
   /// Without the code, which must not end up in a log.
   @override
@@ -102,6 +109,33 @@ class const SaveTableRequest({
   Map<String, Object?> toJson() => {'id': ?id, 'name': name, 'zone': ?zone};
 }
 
+/// Puts tables on the floor plan, or takes them off. Others stay as they are.
+@immutable
+class SavePlanRequest(Map<String, TableSpot?> spots) {
+  /// Decodes a [SavePlanRequest] from JSON.
+  factory SavePlanRequest.fromJson(Map<String, Object?> json) =>
+      SavePlanRequest(
+        Map.fromEntries(
+          listField<Map<String, Object?>, MapEntry<String, TableSpot?>>(
+            json,
+            'tables',
+            (table) => MapEntry(field(table, 'id'), _spotField(table)),
+          ),
+        ),
+      );
+
+  /// The spot of each table by its ID, or `null` to take it off the plan.
+  final Map<String, TableSpot?> spots = Map.unmodifiable(spots);
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'tables': [
+      for (final MapEntry(key: id, value: spot) in spots.entries)
+        {'id': id, 'spot': ?_spotJson(spot)},
+    ],
+  };
+}
+
 /// Names one table.
 @immutable
 class const TableIdRequest(final String id) {
@@ -144,3 +178,25 @@ class const GuestTableDto({
   @override
   int get hashCode => Object.hash(name, zone);
 }
+
+TableSpot? _spotField(Map<String, Object?> json) =>
+    switch (field<Map<String, Object?>?>(json, 'spot')) {
+      null => null,
+      final spot => TableSpot(
+        x: field(spot, 'x'),
+        y: field(spot, 'y'),
+        width: field(spot, 'width'),
+        height: field(spot, 'height'),
+        shape: TableShape.fromName(field(spot, 'shape')),
+      ),
+    };
+
+Map<String, Object?>? _spotJson(TableSpot? spot) => spot == null
+    ? null
+    : {
+        'x': spot.x,
+        'y': spot.y,
+        'width': spot.width,
+        'height': spot.height,
+        'shape': spot.shape.name,
+      };

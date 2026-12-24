@@ -32,6 +32,16 @@ const saveTable = Endpoint<SaveTableRequest, EmptyPayload>.post(
   encodeResponse: _encodeEmpty,
 );
 
+/// `POST /api/v1/tables/plan`: puts tables on the floor plan, all or none.
+/// Tables that are gone by now are left out.
+const saveFloorPlan = Endpoint<SavePlanRequest, EmptyPayload>.post(
+  '/api/v1/tables/plan',
+  decodeRequest: SavePlanRequest.fromJson,
+  encodeRequest: _encodePlan,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
 /// `POST /api/v1/tables/new-code`: gives a table another code, so that the
 /// printed one stops working.
 const renewTableCode = Endpoint<TableIdRequest, EmptyPayload>.post(
@@ -60,5 +70,7 @@ Map<String, Object?> _encodeGuestTable(GuestTableDto value) => value.toJson();
 Map<String, Object?> _encodeList(TableListDto value) => value.toJson();
 
 Map<String, Object?> _encodeSave(SaveTableRequest value) => value.toJson();
+
+Map<String, Object?> _encodePlan(SavePlanRequest value) => value.toJson();
 
 Map<String, Object?> _encodeId(TableIdRequest value) => value.toJson();
