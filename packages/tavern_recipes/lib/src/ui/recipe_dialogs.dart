@@ -1,0 +1,94 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import 'recipe_controls.dart';
+import 'recipes_strings.dart';
+
+/// Shows [recipe], which makes [item] on the menu.
+Future<void> readRecipe(
+  BuildContext context,
+  RecipeDto recipe,
+  MenuItemDto? item,
+) => showDialog(
+  context: context,
+  builder: (context) {
+    final strings = RecipesStrings.of(context);
+    return AlertDialog(
+      key: const ValueKey('tavern_recipes_read_dialog'),
+      scrollable: true,
+      title: Text(recipe.name),
+      content: SizedBox(width: 560, child: _Recipe(recipe, item)),
+      actions: [
+        recipeControl(
+          'close_button',
+          (key) => TextButton(
+            key: key,
+            onPressed: () => Navigator.pop(context),
+            child: Text(strings.close),
+          ),
+        ),
+      ],
+    );
+  },
+);
+
+class _Recipe extends StatelessWidget {
+  const _Recipe(this.recipe, this.item);
+
+  final RecipeDto recipe;
+  final MenuItemDto? item;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = RecipesStrings.of(context);
+    // Large, because people read this while they work.
+    final text = Theme.of(context).textTheme.bodyLarge;
+    final allergens = [
+      for (final allergen in Allergen.values)
+        if (item?.allergens.contains(allergen) ?? false)
+          allergen.label.resolve(strings.language),
+    ];
+    Widget line(String mark, String line) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: .start,
+        children: [
+          SizedBox(width: 32, child: Text(mark, style: text)),
+          Expanded(child: Text(line, style: text)),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: .start,
+      children: [
+        if (recipe.makes case final makes?)
+          Text('${strings.makes}: $makes', style: text),
+        if (item case final item?) ...[
+          Text(
+            '${strings.onMenu}: ${item.name.resolve(strings.language)}',
+            style: text,
+          ),
+          Text(
+            '${strings.allergens}: '
+            '${allergens.isEmpty ? strings.noAllergens : allergens.join(', ')}',
+            style: text,
+          ),
+        ],
+        _heading(context, strings.ingredients),
+        for (final ingredient in recipe.ingredients) line('•', ingredient),
+        if (recipe.steps.isNotEmpty) _heading(context, strings.steps),
+        for (final (index, step) in recipe.steps.indexed)
+          line('${index + 1}.', step),
+      ],
+    );
+  }
+
+  Widget _heading(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.only(top: 16, bottom: 4),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+    ),
+  );
+}
