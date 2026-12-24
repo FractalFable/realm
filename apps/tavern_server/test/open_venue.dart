@@ -26,10 +26,11 @@ typedef OpenVenue = ({
 Future<OpenVenue> openVenue(
   TestPostgres postgres, {
   bool onlineOrdering = true,
+  Map<String, String> environment = const {},
 }) async {
   final databaseUrl = postgres.url(await postgres.createDatabase());
   final database = (await TavernDatabase.open(
-    {'DATABASE_URL': databaseUrl},
+    {...environment, 'DATABASE_URL': databaseUrl},
     defaultMigrations: Directory('migrations'),
     defaultAuthMigrations: Directory('../../packages/realm_auth/migrations'),
   ))!;
@@ -41,6 +42,7 @@ Future<OpenVenue> openVenue(
     tables: database.tables,
     orders: database.orders,
     shifts: database.shifts,
+    integrations: database.integrations,
     live: database.live,
     capabilities: VenueCapabilities(onlineOrderingEnabled: onlineOrdering),
   );

@@ -5,6 +5,9 @@ import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:tavern_protocol/tavern_protocol.dart' show ordersChangedEvent;
 
+import '../integrations/integration_settings.dart';
+import '../integrations/repositories/integration_repository.dart';
+import '../integrations/services/integration_service.dart';
 import '../menu/repositories/menu_edit_repository.dart';
 import '../menu/repositories/postgres_menu_repository.dart';
 import '../menu/services/menu_edit_service.dart';
@@ -19,10 +22,13 @@ import '../tables/services/table_service.dart';
 import '../venue/repositories/postgres_venue_repository.dart';
 
 /// Tavern's Postgres database, with every migration applied.
-final class TavernDatabase._(final Pool<void> _pool) {
+final class TavernDatabase._(
+  final Pool<void> _pool,
+  final IntegrationSettings _integrationSettings,
+) {
   /// Opens the database that `DATABASE_URL_FILE` or `DATABASE_URL` in
   /// [environment] names, and applies pending migrations. Returns `null` if
-  /// neither is set.
+  /// neither is set. Also reads the [IntegrationSettings] in [environment].
   ///
   /// Tavern's migrations come from the folder `MIGRATIONS_DIR`, or
   /// [defaultMigrations]. Those of `realm_auth`, which run first, come from
@@ -36,6 +42,9 @@ final class TavernDatabase._(final Pool<void> _pool) {
     if (url == null) {
       return null;
     }
+    final integrationSettings = IntegrationSettings.fromEnvironment(
+      environment,
+    );
     Directory folder(String name, Directory fallback) =>
         switch (environment[name]?.trim()) {
           null || '' => fallback,
@@ -55,7 +64,7 @@ final class TavernDatabase._(final Pool<void> _pool) {
       await pool.close();
       rethrow;
     }
-    return TavernDatabase._(pool);
+    return TavernDatabase._(pool, integrationSettings);
   }
 
   /// The venue's menu.
@@ -93,6 +102,12 @@ final class TavernDatabase._(final Pool<void> _pool) {
 
   /// Who works when.
   late final ShiftService shifts = ShiftService(ShiftRepository(_pool));
+
+  /// The venue's API keys for outside services.
+  late final IntegrationService integrations = IntegrationService(
+    _integrationSettings,
+    IntegrationRepository(_pool),
+  );
 
   /// Tells the staff's screens about changes.
   final LiveHub live = LiveHub();
