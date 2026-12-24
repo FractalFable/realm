@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The one path that has to work: an admin sets up the venue and a table, a guest
 // orders from the QR link, the staff see it at once, and the guest sees how it
-// goes. Real apps, real server, and an empty Postgres that is gone afterwards.
+// goes. Then the admin plans a shift. Real apps, real server, and an empty Postgres that is gone afterwards.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 // `--no-build` uses the web builds that are there, such as those of
@@ -220,8 +220,36 @@ try {
   await staff.sees('In progress (1)');
   await guest.sees('Order 1: Being prepared', 20000); // It asks every 15 seconds.
   await guest.page.screenshot({ path: join(outDir, 'guest.png') });
+
+  await staff.tap('tavern_staff_nav_shifts');
+  await staff.tap('tavern_shifts_types_button');
+  await staff.tap('tavern_shifts_add_type_button');
+  await staff.type('tavern_shifts_starts_field', '18');
+  await staff.type('tavern_shifts_ends_field', '2:00');
+  await staff.type('tavern_shifts_name_field', 'Evening');
+  await staff.tap('tavern_shifts_save_button');
+  await staff.sees('18:00–02:00');
+  await staff.tap('tavern_shifts_close_types_button');
+  await staff.tap('tavern_shifts_add_button');
+  await staff.tap('tavern_shifts_person_field');
+  const { accountId } = await staff.page.evaluate(() => fetch('/api/v1/staff/me').then((r) => r.json()));
+  await staff.tap(`tavern_shifts_person_${accountId}`);
+  const { types: kinds } = await staff.page.evaluate(() =>
+    fetch('/api/v1/shifts/week', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"firstDay":"2026-01-05"}',
+    }).then((r) => r.json()),
+  );
+  await staff.tap(`tavern_shifts_use_${kinds[0].id}`);
+  await staff.sees('8 h, ends the next day');
+  await staff.page.screenshot({ path: join(outDir, 'shift_form.png') });
+  await staff.tap('tavern_shifts_save_button');
+  await staff.sees('Admin without a name (you)');
+  await staff.sees('Hours this week');
+  await staff.page.screenshot({ path: join(outDir, 'shifts.png') });
   if (problems.length) throw new Error(problems.join('\n'));
-  console.log('ORDER_E2E_OK: a guest ordered, and the staff moved it on');
+  console.log('ORDER_E2E_OK: a guest ordered, the staff moved it on, and the admin planned a shift');
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {
     await page.screenshot({ path: join(outDir, `failed_${who}.png`) }).catch(() => {});

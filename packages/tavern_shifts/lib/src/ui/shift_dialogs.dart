@@ -79,6 +79,26 @@ Future<void> editShift(
   );
 }
 
+/// Opens the form for [type], or for a new one.
+///
+/// Needs a [ShiftsCubit] above [context].
+Future<void> editShiftType(BuildContext context, ShiftTypeDto? type) {
+  final cubit = context.read<ShiftsCubit>();
+  return showDialog(
+    context: context,
+    barrierDismissible: false, // A stray tap would lose what is typed.
+    builder: (_) => _ShiftDialog(
+      title: (strings) => type == null ? strings.addType : strings.edit,
+      name: type?.name,
+      hours: type?.hours,
+      send: (_, _, name, hours) => cubit.change(
+        (shifts) =>
+            shifts.saveType(.new(id: type?.id, name: name!, hours: hours)),
+      ),
+    ),
+  );
+}
+
 /// The minutes from midnight to a typed time, such as `16:00`, `16.00`, `1600`
 /// or `16`, or `null` if it is not one.
 int? parseTypedTime(String text) {

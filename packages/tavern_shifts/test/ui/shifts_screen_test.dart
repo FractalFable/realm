@@ -72,9 +72,10 @@ void main() {
     expect(find.text('Morning'), findsOneWidget);
     expect(find.text('16:00–00:00'), findsOneWidget);
     expect(find.text('Nobody'), findsNWidgets(5));
-    for (final id in ['add_button', 'menu_s1', 'add_1']) {
+    for (final id in ['add_button', 'types_button', 'menu_s1', 'add_1']) {
       expect(_key(id), findsNothing);
     }
+    expect(find.text('Hours this week'), findsNothing);
   });
 
   testWidgets('goes to other weeks and back', (tester) async {
@@ -150,8 +151,10 @@ void main() {
     expect(repository.shifts[2].accountId, 'boss');
   });
 
-  testWidgets('asks before it deletes a shift', (tester) async {
+  testWidgets('asks before it deletes, and adds up the hours', (tester) async {
     await pump(tester);
+    final total = find.byKey(const ValueKey('total ana'));
+    expect(find.descendant(of: total, matching: find.text('8 h')), findsOne);
     await tap(tester, 'menu_s1');
     await tap(tester, 'delete');
     await tap(tester, 'cancel_button');
@@ -165,6 +168,32 @@ void main() {
     await tap(tester, 'delete');
     await tap(tester, 'confirm_button');
     expect(repository.shifts.map((s) => s.id), isNot(contains('s1')));
+    expect(total, findsNothing);
+  });
+
+  testWidgets('adds, changes and deletes kinds of shift', (tester) async {
+    await pump(tester);
+    await tap(tester, 'types_button');
+    await tap(tester, 'add_type_button');
+    await tester.enterText(_key('starts_field'), '800');
+    await tester.enterText(_key('ends_field'), '16:00');
+    await tap(tester, 'save_button');
+    expect(find.text('Enter up to 40 characters.'), findsOneWidget);
+    await tester.enterText(_key('name_field'), 'Early');
+    await tap(tester, 'save_button');
+    expect(find.text('08:00–16:00'), findsWidgets);
+    expect(repository.types.last.hours, hours('08:00', '16:00'));
+    await tap(tester, 'type_menu_eve');
+    await tap(tester, 'edit');
+    await tester.enterText(_key('name_field'), 'Late');
+    await tap(tester, 'save_button');
+    expect(repository.types.first.name, 'Late');
+    await tap(tester, 'type_menu_eve');
+    await tap(tester, 'delete');
+    await tap(tester, 'confirm_button');
+    expect(repository.types.single.name, 'Early');
+    await tap(tester, 'close_types_button');
+    expect(_key('types_dialog'), findsNothing);
   });
 
   testWidgets('can retry, and speaks Slovenian', (tester) async {
@@ -224,6 +253,9 @@ void main() {
 
       await pump(tester, brightness: brightness, seed: seed, size: size);
       await check();
+      await tap(tester, 'types_button');
+      await check();
+      await tap(tester, 'close_types_button');
       await tap(tester, 'menu_s2');
       await check();
       await tap(tester, 'edit');

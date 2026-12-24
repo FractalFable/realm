@@ -7,6 +7,7 @@ import 'package:tavern_core/tavern_core.dart';
 
 import 'menu_editing.dart';
 import 'order_board.dart';
+import 'shift_schedule.dart';
 import 'staff_accounts.dart';
 import 'table_editing.dart';
 
@@ -29,6 +30,7 @@ class _StaffShellState extends State<StaffShell> {
     (key: 'orders', label: 'Orders', icon: Icons.receipt_long_outlined),
     (key: 'bills', label: 'Bills', icon: Icons.point_of_sale_outlined),
     (key: 'menu', label: 'Menu', icon: Icons.restaurant_menu_outlined),
+    (key: 'shifts', label: 'Shifts', icon: Icons.calendar_month_outlined),
     (key: 'settings', label: 'Settings', icon: Icons.tune_outlined),
   ];
 
@@ -90,6 +92,7 @@ class _StaffShellState extends State<StaffShell> {
                     child: switch (active.key) {
                       'orders' => const OrderBoardSection(),
                       'menu' => const MenuEditing(),
+                      'shifts' => const ShiftSchedule(),
                       'tables' => TableEditing(
                         venueName: widget.bootstrap.branding.name,
                       ),

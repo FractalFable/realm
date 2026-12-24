@@ -1,0 +1,120 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../cubit/shifts_cubit.dart';
+import 'shift_controls.dart';
+import 'shift_dialogs.dart';
+import 'shifts_strings.dart';
+
+/// Lists the kinds of shift, to add, change and delete them.
+///
+/// Needs a [ShiftsCubit] above [context].
+Future<void> showShiftTypes(BuildContext context) {
+  final cubit = context.read<ShiftsCubit>();
+  return showDialog(
+    context: context,
+    builder: (_) =>
+        BlocProvider.value(value: cubit, child: const _TypesDialog()),
+  );
+}
+
+class _TypesDialog extends StatelessWidget {
+  const _TypesDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = ShiftsStrings.of(context);
+    return BlocConsumer<ShiftsCubit, ShiftsState>(
+      // The screen below says what went wrong.
+      listenWhen: (_, state) => state is ShiftsFailure,
+      listener: (context, _) {
+        if (ModalRoute.of(context)?.isCurrent ?? false) {
+          Navigator.pop(context);
+        }
+      },
+      builder: (context, state) => AlertDialog(
+        key: const ValueKey('tavern_shifts_types_dialog'),
+        scrollable: true,
+        title: Text(strings.types),
+        content: SizedBox(
+          width: 400,
+          child: Column(
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
+            spacing: 8,
+            children: [
+              Text(strings.typesHint),
+              const SizedBox(height: 8),
+              if (state case ShiftsReady(:final schedule))
+                if (schedule.types.isEmpty)
+                  Text(strings.noTypes)
+                else
+                  for (final type in schedule.types)
+                    _row(context, strings, type),
+            ],
+          ),
+        ),
+        actions: [
+          shiftControl(
+            'close_types_button',
+            (key) => TextButton(
+              key: key,
+              onPressed: () => Navigator.pop(context),
+              child: Text(strings.close),
+            ),
+          ),
+          shiftControl(
+            'add_type_button',
+            (key) => FilledButton(
+              key: key,
+              onPressed: () => editShiftType(context, null),
+              child: Text(strings.addType),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, ShiftsStrings strings, ShiftTypeDto type) =>
+      Row(
+        key: ValueKey('type ${type.id}'),
+        children: [
+          Expanded(
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: .start,
+                children: [
+                  Text(type.name, style: Theme.of(context).textTheme.bodyLarge),
+                  Text(strings.hours(type.hours)),
+                ],
+              ),
+            ),
+          ),
+          changeMenu(
+            id: 'type_menu_${type.id}',
+            strings: strings,
+            label: type.name,
+            onEdit: () => unawaited(editShiftType(context, type)),
+            onDelete: () => unawaited(_delete(context, strings, type)),
+          ),
+        ],
+      );
+
+  Future<void> _delete(
+    BuildContext context,
+    ShiftsStrings strings,
+    ShiftTypeDto type,
+  ) async {
+    if (await confirmDelete(
+          context,
+          text: '${type.name}, ${strings.hours(type.hours)}',
+        ) &&
+        context.mounted) {
+      await tellIfFailed(context, (shifts) => shifts.deleteType(type.id));
+    }
+  }
+}
