@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:tavern_bills/src/ui/bills_strings.dart';
 import 'package:tavern_bills/tavern_bills.dart';
@@ -85,9 +86,45 @@ void main() {
     expect(key('lost'), findsNothing);
   });
 
+  testWidgets('opens a bill in Slovenian', (tester) async {
+    tester.platformDispatcher.localeTestValue = const Locale('sl');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    expect(find.text('3 × Hišno pivo'), findsNWidgets(2));
+    expect(find.text('Naročilo 2, Še ni postreženo'), findsOneWidget);
+    expect(key('not_served'), findsOneWidget);
+    expect(find.text('−10,00\u00a0€'), findsOneWidget);
+    await tap(tester, 'close_button');
+    expect(key('close_button'), findsNothing);
+  });
+
+  testWidgets('an open bill follows changes, and closes when it is gone', (
+    tester,
+  ) async {
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    expect(tester.widget<Text>(key('due')).data, '€21.80');
+    repository
+      ..bills = [
+        sampleBill('1', orders: [sampleOrder(1)]),
+      ]
+      ..sayChanged();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(key('due')).data, '€15.90');
+    expect(key('not_served'), findsNothing);
+    repository
+      ..bills = []
+      ..sayChanged();
+    await tester.pumpAndSettle();
+    expect(key('due'), findsNothing);
+    expect(find.text(BillsStrings.en.gone), findsOneWidget);
+  });
+
   testWidgets('works everywhere', (tester) async {
     await checkEverywhere(tester, repository, () async {});
     await checkEverywhere(tester, repository, () => losePayment(tester));
+    await checkEverywhere(tester, repository, () => tap(tester, 'open_1'));
   });
 
   test('counts orders in Slovenian', () {

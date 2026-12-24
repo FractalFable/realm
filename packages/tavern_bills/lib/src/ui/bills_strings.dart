@@ -22,6 +22,12 @@ enum BillsStrings {
     due: 'Left to pay',
     unclear: 'A payment is unclear',
     understood: 'Understood',
+    total: 'Total',
+    close: 'Close',
+    notServed: 'Not served yet',
+    someNotServed: 'Some orders are not served yet.',
+    cash: 'Cash',
+    card: 'Card',
     changed: 'The bill has changed. Look at it again.',
     gone: 'This bill is no longer open. It was paid or moved.',
     currency: 'That table has an open bill in another currency.',
@@ -39,6 +45,12 @@ enum BillsStrings {
     due: 'Še za plačilo',
     unclear: 'Eno plačilo ni jasno',
     understood: 'Razumem',
+    total: 'Skupaj',
+    close: 'Zapri',
+    notServed: 'Še ni postreženo',
+    someNotServed: 'Nekatera naročila še niso postrežena.',
+    cash: 'Gotovina',
+    card: 'Kartica',
     changed: 'Račun se je spremenil. Znova ga poglejte.',
     gone: 'Ta račun ni več odprt. Plačan je ali premaknjen.',
     currency: 'Ta miza ima odprt račun v drugi valuti.',
@@ -56,6 +68,12 @@ enum BillsStrings {
     required this.due,
     required this.unclear,
     required this.understood,
+    required this.total,
+    required this.close,
+    required this.notServed,
+    required this.someNotServed,
+    required this.cash,
+    required this.card,
     required this.changed,
     required this.gone,
     required this.currency,
@@ -72,6 +90,12 @@ enum BillsStrings {
   final String due;
   final String unclear;
   final String understood;
+  final String total;
+  final String close;
+  final String notServed;
+  final String someNotServed;
+  final String cash;
+  final String card;
   final String changed;
   final String gone;
   final String currency;
@@ -127,6 +151,18 @@ enum BillsStrings {
       3 || 4 => '$count naročila',
       _ => '$count naročil',
     },
+  };
+
+  /// Names an order by its [number].
+  String order(int number) => switch (this) {
+    en => 'Order $number',
+    sl => 'Naročilo $number',
+  };
+
+  /// Names a way to pay.
+  String method(PaymentMethod method) => switch (method) {
+    .cash => cash,
+    .card => card,
   };
 
   /// What to tell the waiter about [error].

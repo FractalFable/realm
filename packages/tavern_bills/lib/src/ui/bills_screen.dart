@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/bills_cubit.dart';
 import 'bill_controls.dart';
+import 'bill_view.dart';
 import 'bills_strings.dart';
 
 /// Every open bill. Needs a [BillsCubit] above it.
@@ -104,6 +107,7 @@ class BillsScreen extends StatelessWidget {
                         bill: bill,
                         isUnclear: state.unanswered.containsKey(bill.id),
                         strings: strings,
+                        onOpen: () => unawaited(_open(context, bill, strings)),
                       ),
                     ),
                 ],
@@ -112,6 +116,20 @@ class BillsScreen extends StatelessWidget {
           },
         ),
       };
+
+  Future<void> _open(
+    BuildContext context,
+    BillDto bill,
+    BillsStrings strings,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final message = await showBill(context, bill);
+    if (message != null && messenger.mounted) {
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
 }
 
 class _BillCard extends StatelessWidget {
@@ -119,11 +137,13 @@ class _BillCard extends StatelessWidget {
     required this.bill,
     required this.isUnclear,
     required this.strings,
+    required this.onOpen,
   });
 
   final BillDto bill;
   final bool isUnclear;
   final BillsStrings strings;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -131,21 +151,31 @@ class _BillCard extends StatelessWidget {
     return Card.outlined(
       margin: .zero,
       clipBehavior: .antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: .start,
-          children: [
-            Text(strings.table(bill.table), style: textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Text(strings.due, style: textTheme.bodySmall),
-            Text(strings.price(bill.due), style: textTheme.headlineMedium),
-            if (bill.payments.isNotEmpty) Text(strings.ofTotal(bill.total)),
-            const SizedBox(height: 8),
-            Text(strings.orders(bill.orders.length)),
-            if (isUnclear)
-              Text(strings.unclear, style: TextStyle(color: colorScheme.error)),
-          ],
+      child: control(
+        'open_${bill.table.table.name}',
+        (key) => InkWell(
+          key: key,
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: .start,
+              children: [
+                Text(strings.table(bill.table), style: textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Text(strings.due, style: textTheme.bodySmall),
+                Text(strings.price(bill.due), style: textTheme.headlineMedium),
+                if (bill.payments.isNotEmpty) Text(strings.ofTotal(bill.total)),
+                const SizedBox(height: 8),
+                Text(strings.orders(bill.orders.length)),
+                if (isUnclear)
+                  Text(
+                    strings.unclear,
+                    style: TextStyle(color: colorScheme.error),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
