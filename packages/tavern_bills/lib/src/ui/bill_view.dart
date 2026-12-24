@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -5,6 +7,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/bills_cubit.dart';
 import 'bill_controls.dart';
+import 'bill_dialogs.dart';
 import 'bills_strings.dart';
 
 /// Shows [bill] until the waiter closes it or it is no longer open. Returns
@@ -34,10 +37,18 @@ class _BillViewState extends State<BillView> {
   /// The bill as it is now, or as it was last.
   late BillDto _bill = widget.bill;
 
+  /// Whether this view waits for the answer to a change.
+  bool _isActing = false;
+
+  /// What became of the last change.
+  String? _notice;
+  bool _isError = false;
+
   void _follow(BuildContext context, BillsState state) {
     if (state.bill(_bill.id) case final bill?) {
       setState(() => _bill = bill);
-    } else {
+    } else if (!_isActing) {
+      // Otherwise the change that is on its way knows better what to say.
       _close(BillsStrings.of(context).gone);
     }
   }
@@ -53,6 +64,78 @@ class _BillViewState extends State<BillView> {
     }
   }
 
+  /// Makes a change with [act], and then tells the waiter what it returns.
+  Future<void> _run(Future<_Outcome> Function(BillsCubit bills) act) async {
+    if (_isActing) {
+      return;
+    }
+    setState(() {
+      _isActing = true;
+      _notice = null;
+    });
+    final bills = context.read<BillsCubit>();
+    final outcome = await act(bills);
+    if (!mounted) {
+      return;
+    }
+    final isGone = bills.state.bill(_bill.id) == null;
+    setState(() {
+      _isActing = false;
+      _notice = outcome.text;
+      _isError = outcome.isError;
+    });
+    if (outcome.closes || isGone) {
+      _close(
+        isGone && outcome.isError
+            ? BillsStrings.of(context).gone
+            : outcome.text,
+      );
+    }
+  }
+
+  /// Moves [order], or the whole bill.
+  Future<void> _move([OrderDto? order]) async {
+    final strings = BillsStrings.of(context);
+    final table = await pickTable(
+      context,
+      title: order == null
+          ? strings.moveBill
+          : '${strings.moveOrder}: ${strings.order(order.number)}',
+      bills: context.read<BillsCubit>(),
+      from: _bill.table,
+    );
+    if (table == null || !mounted) {
+      return;
+    }
+    if (order != null && !_bill.orders.any((other) => other.id == order.id)) {
+      // A colleague was faster while this one looked for the table.
+      setState(() {
+        _notice = strings.changed;
+        _isError = true;
+      });
+      return;
+    }
+    final from = strings.table(_bill.table);
+    await _run((bills) async {
+      final error = order == null
+          ? await bills.moveBill(_bill, table)
+          : await bills.moveOrder(_bill, order, table);
+      if (error != null) {
+        return (
+          text: strings.explainMove(error, isOrder: order != null),
+          isError: true,
+          closes: false,
+        );
+      }
+      final what = order == null ? from : strings.order(order.number);
+      return (
+        text: strings.moved(what, table),
+        isError: false,
+        closes: order == null,
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = BillsStrings.of(context);
@@ -63,6 +146,17 @@ class _BillViewState extends State<BillView> {
       crossAxisAlignment: .stretch,
       children: [
         _header(context, strings),
+        if (_isActing) LinearProgressIndicator(semanticsLabel: strings.loading),
+        // Not in the list below, where they could be out of sight.
+        for (final text in [
+          if (state.error != null) LiveText(strings.outdated, id: 'outdated'),
+          if (_notice case final notice?)
+            LiveText(notice, id: 'notice', isError: _isError),
+        ])
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: text,
+          ),
         Flexible(
           fit: isPhone ? .tight : .loose,
           child: SingleChildScrollView(
@@ -78,9 +172,12 @@ class _BillViewState extends State<BillView> {
     );
     return BlocListener<BillsCubit, BillsState>(
       listener: _follow,
-      child: isPhone
-          ? Dialog.fullscreen(child: SafeArea(child: content))
-          : Dialog(child: SizedBox(width: 560, child: content)),
+      child: PopScope(
+        canPop: !_isActing,
+        child: isPhone
+            ? Dialog.fullscreen(child: SafeArea(child: content))
+            : Dialog(child: SizedBox(width: 560, child: content)),
+      ),
     );
   }
 
@@ -102,7 +199,7 @@ class _BillViewState extends State<BillView> {
           (key) => IconButton(
             key: key,
             tooltip: strings.close,
-            onPressed: _close,
+            onPressed: _isActing ? null : _close,
             icon: const Icon(Icons.close),
           ),
         ),
@@ -117,7 +214,6 @@ class _BillViewState extends State<BillView> {
   ) {
     final textTheme = Theme.of(context).textTheme;
     return [
-      if (state.error != null) LiveText(strings.outdated, id: 'outdated'),
       Text(strings.due, style: textTheme.bodySmall),
       Text(
         strings.price(_bill.due),
@@ -139,6 +235,16 @@ class _BillViewState extends State<BillView> {
           strings,
           sign: '−',
         ),
+      const SizedBox(height: 16),
+      control(
+        'move_button',
+        (key) => OutlinedButton.icon(
+          key: key,
+          onPressed: _isActing ? null : () => unawaited(_move()),
+          icon: const Icon(Icons.drive_file_move_outlined),
+          label: Text(strings.moveBill),
+        ),
+      ),
     ];
   }
 
@@ -148,12 +254,27 @@ class _BillViewState extends State<BillView> {
     BillsStrings strings,
   ) => [
     const Divider(),
-    Text(
-      [
-        strings.order(order.number),
-        if (order.status != .served) strings.notServed,
-      ].join(', '),
-      style: Theme.of(context).textTheme.titleSmall,
+    Row(
+      children: [
+        Expanded(
+          child: Text(
+            [
+              strings.order(order.number),
+              if (order.status != .served) strings.notServed,
+            ].join(', '),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+        control(
+          'move_order_${order.number}',
+          (key) => IconButton(
+            key: key,
+            tooltip: '${strings.moveOrder}: ${strings.order(order.number)}',
+            onPressed: _isActing ? null : () => unawaited(_move(order)),
+            icon: const Icon(Icons.drive_file_move_outlined),
+          ),
+        ),
+      ],
     ),
     for (final line in order.lines)
       _row(
@@ -180,6 +301,9 @@ class _BillViewState extends State<BillView> {
     ),
   );
 }
+
+/// What to tell the waiter after a change, and whether the view then closes.
+typedef _Outcome = ({String text, bool isError, bool closes});
 
 extension on OrderLineDto {
   /// What all of this line costs.

@@ -28,6 +28,13 @@ enum BillsStrings {
     someNotServed: 'Some orders are not served yet.',
     cash: 'Cash',
     card: 'Card',
+    cancel: 'Cancel',
+    moveBill: 'Move to another table',
+    moveOrder: 'Move this order',
+    joins: 'Joins the open bill there',
+    noOtherTable: 'There is no other table.',
+    bothPaid: 'Both tables have part payments. One of them has to pay the rest first.',
+    orderPaid: 'The guests have already paid for more than what would stay on this bill, so this order cannot move.',
     changed: 'The bill has changed. Look at it again.',
     gone: 'This bill is no longer open. It was paid or moved.',
     currency: 'That table has an open bill in another currency.',
@@ -51,6 +58,14 @@ enum BillsStrings {
     someNotServed: 'Nekatera naročila še niso postrežena.',
     cash: 'Gotovina',
     card: 'Kartica',
+    cancel: 'Prekliči',
+    moveBill: 'Premakni k drugi mizi',
+    moveOrder: 'Premakni to naročilo',
+    joins: 'Pridruži se tamkajšnjemu odprtemu računu',
+    noOtherTable: 'Ni nobene druge mize.',
+    bothPaid:
+        'Obe mizi imata delna plačila. Ena mora najprej plačati preostanek.',
+    orderPaid: 'Gostje so že plačali več, kot bi ostalo na tem računu, zato tega naročila ni mogoče premakniti.',
     changed: 'Račun se je spremenil. Znova ga poglejte.',
     gone: 'Ta račun ni več odprt. Plačan je ali premaknjen.',
     currency: 'Ta miza ima odprt račun v drugi valuti.',
@@ -74,6 +89,13 @@ enum BillsStrings {
     required this.someNotServed,
     required this.cash,
     required this.card,
+    required this.cancel,
+    required this.moveBill,
+    required this.moveOrder,
+    required this.joins,
+    required this.noOtherTable,
+    required this.bothPaid,
+    required this.orderPaid,
     required this.changed,
     required this.gone,
     required this.currency,
@@ -96,6 +118,13 @@ enum BillsStrings {
   final String someNotServed;
   final String cash;
   final String card;
+  final String cancel;
+  final String moveBill;
+  final String moveOrder;
+  final String joins;
+  final String noOtherTable;
+  final String bothPaid;
+  final String orderPaid;
   final String changed;
   final String gone;
   final String currency;
@@ -159,6 +188,12 @@ enum BillsStrings {
     sl => 'Naročilo $number',
   };
 
+  /// Says that [what] is at another [table] now.
+  String moved(String what, BillTableDto table) => switch (this) {
+    en => '$what is now at ${this.table(table)}.',
+    sl => '$what je zdaj tu: ${this.table(table)}.',
+  };
+
   /// Names a way to pay.
   String method(PaymentMethod method) => switch (method) {
     .cash => cash,
@@ -173,6 +208,14 @@ enum BillsStrings {
     .notFound => gone,
     _ => failed,
   };
+
+  /// What to tell the waiter if a bill, or one order of it, could not move.
+  String explainMove(ApiError error, {required bool isOrder}) =>
+      error.code == .conflict && error.fieldErrors.containsKey('payments')
+      ? (isOrder ? orderPaid : bothPaid)
+      : isOrder && error.code == .notFound
+      ? changed
+      : explain(error);
 
   /// Formats [money] the way this language writes it.
   String price(Money money) => NumberFormat.simpleCurrency(

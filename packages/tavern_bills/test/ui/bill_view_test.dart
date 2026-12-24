@@ -1,0 +1,137 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tavern_bills/src/ui/bills_strings.dart';
+import 'package:tavern_bills/tavern_bills.dart';
+
+import '../sample.dart';
+import 'pump_bills.dart';
+
+void main() {
+  late FakeBillRepository repository;
+  setUp(() {
+    repository = FakeBillRepository(
+      bills: [
+        sampleBill('1', orders: [sampleOrder(1), sampleOrder(2)]),
+        sampleBill('2', orders: [sampleOrder(3)]),
+      ],
+      tables: [for (final name in '123'.split('')) sampleTable(name)],
+    );
+  });
+
+  /// The tables that have an open bill.
+  String tables() =>
+      repository.bills.map((bill) => bill.table.table.name).join(' ');
+
+  testWidgets('moves a bill, and says where it joins another one', (
+    tester,
+  ) async {
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    await tap(tester, 'move_button');
+    expect(key('move_to_1'), findsNothing);
+    expect(find.text(BillsStrings.en.joins), findsOneWidget); // Only table 2.
+    await tap(tester, 'cancel_button');
+    expect(tables(), '1 2');
+    await tap(tester, 'move_button');
+    await tap(tester, 'move_to_3');
+    expect(tables(), '3 2');
+    expect(key('due'), findsNothing);
+    expect(
+      find.text('Table 1, Terrace is now at Table 3, Terrace.'),
+      findsOneWidget,
+    );
+    await tap(tester, 'open_3');
+    await tap(tester, 'move_button');
+    await tap(tester, 'move_to_2');
+    expect(tables(), '2');
+    expect(repository.bills.single.orders, hasLength(3));
+  });
+
+  testWidgets('moves one order, and closes after the last one', (tester) async {
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    await tap(tester, 'move_order_1');
+    await tap(tester, 'move_to_2');
+    expect(tester.widget<Text>(key('due')).data, '€15.90');
+    expect(find.text('Order 1 is now at Table 2, Terrace.'), findsOneWidget);
+    await tap(tester, 'move_order_2');
+    await tap(tester, 'move_to_3');
+    expect(tables(), '2 3');
+    expect(key('due'), findsNothing);
+    expect(find.text('Order 2 is now at Table 3, Terrace.'), findsOneWidget);
+  });
+
+  testWidgets('says why something could not move', (tester) async {
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    Future<void> expectNotice(String control, String text) async {
+      await tap(tester, control);
+      await tap(tester, 'move_to_2');
+      expect(tester.widget<Text>(key('notice')).data, text);
+    }
+
+    const paid = {'payments': 'paid'};
+    repository.errors.add(failure(.conflict, paid));
+    await expectNotice('move_button', BillsStrings.en.bothPaid);
+    repository.errors.add(failure(.conflict, paid));
+    await expectNotice('move_order_1', BillsStrings.en.orderPaid);
+    repository.errors.add(failure(.conflict, const {'bill': 'currency'}));
+    await expectNotice('move_button', BillsStrings.en.currency);
+    repository.errors.add(failure(.conflict));
+    await expectNotice('move_button', BillsStrings.en.changed);
+    repository.errors.add(failure(.networkError));
+    await expectNotice('move_button', BillsStrings.en.unreachable);
+    expect(tables(), '1 2');
+  });
+
+  testWidgets('says it where one can see it, also on a long bill', (
+    tester,
+  ) async {
+    repository.bills = [
+      sampleBill('1', orders: [for (var i = 1; i < 12; i++) sampleOrder(i)]),
+    ];
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    repository.errors.add(failure(.networkError));
+    await tap(tester, 'move_button');
+    await tap(tester, 'move_to_2');
+    expect(key('notice').hitTestable(), findsOneWidget);
+    expect(key('due').hitTestable(), findsNothing); // It is scrolled away.
+  });
+
+  testWidgets('does not move an order that has left meanwhile', (tester) async {
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    await tap(tester, 'move_order_1');
+    await repository.moveOrder('o1', 't3');
+    repository.sayChanged();
+    await tester.pumpAndSettle();
+    await tap(tester, 'move_to_2');
+    expect(tester.widget<Text>(key('notice')).data, BillsStrings.en.changed);
+    expect(tables(), '1 2 3');
+    repository.errors.add(failure(.notFound));
+    await tap(tester, 'move_order_2');
+    await tap(tester, 'move_to_2');
+    expect(tester.widget<Text>(key('notice')).data, BillsStrings.en.changed);
+  });
+
+  testWidgets('closes also what it asks when the bill is gone', (tester) async {
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    await tap(tester, 'move_button');
+    repository
+      ..bills = []
+      ..sayChanged();
+    await tester.pumpAndSettle();
+    expect(key('move_to_3'), findsNothing);
+    expect(key('due'), findsNothing);
+    expect(find.text(BillsStrings.en.gone), findsOneWidget);
+  });
+
+  testWidgets('asks for a table everywhere', (tester) async {
+    await checkEverywhere(tester, repository, () async {
+      await tap(tester, 'open_1');
+      await tap(tester, 'move_button');
+    });
+  });
+}
