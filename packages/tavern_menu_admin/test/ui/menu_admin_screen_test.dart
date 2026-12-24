@@ -189,6 +189,29 @@ void main() {
     expect(find.text('Wine'), findsOneWidget);
   });
 
+  testWidgets('says who makes the items in a category', (tester) async {
+    PrepStation station() => repository.menu.categories.last.station;
+    await pump(tester);
+    await tap(tester, 'add_category_button');
+    await type(tester, 'name_en', 'Snacks');
+    await tap(tester, 'station_field');
+    await tester.tap(find.text('Kitchen').last);
+    await tester.pumpAndSettle();
+    await tap(tester, 'save_button');
+    expect(station(), PrepStation.kitchen);
+
+    final id = repository.menu.categories.last.id;
+    await tap(tester, 'category_menu_$id');
+    await tap(tester, 'edit');
+    expect(find.text('Kitchen'), findsOneWidget);
+    await tap(tester, 'station_field');
+    await tester.tap(find.text('Bar').last);
+    await tester.pumpAndSettle();
+    await tap(tester, 'save_button');
+    expect(station(), PrepStation.bar);
+    expect(repository.menu.categories.last.name.resolve('en'), 'Snacks');
+  });
+
   testWidgets('moves and deletes items', (tester) async {
     await pump(tester);
     await tap(tester, 'item_menu_lager');

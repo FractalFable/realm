@@ -19,7 +19,7 @@ enum MenuAdminStrings {
     soldOut: 'Sold out',
     actions: 'Change',
     addCategory: 'Add category',
-    renameCategory: 'Change name',
+    editCategory: 'Edit category',
     addItem: 'Add item',
     editItem: 'Edit',
     moveUp: 'Move up',
@@ -35,6 +35,9 @@ enum MenuAdminStrings {
     descriptionEn: 'Description in English (optional)',
     descriptionSl: 'Description in Slovenian (optional)',
     category: 'Category',
+    station: 'Made by',
+    bar: 'Bar',
+    kitchen: 'Kitchen',
     price: 'Price',
     currency: 'Currency',
     allergens: 'Allergens',
@@ -67,7 +70,7 @@ enum MenuAdminStrings {
     soldOut: 'Razprodano',
     actions: 'Spremeni',
     addCategory: 'Dodaj kategorijo',
-    renameCategory: 'Spremeni ime',
+    editCategory: 'Uredi kategorijo',
     addItem: 'Dodaj izdelek',
     editItem: 'Uredi',
     moveUp: 'Premakni gor',
@@ -83,6 +86,9 @@ enum MenuAdminStrings {
     descriptionEn: 'Opis v angleščini (neobvezno)',
     descriptionSl: 'Opis v slovenščini (neobvezno)',
     category: 'Kategorija',
+    station: 'Pripravi',
+    bar: 'Točilnica',
+    kitchen: 'Kuhinja',
     price: 'Cena',
     currency: 'Valuta',
     allergens: 'Alergeni',
@@ -115,7 +121,7 @@ enum MenuAdminStrings {
     required this.soldOut,
     required this.actions,
     required this.addCategory,
-    required this.renameCategory,
+    required this.editCategory,
     required this.addItem,
     required this.editItem,
     required this.moveUp,
@@ -129,6 +135,9 @@ enum MenuAdminStrings {
     required this.descriptionEn,
     required this.descriptionSl,
     required this.category,
+    required this.station,
+    required this.bar,
+    required this.kitchen,
     required this.price,
     required this.currency,
     required this.allergens,
@@ -157,7 +166,7 @@ enum MenuAdminStrings {
   final String soldOut;
   final String actions;
   final String addCategory;
-  final String renameCategory;
+  final String editCategory;
   final String addItem;
   final String editItem;
   final String moveUp;
@@ -171,6 +180,11 @@ enum MenuAdminStrings {
   final String descriptionEn;
   final String descriptionSl;
   final String category;
+
+  /// Asks who makes the items of a category.
+  final String station;
+  final String bar;
+  final String kitchen;
   final String price;
   final String currency;
   final String allergens;

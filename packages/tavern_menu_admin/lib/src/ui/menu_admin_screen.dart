@@ -112,12 +112,15 @@ class MenuAdminScreen extends StatelessWidget {
                 key: const ValueKey('tavern_menu_admin_add_category_button'),
                 icon: const Icon(Icons.add),
                 label: Text(strings.addCategory),
-                onPressed: () => askCategoryName(
+                onPressed: () => editMenuCategory(
                   context,
                   title: strings.addCategory,
-                  send: (name) => context.read<MenuAdminCubit>().change(
-                    (menu) => menu.saveCategory(.new(id: null, name: name)),
-                  ),
+                  send: (name, station) =>
+                      context.read<MenuAdminCubit>().change(
+                        (menu) => menu.saveCategory(
+                          .new(id: null, name: name, station: station),
+                        ),
+                      ),
                 ),
               ),
             ),
@@ -200,7 +203,7 @@ class _Category extends StatelessWidget {
                 name: name,
                 actions: {
                   .addItem: strings.addItem,
-                  .edit: strings.renameCategory,
+                  .edit: strings.editCategory,
                   if (index > 0) .up: strings.moveUp,
                   if (index < menu.categories.length - 1)
                     .down: strings.moveDown,
@@ -233,12 +236,13 @@ class _Category extends StatelessWidget {
       case .addItem:
         await editMenuItem(context, menu: menu, categoryId: id);
       case .edit:
-        await askCategoryName(
+        await editMenuCategory(
           context,
-          title: strings.renameCategory,
-          current: category.name,
-          send: (name) => cubit.change(
-            (menu) => menu.saveCategory(.new(id: id, name: name)),
+          title: strings.editCategory,
+          current: category,
+          send: (name, station) => cubit.change(
+            (menu) =>
+                menu.saveCategory(.new(id: id, name: name, station: station)),
           ),
         );
       case .up || .down:
