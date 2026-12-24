@@ -56,6 +56,7 @@ This replaces everything in the database. What was there is saved first, as `bef
 - **Every admin is locked out**: `docker compose exec tavern_server /app/bin/tavern_server reset-admin` prints a new link.
 - **"Cannot read IPv6 setup"**: set `IPV6=false` in `.env`.
 - **Boxes instead of emoji or non-European letters**: the apps bring only the font Roboto and load nothing from Google.
+- **No notifications on staff phones**: each person turns them on under Settings, on each device. iPhones and iPads need the app on the Home Screen first. The server has to reach `fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com` and `*.notify.windows.com` over HTTPS; its log says when one refuses.
 - **Logs**: `docker compose logs --tail 100 <service>`.
 - `docker compose down` keeps the data. **`down --volumes` deletes the database**, but not the backups.
 

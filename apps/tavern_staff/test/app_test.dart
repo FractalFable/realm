@@ -9,6 +9,7 @@ import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
+import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
@@ -75,6 +76,8 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
       ),
     );
     await tester.pumpAndSettle();
@@ -85,6 +88,86 @@ void main() {
     expect(find.byKey(const ValueKey('tavern_staff_scaffold')), findsNothing);
     expect(find.text('Example Venue'), findsOneWidget);
     expect(staff.session, isNull);
+  });
+
+  testWidgets('a kitchen tablet gets notifications again after each sign-in', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.defaultRouteNameTestValue = '/kitchen';
+    addTearDown(
+      tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+    );
+    final staff = _signedIn();
+    final server = FakeNotificationRepository();
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: staff,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
+        shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
+        notificationRepository: server,
+        pushDevice: FakePushDevice(subscription: FakePushDevice.sample),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(server.device, FakePushDevice.sample);
+    await tester.tap(find.byKey(const ValueKey('tavern_auth_sign_out_button')));
+    await tester.pumpAndSettle();
+    server.device = null; // The server forgets it with the session.
+    await tester.enterText(
+      find.byKey(const ValueKey('tavern_auth_email_field')),
+      'ana@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('tavern_auth_password_field')),
+      'kava ob petih',
+    );
+    staff.session = _signedIn().session;
+    await tester.tap(find.byKey(const ValueKey('tavern_auth_submit_button')));
+    await tester.pumpAndSettle();
+    expect(server.device, FakePushDevice.sample);
+  });
+
+  testWidgets('an invite for the person who is signed in here registers the '
+      'device again', (tester) async {
+    tester.binding.platformDispatcher.defaultRouteNameTestValue = '/invite/new';
+    addTearDown(
+      tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+    );
+    final staff = _signedIn();
+    final server = FakeNotificationRepository();
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: staff,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
+        shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
+        notificationRepository: server,
+        pushDevice: FakePushDevice(subscription: FakePushDevice.sample),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(server.device, FakePushDevice.sample);
+    server.device = null; // The admin's invite has ended the session.
+    await tester.enterText(
+      find.byKey(const ValueKey('tavern_auth_newPassword_field')),
+      'kava ob petih',
+    );
+    await tester.tap(find.byKey(const ValueKey('tavern_auth_submit_button')));
+    await tester.pumpAndSettle();
+    expect(server.device, FakePushDevice.sample);
   });
 
   for (final (link, call) in [
@@ -109,6 +192,8 @@ void main() {
           shiftRepository: FakeShiftRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
+          notificationRepository: FakeNotificationRepository(),
+          pushDevice: FakePushDevice(),
         ),
       );
       await tester.pumpAndSettle();
@@ -150,6 +235,8 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
       ),
     );
     await tester.pumpAndSettle();
@@ -178,6 +265,8 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
       ),
     );
     await tester.pumpAndSettle();
@@ -240,6 +329,8 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
       ),
     );
     await tester.pumpAndSettle();
@@ -282,6 +373,8 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
       ),
     );
     await tester.pumpAndSettle();
@@ -318,6 +411,8 @@ void main() {
     await tester.pumpWidget(
       TavernStaffApp(
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
         bootstrap: _venue,
         authRepository: auth,
         staffRepository: FakeStaffRepository(const []),
@@ -360,6 +455,8 @@ void main() {
     await tester.pumpWidget(
       TavernStaffApp(
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
         bootstrap: _venue,
         authRepository: auth,
         staffRepository: FakeStaffRepository(const []),
@@ -422,6 +519,8 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
       ),
     );
     await tester.pumpAndSettle();
@@ -486,6 +585,8 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
       ),
     );
     await tester.pumpAndSettle();
@@ -548,6 +649,8 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         billRepository: bills,
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
         ticketRepository: FakeTicketRepository(),
       ),
     );
@@ -655,6 +758,8 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: tickets,
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
       ),
@@ -804,6 +909,8 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
         themeMode: .light,
       ),
     );
@@ -828,6 +935,8 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
         themeMode: .dark,
       ),
     );
@@ -862,6 +971,8 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
       ),
     );
     await tester.pumpAndSettle();
@@ -922,6 +1033,8 @@ void main() {
           shiftRepository: FakeShiftRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
+          notificationRepository: FakeNotificationRepository(),
+          pushDevice: FakePushDevice(),
           themeMode: .light,
         ),
       );

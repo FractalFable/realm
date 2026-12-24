@@ -9,6 +9,7 @@ import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
+import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
@@ -34,6 +35,8 @@ class TavernStaffApp extends StatefulWidget {
     required this.shiftRepository,
     required this.integrationRepository,
     required this.billRepository,
+    required this.notificationRepository,
+    required this.pushDevice,
     super.key,
     this.themeMode = .system,
   });
@@ -67,6 +70,12 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Shows bills, takes payments for them, and moves them.
   final BillRepository billRepository;
+
+  /// Tells the server which device to notify.
+  final NotificationRepository notificationRepository;
+
+  /// Shows notifications while the app is closed.
+  final PushDevice pushDevice;
 
   /// Theme brightness mode used by [MaterialApp].
   final ThemeMode themeMode;
@@ -102,18 +111,18 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
       // The server prints the first link, and an admin passes on the second.
       GoRoute(
         path: '/setup/:token',
-        builder: (_, state) => SetupScreen(
+        builder: (context, state) => SetupScreen(
           key: ValueKey(state.uri), // A new link starts with a clean form.
           token: state.pathParameters['token']!,
-          onDone: () => _router.go('/'),
+          onDone: () => _enterByLink(context),
         ),
       ),
       GoRoute(
         path: '/invite/:token',
-        builder: (_, state) => InviteScreen(
+        builder: (context, state) => InviteScreen(
           key: ValueKey(state.uri), // A new link starts with a clean form.
           token: state.pathParameters['token']!,
-          onDone: () => _router.go('/'),
+          onDone: () => _enterByLink(context),
         ),
       ),
     ],
@@ -123,6 +132,27 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
   void dispose() {
     _router.dispose();
     super.dispose();
+  }
+
+  /// Also when the same person was signed in here before: the link has started
+  /// a new session, and the server ended the old one.
+  void _enterByLink(BuildContext context) {
+    unawaited(context.read<NotificationsCubit>().start());
+    _router.go('/');
+  }
+
+  static String? _person(SessionState state) =>
+      state is SignedIn ? state.session.accountId : null;
+
+  /// The server forgets the device with each session. So whoever signs in next
+  /// has to tell it again, whatever screen they are on.
+  static void _followSession(BuildContext context, SessionState state) {
+    final notifications = context.read<NotificationsCubit>();
+    if (state is SignedIn) {
+      unawaited(notifications.start());
+    } else {
+      notifications.stop();
+    }
   }
 
   @override
@@ -150,14 +180,29 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
             },
           ),
           BlocProvider(create: (_) => MutedSounds()),
+          BlocProvider(
+            create: (context) {
+              // Answers can come after the person has signed out.
+              final sessions = context.read<SessionCubit>();
+              return NotificationsCubit(
+                widget.notificationRepository,
+                widget.pushDevice,
+                onRefused: () => unawaited(sessions.refresh()),
+              );
+            },
+          ),
         ],
-        child: MaterialApp.router(
-          debugShowCheckedModeBanner: false,
-          title: '${branding.name} Staff',
-          theme: buildRealmTheme(branding),
-          darkTheme: buildRealmTheme(branding, brightness: .dark),
-          themeMode: widget.themeMode,
-          routerConfig: _router,
+        child: BlocListener<SessionCubit, SessionState>(
+          listenWhen: (before, now) => _person(before) != _person(now),
+          listener: _followSession,
+          child: MaterialApp.router(
+            debugShowCheckedModeBanner: false,
+            title: '${branding.name} Staff',
+            theme: buildRealmTheme(branding),
+            darkTheme: buildRealmTheme(branding, brightness: .dark),
+            themeMode: widget.themeMode,
+            routerConfig: _router,
+          ),
         ),
       ),
     );
