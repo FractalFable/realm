@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import 'json_fields.dart';
+import 'menu_options.dart';
 
 /// One product a guest can order.
 @immutable
@@ -12,6 +13,10 @@ class const MenuItemDto._({
   required final Money price,
   required final Set<Allergen> allergens,
   required final bool isAvailable,
+
+  /// What guests can choose about it: the ids of groups in
+  /// [MenuDto.optionGroups], in the order in which guests see them.
+  required final List<String> optionGroupIds,
 }) {
   /// Creates a validated [MenuItemDto].
   factory MenuItemDto({
@@ -21,9 +26,13 @@ class const MenuItemDto._({
     LocalizedText? description,
     Set<Allergen> allergens = const {},
     bool isAvailable = true,
+    List<String> optionGroupIds = const [],
   }) {
     if (price.minorUnits < 0) {
       throw ArgumentError.value(price, 'price', 'Must not be negative.');
+    }
+    if (optionGroupIds.toSet().length != optionGroupIds.length) {
+      throw ArgumentError('Name each group once.', 'optionGroupIds');
     }
     return MenuItemDto._(
       id: _requireId(id),
@@ -32,6 +41,7 @@ class const MenuItemDto._({
       price: price,
       allergens: Set.unmodifiable(allergens),
       isAvailable: isAvailable,
+      optionGroupIds: List.unmodifiable(optionGroupIds),
     );
   }
 
@@ -46,6 +56,7 @@ class const MenuItemDto._({
     price: Money.fromJson(field(json, 'price')),
     allergens: listField(json, 'allergens', Allergen.fromName).toSet(),
     isAvailable: field(json, 'isAvailable'),
+    optionGroupIds: listFieldOrEmpty(json, 'optionGroupIds', _same),
   );
 
   /// Serializes this item to JSON, with allergens in legal order.
@@ -59,6 +70,7 @@ class const MenuItemDto._({
         if (allergens.contains(allergen)) allergen.name,
     ],
     'isAvailable': isAvailable,
+    'optionGroupIds': optionGroupIds,
   };
 
   /// Returns a copy with the given fields replaced.
@@ -69,6 +81,7 @@ class const MenuItemDto._({
     Money? price,
     Set<Allergen>? allergens,
     bool? isAvailable,
+    List<String>? optionGroupIds,
   }) => MenuItemDto(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -76,6 +89,7 @@ class const MenuItemDto._({
     price: price ?? this.price,
     allergens: allergens ?? this.allergens,
     isAvailable: isAvailable ?? this.isAvailable,
+    optionGroupIds: optionGroupIds ?? this.optionGroupIds,
   );
 
   @override
@@ -88,7 +102,8 @@ class const MenuItemDto._({
           other.price == price &&
           other.allergens.length == allergens.length &&
           other.allergens.containsAll(allergens) &&
-          other.isAvailable == isAvailable;
+          other.isAvailable == isAvailable &&
+          listEquals(other.optionGroupIds, optionGroupIds);
 
   @override
   int get hashCode => Object.hash(
@@ -98,6 +113,7 @@ class const MenuItemDto._({
     price,
     Object.hashAllUnordered(allergens),
     isAvailable,
+    Object.hashAll(optionGroupIds),
   );
 
   @override
@@ -176,12 +192,28 @@ class const MenuCategoryDto._({
 
 /// The whole guest menu. Ids are unique and all prices share one currency.
 @immutable
-class const MenuDto._({required final List<MenuCategoryDto> categories}) {
+class const MenuDto._({
+  required final List<MenuCategoryDto> categories,
+
+  /// What guests can choose about the items that name them.
+  required final List<OptionGroupDto> optionGroups,
+}) {
   /// Creates a validated [MenuDto].
-  factory MenuDto({required List<MenuCategoryDto> categories}) {
+  factory MenuDto({
+    required List<MenuCategoryDto> categories,
+    List<OptionGroupDto> optionGroups = const [],
+  }) {
+    final groupIds = {for (final group in optionGroups) group.id};
+    final options = optionGroups.expand((group) => group.options);
+    if (groupIds.length != optionGroups.length ||
+        {for (final option in options) option.id}.length != options.length) {
+      throw ArgumentError('Duplicate id.', 'optionGroups');
+    }
     final categoryIds = <String>{};
     final itemIds = <String>{};
-    final currencies = <String>{};
+    final currencies = {
+      for (final option in options) option.price.currencyCode,
+    };
     for (final category in categories) {
       if (!categoryIds.add(category.id)) {
         throw ArgumentError.value(category.id, 'categories', 'Duplicate id.');
@@ -190,40 +222,96 @@ class const MenuDto._({required final List<MenuCategoryDto> categories}) {
         if (!itemIds.add(item.id)) {
           throw ArgumentError.value(item.id, 'items', 'Duplicate id.');
         }
+        if (!groupIds.containsAll(item.optionGroupIds)) {
+          throw ArgumentError('No such group.', 'optionGroupIds');
+        }
         currencies.add(item.price.currencyCode);
       }
     }
     if (currencies.length > 1) {
       throw ArgumentError.value(currencies, 'price', 'Mixed currencies.');
     }
-    return MenuDto._(categories: List.unmodifiable(categories));
+    return MenuDto._(
+      categories: List.unmodifiable(categories),
+      optionGroups: List.unmodifiable(optionGroups),
+    );
   }
 
   /// Decodes and validates a [MenuDto] from JSON.
   factory MenuDto.fromJson(Map<String, Object?> json) => MenuDto(
     categories: listField(json, 'categories', MenuCategoryDto.fromJson),
+    optionGroups: listFieldOrEmpty(
+      json,
+      'optionGroups',
+      OptionGroupDto.fromJson,
+    ),
+  );
+
+  /// What every price is in, or `null` if there is none yet.
+  String? get currencyCode => categories
+      .expand((category) => category.items)
+      .map((item) => item.price)
+      .followedBy(
+        optionGroups.expand((group) => group.options).map((o) => o.price),
+      )
+      .firstOrNull
+      ?.currencyCode;
+
+  /// What guests can choose about [item], in the order in which they see it.
+  List<OptionGroupDto> groupsOf(MenuItemDto item) => [
+    for (final id in item.optionGroupIds)
+      ...optionGroups.where((group) => group.id == id),
+  ];
+
+  /// Whether guests can have [item]: it is not sold out, and neither is
+  /// everything that they would have to choose from.
+  bool canOrder(MenuItemDto item) =>
+      item.isAvailable && groupsOf(item).every((group) => group.isAnswerable);
+
+  /// This menu for a venue that does not use options.
+  MenuDto withoutOptions() => MenuDto(
+    categories: [
+      for (final category in categories)
+        category.copyWith(
+          items: [
+            for (final item in category.items)
+              item.copyWith(optionGroupIds: const []),
+          ],
+        ),
+    ],
   );
 
   /// Serializes this menu to JSON.
   Map<String, Object?> toJson() => {
     'categories': [for (final category in categories) category.toJson()],
+    'optionGroups': [for (final group in optionGroups) group.toJson()],
   };
 
   /// Returns a copy with the given fields replaced.
-  MenuDto copyWith({List<MenuCategoryDto>? categories}) =>
-      MenuDto(categories: categories ?? this.categories);
+  MenuDto copyWith({
+    List<MenuCategoryDto>? categories,
+    List<OptionGroupDto>? optionGroups,
+  }) => MenuDto(
+    categories: categories ?? this.categories,
+    optionGroups: optionGroups ?? this.optionGroups,
+  );
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is MenuDto && listEquals(other.categories, categories);
+      other is MenuDto &&
+          listEquals(other.categories, categories) &&
+          listEquals(other.optionGroups, optionGroups);
 
   @override
-  int get hashCode => Object.hashAll(categories);
+  int get hashCode =>
+      Object.hash(Object.hashAll(categories), Object.hashAll(optionGroups));
 
   @override
   String toString() => 'MenuDto(${categories.length} categories)';
 }
+
+String _same(String id) => id;
 
 String _requireId(String id) => id.trim().isEmpty
     ? throw ArgumentError.value(id, 'id', 'Must not be empty.')

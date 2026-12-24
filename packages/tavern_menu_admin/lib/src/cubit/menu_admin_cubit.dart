@@ -111,7 +111,7 @@ class MenuAdminCubit extends Cubit<MenuAdminState> {
         when !isClosed) {
       emit(
         MenuAdminReady(
-          MenuDto(
+          menu.copyWith(
             categories: [
               for (final category in menu.categories)
                 category.copyWith(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -49,6 +50,44 @@ void main() {
     await pumpEventQueue();
     expect(menu().categories.map((c) => c.id), ['food', 'drinks']);
     expect(isOnSale('lemonade'), isTrue);
+  });
+
+  test('no change to an item takes away what guests can choose', () async {
+    final size = OptionGroupDto(
+      id: 'size',
+      name: LocalizedText(const {'en': 'Size'}),
+      min: 1,
+      max: 1,
+      options: [MenuOptionDto(id: 'big', name: lager.name, price: lager.price)],
+    );
+    repository.menu = MenuDto(
+      categories: [
+        sampleMenu.categories.first.copyWith(
+          items: [
+            lager.copyWith(optionGroupIds: const ['size']),
+          ],
+        ),
+      ],
+      optionGroups: [size],
+    );
+    await cubit.load();
+    await cubit.setAvailability('lager', isAvailable: false);
+    await cubit.change(
+      (menu) => menu.saveItem(
+        SaveMenuItemRequest(
+          id: 'lager',
+          categoryId: 'drinks',
+          name: lager.name,
+          description: null,
+          price: lager.price,
+          allergens: const {},
+        ),
+      ),
+    );
+    await pumpEventQueue();
+    final item = menu().categories.single.items.single;
+    expect(item.isAvailable, isFalse);
+    expect(menu().groupsOf(item), [size]);
   });
 
   test('shows a sold-out mark, also if the menu cannot be fetched', () async {

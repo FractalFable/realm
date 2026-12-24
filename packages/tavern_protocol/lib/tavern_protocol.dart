@@ -14,6 +14,7 @@ export 'src/menu.dart';
 export 'src/menu_editing.dart';
 export 'src/menu_editing_endpoints.dart';
 export 'src/menu_endpoints.dart';
+export 'src/menu_options.dart';
 export 'src/online_payments.dart';
 export 'src/online_payments_endpoints.dart';
 export 'src/opening_hours.dart';
