@@ -29,6 +29,8 @@ export 'src/staff.dart';
 export 'src/staff_endpoints.dart';
 export 'src/statistics.dart';
 export 'src/statistics_endpoints.dart';
+export 'src/stock.dart';
+export 'src/stock_endpoints.dart';
 export 'src/table_calls.dart';
 export 'src/table_calls_endpoints.dart';
 export 'src/tables.dart';

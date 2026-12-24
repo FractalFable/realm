@@ -1,0 +1,99 @@
+import 'dart:convert';
+
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:test/test.dart';
+
+const _use = StockUseDto(itemId: 'lager', amount: 500);
+
+StockItemDto _keg({int inStock = 2, int openMl = 1500, int lowAt = 1}) =>
+    StockItemDto(
+      id: 's1',
+      name: 'Lager keg',
+      containerMl: 50000,
+      level: StockLevel(inStock: inStock, openMl: openMl),
+      lowAt: lowAt,
+      uses: const [_use],
+    );
+
+StockItemDto _bottles(int inStock) => StockItemDto(
+  id: 's2',
+  name: 'Cola',
+  containerMl: null,
+  level: StockLevel(inStock: inStock),
+  lowAt: 5,
+  uses: const [],
+);
+
+Map<String, Object?> _wire(Map<String, Object?> json) =>
+    jsonDecode(jsonEncode(json)) as Map<String, Object?>;
+
+/// What the other side gets.
+T _send<T>(Endpoint<T, Object?> endpoint, T body) =>
+    endpoint.decodeRequest(_wire(endpoint.encodeRequest(body)));
+
+void main() {
+  test('the list survives the trip', () {
+    final list = StockListDto([_keg(), _bottles(-3)]);
+    final copy = StockListDto.fromJson(_wire(list.toJson()));
+    expect(copy, list);
+    expect(copy.hashCode, list.hashCode);
+    expect(copy, isNot(StockListDto([_keg(), _bottles(3)])));
+    expect(_keg().withLevel(const StockLevel(inStock: 0)), isNot(_keg()));
+  });
+
+  test('says what staff have to do', () {
+    expect(_keg().isLow, isFalse);
+    expect(_keg(inStock: 1).isLow, isTrue);
+    expect(_keg().needsNext, isFalse);
+    expect(_keg(openMl: 0).needsNext, isTrue);
+    expect(_keg(openMl: -20, inStock: 0).needsNext, isFalse);
+    expect(_bottles(6).isLow, isFalse);
+    expect(_bottles(5).isLow, isTrue);
+    expect(_bottles(5).needsNext, isFalse);
+  });
+
+  test('damaged data names the field', () {
+    for (final name in ['id', 'name', 'containerMl', 'inStock', 'openMl']) {
+      expect(
+        () => StockItemDto.fromJson({..._keg().toJson(), name: 1.5}),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', name)),
+      );
+    }
+    expect(
+      () => StockUseDto.fromJson({..._use.toJson(), 'amount': '500'}),
+      throwsArgumentError,
+    );
+  });
+
+  test('requests survive the trip', () {
+    for (final (id, containerMl) in [(null, null), ('s1', 50000)]) {
+      final sent = _send(
+        saveStockItem,
+        SaveStockItemRequest(
+          id: id,
+          name: 'Lager',
+          containerMl: containerMl,
+          lowAt: 1,
+          uses: const [_use],
+        ),
+      );
+      expect(
+        (sent.id, sent.name, sent.containerMl, sent.lowAt, sent.uses.single),
+        (id, 'Lager', containerMl, 1, _use),
+      );
+    }
+    const level = StockLevel(inStock: 3, openMl: 700);
+    final count = _send(countStock, const CountStockRequest('s1', level));
+    expect((count.id, count.level), ('s1', level));
+    final came = _send(receiveStock, const ReceiveStockRequest('s1', count: 4));
+    expect((came.id, came.count), ('s1', 4));
+    final next = _send(
+      openContainer,
+      const OpenContainerRequest('s1', inStock: 2),
+    );
+    expect((next.id, next.inStock), ('s1', 2));
+    expect(_send(deleteStockItem, const StockIdRequest('s1')).id, 's1');
+  });
+}
