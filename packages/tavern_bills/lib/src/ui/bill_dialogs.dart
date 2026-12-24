@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/bills_cubit.dart';
@@ -63,6 +64,35 @@ Future<BillTableDto?> pickTable(
       actions: [_cancelButton(context, strings)],
     ),
   );
+}
+
+/// Asks whether to record a payment, because nobody can undo that.
+Future<bool> confirmPayment(
+  BuildContext context, {
+  required PaymentMethod method,
+  required Money amount,
+}) async {
+  final strings = BillsStrings.of(context);
+  final isSure = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      title: Text(strings.takeQuestion(method, amount)),
+      content: Text(strings.cannotUndo),
+      actions: [
+        _cancelButton(context, strings),
+        control(
+          'confirm_button',
+          (key) => FilledButton(
+            key: key,
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(strings.take(amount)),
+          ),
+        ),
+      ],
+    ),
+  );
+  return isSure ?? false;
 }
 
 Widget _cancelButton(BuildContext context, BillsStrings strings) => control(
