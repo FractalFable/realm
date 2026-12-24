@@ -92,14 +92,41 @@ class _Setup extends StatelessWidget {
           ),
         ),
       ],
-      _method(context, 'cash', strings.cash, draft.cashMethodId, cubit.setCash),
-      _method(context, 'card', strings.card, draft.cardMethodId, cubit.setCard),
+      _method(
+        context,
+        'cash',
+        strings.cash,
+        draft.cashMethodId,
+        (id) => cubit.setCash(id!),
+      ),
+      _method(
+        context,
+        'card',
+        strings.card,
+        draft.cardMethodId,
+        (id) => cubit.setCard(id!),
+      ),
       if (draft.cashMethodId case final cash? when cash == draft.cardMethodId)
         Text(
           strings.sameMethod,
           key: const ValueKey('tavern_fiscal_same_method'),
           style: TextStyle(color: colorScheme.error),
         ),
+      _method(
+        context,
+        'online',
+        strings.online,
+        draft.onlineMethodId,
+        cubit.setOnline,
+        none: strings.notChosen,
+      ),
+      if (draft.cashMethodId case final cash? when cash == draft.onlineMethodId)
+        Text(
+          strings.onlineIsCash,
+          key: const ValueKey('tavern_fiscal_online_is_cash'),
+          style: TextStyle(color: colorScheme.error),
+        ),
+      Text(strings.onlineHelp),
       Semantics(
         identifier: 'tavern_fiscal_on',
         child: SwitchListTile(
@@ -196,14 +223,15 @@ class _Setup extends StatelessWidget {
     String key,
     String label,
     String? chosen,
-    ValueChanged<String> onChosen,
-  ) {
+    ValueChanged<String?> onChosen, {
+    String? none,
+  }) {
     final gone = FiscalSetupStrings.of(context).gone;
     final methods = tillLabels(ready.setup.paymentMethods);
     final isGone = chosen != null && ready.isGone(chosen);
     return Semantics(
       identifier: 'tavern_fiscal_$key',
-      child: DropdownButtonFormField<String>(
+      child: DropdownButtonFormField<String?>(
         key: ValueKey('tavern_fiscal_$key'),
         isExpanded: true,
         decoration: InputDecoration(
@@ -212,6 +240,7 @@ class _Setup extends StatelessWidget {
         ),
         initialValue: chosen,
         items: [
+          if (none != null) DropdownMenuItem(child: Text(none)),
           for (final MapEntry(key: id, value: name) in methods.entries)
             DropdownMenuItem(
               value: id,
@@ -223,9 +252,7 @@ class _Setup extends StatelessWidget {
           if (chosen != null && !methods.containsKey(chosen))
             DropdownMenuItem(value: chosen, child: Text(chosen)),
         ],
-        onChanged: methods.isEmpty || ready.isBusy
-            ? null
-            : (id) => onChosen(id!),
+        onChanged: methods.isEmpty || ready.isBusy ? null : onChosen,
       ),
     );
   }

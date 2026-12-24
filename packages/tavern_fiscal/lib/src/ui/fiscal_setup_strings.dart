@@ -21,6 +21,13 @@ enum FiscalSetupStrings {
     needsMethods: 'Choose what the till calls cash and card first.',
     cash: 'Cash',
     card: 'Card',
+    online: 'Paid online',
+    notChosen: 'Not chosen',
+    onlineIsCash:
+        'Online payments are cash in the till, so the drawer will not match.',
+    onlineHelp:
+        'Only needed if guests can pay online. Ask your accountant which one '
+        'it is. Without it, bills that are paid online wait for staff.',
     articles: 'Articles',
     articlesHelp:
         'Each item on the menu needs an article in the till, which decides its '
@@ -63,6 +70,14 @@ enum FiscalSetupStrings {
     needsMethods: 'Najprej izberite, kaj sta v blagajni gotovina in kartica.',
     cash: 'Gotovina',
     card: 'Kartica',
+    online: 'Plačano na spletu',
+    notChosen: 'Ni izbrano',
+    onlineIsCash:
+        'Spletna plačila so v blagajni gotovina, zato se predal ne bo ujemal.',
+    onlineHelp:
+        'Potrebno samo, če lahko gostje plačajo na spletu. Kaj izbrati, '
+        'vprašajte računovodstvo. Brez tega računi, plačani na spletu, čakajo '
+        'na osebje.',
     articles: 'Artikli',
     articlesHelp:
         'Vsaka postavka menija potrebuje artikel v blagajni, ki določa njen '
@@ -102,6 +117,10 @@ enum FiscalSetupStrings {
     required this.needsMethods,
     required this.cash,
     required this.card,
+    required this.online,
+    required this.notChosen,
+    required this.onlineIsCash,
+    required this.onlineHelp,
     required this.articles,
     required this.articlesHelp,
     required this.match,
@@ -131,6 +150,10 @@ enum FiscalSetupStrings {
   final String needsMethods;
   final String cash;
   final String card;
+  final String online;
+  final String notChosen;
+  final String onlineIsCash;
+  final String onlineHelp;
   final String articles;
   final String articlesHelp;
   final String match;

@@ -602,6 +602,8 @@ try {
     await staff.tap('tavern_fiscal_cash_1');
     await staff.tap('tavern_fiscal_card');
     await staff.tap('tavern_fiscal_card_2');
+    await staff.tap('tavern_fiscal_online');
+    await staff.tap('tavern_fiscal_online_2');
     await staff.tap('tavern_fiscal_match');
     await staff.sees('Found 1');
     await staff.tap('tavern_fiscal_on');
@@ -632,6 +634,23 @@ try {
     if (till.sales.length !== 2 || payments[0].payment_id !== 1 || articles[0].article_id !== 42) {
       throw new Error(`the till got ${JSON.stringify(till.sales)}`);
     }
+
+    // The till also makes the receipt when the guest pays online.
+    await guest.page.getByRole('button', { name: 'Back' }).click();
+    await guest.tap('tavern_order_add_lager');
+    await guest.tap('tavern_order_cart_button');
+    await guest.tap('tavern_order_place_button');
+    await guest.sees('Order 4: Sent');
+    await guest.page.getByRole('button', { name: 'Back' }).click();
+    await guest.page.waitForTimeout(500); // Until the menu has slid in.
+    await guest.tap('tavern_order_bill_button');
+    await guest.type('tavern_order_email_field', 'guest@example.com');
+    await guest.tap('tavern_order_pay_button');
+    await guest.page.getByRole('link', { name: 'Pay', exact: true }).click();
+    await guest.start();
+    await guest.sees('Your bill is paid');
+    for (let i = 0; i < 20 && till.sales.length < 3; i++) await staff.page.waitForTimeout(500);
+    if (till.sales[2]?.payments[0].payment_id !== 2) throw new Error(`the till got ${JSON.stringify(till.sales)}`);
   }
 
   // On a phone, the sections that do not fit are behind a button.
@@ -643,7 +662,7 @@ try {
   await staff.sees('Add table');
   if (problems.length) throw new Error(problems.join('\n'));
 
-  const [online, till] = deployed ? ['', ''] : [', also online', ', and the till made a receipt'];
+  const [online, till] = deployed ? ['', ''] : [', also online', ', and the till made receipts'];
   console.log(`ORDER_E2E_OK: a guest ordered, called, moved, and paid${online}, and the admin counted the cash, planned a shift, wrote a recipe, saved API keys, and got notifications${till}`);
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {

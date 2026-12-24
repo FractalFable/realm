@@ -171,6 +171,10 @@ class FiscalSetupCubit extends Cubit<FiscalSetupState> {
   /// Chooses what the till calls a card.
   void setCard(String id) => _edit((ready) => _copy(ready.draft, card: id));
 
+  /// Chooses what the till calls money that guests pay online, or nothing.
+  void setOnline(String? id) =>
+      _edit((ready) => _copy(ready.draft, online: () => id));
+
   /// Chooses the till's article for an item, or none.
   void setArticle(String itemId, String? articleId) => _edit(
     (ready) => _copy(
@@ -301,12 +305,13 @@ class FiscalSetupCubit extends Cubit<FiscalSetupState> {
     bool? isOn,
     String? cash,
     String? card,
+    String? Function()? online,
     Map<String, String>? articles,
   }) => FiscalSettingsDto(
     isOn: isOn ?? draft.isOn,
     cashMethodId: cash ?? draft.cashMethodId,
     cardMethodId: card ?? draft.cardMethodId,
-    onlineMethodId: draft.onlineMethodId,
+    onlineMethodId: online == null ? draft.onlineMethodId : online(),
     articleIds: articles ?? draft.articleIds,
   );
 
