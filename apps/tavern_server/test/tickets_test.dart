@@ -85,10 +85,42 @@ void main() {
           station: station,
           table: const GuestTableDto(name: '12', zone: 'Terrace'),
           placedAt: order.placedAt,
-          lines: [TicketLineDto(name: item.name, quantity: 2)],
+          lines: [
+            TicketLineDto(
+              itemId: item.id,
+              name: item.name,
+              quantity: 2,
+              hasRecipe: false,
+            ),
+          ],
           note: note,
         ),
     ]);
+  });
+
+  test('says what has a recipe, however many it has', () async {
+    await order([food, drink]);
+    Future<List<(String, bool)>> lines() async => [
+      for (final ticket in await tickets())
+        for (final line in ticket.lines) (line.itemId, line.hasRecipe),
+    ];
+    Future<void> write(String name, String? itemId) async {
+      final request = SaveRecipeRequest(
+        id: null,
+        name: name,
+        itemId: itemId,
+        makes: null,
+        ingredients: const ['1 onion'],
+        steps: const [],
+      );
+      expect((await venue.boss.call(saveRecipe, request)).isOk, isTrue);
+    }
+
+    await write('Dough', null);
+    expect(await lines(), [(drink.id, false), (food.id, false)]);
+    await write('Filling', food.id);
+    await write('Topping', food.id);
+    expect(await lines(), [(drink.id, false), (food.id, true)]);
   });
 
   test('the last part makes the order ready', () async {

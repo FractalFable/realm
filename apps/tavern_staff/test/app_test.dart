@@ -992,7 +992,12 @@ void main() {
     table: const GuestTableDto(name: '12', zone: null),
     placedAt: DateTime.now(),
     lines: [
-      TicketLineDto(name: LocalizedText(const {'en': 'Soup'}), quantity: 1),
+      TicketLineDto(
+        itemId: 'soup',
+        name: LocalizedText(const {'en': 'Soup'}),
+        quantity: 1,
+        hasRecipe: false,
+      ),
     ],
     note: null,
   );

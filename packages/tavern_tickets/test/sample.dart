@@ -9,6 +9,7 @@ TicketDto sampleTicket(
   PrepStation station = .kitchen,
   int minutesAgo = 5,
   String? note,
+  bool hasRecipe = false,
 }) => TicketDto(
   orderId: 'o$number',
   number: number,
@@ -17,8 +18,10 @@ TicketDto sampleTicket(
   placedAt: noon.subtract(Duration(minutes: minutesAgo)),
   lines: [
     TicketLineDto(
+      itemId: 'soup',
       name: LocalizedText(const {'en': 'Soup of the day', 'sl': 'Juha dneva'}),
       quantity: 2,
+      hasRecipe: hasRecipe,
     ),
   ],
   note: note,
