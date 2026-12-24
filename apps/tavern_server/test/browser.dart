@@ -36,6 +36,20 @@ class Browser(final int _port) {
         : Err(ApiError.fromJson(json));
   }
 
+  /// Gets the file at [path], as an image on a page does.
+  Future<({int status, HttpHeaders headers, List<int> body})> download(
+    String path,
+  ) async {
+    final request = await _client.open('GET', '127.0.0.1', _port, path);
+    request.headers.set('cookie', _cookieHeader);
+    final response = await request.close();
+    return (
+      status: response.statusCode,
+      headers: response.headers,
+      body: [for (final chunk in await response.toList()) ...chunk],
+    );
+  }
+
   /// Listens for live events, from a page of [site].
   Future<WebSocket> listen({String site = 'same-origin'}) => WebSocket.connect(
     'ws://127.0.0.1:$_port$liveUpdatesPath',
