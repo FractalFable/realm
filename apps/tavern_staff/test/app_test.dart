@@ -181,12 +181,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Staff'), findsNothing); // Not for everyone.
+    expect(find.text('More'), findsNothing); // Not for everyone.
 
     auth.session = auth.session!.copyWith(role: .admin);
     final context = tester.element(key('tavern_staff_scaffold'));
     await context.read<SessionCubit>().refresh();
     await tester.pumpAndSettle();
+    await tap(find.text('More'));
     await tap(find.text('Staff'));
     await tester.enterText(key('tavern_auth_password_field'), 'kava ob petih');
     await tap(key('tavern_auth_submit_button'));
@@ -217,7 +218,7 @@ void main() {
     auth.session = auth.session!.copyWith(role: .member);
     await context.read<SessionCubit>().refresh();
     await tester.pumpAndSettle();
-    expect(find.text('Staff'), findsNothing);
+    expect(find.text('More'), findsNothing);
     expect(find.text('Settings'), findsWidgets);
   });
 
@@ -284,6 +285,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tap(find.text('More'));
     await tap(find.text('Tables'));
     await tap(key('add_button'));
     await tester.enterText(key('name_field'), '12');
@@ -427,6 +429,7 @@ void main() {
         .element(key('tavern_staff_scaffold'))
         .read<SessionCubit>();
     SignedIn state() => sessions.state as SignedIn;
+    await tap(find.text('More'));
     await tap(find.text('Staff'));
 
     auth.session = auth.session!.copyWith(idleMinutes: 5);
@@ -835,6 +838,70 @@ void main() {
     ).colorScheme;
     expect(darkScheme.brightness, Brightness.dark);
     expect(darkScheme.primary, isNot(equals(lightScheme.primary)));
+  });
+
+  testWidgets('phones keep what does not fit behind a button', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    final auth = _signedIn();
+    auth.session = auth.session!.copyWith(role: .admin);
+    Finder key(String name) => find.byKey(ValueKey(name));
+    int shown() =>
+        tester.widget<NavigationBar>(key('tavern_staff_nav_bar')).selectedIndex;
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: auth,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
+        shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Tables'), findsNothing);
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(shown(), 0); // Only a choice in the menu changes the section.
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(key('tavern_staff_more_tables'), findsNothing);
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await tester.tap(key('tavern_staff_more_tables'));
+    await tester.pumpAndSettle();
+    expect(shown(), 4);
+    expect(key('tavern_staff_more_tables'), findsNothing);
+    expect(key('tavern_tables_add_button'), findsOneWidget);
+    await tester.tap(find.text('Bills'));
+    await tester.pumpAndSettle();
+    expect(shown(), 1);
+
+    // Another section closes the menu, and so does the end of the session.
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Orders'));
+    await tester.pumpAndSettle();
+    expect(key('tavern_staff_more_tables'), findsNothing);
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    auth.session = null;
+    await tester
+        .element(key('tavern_staff_scaffold'))
+        .read<SessionCubit>()
+        .refresh();
+    await tester.pumpAndSettle();
+    expect(key('tavern_staff_more_tables'), findsNothing);
+    semantics.dispose();
   });
 
   testWidgets('adapts between compact and expanded viewports and meets a11y', (
