@@ -1,0 +1,203 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../cubit/stock_cubit.dart';
+import 'stock_controls.dart';
+import 'stock_strings.dart';
+
+/// What there is in stock, and what needs attention first. Needs a
+/// [StockCubit] above it.
+class StockScreen extends StatelessWidget {
+  /// Creates the screen.
+  const StockScreen({required this.isAdmin, super.key});
+
+  /// Whether to offer what only admins may change.
+  final bool isAdmin;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = StockStrings.of(context);
+    final state = context.watch<StockCubit>().state;
+    return ListView(
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: .stretch,
+              children: [
+                _header(context, strings),
+                const SizedBox(height: 12),
+                ...switch (state) {
+                  StockLoading() => [
+                    Padding(
+                      padding: const EdgeInsets.all(48),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          semanticsLabel: strings.loading,
+                        ),
+                      ),
+                    ),
+                  ],
+                  StockFailure(:final error) => [
+                    const SizedBox(height: 32),
+                    Text(strings.explain(error), textAlign: .center),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: stockControl(
+                        'retry_button',
+                        (key) => FilledButton(
+                          key: key,
+                          onPressed: context.read<StockCubit>().retry,
+                          child: Text(strings.retry),
+                        ),
+                      ),
+                    ),
+                  ],
+                  StockReady(:final stock, :final staleBecause) => [
+                    if (staleBecause != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            strings.stale,
+                            key: const ValueKey('tavern_stock_stale'),
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (stock.items.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 32),
+                        child: Text(
+                          isAdmin ? strings.emptyForAdmin : strings.empty,
+                          textAlign: .center,
+                        ),
+                      ),
+                    for (final need in _Need.values)
+                      for (final item in stock.items)
+                        if (_Need.of(item) == need)
+                          _StockCard(
+                            key: ValueKey('stock ${item.id}'),
+                            item: item,
+                            need: need,
+                          ),
+                  ],
+                },
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _header(BuildContext context, StockStrings strings) => Semantics(
+    header: true,
+    child: Text(
+      strings.title,
+      style: Theme.of(context).textTheme.headlineSmall,
+    ),
+  );
+}
+
+/// What staff should do about something, most urgent first.
+enum _Need {
+  out,
+  next,
+  more,
+  nothing;
+
+  static _Need of(StockItemDto item) => item.level.isOut
+      ? out
+      : item.needsNext
+      ? next
+      : item.isLow
+      ? more
+      : nothing;
+}
+
+class _StockCard extends StatelessWidget {
+  const _StockCard({required this.item, required this.need, super.key});
+
+  final StockItemDto item;
+  final _Need need;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = StockStrings.of(context);
+    final theme = Theme.of(context);
+    final containerMl = item.containerMl;
+    return Card.outlined(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: .stretch,
+          spacing: 8,
+          children: [
+            MergeSemantics(
+              child: Column(
+                crossAxisAlignment: .stretch,
+                spacing: 8,
+                children: [
+                  Wrap(
+                    alignment: .spaceBetween,
+                    crossAxisAlignment: .center,
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      Text(item.name, style: theme.textTheme.titleMedium),
+                      if (need != .nothing) _badge(theme.colorScheme, strings),
+                    ],
+                  ),
+                  Text(
+                    strings.inStock(item),
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  if (containerMl != null) ...[
+                    Text(strings.open(item)),
+                    ExcludeSemantics(
+                      child: LinearProgressIndicator(
+                        value: (item.level.openMl / containerMl).clamp(0, 1),
+                        minHeight: 8,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _badge(ColorScheme colors, StockStrings strings) {
+    final (text, back, front) = switch (need) {
+      .out => (strings.out, colors.errorContainer, colors.onErrorContainer),
+      .next => (
+        strings.changeIt,
+        colors.primaryContainer,
+        colors.onPrimaryContainer,
+      ),
+      _ => (
+        strings.low,
+        colors.secondaryContainer,
+        colors.onSecondaryContainer,
+      ),
+    };
+    return DecoratedBox(
+      decoration: ShapeDecoration(color: back, shape: const StadiumBorder()),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Text(text, style: TextStyle(color: front)),
+      ),
+    );
+  }
+}

@@ -4,3 +4,4 @@ library;
 
 export 'src/cubit/stock_cubit.dart';
 export 'src/repositories/stock_repository.dart';
+export 'src/ui/stock_screen.dart';
