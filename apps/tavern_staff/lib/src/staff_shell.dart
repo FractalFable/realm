@@ -60,40 +60,46 @@ class _StaffShellState extends State<StaffShell> {
     final direct = sections.length <= _maxButtons
         ? sections.length
         : _maxButtons - 1;
-    return NavigationBar(
-      key: const ValueKey('tavern_staff_nav_bar'),
-      selectedIndex: min(selected, direct),
-      onDestinationSelected: (index) {
-        if (index < direct) {
-          _select(index);
-        } else {
-          _more.isOpen ? _more.close() : _more.open();
-        }
-      },
-      destinations: [
-        for (final section in sections.take(direct))
-          NavigationDestination(icon: _icon(section), label: section.label),
-        if (direct < sections.length)
-          NavigationDestination(
-            icon: MenuAnchor(
-              controller: _more,
-              menuChildren: [
-                for (final (index, section) in sections.indexed.skip(direct))
-                  MenuItemButton(
-                    key: ValueKey('tavern_staff_more_${section.key}'),
-                    leadingIcon: _icon(section),
-                    onPressed: () => _select(index),
-                    child: Text(section.label),
-                  ),
-              ],
-              child: Semantics(
-                identifier: 'tavern_staff_nav_more',
-                child: const Icon(Icons.more_horiz),
+    // In one group with the menu, or a second tap on "More" would close the menu
+    // and open it again.
+    return TapRegion(
+      groupId: _more,
+      child: NavigationBar(
+        key: const ValueKey('tavern_staff_nav_bar'),
+        selectedIndex: min(selected, direct),
+        onDestinationSelected: (index) {
+          if (index < direct) {
+            _more.close();
+            _select(index);
+          } else {
+            _more.isOpen ? _more.close() : _more.open();
+          }
+        },
+        destinations: [
+          for (final section in sections.take(direct))
+            NavigationDestination(icon: _icon(section), label: section.label),
+          if (direct < sections.length)
+            NavigationDestination(
+              icon: MenuAnchor(
+                controller: _more,
+                menuChildren: [
+                  for (final (index, section) in sections.indexed.skip(direct))
+                    MenuItemButton(
+                      key: ValueKey('tavern_staff_more_${section.key}'),
+                      leadingIcon: _icon(section),
+                      onPressed: () => _select(index),
+                      child: Text(section.label),
+                    ),
+                ],
+                child: Semantics(
+                  identifier: 'tavern_staff_nav_more',
+                  child: const Icon(Icons.more_horiz),
+                ),
               ),
+              label: 'More',
             ),
-            label: 'More',
-          ),
-      ],
+        ],
+      ),
     );
   }
 

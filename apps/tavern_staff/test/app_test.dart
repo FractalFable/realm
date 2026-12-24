@@ -869,6 +869,11 @@ void main() {
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
     expect(shown(), 0); // Only a choice in the menu changes the section.
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(key('tavern_staff_more_tables'), findsNothing);
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
@@ -881,7 +886,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(shown(), 1);
 
-    // A menu that is open closes with the session.
+    // Another section closes the menu, and so does the end of the session.
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Orders'));
+    await tester.pumpAndSettle();
+    expect(key('tavern_staff_more_tables'), findsNothing);
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
     auth.session = null;
