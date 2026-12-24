@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_shifts/src/ui/shift_dialogs.dart';
 import 'package:tavern_shifts/src/ui/shifts_strings.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
@@ -196,6 +197,55 @@ void main() {
     expect(_key('types_dialog'), findsNothing);
   });
 
+  testWidgets('leaves the kinds of shift when they are unknown', (
+    tester,
+  ) async {
+    // The change arrives, but the fetch after it does not.
+    final broken = _FailsAfterChange(repository.types);
+    repository = broken;
+    for (final change in ['add', 'delete']) {
+      broken.isBroken = false;
+      await pump(tester);
+      await tap(tester, 'types_button');
+      broken.isBroken = true;
+      if (change == 'add') {
+        await tap(tester, 'add_type_button');
+        await tester.enterText(_key('name_field'), 'Early');
+        await tester.enterText(_key('starts_field'), '8');
+        await tester.enterText(_key('ends_field'), '16');
+        await tap(tester, 'save_button');
+      } else {
+        await tap(tester, 'type_menu_eve');
+        await tap(tester, 'delete');
+        await tap(tester, 'confirm_button');
+      }
+      expect(_key('types_dialog'), findsNothing, reason: change);
+      expect(_key('retry_button'), findsOneWidget, reason: change);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('leaves the kinds of shift when no longer an admin', (
+    tester,
+  ) async {
+    final refusal = ApiError(code: .forbidden, message: 'No.');
+    await pump(tester);
+    for (final button in ['save_button', 'confirm_button']) {
+      await tap(tester, 'types_button');
+      await tap(tester, 'type_menu_eve');
+      await tap(tester, button == 'save_button' ? 'edit' : 'delete');
+      repository.errors.add(refusal);
+      await tap(tester, button);
+      expect(_key('types_dialog'), findsNothing, reason: button);
+    }
+    // The form for a shift closes too.
+    await tap(tester, 'menu_s1');
+    await tap(tester, 'edit');
+    repository.errors.add(refusal);
+    await tap(tester, 'save_button');
+    expect(_key('edit_dialog'), findsNothing);
+  });
+
   testWidgets('can retry, and speaks Slovenian', (tester) async {
     tester.platformDispatcher.localeTestValue = const Locale('sl');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
@@ -253,6 +303,9 @@ void main() {
 
       await pump(tester, brightness: brightness, seed: seed, size: size);
       await check();
+      await tap(tester, 'next_button');
+      await check(); // Has one more button.
+      await tap(tester, 'this_week_button');
       await tap(tester, 'types_button');
       await check();
       await tap(tester, 'close_types_button');
@@ -265,4 +318,15 @@ void main() {
       semantics.dispose();
     });
   }
+}
+
+/// Loses the connection as soon as [isBroken] is set, but after a change.
+final class _FailsAfterChange extends FakeShiftRepository {
+  _FailsAfterChange(List<ShiftTypeDto> types) : super(types: types);
+
+  bool isBroken = false;
+
+  @override
+  Future<ApiResult<ScheduleDto>> fetch(DateTime firstDay) async =>
+      isBroken ? Err(offline) : await super.fetch(firstDay);
 }

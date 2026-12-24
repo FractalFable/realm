@@ -79,24 +79,30 @@ Future<void> editShift(
   );
 }
 
-/// Opens the form for [type], or for a new one.
+/// Opens the form for [type], or for a new one. Returns the server's last
+/// answer, or `null` if nothing was sent.
 ///
 /// Needs a [ShiftsCubit] above [context].
-Future<void> editShiftType(BuildContext context, ShiftTypeDto? type) {
+Future<ApiResult<void>?> editShiftType(
+  BuildContext context,
+  ShiftTypeDto? type,
+) async {
   final cubit = context.read<ShiftsCubit>();
-  return showDialog(
+  ApiResult<void>? answer;
+  await showDialog<void>(
     context: context,
     barrierDismissible: false, // A stray tap would lose what is typed.
     builder: (_) => _ShiftDialog(
       title: (strings) => type == null ? strings.addType : strings.edit,
       name: type?.name,
       hours: type?.hours,
-      send: (_, _, name, hours) => cubit.change(
+      send: (_, _, name, hours) async => answer = await cubit.change(
         (shifts) =>
             shifts.saveType(.new(id: type?.id, name: name!, hours: hours)),
       ),
     ),
   );
+  return answer;
 }
 
 /// The minutes from midnight to a typed time, such as `16:00`, `16.00`, `1600`
