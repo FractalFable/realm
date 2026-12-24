@@ -39,9 +39,11 @@ void main() {
   late Browser boss;
   late Browser waiter;
   setUp(() async {
-    (:database, databaseUrl: _, :guest, :boss, :waiter) = await openVenue(
-      postgres,
-    );
+    final venue = await openVenue(postgres);
+    database = venue.database;
+    guest = venue.guest;
+    boss = venue.boss;
+    waiter = venue.waiter;
   });
 
   Future<MenuDto> menu() async =>
