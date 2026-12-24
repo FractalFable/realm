@@ -24,6 +24,26 @@ enum TablesStrings {
     zone: 'Area, such as Terrace (optional)',
     save: 'Save',
     cancel: 'Cancel',
+    floorPlan: 'Floor plan',
+    planHint: 'Drag the tables to where they stand. Tap one to change its size and shape.',
+    notOnPlan: 'Not on the plan yet',
+    move: 'Move',
+    left: 'Left',
+    up: 'Up',
+    down: 'Down',
+    right: 'Right',
+    width: 'Width',
+    narrower: 'Narrower',
+    wider: 'Wider',
+    length: 'Length',
+    shorter: 'Shorter',
+    longer: 'Longer',
+    round: 'Round',
+    takeOff: 'Take off the plan',
+    close: 'Close',
+    discard: 'Discard changes',
+    discardQuestion:
+        'What you changed on the plan is not saved yet, and will be lost.',
     invalidName: 'Enter up to $maxTableNameLength characters.',
     taken: 'There is already a table with this name in this area.',
     blocked: 'The browser blocked the new tab. Allow pop-ups for this page, and try again.',
@@ -53,6 +73,26 @@ enum TablesStrings {
     zone: 'Območje, na primer Terasa (neobvezno)',
     save: 'Shrani',
     cancel: 'Prekliči',
+    floorPlan: 'Tloris',
+    planHint: 'Povlecite mize tja, kjer stojijo. Dotaknite se mize, če želite spremeniti njeno velikost in obliko.',
+    notOnPlan: 'Še ni na tlorisu',
+    move: 'Premakni',
+    left: 'Levo',
+    up: 'Gor',
+    down: 'Dol',
+    right: 'Desno',
+    width: 'Širina',
+    narrower: 'Ožje',
+    wider: 'Širše',
+    length: 'Dolžina',
+    shorter: 'Krajše',
+    longer: 'Daljše',
+    round: 'Okrogla',
+    takeOff: 'Odstrani s tlorisa',
+    close: 'Zapri',
+    discard: 'Zavrzi spremembe',
+    discardQuestion:
+        'Spremembe na tlorisu še niso shranjene in bodo izgubljene.',
     invalidName: 'Vnesite največ $maxTableNameLength znakov.',
     taken: 'V tem območju že obstaja miza s tem imenom.',
     blocked: 'Brskalnik je preprečil nov zavihek. Dovolite pojavna okna za to stran in poskusite znova.',
@@ -82,6 +122,25 @@ enum TablesStrings {
     required this.zone,
     required this.save,
     required this.cancel,
+    required this.floorPlan,
+    required this.planHint,
+    required this.notOnPlan,
+    required this.move,
+    required this.left,
+    required this.up,
+    required this.down,
+    required this.right,
+    required this.width,
+    required this.narrower,
+    required this.wider,
+    required this.length,
+    required this.shorter,
+    required this.longer,
+    required this.round,
+    required this.takeOff,
+    required this.close,
+    required this.discard,
+    required this.discardQuestion,
     required this.invalidName,
     required this.taken,
     required this.blocked,
@@ -110,6 +169,25 @@ enum TablesStrings {
   final String zone;
   final String save;
   final String cancel;
+  final String floorPlan;
+  final String planHint;
+  final String notOnPlan;
+  final String move;
+  final String left;
+  final String up;
+  final String down;
+  final String right;
+  final String width;
+  final String narrower;
+  final String wider;
+  final String length;
+  final String shorter;
+  final String longer;
+  final String round;
+  final String takeOff;
+  final String close;
+  final String discard;
+  final String discardQuestion;
   final String invalidName;
   final String taken;
   final String blocked;
