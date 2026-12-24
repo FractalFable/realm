@@ -108,8 +108,8 @@ export 'src/venue/repositories/venue_repository.dart';
 /// The bar and the kitchen see their part of the orders in [tickets].
 /// Their screens hear about changes through [live], and their phones about new
 /// orders and calls through [push].
-/// Admins see in [statistics] how much the venue sells. Staff count the
-/// [stock].
+/// Admins see in [statistics] how much the venue sells. Orders take from the
+/// [stock], if the venue counts any.
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({

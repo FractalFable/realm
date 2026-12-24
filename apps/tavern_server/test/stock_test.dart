@@ -22,7 +22,18 @@ void main() {
   tearDownAll(() => postgres.stop());
 
   late OpenVenue venue;
-  setUp(() async => venue = await openVenue(postgres));
+  late TableDto table;
+  setUp(() async {
+    venue = await openVenue(postgres);
+    await venue.boss.call(
+      saveTable,
+      const SaveTableRequest(id: null, name: '1', zone: null),
+    );
+    table = (await venue.boss.call(
+      getTables,
+      _none,
+    )).valueOrNull!.tables.single;
+  });
 
   Future<StockItemDto> stock(String name) async => (await venue.waiter.call(
     getStock,
@@ -76,6 +87,37 @@ void main() {
       for (final item in category.items) item.id: item.isAvailable,
   };
 
+  Future<PlaceOrderRequest> request(Map<String, int> items) async {
+    final menu = (await venue.guest.call(getMenu, _none)).valueOrNull!;
+    final prices = {
+      for (final category in menu.categories)
+        for (final item in category.items) item.id: item.price.minorUnits,
+    };
+    return PlaceOrderRequest(
+      tableCode: table.code,
+      token: .random(),
+      items: [
+        for (final MapEntry(:key, :value) in items.entries)
+          OrderItemRequest(itemId: key, quantity: value),
+      ],
+      note: null,
+      expectedTotal: Money(
+        minorUnits: items.entries.fold(
+          0,
+          (sum, item) => sum + item.value * prices[item.key]!,
+        ),
+        currencyCode: 'EUR',
+      ),
+    );
+  }
+
+  Future<OrderDto> order(Map<String, int> items) async =>
+      (await venue.guest.call(placeOrder, await request(items))).valueOrNull!;
+
+  Future<ApiResult<void>> move(OrderDto order, OrderStatus status) => venue
+      .waiter
+      .call(setOrderStatus, SetOrderStatusRequest(order.id, status: status));
+
   void expectError(
     ApiResult<Object?> result,
     ApiErrorCode code, [
@@ -86,6 +128,86 @@ void main() {
       expect(result.errorOrNull!.fieldErrors, fields);
     }
   }
+
+  test('orders take from kegs and bottles, once each', () async {
+    await add(
+      'Keg',
+      const StockLevel(inStock: 2, openMl: 20000),
+      containerMl: 50000,
+      uses: [_lager],
+    );
+    await add(
+      'Lemonade',
+      const StockLevel(inStock: 10),
+      uses: [
+        _lemonade,
+        const StockUseDto(itemId: 'peanuts', amount: 2),
+      ],
+    );
+    final both = await request({'lager': 3, 'lemonade': 2, 'peanuts': 1});
+    // The guest's app sends it again if the answer gets lost.
+    await Future.wait([
+      for (var i = 0; i < 3; i++) venue.guest.call(placeOrder, both),
+    ]);
+    expect(
+      (await stock('Keg')).level,
+      const StockLevel(inStock: 2, openMl: 18500),
+    );
+    expect((await stock('Lemonade')).level, const StockLevel(inStock: 6));
+    await order({'tomato-soup': 1}); // Nobody counts soup.
+    expect((await stock('Lemonade')).level, const StockLevel(inStock: 6));
+  });
+
+  test('orders at the same time all count', () async {
+    await add(
+      'Keg',
+      const StockLevel(inStock: 0, openMl: 50000),
+      containerMl: 50000,
+      uses: [_lager],
+    );
+    await add('Bottles', const StockLevel(inStock: 9), uses: [_lemonade]);
+    final requests = [
+      for (var i = 0; i < 8; i++)
+        await request(
+          i.isEven ? {'lager': 1, 'lemonade': 1} : {'lemonade': 1, 'lager': 1},
+        ),
+    ];
+    final results = await Future.wait([
+      for (final request in requests) venue.guest.call(placeOrder, request),
+    ]);
+    expect(results.every((result) => result.isOk), isTrue);
+    expect((await stock('Keg')).level.openMl, 46000);
+    expect((await stock('Bottles')).level.inStock, 1);
+  });
+
+  test('what runs out is sold out, until there is some again', () async {
+    final id = await add(
+      'Bottles',
+      const StockLevel(inStock: 2),
+      uses: [
+        _lemonade,
+        const StockUseDto(itemId: 'white-wine', amount: 1),
+      ],
+    );
+    // Staff have marked this themselves, so it stays that way.
+    await venue.waiter.call(
+      setMenuItemAvailability,
+      const SetAvailabilityRequest('white-wine', isAvailable: false),
+    );
+    // More than there is: whoever counted may have missed one.
+    await order({'lemonade': 3});
+    expect((await stock('Bottles')).level.inStock, -1);
+    expect((await available())['lemonade'], isFalse);
+    expectError(
+      await venue.guest.call(placeOrder, await request({'lemonade': 1})),
+      .conflict,
+    );
+
+    await venue.waiter.call(receiveStock, ReceiveStockRequest(id, count: 24));
+    expect((await stock('Bottles')).level.inStock, 23);
+    final menu = await available();
+    expect((menu['lemonade'], menu['white-wine']), (true, false));
+  });
 
   test('staff can overrule the stock', () async {
     final id = await add(
@@ -123,6 +245,54 @@ void main() {
     expect((await available())['lemonade'], isFalse);
     await venue.boss.call(deleteStockItem, StockIdRequest(syrup));
     expect((await available())['lemonade'], isTrue);
+  });
+
+  test('a cancelled order gives back what nobody has made', () async {
+    await add('Bottles', const StockLevel(inStock: 2), uses: [_lemonade]);
+    final first = await order({'lemonade': 2});
+    expect((await available())['lemonade'], isFalse);
+    await move(first, .accepted);
+    await move(first, .cancelled);
+    expectError(await move(first, .cancelled), .conflict);
+    expect((await stock('Bottles')).level.inStock, 2);
+    expect((await available())['lemonade'], isTrue);
+
+    final made = await order({'lemonade': 1});
+    await move(made, .ready);
+    await move(made, .cancelled);
+    expect((await stock('Bottles')).level.inStock, 1);
+
+    // The bar has poured its part, and the kitchen has not started.
+    final half = await order({'lemonade': 1, 'tomato-soup': 1});
+    await venue.waiter.call(
+      finishTicket,
+      FinishTicketRequest(half.id, station: .bar),
+    );
+    await move(half, .cancelled);
+    expect((await stock('Bottles')).level.inStock, 0);
+  });
+
+  test('a later count wins over a cancelled order', () async {
+    final id = await add(
+      'Keg',
+      const StockLevel(inStock: 3, openMl: 5000),
+      containerMl: 50000,
+      uses: [_lager],
+    );
+    final before = await order({'lager': 2});
+    await count(id, 3, 4500);
+    final between = await order({'lager': 1});
+    await move(before, .cancelled);
+    expect((await stock('Keg')).level.openMl, 4000);
+    await venue.waiter.call(
+      openContainer,
+      OpenContainerRequest(id, inStock: 3),
+    );
+    await move(between, .cancelled);
+    expect(
+      (await stock('Keg')).level,
+      const StockLevel(inStock: 2, openMl: 50000),
+    );
   });
 
   test('opens one keg, also if two people say so', () async {
@@ -243,6 +413,34 @@ FROM stock_changes JOIN staff_profiles USING (account_id) ORDER BY id''');
     expect((await stock('Bottles')).uses, [_lemonade]);
     await venue.boss.call(deleteMenuItem, const MenuEntryIdRequest('lemonade'));
     expect((await stock('Bottles')).uses, isEmpty);
+  });
+
+  test('imports, orders and counts at once do not get stuck', () async {
+    final id = await add(
+      'Bottles',
+      const StockLevel(inStock: 1),
+      uses: [
+        _lemonade,
+        const StockUseDto(itemId: 'peanuts', amount: 1),
+      ],
+    );
+    final menu = await venue.database.menu.load();
+    await Future.wait([
+      for (var i = 0; i < 5; i++) ...[
+        venue.guest.call(placeOrder, await request({'peanuts': 1})).then((r) {
+          if (!r.isOk) {
+            expectError(r, .conflict, {'items': 'unavailable'});
+          }
+        }),
+        venue.database.menu.replace(menu),
+        count(id, i.isEven ? 0 : 1).then((r) => expect(r.isOk, isTrue)),
+        save(
+          'Bottles',
+          id: id,
+          uses: [if (i.isEven) _lemonade],
+        ).then((r) => expect(r.isOk, isTrue)),
+      ],
+    ]);
   });
 
   test('only admins say what to count, and guests see nothing', () async {

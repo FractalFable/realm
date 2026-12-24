@@ -49,6 +49,101 @@ WHERE id = ANY(@ids:_uuid) ORDER BY id FOR UPDATE'''),
   ];
 }
 
+/// Takes what a new order needs out of stock.
+Future<void> takeStock(TxSession tx, String orderId) async {
+  const uses = '''
+FROM order_lines l JOIN stock_uses u ON u.item_id = l.item_id
+WHERE l.order_id = @order:uuid''';
+  final ids = await tx.execute(
+    Sql.named('SELECT DISTINCT u.stock_id::text $uses'),
+    parameters: {'order': orderId},
+  );
+  final locked = await lockStock(tx, [
+    for (final row in ids) row.first! as String,
+  ]);
+  if (locked.isEmpty) {
+    return;
+  }
+  // Again, because an admin may have changed the uses before the lock.
+  final rows = await tx.execute(
+    Sql.named('''
+SELECT u.stock_id::text, sum(l.quantity * u.amount)::int8 $uses
+GROUP BY u.stock_id'''),
+    parameters: {'order': orderId},
+  );
+  final amounts = {for (final row in rows) row[0]! as String: row[1]! as int};
+  await changeLevels(
+    tx,
+    {
+      for (final stock in locked)
+        if (amounts[stock.id] case final amount?)
+          stock: stock.containerMl == null
+              ? StockLevel(inStock: stock.level.inStock - amount)
+              : StockLevel(
+                  inStock: stock.level.inStock,
+                  openMl: stock.level.openMl - amount,
+                ),
+    },
+    .sold,
+    orderId: orderId,
+  );
+}
+
+/// Puts back what a cancelled order had taken, unless somebody has made a part
+/// of it already.
+///
+/// What staff have counted since then stays as they said, and so does a
+/// container that they have opened since then.
+Future<void> returnStock(
+  TxSession tx,
+  String orderId, {
+  required String accountId,
+}) async {
+  final sold = await tx.execute(
+    Sql.named('''
+SELECT stock_id::text, in_stock, open_ml, id FROM stock_changes
+WHERE order_id = @order:uuid AND kind = 'sold'
+  AND NOT EXISTS (SELECT 1 FROM order_finished_parts
+    WHERE order_id = @order:uuid)
+  AND NOT EXISTS (SELECT 1 FROM order_status_changes
+    WHERE order_id = @order:uuid AND status = 'ready')'''),
+    parameters: {'order': orderId},
+  );
+  final locked = await lockStock(tx, [
+    for (final row in sold) row.first! as String,
+  ]);
+  if (locked.isEmpty) {
+    return;
+  }
+  final counted = await tx.execute(
+    Sql.named('''
+SELECT DISTINCT c.stock_id::text FROM stock_changes c
+JOIN stock_changes s ON s.stock_id = c.stock_id AND s.id < c.id
+WHERE s.order_id = @order:uuid AND s.kind = 'sold'
+  AND c.kind IN ('counted', 'opened')'''),
+    parameters: {'order': orderId},
+  );
+  final skipped = {for (final row in counted) row.first! as String};
+  final taken = {
+    for (final row in sold)
+      row[0]! as String: (inStock: row[1]! as int, openMl: row[2]! as int),
+  };
+  await changeLevels(
+    tx,
+    {
+      for (final stock in locked)
+        if (!skipped.contains(stock.id))
+          stock: StockLevel(
+            inStock: stock.level.inStock - taken[stock.id]!.inStock,
+            openMl: stock.level.openMl - taken[stock.id]!.openMl,
+          ),
+    },
+    .returned,
+    orderId: orderId,
+    accountId: accountId,
+  );
+}
+
 /// Stores the new levels of locked rows, and why they changed.
 ///
 /// The moment something runs out, its items on the menu become sold out. Once
