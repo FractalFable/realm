@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
+import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
@@ -69,6 +70,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -101,6 +103,7 @@ void main() {
           orderRepository: FakeOrderBoardRepository(),
           shiftRepository: FakeShiftRepository(),
           integrationRepository: FakeIntegrationRepository(),
+          billRepository: FakeBillRepository(),
         ),
       );
       await tester.pumpAndSettle();
@@ -140,6 +143,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -166,6 +170,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -225,6 +230,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -265,6 +271,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -299,6 +306,7 @@ void main() {
 
     await tester.pumpWidget(
       TavernStaffApp(
+        billRepository: FakeBillRepository(),
         bootstrap: _venue,
         authRepository: auth,
         staffRepository: FakeStaffRepository(const []),
@@ -339,6 +347,7 @@ void main() {
 
     await tester.pumpWidget(
       TavernStaffApp(
+        billRepository: FakeBillRepository(),
         bootstrap: _venue,
         authRepository: auth,
         staffRepository: FakeStaffRepository(const []),
@@ -398,6 +407,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -459,6 +469,7 @@ void main() {
         orderRepository: orders,
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -477,6 +488,65 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('tavern_auth_sign_out_button')));
     await tester.pumpAndSettle();
     expect(orders.isListening, isFalse);
+  });
+
+  testWidgets('a payment without an answer is not forgotten in between', (
+    tester,
+  ) async {
+    const table = BillTableDto(
+      id: 't1',
+      table: GuestTableDto(name: '12', zone: null),
+    );
+    final total = order(1).total;
+    final bills = FakeBillRepository(
+      tables: const [table],
+      bills: [
+        BillDto(
+          id: 'b1',
+          table: table,
+          openedAt: DateTime.now(),
+          orders: [order(1)],
+          payments: const [],
+          total: total,
+          due: total,
+        ),
+      ],
+    );
+    addTearDown(bills.close);
+    await tester.pumpWidget(
+      TavernStaffApp(
+        integrationRepository: FakeIntegrationRepository(),
+        shiftRepository: FakeShiftRepository(),
+        bootstrap: _venue,
+        authRepository: _signedIn(),
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        billRepository: bills,
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(String id) async {
+      await tester.tap(find.byKey(ValueKey('tavern_bills_$id')));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.text('Bills'));
+    await tester.pumpAndSettle();
+    await tap('open_12');
+    await tap('cash_button');
+    bills.errors.add(ApiError(code: .networkError, message: 'Lost.'));
+    await tap('confirm_button');
+    await tap('close_button');
+    await tester.tap(find.text('Menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bills'));
+    await tester.pumpAndSettle();
+    await tap('open_12');
+    await tap('pay_again_button');
+    expect(bills.sent.map((payment) => payment.key).toSet(), hasLength(1));
+    expect(bills.recorded, hasLength(1));
   });
 
   testWidgets('rings for a new order while the sound is on', (tester) async {
@@ -576,6 +646,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
         themeMode: .light,
       ),
     );
@@ -598,6 +669,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
         themeMode: .dark,
       ),
     );
@@ -626,6 +698,7 @@ void main() {
           orderRepository: FakeOrderBoardRepository(),
           shiftRepository: FakeShiftRepository(),
           integrationRepository: FakeIntegrationRepository(),
+          billRepository: FakeBillRepository(),
           themeMode: .light,
         ),
       );

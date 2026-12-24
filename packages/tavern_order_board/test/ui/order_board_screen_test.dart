@@ -111,6 +111,15 @@ void main() {
       find.text('Order 2: Someone else has already moved this order on.'),
       findsOneWidget,
     );
+    repository.errors.add(
+      ApiError(
+        code: .conflict,
+        message: 'Paid.',
+        fieldErrors: const {'payments': 'paid'},
+      ),
+    );
+    await tap(tester, 'next_2');
+    expect(find.textContaining('already paid for this order'), findsOneWidget);
     repository.say(const LiveLost());
     await tester.pumpAndSettle();
     expect(find.textContaining('No live connection'), findsOneWidget);
