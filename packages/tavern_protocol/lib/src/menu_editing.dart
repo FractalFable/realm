@@ -17,6 +17,9 @@ class const SaveMenuItemRequest({
   required final LocalizedText? description,
   required final Money price,
   required final Set<Allergen> allergens,
+
+  /// What guests can choose about it. With `null` that stays as it is.
+  final List<String>? optionGroupIds,
 }) {
   /// Decodes a [SaveMenuItemRequest] from JSON. The allergens have to be there,
   /// also if there are none, so that nobody forgets them.
@@ -34,7 +37,20 @@ class const SaveMenuItemRequest({
         },
         price: Money.fromJson(field(json, 'price')),
         allergens: listField(json, 'allergens', Allergen.fromName).toSet(),
+        optionGroupIds: json['optionGroupIds'] == null
+            ? null
+            : listField<String, String>(json, 'optionGroupIds', (id) => id),
       );
+
+  /// Copies this request so that it leaves the item's options as they are.
+  SaveMenuItemRequest withoutOptionGroups() => SaveMenuItemRequest(
+    id: id,
+    categoryId: categoryId,
+    name: name,
+    description: description,
+    price: price,
+    allergens: allergens,
+  );
 
   /// Serializes this request to JSON.
   Map<String, Object?> toJson() => {
@@ -47,6 +63,7 @@ class const SaveMenuItemRequest({
       for (final allergen in Allergen.values)
         if (allergens.contains(allergen)) allergen.name,
     ],
+    'optionGroupIds': ?optionGroupIds,
   };
 }
 
@@ -120,4 +137,74 @@ class const MenuEntryIdRequest(final String id) {
 
   /// Serializes this request to JSON.
   Map<String, Object?> toJson() => {'id': id};
+}
+
+/// An option as an admin entered it.
+@immutable
+class const SaveMenuOption({
+  /// The option to change, or `null` for a new one.
+  required final String? id,
+  required final LocalizedText name,
+
+  /// What it adds to the price of an item.
+  required final Money price,
+  required final Set<Allergen> allergens,
+}) {
+  /// Decodes a [SaveMenuOption] from JSON. The allergens have to be there, also
+  /// if there are none, so that nobody forgets them.
+  factory SaveMenuOption.fromJson(Map<String, Object?> json) => SaveMenuOption(
+    id: field(json, 'id'),
+    name: LocalizedText.fromJson(field(json, 'name')),
+    price: Money.fromJson(field(json, 'price')),
+    allergens: listField(json, 'allergens', Allergen.fromName).toSet(),
+  );
+
+  /// Serializes this option to JSON.
+  Map<String, Object?> toJson() => {
+    'id': ?id,
+    'name': name.toJson(),
+    'price': price.toJson(),
+    'allergens': [
+      for (final allergen in Allergen.values)
+        if (allergens.contains(allergen)) allergen.name,
+    ],
+  };
+}
+
+/// Adds a group of options, or changes one with all of its options. Whether an
+/// option is sold out has its own request, as for items.
+@immutable
+class const SaveOptionGroupRequest({
+  /// The group to change, or `null` for a new one.
+  required final String? id,
+  required final LocalizedText name,
+
+  /// How many options a guest has to pick.
+  required final int min,
+
+  /// How many options a guest can pick.
+  required final int max,
+
+  /// In the order in which guests see them. An option that is missing here is
+  /// deleted.
+  required final List<SaveMenuOption> options,
+}) {
+  /// Decodes a [SaveOptionGroupRequest] from JSON.
+  factory SaveOptionGroupRequest.fromJson(Map<String, Object?> json) =>
+      SaveOptionGroupRequest(
+        id: field(json, 'id'),
+        name: LocalizedText.fromJson(field(json, 'name')),
+        min: field(json, 'min'),
+        max: field(json, 'max'),
+        options: listField(json, 'options', SaveMenuOption.fromJson),
+      );
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'id': ?id,
+    'name': name.toJson(),
+    'min': min,
+    'max': max,
+    'options': [for (final option in options) option.toJson()],
+  };
 }

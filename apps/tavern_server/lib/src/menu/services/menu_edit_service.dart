@@ -21,6 +21,11 @@ class MenuEditService(final MenuEditRepository _menu) {
       if (description != null && !isMenuDescription(description))
         'description': 'invalid',
       if (!isMenuPrice(request.price.minorUnits)) 'price': 'invalid',
+      if (request.optionGroupIds case final ids?
+          when ids.length > maxOptionGroupsPerItem ||
+              ids.toSet().length != ids.length ||
+              ids.any(_isImpossible))
+        'optionGroupIds': 'invalid',
     };
     return errors.isEmpty
         ? await _ifId(
@@ -54,12 +59,52 @@ class MenuEditService(final MenuEditRepository _menu) {
   Future<ApiResult<void>> deleteCategory(String id) =>
       _ifId(id, () => _menu.deleteCategory(id));
 
+  /// Marks an option as sold out or available.
+  Future<ApiResult<void>> setOptionAvailability(
+    SetAvailabilityRequest request,
+  ) => _ifId(
+    request.id,
+    () => _menu.setOptionAvailability(request.id, value: request.isAvailable),
+  );
+
+  /// Adds or changes a group of options.
+  Future<ApiResult<void>> saveOptionGroup(
+    SaveOptionGroupRequest request,
+  ) async {
+    final SaveOptionGroupRequest(:name, :min, :max, :options) = request;
+    final ids = [for (final option in options) ?option.id];
+    final currencies = {
+      for (final option in options) option.price.currencyCode,
+    };
+    final errors = {
+      if (!isMenuName(name)) 'name': 'invalid',
+      if (!isChoiceRange(min: min, max: max, options: options.length))
+        'max': 'invalid',
+      if (ids.toSet().length != ids.length ||
+          options.any((option) => !isMenuName(option.name)))
+        'options': 'invalid',
+      if (currencies.length > 1 ||
+          options.any((option) => !isMenuPrice(option.price.minorUnits)))
+        'price': 'invalid',
+    };
+    return errors.isEmpty
+        ? await _ifId(request.id, () => _menu.saveOptionGroup(request))
+        : Err(_invalid(errors));
+  }
+
+  /// Deletes a group of options.
+  Future<ApiResult<void>> deleteOptionGroup(String id) =>
+      _ifId(id, () => _menu.deleteOptionGroup(id));
+
+  /// Whether [id] has a character that Postgres cannot even look for.
+  static bool _isImpossible(String id) => id.contains('\u0000');
+
   /// Runs [change], unless [id] has a character that Postgres cannot even look
   /// for. No such id exists.
   static Future<ApiResult<void>> _ifId(
     String? id,
     Future<ApiResult<void>> Function() change,
-  ) async => id != null && id.contains('\u0000')
+  ) async => id != null && _isImpossible(id)
       ? Err(ApiError(code: .notFound, message: 'No such id.'))
       : await change();
 

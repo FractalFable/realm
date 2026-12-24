@@ -195,7 +195,12 @@ RelicApp createTavernServerApp({
         registerAuthEndpoints(app, staff.auth, trustProxy: trustProxy);
         registerStaffEndpoints(app, staff);
         if (menuEditing != null) {
-          registerMenuEditEndpoints(app, menuEditing, staff.auth);
+          registerMenuEditEndpoints(
+            app,
+            menuEditing,
+            staff.auth,
+            hasOptions: capabilities.itemOptionsEnabled,
+          );
         }
         if (tables != null) {
           registerTableEndpoints(app, tables, staff.auth, limiter: reads());

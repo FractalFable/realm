@@ -69,6 +69,39 @@ const deleteMenuCategory = Endpoint<MenuEntryIdRequest, EmptyPayload>.post(
   encodeResponse: _encodeEmpty,
 );
 
+/// `POST /api/v1/menu/options/availability`: marks an option, such as oat milk,
+/// as sold out, or as available again. Everyone who is signed in can do this.
+const setMenuOptionAvailability =
+    Endpoint<SetAvailabilityRequest, EmptyPayload>.post(
+      '/api/v1/menu/options/availability',
+      decodeRequest: SetAvailabilityRequest.fromJson,
+      encodeRequest: _encodeAvailability,
+      decodeResponse: EmptyPayload.fromJson,
+      encodeResponse: _encodeEmpty,
+    );
+
+/// `POST /api/v1/menu/options/save`: adds or changes a group of options.
+const saveOptionGroup = Endpoint<SaveOptionGroupRequest, EmptyPayload>.post(
+  '/api/v1/menu/options/save',
+  decodeRequest: SaveOptionGroupRequest.fromJson,
+  encodeRequest: _encodeGroup,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
+/// `POST /api/v1/menu/options/delete`: deletes a group with its options. Items
+/// that had it stay on the menu without that choice.
+const deleteOptionGroup = Endpoint<MenuEntryIdRequest, EmptyPayload>.post(
+  '/api/v1/menu/options/delete',
+  decodeRequest: MenuEntryIdRequest.fromJson,
+  encodeRequest: _encodeId,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
+Map<String, Object?> _encodeGroup(SaveOptionGroupRequest value) =>
+    value.toJson();
+
 Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
 
 Map<String, Object?> _encodeAvailability(SetAvailabilityRequest value) =>
