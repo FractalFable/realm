@@ -1,8 +1,10 @@
 import 'package:realm_core/realm_core.dart';
 
 import '../pos_fiscal_provider.dart';
+import '../sales/till_reports.dart';
 import 'eblagajna_client.dart';
 import 'eblagajna_provider.dart';
+import 'eblagajna_reports.dart';
 
 /// The venue's eBlagajna, with whatever key there is just now.
 class EblagajnaTill(
@@ -12,10 +14,21 @@ class EblagajnaTill(
   ({String key, EblagajnaClient client})? _open;
 
   /// The till, or `null` without a key that can be one.
-  Future<PosFiscalProvider?> current() async {
+  Future<PosFiscalProvider?> current() async => switch (await _client()) {
+    null => null,
+    final client => EblagajnaProvider(client),
+  };
+
+  /// The till's sales reports, or `null` without a key that can be one.
+  Future<TillReports?> reports() async => switch (await _client()) {
+    null => null,
+    final client => EblagajnaReports(client),
+  };
+
+  Future<EblagajnaClient?> _client() async {
     final key = await _key();
     if (_open case (key: final known, :final client) when known == key) {
-      return EblagajnaProvider(client);
+      return client;
     }
     // Without closing the old one, because the worker may be about to use it.
     // It keeps no connections.
@@ -26,7 +39,7 @@ class EblagajnaTill(
     }
     final client = EblagajnaClient(account);
     _open = (key: key!, client: client);
-    return EblagajnaProvider(client);
+    return client;
   }
 
   /// Reads the key `eblagajna:<server>:<business>:<client>:<secret>`, a

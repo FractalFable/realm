@@ -43,6 +43,9 @@ class EblagajnaClient(
   final Duration _timeout = const Duration(seconds: 20),
   final DateTime Function() _now = DateTime.now,
 }) {
+  /// Names the business that this is for, without anything secret.
+  String get business => '${_account.server.host}/${_account.businessId}';
+
   final HttpClient _http = HttpClient()
     ..connectionTimeout = const Duration(seconds: 10)
     // A new connection each time. The service could close an old one just as a
