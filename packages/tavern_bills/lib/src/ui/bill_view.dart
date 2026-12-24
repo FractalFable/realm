@@ -9,6 +9,8 @@ import '../cubit/bills_cubit.dart';
 import 'bill_controls.dart';
 import 'bill_dialogs.dart';
 import 'bills_strings.dart';
+import 'part_choice.dart';
+import 'payment_controls.dart';
 
 /// Shows [bill] until the waiter closes it or it is no longer open. Returns
 /// what to tell the waiter then, or `null`.
@@ -37,12 +39,21 @@ class _BillViewState extends State<BillView> {
   /// The bill as it is now, or as it was last.
   late BillDto _bill = widget.bill;
 
+  PartChoice _choice = const PartChoice();
+  final _amount = TextEditingController();
+
   /// Whether this view waits for the answer to a change.
   bool _isActing = false;
 
   /// What became of the last change.
   String? _notice;
   bool _isError = false;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
 
   void _follow(BuildContext context, BillsState state) {
     if (state.bill(_bill.id) case final bill?) {
@@ -93,6 +104,45 @@ class _BillViewState extends State<BillView> {
     }
   }
 
+  /// Takes exactly [amount], which the waiter has seen. If the bill changes
+  /// meanwhile and less is due, the server refuses it.
+  Future<void> _pay(
+    PaymentMethod method,
+    Money amount, {
+    required bool isAgain,
+  }) async {
+    if (!isAgain) {
+      final isSure = await confirmPayment(
+        context,
+        method: method,
+        amount: amount,
+      );
+      if (!isSure || !mounted) {
+        return;
+      }
+    }
+    final strings = BillsStrings.of(context);
+    await _run((bills) async {
+      final result = await bills.pay(_bill, method, amount);
+      if (result is PaymentRecorded && mounted) {
+        setState(() => _choice = _choice.next());
+        _amount.clear();
+      }
+      return (
+        text: switch (result) {
+          PaymentRecorded(:final request) => strings.recorded(
+            request.method,
+            request.amount,
+          ),
+          PaymentRefused(:final error) => strings.explain(error),
+          PaymentUnanswered() || null => null, // The payment bar explains it.
+        },
+        isError: result is! PaymentRecorded,
+        closes: false,
+      );
+    });
+  }
+
   /// Moves [order], or the whole bill.
   Future<void> _move([OrderDto? order]) async {
     final strings = BillsStrings.of(context);
@@ -141,6 +191,7 @@ class _BillViewState extends State<BillView> {
     final strings = BillsStrings.of(context);
     final isPhone = MediaQuery.sizeOf(context).width < 600;
     final state = context.watch<BillsCubit>().state;
+    final unanswered = state.unanswered[_bill.id];
     final content = Column(
       mainAxisSize: isPhone ? .max : .min,
       crossAxisAlignment: .stretch,
@@ -149,7 +200,20 @@ class _BillViewState extends State<BillView> {
         if (_isActing) LinearProgressIndicator(semanticsLabel: strings.loading),
         // Not in the list below, where they could be out of sight.
         for (final text in [
-          if (state.error != null) LiveText(strings.outdated, id: 'outdated'),
+          if (state.error != null)
+            Row(
+              children: [
+                Expanded(child: LiveText(strings.outdated, id: 'outdated')),
+                control(
+                  'refresh_button',
+                  (key) => TextButton(
+                    key: key,
+                    onPressed: context.read<BillsCubit>().refresh,
+                    child: Text(strings.retry),
+                  ),
+                ),
+              ],
+            ),
           if (_notice case final notice?)
             LiveText(notice, id: 'notice', isError: _isError),
         ])
@@ -167,6 +231,17 @@ class _BillViewState extends State<BillView> {
             ),
           ),
         ),
+        if (_bill.due.minorUnits > 0 || unanswered != null)
+          PaymentBar(
+            // Not from a bill that is out of date: a share of the old rest
+            // would be too much.
+            amount: state.error == null ? _choice.of(_bill) : null,
+            unanswered: unanswered,
+            isBusy: _isActing,
+            strings: strings,
+            onPay: (method, amount) =>
+                unawaited(_pay(method, amount, isAgain: unanswered != null)),
+          ),
         const SizedBox(height: 16),
       ],
     );
@@ -180,6 +255,12 @@ class _BillViewState extends State<BillView> {
       ),
     );
   }
+
+  void _choose(PartChoice choice) => setState(() => _choice = choice);
+
+  /// Whether there is something to pay, and no payment to settle before that.
+  bool _canChoose(BillsState state) =>
+      _bill.due.minorUnits > 0 && !state.unanswered.containsKey(_bill.id);
 
   Widget _header(BuildContext context, BillsStrings strings) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
@@ -225,7 +306,18 @@ class _BillViewState extends State<BillView> {
           strings.someNotServed,
           key: const ValueKey('tavern_bills_not_served'),
         ),
-      for (final order in _bill.orders) ..._order(context, order, strings),
+      if (_canChoose(state)) ...[
+        const SizedBox(height: 8),
+        PartPicker(
+          bill: _bill,
+          choice: _choice,
+          amount: _amount,
+          strings: strings,
+          onChanged: _isActing ? null : _choose,
+        ),
+      ],
+      for (final order in _bill.orders)
+        ..._order(context, state, order, strings),
       const Divider(),
       _row(strings.total, _bill.total, strings, style: textTheme.titleMedium),
       for (final payment in _bill.payments)
@@ -250,6 +342,7 @@ class _BillViewState extends State<BillView> {
 
   List<Widget> _order(
     BuildContext context,
+    BillsState state,
     OrderDto order,
     BillsStrings strings,
   ) => [
@@ -276,12 +369,33 @@ class _BillViewState extends State<BillView> {
         ),
       ],
     ),
-    for (final line in order.lines)
+    for (final (index, line) in order.lines.indexed) ...[
       _row(
         '${line.quantity} × ${line.name.resolve(strings.name)}',
         line.price,
         strings,
       ),
+      if (_choice.mode == .lines && _canChoose(state))
+        CountStepper(
+          id: 'pick_${order.number}_$index',
+          label: strings.picked(
+            line.name.resolve(strings.name),
+            _choice.pickedOf(order, index),
+            line.quantity,
+          ),
+          count: _choice.pickedOf(order, index),
+          min: 0,
+          max: line.quantity,
+          strings: strings,
+          onChanged: _isActing
+              ? null
+              : (count) => _choose(
+                  _choice.copyWith(
+                    picked: {..._choice.picked, (order.id, index): count},
+                  ),
+                ),
+        ),
+    ],
   ];
 
   Widget _row(
@@ -303,7 +417,7 @@ class _BillViewState extends State<BillView> {
 }
 
 /// What to tell the waiter after a change, and whether the view then closes.
-typedef _Outcome = ({String text, bool isError, bool closes});
+typedef _Outcome = ({String? text, bool isError, bool closes});
 
 extension on OrderLineDto {
   /// What all of this line costs.

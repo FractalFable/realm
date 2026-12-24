@@ -35,6 +35,14 @@ enum BillsStrings {
     noOtherTable: 'There is no other table.',
     bothPaid: 'Both tables have part payments. One of them has to pay the rest first.',
     orderPaid: 'The guests have already paid for more than what would stay on this bill, so this order cannot move.',
+    partAll: 'Everything',
+    partAmount: 'Amount',
+    partSplit: 'Split equally',
+    partLines: 'Choose items',
+    less: 'Fewer',
+    more: 'More',
+    toTake: 'To take',
+    cannotUndo: 'You cannot undo this.',
     changed: 'The bill has changed. Look at it again.',
     gone: 'This bill is no longer open. It was paid or moved.',
     currency: 'That table has an open bill in another currency.',
@@ -66,6 +74,14 @@ enum BillsStrings {
     bothPaid:
         'Obe mizi imata delna plačila. Ena mora najprej plačati preostanek.',
     orderPaid: 'Gostje so že plačali več, kot bi ostalo na tem računu, zato tega naročila ni mogoče premakniti.',
+    partAll: 'Vse',
+    partAmount: 'Znesek',
+    partSplit: 'Razdeli enako',
+    partLines: 'Izberi postavke',
+    less: 'Manj',
+    more: 'Več',
+    toTake: 'Za prevzem',
+    cannotUndo: 'Tega ni mogoče razveljaviti.',
     changed: 'Račun se je spremenil. Znova ga poglejte.',
     gone: 'Ta račun ni več odprt. Plačan je ali premaknjen.',
     currency: 'Ta miza ima odprt račun v drugi valuti.',
@@ -96,6 +112,14 @@ enum BillsStrings {
     required this.noOtherTable,
     required this.bothPaid,
     required this.orderPaid,
+    required this.partAll,
+    required this.partAmount,
+    required this.partSplit,
+    required this.partLines,
+    required this.less,
+    required this.more,
+    required this.toTake,
+    required this.cannotUndo,
     required this.changed,
     required this.gone,
     required this.currency,
@@ -125,6 +149,14 @@ enum BillsStrings {
   final String noOtherTable;
   final String bothPaid;
   final String orderPaid;
+  final String partAll;
+  final String partAmount;
+  final String partSplit;
+  final String partLines;
+  final String less;
+  final String more;
+  final String toTake;
+  final String cannotUndo;
   final String changed;
   final String gone;
   final String currency;
@@ -198,6 +230,56 @@ enum BillsStrings {
   String method(PaymentMethod method) => switch (method) {
     .cash => cash,
     .card => card,
+  };
+
+  /// Says how many people still share the bill.
+  String people(int count) => switch (this) {
+    en => 'People who still pay: $count',
+    sl => 'Oseb, ki še plačajo: $count',
+  };
+
+  /// Says how many of [item] the guest pays.
+  String picked(String item, int count, int quantity) => switch (this) {
+    en => '$item: $count of $quantity',
+    sl => '$item: $count od $quantity',
+  };
+
+  /// Says what one can type while [due] is left to pay.
+  String wrongAmount(Money due) => switch (this) {
+    en => 'Type an amount up to ${price(due)}.',
+    sl => 'Vpišite znesek do ${price(due)}.',
+  };
+
+  /// Asks whether to record a payment.
+  String takeQuestion(PaymentMethod method, Money amount) => switch (this) {
+    en => 'Take ${price(amount)} ${method == .cash ? 'in cash' : 'by card'}?',
+    sl =>
+      'Prevzamete ${price(amount)} '
+          '${method == .cash ? 'v gotovini' : 's kartico'}?',
+  };
+
+  /// Agrees to [takeQuestion].
+  String take(Money amount) => switch (this) {
+    en => 'Take ${price(amount)}',
+    sl => 'Prevzemi ${price(amount)}',
+  };
+
+  /// Says which payment is recorded.
+  String recorded(PaymentMethod method, Money amount) => switch (this) {
+    en => 'Recorded: ${price(amount)}, ${this.method(method)}.',
+    sl => 'Zabeleženo: ${price(amount)}, ${this.method(method)}.',
+  };
+
+  /// Says that the answer to a payment got lost.
+  String unknown(PaymentMethod method, Money amount) => switch (this) {
+    en =>
+      'We do not know whether this was recorded: ${price(amount)}, '
+          '${this.method(method)}. Try again before you take more money. It '
+          'never counts twice.',
+    sl =>
+      'Ne vemo, ali je to zabeleženo: ${price(amount)}, '
+          '${this.method(method)}. Poskusite znova, preden vzamete več '
+          'denarja. Nikoli se ne šteje dvakrat.',
   };
 
   /// What to tell the waiter about [error].

@@ -21,6 +21,9 @@ class FakeBillRepository implements BillRepository {
   /// The errors for the next calls, whatever they are. Nothing happens then.
   final List<ApiError> errors = [];
 
+  /// The errors for the next fetches only.
+  final List<ApiError> fetchErrors = [];
+
   /// How many of the next changes happen without their answer arriving.
   int lostAnswers = 0;
 
@@ -71,7 +74,8 @@ class FakeBillRepository implements BillRepository {
   @override
   Future<ApiResult<OpenBillsDto>> fetch() async {
     fetches++;
-    final error = errors.isEmpty ? null : errors.removeAt(0);
+    final queue = fetchErrors.isEmpty ? errors : fetchErrors;
+    final error = queue.isEmpty ? null : queue.removeAt(0);
     final open = OpenBillsDto(bills: bills, tables: tables);
     await delay;
     return error == null ? Ok(open) : Err(error);
