@@ -10,6 +10,8 @@ import '../menu/repositories/postgres_menu_repository.dart';
 import '../menu/services/menu_edit_service.dart';
 import '../orders/repositories/order_repository.dart';
 import '../orders/services/order_service.dart';
+import '../shifts/repositories/shift_repository.dart';
+import '../shifts/services/shift_service.dart';
 import '../staff/repositories/staff_repository.dart';
 import '../staff/services/staff_service.dart';
 import '../tables/repositories/table_repository.dart';
@@ -88,6 +90,9 @@ final class TavernDatabase._(final Pool<void> _pool) {
     OrderRepository(_pool),
     onChanged: () => live.publish(ordersChangedEvent),
   );
+
+  /// Who works when.
+  late final ShiftService shifts = ShiftService(ShiftRepository(_pool));
 
   /// Tells the staff's screens about changes.
   final LiveHub live = LiveHub();

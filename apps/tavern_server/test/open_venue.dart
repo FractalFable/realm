@@ -40,6 +40,7 @@ Future<OpenVenue> openVenue(
     menuEditing: database.menuEditing,
     tables: database.tables,
     orders: database.orders,
+    shifts: database.shifts,
     live: database.live,
     capabilities: VenueCapabilities(onlineOrderingEnabled: onlineOrdering),
   );
