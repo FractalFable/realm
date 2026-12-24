@@ -13,9 +13,12 @@ import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_staff/src/app.dart';
+import 'package:tavern_staff/src/muted_sounds.dart';
 import 'package:tavern_staff/src/order_board.dart';
+import 'package:tavern_staff/src/station_display.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 import 'package:tavern_tables/tavern_tables.dart';
+import 'package:tavern_tickets/tavern_tickets.dart';
 
 final _venue = VenueBootstrap(
   branding: VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
@@ -68,6 +71,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -101,6 +105,7 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          ticketRepository: FakeTicketRepository(),
           shiftRepository: FakeShiftRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
@@ -141,6 +146,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -168,6 +174,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -228,6 +235,7 @@ void main() {
         menuRepository: menu,
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -269,6 +277,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: tables,
         orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -313,6 +322,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
         shiftRepository: shifts,
         integrationRepository: FakeIntegrationRepository(),
       ),
@@ -354,6 +364,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: integrations,
       ),
@@ -405,6 +416,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -467,6 +479,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: orders,
+        ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -532,6 +545,7 @@ void main() {
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
         billRepository: bills,
+        ticketRepository: FakeTicketRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -566,8 +580,11 @@ void main() {
         home: Scaffold(
           body: RepositoryProvider<OrderBoardRepository>.value(
             value: orders,
-            child: BlocProvider(
-              create: (_) => SessionCubit(_signedIn()),
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider(create: (_) => SessionCubit(_signedIn())),
+                BlocProvider(create: (_) => MutedSounds()),
+              ],
               child: OrderListener(
                 onRing: () => rings++,
                 child: const OrderBoardSection(),
@@ -595,6 +612,134 @@ void main() {
     await tester.tap(sound); // It rings once to show how it sounds.
     await tester.pumpAndSettle();
     await arrive(3);
+    expect(rings, 3);
+  });
+
+  TicketDto ticket(int number, PrepStation station) => TicketDto(
+    orderId: 'o$number',
+    number: number,
+    station: station,
+    table: const GuestTableDto(name: '12', zone: null),
+    placedAt: DateTime.now(),
+    lines: [
+      TicketLineDto(name: LocalizedText(const {'en': 'Soup'}), quantity: 1),
+    ],
+    note: null,
+  );
+
+  testWidgets('the orders lead to the display of the kitchen, and back', (
+    tester,
+  ) async {
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Future<void> tap(String name) async {
+      await tester.tap(key(name));
+      await tester.pumpAndSettle();
+    }
+
+    final auth = _signedIn();
+    final tickets = FakeTicketRepository([
+      ticket(1, .bar),
+      ticket(2, .kitchen),
+    ]);
+    addTearDown(tickets.close);
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: auth,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: tickets,
+        billRepository: FakeBillRepository(),
+        shiftRepository: FakeShiftRepository(),
+        integrationRepository: FakeIntegrationRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap('tavern_staff_open_kitchen');
+    expect(find.text('Kitchen (1)'), findsOneWidget);
+    expect(find.text('Ana'), findsOneWidget);
+    await tap('tavern_tickets_done_2');
+    expect(tickets.tickets.single.number, 1);
+    await tap('tavern_staff_back_button');
+    expect(key('tavern_staff_scaffold'), findsOneWidget);
+    expect(tickets.isListening, isFalse);
+
+    // A sound that is off stays off, each on its own.
+    final isOff = find.byIcon(Icons.notifications_off_outlined);
+    await tap('tavern_board_sound_button');
+    await tap('tavern_staff_open_kitchen');
+    expect(isOff, findsNothing);
+    await tap('tavern_tickets_sound_button');
+    await tap('tavern_staff_back_button');
+    expect(isOff, findsOneWidget);
+    await tap('tavern_board_sound_button');
+    await tap('tavern_staff_open_kitchen');
+    expect(isOff, findsOneWidget);
+    await tap('tavern_staff_back_button');
+    expect(isOff, findsNothing);
+
+    // The session ends while the display is open.
+    await tap('tavern_staff_open_bar');
+    auth.session = null;
+    tickets.errors.add(ApiError(code: .unauthorized, message: 'Who?'));
+    await tap('tavern_tickets_done_1');
+    expect(key('tavern_auth_email_field'), findsOneWidget);
+    expect(tickets.isListening, isFalse);
+  });
+
+  testWidgets('a display has an address, but only for staff', (tester) async {
+    await openAt(tester, '/bar', FakeAuthRepository());
+    expect(
+      find.byKey(const ValueKey('tavern_auth_email_field')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a display rings for its own orders while the sound is on', (
+    tester,
+  ) async {
+    final tickets = FakeTicketRepository();
+    addTearDown(tickets.close);
+    var rings = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RepositoryProvider<TicketRepository>.value(
+          value: tickets,
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider(create: (_) => SessionCubit(_signedIn())),
+              BlocProvider(create: (_) => MutedSounds()),
+            ],
+            child: StationDisplay(
+              venueName: 'Example Venue',
+              station: .bar,
+              onRing: () => rings++,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> arrive(int number, PrepStation station) async {
+      tickets
+        ..tickets = [...tickets.tickets, ticket(number, station)]
+        ..sayChanged();
+      await tester.pumpAndSettle();
+    }
+
+    final sound = find.byKey(const ValueKey('tavern_tickets_sound_button'));
+    await arrive(1, .bar);
+    await arrive(2, .kitchen);
+    expect(rings, 1);
+    await tester.tap(sound);
+    await tester.pumpAndSettle();
+    await arrive(3, .bar);
+    expect(rings, 1);
+    await tester.tap(sound); // It rings once to show how it sounds.
+    await tester.pumpAndSettle();
+    await arrive(4, .bar);
     expect(rings, 3);
   });
 
@@ -652,6 +797,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -675,6 +821,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         integrationRepository: FakeIntegrationRepository(),
         billRepository: FakeBillRepository(),
@@ -704,6 +851,7 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          ticketRepository: FakeTicketRepository(),
           shiftRepository: FakeShiftRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),

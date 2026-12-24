@@ -254,6 +254,15 @@ try {
   await guest.sees('Order 1: Being prepared', 20000); // It asks every 15 seconds.
   await guest.page.screenshot({ path: join(outDir, 'guest.png') });
 
+  // The bar makes all of it, so the order is ready.
+  await staff.tap('tavern_staff_open_bar');
+  await staff.sees('Bar (1)');
+  await staff.page.screenshot({ path: join(outDir, 'bar.png') });
+  await staff.tap('tavern_tickets_done_1');
+  await staff.sees('Nothing to make');
+  await staff.tap('tavern_staff_back_button');
+  await staff.sees('Ready (1)');
+
   await staff.tap('tavern_staff_nav_bills');
   await staff.tap('tavern_bills_open_12');
   await staff.tap('tavern_bills_move_button');

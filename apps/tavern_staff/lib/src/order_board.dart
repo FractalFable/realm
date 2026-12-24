@@ -1,14 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
+
+import 'muted_sounds.dart';
+import 'station_display.dart';
 
 /// Listens for orders and calls in every section of the app, so that a new one
 /// rings also while somebody edits the menu. It needs an [OrderBoardRepository]
-/// above it.
-class OrderListener extends StatefulWidget {
+/// and [MutedSounds] above it.
+class OrderListener extends StatelessWidget {
   /// Creates the listener around [child].
   const OrderListener({
     required this.child,
@@ -23,51 +28,36 @@ class OrderListener extends StatefulWidget {
   final void Function() onRing;
 
   @override
-  State<OrderListener> createState() => _OrderListenerState();
-}
-
-class _OrderListenerState extends State<OrderListener> {
-  bool _isSoundOn = true;
-
-  void _setSound(bool isOn) {
-    setState(() => _isSoundOn = isOn);
-    if (isOn) {
-      widget.onRing(); // So that the waiter knows how it sounds.
-    }
-  }
-
-  @override
   Widget build(BuildContext context) => BlocProvider(
     lazy: false,
     create: (context) {
       // Answers can come after the person has signed out.
       final sessions = context.read<SessionCubit>();
+      final muted = context.read<MutedSounds>();
       return OrderBoardCubit(
         context.read<OrderBoardRepository>(),
         onArrival: () {
-          if (_isSoundOn) {
-            widget.onRing();
+          if (!muted.state.contains(_sound)) {
+            onRing();
           }
         },
         onRefused: () => unawaited(sessions.refresh()),
       )..start();
     },
-    child: _Sound(isOn: _isSoundOn, onChanged: _setSound, child: widget.child),
+    child: _Ring(onRing: onRing, child: child),
   );
 }
 
-class _Sound extends InheritedWidget {
-  const _Sound({
-    required this.isOn,
-    required this.onChanged,
-    required super.child,
-  });
+/// The name of the sound for new orders in [MutedSounds].
+const _sound = 'orders';
 
-  final bool isOn;
-  final ValueChanged<bool> onChanged;
+class _Ring extends InheritedWidget {
+  const _Ring({required this.onRing, required super.child});
+
+  final void Function() onRing;
 
   @override
-  bool updateShouldNotify(_Sound old) => old.isOn != isOn;
+  bool updateShouldNotify(_Ring old) => old.onRing != onRing;
 }
 
 /// The orders section, for everyone who is signed in. It needs an
@@ -78,10 +68,46 @@ class OrderBoardSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sound = context.dependOnInheritedWidgetOfExactType<_Sound>()!;
-    return OrderBoardScreen(
-      isSoundOn: sound.isOn,
-      onSoundChanged: sound.onChanged,
+    final ring = context.dependOnInheritedWidgetOfExactType<_Ring>()!;
+    final muted = context.watch<MutedSounds>();
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final (station, label, icon) in const [
+              (PrepStation.bar, 'Bar display', Icons.local_bar_outlined),
+              (
+                PrepStation.kitchen,
+                'Kitchen display',
+                Icons.soup_kitchen_outlined,
+              ),
+            ])
+              Semantics(
+                identifier: 'tavern_staff_open_${station.name}',
+                child: OutlinedButton.icon(
+                  key: ValueKey('tavern_staff_open_${station.name}'),
+                  icon: Icon(icon),
+                  label: Text(label),
+                  onPressed: () => context.go(stationPath(station)),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: OrderBoardScreen(
+            isSoundOn: !muted.state.contains(_sound),
+            onSoundChanged: (isOn) {
+              muted.set(_sound, isOn: isOn);
+              if (isOn) {
+                ring.onRing(); // So that the waiter knows how it sounds.
+              }
+            },
+          ),
+        ),
+      ],
     );
   }
 }
