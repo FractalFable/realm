@@ -17,3 +17,7 @@ const tableCallsChangedEvent = 'calls.changed';
 /// The type of the event that says that a fiscal receipt has moved on. Fetch
 /// the receipts again.
 const fiscalChangedEvent = 'fiscal.changed';
+
+/// The type of the event that says that staff have changed the stock. Fetch it
+/// again after [ordersChangedEvent] too, because orders take from it.
+const stockChangedEvent = 'stock.changed';

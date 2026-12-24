@@ -1,0 +1,237 @@
+import 'package:meta/meta.dart';
+import 'package:tavern_core/tavern_core.dart';
+
+import 'json_fields.dart';
+
+/// How much of something in stock one item on the menu takes.
+@immutable
+class const StockUseDto({
+  /// The item on the menu.
+  required final String itemId,
+
+  /// For one serving: pieces, or millilitres from a container.
+  required final int amount,
+}) {
+  /// Decodes a [StockUseDto] from JSON.
+  factory StockUseDto.fromJson(Map<String, Object?> json) =>
+      StockUseDto(itemId: field(json, 'itemId'), amount: field(json, 'amount'));
+
+  /// Serializes this use to JSON.
+  Map<String, Object?> toJson() => {'itemId': itemId, 'amount': amount};
+
+  @override
+  bool operator ==(Object other) =>
+      other is StockUseDto && other.itemId == itemId && other.amount == amount;
+
+  @override
+  int get hashCode => Object.hash(itemId, amount);
+
+  @override
+  String toString() => 'StockUseDto($itemId, $amount)';
+}
+
+/// Something that the venue counts: pieces, such as bottles that are sold
+/// whole, or containers to pour from, such as kegs.
+@immutable
+class StockItemDto({
+  required final String id,
+  required final String name,
+
+  /// How much a full container holds, in millilitres. `null` for pieces.
+  required final int? containerMl,
+
+  /// How much there is, by what was counted and sold.
+  required final StockLevel level,
+
+  /// Staff should get more once only this many pieces or full containers are
+  /// left.
+  required final int lowAt,
+  required List<StockUseDto> uses,
+}) {
+  /// Decodes a [StockItemDto] from JSON.
+  factory StockItemDto.fromJson(Map<String, Object?> json) => StockItemDto(
+    id: field(json, 'id'),
+    name: field(json, 'name'),
+    containerMl: field(json, 'containerMl'),
+    level: StockLevel(
+      inStock: field(json, 'inStock'),
+      openMl: field(json, 'openMl'),
+    ),
+    lowAt: field(json, 'lowAt'),
+    uses: listField(json, 'uses', StockUseDto.fromJson),
+  );
+
+  /// What takes from it when a guest orders.
+  final List<StockUseDto> uses = List.unmodifiable(uses);
+
+  /// Whether it is poured from containers, and not sold by the piece.
+  bool get isPoured => containerMl != null;
+
+  /// Whether staff should get more.
+  bool get isLow => level.inStock <= lowAt;
+
+  /// Whether the open container should be empty while there is a full one.
+  bool get needsNext => isPoured && level.openMl <= 0 && level.inStock > 0;
+
+  /// Serializes this to JSON.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'containerMl': ?containerMl,
+    'inStock': level.inStock,
+    'openMl': level.openMl,
+    'lowAt': lowAt,
+    'uses': [for (final use in uses) use.toJson()],
+  };
+
+  /// Returns a copy with another [level].
+  StockItemDto withLevel(StockLevel level) => StockItemDto(
+    id: id,
+    name: name,
+    containerMl: containerMl,
+    level: level,
+    lowAt: lowAt,
+    uses: uses,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is StockItemDto &&
+      other.id == id &&
+      other.name == name &&
+      other.containerMl == containerMl &&
+      other.level == level &&
+      other.lowAt == lowAt &&
+      listEquals(other.uses, uses);
+
+  @override
+  int get hashCode =>
+      Object.hash(id, name, containerMl, level, lowAt, Object.hashAll(uses));
+
+  @override
+  String toString() => 'StockItemDto($name, $level)';
+}
+
+/// Everything that the venue counts.
+@immutable
+class StockListDto(List<StockItemDto> items) {
+  /// Decodes a [StockListDto] from JSON.
+  factory StockListDto.fromJson(Map<String, Object?> json) =>
+      StockListDto(listField(json, 'items', StockItemDto.fromJson));
+
+  /// By name.
+  final List<StockItemDto> items = List.unmodifiable(items);
+
+  /// Serializes this list to JSON.
+  Map<String, Object?> toJson() => {
+    'items': [for (final item in items) item.toJson()],
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is StockListDto && listEquals(other.items, items);
+
+  @override
+  int get hashCode => Object.hashAll(items);
+}
+
+/// Adds something to count, or changes it. How much there is stays as it was.
+@immutable
+class SaveStockItemRequest({
+  /// What to change, or `null` for something new.
+  required final String? id,
+  required final String name,
+
+  /// How much a full container holds, in millilitres, or `null` for pieces.
+  /// Pieces cannot become containers later, or the other way around.
+  required final int? containerMl,
+  required final int lowAt,
+  required List<StockUseDto> uses,
+}) {
+  /// Decodes a [SaveStockItemRequest] from JSON.
+  factory SaveStockItemRequest.fromJson(Map<String, Object?> json) =>
+      SaveStockItemRequest(
+        id: field(json, 'id'),
+        name: field(json, 'name'),
+        containerMl: field(json, 'containerMl'),
+        lowAt: field(json, 'lowAt'),
+        uses: listField(json, 'uses', StockUseDto.fromJson),
+      );
+
+  /// Every use there is from now on, each item once.
+  final List<StockUseDto> uses = List.unmodifiable(uses);
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'id': ?id,
+    'name': name,
+    'containerMl': ?containerMl,
+    'lowAt': lowAt,
+    'uses': [for (final use in uses) use.toJson()],
+  };
+}
+
+/// Says how much there really is.
+@immutable
+class const CountStockRequest(final String id, final StockLevel level) {
+  /// Decodes a [CountStockRequest] from JSON.
+  factory CountStockRequest.fromJson(Map<String, Object?> json) =>
+      CountStockRequest(
+        field(json, 'id'),
+        StockLevel(
+          inStock: field(json, 'inStock'),
+          openMl: field(json, 'openMl'),
+        ),
+      );
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'inStock': level.inStock,
+    'openMl': level.openMl,
+  };
+}
+
+/// Adds what was delivered.
+@immutable
+class const ReceiveStockRequest(
+  final String id, {
+
+  /// How many pieces or full containers came.
+  required final int count,
+}) {
+  /// Decodes a [ReceiveStockRequest] from JSON.
+  factory ReceiveStockRequest.fromJson(Map<String, Object?> json) =>
+      ReceiveStockRequest(field(json, 'id'), count: field(json, 'count'));
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {'id': id, 'count': count};
+}
+
+/// Opens the next container, such as a new keg.
+@immutable
+class const OpenContainerRequest(
+  final String id, {
+
+  /// How many full ones there were before. If a colleague was faster, that is
+  /// no longer so, and the server does not open another one.
+  required final int inStock,
+}) {
+  /// Decodes an [OpenContainerRequest] from JSON.
+  factory OpenContainerRequest.fromJson(Map<String, Object?> json) =>
+      OpenContainerRequest(field(json, 'id'), inStock: field(json, 'inStock'));
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {'id': id, 'inStock': inStock};
+}
+
+/// Names one thing in stock.
+@immutable
+class const StockIdRequest(final String id) {
+  /// Decodes a [StockIdRequest] from JSON.
+  factory StockIdRequest.fromJson(Map<String, Object?> json) =>
+      StockIdRequest(field(json, 'id'));
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {'id': id};
+}
