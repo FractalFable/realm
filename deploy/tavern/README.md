@@ -32,6 +32,8 @@ docker compose up --detach --wait --force-recreate
 
 The server changes the database by itself when it starts. To go back to an older version after that, also restore the backup from before the update.
 
+If `.env` still says `ONLINE_ORDERING=false` from an older installation, set it to `true` to let guests order.
+
 ## Backups
 
 - Every day a file goes to `BACKUP_DIR`. Files older than `BACKUP_KEEP_DAYS` are deleted, but only after a new backup has worked. `docker compose ps` shows `backup` as unhealthy when the newest daily backup is more than 26 hours old.
