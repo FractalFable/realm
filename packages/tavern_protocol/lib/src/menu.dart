@@ -109,6 +109,9 @@ class const MenuItemDto._({
 class const MenuCategoryDto._({
   required final String id,
   required final LocalizedText name,
+
+  /// Who makes the items in it.
+  required final PrepStation station,
   required final List<MenuItemDto> items,
 }) {
   /// Creates a validated [MenuCategoryDto].
@@ -116,17 +119,21 @@ class const MenuCategoryDto._({
     required String id,
     required LocalizedText name,
     required List<MenuItemDto> items,
+    PrepStation station = .bar,
   }) => MenuCategoryDto._(
     id: _requireId(id),
     name: name,
+    station: station,
     items: List.unmodifiable(items),
   );
 
-  /// Decodes and validates a [MenuCategoryDto] from JSON.
+  /// Decodes and validates a [MenuCategoryDto] from JSON. Without a station,
+  /// such as in a menu file from before there were any, it is the bar's.
   factory MenuCategoryDto.fromJson(Map<String, Object?> json) =>
       MenuCategoryDto(
         id: field(json, 'id'),
         name: LocalizedText.fromJson(field(json, 'name')),
+        station: stationField(json) ?? .bar,
         items: listField(json, 'items', MenuItemDto.fromJson),
       );
 
@@ -134,6 +141,7 @@ class const MenuCategoryDto._({
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name.toJson(),
+    'station': station.name,
     'items': [for (final item in items) item.toJson()],
   };
 
@@ -141,10 +149,12 @@ class const MenuCategoryDto._({
   MenuCategoryDto copyWith({
     String? id,
     LocalizedText? name,
+    PrepStation? station,
     List<MenuItemDto>? items,
   }) => MenuCategoryDto(
     id: id ?? this.id,
     name: name ?? this.name,
+    station: station ?? this.station,
     items: items ?? this.items,
   );
 
@@ -154,10 +164,11 @@ class const MenuCategoryDto._({
       other is MenuCategoryDto &&
           other.id == id &&
           other.name == name &&
+          other.station == station &&
           listEquals(other.items, items);
 
   @override
-  int get hashCode => Object.hash(id, name, Object.hashAll(items));
+  int get hashCode => Object.hash(id, name, station, Object.hashAll(items));
 
   @override
   String toString() => 'MenuCategoryDto($id, ${items.length} items)';

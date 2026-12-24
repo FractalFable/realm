@@ -67,22 +67,31 @@ class const SetAvailabilityRequest(
   Map<String, Object?> toJson() => {'id': id, 'isAvailable': isAvailable};
 }
 
-/// Adds a category at the end of the menu, or renames one.
+/// Adds a category at the end of the menu, or changes one.
 @immutable
 class const SaveMenuCategoryRequest({
-  /// The category to rename, or `null` for a new one.
+  /// The category to change, or `null` for a new one.
   required final String? id,
   required final LocalizedText name,
+
+  /// Who makes the items in it. With `null` it stays as it is, and a new
+  /// category is the bar's.
+  final PrepStation? station,
 }) {
   /// Decodes a [SaveMenuCategoryRequest] from JSON.
   factory SaveMenuCategoryRequest.fromJson(Map<String, Object?> json) =>
       SaveMenuCategoryRequest(
         id: field(json, 'id'),
         name: LocalizedText.fromJson(field(json, 'name')),
+        station: stationField(json),
       );
 
   /// Serializes this request to JSON.
-  Map<String, Object?> toJson() => {'id': ?id, 'name': name.toJson()};
+  Map<String, Object?> toJson() => {
+    'id': ?id,
+    'name': name.toJson(),
+    'station': ?station?.name,
+  };
 }
 
 /// Moves an item within its category, or a category within the menu, by one
