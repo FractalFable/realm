@@ -6,6 +6,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import '../cubit/shifts_cubit.dart';
 import 'shift_controls.dart';
 import 'shift_dialogs.dart';
+import 'shift_types_dialog.dart';
 import 'shifts_strings.dart';
 
 /// Who works when, one week at a time. Needs a [ShiftsCubit] above it.
@@ -75,6 +76,8 @@ class ShiftsScreen extends StatelessWidget {
                         schedule,
                         schedule.firstDay.add(Duration(days: i)),
                       ),
+                    if (isAdmin && schedule.shifts.isNotEmpty)
+                      ..._totals(context, strings, schedule),
                   ],
                 },
               ],
@@ -116,6 +119,14 @@ class ShiftsScreen extends StatelessWidget {
             ),
           ),
           if (isAdmin && state is ShiftsReady) ...[
+            shiftControl(
+              'types_button',
+              (key) => OutlinedButton(
+                key: key,
+                onPressed: () => showShiftTypes(context),
+                child: Text(strings.types),
+              ),
+            ),
             shiftControl(
               'add_button',
               (key) => FilledButton.icon(
@@ -309,6 +320,46 @@ class ShiftsScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  List<Widget> _totals(
+    BuildContext context,
+    ShiftsStrings strings,
+    ScheduleDto schedule,
+  ) {
+    final minutes = <String, int>{};
+    for (final shift in schedule.shifts) {
+      minutes.update(
+        shift.accountId,
+        (sum) => sum + shift.hours.length,
+        ifAbsent: () => shift.hours.length,
+      );
+    }
+    return [
+      const Divider(height: 24),
+      Semantics(
+        header: true,
+        child: Text(
+          strings.hoursPerPerson,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      ),
+      for (final person in schedule.people)
+        if (minutes[person.accountId] case final total?)
+          MergeSemantics(
+            key: ValueKey('total ${person.accountId}'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                spacing: 16,
+                children: [
+                  Expanded(child: Text(strings.personName(person))),
+                  Text(strings.length(total)),
+                ],
+              ),
+            ),
+          ),
+    ];
   }
 
   Future<void> _add(

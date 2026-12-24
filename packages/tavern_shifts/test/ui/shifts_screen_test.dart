@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_shifts/src/ui/shift_dialogs.dart';
 import 'package:tavern_shifts/src/ui/shifts_strings.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
@@ -72,9 +73,10 @@ void main() {
     expect(find.text('Morning'), findsOneWidget);
     expect(find.text('16:00–00:00'), findsOneWidget);
     expect(find.text('Nobody'), findsNWidgets(5));
-    for (final id in ['add_button', 'menu_s1', 'add_1']) {
+    for (final id in ['add_button', 'types_button', 'menu_s1', 'add_1']) {
       expect(_key(id), findsNothing);
     }
+    expect(find.text('Hours this week'), findsNothing);
   });
 
   testWidgets('goes to other weeks and back', (tester) async {
@@ -150,8 +152,10 @@ void main() {
     expect(repository.shifts[2].accountId, 'boss');
   });
 
-  testWidgets('asks before it deletes a shift', (tester) async {
+  testWidgets('asks before it deletes, and adds up the hours', (tester) async {
     await pump(tester);
+    final total = find.byKey(const ValueKey('total ana'));
+    expect(find.descendant(of: total, matching: find.text('8 h')), findsOne);
     await tap(tester, 'menu_s1');
     await tap(tester, 'delete');
     await tap(tester, 'cancel_button');
@@ -165,6 +169,81 @@ void main() {
     await tap(tester, 'delete');
     await tap(tester, 'confirm_button');
     expect(repository.shifts.map((s) => s.id), isNot(contains('s1')));
+    expect(total, findsNothing);
+  });
+
+  testWidgets('adds, changes and deletes kinds of shift', (tester) async {
+    await pump(tester);
+    await tap(tester, 'types_button');
+    await tap(tester, 'add_type_button');
+    await tester.enterText(_key('starts_field'), '800');
+    await tester.enterText(_key('ends_field'), '16:00');
+    await tap(tester, 'save_button');
+    expect(find.text('Enter up to 40 characters.'), findsOneWidget);
+    await tester.enterText(_key('name_field'), 'Early');
+    await tap(tester, 'save_button');
+    expect(find.text('08:00–16:00'), findsWidgets);
+    expect(repository.types.last.hours, hours('08:00', '16:00'));
+    await tap(tester, 'type_menu_eve');
+    await tap(tester, 'edit');
+    await tester.enterText(_key('name_field'), 'Late');
+    await tap(tester, 'save_button');
+    expect(repository.types.first.name, 'Late');
+    await tap(tester, 'type_menu_eve');
+    await tap(tester, 'delete');
+    await tap(tester, 'confirm_button');
+    expect(repository.types.single.name, 'Early');
+    await tap(tester, 'close_types_button');
+    expect(_key('types_dialog'), findsNothing);
+  });
+
+  testWidgets('leaves the kinds of shift when they are unknown', (
+    tester,
+  ) async {
+    // The change arrives, but the fetch after it does not.
+    final broken = _FailsAfterChange(repository.types);
+    repository = broken;
+    for (final change in ['add', 'delete']) {
+      broken.isBroken = false;
+      await pump(tester);
+      await tap(tester, 'types_button');
+      broken.isBroken = true;
+      if (change == 'add') {
+        await tap(tester, 'add_type_button');
+        await tester.enterText(_key('name_field'), 'Early');
+        await tester.enterText(_key('starts_field'), '8');
+        await tester.enterText(_key('ends_field'), '16');
+        await tap(tester, 'save_button');
+      } else {
+        await tap(tester, 'type_menu_eve');
+        await tap(tester, 'delete');
+        await tap(tester, 'confirm_button');
+      }
+      expect(_key('types_dialog'), findsNothing, reason: change);
+      expect(_key('retry_button'), findsOneWidget, reason: change);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('leaves the kinds of shift when no longer an admin', (
+    tester,
+  ) async {
+    final refusal = ApiError(code: .forbidden, message: 'No.');
+    await pump(tester);
+    for (final button in ['save_button', 'confirm_button']) {
+      await tap(tester, 'types_button');
+      await tap(tester, 'type_menu_eve');
+      await tap(tester, button == 'save_button' ? 'edit' : 'delete');
+      repository.errors.add(refusal);
+      await tap(tester, button);
+      expect(_key('types_dialog'), findsNothing, reason: button);
+    }
+    // The form for a shift closes too.
+    await tap(tester, 'menu_s1');
+    await tap(tester, 'edit');
+    repository.errors.add(refusal);
+    await tap(tester, 'save_button');
+    expect(_key('edit_dialog'), findsNothing);
   });
 
   testWidgets('can retry, and speaks Slovenian', (tester) async {
@@ -224,6 +303,12 @@ void main() {
 
       await pump(tester, brightness: brightness, seed: seed, size: size);
       await check();
+      await tap(tester, 'next_button');
+      await check(); // Has one more button.
+      await tap(tester, 'this_week_button');
+      await tap(tester, 'types_button');
+      await check();
+      await tap(tester, 'close_types_button');
       await tap(tester, 'menu_s2');
       await check();
       await tap(tester, 'edit');
@@ -233,4 +318,15 @@ void main() {
       semantics.dispose();
     });
   }
+}
+
+/// Loses the connection as soon as [isBroken] is set, but after a change.
+final class _FailsAfterChange extends FakeShiftRepository {
+  _FailsAfterChange(List<ShiftTypeDto> types) : super(types: types);
+
+  bool isBroken = false;
+
+  @override
+  Future<ApiResult<ScheduleDto>> fetch(DateTime firstDay) async =>
+      isBroken ? Err(offline) : await super.fetch(firstDay);
 }

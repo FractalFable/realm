@@ -46,7 +46,7 @@ Widget changeMenu({
 
 /// Makes a change, and says so if it failed. The app itself deals with errors
 /// about the session.
-Future<void> tellIfFailed(
+Future<ApiResult<void>> tellIfFailed(
   BuildContext context,
   Future<ApiResult<void>> Function(ShiftRepository shifts) change,
 ) async {
@@ -57,6 +57,7 @@ Future<void> tellIfFailed(
       when error.code != .unauthorized && error.code != .forbidden) {
     sayShiftText(messenger, strings.explain(error));
   }
+  return result;
 }
 
 /// Shows [text] at the bottom, instead of what was there.

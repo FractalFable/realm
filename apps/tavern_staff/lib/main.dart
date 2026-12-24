@@ -4,6 +4,7 @@ import 'package:realm_core/realm_core.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
+import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_venue/tavern_venue.dart';
@@ -25,6 +26,7 @@ void main() {
         menuRepository: ApiMenuAdminRepository(api),
         tableRepository: ApiTableRepository(api),
         orderRepository: ApiOrderBoardRepository(api),
+        shiftRepository: ApiShiftRepository(api),
       ),
     ),
   );

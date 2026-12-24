@@ -9,6 +9,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_staff/src/app.dart';
 import 'package:tavern_staff/src/order_board.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
@@ -65,6 +66,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        shiftRepository: FakeShiftRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -95,6 +97,7 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          shiftRepository: FakeShiftRepository(),
         ),
       );
       await tester.pumpAndSettle();
@@ -132,6 +135,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        shiftRepository: FakeShiftRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -156,6 +160,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        shiftRepository: FakeShiftRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -213,6 +218,7 @@ void main() {
         menuRepository: menu,
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        shiftRepository: FakeShiftRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -251,6 +257,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: tables,
         orderRepository: FakeOrderBoardRepository(),
+        shiftRepository: FakeShiftRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -268,6 +275,49 @@ void main() {
     await tap(key('save_button'));
     expect(key('edit_dialog'), findsNothing);
     expect(find.text('Tables'), findsNothing);
+  });
+
+  testWidgets('everyone sees the shifts, and admins plan them', (tester) async {
+    final auth = _signedIn();
+    final shifts = FakeShiftRepository(
+      people: const [
+        ShiftPersonDto(accountId: 'a1', displayName: 'Ana', isActive: true),
+      ],
+    );
+    Finder key(String name) => find.byKey(ValueKey('tavern_shifts_$name'));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: auth,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        shiftRepository: shifts,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(find.text('Shifts'));
+    expect(key('week'), findsOneWidget);
+    expect(key('add_button'), findsNothing);
+
+    // The server refuses something, because the role has changed.
+    auth.session = auth.session!.copyWith(role: .admin);
+    shifts.errors.add(ApiError(code: .forbidden, message: 'No.'));
+    await tap(key('refresh_button'));
+    await tap(key('add_button'));
+    await tap(key('person_field'));
+    await tap(find.text('Ana').last);
+    await tester.enterText(key('starts_field'), '8');
+    await tester.enterText(key('ends_field'), '16');
+    await tap(key('save_button'));
+    expect(shifts.shifts.single.accountId, 'a1');
+    expect(find.text('Ana (you)'), findsOneWidget);
   });
 
   testWidgets('an own change counts, also after leaving the section', (
@@ -290,6 +340,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        shiftRepository: FakeShiftRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -349,6 +400,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: orders,
+        shiftRepository: FakeShiftRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -464,6 +516,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        shiftRepository: FakeShiftRepository(),
         themeMode: .light,
       ),
     );
@@ -484,6 +537,7 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        shiftRepository: FakeShiftRepository(),
         themeMode: .dark,
       ),
     );
@@ -510,6 +564,7 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          shiftRepository: FakeShiftRepository(),
           themeMode: .light,
         ),
       );

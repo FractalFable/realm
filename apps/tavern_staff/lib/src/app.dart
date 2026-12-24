@@ -8,6 +8,7 @@ import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
+import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_venue/tavern_venue.dart';
@@ -24,6 +25,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.menuRepository,
     required this.tableRepository,
     required this.orderRepository,
+    required this.shiftRepository,
     super.key,
     this.themeMode = .system,
   });
@@ -45,6 +47,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Shows orders and moves them on.
   final OrderBoardRepository orderRepository;
+
+  /// Reads and changes the shift schedule.
+  final ShiftRepository shiftRepository;
 
   /// Theme brightness mode used by [MaterialApp].
   final ThemeMode themeMode;
@@ -101,6 +106,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.menuRepository),
         RepositoryProvider.value(value: widget.tableRepository),
         RepositoryProvider.value(value: widget.orderRepository),
+        RepositoryProvider.value(value: widget.shiftRepository),
       ],
       child: BlocProvider(
         create: (_) {
