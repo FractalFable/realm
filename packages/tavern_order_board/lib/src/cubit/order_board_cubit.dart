@@ -15,27 +15,37 @@ class OrderBoard {
   /// Creates a board. Without [orders], it is still loading.
   OrderBoard({
     List<OrderDto>? orders,
+    List<TableCallDto>? calls,
     this.isLive = false,
     this.error,
     Set<String> moving = const {},
   }) : orders = orders == null ? null : List.unmodifiable(orders),
+       calls = calls == null ? null : List.unmodifiable(calls),
        moving = Set.unmodifiable(moving);
 
   /// The open orders, oldest first, or `null` if they never arrived.
   final List<OrderDto>? orders;
 
+  /// The guests who want somebody to come, oldest first, or `null` if this
+  /// never arrived.
+  final List<TableCallDto>? calls;
+
   /// Whether changes arrive at once. If not, the board asks now and then.
   final bool isLive;
 
-  /// Why the last fetch failed. The [orders] can then be out of date.
+  /// Why the last fetch failed. The [orders] or [calls] can then be out of
+  /// date.
   final ApiError? error;
 
-  /// The ids of the orders that somebody here is moving on right now.
+  /// The ids of the orders and calls that somebody here is changing right now.
   final Set<String> moving;
 
   /// How many orders nobody has looked at yet.
   int get newOrders =>
       orders?.where((order) => order.status == .placed).length ?? 0;
+
+  /// How many things nobody has looked at yet: new orders and open calls.
+  int get waiting => newOrders + (calls?.length ?? 0);
 
   @override
   bool operator ==(Object other) =>
@@ -43,6 +53,7 @@ class OrderBoard {
       other.isLive == isLive &&
       other.error == error &&
       listEquals(other.orders, orders) &&
+      listEquals(other.calls, calls) &&
       other.moving.length == moving.length &&
       other.moving.containsAll(moving);
 
@@ -51,27 +62,29 @@ class OrderBoard {
     isLive,
     error,
     Object.hashAll(orders ?? const []),
+    Object.hashAll(calls ?? const []),
     Object.hashAllUnordered(moving),
   );
 }
 
-/// Keeps the board up to date, and moves orders on.
+/// Keeps the board up to date, moves orders on, and finishes calls.
 class OrderBoardCubit extends Cubit<OrderBoard> {
   /// Creates a cubit that knows nothing yet; call [start].
   ///
-  /// It calls [onNewOrder] when orders arrive while the board is open, and
-  /// [onRefused] when the server says that this person may not do something.
+  /// It calls [onArrival] when orders or calls arrive while the board is open.
+  /// It calls [onRefused] when the server says that this person may not do
+  /// something.
   OrderBoardCubit(
     this._repository, {
-    required this.onNewOrder,
+    required this.onArrival,
     required this.onRefused,
     this.pollEvery = const Duration(seconds: 20),
   }) : super(OrderBoard());
 
   final OrderBoardRepository _repository;
 
-  /// Called when at least one new order has arrived.
-  final void Function() onNewOrder;
+  /// Called when at least one new order or call has arrived.
+  final void Function() onArrival;
 
   /// Called after a 401 or 403.
   final void Function() onRefused;
@@ -82,12 +95,13 @@ class OrderBoardCubit extends Cubit<OrderBoard> {
   StreamSubscription<LiveSignal>? _signals;
   Timer? _poll;
 
-  /// The orders that have been on the board, so that each one rings once.
+  /// The orders and calls that have been on the board, so that each one rings
+  /// once.
   final Set<String> _seen = {};
   Future<void>? _fetching;
   bool _fetchAgain = false;
 
-  /// Fetches the orders, and listens for changes until the cubit closes.
+  /// Fetches orders and calls, and listens for changes until the cubit closes.
   void start() {
     unawaited(refresh());
     _setLive(false);
@@ -99,7 +113,8 @@ class OrderBoardCubit extends Cubit<OrderBoard> {
         case LiveLost():
           _setLive(false);
         case LiveReceived(:final event):
-          if (event.type == ordersChangedEvent) {
+          if (event.type == ordersChangedEvent ||
+              event.type == tableCallsChangedEvent) {
             unawaited(refresh());
           }
       }
@@ -116,8 +131,8 @@ class OrderBoardCubit extends Cubit<OrderBoard> {
     _emit(isLive: isLive);
   }
 
-  /// Fetches the orders. If it is fetching already, it does so once more after
-  /// that, because the answer on its way can be too old.
+  /// Fetches orders and calls. If it is fetching already, it does so once more
+  /// after that, because the answer on its way can be too old.
   Future<void> refresh() {
     _fetchAgain = true;
     return _fetching ??= _fetch().whenComplete(() => _fetching = null);
@@ -126,45 +141,72 @@ class OrderBoardCubit extends Cubit<OrderBoard> {
   Future<void> _fetch() async {
     while (_fetchAgain && !isClosed) {
       _fetchAgain = false;
-      final result = await _repository.fetch();
+      final (orders, calls) = await (
+        _repository.fetch(),
+        _repository.fetchCalls(),
+      ).wait;
       if (!isClosed) {
-        _take(result);
+        _take(orders, calls);
       }
     }
   }
 
-  void _take(ApiResult<OrderListDto> result) {
-    switch (result) {
-      case Ok(value: OrderListDto(:final orders)):
-        final isFirst = state.orders == null;
-        // No short cut: every order has to be noted.
-        final arrived = [
-          for (final order in orders)
-            if (_seen.add(order.id) && order.status == .placed) order,
-        ];
-        emit(
-          OrderBoard(
-            orders: orders,
-            isLive: state.isLive,
-            moving: state.moving,
-          ),
-        );
-        if (!isFirst && arrived.isNotEmpty) {
-          onNewOrder();
-        }
-      case Err(:final error):
-        _emit(error: error);
-        _checkRefused(error);
+  /// Shows what arrived, and keeps the rest.
+  void _take(
+    ApiResult<OrderListDto> orders,
+    ApiResult<TableCallListDto> calls,
+  ) {
+    final OrderBoard(orders: oldOrders, calls: oldCalls) = state;
+    final newOrders = orders.valueOrNull?.orders;
+    final newCalls = calls.valueOrNull?.calls;
+    // No short cut: every order and call has to be noted.
+    final arrivedOrders = [
+      for (final order in newOrders ?? const <OrderDto>[])
+        if (_seen.add(order.id) && order.status == .placed) order,
+    ];
+    final arrivedCalls = [
+      for (final call in newCalls ?? const <TableCallDto>[])
+        if (_seen.add(call.id)) call,
+    ];
+    final error = orders.errorOrNull ?? calls.errorOrNull;
+    emit(
+      OrderBoard(
+        orders: newOrders ?? oldOrders,
+        calls: newCalls ?? oldCalls,
+        isLive: state.isLive,
+        error: error,
+        moving: state.moving,
+      ),
+    );
+    if ((oldOrders != null && arrivedOrders.isNotEmpty) ||
+        (oldCalls != null && arrivedCalls.isNotEmpty)) {
+      onArrival();
+    }
+    if (error != null) {
+      _checkRefused(error);
     }
   }
 
   /// Moves [order] to [status]. Returns why that failed, or `null`.
-  Future<ApiError?> move(OrderDto order, OrderStatus status) async {
-    if (state.moving.contains(order.id)) {
+  Future<ApiError?> move(OrderDto order, OrderStatus status) =>
+      _change(order.id, () => _repository.setStatus(order.id, status));
+
+  /// Finishes [call]. Returns why that failed, or `null`.
+  Future<ApiError?> finish(TableCallDto call) async {
+    final error = await _change(call.id, () => _repository.finishCall(call.id));
+    // Its table was deleted, so nobody is waiting any more.
+    return error?.code == .notFound ? null : error;
+  }
+
+  Future<ApiError?> _change(
+    String id,
+    Future<ApiResult<void>> Function() run,
+  ) async {
+    if (state.moving.contains(id)) {
       return null;
     }
-    _emit(moving: {...state.moving, order.id});
-    final result = await _repository.setStatus(order.id, status);
+    _emit(moving: {...state.moving, id});
+    final result = await run();
     if (isClosed) {
       return null;
     }
@@ -174,7 +216,7 @@ class OrderBoardCubit extends Cubit<OrderBoard> {
     if (isClosed) {
       return null;
     }
-    _emit(moving: state.moving.difference({order.id}));
+    _emit(moving: state.moving.difference({id}));
     final error = result.errorOrNull;
     if (error != null) {
       _checkRefused(error);
@@ -189,11 +231,12 @@ class OrderBoardCubit extends Cubit<OrderBoard> {
   }
 
   /// Changes a part of the state, and keeps the rest.
-  void _emit({bool? isLive, ApiError? error, Set<String>? moving}) => emit(
+  void _emit({bool? isLive, Set<String>? moving}) => emit(
     OrderBoard(
       orders: state.orders,
+      calls: state.calls,
       isLive: isLive ?? state.isLive,
-      error: error ?? state.error,
+      error: state.error,
       moving: moving ?? state.moving,
     ),
   );

@@ -454,7 +454,7 @@ void main() {
     total: Money(minorUnits: 380, currencyCode: 'EUR'),
   );
 
-  testWidgets('new orders show up in every section, until sign-out', (
+  testWidgets('new orders and calls show up in every section, until sign-out', (
     tester,
   ) async {
     final orders = FakeOrderBoardRepository([order(1)]);
@@ -478,11 +478,19 @@ void main() {
     await tester.pumpAndSettle();
     orders
       ..orders = [order(1), order(2)]
+      ..calls = [
+        TableCallDto(
+          id: 'c1',
+          kind: .waiter,
+          table: order(1).table,
+          calledAt: DateTime.now(),
+        ),
+      ]
       ..sayChanged();
     await tester.pumpAndSettle();
     final badge = find.byKey(const ValueKey('tavern_staff_new_orders'));
     expect(
-      find.descendant(of: badge, matching: find.text('2')),
+      find.descendant(of: badge, matching: find.text('3')),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const ValueKey('tavern_auth_sign_out_button')));

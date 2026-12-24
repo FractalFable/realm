@@ -37,6 +37,10 @@ enum BoardStrings {
     gone: 'This order is gone.',
     unreachable: 'We could not reach the server. Look at the order again.',
     failed: 'Something went wrong. Try again.',
+    callsWaiter: 'Calls the waiter',
+    asksForBill: 'Asks for the bill',
+    done: 'Done',
+    callFailed: 'We could not mark this as done. Try again.',
   ),
   sl(
     title: 'Naročila',
@@ -67,6 +71,10 @@ enum BoardStrings {
     gone: 'Tega naročila ni več.',
     unreachable: 'Strežnik ni dosegljiv. Znova poglejte naročilo.',
     failed: 'Nekaj je šlo narobe. Poskusite znova.',
+    callsWaiter: 'Kliče natakarja',
+    asksForBill: 'Prosi za račun',
+    done: 'Urejeno',
+    callFailed: 'Tega nismo mogli označiti kot urejeno. Poskusite znova.',
   );
 
   const BoardStrings({
@@ -95,6 +103,10 @@ enum BoardStrings {
     required this.gone,
     required this.unreachable,
     required this.failed,
+    required this.callsWaiter,
+    required this.asksForBill,
+    required this.done,
+    required this.callFailed,
   });
 
   final String title;
@@ -126,6 +138,12 @@ enum BoardStrings {
   final String gone;
   final String unreachable;
   final String failed;
+  final String callsWaiter;
+  final String asksForBill;
+
+  /// On the button that finishes a call.
+  final String done;
+  final String callFailed;
 
   /// The texts in the language of the device, or in English.
   static BoardStrings of(BuildContext context) =>
@@ -150,7 +168,13 @@ enum BoardStrings {
     sl => 'Naročilo $number',
   };
 
-  /// Says how long ago an order came in.
+  /// Says what a guest wants who calls.
+  String call(TableCallKind kind) => switch (kind) {
+    .waiter => callsWaiter,
+    .bill => asksForBill,
+  };
+
+  /// Says how long ago an order or a call came in.
   String age(Duration age) => switch (age.inMinutes) {
     < 1 => now,
     final minutes when minutes < 60 => switch (this) {

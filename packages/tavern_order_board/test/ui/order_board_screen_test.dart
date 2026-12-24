@@ -6,6 +6,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../sample.dart';
 
@@ -16,11 +17,12 @@ void main() {
   Future<void> pump(
     WidgetTester tester, {
     Brightness brightness = .light,
+    int color = 0xFF6B2D5C,
     ValueChanged<bool>? onSoundChanged,
   }) async {
     final cubit = OrderBoardCubit(
       repository,
-      onNewOrder: () {},
+      onArrival: () {},
       onRefused: () {},
     )..start();
     repository.say(const LiveConnected());
@@ -28,7 +30,7 @@ void main() {
       MaterialApp(
         key: UniqueKey(),
         theme: buildRealmTheme(
-          VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
+          VenueBranding(name: 'Example Venue', primaryColorArgb: color),
           brightness: brightness,
         ),
         home: Scaffold(
@@ -150,15 +152,69 @@ void main() {
     expect(isOn, isFalse);
   });
 
+  testWidgets('shows who calls until somebody has been there', (tester) async {
+    Finder done(String name) => find.byKey(ValueKey('tavern_calls_done_$name'));
+    final strip = find.byKey(const ValueKey('tavern_calls_strip'));
+    await pump(tester);
+    expect(strip, findsNothing);
+    repository
+      ..calls = [sampleCall(7), sampleCall(8, kind: .bill)]
+      ..sayChanged(tableCallsChangedEvent);
+    await tester.pumpAndSettle();
+    expect(find.text('Table 7'), findsOneWidget);
+    expect(find.text('Calls the waiter, 5 min ago'), findsOneWidget);
+    expect(find.text('Asks for the bill, 5 min ago'), findsOneWidget);
+    await tester.tap(done('7_waiter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Table 7'), findsNothing);
+    repository.callErrors.add(offline);
+    await tester.tap(done('8_bill'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Table 8: We could not mark this as done. Try again.'),
+      findsOneWidget,
+    );
+    await tester.tap(done('8_bill'));
+    await tester.pumpAndSettle();
+    expect(strip, findsNothing);
+  });
+
+  testWidgets('many calls leave room for the orders, in large Slovenian text', (
+    tester,
+  ) async {
+    tester.platformDispatcher
+      ..localeTestValue = const Locale('sl')
+      ..textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    repository.calls = [
+      for (var i = 1; i <= 20; i++) sampleCall(i, kind: .bill),
+    ];
+    await pump(tester);
+    expect(find.text('Prosi za račun, pred 5 min'), findsNWidgets(20));
+    expect(tester.getSize(key('list')).height, greaterThan(150));
+    final last = find.byKey(const ValueKey('tavern_calls_done_20_bill'));
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(last, findsNothing);
+  });
+
   testWidgets('meets accessibility guidelines on phone and desktop', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
+    repository.calls = [sampleCall(1), sampleCall(2, kind: .bill)];
     addTearDown(() => tester.binding.setSurfaceSize(null));
     for (final size in const [Size(390, 844), Size(1280, 800)]) {
       await tester.binding.setSurfaceSize(size);
-      for (final brightness in Brightness.values) {
-        await pump(tester, brightness: brightness);
+      for (final (brightness, color) in [
+        for (final brightness in Brightness.values)
+          for (final color in [0xFF6B2D5C, 0xFF1B5E20]) (brightness, color),
+      ]) {
+        await pump(tester, brightness: brightness, color: color);
         await expectLater(tester, meetsGuideline(textContrastGuideline));
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
