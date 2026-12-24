@@ -165,6 +165,11 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
                   strings.price(takings.card),
                   id: 'open_card',
                 ),
+                for (final (label, back) in strings.givenBack(
+                  takings.cashBack,
+                  takings.cardBack,
+                ))
+                  AmountRow(label, strings.price(back)),
                 AmountRow(strings.payments, '${takings.payments}'),
                 AmountRow(strings.span, strings.spanOf(takings)),
                 if (scope == .everyone) ...[

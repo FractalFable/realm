@@ -3,7 +3,7 @@ import 'package:tavern_core/tavern_core.dart';
 
 import 'json_fields.dart';
 
-/// What one person took from guests.
+/// What one person took from guests, without what they gave back.
 @immutable
 class PersonTakingsDto({
   required final String accountId,
@@ -11,19 +11,29 @@ class PersonTakingsDto({
   /// `null` for an admin who has not said what they are called.
   required final String? displayName,
 
-  /// How many payments [cash] and [card] are together.
+  /// How many payments there were. 0 for someone who only gave money back.
   required final int payments,
+
+  /// Less than nothing if they gave back more than they took.
   required final Money cash,
 
-  /// Paid on the venue's own card terminal.
+  /// Paid on the venue's own card terminal. Like [cash], it can be negative.
   required final Money card,
+
+  /// What they gave back in cash. [cash] is already without it.
+  Money? cashBack,
+
+  /// What they gave back by card. [card] is already without it.
+  Money? cardBack,
 }) {
   this {
-    if (payments < 1) {
-      throw ArgumentError.value(payments, 'payments', 'Expected at least one.');
+    if (payments < 0) {
+      throw ArgumentError.value(payments, 'payments', 'Expected 0 or more.');
     }
-    _checkCash(cash, 'cash', cash.currencyCode);
-    _checkCash(card, 'card', cash.currencyCode);
+    _checkTaken(cash, 'cash', cash.currencyCode);
+    _checkTaken(card, 'card', cash.currencyCode);
+    _checkCash(this.cashBack, 'cashBack', cash.currencyCode);
+    _checkCash(this.cardBack, 'cardBack', cash.currencyCode);
   }
 
   /// Decodes a [PersonTakingsDto] from JSON.
@@ -34,7 +44,23 @@ class PersonTakingsDto({
         payments: field(json, 'payments'),
         cash: Money.fromJson(field(json, 'cash')),
         card: Money.fromJson(field(json, 'card')),
+        cashBack: _back(json, 'cashBack'),
+        cardBack: _back(json, 'cardBack'),
       );
+
+  static Money? _back(Map<String, Object?> json, String key) =>
+      switch (field<Map<String, Object?>?>(json, key)) {
+        null => null, // From an older server.
+        final value => Money.fromJson(value),
+      };
+
+  /// What they gave back in cash. [cash] is already without it.
+  final Money cashBack =
+      cashBack ?? Money(minorUnits: 0, currencyCode: cash.currencyCode);
+
+  /// What they gave back by card. [card] is already without it.
+  final Money cardBack =
+      cardBack ?? Money(minorUnits: 0, currencyCode: cash.currencyCode);
 
   /// Serializes these takings to JSON.
   Map<String, Object?> toJson() => {
@@ -43,6 +69,8 @@ class PersonTakingsDto({
     'payments': payments,
     'cash': cash.toJson(),
     'card': card.toJson(),
+    'cashBack': cashBack.toJson(),
+    'cardBack': cardBack.toJson(),
   };
 
   @override
@@ -52,17 +80,27 @@ class PersonTakingsDto({
       other.displayName == displayName &&
       other.payments == payments &&
       other.cash == cash &&
-      other.card == card;
+      other.card == card &&
+      other.cashBack == cashBack &&
+      other.cardBack == cardBack;
 
   @override
-  int get hashCode => Object.hash(accountId, displayName, payments, cash, card);
+  int get hashCode => Object.hash(
+    accountId,
+    displayName,
+    payments,
+    cash,
+    card,
+    cashBack,
+    cardBack,
+  );
 
   @override
   String toString() => 'PersonTakingsDto(${toJson()})';
 }
 
-/// Payments that belong together: of one report, or of none yet. There is at
-/// least one, and all are in one currency.
+/// Payments and refunds that belong together: of one report, or of none yet.
+/// There is at least one, and all are in one currency.
 @immutable
 class TakingsDto({
   required List<PersonTakingsDto> people,
@@ -73,9 +111,10 @@ class TakingsDto({
   /// When the last of the payments was recorded.
   required final DateTime lastAt,
 
-  /// The newest of the payments. Together with [cash] and [card] it says
-  /// exactly which ones these are: a new payment has a higher id, and one that
-  /// leaves for a report takes its money along.
+  /// The newest of the payments and refunds. Together with [payments], [cash]
+  /// and [card] it says exactly which ones these are: a new one has a higher
+  /// id, and what leaves for a report takes its money along, or if that adds up
+  /// to nothing, at least a payment.
   required final int lastPaymentId,
 }) {
   this {
@@ -106,13 +145,21 @@ class TakingsDto({
   /// How many payments there are.
   int get payments => people.fold(0, (sum, person) => sum + person.payments);
 
-  /// The cash that all [people] took.
+  /// The cash that all [people] took, without [cashBack].
   Money get cash =>
       people.map((person) => person.cash).reduce((sum, cash) => sum + cash);
 
-  /// What all [people] took by card.
+  /// What all [people] took by card, without [cardBack].
   Money get card =>
       people.map((person) => person.card).reduce((sum, card) => sum + card);
+
+  /// The cash that all [people] gave back.
+  Money get cashBack =>
+      people.map((person) => person.cashBack).reduce((sum, back) => sum + back);
+
+  /// What all [people] gave back by card.
+  Money get cardBack =>
+      people.map((person) => person.cardBack).reduce((sum, back) => sum + back);
 
   /// Serializes these takings to JSON.
   Map<String, Object?> toJson() => {
@@ -310,12 +357,15 @@ class const CashReportsRequest({
 class SaveCashReportRequest({
   required final CashReportScope scope,
 
-  /// The [TakingsDto.lastPaymentId] that the person saw. If this, [cash] or
-  /// [card] is out of date, nothing is saved, because the count may be without
-  /// the newest payment.
+  /// The [TakingsDto.lastPaymentId] that the person saw. If this, [payments],
+  /// [cash] or [card] is out of date, nothing is saved, because the count may
+  /// be without the newest payment.
   required final int lastPaymentId,
 
-  /// The cash that the person saw as taken.
+  /// How many payments the person saw. `null` from an older app.
+  required final int? payments,
+
+  /// The cash that the person saw as taken. Like [card], it can be negative.
   required final Money cash,
 
   /// What the person saw as paid by card.
@@ -329,8 +379,8 @@ class SaveCashReportRequest({
   required final String? note,
 }) {
   this {
-    _checkCash(cash, 'cash', cash.currencyCode);
-    _checkCash(card, 'card', cash.currencyCode);
+    _checkTaken(cash, 'cash', cash.currencyCode);
+    _checkTaken(card, 'card', cash.currencyCode);
     _checkCash(openingFloat, 'openingFloat', cash.currencyCode);
     _checkCash(counted, 'counted', cash.currencyCode);
   }
@@ -340,6 +390,7 @@ class SaveCashReportRequest({
       SaveCashReportRequest(
         scope: .fromName(field(json, 'scope')),
         lastPaymentId: field(json, 'lastPaymentId'),
+        payments: field(json, 'payments'),
         cash: Money.fromJson(field(json, 'cash')),
         card: Money.fromJson(field(json, 'card')),
         openingFloat: Money.fromJson(field(json, 'openingFloat')),
@@ -351,6 +402,7 @@ class SaveCashReportRequest({
   Map<String, Object?> toJson() => {
     'scope': scope.name,
     'lastPaymentId': lastPaymentId,
+    'payments': ?payments,
     'cash': cash.toJson(),
     'card': card.toJson(),
     'openingFloat': openingFloat.toJson(),
@@ -368,6 +420,13 @@ void _checkCash(Money money, String name, String currencyCode) {
     throw ArgumentError.value(money, name, 'Expected cash in $currencyCode.');
   }
 }
+
+/// As [_checkCash], but people can give back more than they took.
+void _checkTaken(Money money, String name, String currencyCode) => _checkCash(
+  Money(minorUnits: money.minorUnits.abs(), currencyCode: money.currencyCode),
+  name,
+  currencyCode,
+);
 
 DateTime _time(Map<String, Object?> json, String key) =>
     DateTime.tryParse(field(json, key)) ??

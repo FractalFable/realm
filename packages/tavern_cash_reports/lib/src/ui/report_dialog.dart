@@ -46,6 +46,11 @@ Future<void> showCashReport(
             ),
             const Divider(height: 24),
             AmountRow(strings.card, strings.price(takings.card)),
+            for (final (label, back) in strings.givenBack(
+              takings.cashBack,
+              takings.cardBack,
+            ))
+              AmountRow(label, strings.price(back)),
             AmountRow(strings.payments, '${takings.payments}'),
             AmountRow(strings.span, strings.spanOf(takings)),
             if (report.scope == .everyone) ...[
@@ -100,6 +105,11 @@ class PeopleTakings extends StatelessWidget {
           [
             '${strings.cash}: ${strings.price(person.cash)}',
             '${strings.card}: ${strings.price(person.card)}',
+            for (final (label, back) in strings.givenBack(
+              person.cashBack,
+              person.cardBack,
+            ))
+              '$label: ${strings.price(back)}',
           ].join('\n'),
         ),
     ],

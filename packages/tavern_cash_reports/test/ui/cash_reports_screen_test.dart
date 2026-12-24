@@ -109,6 +109,35 @@ void main() {
     expect(_key('report_3'), findsOneWidget);
   });
 
+  testWidgets('says what went back, also if it was more', (tester) async {
+    repository.open = OpenTakingsDto(
+      own: takings([person('ana', 'Ana', cash: -500, cashBack: 1500)]),
+      everyone: everyone,
+    );
+    const label = 'Cash given back (already taken off)';
+    await pump(tester);
+    expect(text(tester, 'open_cash'), '-€5.00');
+    expect(find.text(label), findsOneWidget);
+    expect(find.text('€15.00'), findsOneWidget);
+    expect(find.textContaining('Given back by card'), findsNothing);
+    await tap(tester, 'count_button');
+    expect(text(tester, 'expected'), '€95.00');
+    expect(find.text(label), findsNWidgets(2)); // Here and behind it.
+    await type(tester, 'counted_field', '95');
+    await tap(tester, 'save_button');
+    expect(text(tester, 'report_difference'), 'It matches');
+    expect(repository.reports.first.takings.cashBack, eur(1500));
+    expect(find.text(label), findsOneWidget);
+    await tap(tester, 'close_button');
+
+    repository.open = OpenTakingsDto(
+      own: null,
+      everyone: takings([person('boss', null, cash: -500, cashBack: 1500)]),
+    );
+    await tap(tester, 'refresh_button');
+    expect(find.textContaining('$label: €15.00'), findsOneWidget);
+  });
+
   testWidgets('counts notes and coins', (tester) async {
     await pump(tester);
     await tap(tester, 'count_button');

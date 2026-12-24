@@ -17,8 +17,10 @@ final _admin = PersonTakingsDto(
   accountId: 'boss',
   displayName: null,
   payments: 1,
-  cash: _eur(0),
+  cash: _eur(-300),
   card: _eur(550),
+  cashBack: _eur(300),
+  cardBack: _eur(20),
 );
 final _takings = TakingsDto(
   people: [_ana, _admin],
@@ -40,6 +42,7 @@ final _report = CashReportDto(
 final _save = SaveCashReportRequest(
   scope: .own,
   lastPaymentId: 41,
+  payments: 3,
   cash: _eur(4200),
   card: _eur(1000),
   openingFloat: _eur(10000),
@@ -55,10 +58,11 @@ Matcher _refuses(String field) =>
 
 void main() {
   test('adds up what people took, and what is missing', () {
-    expect((_takings.cash, _takings.card), (_eur(4200), _eur(1550)));
+    expect((_takings.cash, _takings.card), (_eur(3900), _eur(1550)));
+    expect((_takings.cashBack, _takings.cardBack), (_eur(300), _eur(20)));
     expect(_takings.payments, 4);
-    expect(_report.expected, _eur(14200));
-    expect(_report.difference, _eur(-50));
+    expect(_report.expected, _eur(13900));
+    expect(_report.difference, _eur(250));
   });
 
   test('open takings survive the trip', () {
@@ -92,6 +96,9 @@ void main() {
   test('requests survive the trip', () {
     final sent = saveCashReport.decodeRequest(_wire(_save.toJson()));
     expect(sent.toJson(), _save.toJson());
+    // An older app does not say how many payments there were.
+    final old = _wire(_save.toJson())..remove('payments');
+    expect(saveCashReport.decodeRequest(old).payments, isNull);
     for (final before in [null, 7]) {
       final request = CashReportsRequest(before: before);
       final asked = getCashReports.decodeRequest(_wire(request.toJson()));
@@ -114,9 +121,11 @@ void main() {
       );
     }
     for (final (field, value) in [
-      ('payments', 0),
-      ('cash', _eur(-1).toJson()),
-      ('card', _eur(-1).toJson()),
+      ('payments', -1),
+      ('cash', _eur(-100000000000001).toJson()),
+      ('cashBack', _eur(-1).toJson()),
+      ('cardBack', _eur(-1).toJson()),
+      ('cardBack', Money(minorUnits: 1, currencyCode: 'USD').toJson()),
       ('card', Money(minorUnits: 1, currencyCode: 'USD').toJson()),
     ]) {
       expect(
@@ -134,8 +143,18 @@ void main() {
     );
   });
 
+  test('an older server does not say what was given back', () {
+    final old = _wire(_ana.toJson())
+      ..remove('cashBack')
+      ..remove('cardBack');
+    expect(PersonTakingsDto.fromJson(old), _ana);
+  });
+
   test('a count is in one currency and never negative', () {
-    for (final field in ['cash', 'card', 'openingFloat', 'counted']) {
+    // More can go back than comes in.
+    final less = {..._save.toJson(), 'cash': _eur(-1).toJson()};
+    expect(SaveCashReportRequest.fromJson(less).cash, _eur(-1));
+    for (final field in ['openingFloat', 'counted']) {
       expect(
         () => SaveCashReportRequest.fromJson({
           ..._save.toJson(),

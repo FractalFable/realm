@@ -151,6 +151,7 @@ class _CountDialogState extends State<_CountDialog> {
       SaveCashReportRequest(
         scope: widget.scope,
         lastPaymentId: _takings.lastPaymentId,
+        payments: _takings.payments,
         cash: _takings.cash,
         card: _takings.card,
         openingFloat: _parse(_float.text)!,
@@ -194,6 +195,7 @@ class _CountDialogState extends State<_CountDialog> {
       (r) =>
           r.scope == widget.scope &&
           r.takings.lastPaymentId == _takings.lastPaymentId &&
+          r.takings.payments == _takings.payments &&
           r.takings.cash == _takings.cash &&
           r.takings.card == _takings.card,
     );
@@ -268,6 +270,11 @@ class _CountDialogState extends State<_CountDialog> {
                         strings.price(_takings.card),
                         id: 'dialog_card',
                       ),
+                      for (final (label, back) in strings.givenBack(
+                        _takings.cashBack,
+                        _takings.cardBack,
+                      ))
+                        AmountRow(label, strings.price(back)),
                       AmountRow(
                         strings.expected,
                         expected == null ? '–' : strings.price(expected),

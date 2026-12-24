@@ -84,6 +84,7 @@ SELECT id::text FROM b'''),
   }) => SaveCashReportRequest(
     scope: scope,
     lastPaymentId: takings.lastPaymentId,
+    payments: takings.payments,
     cash: takings.cash,
     card: takings.card,
     openingFloat: Money(minorUnits: float, currencyCode: takings.currencyCode),
@@ -133,6 +134,64 @@ SELECT id::text FROM b'''),
     expect(after.everyone!.cash, _eur(5000));
     expect(after.everyone!.people.single.displayName, isNull);
     expect((await list(venue.waiter)).reports, [report]);
+  });
+
+  test('money given back is off what that person took', () async {
+    await take(venue.waiter, 1200);
+    await take(venue.waiter, 800, method: .card);
+    await take(venue.boss, 100);
+    // The boss gives back what Ana took: a card payment, partly in cash.
+    await pool.executeAll('''
+INSERT INTO payment_events
+  (key, bill_id, method, amount_minor_units, account_id, kind, payment_id, reason)
+SELECT repeat(right(g.method, 1), 22), p.bill_id, g.method, -g.amount,
+  boss.account_id, 'refund', p.id, 'Cold'
+FROM payment_events p, (VALUES ('cash', 300), ('card', 50), ('online', 90)) g (method, amount),
+  (SELECT account_id FROM payment_events ORDER BY id DESC LIMIT 1) boss
+WHERE p.method = 'card';''');
+
+    // What went back online never was in anybody's hands.
+    final all = (await open(venue.waiter)).everyone!;
+    final [ana, boss] = all.people;
+    expect((ana.cash, ana.card, ana.payments), (_eur(1200), _eur(800), 2));
+    expect((ana.cashBack, ana.cardBack), (_eur(0), _eur(0)));
+    expect((boss.cash, boss.card, boss.payments), (_eur(-200), _eur(-50), 1));
+    expect((boss.cashBack, boss.cardBack), (_eur(300), _eur(50)));
+
+    final own = (await open(venue.boss)).own!;
+    final result = await venue.boss.call(saveCashReport, count(own));
+    final report = result.valueOrNull!;
+    expect(report.takings, own);
+    expect(report.expected, _eur(9800));
+    expect((await open(venue.boss)).own, isNull);
+    // Later there is nothing but money to give back.
+    await pool.execute('''
+INSERT INTO payment_events
+  (key, bill_id, method, amount_minor_units, account_id, kind, payment_id, reason)
+SELECT repeat('x', 22), bill_id, 'cash', -10, account_id, 'refund', id, 'Cold'
+FROM payment_events WHERE kind = 'payment' ORDER BY id DESC LIMIT 1''');
+    final late = (await open(venue.boss)).own!;
+    expect((late.cash, late.payments), (_eur(-10), 0));
+    expect((await venue.boss.call(saveCashReport, count(late))).isOk, isTrue);
+  });
+
+  test('sees a change that adds up to nothing', () async {
+    await take(venue.waiter, 1000);
+    await pool.execute('''
+INSERT INTO payment_events
+  (key, bill_id, method, amount_minor_units, account_id, kind, payment_id, reason)
+SELECT repeat('x', 22), bill_id, 'cash', -1000, account_id, 'refund', id, 'Cold'
+FROM payment_events''');
+    await take(venue.boss, 500);
+    final seen = (await open(venue.boss)).everyone!;
+    expect((seen.cash, seen.payments), (_eur(500), 2));
+    final anas = count((await open(venue.waiter)).own!);
+    expect((await venue.waiter.call(saveCashReport, anas)).isOk, isTrue);
+    expectChanged(
+      await venue.boss.call(saveCashReport, count(seen, scope: .everyone)),
+    );
+    final now = (await open(venue.boss)).everyone!;
+    expect((now.lastPaymentId, now.cash), (seen.lastPaymentId, seen.cash));
   });
 
   test('one report can cover the drawer that everyone shares', () async {

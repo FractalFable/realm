@@ -10,6 +10,8 @@ PersonTakingsDto person(
   String? name, {
   int cash = 0,
   int card = 0,
+  int cashBack = 0,
+  int cardBack = 0,
   String currency = 'EUR',
 }) => PersonTakingsDto(
   accountId: id,
@@ -17,6 +19,8 @@ PersonTakingsDto person(
   payments: 2,
   cash: Money(minorUnits: cash, currencyCode: currency),
   card: Money(minorUnits: card, currencyCode: currency),
+  cashBack: Money(minorUnits: cashBack, currencyCode: currency),
+  cardBack: Money(minorUnits: cardBack, currencyCode: currency),
 );
 
 TakingsDto takings(List<PersonTakingsDto> people, {int lastPaymentId = 9}) =>

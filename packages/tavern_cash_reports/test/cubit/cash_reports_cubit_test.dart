@@ -9,6 +9,7 @@ import '../sample.dart';
 final _save = SaveCashReportRequest(
   scope: .own,
   lastPaymentId: own.lastPaymentId,
+  payments: null,
   cash: own.cash,
   card: own.card,
   openingFloat: eur(10000),

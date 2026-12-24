@@ -330,6 +330,7 @@ INSERT INTO fiscal_corrections (bill_id, kind, amount_minor_units)
         SaveCashReportRequest(
           scope: .own,
           lastPaymentId: own.lastPaymentId,
+          payments: own.payments,
           cash: own.cash,
           card: own.card,
           openingFloat: _eur(0),
