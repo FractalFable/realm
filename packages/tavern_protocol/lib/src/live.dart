@@ -9,3 +9,7 @@ const ordersChangedEvent = 'orders.changed';
 /// leaves the orders as they were, such as a payment. Fetch them again after
 /// [ordersChangedEvent] too.
 const billsChangedEvent = 'bills.changed';
+
+/// The type of the event that says that a guest has called the staff, or that
+/// a call is done. Fetch the open calls again.
+const tableCallsChangedEvent = 'calls.changed';
