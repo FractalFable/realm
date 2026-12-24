@@ -13,3 +13,7 @@ const billsChangedEvent = 'bills.changed';
 /// The type of the event that says that a guest has called the staff, or that
 /// a call is done. Fetch the open calls again.
 const tableCallsChangedEvent = 'calls.changed';
+
+/// The type of the event that says that a fiscal receipt has moved on. Fetch
+/// the receipts again.
+const fiscalChangedEvent = 'fiscal.changed';

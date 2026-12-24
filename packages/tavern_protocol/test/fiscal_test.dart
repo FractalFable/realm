@@ -1,0 +1,114 @@
+import 'dart:convert';
+
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:test/test.dart';
+
+final _receipt = FiscalReceiptDto(
+  billId: 'b1',
+  version: 7,
+  tableName: 'Terrace 4',
+  total: Money(minorUnits: 1170, currencyCode: 'EUR'),
+  closedAt: DateTime.utc(2030, 1, 2, 3),
+  status: .stopped,
+  problem: .refused,
+  detail: 'Article 7 is disabled.',
+);
+
+FiscalSettingsDto _settings({bool isOn = true, String article = '42'}) =>
+    FiscalSettingsDto(
+      isOn: isOn,
+      cashMethodId: '1',
+      cardMethodId: '2',
+      articleIds: {'beer': article},
+    );
+
+Map<String, Object?> _json(Object value) =>
+    jsonDecode(jsonEncode(value)) as Map<String, Object?>;
+
+void main() {
+  test('receipts survive JSON', () {
+    final all = FiscalReceiptsDto(
+      isOn: true,
+      receipts: [
+        _receipt,
+        FiscalReceiptDto(
+          billId: 'b2',
+          version: 8,
+          tableName: '1',
+          total: _receipt.total,
+          closedAt: _receipt.closedAt,
+          status: .issued,
+        ),
+      ],
+    );
+    final decoded = FiscalReceiptsDto.fromJson(_json(all));
+    expect(decoded, all);
+    expect(decoded.hashCode, all.hashCode);
+    expect(decoded, isNot(FiscalReceiptsDto(isOn: true, receipts: [_receipt])));
+    expect(
+      [for (final r in decoded.receipts) (r.needsStaff, r.isFinished)],
+      [(true, false), (false, true)],
+    );
+  });
+
+  test('the setup survives JSON', () {
+    FiscalSetupDto setup(FiscalSettingsDto settings) => FiscalSetupDto(
+      settings: settings,
+      articles: const [TillEntryDto(id: '42', name: 'Beer')],
+      paymentMethods: const [TillEntryDto(id: '1', name: 'Cash')],
+      problem: .unavailable,
+    );
+    final decoded = FiscalSetupDto.fromJson(_json(setup(_settings())));
+    expect(decoded, setup(_settings()));
+    expect(decoded.hashCode, setup(_settings()).hashCode);
+    expect(decoded, isNot(setup(_settings(isOn: false))));
+    expect(decoded, isNot(setup(_settings(article: '43'))));
+  });
+
+  test('requests survive JSON', () {
+    final retry = RetryFiscalReceiptRequest.fromJson(
+      const RetryFiscalReceiptRequest(
+        'b1',
+        version: 7,
+        isNotInTill: true,
+      ).toJson(),
+    );
+    expect((retry.billId, retry.version, retry.isNotInTill), ('b1', 7, true));
+    final byHand = FiscalReceiptByHandRequest.fromJson(
+      const FiscalReceiptByHandRequest('b1').toJson(),
+    );
+    expect(byHand.billId, 'b1');
+  });
+
+  test('refuses what makes no sense', () {
+    void expectRefused(Object? Function() decode, String name) => expect(
+      decode,
+      throwsA(isA<ArgumentError>().having((e) => e.name, 'name', name)),
+    );
+    final settings = _json(_settings());
+    expectRefused(
+      () => FiscalSettingsDto.fromJson({...settings, 'cardMethodId': null}),
+      'isOn',
+    );
+    expectRefused(
+      () => FiscalSettingsDto.fromJson({
+        ...settings,
+        'articleIds': {'beer': 42},
+      }),
+      'articleIds',
+    );
+    expectRefused(
+      () => FiscalReceiptDto.fromJson({..._json(_receipt), 'status': 'lost'}),
+      'name',
+    );
+    expectRefused(
+      () => FiscalReceiptDto.fromJson({..._json(_receipt), 'problem': 'x'}),
+      'name',
+    );
+    expectRefused(
+      () => FiscalReceiptDto.fromJson({..._json(_receipt), 'closedAt': 'now'}),
+      'closedAt',
+    );
+  });
+}

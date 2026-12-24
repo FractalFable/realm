@@ -1,4 +1,5 @@
 import 'package:postgres/postgres.dart';
+import 'package:tavern_core/tavern_core.dart';
 
 import '../fiscal_receipt.dart';
 import '../pos_fiscal_provider.dart';
@@ -48,7 +49,7 @@ RETURNING bill_id::text, status, attempts, till_id, next_attempt_at'''),
     final [billId, status, attempts, tillId, until] = rows.single;
     return (
       billId: billId! as String,
-      status: FiscalStatus.values.byName(status! as String),
+      status: FiscalStatus.fromName(status! as String),
       attempts: attempts! as int,
       tillId: tillId as String?,
       leasedUntil: until! as DateTime,
