@@ -464,7 +464,13 @@ try {
   await guest.page.screenshot({ path: join(outDir, 'guest_called.png') });
   await staff.sees('Asks for the bill', 5000);
   await staff.page.screenshot({ path: join(outDir, 'staff_called.png') });
-  await staff.tap('tavern_calls_done_12_bill');
+
+  // The floor shows the call and the bill, and the waiter finishes the call there.
+  await staff.tap('tavern_staff_nav_floor');
+  await staff.tap(`tavern_floor_table_${tables[0].id}`);
+  await staff.sees('Left to pay: €7.60');
+  await staff.page.screenshot({ path: join(outDir, 'floor.png') });
+  await staff.tap('tavern_floor_done_bill');
   await guest.sees('Ask for the bill', 20000); // It asks every 15 seconds.
 
   await staff.tap('tavern_staff_nav_bills');

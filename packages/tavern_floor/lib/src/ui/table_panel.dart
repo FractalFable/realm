@@ -1,0 +1,124 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../floor_table.dart';
+import 'floor_strings.dart';
+
+/// Gives a control the same name for tests and for the browser.
+Widget control(String id, Widget Function(Key key) build) => Semantics(
+  identifier: 'tavern_floor_$id',
+  child: build(ValueKey('tavern_floor_$id')),
+);
+
+/// What is going on at the chosen table, and what to do about it.
+class TablePanel extends StatelessWidget {
+  /// Creates the panel of [table].
+  const TablePanel({
+    required this.table,
+    required this.finishing,
+    required this.onOpenBill,
+    required this.onDone,
+    required this.onClose,
+    super.key,
+  });
+
+  /// What to show.
+  final FloorTable table;
+
+  /// The IDs of the calls that are being finished right now.
+  final Set<String> finishing;
+
+  /// Called with the bill to show.
+  final ValueChanged<BillDto> onOpenBill;
+
+  /// Called with the call that somebody has looked after.
+  final ValueChanged<TableCallDto> onDone;
+
+  /// Called when nobody wants to see this any more.
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = FloorStrings.of(context);
+    final bill = table.bill;
+    return Card.outlined(
+      key: const ValueKey('tavern_floor_panel'),
+      margin: .zero,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 8, 12),
+        child: Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
+          spacing: 8,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      strings.table(table.table.table),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ),
+                control(
+                  'close_button',
+                  (key) => IconButton(
+                    key: key,
+                    tooltip: strings.close,
+                    icon: const Icon(Icons.close),
+                    onPressed: onClose,
+                  ),
+                ),
+              ],
+            ),
+            for (final call in table.calls)
+              KeyedSubtree(
+                key: ValueKey('call ${call.id}'),
+                child: _row(
+                  Text(strings.callSince(call)),
+                  control(
+                    'done_${call.kind.name}',
+                    (key) => FilledButton(
+                      key: key,
+                      onPressed: finishing.contains(call.id)
+                          ? null
+                          : () => onDone(call),
+                      child: Text(
+                        strings.done,
+                        semanticsLabel:
+                            '${strings.done}: ${strings.call(call.kind)}',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (bill == null)
+              Text(strings.free)
+            else
+              _row(
+                Text(strings.due(bill)),
+                control(
+                  'open_bill_button',
+                  (key) => OutlinedButton(
+                    key: key,
+                    onPressed: () => onOpenBill(bill),
+                    child: Text(strings.openBill),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Puts the button below the text if they do not fit next to each other.
+  static Widget _row(Widget text, Widget button) => Wrap(
+    alignment: .spaceBetween,
+    crossAxisAlignment: .center,
+    spacing: 8,
+    children: [text, button],
+  );
+}

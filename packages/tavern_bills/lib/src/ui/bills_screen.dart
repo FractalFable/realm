@@ -10,6 +10,18 @@ import 'bill_dialogs.dart';
 import 'bill_view.dart';
 import 'bills_strings.dart';
 
+/// Shows [bill], to take payments for it or to move it, and says afterwards what
+/// happened. Needs a [BillsCubit] above [context].
+Future<void> openBill(BuildContext context, BillDto bill) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final message = await showBill(context, bill);
+  if (message != null && messenger.mounted) {
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
 /// Every open bill. Needs a [BillsCubit] above it.
 class BillsScreen extends StatelessWidget {
   /// Creates the screen.
@@ -169,7 +181,7 @@ class BillsScreen extends StatelessWidget {
                         bill: bill,
                         isUnclear: state.unanswered.containsKey(bill.id),
                         strings: strings,
-                        onOpen: () => unawaited(_open(context, bill, strings)),
+                        onOpen: () => unawaited(openBill(context, bill)),
                       ),
                     ),
                 ],
@@ -178,20 +190,6 @@ class BillsScreen extends StatelessWidget {
           },
         ),
       };
-
-  Future<void> _open(
-    BuildContext context,
-    BillDto bill,
-    BillsStrings strings,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final message = await showBill(context, bill);
-    if (message != null && messenger.mounted) {
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(message)));
-    }
-  }
 }
 
 class _BillCard extends StatelessWidget {
