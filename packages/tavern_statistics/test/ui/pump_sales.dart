@@ -15,10 +15,12 @@ Finder part(String name) => find.byKey(ValueKey('tavern_statistics_$name'));
 Future<void> pumpSales(
   WidgetTester tester, {
   List<CurrencySalesDto>? sales,
+  Size size = const Size(1000, 2000),
+  double textScale = 1,
 }) async {
   tester.view
     ..devicePixelRatio = 1
-    ..physicalSize = const Size(1000, 2000);
+    ..physicalSize = size;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
@@ -26,10 +28,13 @@ Future<void> pumpSales(
         AppBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
       ),
       home: Scaffold(
-        body: SingleChildScrollView(
-          child: SalesView(
-            period: SalesPeriod(.week, SalesPeriod.dayOf(now)),
-            statistics: SalesStatisticsDto(sales ?? [sampleSales()]),
+        body: MediaQuery.withClampedTextScaling(
+          minScaleFactor: textScale,
+          child: SingleChildScrollView(
+            child: SalesView(
+              period: SalesPeriod(.week, SalesPeriod.dayOf(now)),
+              statistics: SalesStatisticsDto(sales ?? [sampleSales()]),
+            ),
           ),
         ),
       ),
