@@ -13,9 +13,12 @@ import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 import 'package:tavern_tables/tavern_tables.dart';
+import 'package:tavern_tickets/tavern_tickets.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
+import 'muted_sounds.dart';
 import 'staff_shell.dart';
+import 'station_display.dart';
 
 /// Root of the Flutter web app for Tavern staff and venue managers.
 class TavernStaffApp extends StatefulWidget {
@@ -27,6 +30,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.menuRepository,
     required this.tableRepository,
     required this.orderRepository,
+    required this.ticketRepository,
     required this.shiftRepository,
     required this.integrationRepository,
     required this.billRepository,
@@ -51,6 +55,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Shows orders and moves them on.
   final OrderBoardRepository orderRepository;
+
+  /// Shows the bar and the kitchen what to make.
+  final TicketRepository ticketRepository;
 
   /// Reads and changes the shift schedule.
   final ShiftRepository shiftRepository;
@@ -80,6 +87,18 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
           child: StaffShell(bootstrap: widget.bootstrap),
         ),
       ),
+      // Addresses of their own, so that a tablet can always open its display.
+      for (final station in PrepStation.values)
+        GoRoute(
+          path: stationPath(station),
+          builder: (_, _) => AuthGate(
+            heading: VenueTitle(branding: widget.bootstrap.branding),
+            child: StationDisplay(
+              venueName: widget.bootstrap.branding.name,
+              station: station,
+            ),
+          ),
+        ),
       // The server prints the first link, and an admin passes on the second.
       GoRoute(
         path: '/setup/:token',
@@ -116,16 +135,22 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.menuRepository),
         RepositoryProvider.value(value: widget.tableRepository),
         RepositoryProvider.value(value: widget.orderRepository),
+        RepositoryProvider.value(value: widget.ticketRepository),
         RepositoryProvider.value(value: widget.shiftRepository),
         RepositoryProvider.value(value: widget.integrationRepository),
         RepositoryProvider.value(value: widget.billRepository),
       ],
-      child: BlocProvider(
-        create: (_) {
-          final session = SessionCubit(widget.authRepository);
-          unawaited(session.load());
-          return session;
-        },
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider(
+            create: (_) {
+              final session = SessionCubit(widget.authRepository);
+              unawaited(session.load());
+              return session;
+            },
+          ),
+          BlocProvider(create: (_) => MutedSounds()),
+        ],
         child: MaterialApp.router(
           debugShowCheckedModeBanner: false,
           title: '${branding.name} Staff',
