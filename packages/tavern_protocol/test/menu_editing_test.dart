@@ -87,10 +87,54 @@ void main() {
     );
   });
 
+  test('what guests can choose survives a JSON round trip', () {
+    expect(_item.toJson(), isNot(contains('optionGroupIds')));
+    for (final ids in [
+      <String>[],
+      ['size', 'milk'],
+    ]) {
+      final item = SaveMenuItemRequest(
+        id: null,
+        categoryId: 'drinks',
+        name: _item.name,
+        description: null,
+        price: _item.price,
+        allergens: const {},
+        optionGroupIds: ids,
+      );
+      final decoded = SaveMenuItemRequest.fromJson(_roundTrip(item.toJson()));
+      expect(decoded.optionGroupIds, ids);
+    }
+    final group = SaveOptionGroupRequest(
+      id: 'milk',
+      name: LocalizedText({'en': 'Milk'}),
+      min: 1,
+      max: 1,
+      options: [
+        for (final id in ['oat', null])
+          SaveMenuOption(
+            id: id,
+            name: LocalizedText({'en': 'Oat'}),
+            price: Money(minorUnits: 40, currencyCode: 'EUR'),
+            allergens: const {.gluten},
+          ),
+      ],
+    );
+    final json = _roundTrip(group.toJson());
+    expect(SaveOptionGroupRequest.fromJson(json).toJson(), group.toJson());
+    expect(
+      () => SaveMenuOption.fromJson(
+        _roundTrip(group.options.first.toJson())..remove('allergens'),
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test('every endpoint that changes the menu needs a session', () {
     for (final endpoint in [
       setMenuItemAvailability,
       ...[saveMenuItem, moveMenuItem, deleteMenuItem],
+      ...[setMenuOptionAvailability, saveOptionGroup, deleteOptionGroup],
       ...[saveMenuCategory, moveMenuCategory, deleteMenuCategory],
     ]) {
       expect(endpoint.requiresAuth, isTrue, reason: endpoint.path);

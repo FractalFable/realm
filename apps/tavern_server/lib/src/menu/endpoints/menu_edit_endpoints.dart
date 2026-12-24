@@ -7,12 +7,14 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import '../services/menu_edit_service.dart';
 
 /// Registers the routes that change the menu. All staff can mark an item as
-/// sold out, and admins can do the rest.
+/// sold out, and admins can do the rest. Without [hasOptions], items have no
+/// choices and extras.
 void registerMenuEditEndpoints(
   RelicApp app,
   MenuEditService menu,
-  AuthService auth,
-) {
+  AuthService auth, {
+  required bool hasOptions,
+}) {
   void handle<Req>(
     Endpoint<Req, EmptyPayload> endpoint,
     SessionAuthenticator who,
@@ -24,15 +26,22 @@ void registerMenuEditEndpoints(
   );
 
   final admin = SessionAuthenticator.admin(auth);
+  final anyone = SessionAuthenticator.anyone(auth);
+  handle(setMenuItemAvailability, anyone, menu.setAvailability);
   handle(
-    setMenuItemAvailability,
-    SessionAuthenticator.anyone(auth),
-    menu.setAvailability,
+    saveMenuItem,
+    admin,
+    // Nobody sees the options then, so nobody can mean to take them away.
+    (body) => menu.saveItem(hasOptions ? body : body.withoutOptionGroups()),
   );
-  handle(saveMenuItem, admin, menu.saveItem);
   handle(moveMenuItem, admin, menu.moveItem);
   handle(deleteMenuItem, admin, (body) => menu.deleteItem(body.id));
   handle(saveMenuCategory, admin, menu.saveCategory);
   handle(moveMenuCategory, admin, menu.moveCategory);
   handle(deleteMenuCategory, admin, (body) => menu.deleteCategory(body.id));
+  if (hasOptions) {
+    handle(setMenuOptionAvailability, anyone, menu.setOptionAvailability);
+    handle(saveOptionGroup, admin, menu.saveOptionGroup);
+    handle(deleteOptionGroup, admin, (body) => menu.deleteOptionGroup(body.id));
+  }
 }

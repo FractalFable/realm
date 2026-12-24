@@ -2,6 +2,8 @@ import 'package:postgres/postgres.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import 'option_groups.dart';
+
 /// Makes single changes to the menu in Postgres.
 ///
 /// If two people change the same thing, the last one wins.
@@ -25,66 +27,63 @@ final class MenuEditRepository(final Pool<void> _database) {
       });
 
   /// Adds or changes an item.
-  Future<ApiResult<void>> saveItem(SaveMenuItemRequest item) =>
-      _edit((tx) async {
-        final category = await tx.execute(
-          Sql.named('SELECT 1 FROM menu_categories WHERE id = @id'),
-          parameters: {'id': item.categoryId},
-        );
-        if (category.isEmpty) {
-          return Err(_notFound);
-        }
-        final currency = item.price.currencyCode;
-        // Until something has a price, any currency will do.
-        await tx.execute(
-          'DELETE FROM menu_currency '
-          'WHERE NOT EXISTS (SELECT 1 FROM menu_items) '
-          'AND NOT EXISTS (SELECT 1 FROM menu_options)',
-        );
-        await tx.execute(
-          Sql.named(
-            'INSERT INTO menu_currency (code) VALUES (@code) '
-            'ON CONFLICT DO NOTHING',
-          ),
-          parameters: {'code': currency},
-        );
-        final rows = await tx.execute('SELECT code FROM menu_currency');
-        if (rows.single.single != currency) {
-          return Err(_otherCurrency);
-        }
-        final values = {
-          'categoryId': item.categoryId,
-          'name': item.name.toJson(),
-          'description': item.description?.toJson(),
-          'price': item.price.minorUnits,
-          'currency': currency,
-          'allergens': [for (final a in item.allergens) a.name],
-        };
-        const end =
-            '(SELECT coalesce(max(position) + 1, 0) FROM menu_items '
-            'WHERE category_id = @categoryId:text)';
-        if (item.id case final id?) {
-          return await _changeOne(
-            tx,
-            '''
+  Future<ApiResult<void>> saveItem(SaveMenuItemRequest item) => _edit((
+    tx,
+  ) async {
+    final category = await tx.execute(
+      Sql.named('SELECT 1 FROM menu_categories WHERE id = @id'),
+      parameters: {'id': item.categoryId},
+    );
+    if (category.isEmpty) {
+      return Err(_notFound);
+    }
+    final currency = item.price.currencyCode;
+    if (await _useCurrency(tx, currency) case final error?) {
+      return Err(error);
+    }
+    final values = {
+      'categoryId': item.categoryId,
+      'name': item.name.toJson(),
+      'description': item.description?.toJson(),
+      'price': item.price.minorUnits,
+      'currency': currency,
+      'allergens': [for (final a in item.allergens) a.name],
+    };
+    const end =
+        '(SELECT coalesce(max(position) + 1, 0) FROM menu_items '
+        'WHERE category_id = @categoryId:text)';
+    // A new item has no groups yet, and an old app does not know about them.
+    final saved = await tx.execute(
+      Sql.named(
+        item.id == null
+            ? '''
+INSERT INTO menu_items (id, category_id, position, name, description,
+  price_minor_units, currency_code, allergens)
+VALUES (gen_random_uuid()::text, @categoryId:text, $end, @name:jsonb,
+  @description:jsonb, @price:int8, @currency:text, @allergens:_text)
+RETURNING id::text'''
+            : '''
 UPDATE menu_items SET category_id = @categoryId:text, name = @name:jsonb,
   description = @description:jsonb, price_minor_units = @price:int8,
   currency_code = @currency:text, allergens = @allergens:_text,
   position = CASE WHEN category_id = @categoryId:text THEN position ELSE $end END
-WHERE id = @id''',
-            {...values, 'id': id},
-          );
-        }
-        return await _changeOne(
-          tx,
-          '''
-INSERT INTO menu_items (id, category_id, position, name, description,
-  price_minor_units, currency_code, allergens)
-VALUES (gen_random_uuid()::text, @categoryId:text, $end, @name:jsonb,
-  @description:jsonb, @price:int8, @currency:text, @allergens:_text)''',
-          values,
-        );
-      });
+WHERE id = @id RETURNING id::text''',
+      ),
+      parameters: {...values, 'id': ?item.id},
+    );
+    if (saved.isEmpty) {
+      return Err(_notFound);
+    }
+    if (item.optionGroupIds case final groupIds?) {
+      final id = saved.single.single! as String;
+      await tx.execute(
+        Sql.named('DELETE FROM menu_item_option_groups WHERE item_id = @id'),
+        parameters: {'id': id},
+      );
+      await insertItemGroups(tx, id, groupIds);
+    }
+    return const Ok(null);
+  });
 
   /// Moves an item by one place within its category.
   Future<ApiResult<void>> moveItem(String id, {required bool isUp}) => _edit(
@@ -147,6 +146,108 @@ FROM menu_categories''', values),
           })
         : Err(_notEmpty);
   });
+
+  /// Marks an option as sold out or available.
+  Future<ApiResult<void>> setOptionAvailability(
+    String id, {
+    required bool value,
+  }) => _edit(
+    (tx) => _changeOne(
+      tx,
+      'UPDATE menu_options SET is_available = @value WHERE id = @id',
+      {'id': id, 'value': value},
+    ),
+  );
+
+  /// Adds a group of options, or changes one. What was sold out stays so.
+  Future<ApiResult<void>> saveOptionGroup(
+    SaveOptionGroupRequest group,
+  ) => _edit((tx) async {
+    final saved = await tx.execute(
+      Sql.named(
+        group.id == null
+            ? '''
+INSERT INTO menu_option_groups (id, position, name, min_choices, max_choices)
+SELECT gen_random_uuid()::text, coalesce(max(position) + 1, 0), @name:jsonb,
+  @min:int4, @max:int4
+FROM menu_option_groups RETURNING id::text'''
+            : '''
+UPDATE menu_option_groups SET name = @name:jsonb, min_choices = @min:int4,
+  max_choices = @max:int4
+WHERE id = @id RETURNING id::text''',
+      ),
+      parameters: {
+        'id': ?group.id,
+        'name': group.name.toJson(),
+        'min': group.min,
+        'max': group.max,
+      },
+    );
+    if (saved.isEmpty) {
+      return Err(_notFound);
+    }
+    final id = saved.single.single! as String;
+    final old = await tx.execute(
+      Sql.named(
+        'DELETE FROM menu_options WHERE group_id = @id '
+        'RETURNING id::text, is_available',
+      ),
+      parameters: {'id': id},
+    );
+    final wasAvailable = {
+      for (final row in old) row[0]! as String: row[1]! as bool,
+    };
+    final currency = group.options.first.price.currencyCode;
+    if (await _useCurrency(tx, currency) case final error?) {
+      return Err(error);
+    }
+    final newIds = await tx.execute(
+      Sql.named(
+        'SELECT gen_random_uuid()::text FROM generate_series(1, @count:int4)',
+      ),
+      parameters: {'count': group.options.length},
+    );
+    await insertOptions(tx, id, [
+      for (final (index, option) in group.options.indexed)
+        MenuOptionDto(
+          // One that somebody has deleted meanwhile comes back as new.
+          id: wasAvailable.containsKey(option.id)
+              ? option.id!
+              : newIds[index].single! as String,
+          name: option.name,
+          price: option.price,
+          allergens: option.allergens,
+          isAvailable: wasAvailable[option.id] ?? true,
+        ),
+    ]);
+    return const Ok(null);
+  });
+
+  /// Deletes a group of options.
+  Future<ApiResult<void>> deleteOptionGroup(String id) => _edit(
+    (tx) => _changeOne(tx, 'DELETE FROM menu_option_groups WHERE id = @id', {
+      'id': id,
+    }),
+  );
+
+  /// Makes [code] the currency of the menu, or says why it cannot be.
+  static Future<ApiError?> _useCurrency(TxSession tx, String code) async {
+    // Until something has a price, any currency will do.
+    await tx.execute(
+      'DELETE FROM menu_currency '
+      'WHERE NOT EXISTS (SELECT 1 FROM menu_items) '
+      'AND NOT EXISTS (SELECT 1 FROM menu_options)',
+    );
+    await tx.execute(
+      Sql.named(
+        'INSERT INTO menu_currency (code) VALUES (@code) '
+        'ON CONFLICT DO NOTHING',
+      ),
+      parameters: {'code': code},
+    );
+    final rows = await tx.execute('SELECT code FROM menu_currency');
+    return rows.single.single == code ? null : _otherCurrency;
+  }
 
   /// Runs [change] while nobody else edits or imports the menu. Guests can
   /// still read it. After an error, nothing has changed.
