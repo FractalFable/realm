@@ -51,8 +51,12 @@ class const PaymentDto({
   final int? id,
 
   /// Whether [UndoPaymentRequest] can work. It cannot for money that has really
-  /// moved: online payments, and what is already in a cash report.
+  /// moved: online payments, what is already in a cash report, and every payment
+  /// of a bill that guests got something back for.
   final bool canUndo = false,
+
+  /// What the guest got back of [amount], or `null` if nothing.
+  final Money? refunded,
 }) {
   /// Decodes a [PaymentDto] from JSON.
   factory PaymentDto.fromJson(Map<String, Object?> json) => PaymentDto(
@@ -60,7 +64,17 @@ class const PaymentDto({
     amount: Money.fromJson(field(json, 'amount')),
     id: field(json, 'id'),
     canUndo: field<bool?>(json, 'canUndo') ?? false,
+    refunded: switch (field<Map<String, Object?>?>(json, 'refunded')) {
+      null => null,
+      final value => Money.fromJson(value),
+    },
   );
+
+  /// What the guest can still get back.
+  Money get left => switch (refunded) {
+    null => amount,
+    final refunded => amount - refunded,
+  };
 
   /// Serializes this payment to JSON.
   Map<String, Object?> toJson() => {
@@ -68,6 +82,7 @@ class const PaymentDto({
     'amount': amount.toJson(),
     'id': ?id,
     'canUndo': canUndo,
+    'refunded': ?refunded?.toJson(),
   };
 
   @override
@@ -76,10 +91,11 @@ class const PaymentDto({
       other.method == method &&
       other.amount == amount &&
       other.id == id &&
-      other.canUndo == canUndo;
+      other.canUndo == canUndo &&
+      other.refunded == refunded;
 
   @override
-  int get hashCode => Object.hash(method, amount, id, canUndo);
+  int get hashCode => Object.hash(method, amount, id, canUndo, refunded);
 }
 
 /// What a table has ordered and paid so far.
@@ -330,4 +346,52 @@ class const UndoPaymentRequest(
 
   /// Serializes this request to JSON.
   Map<String, Object?> toJson() => {'paymentId': paymentId};
+}
+
+/// Records money that a guest got back for a bill that stays paid.
+@immutable
+class RefundPaymentRequest({
+  /// Sending the same one again never counts the money twice.
+  required final PaymentKey key,
+
+  /// The [PaymentDto.id].
+  required final int paymentId,
+
+  /// How the money went back: one of [PaymentMethod.refundMethods]. Tavern
+  /// moves no money itself, not even online.
+  required final PaymentMethod method,
+
+  /// What is left of the payment, or a part of it. Never more.
+  required final Money amount,
+
+  /// Why the guest got it, in one line.
+  required final String reason,
+}) {
+  this {
+    if (amount.minorUnits < 1) {
+      throw ArgumentError.value(amount, 'amount', 'Expected some money.');
+    }
+    if (normalizeRefundReason(reason) != reason) {
+      throw ArgumentError.value(reason, 'reason', 'Expected one short line.');
+    }
+  }
+
+  /// Decodes a [RefundPaymentRequest] from JSON.
+  factory RefundPaymentRequest.fromJson(Map<String, Object?> json) =>
+      RefundPaymentRequest(
+        key: PaymentKey.fromJson(json['key']),
+        paymentId: field(json, 'paymentId'),
+        method: PaymentMethod.fromName(field(json, 'method')),
+        amount: Money.fromJson(field(json, 'amount')),
+        reason: field(json, 'reason'),
+      );
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'key': key.toJson(),
+    'paymentId': paymentId,
+    'method': method.name,
+    'amount': amount.toJson(),
+    'reason': reason,
+  };
 }

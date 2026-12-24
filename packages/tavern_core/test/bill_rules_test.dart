@@ -30,6 +30,21 @@ void main() {
     expect(() => PaymentMethod.fromName('gold'), throwsArgumentError);
   });
 
+  test('money goes back as it came, or in cash', () {
+    expect(PaymentMethod.cash.refundMethods, [PaymentMethod.cash]);
+    for (final method in [PaymentMethod.card, PaymentMethod.online]) {
+      expect(method.refundMethods, [method, PaymentMethod.cash]);
+    }
+  });
+
+  test('a reason for a refund is one short line', () {
+    expect(normalizeRefundReason(' Cold soup '), 'Cold soup');
+    expect(normalizeRefundReason('x' * maxRefundReasonLength), isNotNull);
+    for (final bad in ['', ' ', 'a\nb', 'x' * (maxRefundReasonLength + 1)]) {
+      expect(normalizeRefundReason(bad), isNull);
+    }
+  });
+
   test('names of an online payment status are checked', () {
     for (final status in OnlinePaymentStatus.values) {
       expect(OnlinePaymentStatus.fromName(status.name), status);

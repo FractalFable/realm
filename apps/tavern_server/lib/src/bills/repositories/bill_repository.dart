@@ -121,8 +121,12 @@ WHERE status = 'pending' AND expires_at > now()'''))
       Sql.named('''
 SELECT p.bill_id::text, p.id, p.method, p.amount_minor_units, b.currency_code,
   p.method <> 'online'
-    AND NOT EXISTS (SELECT FROM payment_events r WHERE r.payment_id = p.id)
-    AND NOT EXISTS (SELECT FROM cash_report_payments c WHERE c.payment_id = p.id)
+    AND NOT EXISTS (
+      SELECT FROM payment_events r WHERE r.bill_id = p.bill_id AND r.kind = 'refund'
+    )
+    AND NOT EXISTS (SELECT FROM cash_report_payments c WHERE c.payment_id = p.id),
+  (SELECT -sum(amount_minor_units) FROM payment_events r
+   WHERE r.payment_id = p.id)::int8
 FROM payment_events p JOIN bills b ON b.id = p.bill_id
 WHERE $condition AND p.kind = 'payment' AND $isNotUndone ORDER BY p.id'''),
       parameters: parameters,
@@ -136,6 +140,13 @@ WHERE $condition AND p.kind = 'payment' AND $isNotUndone ORDER BY p.id'''),
             currencyCode: row[4]! as String,
           ),
           canUndo: row[5]! as bool,
+          refunded: switch (row[6] as int?) {
+            null => null,
+            final back => Money(
+              minorUnits: back,
+              currencyCode: row[4]! as String,
+            ),
+          },
         ),
       );
     }
@@ -251,16 +262,20 @@ WHERE id = @id:uuid AND excess_minor_units > 0 RETURNING 1'''),
       await lockAllBills(tx);
       final known = await tx.execute(
         Sql.named('''
-SELECT bill_id::text, method, amount_minor_units, currency_code
-FROM payment_events JOIN bills ON bills.id = bill_id WHERE key = @key'''),
+SELECT p.bill_id::text, method, amount_minor_units, currency_code,
+  $isNotUndone
+FROM payment_events p JOIN bills ON bills.id = p.bill_id WHERE key = @key'''),
         parameters: {'key': key.value},
       );
       if (known.isNotEmpty) {
-        final [bill, by, units, currency] = known.single;
+        final [bill, by, units, currency, counts as bool] = known.single;
         final isSame =
             (bill, by, units, currency) ==
             (billId, method.name, amount.minorUnits, amount.currencyCode);
-        return isSame ? const Ok(null) : Err(_otherPayment);
+        // After an undo, a success would promise money that counts nowhere.
+        return isSame
+            ? (counts ? const Ok(null) : Err(_undonePayment))
+            : Err(_otherPayment);
       }
       final bill = await lockBill(tx, billId);
       if (bill == null) {
@@ -303,6 +318,11 @@ final _lessDue = ApiError(
   code: .conflict,
   message: 'Less than this is due. The bill has changed.',
   fieldErrors: const {'amount': 'due'},
+);
+final _undonePayment = ApiError(
+  code: .conflict,
+  message: 'This payment was undone. Take the money as a new one.',
+  fieldErrors: const {'key': 'undone'},
 );
 final _otherPayment = ApiError(
   code: .conflict,

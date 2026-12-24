@@ -13,29 +13,37 @@ class PaymentUndoRepository(final Pool<void> _database) {
         await lockAllBills(tx);
         final payments = await tx.execute(
           Sql.named('''
-SELECT p.bill_id::text, p.method, r.kind,
+SELECT p.bill_id::text, p.method,
+  EXISTS (SELECT FROM payment_events u WHERE u.payment_id = p.id
+    AND u.kind = 'undo'),
+  EXISTS (SELECT FROM payment_events r WHERE r.bill_id = p.bill_id
+    AND r.kind = 'refund'),
   EXISTS (SELECT FROM cash_report_payments c WHERE c.payment_id = p.id)
-FROM payment_events p LEFT JOIN payment_events r ON r.payment_id = p.id
-WHERE p.id = @id:int8 AND p.kind = 'payment' LIMIT 1'''),
+FROM payment_events p WHERE p.kind = 'payment' AND p.id = @id:int8'''),
           parameters: {'id': id},
         );
         if (payments.isEmpty) {
           return Err(_noPayment);
         }
-        final [billId as String, method, reversal, isCounted as bool] =
-            payments.single;
-        final refusal = switch (reversal) {
-          'undo' => null,
-          'refund' => _refused('payment', 'refunded'),
-          _ when method == 'online' => _refused('payment', 'online'),
+        final [
+          billId as String,
+          method,
+          isUndone as bool,
+          hasRefunds as bool,
+          isCounted as bool,
+        ] = payments.single;
+        if (isUndone) {
+          return const Ok(null);
+        }
+        final refusal = switch (method) {
+          'online' => _refused('payment', 'online'),
+          // Its new receipt would no longer match what staff corrected.
+          _ when hasRefunds => _refused('payment', 'refunded'),
           _ when isCounted => _refused('payment', 'counted'),
           _ => await _reopen(tx, billId),
         };
         if (refusal != null) {
           return Err(refusal);
-        }
-        if (reversal == 'undo') {
-          return const Ok(null);
         }
         await tx.execute(
           Sql.named('''
