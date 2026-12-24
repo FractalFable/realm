@@ -55,6 +55,8 @@ export 'src/calls/services/table_call_service.dart';
 export 'src/cash_reports/repositories/cash_report_repository.dart';
 export 'src/cash_reports/services/cash_report_service.dart';
 export 'src/db/tavern_database.dart';
+export 'src/events/repositories/event_repository.dart';
+export 'src/events/services/jpeg.dart';
 export 'src/fiscal/eblagajna/eblagajna_client.dart';
 export 'src/fiscal/eblagajna/eblagajna_provider.dart';
 export 'src/fiscal/eblagajna/eblagajna_reports.dart';

@@ -22,6 +22,7 @@ import '../calls/repositories/table_call_repository.dart';
 import '../calls/services/table_call_service.dart';
 import '../cash_reports/repositories/cash_report_repository.dart';
 import '../cash_reports/services/cash_report_service.dart';
+import '../events/repositories/event_repository.dart';
 import '../fiscal/eblagajna/eblagajna_till.dart';
 import '../fiscal/repositories/fiscal_queue_repository.dart';
 import '../fiscal/repositories/fiscal_repository.dart';
@@ -177,6 +178,9 @@ final class TavernDatabase._(
 
   /// How staff make things.
   late final RecipeService recipes = RecipeService(RecipeRepository(_pool));
+
+  /// The venue's events and photo galleries.
+  late final EventRepository events = EventRepository(_pool);
 
   /// The venue's API keys for outside services.
   late final IntegrationService integrations = IntegrationService(
