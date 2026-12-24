@@ -35,10 +35,11 @@ final class MenuEditRepository(final Pool<void> _database) {
           return Err(_notFound);
         }
         final currency = item.price.currencyCode;
-        // Until there is an item, any currency will do.
+        // Until something has a price, any currency will do.
         await tx.execute(
           'DELETE FROM menu_currency '
-          'WHERE NOT EXISTS (SELECT 1 FROM menu_items)',
+          'WHERE NOT EXISTS (SELECT 1 FROM menu_items) '
+          'AND NOT EXISTS (SELECT 1 FROM menu_options)',
         );
         await tx.execute(
           Sql.named(
