@@ -26,7 +26,11 @@ void main() {
     final repository = fake(sampleSetup(hasMethods: false));
     await pumpFiscal(tester, screen(repository), size: desktop);
     expect(tester.widget<SwitchListTile>(key('on')).onChanged, isNull);
-    for (final (field, name) in [('cash', 'Gotovina'), ('card', 'Kartica')]) {
+    for (final (field, name) in [
+      ('cash', 'Gotovina'),
+      ('card', 'Kartica'),
+      ('online', 'Kartica'),
+    ]) {
       await tap(tester, field);
       await tester.tap(find.text(name).last);
       await tester.pumpAndSettle();
@@ -53,6 +57,7 @@ void main() {
         isOn: true,
         cashMethodId: '1',
         cardMethodId: '2',
+        onlineMethodId: '2',
         articleIds: const {'beer': '10', 'wine': '12'},
       ),
     );
@@ -139,13 +144,14 @@ void main() {
         isOn: true,
         cashMethodId: '9',
         cardMethodId: '9',
+        onlineMethodId: '8',
         articleIds: const {},
       ),
       articles: const [],
       paymentMethods: const [TillEntryDto(id: '1', name: 'Gotovina')],
     );
     await checkEverywhere(tester, () => screen(fake(setup)));
-    expect(find.text('Not in the till any more'), findsNWidgets(2));
+    expect(find.text('Not in the till any more'), findsNWidgets(3));
     expect(key('same_method'), findsOneWidget);
     await tap(tester, 'on');
     expect(tester.widget<SwitchListTile>(key('on')).onChanged, isNull);
@@ -164,5 +170,26 @@ void main() {
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     await pumpFiscal(tester, screen(repository));
     expect(find.textContaining('blagajne: 3. 12. 2026.'), findsOneWidget);
+  });
+
+  testWidgets('online payments are optional, and rather not cash', (
+    tester,
+  ) async {
+    final repository = fake(sampleSetup());
+    await pumpFiscal(tester, screen(repository));
+    Future<void> choose(String name) async {
+      await tap(tester, 'online');
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Gotovina');
+    expect(key('online_is_cash'), findsOneWidget);
+    await tap(tester, 'save');
+    expect(repository.saved.last.settings.onlineMethodId, '1');
+    await choose('Not chosen');
+    expect(key('online_is_cash'), findsNothing);
+    await tap(tester, 'save');
+    expect(repository.saved.last.settings.onlineMethodId, isNull);
   });
 }

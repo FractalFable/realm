@@ -717,6 +717,7 @@ void main() {
       await tap(find.text('More'));
       await tap(find.text('Settings'));
       await tap(key('tavern_staff_till'));
+      await tester.scrollUntilVisible(key('tavern_fiscal_on'), 100);
       expect(key('tavern_fiscal_on'), findsOneWidget);
 
       // The server no longer counts the password.
