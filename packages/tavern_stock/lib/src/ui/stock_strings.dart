@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 /// This package's texts. They move to `realm_l10n` once that package exists.
@@ -20,12 +21,33 @@ enum StockStrings {
     openNextTitle: 'Open the next one?',
     whatIsLeft: 'What is left in the open one is no longer counted:',
     noneLeft: 'No full one should be left. Open one anyway?',
+    actions: 'Change',
+    add: 'Add',
+    addTitle: 'Add to stock',
+    edit: 'Edit',
+    delete: 'Delete',
+    deleteHint: 'Orders will no longer count it, and its history goes away.',
     save: 'Save',
     cancel: 'Cancel',
+    nameLabel: 'Name, such as Lager keg',
+    byPiece: 'By the piece',
+    poured: 'Poured',
+    byPieceHint: 'For what is sold whole, such as bottles and snacks.',
+    pouredHint: 'For what is poured from a keg or a bottle.',
+    containerSize: 'A full one holds (litres)',
+    lowPieces: 'Warn when this many are left',
+    lowContainers: 'Warn when this many full ones are left',
     piecesNow: 'How many are there?',
     fullNow: 'Full ones, without the open one',
     openNow: 'Left in the open one (litres)',
     cameNow: 'How many came?',
+    uses: 'Used by',
+    addUse: 'Add an item from the menu',
+    pieceEach: 'Pieces each',
+    litresEach: 'Litres each',
+    notOnMenu: 'No longer on the menu',
+    remove: 'Remove',
+    invalidName: 'Enter up to $maxStockNameLength characters.',
     invalidCount: 'A whole number, such as 24',
     invalidLitres: 'Such as 0.5',
     taken: 'There is already something with this name.',
@@ -52,12 +74,34 @@ enum StockStrings {
     openNextTitle: 'Odprem naslednjega?',
     whatIsLeft: 'Kar je ostalo v odprtem, se ne šteje več:',
     noneLeft: 'Polnega ne bi smelo biti več. Vseeno odprem?',
+    actions: 'Spremeni',
+    add: 'Dodaj',
+    addTitle: 'Dodaj v zalogo',
+    edit: 'Uredi',
+    delete: 'Izbriši',
+    deleteHint: 'Naročila tega ne bodo več štela, zgodovina pa se izbriše.',
     save: 'Shrani',
     cancel: 'Prekliči',
+    nameLabel: 'Ime, na primer Sod piva',
+    byPiece: 'Po kosih',
+    poured: 'Točeno',
+    byPieceHint:
+        'Za to, kar se proda v celoti, na primer steklenice in prigrizki.',
+    pouredHint: 'Za to, kar se toči iz soda ali steklenice.',
+    containerSize: 'Poln vsebuje (litrov)',
+    lowPieces: 'Opozori, ko jih ostane',
+    lowContainers: 'Opozori, ko ostane polnih',
     piecesNow: 'Koliko jih je?',
     fullNow: 'Polni, brez odprtega',
     openNow: 'Ostanek v odprtem (litrov)',
     cameNow: 'Koliko jih je prišlo?',
+    uses: 'Za kaj se porablja',
+    addUse: 'Dodaj z menija',
+    pieceEach: 'Kosov na porcijo',
+    litresEach: 'Litrov na porcijo',
+    notOnMenu: 'Ni več na meniju',
+    remove: 'Odstrani',
+    invalidName: 'Vnesite največ $maxStockNameLength znakov.',
     invalidCount: 'Celo število, na primer 24',
     invalidLitres: 'Na primer 0,5',
     taken: 'Nekaj s tem imenom že obstaja.',
@@ -85,12 +129,33 @@ enum StockStrings {
     required this.openNextTitle,
     required this.whatIsLeft,
     required this.noneLeft,
+    required this.actions,
+    required this.add,
+    required this.addTitle,
+    required this.edit,
+    required this.delete,
+    required this.deleteHint,
     required this.save,
     required this.cancel,
+    required this.nameLabel,
+    required this.byPiece,
+    required this.poured,
+    required this.byPieceHint,
+    required this.pouredHint,
+    required this.containerSize,
+    required this.lowPieces,
+    required this.lowContainers,
     required this.piecesNow,
     required this.fullNow,
     required this.openNow,
     required this.cameNow,
+    required this.uses,
+    required this.addUse,
+    required this.pieceEach,
+    required this.litresEach,
+    required this.notOnMenu,
+    required this.remove,
+    required this.invalidName,
     required this.invalidCount,
     required this.invalidLitres,
     required this.taken,
@@ -117,12 +182,33 @@ enum StockStrings {
   final String openNextTitle;
   final String whatIsLeft;
   final String noneLeft;
+  final String actions;
+  final String add;
+  final String addTitle;
+  final String edit;
+  final String delete;
+  final String deleteHint;
   final String save;
   final String cancel;
+  final String nameLabel;
+  final String byPiece;
+  final String poured;
+  final String byPieceHint;
+  final String pouredHint;
+  final String containerSize;
+  final String lowPieces;
+  final String lowContainers;
   final String piecesNow;
   final String fullNow;
   final String openNow;
   final String cameNow;
+  final String uses;
+  final String addUse;
+  final String pieceEach;
+  final String litresEach;
+  final String notOnMenu;
+  final String remove;
+  final String invalidName;
   final String invalidCount;
   final String invalidLitres;
   final String taken;

@@ -131,6 +131,131 @@ void main() {
     expect(level('lager').inStock, 3);
   });
 
+  testWidgets('an admin adds a keg for items on the menu', (tester) async {
+    await pump(tester);
+    await tap(tester, 'add_button');
+    await tap(tester, 'save_button');
+    expect(find.text('Enter up to 60 characters.'), findsOneWidget);
+    await tester.enterText(_key('name_field'), ' Stout ');
+    await tester.enterText(_key('container_field'), '30');
+    await tester.enterText(_key('low_field'), '2');
+    for (final (id, litres) in [('lager', '0.5'), ('small-lager', '0,3')]) {
+      await tap(tester, 'add_use');
+      await tap(tester, 'use_$id');
+      await tester.enterText(_key('amount_$id'), litres);
+    }
+    await tap(tester, 'remove_lager');
+    await tap(tester, 'save_button');
+    expect(_key('form_dialog'), findsNothing);
+    expect(
+      repository.items.last,
+      StockItemDto(
+        id: 'new-1',
+        name: 'Stout',
+        containerMl: 30000,
+        level: const StockLevel(inStock: 0),
+        lowAt: 2,
+        uses: const [StockUseDto(itemId: 'small-lager', amount: 300)],
+      ),
+    );
+  });
+
+  testWidgets('an admin adds pieces, changes and deletes them', (tester) async {
+    await pump(tester);
+    await tap(tester, 'add_button');
+    await tester.enterText(_key('name_field'), 'Lager bottles');
+    await tap(tester, 'add_use');
+    await tap(tester, 'use_lager');
+    await tester.enterText(_key('amount_lager'), '0.5');
+    await tap(tester, 'kind_pieces');
+    expect(_key('container_field'), findsNothing);
+    await tap(tester, 'save_button');
+    final added = repository.items.last;
+    expect((added.containerMl, added.uses.single.amount), (null, 1));
+
+    await tap(tester, 'menu_lager');
+    await tap(tester, 'edit');
+    expect(_key('kind_pieces'), findsNothing);
+    expect(find.widgetWithText(TextFormField, '50'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '0.5'), findsOneWidget);
+    await tester.enterText(_key('name_field'), 'Lager 50');
+    await tap(tester, 'save_button');
+    expect(repository.items[1].name, 'Lager 50');
+    expect(repository.items[1].level, keg('lager').level);
+
+    await tap(tester, 'menu_lager');
+    await tap(tester, 'delete');
+    await tap(tester, 'cancel_button');
+    expect(repository.items, hasLength(6));
+    await tap(tester, 'menu_lager');
+    await tap(tester, 'delete');
+    await tap(tester, 'confirm_button');
+    expect(repository.items, hasLength(5));
+  });
+
+  testWidgets('the form copes with a menu that is missing or has changed', (
+    tester,
+  ) async {
+    MenuItemDto small(String id) => MenuItemDto(
+      id: id,
+      name: LocalizedText(const {'en': 'Small'}),
+      price: Money(minorUnits: 200, currencyCode: 'EUR'),
+    );
+    await pump(tester);
+    repository.errors.add(offline);
+    await tap(tester, 'add_button');
+    await tester.enterText(_key('name_field'), 'Stout');
+    await tester.enterText(_key('container_field'), '30');
+    await tap(tester, 'retry_menu');
+    await tap(tester, 'add_use');
+    await tap(tester, 'use_lager');
+    await tester.enterText(_key('amount_lager'), '0.5');
+    // An admin takes the lager off the menu, and adds two small ones.
+    repository
+      ..menu = MenuDto(
+        categories: [
+          for (final name in ['Beer', 'Wine'])
+            MenuCategoryDto(
+              id: name,
+              name: LocalizedText({'en': name}),
+              items: [small('small-$name')],
+            ),
+        ],
+      )
+      ..errors.add(
+        ApiError(
+          code: .notFound,
+          message: 'Gone.',
+          fieldErrors: const {'uses': 'notFound'},
+        ),
+      );
+    // The first time, the menu cannot be fetched again either.
+    repository.errors
+      ..add(repository.errors.single)
+      ..insertAll(1, [offline, offline]);
+    await tap(tester, 'save_button');
+    expect(find.textContaining('Remove it and save again'), findsOneWidget);
+    expect(_key('amount_lager'), findsOneWidget);
+    await tap(tester, 'save_button');
+    expect(find.textContaining('Remove it and save again'), findsOneWidget);
+    expect(find.textContaining('No longer on the menu: '), findsOneWidget);
+    await tap(tester, 'remove_lager');
+    await tap(tester, 'add_use');
+    expect(find.text('Small (Beer)'), findsOneWidget);
+    await tester.tap(find.text('Small (Wine)'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_key('amount_small-Wine'), '0.1');
+    await tap(tester, 'save_button');
+    expect(repository.items.last.uses.single.itemId, 'small-Wine');
+  });
+
+  testWidgets('only admins see what they may change', (tester) async {
+    await pump(tester, isAdmin: false);
+    expect(_key('add_button'), findsNothing);
+    expect(_key('menu_lager'), findsNothing);
+    expect(_key('count_lager'), findsOneWidget);
+  });
+
   testWidgets('closes the form when the person may not do it any more', (
     tester,
   ) async {
@@ -242,6 +367,12 @@ void main() {
       await check();
       await tap(tester, 'cancel_button');
       await tap(tester, 'open_lager');
+      await check();
+      await tap(tester, 'cancel_button');
+      await tap(tester, 'menu_lager');
+      await tap(tester, 'edit');
+      await tester.enterText(_key('name_field'), '');
+      await tap(tester, 'save_button'); // Shows an error.
       await check();
       semantics.dispose();
     });
