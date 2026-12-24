@@ -228,4 +228,19 @@ void main() {
       }
     });
   });
+
+  test('normalizeApiKey removes only the space around a key', () {
+    expect(normalizeApiKey(' example-key_1~\n'), 'example-key_1~');
+    expect(normalizeApiKey('x' * maxApiKeyLength), hasLength(maxApiKeyLength));
+    for (final text in [
+      '',
+      ' ',
+      'two words',
+      'two\nlines',
+      'ključ',
+      'x' * (maxApiKeyLength + 1),
+    ]) {
+      expect(normalizeApiKey(text), isNull);
+    }
+  });
 }
