@@ -17,3 +17,56 @@ FiscalReceiptDto sampleReceipt(
   problem: problem,
   detail: detail,
 );
+
+/// A menu with a beer, a wine and a soup.
+final sampleMenu = MenuDto(
+  categories: [
+    MenuCategoryDto(
+      id: 'drinks',
+      name: LocalizedText(const {'en': 'Drinks'}),
+      items: [
+        for (final (id, en, sl) in const [
+          ('beer', 'Beer', 'Pivo'),
+          ('wine', 'Wine', 'Vino'),
+          ('soup', 'Soup', 'Juha'),
+        ])
+          MenuItemDto(
+            id: id,
+            name: LocalizedText({'en': en, 'sl': sl}),
+            price: Money(minorUnits: 400, currencyCode: 'EUR'),
+          ),
+      ],
+    ),
+  ],
+);
+
+/// A till with a few articles, two of which are called wine.
+FiscalSetupDto sampleSetup({
+  bool isOn = false,
+  bool hasMethods = true,
+  Map<String, String> articleIds = const {},
+  FiscalProblem? problem,
+}) => FiscalSetupDto(
+  settings: FiscalSettingsDto(
+    isOn: isOn,
+    cashMethodId: hasMethods ? '1' : null,
+    cardMethodId: hasMethods ? '2' : null,
+    articleIds: articleIds,
+  ),
+  articles: [
+    if (problem == null)
+      for (final (id, name) in const [
+        ('10', ' PIVO '),
+        ('11', 'Vino'),
+        ('12', 'vino'),
+        ('13', 'Something else'),
+      ])
+        TillEntryDto(id: id, name: name),
+  ],
+  paymentMethods: [
+    if (problem == null)
+      for (final (id, name) in const [('1', 'Gotovina'), ('2', 'Kartica')])
+        TillEntryDto(id: id, name: name),
+  ],
+  problem: problem,
+);
