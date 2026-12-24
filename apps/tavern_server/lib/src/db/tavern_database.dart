@@ -39,6 +39,8 @@ import '../payments/repositories/online_payment_repository.dart';
 import '../payments/services/online_payment_service.dart';
 import '../push/repositories/push_repository.dart';
 import '../push/services/push_service.dart';
+import '../recipes/repositories/recipe_repository.dart';
+import '../recipes/services/recipe_service.dart';
 import '../shifts/repositories/shift_repository.dart';
 import '../shifts/services/shift_service.dart';
 import '../staff/repositories/staff_repository.dart';
@@ -162,6 +164,9 @@ final class TavernDatabase._(
 
   /// Who works when.
   late final ShiftService shifts = ShiftService(ShiftRepository(_pool));
+
+  /// How staff make things.
+  late final RecipeService recipes = RecipeService(RecipeRepository(_pool));
 
   /// The venue's API keys for outside services.
   late final IntegrationService integrations = IntegrationService(

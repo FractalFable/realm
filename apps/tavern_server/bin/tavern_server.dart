@@ -248,6 +248,7 @@ Future<void> _serve() async {
       bills: database?.bills,
       cashReports: database?.cashReports,
       shifts: database?.shifts,
+      recipes: database?.recipes,
       statistics: database?.statistics,
       integrations: database?.integrations,
       fiscal: database?.fiscal,
