@@ -25,6 +25,8 @@ import 'src/payments/endpoints/online_payment_endpoints.dart';
 import 'src/payments/services/online_payment_service.dart';
 import 'src/push/endpoints/push_endpoints.dart';
 import 'src/push/services/push_service.dart';
+import 'src/recipes/endpoints/recipe_endpoints.dart';
+import 'src/recipes/services/recipe_service.dart';
 import 'src/shifts/endpoints/shift_endpoints.dart';
 import 'src/shifts/services/shift_service.dart';
 import 'src/staff/endpoints/staff_endpoints.dart';
@@ -73,6 +75,8 @@ export 'src/payments/repositories/online_payment_repository.dart';
 export 'src/payments/services/online_payment_service.dart';
 export 'src/push/repositories/push_repository.dart';
 export 'src/push/services/push_service.dart';
+export 'src/recipes/repositories/recipe_repository.dart';
+export 'src/recipes/services/recipe_service.dart';
 export 'src/shifts/repositories/shift_repository.dart';
 export 'src/shifts/services/shift_service.dart';
 export 'src/staff/repositories/staff_repository.dart';
@@ -88,8 +92,8 @@ export 'src/venue/repositories/venue_repository.dart';
 /// Creates the Tavern [RelicApp] router, serving [venue] and [menu].
 ///
 /// Staff can sign in only with [staff], which needs a database, and can then
-/// change the menu with [menuEditing], the [tables], the [shifts], and the API
-/// keys in [integrations].
+/// change the menu with [menuEditing], the [tables], the [shifts], the
+/// [recipes], and the API keys in [integrations].
 /// Guests can place [orders] if [capabilities] has online ordering turned on,
 /// and staff take payments for their [bills] and move them to other tables.
 /// At the end of a shift they count what they took in [cashReports].
@@ -114,6 +118,7 @@ RelicApp createTavernServerApp({
   BillService? bills,
   CashReportService? cashReports,
   ShiftService? shifts,
+  RecipeService? recipes,
   IntegrationService? integrations,
   FiscalService? fiscal,
   TableCallService? calls,
@@ -178,6 +183,9 @@ RelicApp createTavernServerApp({
         }
         if (shifts != null) {
           registerShiftEndpoints(app, shifts, staff.auth);
+        }
+        if (recipes != null) {
+          registerRecipeEndpoints(app, recipes, staff.auth);
         }
         if (fiscal != null) {
           registerFiscalEndpoints(app, fiscal, staff.auth);
