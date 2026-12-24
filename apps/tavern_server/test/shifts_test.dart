@@ -150,10 +150,36 @@ void main() {
       .conflict,
       overlap,
     );
-    final results = await Future.wait([
-      for (var i = 0; i < 4; i++) save('08:00', '16:00', day: 3),
-    ]);
-    expect(results.where((result) => result.isOk), hasLength(1));
+  });
+
+  test('changes at the same time get an answer each', () async {
+    const overlap = {'hours': 'overlap'};
+    for (var day = 0; day < 4; day++) {
+      final results = await Future.wait([
+        for (var i = 0; i < 4; i++) save('08:00', '16:00', day: day),
+      ]);
+      expect(results.where((result) => result.isOk), hasLength(1));
+      for (final result in results.where((result) => !result.isOk)) {
+        expectError(result, .conflict, overlap);
+      }
+      // Two admins swap people, and each shift is in the way of the other.
+      await save('08:00', '16:00', day: day, who: boss);
+      final shifts = (await week()).shifts.where((s) => s.day.day == 28 + day);
+      final swaps = await Future.wait([
+        for (final s in shifts)
+          save(
+            '08:00',
+            '16:00',
+            day: day,
+            id: s.id,
+            who: s.accountId == ana ? boss : ana,
+          ),
+      ]);
+      expect(swaps, hasLength(2));
+      for (final swap in swaps) {
+        expectError(swap, .conflict, overlap);
+      }
+    }
   });
 
   test('changes and deletes a shift', () async {

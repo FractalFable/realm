@@ -81,6 +81,9 @@ ORDER BY day, starts_at, display_name COLLATE "und-x-icu" NULLS LAST, s.id'''),
     }
     try {
       return await _database.runTx((tx) async {
+        // One change at a time. Two that overlap would otherwise wait for each
+        // other in the constraint, and Postgres would end one with an error.
+        await tx.execute('LOCK TABLE shifts IN SHARE ROW EXCLUSIVE MODE');
         // Nobody can switch the account off until this is done.
         final person = await tx.execute(
           Sql.named('''
