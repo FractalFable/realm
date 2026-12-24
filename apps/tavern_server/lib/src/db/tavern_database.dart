@@ -4,11 +4,13 @@ import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:tavern_protocol/tavern_protocol.dart'
-    show billsChangedEvent, ordersChangedEvent;
+    show billsChangedEvent, ordersChangedEvent, tableCallsChangedEvent;
 
 import '../bills/repositories/bill_move_repository.dart';
 import '../bills/repositories/bill_repository.dart';
 import '../bills/services/bill_service.dart';
+import '../calls/repositories/table_call_repository.dart';
+import '../calls/services/table_call_service.dart';
 import '../integrations/integration_settings.dart';
 import '../integrations/repositories/integration_repository.dart';
 import '../integrations/services/integration_service.dart';
@@ -96,7 +98,11 @@ final class TavernDatabase._(
   );
 
   /// The venue's tables.
-  late final TableService tables = TableService(TableRepository(_pool));
+  late final TableService tables = TableService(
+    TableRepository(_pool),
+    // Open calls show the table's name, and go away with it.
+    onChanged: () => live.publish(tableCallsChangedEvent),
+  );
 
   /// What guests order.
   late final OrderService orders = OrderService(
@@ -119,6 +125,12 @@ final class TavernDatabase._(
   late final IntegrationService integrations = IntegrationService(
     _integrationSettings,
     IntegrationRepository(_pool),
+  );
+
+  /// Guests who want the staff to come to their table.
+  late final TableCallService calls = TableCallService(
+    TableCallRepository(_pool),
+    onChanged: () => live.publish(tableCallsChangedEvent),
   );
 
   /// Tells the staff's screens about changes.

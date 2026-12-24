@@ -44,6 +44,7 @@ Future<OpenVenue> openVenue(
     bills: database.bills,
     shifts: database.shifts,
     integrations: database.integrations,
+    calls: database.calls,
     live: database.live,
     capabilities: VenueCapabilities(onlineOrderingEnabled: onlineOrdering),
   );

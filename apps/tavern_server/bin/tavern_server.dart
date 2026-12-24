@@ -216,6 +216,7 @@ Future<void> _serve() async {
       bills: database?.bills,
       shifts: database?.shifts,
       integrations: database?.integrations,
+      calls: database?.calls,
       live: database?.live,
       capabilities: VenueCapabilities(
         // Off by default, because staff cannot close a table's bill yet.

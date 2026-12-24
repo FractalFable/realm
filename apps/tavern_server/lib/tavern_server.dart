@@ -7,6 +7,8 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import 'src/bills/endpoints/bill_endpoints.dart';
 import 'src/bills/services/bill_service.dart';
+import 'src/calls/endpoints/table_call_endpoints.dart';
+import 'src/calls/services/table_call_service.dart';
 import 'src/integrations/endpoints/integration_endpoints.dart';
 import 'src/integrations/services/integration_service.dart';
 import 'src/menu/endpoints/menu_edit_endpoints.dart';
@@ -27,6 +29,8 @@ import 'src/venue/repositories/venue_repository.dart';
 export 'src/bills/repositories/bill_move_repository.dart';
 export 'src/bills/repositories/bill_repository.dart';
 export 'src/bills/services/bill_service.dart';
+export 'src/calls/repositories/table_call_repository.dart';
+export 'src/calls/services/table_call_service.dart';
 export 'src/db/tavern_database.dart';
 export 'src/integrations/integration_settings.dart';
 export 'src/integrations/services/integration_service.dart';
@@ -52,6 +56,7 @@ export 'src/venue/repositories/venue_repository.dart';
 /// keys in [integrations].
 /// Guests can place [orders] if [capabilities] has online ordering turned on,
 /// and staff take payments for their [bills] and move them to other tables.
+/// With online ordering, guests can also send [calls] to the staff.
 /// Their screens hear about changes through [live].
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
@@ -65,6 +70,7 @@ RelicApp createTavernServerApp({
   BillService? bills,
   ShiftService? shifts,
   IntegrationService? integrations,
+  TableCallService? calls,
   LiveHub? live,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
@@ -130,6 +136,16 @@ RelicApp createTavernServerApp({
             orders,
             staff.auth,
             canPlace: capabilities.onlineOrderingEnabled,
+            reads: reads(),
+            trustProxy: trustProxy,
+          );
+        }
+        if (calls != null) {
+          registerTableCallEndpoints(
+            app,
+            calls,
+            staff.auth,
+            canCall: capabilities.onlineOrderingEnabled,
             reads: reads(),
             trustProxy: trustProxy,
           );
