@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
@@ -28,6 +30,84 @@ void main() {
     expect(find.text('Summer party'), findsOneWidget);
   });
 
+  testWidgets('adds an event, and stays open on an error', (tester) async {
+    await pumpEvents(tester, repository);
+    await tap(tester, 'add_button');
+    await tap(tester, 'save_button');
+    expect(
+      find.text('Enter a title in at least one language.'),
+      findsNWidgets(2),
+    );
+    expect(find.text('Enter a time such as 20:00.'), findsOneWidget);
+    await tester.enterText(control('title_sl_field'), ' Koncert ');
+    await tester.enterText(control('starts_field'), '21');
+    await tester.enterText(control('ends_field'), '1.30');
+    await tap(tester, 'day_button');
+    await tester.tap(find.text('31'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tap(tester, 'published_switch');
+    repository.errors.add(full);
+    await tap(tester, 'save_button');
+    expect(find.textContaining('no room for more'), findsOneWidget);
+    await tap(tester, 'save_button');
+    expect(control('save_dialog'), findsNothing);
+    expect(
+      repository.events.last,
+      event(
+        'new-1',
+        const {'sl': 'Koncert'},
+        startsAt: 21 * 60,
+        endsAt: 90,
+        isPublished: false,
+      ),
+    );
+  });
+
+  testWidgets('changes an event and keeps the rest of it', (tester) async {
+    await pumpEvents(tester, repository);
+    await tap(tester, 'open_quiz');
+    await tester.enterText(control('title_en_field'), 'Big quiz');
+    await tester.enterText(control('ends_field'), '');
+    await tap(tester, 'save_button');
+    expect(
+      repository.events[1],
+      event(
+        'quiz',
+        const {'en': 'Big quiz', 'sl': 'Kviz'},
+        description: const {'en': 'Teams of up to five.'},
+        photo: samplePhoto,
+      ),
+    );
+  });
+
+  testWidgets('refuses what the server would', (tester) async {
+    await pumpEvents(tester, repository);
+    await tap(tester, 'open_quiz');
+    await tester.enterText(control('title_en_field'), 'x' * 121);
+    await tester.enterText(control('description_sl_field'), 'x' * 1001);
+    await tester.enterText(control('ends_field'), '25');
+    await tap(tester, 'save_button');
+    expect(find.text('Enter up to 120 characters.'), findsOneWidget);
+    expect(find.text('Enter up to 1000 characters.'), findsOneWidget);
+    expect(find.text('Enter a time such as 20:00.'), findsOneWidget);
+  });
+
+  testWidgets('takes no typing while it saves', (tester) async {
+    await pumpEvents(tester, repository);
+    await tap(tester, 'open_quiz');
+    await tester.enterText(control('title_en_field'), 'Trivia');
+    final answer = Completer<void>();
+    repository.delay = answer.future;
+    await tester.tap(control('save_button'));
+    await tester.pump();
+    expect(tester.testTextInput.hasAnyClients, isFalse);
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(control('save_dialog'), findsNothing);
+    expect(find.text('Trivia'), findsOneWidget);
+  });
+
   testWidgets('asks before it deletes', (tester) async {
     await pumpEvents(tester, repository);
     await tap(tester, 'menu_quiz');
@@ -43,6 +123,16 @@ void main() {
     await tap(tester, 'delete');
     await tap(tester, 'confirm_button');
     expect(control('open_quiz'), findsNothing);
+  });
+
+  testWidgets('leaves it to the app when no longer an admin', (tester) async {
+    await pumpEvents(tester, repository);
+    await tap(tester, 'menu_quiz');
+    await tap(tester, 'edit');
+    repository.errors.add(forbidden);
+    await tap(tester, 'save_button');
+    expect(control('save_dialog'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
   });
 
   testWidgets('can retry, and speaks Slovenian', (tester) async {
@@ -88,6 +178,12 @@ void main() {
       await tap(tester, 'menu_quiz');
       await expectAccessible(tester);
       await tap(tester, 'delete');
+      await expectAccessible(tester);
+      await tap(tester, 'cancel_button');
+      await tap(tester, 'menu_quiz');
+      await tap(tester, 'edit');
+      await tester.enterText(control('starts_field'), '');
+      await tap(tester, 'save_button'); // Shows an error.
       await expectAccessible(tester);
       semantics.dispose();
     });
