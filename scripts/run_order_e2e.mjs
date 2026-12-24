@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// The one path that has to work: an admin sets up the venue, two tables,
-// and their floor plan, a guest orders from the QR link, the staff see it at once, the guest sees how it goes,
-// asks for the bill, moves to another table, and pays. Then the admin counts the
-// cash, plans a shift, writes a recipe, looks at the statistics, and saves the
-// keys for online payments, and the guest pays the next bill on the website. At
-// last the admin gets a notification, connects a pretend till, and sends a receipt again that it
-// refused. Real apps, real server, an empty Postgres that is gone afterwards, and
-// something that plays Besteron.
+// The one path that has to work: an admin sets up the venue, two tables, their
+// floor plan, and a keg, a guest orders from the QR link, the staff see it at
+// once and the keg has less in it, the guest sees how it goes, asks for the
+// bill, moves to another table, and pays. Then the admin counts the cash, plans
+// a shift, writes a recipe, looks at the statistics, and saves the keys for
+// online payments, and the guest pays the next bill on the website. At last the
+// admin gets a notification, connects a pretend till, and sends a receipt again
+// that it refused. Real apps, real server, an empty Postgres that is gone
+// afterwards, and something that plays Besteron.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -399,6 +400,25 @@ try {
   }
   const { tables } = await staff.page.evaluate(() => fetch('/api/v1/tables').then((r) => r.json()));
   await drawFloorPlan(staff, tables);
+
+  // One full keg, and one that is open. Each beer takes half a litre.
+  await staff.tap('tavern_staff_nav_stock');
+  await staff.tap('tavern_stock_add_button');
+  await staff.type('tavern_stock_name_field', 'Lager keg');
+  await staff.type('tavern_stock_container_field', '30');
+  await staff.type('tavern_stock_low_field', '1');
+  await staff.tap('tavern_stock_add_use');
+  await staff.tap('tavern_stock_use_lager');
+  await staff.type('tavern_stock_amount_lager', '0.5');
+  await staff.page.screenshot({ path: join(outDir, 'stock_form.png') });
+  await staff.tap('tavern_stock_save_button');
+  await staff.sees('Lager keg');
+  const { items: kegs } = await staff.page.evaluate(() => fetch('/api/v1/stock').then((r) => r.json()));
+  await staff.tap(`tavern_stock_count_${kegs[0].id}`);
+  await staff.type('tavern_stock_count_field', '1');
+  await staff.type('tavern_stock_open_field', '20');
+  await staff.tap('tavern_stock_save_button');
+  await staff.sees('Open: 20 of 30 l');
   await staff.tap('tavern_staff_nav_orders');
 
   const guest = await open(browser, 'guest', `${guestUrl}/t/${tables[0].code}`, { width: 390, height: 844 });
@@ -419,6 +439,10 @@ try {
   await staff.sees('2 × House lager', 5000);
   await staff.sees('No ice');
   await staff.page.screenshot({ path: join(outDir, 'staff.png') });
+  await staff.tap('tavern_staff_nav_stock');
+  await staff.sees('Open: 19 of 30 l');
+  await staff.page.screenshot({ path: join(outDir, 'stock.png') });
+  await staff.tap('tavern_staff_nav_orders');
   await staff.tap('tavern_board_next_1');
   await staff.sees('In progress (1)');
   await guest.sees('Order 1: Being prepared', 20000); // It asks every 15 seconds.

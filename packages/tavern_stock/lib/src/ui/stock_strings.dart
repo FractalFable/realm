@@ -38,7 +38,7 @@ enum StockStrings {
     lowPieces: 'Warn when this many are left',
     lowContainers: 'Warn when this many full ones are left',
     piecesNow: 'How many are there?',
-    fullNow: 'Full ones, without the open one',
+    fullNow: 'Full ones, not opened yet',
     openNow: 'Left in the open one (litres)',
     cameNow: 'How many came?',
     uses: 'Used by',
