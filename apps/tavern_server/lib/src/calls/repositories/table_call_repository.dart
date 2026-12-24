@@ -8,23 +8,31 @@ import '../../db/uuid.dart';
 /// Stores in Postgres who called the staff to their table.
 class TableCallRepository(final Pool<void> _database) {
   /// Adds a call from the table with this [code], unless it has an open one of
-  /// this [kind]. Returns whether it added one.
-  Future<ApiResult<bool>> add(TableCode code, TableCallKind kind) async {
+  /// this [kind]. Returns the table, and whether it added one.
+  Future<ApiResult<({GuestTableDto table, bool isNew})>> add(
+    TableCode code,
+    TableCallKind kind,
+  ) async {
     // The lock keeps the table from being deleted until the call is there.
     final rows = await _database.execute(
       Sql.named('''
 WITH found AS (
-  SELECT id FROM venue_tables WHERE code = @code FOR KEY SHARE
+  SELECT id, name, zone FROM venue_tables WHERE code = @code FOR KEY SHARE
 ), added AS (
   INSERT INTO table_calls (table_id, kind) SELECT id, @kind:text FROM found
   ON CONFLICT (table_id, kind) WHERE finished_at IS NULL DO NOTHING
   RETURNING id
 )
-SELECT EXISTS (SELECT 1 FROM found), EXISTS (SELECT 1 FROM added)'''),
+SELECT name::text, zone::text, EXISTS (SELECT 1 FROM added) FROM found'''),
       parameters: {'code': code.value, 'kind': kind.name},
     );
-    final [isKnown as bool, isNew as bool] = rows.single;
-    return isKnown ? Ok(isNew) : Err(_noTable);
+    return switch (rows.firstOrNull) {
+      null => Err(_noTable),
+      final row => Ok((
+        table: GuestTableDto(name: row[0]! as String, zone: row[1] as String?),
+        isNew: row[2]! as bool,
+      )),
+    };
   }
 
   /// What the table with this [code] has called for, and nobody has finished.

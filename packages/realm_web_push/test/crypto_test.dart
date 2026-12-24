@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:pointycastle/export.dart';
 import 'package:realm_web_push/realm_web_push.dart';
 import 'package:realm_web_push/src/crypto/p256.dart';
+import 'package:realm_web_push/testing.dart';
 import 'package:test/test.dart';
 
 // The example in RFC 8291, section 5 and appendix A.
@@ -28,49 +29,6 @@ PushSubscription? _parse({
   String auth = _secret,
 }) => .tryParse(endpoint: endpoint, p256dh: p256dh, auth: auth);
 
-/// Decrypts [body] as the browser of the example does.
-String _decrypt(Uint8List body) {
-  final browserKey = privateKeyFrom(_bytes(_browserPrivateKey))!;
-  final senderKey = body.sublist(21, 86);
-  final shared = (ECDHBasicAgreement()..init(browserKey)).calculateAgreement(
-    ECPublicKey(decodePoint(senderKey), p256),
-  );
-  Uint8List hkdf(List<int> salt, List<int> key, List<int> info, int length) {
-    final hkdf = HKDFKeyDerivator(SHA256Digest())
-      ..init(
-        HkdfParameters(
-          Uint8List.fromList(key),
-          length,
-          Uint8List.fromList(salt),
-          Uint8List.fromList(info),
-        ),
-      );
-    return hkdf.process(Uint8List(0));
-  }
-
-  final ikm = hkdf(_bytes(_secret), to32Bytes(shared), [
-    ...ascii.encode('WebPush: info\x00'),
-    ..._bytes(_browserKey),
-    ...senderKey,
-  ], 32);
-  final salt = body.sublist(0, 16);
-  final cipher = GCMBlockCipher(AESEngine())
-    ..init(
-      false,
-      AEADParameters(
-        KeyParameter(
-          hkdf(salt, ikm, ascii.encode('Content-Encoding: aes128gcm\x00'), 16),
-        ),
-        128,
-        hkdf(salt, ikm, ascii.encode('Content-Encoding: nonce\x00'), 12),
-        Uint8List(0),
-      ),
-    );
-  final padded = cipher.process(body.sublist(86));
-  expect(padded.last, 2);
-  return utf8.decode(padded.sublist(0, padded.length - 1));
-}
-
 void main() {
   test('encrypts the example of RFC 8291', () {
     final body = _parse()!.encryptWith(
@@ -81,19 +39,19 @@ void main() {
       salt: _bytes('DGv6ra1nlYgDCS1FRnbzlw'),
     );
     expect(base64Url.encode(body).replaceAll('=', ''), _message);
-    expect(_decrypt(body), _text);
   });
 
   test('uses a new key and salt each time, up to the longest text', () {
-    final subscription = _parse()!;
+    final browser = TestPushBrowser();
+    final subscription = _parse(p256dh: browser.p256dh, auth: browser.auth)!;
     final longest = 'č' * (PushSubscription.maxTextLength ~/ 2);
     final first = subscription.encrypt(longest);
     final second = subscription.encrypt(longest);
     expect(first.length, lessThanOrEqualTo(4096));
     expect(first.sublist(0, 16), isNot(second.sublist(0, 16)));
     expect(first.sublist(21, 86), isNot(second.sublist(21, 86)));
-    expect(_decrypt(first), longest);
-    expect(_decrypt(subscription.encrypt('')), '');
+    expect(browser.decrypt(first), longest);
+    expect(browser.decrypt(subscription.encrypt('')), '');
     expect(() => subscription.encrypt('$longest--'), throwsArgumentError);
   });
 
