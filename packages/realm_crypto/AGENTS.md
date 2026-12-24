@@ -1,6 +1,6 @@
 # packages/realm_crypto
 
-- **Purpose**: App-neutral client-side AEAD encryption (`XChaCha20-Poly1305`, `AES-256-GCM`) and KDF (`Argon2id`, `HKDF-SHA256`).
+- **Purpose**: App-neutral AEAD encryption for client-side E2EE and the server's `realm_vault` (`XChaCha20-Poly1305`, `AES-256-GCM`) and KDF (`Argon2id`, `HKDF-SHA256`).
 - **Allowed deps**: `cryptography`, `meta` only (never Flutter, never `dart:io`, never `tavern_*` or `grimoire_*`).
 - **Public API**: `lib/realm_crypto.dart` (`RealmCipherSuite`, `SealedPayload`, `RealmAeadCipher`, `encodeCanonicalAad`, `RealmKeyDerivation`, `RealmCryptoException`).
 - **Commands**: `(cd packages/realm_crypto && dart test --reporter=failures-only)` and `./scripts/check.sh --quiet`.

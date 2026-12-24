@@ -31,7 +31,7 @@ FORBIDDEN_CODEGEN_PACKAGES = {
     "json_serializable",
     "go_router_builder",
 }
-PURE_DART_PACKAGES = {"realm_crypto", "realm_server_kit"}
+PURE_DART_PACKAGES = {"realm_crypto", "realm_server_kit", "realm_vault"}
 PURE_DART_SUFFIXES = ("_core", "_protocol")
 
 

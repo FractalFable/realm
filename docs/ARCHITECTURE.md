@@ -112,7 +112,7 @@ packages/realm_core  ◄─────┘            (pure Dart, no Flutter, no
 apps/tavern_server  ──► tavern_protocol, tavern_core, realm_server_kit, realm_auth, realm_vault, realm_core
 apps/grimoire_server ──► grimoire_core, realm_server_kit, realm_auth, realm_core
 packages/realm_vault                    (pure Dart server BYOK crypto, Tier 4)
-packages/realm_crypto                   (pure Dart client E2EE crypto, app-neutral, Tier 4)
+packages/realm_crypto                   (pure Dart AEAD and key derivation, app-neutral, Tier 4)
 ```
 
 | Package | Contains | May depend on | Never |
@@ -127,8 +127,8 @@ packages/realm_crypto                   (pure Dart client E2EE crypto, app-neutr
 | `<app>_<feature>` (e.g. `tavern_menu`) | One feature: `lib/src/ui/`, `lib/src/cubit/`, `lib/src/repositories/` | `realm_*` client packages, its own `<app>_*` packages | Another feature package; another app's packages; `api.call` outside `repositories/` |
 | `realm_server_kit` | Endpoint helper, migrator, config and secret loading, rate limiting, WebSocket hub | `realm_core`, `realm_protocol`, `relic`, `postgres` | Flutter, any app's packages |
 | `realm_auth` | Accounts, sessions, invites, setup link, password hashing, with its own migrations | `realm_core`, `realm_protocol`, `realm_server_kit`, crypto lib | Flutter, any app's packages |
-| `realm_vault` | Server BYOK AEAD envelope encryption, key ring, `keyHint` masking, all under `lib/src/crypto/` | `realm_core`, crypto lib | DB access, HTTP, any app's packages |
-| `realm_crypto` | Client-side E2EE AEAD + Argon2id/HKDF key derivation under `lib/src/crypto/` (Tier 4) | `cryptography`, `meta` | Flutter, IO, network, any app's packages |
+| `realm_vault` | Server BYOK AEAD envelope encryption, key ring, `keyHint` masking, all under `lib/src/crypto/` | `realm_crypto` (its AEAD wrapper), `meta` | DB access, HTTP, any app's packages |
+| `realm_crypto` | AEAD (for client-side E2EE and `realm_vault`) + Argon2id/HKDF key derivation under `lib/src/crypto/` (Tier 4) | `cryptography`, `meta` | Flutter, IO, network, any app's packages |
 | `realm_a2ui` | Optional generative UI ([A2UI](A2UI.md)) | `realm_core`, `realm_ui`, `a2ui_*` | Required by any non-AI core feature, any app's packages |
 
 Every package also takes `realm_lints` as a dev dependency and references siblings by version constraint, as [Monorepo](MONOREPO.md) requires.
@@ -177,11 +177,11 @@ Rules:
 ## 8. BYOK Secrets and Bootstrap (D11)
 
 Storage, precedence, rotation, and RBAC are already decided in [Config & Secrets](CONFIG_AND_SECRETS.md) §3. This section only places them:
-- `packages/realm_vault` does encryption and key-ring logic as pure functions, with test vectors and AAD-swap tests. It has no DB or HTTP code, so a Tier 4 review covers one small package.
+- `packages/realm_vault` does encryption and key-ring logic without IO, with test vectors and AAD-swap tests. It encrypts through the AEAD wrapper in `realm_crypto`, so there is one place that calls the crypto library. It has no DB or HTTP code, so a Tier 4 review covers one small package.
 - The server `integrations` module stores `realm_vault` output in one `integration_credentials` table, resolves file → env → vault precedence, and is the only code that decrypts.
 - The `ai` module proxies all LLM calls behind a provider-neutral `LlmProvider` interface. Clients never see keys, only `VenueCapabilities.aiAssistantEnabled`.
 - `GET /api/v1/bootstrap` is computed per request from config plus which keys resolve. It is public and cacheable for a short time, and it never includes `IntegrationKeyStatus`.
-- AEAD library: `package:cryptography` (AES-GCM and XChaCha20-Poly1305 in pure Dart). Its last release is about a year old, so the `security-auditor` agent re-checks it before `realm_vault` lands.
+- AEAD library: `package:cryptography` 2.9.0. `security-auditor` checked it on 2026-12-24: XChaCha20-Poly1305 passes the draft's test vector and matches libsodium, and no advisory is known. Few people maintain it, so check it again before every version change; `package:sodium` is the fallback. Do not use its AES-CBC, AES-CTR, or `decryptStream`, which have open bug reports.
 
 ## 9. Branding and Theming
 
