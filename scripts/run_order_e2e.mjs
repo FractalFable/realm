@@ -7,9 +7,9 @@
 // photos, and saves the keys for online payments and the AI assistant, and the
 // guest pays the next bill on the website. At last the admin gets a
 // notification, connects a pretend till, sends a receipt again that it refused,
-// and lets the assistant add a delivery. Real apps, real server, an empty
-// Postgres that is gone afterwards, and something that plays Besteron and the
-// language model.
+// lets the assistant add a delivery, and lets guests choose a size and extras.
+// Real apps, real server, an empty Postgres that is gone afterwards, and
+// something that plays Besteron and the language model.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -445,6 +445,63 @@ async function publishEvents(staff) {
   await staff.tap('tavern_events_admin_back_button');
 }
 
+/**
+ * An admin lets guests choose a size and extras for the lemonade. A guest picks
+ * some, and staff see which. `number` is that of the order.
+ */
+async function orderWithOptions(staff, guest, number) {
+  await staff.tap('tavern_staff_nav_menu');
+  for (const [name, min, max, options] of [
+    ['Size', 1, 1, [['Small', '0'], ['Large', '1.20']]],
+    ['Extras', 0, 2, [['Mint', '0'], ['Ginger', '0.50']]],
+  ]) {
+    await staff.tap('tavern_menu_admin_add_group_button');
+    await staff.type('tavern_menu_admin_name_en_field', name);
+    for (const [id, count, before] of [['max', max, 1], ['min', min, 1]]) {
+      if (count === before) continue;
+      await staff.tap(`tavern_menu_admin_${id}_field`);
+      await staff.tap(`tavern_menu_admin_${id}_${count}`);
+    }
+    for (const [index, [option, price]] of options.entries()) {
+      await staff.type(`tavern_menu_admin_option_${index}_name_en_field`, option);
+      await staff.type(`tavern_menu_admin_option_${index}_price_field`, price);
+    }
+    await staff.page.screenshot({ path: join(outDir, `options_form_${name.toLowerCase()}.png`) });
+    await staff.tap('tavern_menu_admin_save_button');
+    await staff.sees(name);
+  }
+  const { optionGroups } = await staff.page.evaluate(() => fetch('/api/v1/menu').then((r) => r.json()));
+  await staff.tap('tavern_menu_admin_item_menu_lemonade');
+  await staff.tap('tavern_menu_admin_edit');
+  for (const { id } of optionGroups) await staff.tap(`tavern_menu_admin_group_${id}`);
+  await staff.page.screenshot({ path: join(outDir, 'options_item.png') });
+  await staff.tap('tavern_menu_admin_save_button');
+  await staff.sees('Size · Extras');
+  await staff.page.screenshot({ path: join(outDir, 'options_menu.png') });
+
+  await guest.page.reload(); // The app loads the menu when it starts.
+  await guest.start();
+  await guest.tap('tavern_order_choose_lemonade');
+  const [[, large], extras] = optionGroups.map(({ options }) => options);
+  for (const { id } of [large, ...extras]) await guest.tap(`tavern_order_option_${id}`);
+  await guest.sees('€4.60'); // 2.90 + 1.20 + 0.50
+  await guest.page.screenshot({ path: join(outDir, 'options_guest.png') });
+  await guest.tap('tavern_order_options_add_button');
+  await guest.tap('tavern_order_cart_button');
+  await guest.sees('Large, Mint, Ginger');
+  await guest.page.screenshot({ path: join(outDir, 'options_cart.png') });
+  await guest.tap('tavern_order_place_button');
+  await guest.sees(`Order ${number}: Sent`);
+
+  await staff.tap('tavern_staff_nav_orders');
+  await staff.sees('Large, Mint, Ginger');
+  await staff.page.screenshot({ path: join(outDir, 'options_board.png') });
+  await staff.tap('tavern_staff_open_bar');
+  await staff.sees('+ Ginger');
+  await staff.page.screenshot({ path: join(outDir, 'options_bar.png') });
+  await staff.tap('tavern_staff_back_button');
+}
+
 const outDir = join(root, 'build/preview/order_e2e');
 mkdirSync(outDir, { recursive: true });
 let browser;
@@ -853,7 +910,12 @@ try {
     if (model.problems.length) throw new Error(`the model: ${model.problems.join(', ')}`);
   }
 
+  await orderWithOptions(staff, guest, deployed ? 2 : 5);
+
   // On a phone, the sections that do not fit are behind a button.
+  // A tooltip that is open while the window changes trips an assertion in Flutter.
+  await staff.page.mouse.move(640, 700);
+  await staff.page.waitForTimeout(1000);
   await staff.page.setViewportSize({ width: 390, height: 844 });
   await staff.tap('tavern_staff_nav_more');
   await staff.page.waitForTimeout(500); // Until the menu is open.
@@ -863,7 +925,7 @@ try {
   if (problems.length) throw new Error(problems.join('\n'));
 
   const [online, till] = deployed ? ['', ''] : [', also online', ', the till made receipts, and the assistant added a delivery'];
-  console.log(`ORDER_E2E_OK: a guest ordered, called, moved, and paid${online}, and the admin counted the cash, planned a shift, wrote a recipe, saved API keys, and got notifications${till}`);
+  console.log(`ORDER_E2E_OK: a guest ordered, called, moved, paid${online}, and chose extras, and the admin counted the cash, planned a shift, wrote a recipe, saved API keys, and got notifications${till}`);
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {
     await page.screenshot({ path: join(outDir, `failed_${who}.png`) }).catch(() => {});

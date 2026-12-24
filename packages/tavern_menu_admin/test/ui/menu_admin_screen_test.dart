@@ -384,6 +384,44 @@ void main() {
     expect(repository.menu, before);
   });
 
+  testWidgets('admins say what guests can choose about an item', (
+    tester,
+  ) async {
+    repository.menu = milkMenu;
+    await pump(tester);
+    expect(find.text('Milk'), findsNWidgets(2)); // The item, and the group.
+    for (final (id, expected) in [
+      ('lemonade', ['milk']),
+      ('lager', <String>[]),
+    ]) {
+      await tap(tester, 'item_menu_$id');
+      await tap(tester, 'edit');
+      await tap(tester, 'group_milk');
+      await tap(tester, 'save_button');
+      final item = items().firstWhere((item) => item.id == id);
+      expect(item.optionGroupIds, expected);
+    }
+  });
+
+  testWidgets('says when too few choices are left', (tester) async {
+    repository.menu = milkMenu;
+    await pump(tester, isAdmin: false);
+    await tap(tester, 'available_oat');
+    expect(find.textContaining('too few choices'), findsNothing);
+    await tap(tester, 'available_cow');
+    expect(find.textContaining('too few choices'), findsOneWidget);
+  });
+
+  testWidgets('without options, an item keeps the ones it has', (tester) async {
+    repository.menu = milkMenu;
+    await pump(tester, hasOptions: false);
+    await tap(tester, 'item_menu_lager');
+    await tap(tester, 'edit');
+    expect(_key('group_milk'), findsNothing);
+    await tap(tester, 'save_button');
+    expect(repository.menu, milkMenu);
+  });
+
   testWidgets('deletes a group', (tester) async {
     repository.menu = milkMenu;
     await pump(tester);
