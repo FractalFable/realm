@@ -1,6 +1,7 @@
 import 'package:postgres/postgres.dart';
 import 'package:tavern_core/tavern_core.dart';
 
+import '../../bills/repositories/bill_ledger.dart';
 import '../fiscal_receipt.dart';
 import '../pos_fiscal_provider.dart';
 
@@ -83,9 +84,11 @@ FROM bills b, fiscal_settings s WHERE b.id = @bill:uuid'''),
       // One amount for each id, because an admin can choose the same one twice.
       final amounts = <String, int>{};
       for (final row in await tx.execute(
+        // Without refunds, because the receipt is about the whole sale.
         Sql.named('''
-SELECT method, sum(amount_minor_units)::int8 FROM payment_events
-WHERE bill_id = @bill:uuid GROUP BY method ORDER BY method'''),
+SELECT method, sum(amount_minor_units)::int8 FROM payment_events p
+WHERE bill_id = @bill:uuid AND kind = 'payment' AND $isNotUndone
+GROUP BY method ORDER BY method'''),
         parameters: parameters,
       )) {
         final methodId = switch (row[0]) {

@@ -27,7 +27,7 @@ SELECT r.bill_id::text, (extract(epoch FROM r.next_attempt_at) * 1000000)::int8,
   r.status, r.problem, r.problem_detail, b.closed_at,
   b.currency_code,
   (SELECT sum(amount_minor_units)::int8 FROM payment_events p
-   WHERE p.bill_id = b.id),
+   WHERE p.bill_id = b.id AND p.kind <> 'refund'),
   (SELECT concat_ws(' ', table_zone::text, table_name::text) FROM orders o
    WHERE o.bill_id = b.id ORDER BY number DESC LIMIT 1)
 FROM shown r JOIN bills b ON b.id = r.bill_id

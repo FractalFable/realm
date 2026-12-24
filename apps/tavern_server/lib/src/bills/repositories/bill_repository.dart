@@ -46,10 +46,12 @@ WHERE closed_at IS NULL'''))
         (orders[billId] ??= []).add(order);
       }
       final payments = <String, List<(PaymentMethod, int)>>{};
-      for (final row in await tx.execute('''
-SELECT bill_id::text, method, amount_minor_units
-FROM payment_events JOIN bills ON bills.id = bill_id
-WHERE closed_at IS NULL ORDER BY payment_events.id''')) {
+      for (final row in await tx.execute(
+        '''
+SELECT p.bill_id::text, p.method, p.amount_minor_units
+FROM payment_events p JOIN bills b ON b.id = p.bill_id
+WHERE b.closed_at IS NULL AND p.kind = 'payment' AND $isNotUndone ORDER BY p.id''',
+      )) {
         (payments[row[0]! as String] ??= []).add((
           .fromName(row[1]! as String),
           row[2]! as int,
