@@ -92,3 +92,38 @@ class _Recipe extends StatelessWidget {
     ),
   );
 }
+
+/// Asks whether to delete the recipe called [name].
+Future<bool> confirmDelete(BuildContext context, String name) async {
+  final isSure = await showDialog<bool>(
+    context: context,
+    builder: (context) {
+      final strings = RecipesStrings.of(context);
+      return AlertDialog(
+        key: const ValueKey('tavern_recipes_delete_dialog'),
+        scrollable: true,
+        title: Text('${strings.delete}: $name'),
+        content: Text(strings.deleteQuestion),
+        actions: [
+          recipeControl(
+            'cancel_button',
+            (key) => TextButton(
+              key: key,
+              onPressed: () => Navigator.pop(context),
+              child: Text(strings.cancel),
+            ),
+          ),
+          recipeControl(
+            'confirm_button',
+            (key) => FilledButton(
+              key: key,
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(strings.delete),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+  return isSure ?? false;
+}

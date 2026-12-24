@@ -15,17 +15,22 @@ Finder _key(String name) => find.byKey(ValueKey('tavern_recipes_$name'));
 
 void main() {
   late FakeRecipeRepository repository;
-  setUp(() => repository = sampleRepository());
+  late int refusals;
+  setUp(() {
+    refusals = 0;
+    repository = sampleRepository();
+  });
 
   Future<void> pump(
     WidgetTester tester, {
+    bool isAdmin = true,
     Brightness brightness = .light,
     int seed = 0xFF6B2D5C,
     Size size = const Size(390, 844),
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final cubit = RecipesCubit(repository, onRefused: () {});
+    final cubit = RecipesCubit(repository, onRefused: () => refusals++);
     addTearDown(cubit.close);
     unawaited(cubit.load());
     await tester.pumpWidget(
@@ -35,7 +40,10 @@ void main() {
           brightness: brightness,
         ),
         home: Scaffold(
-          body: BlocProvider.value(value: cubit, child: const RecipesScreen()),
+          body: BlocProvider.value(
+            value: cubit,
+            child: RecipesScreen(isAdmin: isAdmin),
+          ),
         ),
       ),
     );
@@ -49,9 +57,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('staff read a recipe', (tester) async {
-    await pump(tester);
+  testWidgets('staff read a recipe and cannot change it', (tester) async {
+    await pump(tester, isAdmin: false);
     expect(find.text('Soup of the day · 4 portions'), findsOneWidget);
+    expect(_key('add_button'), findsNothing);
+    expect(_key('menu_tomato'), findsNothing);
     await tap(tester, 'open_tomato');
     for (final text in [
       'Makes: 4 portions',
@@ -88,11 +98,135 @@ void main() {
     expect(_key('open_tomato'), findsOneWidget);
   });
 
-  testWidgets('says so without recipes', (tester) async {
+  testWidgets('adds a recipe, and stays open on an error', (tester) async {
+    await pump(tester);
+    await tap(tester, 'add_button');
+    await tap(tester, 'save_button');
+    expect(find.text('Enter up to 120 characters.'), findsOneWidget);
+    expect(find.textContaining('Enter 1 to 60 lines'), findsOneWidget);
+    await tap(tester, 'item_field');
+    await tester.tap(find.text('Green salad').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(_key('makes_field'), ' 2 bowls ');
+    await tester.enterText(_key('ingredients_field'), '1 lettuce\n\n oil ');
+    await tester.enterText(_key('steps_field'), 'Wash.\nMix.');
+    repository.errors.add(
+      ApiError(
+        code: .conflict,
+        message: 'Taken.',
+        fieldErrors: const {'name': 'taken'},
+      ),
+    );
+    await tap(tester, 'save_button');
+    expect(find.textContaining('already a recipe'), findsOneWidget);
+    await tap(tester, 'save_button');
+    expect(_key('edit_dialog'), findsNothing);
+    expect(
+      repository.recipes.last,
+      recipe(
+        'new-1',
+        'Green salad', // From the menu.
+        itemId: 'salad',
+        makes: '2 bowls',
+        ingredients: const ['1 lettuce', 'oil'],
+        steps: const ['Wash.', 'Mix.'],
+      ),
+    );
+  });
+
+  testWidgets('takes no typing while it saves', (tester) async {
+    await pump(tester);
+    await tap(tester, 'menu_dough');
+    await tap(tester, 'edit');
+    await tester.enterText(_key('name_field'), 'Pasta');
+    final answer = Completer<void>();
+    repository.delay = answer.future;
+    await tester.ensureVisible(_key('save_button'));
+    await tester.tap(_key('save_button'));
+    await tester.pump();
+    expect(tester.testTextInput.hasAnyClients, isFalse);
+    for (var presses = 0; presses < 8; presses++) {
+      await tester.sendKeyEvent(.tab);
+      await tester.pump();
+      final focused = primaryFocus!.context!;
+      expect(focused.findAncestorWidgetOfExactType<Form>(), isNull);
+    }
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(_key('edit_dialog'), findsNothing);
+    expect(repository.recipes.first.name, 'Pasta');
+  });
+
+  testWidgets('changes a recipe and keeps the rest of it', (tester) async {
+    await pump(tester);
+    await tap(tester, 'menu_old');
+    await tap(tester, 'edit');
+    expect(
+      find.text('Something that is no longer on the menu'),
+      findsOneWidget,
+    );
+    await tester.enterText(_key('name_field'), 'Dumplings');
+    await tap(tester, 'save_button');
+    expect(repository.recipes[1], recipe('old', 'Dumplings', itemId: 'gone'));
+    await tap(tester, 'menu_tomato');
+    await tap(tester, 'edit');
+    await tap(tester, 'item_field');
+    await tester.tap(find.text('Nothing on the menu').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(_key('makes_field'), ' ');
+    await tap(tester, 'save_button');
+    final changed = repository.recipes.last;
+    expect(
+      (changed.name, changed.itemId, changed.makes),
+      ('Tomato soup', null, null),
+    );
+    expect(changed.steps, hasLength(2));
+  });
+
+  testWidgets('asks before it deletes', (tester) async {
+    await pump(tester);
+    await tap(tester, 'menu_dough');
+    await tap(tester, 'delete');
+    await tap(tester, 'cancel_button');
+    expect(repository.recipes, hasLength(3));
+    await tap(tester, 'menu_dough');
+    await tap(tester, 'delete');
+    repository.errors.add(offline);
+    await tap(tester, 'confirm_button');
+    expect(find.textContaining('could not reach'), findsOneWidget);
+    await tap(tester, 'menu_dough');
+    await tap(tester, 'delete');
+    await tap(tester, 'confirm_button');
+    expect(_key('open_dough'), findsNothing);
+  });
+
+  testWidgets('leaves it to the app when it may not delete', (tester) async {
+    await pump(tester);
+    await tap(tester, 'menu_dough');
+    await tap(tester, 'delete');
+    repository.errors.add(forbidden);
+    await tap(tester, 'confirm_button');
+    expect(find.byType(SnackBar), findsNothing);
+    expect(refusals, 1);
+  });
+
+  testWidgets('closes the form when no longer an admin', (tester) async {
+    await pump(tester);
+    await tap(tester, 'menu_dough');
+    await tap(tester, 'edit');
+    repository.errors.add(forbidden);
+    await tap(tester, 'save_button');
+    expect(_key('edit_dialog'), findsNothing);
+  });
+
+  testWidgets('says what to do without recipes', (tester) async {
     repository.recipes = [];
     await pump(tester);
-    expect(find.text('There are no recipes yet.'), findsOneWidget);
+    expect(find.textContaining('Add the first one'), findsOneWidget);
     expect(_key('search_field'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, isAdmin: false);
+    expect(find.text('There are no recipes yet.'), findsOneWidget);
   });
 
   testWidgets('can retry, and speaks Slovenian', (tester) async {
@@ -135,6 +269,13 @@ void main() {
       await tester.pumpAndSettle();
       await check(); // Has one more button.
       await tap(tester, 'open_tomato');
+      await check();
+      await tap(tester, 'close_button');
+      await tap(tester, 'menu_tomato');
+      await check();
+      await tap(tester, 'edit');
+      await tester.enterText(_key('ingredients_field'), '');
+      await tap(tester, 'save_button'); // Shows an error.
       await check();
       semantics.dispose();
     });
