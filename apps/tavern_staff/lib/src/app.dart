@@ -326,6 +326,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
               theme: buildRealmTheme(branding),
               darkTheme: buildRealmTheme(branding, brightness: .dark),
               themeMode: widget.themeMode,
+              builder: (_, child) => FocusRing(child: child!),
               routerConfig: _router,
             ),
           ),

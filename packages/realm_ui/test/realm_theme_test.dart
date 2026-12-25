@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
@@ -55,5 +57,42 @@ void main() {
       theme.colorScheme.primary,
       buildRealmTheme(branding).colorScheme.primary,
     );
+  });
+
+  test('text stays readable whatever color the operator picks', () {
+    double contrast(Color a, Color b) {
+      final (x, y) = (a.computeLuminance(), b.computeLuminance());
+      return (max(x, y) + 0.05) / (min(x, y) + 0.05);
+    }
+
+    for (final color in const [
+      0xFFFFFFFF, 0xFF000000, 0xFF808080, 0xFFF5F5DC, 0xFFFFFFCC, //
+      0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFFFF00FF, 0xFFFFA500, //
+      0xFFFF0000, 0xFF0000FF, 0xFF6B2D5C, 0xFF1B5E20,
+    ]) {
+      for (final brightness in Brightness.values) {
+        final scheme = buildRealmTheme(
+          branding.copyWith(primaryColorArgb: color),
+          brightness: brightness,
+        ).colorScheme;
+        for (final (index, (text, background)) in [
+          (scheme.onSurface, scheme.surfaceContainerHighest),
+          (scheme.onSurfaceVariant, scheme.surfaceContainerHighest),
+          (scheme.primary, scheme.surfaceContainerHighest),
+          (scheme.error, scheme.surfaceContainerHigh),
+          (scheme.onPrimary, scheme.primary),
+          (scheme.onPrimaryContainer, scheme.primaryContainer),
+          (scheme.onSecondaryContainer, scheme.secondaryContainer),
+          (scheme.onTertiaryContainer, scheme.tertiaryContainer),
+          (scheme.onErrorContainer, scheme.errorContainer),
+        ].indexed) {
+          expect(
+            contrast(text, background),
+            greaterThanOrEqualTo(4.5),
+            reason: '${color.toRadixString(16)} ${brightness.name} $index',
+          );
+        }
+      }
+    }
   });
 }

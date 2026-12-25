@@ -206,6 +206,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
       for (final language in MenuLanguage.values) Locale(language.name),
     ],
     localizationsDelegates: SystemLabels.delegates,
+    builder: (_, child) => FocusRing(child: child!),
     home: home,
   );
 
