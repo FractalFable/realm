@@ -45,6 +45,8 @@ import 'src/tickets/endpoints/ticket_endpoints.dart';
 import 'src/tickets/services/ticket_service.dart';
 import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
+import 'src/weather/endpoints/weather_endpoints.dart';
+import 'src/weather/services/weather_service.dart';
 
 export 'src/assistant/llm/anthropic_llm.dart';
 export 'src/assistant/llm/chat_completions_llm.dart';
@@ -107,6 +109,9 @@ export 'src/tickets/repositories/ticket_repository.dart';
 export 'src/tickets/services/ticket_service.dart';
 export 'src/venue/repositories/postgres_venue_repository.dart';
 export 'src/venue/repositories/venue_repository.dart';
+export 'src/weather/met_norway.dart';
+export 'src/weather/services/weather_service.dart';
+export 'src/weather/weather_provider.dart';
 
 /// Creates the Tavern [RelicApp] router, serving [venue] and [menu].
 ///
@@ -126,7 +131,7 @@ export 'src/venue/repositories/venue_repository.dart';
 /// Admins publish [events] and photos, if [capabilities] has them turned on.
 /// Admins see in [statistics] how much the venue sells. Orders take from the
 /// [stock], if the venue counts any. Staff can ask the [assistant] once the
-/// venue has a key for a language model.
+/// venue has a key for a language model, and see the [weather] that is coming.
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
@@ -149,6 +154,7 @@ RelicApp createTavernServerApp({
   StockService? stock,
   OnlinePaymentService? onlinePayments,
   AssistantService? assistant,
+  WeatherService? weather,
   LiveHub? live,
   PushService? push,
   VenueCapabilities capabilities = const VenueCapabilities(),
@@ -163,6 +169,7 @@ RelicApp createTavernServerApp({
       capabilities.copyWith(
         paymentsEnabled: await payOnline?.isAvailable(),
         aiAssistantEnabled: await askable?.isAvailable(),
+        weatherEnabled: staff != null && weather != null,
       );
   return createRealmApp(
     RealmServerSpec(
@@ -242,6 +249,9 @@ RelicApp createTavernServerApp({
         }
         if (assistant != null) {
           registerAssistantEndpoints(app, assistant, staff.auth);
+        }
+        if (weather != null) {
+          registerWeatherEndpoints(app, weather, staff.auth);
         }
         if (stock != null) {
           registerStockEndpoints(app, stock, staff.auth);
