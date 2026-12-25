@@ -67,8 +67,10 @@ class _OrderBoardScreenState extends State<OrderBoardScreen> {
       builder: (context, board) => LayoutBuilder(
         builder: (context, constraints) {
           final BoxConstraints(:maxWidth, :maxHeight) = constraints;
-          // Also a phone on its side, which has no room for a second list.
-          final isSmall = maxWidth < 840 || maxHeight < 480;
+          // Also a phone on its side, which has no room for a second list, and
+          // a tablet with large text, which would push the orders out of sight.
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          final isSmall = maxWidth < 840 * scale || maxHeight < 480 * scale;
           return isSmall
               ? ListView(
                   key: const ValueKey('tavern_board_list'),
@@ -99,9 +101,12 @@ class _OrderBoardScreenState extends State<OrderBoardScreen> {
     Row(
       children: [
         Expanded(
-          child: Text(
-            strings.title,
-            style: Theme.of(context).textTheme.headlineSmall,
+          child: Semantics(
+            header: true,
+            child: Text(
+              strings.title,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
           ),
         ),
         Semantics(
