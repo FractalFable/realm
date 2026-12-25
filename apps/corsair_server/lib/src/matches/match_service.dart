@@ -333,11 +333,13 @@ class MatchService(
         matches: await _repository.listLiveMatches(limit: limit),
       );
 
+  /// Returns the most recent active match for [accountId], or `null` if none.
+  Future<ActiveMatchSummaryDto?> findActiveMatchForAccount(String accountId) =>
+      _repository.findActiveMatchForAccount(accountId);
+
   /// Returns the signed-in player's most recent active match, if any.
   Future<ActiveMatchResponse> getMyActiveMatch(String accountId) async =>
-      ActiveMatchResponse(
-        match: await _repository.findActiveMatchForAccount(accountId),
-      );
+      ActiveMatchResponse(match: await findActiveMatchForAccount(accountId));
 
   /// Lists completed replays for [accountId].
   Future<ReplayListResponse> listReplays(String accountId) async =>

@@ -22,6 +22,15 @@ class MatchmakingService(
     required String email,
     required EnqueueMatchmakingRequest request,
   }) async {
+    if (await _matches.findActiveMatchForAccount(accountId) != null) {
+      return Err(
+        ApiError(
+          code: .conflict,
+          message:
+              'Finish or rejoin your active match before starting another.',
+        ),
+      );
+    }
     final deckResult = await _decks.loadValidOwnedDeck(
       accountId,
       request.deckId,

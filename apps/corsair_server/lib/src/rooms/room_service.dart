@@ -12,12 +12,27 @@ class RoomService(
   final DeckService _decks,
   final MatchService _matches,
   final ProfileService _profiles, {
+  final Duration staleRoomTtl = const Duration(minutes: 30),
   final DateTime Function() clock = DateTime.now,
   final void Function()? onChanged,
 }) {
+  static const _activeMatchMessage =
+      'Finish or rejoin your active match before starting another.';
+
+  Future<void> _expireStaleRooms() async {
+    final expired = await _repository.expireWaitingOlderThan(
+      clock().toUtc().subtract(staleRoomTtl),
+    );
+    if (expired > 0) {
+      onChanged?.call();
+    }
+  }
+
   /// Lists visible rooms for [accountId].
-  Future<RoomListResponse> listRooms(String accountId) async =>
-      RoomListResponse(rooms: await _repository.listVisibleFor(accountId));
+  Future<RoomListResponse> listRooms(String accountId) async {
+    await _expireStaleRooms();
+    return RoomListResponse(rooms: await _repository.listVisibleFor(accountId));
+  }
 
   /// Creates a new waiting room after validating the host's deck.
   Future<ApiResult<RoomSummaryDto>> createRoom({
@@ -34,6 +49,10 @@ class RoomService(
           fieldErrors: const {'title': 'invalid'},
         ),
       );
+    }
+    await _expireStaleRooms();
+    if (await _matches.findActiveMatchForAccount(accountId) != null) {
+      return Err(ApiError(code: .conflict, message: _activeMatchMessage));
     }
     await _profiles.getOrCreateProfile(accountId: accountId, email: email);
     final deckResult = await _decks.loadValidOwnedDeck(
@@ -73,6 +92,10 @@ class RoomService(
           fieldErrors: const {'code': 'required'},
         ),
       );
+    }
+    await _expireStaleRooms();
+    if (await _matches.findActiveMatchForAccount(accountId) != null) {
+      return Err(ApiError(code: .conflict, message: _activeMatchMessage));
     }
     await _profiles.getOrCreateProfile(accountId: accountId, email: email);
     final deckResult = await _decks.loadValidOwnedDeck(

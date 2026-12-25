@@ -164,6 +164,9 @@ void main() {
     expect(await liveEvents.moveNext(), isTrue);
     expect(liveEvents.current, CorsairLiveEvents.roomsChanged);
 
+    // Finish the room match so Alice and Bob can enter Ranked matchmaking.
+    await server.database.matches.forfeitDisconnected(joined.matchId!, .p2);
+
     // Matchmaking pairs Alice and Bob in Ranked mode immediately.
     final q1 = await alice.call(
       enqueueMatchmaking,
