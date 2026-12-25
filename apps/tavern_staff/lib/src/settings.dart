@@ -91,7 +91,7 @@ class _SettingsSectionState extends State<SettingsSection> {
             id: 'tavern_staff_api_keys',
             icon: Icons.key_outlined,
             title: 'API keys',
-            subtitle: 'For payments, email and other services',
+            subtitle: 'For payments, AI and other services',
           ),
           _link(
             .till,

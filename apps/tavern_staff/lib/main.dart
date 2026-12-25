@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
+import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_cash_reports/tavern_cash_reports.dart';
@@ -40,6 +41,7 @@ void main() {
         recipeRepository: ApiRecipeRepository(api),
         statisticsRepository: ApiStatisticsRepository(api),
         stockRepository: ApiStockRepository(api),
+        assistantRepository: ApiAssistantRepository(api),
         integrationRepository: ApiIntegrationRepository(api),
         billRepository: ApiBillRepository(api),
         cashReportRepository: ApiCashReportRepository(api),

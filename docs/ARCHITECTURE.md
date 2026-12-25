@@ -85,7 +85,7 @@ const placeOrder = Endpoint<PlaceOrderRequest, OrderDto>.post(
 - `services/`: logic, unit-testable with fake repositories.
 - `repositories/`: plain SQL through `package:postgres`, mapping rows to DTOs.
 
-Tavern modules: `bootstrap`, `auth` (Tier 4, built on `realm_auth`), `staff` (accounts and profiles), `venue`, `tables`, `menu`, `orders` (including bills), `live` (WebSocket, built on `realm_server_kit`), `payments` (Tier 4), `integrations` (including `posFiscal`), `ai`.
+Tavern modules: `bootstrap`, `auth` (Tier 4, built on `realm_auth`), `staff` (accounts and profiles), `venue`, `tables`, `menu`, `orders` (including bills), `live` (WebSocket, built on `realm_server_kit`), `payments` (Tier 4), `integrations` (including `posFiscal`), `assistant`.
 
 **Shared server building blocks** go in `realm_server_kit` (the `api.handle` endpoint helper, the migrator, config and secret-file loading, per-IP rate limiting, the WebSocket hub) and `realm_auth` (accounts, sessions, invites, the setup link, password hashing). Neither knows about any app's domain, so every app server can use them.
 
@@ -184,7 +184,7 @@ Rules:
 Storage, precedence, rotation, and RBAC are already decided in [Config & Secrets](CONFIG_AND_SECRETS.md) §3. This section only places them:
 - `packages/realm_vault` does encryption and key-ring logic without IO, with test vectors and AAD-swap tests. It encrypts through the AEAD wrapper in `realm_crypto`, so there is one place that calls the crypto library. It has no DB or HTTP code, so a Tier 4 review covers one small package.
 - The server `integrations` module stores `realm_vault` output in one `integration_credentials` table, resolves file → env → vault precedence, and is the only code that decrypts.
-- The `ai` module proxies all LLM calls behind a provider-neutral `LlmProvider` interface. Clients never see keys, only `VenueCapabilities.aiAssistantEnabled`.
+- The `assistant` module proxies all LLM calls behind a provider-neutral `LlmProvider` interface. Clients never see keys, only `VenueCapabilities.aiAssistantEnabled`. The model writes no SQL: it can use a fixed set of lookups with typed inputs, which return only what the person's role may see and never the names of guests or staff. It cannot change anything either. It suggests typed changes, and the person's app makes each one through its usual endpoint after they confirm it.
 - `GET /api/v1/bootstrap` is computed per request from config plus which keys resolve. It is public and cacheable for a short time, and it never includes `IntegrationKeyStatus`.
 - AEAD library: `package:cryptography` 2.9.0. `security-auditor` checked it on 2026-12-24: XChaCha20-Poly1305 passes the draft's test vector and matches libsodium, and no advisory is known. Few people maintain it, so check it again before every version change; `package:sodium` is the fallback. Do not use its AES-CBC, AES-CTR, or `decryptStream`, which have open bug reports.
 

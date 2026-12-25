@@ -18,6 +18,7 @@ dependencies:
   realm_client: ^0.1.0
   realm_core: ^0.1.0
   realm_ui: ^0.1.0
+  tavern_assistant: ^0.1.0
   tavern_auth_ui: ^0.1.0
   tavern_bills: ^0.1.0
   tavern_cash_reports: ^0.1.0

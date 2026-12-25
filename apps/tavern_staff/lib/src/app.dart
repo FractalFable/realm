@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_cash_reports/tavern_cash_reports.dart';
@@ -22,6 +23,7 @@ import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
+import 'assistant.dart';
 import 'muted_sounds.dart';
 import 'staff_shell.dart';
 import 'station_display.dart';
@@ -41,6 +43,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.recipeRepository,
     required this.statisticsRepository,
     required this.stockRepository,
+    required this.assistantRepository,
     required this.integrationRepository,
     required this.billRepository,
     required this.cashReportRepository,
@@ -83,6 +86,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Reads and changes what is in stock.
   final StockRepository stockRepository;
+
+  /// Asks the assistant, if the venue has one.
+  final AssistantRepository assistantRepository;
 
   /// Manages the venue's API keys.
   final IntegrationRepository integrationRepository;
@@ -195,6 +201,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.recipeRepository),
         RepositoryProvider.value(value: widget.statisticsRepository),
         RepositoryProvider.value(value: widget.stockRepository),
+        RepositoryProvider.value(value: widget.assistantRepository),
         RepositoryProvider.value(value: widget.integrationRepository),
         RepositoryProvider.value(value: widget.billRepository),
         RepositoryProvider.value(value: widget.cashReportRepository),
@@ -225,13 +232,15 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         child: BlocListener<SessionCubit, SessionState>(
           listenWhen: (before, now) => _person(before) != _person(now),
           listener: _followSession,
-          child: MaterialApp.router(
-            debugShowCheckedModeBanner: false,
-            title: '${branding.name} Staff',
-            theme: buildRealmTheme(branding),
-            darkTheme: buildRealmTheme(branding, brightness: .dark),
-            themeMode: widget.themeMode,
-            routerConfig: _router,
+          child: AssistantKeeper(
+            child: MaterialApp.router(
+              debugShowCheckedModeBanner: false,
+              title: '${branding.name} Staff',
+              theme: buildRealmTheme(branding),
+              darkTheme: buildRealmTheme(branding, brightness: .dark),
+              themeMode: widget.themeMode,
+              routerConfig: _router,
+            ),
           ),
         ),
       ),

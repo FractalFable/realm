@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -49,8 +50,20 @@ class _StaffShellState extends State<StaffShell> {
     (key: 'recipes', label: 'Recipes', icon: Icons.menu_book_outlined),
     (key: 'cash', label: 'Cash up', icon: Icons.payments_outlined),
     (key: 'stock', label: 'Stock', icon: Icons.inventory_2_outlined),
-    (key: 'settings', label: 'Settings', icon: Icons.tune_outlined),
   ];
+
+  /// Only if the venue has a key for a language model.
+  static const _Section _assistant = (
+    key: 'assistant',
+    label: 'Assistant',
+    icon: Icons.auto_awesome_outlined,
+  );
+
+  static const _Section _settings = (
+    key: 'settings',
+    label: 'Settings',
+    icon: Icons.tune_outlined,
+  );
 
   static const _forAdmins = <_Section>[
     (key: 'tables', label: 'Tables', icon: Icons.table_bar_outlined),
@@ -134,6 +147,8 @@ class _StaffShellState extends State<StaffShell> {
     final isAdmin = session is SignedIn && session.session.role == .admin;
     final sections = [
       ..._forEveryone,
+      if (widget.bootstrap.capabilities.aiAssistantEnabled) _assistant,
+      _settings,
       if (isAdmin) ..._forAdmins,
       // Last, so that the others stay where they are when it appears.
       if (context.watch<FiscalReceiptsCubit>().state
@@ -198,6 +213,7 @@ class _StaffShellState extends State<StaffShell> {
                           'shifts' => const ShiftSchedule(),
                           'recipes' => const RecipeSection(),
                           'stock' => const Stock(),
+                          'assistant' => AssistantScreen(isAdmin: isAdmin),
                           'cash' => CashUp(
                             venueName: widget.bootstrap.branding.name,
                           ),
