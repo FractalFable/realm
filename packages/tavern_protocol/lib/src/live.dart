@@ -26,3 +26,7 @@ const fiscalChangedEvent = 'fiscal.changed';
 /// The type of the event that says that staff have changed the stock. Fetch it
 /// again after [ordersChangedEvent] too, because orders take from it.
 const stockChangedEvent = 'stock.changed';
+
+/// The type of the event that says that guests need another code from now on.
+/// Fetch it again.
+const venueCodeChangedEvent = 'venueCode.changed';

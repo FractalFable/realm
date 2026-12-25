@@ -99,6 +99,28 @@ void main() {
     }
   });
 
+  test('an order to a table can have the code of the venue', () {
+    final code = VenueCode('7KQ4');
+    PlaceOrderRequest order({TableCode? tableCode, String? pickupName}) =>
+        PlaceOrderRequest(
+          tableCode: tableCode,
+          pickupName: pickupName,
+          venueCode: code,
+          token: .random(),
+          items: _request.items,
+          note: null,
+          expectedTotal: _eur(760),
+        );
+    final sent = order(tableCode: .random()).toJson();
+    expect(PlaceOrderRequest.fromJson(_wire(sent)).venueCode, code);
+    expect(_request.venueCode, isNull);
+    expect(() => order(pickupName: 'Ana'), _refuses('venueCode'));
+    expect(
+      () => PlaceOrderRequest.fromJson({...sent, 'venueCode': '0000'}),
+      _refuses('venueCode'),
+    );
+  });
+
   test('refuses an order that makes no sense', () {
     Map<String, Object?> item(String id, Object quantity) => {
       'itemId': id,
