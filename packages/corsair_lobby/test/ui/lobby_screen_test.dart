@@ -138,6 +138,8 @@ void main() {
         expect(find.text('Multiplayer Lobby'), findsOneWidget);
         expect(find.text('Matchmaking'), findsOneWidget);
         expect(find.text('Rooms'), findsOneWidget);
+        expect(find.text('Live Matches'), findsOneWidget);
+        expect(find.text('Leaderboard'), findsOneWidget);
         expect(find.text('Recent Replays'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
@@ -262,7 +264,12 @@ void main() {
         );
 
         // Toggle Casual -> Ranked.
-        await tester.tap(find.text('Ranked'));
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('corsair_lobby_queue_mode')),
+            matching: find.text('Ranked'),
+          ),
+        );
         await tester.pumpAndSettle();
         expect(find.text('Find Ranked Match'), findsOneWidget);
 
@@ -404,11 +411,12 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(
-        find.byKey(
-          const ValueKey('corsair_lobby_watch_replay_match-preview-1'),
-        ),
+      final watchButton = find.byKey(
+        const ValueKey('corsair_lobby_watch_replay_match-preview-1'),
       );
+      await tester.ensureVisible(watchButton);
+      await tester.pumpAndSettle();
+      await tester.tap(watchButton);
       await tester.pumpAndSettle();
 
       expect(openedReplays, hasLength(1));
@@ -450,7 +458,117 @@ void main() {
       );
     });
 
+    testWidgets(
+      'rejoin banner appears when activeMatch is set and navigates to match',
+      (tester) async {
+        final openedMatches = <String>[];
+        repo.activeMatch = ActiveMatchSummaryDto(
+          matchId: 'match-active-9',
+          seat: .p2,
+          mode: 'casual',
+          opponentHandle: 'Quartermaster',
+          startedAt: fixedNow.subtract(const Duration(minutes: 3)),
+        );
+        await cubit.load();
+
+        await pumpLobby(
+          tester,
+          cubit: cubit,
+          decks: sampleDecks(),
+          onOpenMatch: openedMatches.add,
+        );
+
+        expect(
+          find.byKey(const ValueKey('corsair_lobby_rejoin_banner')),
+          findsOneWidget,
+        );
+        expect(find.text('vs Quartermaster · Casual · Seat 2'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_lobby_rejoin_match_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(openedMatches, ['match-active-9']);
+      },
+    );
+
+    testWidgets(
+      'live matches section lists spectatable games and handles empty state',
+      (tester) async {
+        final openedMatches = <String>[];
+        await cubit.load();
+
+        await pumpLobby(
+          tester,
+          cubit: cubit,
+          decks: sampleDecks(),
+          onOpenMatch: openedMatches.add,
+        );
+
+        expect(
+          find.byKey(const ValueKey('corsair_lobby_live_match_match-live-2')),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.byKey(
+            const ValueKey('corsair_lobby_spectate_live_match-live-2'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(openedMatches, ['match-live-2']);
+
+        // Refresh with zero live matches -> clean empty state.
+        repo.setLiveMatches([]);
+        await cubit.load();
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('corsair_lobby_live_matches_empty')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'leaderboard toggles between Ranked and Casual and renders empty fallback',
+      (tester) async {
+        await cubit.load();
+        await pumpLobby(tester, cubit: cubit, decks: sampleDecks());
+
+        expect(find.text('#1'), findsOneWidget);
+        expect(find.text('1540 MMR'), findsOneWidget);
+        expect(find.text('12W–4L'), findsOneWidget);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('corsair_lobby_leaderboard_mode')),
+            matching: find.text('Casual'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('FirstMate'), findsOneWidget);
+        expect(find.text('1280 MMR'), findsOneWidget);
+        expect(find.text('6W–3L'), findsOneWidget);
+
+        repo.setLeaderboard(.casual, []);
+        await cubit.loadLeaderboard(.casual);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('corsair_lobby_leaderboard_empty')),
+          findsOneWidget,
+        );
+      },
+    );
+
     testWidgets('satisfies Flutter accessibility guidelines', (tester) async {
+      repo.activeMatch = ActiveMatchSummaryDto(
+        matchId: 'match-a11y-1',
+        seat: .p1,
+        mode: 'ranked',
+        opponentHandle: 'Helmsman',
+        startedAt: fixedNow.subtract(const Duration(minutes: 2)),
+      );
       await cubit.load();
       final handle = tester.ensureSemantics();
       try {

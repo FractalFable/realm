@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../cubit/lobby_cubit.dart';
 import '../cubit/lobby_state.dart';
 import 'create_room_dialog.dart';
+import 'lobby_live_sections.dart';
 
 /// Material 3 expanded-window breakpoint for two-column lobby layout.
 const double _expandedBreakpoint = 840;
@@ -214,6 +215,12 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
         final errorBanner = state.errorMessage == null
             ? null
             : _buildErrorBanner(context, state.errorMessage!);
+        final rejoinBanner = state.activeMatch == null
+            ? null
+            : ActiveMatchRejoinBanner(
+                activeMatch: state.activeMatch!,
+                onRejoin: widget.onOpenMatch,
+              );
         final matchmakingCard = _buildMatchmakingCard(
           context,
           state: state,
@@ -223,6 +230,17 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
           context,
           state: state,
           hasValidDeck: hasValidDeck,
+        );
+        final liveMatchesSection = LiveMatchesSection(
+          matches: state.liveMatches,
+          onSpectate: widget.onOpenMatch,
+        );
+        final leaderboardSection = LeaderboardSection(
+          entries: state.leaderboard,
+          mode: state.leaderboardMode,
+          loading: state.leaderboardLoading,
+          onSelectMode: (mode) =>
+              unawaited(context.read<LobbyCubit>().loadLeaderboard(mode)),
         );
         final replaysSection = _buildReplaysSection(context, state);
 
@@ -235,6 +253,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
             children: [
               header,
               ?errorBanner,
+              ?rejoinBanner,
               deckCard,
               if (isExpanded)
                 Row(
@@ -247,10 +266,21 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                       child: Column(
                         crossAxisAlignment: .stretch,
                         spacing: 16,
-                        children: [matchmakingCard, replaysSection],
+                        children: [
+                          matchmakingCard,
+                          leaderboardSection,
+                          replaysSection,
+                        ],
                       ),
                     ),
-                    Expanded(flex: 7, child: roomsSection),
+                    Expanded(
+                      flex: 7,
+                      child: Column(
+                        crossAxisAlignment: .stretch,
+                        spacing: 16,
+                        children: [roomsSection, liveMatchesSection],
+                      ),
+                    ),
                   ],
                 )
               else
@@ -258,7 +288,13 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                   key: const ValueKey('corsair_lobby_compact_layout'),
                   crossAxisAlignment: .stretch,
                   spacing: 16,
-                  children: [matchmakingCard, roomsSection, replaysSection],
+                  children: [
+                    matchmakingCard,
+                    roomsSection,
+                    liveMatchesSection,
+                    leaderboardSection,
+                    replaysSection,
+                  ],
                 ),
             ],
           ),
