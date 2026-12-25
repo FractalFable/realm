@@ -66,7 +66,7 @@ class _ImportDialogState extends State<_ImportDialog> {
       text: writeMenuCsv(
         menu,
         hasDecimalComma: strings == .sl,
-        languages: const {'en', 'sl'},
+        languages: GuestLanguage.values.asNameMap().keys.toSet(),
       ),
     );
   }

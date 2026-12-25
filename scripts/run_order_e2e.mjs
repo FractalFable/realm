@@ -296,8 +296,9 @@ async function open(browser, who, url, viewport, time) {
   await start();
   const find = (id) => page.locator(`[flt-semantics-identifier="${id}"]`).first();
   const act = async (id, run) => {
-    await find(id).click({ timeout: 10000 }).catch(() => {
-      throw new Error(`${who}: cannot tap ${id}`);
+    await find(id).click({ timeout: 10000 }).catch(async ({ message }) => {
+      await page.screenshot({ path: join(outDir, 'failed.png') }).catch(() => {});
+      throw new Error(`${who}: cannot tap ${id}\n${message.slice(0, 1500)}`);
     });
     await run?.();
     await page.waitForTimeout(300); // Until a page or a dialog has slid in.
@@ -660,6 +661,9 @@ async function orderWithOptions(staff, guest, number) {
   const { optionGroups } = await staff.page.evaluate(() => fetch('/api/v1/menu').then((r) => r.json()));
   await staff.tap('tavern_menu_admin_item_menu_lemonade');
   await staff.tap('tavern_menu_admin_edit');
+  await staff.tap('tavern_menu_admin_add_de');
+  await staff.type('tavern_menu_admin_name_de_field', 'Limonade');
+  await staff.page.screenshot({ path: join(outDir, 'menu_languages.png') });
   for (const { id } of optionGroups) await staff.tap(`tavern_menu_admin_group_${id}`);
   await staff.page.screenshot({ path: join(outDir, 'options_item.png') });
   await staff.tap('tavern_menu_admin_save_button');
@@ -739,7 +743,7 @@ async function importMenu(staff) {
   };
   const columns = text.split('\r\n')[0].replace('\ufeff', '').split(',');
   const row = (values) => `${columns.map((column) => values[column] ?? '').join(',')}\r\n`;
-  const tea = { category_en: 'Drinks', name_en: 'Iced tea', name_sl: 'Ledeni čaj', price: '3.10' };
+  const tea = { category_en: 'Drinks', name_en: 'Iced tea', name_sl: 'Ledeni čaj', name_de: 'Eistee', price: '3.10' };
   await choose(text + row(tea));
   await staff.sees('allergens: this cell is empty');
   await page.screenshot({ path: join(outDir, 'import_mistake.png') });
@@ -756,6 +760,8 @@ async function importMenu(staff) {
   const lemonade = (list) => list.find(({ id }) => id === 'lemonade');
   const old = lemonade(items(before));
   if (now.length !== items(before).length + 1 || lemonade(now).price.minorUnits !== 300) throw new Error('import: the menu is wrong');
+  const german = now.map(({ name }) => name.de).filter(Boolean);
+  if (`${german}` !== 'Limonade,Eistee') throw new Error(`import: the German names are ${german}`);
   // The file says nothing about what guests can choose.
   if (`${lemonade(now).optionGroupIds}` !== `${old.optionGroupIds}`) throw new Error('import: the options are gone');
 }

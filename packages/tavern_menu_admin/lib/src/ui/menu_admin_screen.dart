@@ -70,7 +70,7 @@ class MenuAdminScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: .stretch,
                 children: [
-                  _header(context, strings),
+                  _header(context, strings, menu),
                   if (menu.categories.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 32),
@@ -99,7 +99,11 @@ class MenuAdminScreen extends StatelessWidget {
     };
   }
 
-  Widget _header(BuildContext context, MenuAdminStrings strings) => Wrap(
+  Widget _header(
+    BuildContext context,
+    MenuAdminStrings strings,
+    MenuDto menu,
+  ) => Wrap(
     alignment: .spaceBetween,
     crossAxisAlignment: .center,
     spacing: 16,
@@ -149,6 +153,7 @@ class MenuAdminScreen extends StatelessWidget {
                 onPressed: () => editMenuCategory(
                   context,
                   title: strings.addCategory,
+                  menu: menu,
                   send: (name, station) =>
                       context.read<MenuAdminCubit>().change(
                         (menu) => menu.saveCategory(
@@ -255,6 +260,7 @@ class _Category extends StatelessWidget {
         await editMenuCategory(
           context,
           title: strings.editCategory,
+          menu: menu,
           current: category,
           send: (name, station) => cubit.change(
             (menu) =>

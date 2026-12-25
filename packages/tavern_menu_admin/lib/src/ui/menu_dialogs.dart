@@ -159,34 +159,97 @@ class _SaveDialogState extends State<SaveDialog> {
   }
 }
 
-/// The English and the Slovenian version of a text, while someone edits it.
+/// The languages that a form shows for a text on [menu]: English and Slovenian,
+/// and those that the menu already uses, so that nobody forgets one of them.
+Set<GuestLanguage> languagesOf(MenuDto menu) {
+  final used = {
+    for (final category in menu.categories) ...[
+      category.name,
+      for (final item in category.items) ...[item.name, ?item.description],
+    ],
+    for (final group in menu.optionGroups) ...[
+      group.name,
+      for (final option in group.options) option.name,
+    ],
+  }.expand((text) => text.translations.keys).toSet();
+  return {
+    for (final language in GuestLanguage.values)
+      if (language == .en || language == .sl || used.contains(language.name))
+        language,
+  };
+}
+
+/// Buttons for the languages that a form does not show yet.
+class MoreLanguages extends StatelessWidget {
+  /// Creates the buttons for all languages but those in [shown].
+  const MoreLanguages({required this.shown, required this.onAdd, super.key});
+
+  /// The languages that have their fields already.
+  final Set<GuestLanguage> shown;
+
+  /// Called with the language that someone wants to enter.
+  final ValueChanged<GuestLanguage> onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = MenuAdminStrings.of(context);
+    return Column(
+      crossAxisAlignment: .start,
+      spacing: 8,
+      children: [
+        Text(
+          strings.moreLanguages,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final language in GuestLanguage.values)
+              if (!shown.contains(language))
+                Semantics(
+                  identifier: 'tavern_menu_admin_add_${language.name}',
+                  child: ActionChip(
+                    key: ValueKey('tavern_menu_admin_add_${language.name}'),
+                    avatar: const Icon(Icons.add),
+                    label: Text(strings.addLanguage(language)),
+                    onPressed: () => onAdd(language),
+                  ),
+                ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A text in every [GuestLanguage], while someone edits it.
 class TextEditors {
   /// Starts with [text].
   TextEditors(LocalizedText? text)
-    : _others = {
-        for (final MapEntry(:key, :value)
-            in (text?.translations ?? const {}).entries)
-          if (!_languages.contains(key)) key: value,
-      },
+    : _others = {...?text?.translations}
+        ..removeWhere(
+          (key, _) => GuestLanguage.values.asNameMap().containsKey(key),
+        ),
       byLanguage = {
-        for (final language in _languages)
-          language: TextEditingController(text: text?.translations[language]),
+        for (final language in GuestLanguage.values)
+          language: TextEditingController(
+            text: text?.translations[language.name],
+          ),
       };
 
-  static const _languages = ['en', 'sl'];
-
-  /// Languages that this form does not show, such as from an import. They stay.
+  /// Languages that no form shows, such as from an import. They stay.
   final Map<String, String> _others;
 
   /// The controller for each language.
-  final Map<String, TextEditingController> byLanguage;
+  final Map<GuestLanguage, TextEditingController> byLanguage;
 
   /// The text now, or `null` if there is none in any language.
   LocalizedText? get value {
     final translations = {
       for (final MapEntry(:key, value: controller) in byLanguage.entries)
         if (controller.text.trim() case final text when text.isNotEmpty)
-          key: text,
+          key.name: text,
       ..._others,
     };
     return translations.isEmpty ? null : LocalizedText(translations);
@@ -200,25 +263,23 @@ class TextEditors {
   }
 }
 
-/// The two fields for a name, which needs at least one language. A form with
-/// more than one name tells them apart by [prefix].
+/// The fields for a name in each of [languages], which needs at least one. A form
+/// with more than one name tells them apart by [prefix].
 List<Widget> nameFields(
   MenuAdminStrings strings,
   TextEditors name, {
+  required Set<GuestLanguage> languages,
   String prefix = '',
 }) => [
-  for (final (language, label) in [
-    ('en', strings.nameEn),
-    ('sl', strings.nameSl),
-  ])
+  for (final language in GuestLanguage.values.where(languages.contains))
     MenuTextField(
-      id: '${prefix}name_$language',
-      label: label,
+      id: '${prefix}name_${language.name}',
+      label: strings.nameIn(language),
       controller: name.byLanguage[language]!,
       validator: (text) => switch (name.value) {
         null => strings.oneName,
         _ when text.trim().isEmpty => null,
-        _ when !isMenuName(LocalizedText({language: text})) =>
+        _ when !isMenuName(LocalizedText({language.name: text})) =>
           strings.invalidName,
         _ => null,
       },
@@ -420,22 +481,26 @@ typedef SendCategory = Future<ApiResult<void>> Function(
 Future<void> editMenuCategory(
   BuildContext context, {
   required String title,
+  required MenuDto menu,
   required SendCategory send,
   MenuCategoryDto? current,
 }) => showDialog(
   context: context,
   barrierDismissible: false, // A stray tap would lose what is typed.
-  builder: (_) => _CategoryDialog(title: title, current: current, send: send),
+  builder: (_) =>
+      _CategoryDialog(title: title, menu: menu, current: current, send: send),
 );
 
 class _CategoryDialog extends StatefulWidget {
   const _CategoryDialog({
     required this.title,
+    required this.menu,
     required this.current,
     required this.send,
   });
 
   final String title;
+  final MenuDto menu;
   final MenuCategoryDto? current;
   final SendCategory send;
 
@@ -444,6 +509,7 @@ class _CategoryDialog extends StatefulWidget {
 }
 
 class _CategoryDialogState extends State<_CategoryDialog> {
+  late final _languages = languagesOf(widget.menu);
   late final _name = TextEditors(widget.current?.name);
   late PrepStation _station = widget.current?.station ?? .bar;
 
@@ -459,7 +525,12 @@ class _CategoryDialogState extends State<_CategoryDialog> {
     return SaveDialog(
       title: widget.title,
       fields: [
-        ...nameFields(strings, _name),
+        ...nameFields(strings, _name, languages: _languages),
+        if (_languages.length < GuestLanguage.values.length)
+          MoreLanguages(
+            shown: _languages,
+            onAdd: (language) => setState(() => _languages.add(language)),
+          ),
         Semantics(
           identifier: 'tavern_menu_admin_station_field',
           child: DropdownButtonFormField<PrepStation>(

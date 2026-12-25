@@ -218,6 +218,10 @@ void main() {
     await tap(tester, 'import_button');
     await tap(tester, 'download_button');
     expect(files.saved['menu.csv'], contains('House lager'));
+    final columns = files.saved['menu.csv']!.split('\r\n').first.split(',');
+    for (final GuestLanguage(:name) in GuestLanguage.values) {
+      expect(columns, contains('name_$name'));
+    }
     await tap(tester, 'cancel_button');
 
     repository.menu = MenuDto(
