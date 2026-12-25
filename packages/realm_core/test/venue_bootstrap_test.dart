@@ -12,6 +12,7 @@ void main() {
       expect(capabilities.paymentsEnabled, isFalse);
       expect(capabilities.itemOptionsEnabled, isFalse);
       expect(capabilities.takeawayEnabled, isFalse);
+      expect(capabilities.venueCodeEnabled, isFalse);
       expect(capabilities.weatherEnabled, isFalse);
     });
 
@@ -36,6 +37,10 @@ void main() {
       final withTakeaway = capabilities.copyWith(takeawayEnabled: true);
       expect(VenueCapabilities.fromJson(withTakeaway.toJson()), withTakeaway);
       expect(withTakeaway, isNot(equals(capabilities)));
+
+      final withCode = capabilities.copyWith(venueCodeEnabled: true);
+      expect(VenueCapabilities.fromJson(withCode.toJson()), withCode);
+      expect(withCode, isNot(equals(capabilities)));
 
       final withWeather = capabilities.copyWith(weatherEnabled: true);
       expect(VenueCapabilities.fromJson(withWeather.toJson()), withWeather);

@@ -45,6 +45,8 @@ import 'src/tickets/endpoints/ticket_endpoints.dart';
 import 'src/tickets/services/ticket_service.dart';
 import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
+import 'src/venue_code/endpoints/venue_code_endpoints.dart';
+import 'src/venue_code/services/venue_code_service.dart';
 import 'src/weather/endpoints/weather_endpoints.dart';
 import 'src/weather/services/weather_service.dart';
 
@@ -109,6 +111,8 @@ export 'src/tickets/repositories/ticket_repository.dart';
 export 'src/tickets/services/ticket_service.dart';
 export 'src/venue/repositories/postgres_venue_repository.dart';
 export 'src/venue/repositories/venue_repository.dart';
+export 'src/venue_code/repositories/venue_code_repository.dart';
+export 'src/venue_code/services/venue_code_service.dart';
 export 'src/weather/met_norway.dart';
 export 'src/weather/services/weather_service.dart';
 export 'src/weather/weather_provider.dart';
@@ -133,6 +137,8 @@ export 'src/weather/weather_provider.dart';
 /// Admins see in [statistics] how much the venue sells. Orders take from the
 /// [stock], if the venue counts any. Staff can ask the [assistant] once the
 /// venue has a key for a language model, and see the [weather] that is coming.
+/// With [venueCode], guests at a table need the code that they can read in the
+/// venue, if [capabilities] has it turned on.
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
@@ -158,6 +164,7 @@ RelicApp createTavernServerApp({
   WeatherService? weather,
   LiveHub? live,
   PushService? push,
+  VenueCodeService? venueCode,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
 }) {
@@ -256,6 +263,9 @@ RelicApp createTavernServerApp({
         }
         if (stock != null) {
           registerStockEndpoints(app, stock, staff.auth);
+        }
+        if (venueCode != null && capabilities.venueCodeEnabled) {
+          registerVenueCodeEndpoints(app, venueCode, staff.auth);
         }
         if (live != null) {
           app.serveLive(

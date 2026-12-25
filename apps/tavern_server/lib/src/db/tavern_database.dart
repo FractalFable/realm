@@ -12,7 +12,8 @@ import 'package:tavern_protocol/tavern_protocol.dart'
         ordersChangedEvent,
         stockChangedEvent,
         tableCallsChangedEvent,
-        tablesChangedEvent;
+        tablesChangedEvent,
+        venueCodeChangedEvent;
 
 import '../assistant/llm/llm_key.dart';
 import '../assistant/lookups/assistant_lookups.dart';
@@ -62,6 +63,8 @@ import '../tables/services/table_service.dart';
 import '../tickets/repositories/ticket_repository.dart';
 import '../tickets/services/ticket_service.dart';
 import '../venue/repositories/postgres_venue_repository.dart';
+import '../venue_code/repositories/venue_code_repository.dart';
+import '../venue_code/services/venue_code_service.dart';
 
 /// Tavern's Postgres database, with every migration applied.
 final class TavernDatabase._(
@@ -144,6 +147,12 @@ final class TavernDatabase._(
   late final TableService tables = TableService(
     TableRepository(_pool),
     onChanged: () => live.publish(tablesChangedEvent),
+  );
+
+  /// What guests have to type to order at a table, if the venue wants that.
+  late final VenueCodeService venueCode = VenueCodeService(
+    VenueCodeRepository(_pool),
+    onChanged: () => live.publish(venueCodeChangedEvent),
   );
 
   /// What guests order.
