@@ -445,6 +445,75 @@ final class const RecoverLifeFromDeckEffect(final int count)
   Map<String, Object?> toJson() => {'kind': 'recoverLife', 'count': count};
 }
 
+/// Condition that must hold for a [CardAbility] to trigger or activate.
+@immutable
+sealed class AbilityCondition {
+  const AbilityCondition();
+
+  /// Decodes an [AbilityCondition] from JSON.
+  factory AbilityCondition.fromJson(Map<String, Object?> json) =>
+      switch (_reqString(json, 'kind')) {
+        'lifeAtMost' => LifeAtMostCondition(_reqInt(json, 'count')),
+        'handAtMost' => HandAtMostCondition(_reqInt(json, 'count')),
+        'controlsTrait' => ControlsTraitCondition(
+          trait: _reqString(json, 'trait'),
+          minCount: _optInt(json, 'minCount') ?? 1,
+        ),
+        'opponentCharactersAtLeast' => OpponentCharactersAtLeastCondition(
+          _reqInt(json, 'count'),
+        ),
+        final other => throw ArgumentError.value(
+          other,
+          'kind',
+          'Unknown AbilityCondition kind.',
+        ),
+      };
+
+  /// Encodes this condition to JSON.
+  Map<String, Object?> toJson();
+}
+
+/// Holds when the controller has at most [count] Life cards remaining.
+@immutable
+final class const LifeAtMostCondition(final int count)
+    extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'lifeAtMost', 'count': count};
+}
+
+/// Holds when the controller has at most [count] cards in hand.
+@immutable
+final class const HandAtMostCondition(final int count)
+    extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'handAtMost', 'count': count};
+}
+
+/// Holds when the controller has at least [minCount] cards in play with [trait].
+@immutable
+final class const ControlsTraitCondition({
+  required final String trait,
+  final int minCount = 1,
+}) extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'controlsTrait',
+    'trait': trait,
+    if (minCount != 1) 'minCount': minCount,
+  };
+}
+
+/// Holds when the opponent has at least [count] Characters in play.
+@immutable
+final class const OpponentCharactersAtLeastCondition(final int count)
+    extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'opponentCharactersAtLeast',
+    'count': count,
+  };
+}
+
 /// Structured, serializable ability attached to a [CardDefinition].
 @immutable
 class const CardAbility({
@@ -454,6 +523,7 @@ class const CardAbility({
   final int energyRequired = 0,
   final bool oncePerTurn = false,
   final List<AbilityCost> costs = const [],
+  final List<AbilityCondition> conditions = const [],
   final bool optional = false,
 }) {
   /// Decodes a [CardAbility] from JSON.
@@ -471,6 +541,10 @@ class const CardAbility({
       for (final raw in _optList(json, 'costs'))
         AbilityCost.fromJson(_asMap(raw, 'costs')),
     ],
+    conditions: [
+      for (final raw in _optList(json, 'conditions'))
+        AbilityCondition.fromJson(_asMap(raw, 'conditions')),
+    ],
     optional: _optBool(json, 'optional'),
   );
 
@@ -482,6 +556,8 @@ class const CardAbility({
     if (energyRequired > 0) 'energyRequired': energyRequired,
     if (oncePerTurn) 'oncePerTurn': true,
     if (costs.isNotEmpty) 'costs': [for (final c in costs) c.toJson()],
+    if (conditions.isNotEmpty)
+      'conditions': [for (final c in conditions) c.toJson()],
     if (optional) 'optional': true,
   };
 }
