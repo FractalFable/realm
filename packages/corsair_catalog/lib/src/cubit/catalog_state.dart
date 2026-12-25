@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:meta/meta.dart';
 
@@ -30,7 +32,10 @@ final class CatalogReady extends CatalogState {
     this.importError,
   }) : filteredCards = List.unmodifiable(filteredCards);
 
-  static const Set<String> _builtInPackIds = {starterPackId, ex02PackId};
+  static final Map<String, String> _builtInPackJson = {
+    starterPackId: jsonEncode(buildStarterPackManifest().toJson()),
+    ex02PackId: jsonEncode(buildEx02PackManifest().toJson()),
+  };
 
   /// Active card catalog.
   final CardCatalog catalog;
@@ -75,11 +80,14 @@ final class CatalogReady extends CatalogState {
   /// Whether the active catalog is the single built-in starter pack.
   bool get isStarterPack => catalog.manifest.packId == starterPackId;
 
-  /// Whether all packs in [catalog] belong to the built-in Corsair sets
-  /// (`EX01` starter, `EX02` Tidebreak, or their merged default catalog).
-  bool get isBuiltInCatalog =>
+  /// Whether every pack in [catalog] matches an unmodified built-in Corsair
+  /// pack (`EX01` starter, `EX02` Tidebreak, or their merged default catalog).
+  late final bool isBuiltInCatalog =
       catalog.packs.isNotEmpty &&
-      catalog.packs.every((pack) => _builtInPackIds.contains(pack.packId));
+      catalog.packs.every((pack) {
+        final expected = _builtInPackJson[pack.packId];
+        return expected != null && jsonEncode(pack.toJson()) == expected;
+      });
 
   /// Distinct source pack IDs present in [catalog], preserving pack order.
   late final List<String> availablePackIds = List.unmodifiable(
@@ -93,13 +101,22 @@ final class CatalogReady extends CatalogState {
         keyword,
   ]);
 
-  /// Sorted distinct card traits available in [catalog].
-  late final List<String> availableTraits = List.unmodifiable(
-    {
+  /// Sorted distinct trimmed card traits available in [catalog] (deduplicated
+  /// case-insensitively).
+  late final List<String> availableTraits = List.unmodifiable(_collectTraits());
+
+  List<String> _collectTraits() {
+    final byLower = <String, String>{};
+    final raw = <String>[
       for (final card in catalog.manifest.cards)
-        for (final trait in card.traits) trait,
-    }.toList()..sort(),
-  );
+        for (final trait in card.traits)
+          if (trait.trim().isNotEmpty) trait.trim(),
+    ]..sort();
+    for (final trait in raw) {
+      byLower.putIfAbsent(trait.toLowerCase(), () => trait);
+    }
+    return byLower.values.toList();
+  }
 
   /// Sorted distinct non-null card costs available in [catalog].
   late final List<int> availableCosts = List.unmodifiable(

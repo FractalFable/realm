@@ -483,15 +483,18 @@ class _FilterBar extends StatelessWidget {
               spacing: 8,
               children: [
                 Text('Trait', style: textTheme.labelLarge),
-                for (final trait in state.availableTraits)
+                for (final (trait, chipId) in _traitChipEntries(
+                  state.availableTraits,
+                ))
                   Semantics(
-                    identifier: 'corsair_catalog_trait_${_traitSlug(trait)}',
+                    identifier: chipId,
                     child: FilterChip(
-                      key: ValueKey(
-                        'corsair_catalog_trait_${_traitSlug(trait)}',
-                      ),
+                      key: ValueKey(chipId),
                       label: Text(trait),
-                      selected: state.selectedTrait == trait,
+                      selected:
+                          state.selectedTrait != null &&
+                          state.selectedTrait!.trim().toLowerCase() ==
+                              trait.trim().toLowerCase(),
                       onSelected: (selected) =>
                           cubit.setTraitFilter(selected ? trait : null),
                     ),
@@ -523,11 +526,23 @@ String _packLabel(CardCatalog catalog, String packId) {
   return packId;
 }
 
-String _traitSlug(String trait) => trait
-    .trim()
-    .toLowerCase()
-    .replaceAll(RegExp('[^a-z0-9]+'), '_')
-    .replaceAll(RegExp(r'^_+|_+$'), '');
+List<(String, String)> _traitChipEntries(List<String> traits) {
+  final seen = <String, int>{};
+  final entries = <(String, String)>[];
+  for (final trait in traits) {
+    final slug = trait
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp('[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final base = slug.isEmpty ? 'trait' : slug;
+    final count = (seen[base] ?? 0) + 1;
+    seen[base] = count;
+    final unique = (slug.isEmpty || count > 1) ? '${base}_$count' : base;
+    entries.add((trait, 'corsair_catalog_trait_$unique'));
+  }
+  return entries;
+}
 
 class _ImportPackDialog extends StatefulWidget {
   const _ImportPackDialog();

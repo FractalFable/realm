@@ -188,7 +188,7 @@ class CatalogCubit extends Cubit<CatalogState> {
     String? selectedTrait,
     String? importError,
   }) {
-    final normalizedTrait = selectedTrait?.trim();
+    final normalizedTrait = selectedTrait?.trim().toLowerCase();
     final filtered = [
       for (final card in catalog.search(
         query: query,
@@ -202,7 +202,9 @@ class CatalogCubit extends Cubit<CatalogState> {
                 card.keywords.contains(selectedKeyword)) &&
             (normalizedTrait == null ||
                 normalizedTrait.isEmpty ||
-                card.traits.contains(normalizedTrait)))
+                card.traits.any(
+                  (trait) => trait.trim().toLowerCase() == normalizedTrait,
+                )))
           card,
     ];
     return CatalogReady(

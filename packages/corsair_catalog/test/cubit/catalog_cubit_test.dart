@@ -357,6 +357,9 @@ void main() {
         buildStarterPackManifest(),
         custom.manifest,
       ]);
+      final spoofed = await const DefaultCatalogRepository().loadPackFromJson(
+        _sampleCustomPackJson(packId: starterPackId),
+      );
 
       final starterState = CatalogReady(
         catalog: starterCatalog,
@@ -378,6 +381,10 @@ void main() {
         catalog: mixed,
         filteredCards: mixed.manifest.cards,
       );
+      final spoofedState = CatalogReady(
+        catalog: spoofed,
+        filteredCards: spoofed.manifest.cards,
+      );
 
       expect(starterState.isStarterPack, isTrue);
       expect(starterState.isBuiltInCatalog, isTrue);
@@ -389,10 +396,38 @@ void main() {
       expect(customState.isBuiltInCatalog, isFalse);
       expect(mixedState.isStarterPack, isFalse);
       expect(mixedState.isBuiltInCatalog, isFalse);
+      expect(spoofedState.isStarterPack, isTrue);
+      expect(spoofedState.isBuiltInCatalog, isFalse);
       expect(mergedState.availablePackIds, [starterPackId, ex02PackId]);
       expect(mergedState.availableKeywords, contains(CardKeyword.evasive));
       expect(mergedState.availableTraits, contains('Crimson Fleet'));
     });
+
+    blocTest<CatalogCubit, CatalogState>(
+      'filters traits case-insensitively and ignores surrounding whitespace',
+      build: () => CatalogCubit(
+        FakeCatalogRepository(initialCatalog: buildDefaultCorsairCatalog()),
+      ),
+      act: (cubit) async {
+        await cubit.load();
+        cubit.setTraitFilter('  crimson fleet  ');
+      },
+      expect: () => [
+        const CatalogLoading(),
+        isA<CatalogReady>().having((s) => s.filteredCards.length, 'all', 124),
+        isA<CatalogReady>()
+            .having((s) => s.filteredCards, 'matching', isNotEmpty)
+            .having(
+              (s) => s.filteredCards.every(
+                (c) => c.traits.any(
+                  (t) => t.trim().toLowerCase() == 'crimson fleet',
+                ),
+              ),
+              'all crimson fleet',
+              isTrue,
+            ),
+      ],
+    );
 
     blocTest<CatalogCubit, CatalogState>(
       'filters by pack, keyword, and trait, preserves across errors, and clears',

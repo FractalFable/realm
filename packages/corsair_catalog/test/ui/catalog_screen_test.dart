@@ -480,6 +480,72 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('124 of 124 cards'), findsOneWidget);
     });
+
+    testWidgets(
+      'disambiguates colliding trait chip keys and enables reset on spoofed ID',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final spoofed = CardCatalog.fromManifest(
+          CardPackManifest(
+            packId: starterPackId,
+            name: 'Spoofed Starter Pack',
+            version: '1.0.0',
+            cards: [
+              CardDefinition(
+                id: 'SP01-001',
+                name: 'Tide Rover',
+                type: .character,
+                colors: const {.blue},
+                cost: 2,
+                power: 3000,
+                traits: const ['Sea Dog', 'Sea-Dog', '!!!'],
+              ),
+            ],
+          ),
+        );
+        await pumpCatalogScreen(
+          tester,
+          repository: FakeCatalogRepository(
+            initialCatalog: spoofed,
+            starterCatalog: buildStarterCatalog(),
+          ),
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const ValueKey('corsair_catalog_custom_pack_banner')),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<OutlinedButton>(
+                find.byKey(const ValueKey('corsair_catalog_reset_button')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_catalog_trait_sea_dog')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_catalog_trait_sea_dog_2')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_catalog_trait_trait_1')),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_catalog_reset_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Corsair Horizons Starter Set'), findsOneWidget);
+      },
+    );
   });
 
   group('Theme, branding seed, responsive width & accessibility matrix', () {
