@@ -31,6 +31,10 @@ const stockChangedEvent = 'stock.changed';
 /// Fetch it again.
 const venueCodeChangedEvent = 'venueCode.changed';
 
+/// The type of the event that says that staff have paused takeaway, or take
+/// orders again. Fetch it again.
+const takeawayChangedEvent = 'takeaway.changed';
+
 /// The type of the event that says that the quiz has moved on, or that a table
 /// has joined or answered. Fetch the quiz again.
 const triviaChangedEvent = 'trivia.changed';
