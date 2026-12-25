@@ -22,6 +22,7 @@ dependencies:
   tavern_guest_order: ^0.1.0
   tavern_menu: ^0.1.0
   tavern_protocol: ^0.1.0
+  tavern_trivia: ^0.1.0
   tavern_venue: ^0.1.0
 
 dev_dependencies:

@@ -7,6 +7,7 @@ import 'package:tavern_guest/src/app.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_trivia/tavern_trivia.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
 final _menu = MenuDto(
@@ -37,6 +38,7 @@ void main() {
     bool venueCode = false,
     bool payments = false,
     bool events = false,
+    bool trivia = false,
     OrderTokenStore? tokens,
     String? tableCode,
     GuestOrderRepository? orders,
@@ -81,6 +83,19 @@ void main() {
             ),
           ),
         ),
+        triviaRepository: FakeTriviaRepository(
+          TriviaGameDto(
+            id: 'g1',
+            phase: .lobby,
+            number: 0,
+            count: 10,
+            question: null,
+            teams: 1,
+            answered: 0,
+            scores: const [],
+            mine: null,
+          ),
+        ),
         orderRepository: orders ?? FakeGuestOrderRepository(),
         orderTokens: tokens ?? .inMemory(),
         openPaymentPage: pages.add,
@@ -93,6 +108,7 @@ void main() {
             venueCodeEnabled: venueCode,
             paymentsEnabled: payments,
             eventsEnabled: events,
+            triviaEnabled: trivia,
           ),
         ),
         themeMode: themeMode,
@@ -201,6 +217,20 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.text('Quiz'), findsOneWidget);
+  });
+
+  testWidgets('plays the quiz only from a table, where there is one', (
+    tester,
+  ) async {
+    final button = find.byKey(const ValueKey('tavern_trivia_button'));
+    await pump(tester, trivia: true);
+    expect(button, findsNothing);
+    await pump(tester, tableCode: 'code-of-the-table');
+    expect(button, findsNothing);
+    await pump(tester, trivia: true, tableCode: 'code-of-the-table');
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tavern_trivia_page')), findsOneWidget);
   });
 
   testWidgets('shows the menu and switches language', (tester) async {
