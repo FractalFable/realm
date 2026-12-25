@@ -10,6 +10,7 @@ import 'package:tavern_protocol/tavern_protocol.dart'
         billsChangedEvent,
         fiscalChangedEvent,
         ordersChangedEvent,
+        songsChangedEvent,
         stockChangedEvent,
         tableCallsChangedEvent,
         tablesChangedEvent,
@@ -55,6 +56,8 @@ import '../recipes/repositories/recipe_repository.dart';
 import '../recipes/services/recipe_service.dart';
 import '../shifts/repositories/shift_repository.dart';
 import '../shifts/services/shift_service.dart';
+import '../songs/repositories/song_repository.dart';
+import '../songs/services/song_service.dart';
 import '../staff/repositories/staff_repository.dart';
 import '../staff/services/staff_service.dart';
 import '../statistics/repositories/statistics_repository.dart';
@@ -160,6 +163,12 @@ final class TavernDatabase._(
   late final VenueCodeService venueCode = VenueCodeService(
     VenueCodeRepository(_pool),
     onChanged: () => live.publish(venueCodeChangedEvent),
+  );
+
+  /// Which songs guests want to hear.
+  late final SongService songs = SongService(
+    SongRepository(_pool),
+    onChanged: () => live.publish(songsChangedEvent),
   );
 
   /// What guests order.

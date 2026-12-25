@@ -34,6 +34,7 @@ Future<OpenVenue> openVenue(
   bool takeaway = true,
   bool venueCode = false,
   DateTime Function() clock = DateTime.now,
+  bool songRequests = true,
   Map<String, String> environment = const {},
   Uri? publicUrl,
   HttpClient? http,
@@ -75,6 +76,7 @@ Future<OpenVenue> openVenue(
     push: database.push,
     venueCode: database.venueCode,
     takeaway: await database.takeaway('Europe/London', clock: clock),
+    songs: database.songs,
     capabilities: VenueCapabilities(
       onlineOrderingEnabled: onlineOrdering,
       itemOptionsEnabled: itemOptions,
@@ -82,6 +84,7 @@ Future<OpenVenue> openVenue(
       triviaEnabled: hasTrivia,
       takeawayEnabled: takeaway,
       venueCodeEnabled: venueCode,
+      songRequestsEnabled: songRequests,
     ),
   );
   final server = await app.serve(
