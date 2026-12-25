@@ -180,7 +180,7 @@ extension ProjectedGameStateMetrics on ProjectedGameState {
     final def = catalog.require(card.cardId);
     var power = def.power ?? 0;
     if (owner == activePlayer) {
-      power += card.attachedDon * 1000;
+      power += card.attachedEnergy * 1000;
     }
     for (final mod in powerModifiers) {
       if (mod.targetInstanceId == card.instanceId) {

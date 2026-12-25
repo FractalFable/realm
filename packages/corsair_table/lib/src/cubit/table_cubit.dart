@@ -295,7 +295,7 @@ class TableCubit extends Cubit<TableState> {
     if (!current.isViewerMainPhase) {
       return;
     }
-    if (current.bottomBoard.activeDon <= 0) {
+    if (current.bottomBoard.activeEnergy <= 0) {
       emit(
         current.copyWith(
           errorBanner: 'No active ${_catalog.manifest.resourceLabel} left.',
@@ -404,7 +404,7 @@ class TableCubit extends Cubit<TableState> {
 
     // 3. Attach Energy mode.
     if (current.attachingEnergy) {
-      await submitAction(AttachDonAction(targetInstanceId: instanceId));
+      await submitAction(AttachEnergyAction(targetInstanceId: instanceId));
       return;
     }
 

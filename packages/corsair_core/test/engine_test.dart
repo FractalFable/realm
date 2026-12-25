@@ -236,7 +236,7 @@ CardCatalog _buildTestCatalog() {
       ],
     ),
     CardDefinition(
-      id: 'C-DONMINUS',
+      id: 'C-RETENERGY',
       name: 'Fuel Burner',
       type: .character,
       colors: const {.red},
@@ -244,16 +244,16 @@ CardCatalog _buildTestCatalog() {
       power: 3000,
       abilities: const [
         CardAbility(
-          id: 'don_minus_draw',
+          id: 'return_energy_draw',
           trigger: .activateMain,
           oncePerTurn: true,
-          costs: [DonMinusCost(2)],
+          costs: [ReturnEnergyCost(2)],
           effects: [DrawCardsEffect(1)],
         ),
       ],
     ),
     CardDefinition(
-      id: 'C-ADDDON-A',
+      id: 'C-ADDENERGY-A',
       name: 'Active Rigger',
       type: .character,
       colors: const {.red},
@@ -261,14 +261,14 @@ CardCatalog _buildTestCatalog() {
       power: 3000,
       abilities: const [
         CardAbility(
-          id: 'add_active_don',
+          id: 'add_active_energy',
           trigger: .onPlay,
-          effects: [AddDonEffect(count: 1, active: true)],
+          effects: [AddEnergyEffect(count: 1, active: true)],
         ),
       ],
     ),
     CardDefinition(
-      id: 'C-ADDDON-R',
+      id: 'C-ADDENERGY-R',
       name: 'Rested Rigger',
       type: .character,
       colors: const {.red},
@@ -276,9 +276,9 @@ CardCatalog _buildTestCatalog() {
       power: 3000,
       abilities: const [
         CardAbility(
-          id: 'add_rested_don',
+          id: 'add_rested_energy',
           trigger: .onPlay,
-          effects: [AddDonEffect(count: 1, active: false)],
+          effects: [AddEnergyEffect(count: 1, active: false)],
         ),
       ],
     ),
@@ -482,10 +482,10 @@ GameState _buildScenarioState({
   List<CardInstance> p2Chars = const [],
   CardInstance? p1Stage,
   CardInstance? p2Stage,
-  int p1ActiveDon = 6,
-  int p1RestedDon = 0,
-  int p2ActiveDon = 6,
-  int p2RestedDon = 0,
+  int p1ActiveEnergy = 6,
+  int p1RestedEnergy = 0,
+  int p2ActiveEnergy = 6,
+  int p2RestedEnergy = 0,
   List<CardInstance>? p1Hand,
   List<CardInstance>? p2Hand,
   List<CardInstance>? p1Life,
@@ -496,11 +496,13 @@ GameState _buildScenarioState({
   final l1 = p1Leader ?? CardInstance(instanceId: 'p1_leader', cardId: 'L-5');
   final l2 = p2Leader ?? CardInstance(instanceId: 'p2_leader', cardId: 'L-5');
   final p1Attached =
-      l1.attachedDon + p1Chars.fold<int>(0, (s, c) => s + c.attachedDon);
+      l1.attachedEnergy + p1Chars.fold<int>(0, (s, c) => s + c.attachedEnergy);
   final p2Attached =
-      l2.attachedDon + p2Chars.fold<int>(0, (s, c) => s + c.attachedDon);
-  final p1DonDeck = donDeckSize - p1ActiveDon - p1RestedDon - p1Attached;
-  final p2DonDeck = donDeckSize - p2ActiveDon - p2RestedDon - p2Attached;
+      l2.attachedEnergy + p2Chars.fold<int>(0, (s, c) => s + c.attachedEnergy);
+  final p1EnergyDeck =
+      energyDeckSize - p1ActiveEnergy - p1RestedEnergy - p1Attached;
+  final p2EnergyDeck =
+      energyDeckSize - p2ActiveEnergy - p2RestedEnergy - p2Attached;
 
   return GameState(
     matchId: 'scenario',
@@ -513,9 +515,9 @@ GameState _buildScenarioState({
       leader: l1,
       characters: p1Chars,
       stage: p1Stage,
-      activeDon: p1ActiveDon,
-      restedDon: p1RestedDon,
-      donDeck: p1DonDeck,
+      activeEnergy: p1ActiveEnergy,
+      restedEnergy: p1RestedEnergy,
+      energyDeck: p1EnergyDeck,
       deck:
           p1Deck ??
           [
@@ -536,9 +538,9 @@ GameState _buildScenarioState({
       leader: l2,
       characters: p2Chars,
       stage: p2Stage,
-      activeDon: p2ActiveDon,
-      restedDon: p2RestedDon,
-      donDeck: p2DonDeck,
+      activeEnergy: p2ActiveEnergy,
+      restedEnergy: p2RestedEnergy,
+      energyDeck: p2EnergyDeck,
       deck:
           p2Deck ??
           [
@@ -699,9 +701,9 @@ void main() {
       expect(state.turnNumber, equals(1));
       expect(state.activePlayer, equals(first));
       expect(state.boardOf(first).hand.length, equals(5));
-      expect(state.boardOf(first).activeDon, equals(1));
-      expect(state.boardOf(first).donDeck, equals(9));
-      expect(state.boardOf(first).totalDon, equals(10));
+      expect(state.boardOf(first).activeEnergy, equals(1));
+      expect(state.boardOf(first).energyDeck, equals(9));
+      expect(state.boardOf(first).totalEnergy, equals(10));
 
       final t1AttackErr = _err(
         engine.applyAction(
@@ -724,9 +726,9 @@ void main() {
       expect(state.turnNumber, equals(2));
       expect(state.activePlayer, equals(second));
       expect(state.boardOf(second).hand.length, equals(6));
-      expect(state.boardOf(second).activeDon, equals(2));
-      expect(state.boardOf(second).donDeck, equals(8));
-      expect(state.boardOf(second).totalDon, equals(10));
+      expect(state.boardOf(second).activeEnergy, equals(2));
+      expect(state.boardOf(second).energyDeck, equals(8));
+      expect(state.boardOf(second).totalEnergy, equals(10));
 
       final t2AttackErr = _err(
         engine.applyAction(
@@ -751,8 +753,8 @@ void main() {
       expect(state.turnNumber, equals(3));
       expect(state.activePlayer, equals(first));
       expect(state.boardOf(first).hand.length, equals(6));
-      expect(state.boardOf(first).activeDon, equals(3));
-      expect(state.boardOf(first).donDeck, equals(7));
+      expect(state.boardOf(first).activeEnergy, equals(3));
+      expect(state.boardOf(first).energyDeck, equals(7));
 
       // Turn 3 allows attacks.
       state = _ok(
@@ -786,8 +788,8 @@ void main() {
       var state = _buildScenarioState(
         p1Chars: [char],
         p1Stage: stage,
-        p1ActiveDon: 4,
-        p1RestedDon: 2,
+        p1ActiveEnergy: 4,
+        p1RestedEnergy: 2,
       );
 
       // Attach Energy to Leader and Character, activate OPT abilities on Leader,
@@ -796,14 +798,14 @@ void main() {
         engine.applyAction(
           state,
           .p1,
-          const AttachDonAction(targetInstanceId: 'p1_leader', amount: 2),
+          const AttachEnergyAction(targetInstanceId: 'p1_leader', amount: 2),
         ),
       );
       state = _ok(
         engine.applyAction(
           state,
           .p1,
-          const AttachDonAction(targetInstanceId: 'p1_opt'),
+          const AttachEnergyAction(targetInstanceId: 'p1_opt'),
         ),
       );
       state = _ok(
@@ -874,14 +876,14 @@ void main() {
 
       // All 6 prior Energy (1 active + 2 rested + 3 attached) untap, plus +2 Energy = 8 active.
       expect(state.activePlayer, equals(PlayerSeat.p1));
-      expect(state.p1.activeDon, equals(8));
-      expect(state.p1.restedDon, equals(0));
-      expect(state.p1.donDeck, equals(2));
-      expect(state.p1.totalDon, equals(10));
-      expect(state.p1.leader.attachedDon, equals(0));
+      expect(state.p1.activeEnergy, equals(8));
+      expect(state.p1.restedEnergy, equals(0));
+      expect(state.p1.energyDeck, equals(2));
+      expect(state.p1.totalEnergy, equals(10));
+      expect(state.p1.leader.attachedEnergy, equals(0));
       expect(state.p1.leader.rested, isFalse);
       expect(state.p1.leader.usedOncePerTurnAbilityIds, isEmpty);
-      expect(state.p1.characters.first.attachedDon, equals(0));
+      expect(state.p1.characters.first.attachedEnergy, equals(0));
       expect(state.p1.characters.first.rested, isFalse);
       expect(state.p1.characters.first.usedOncePerTurnAbilityIds, isEmpty);
       expect(state.p1.stage!.rested, isFalse);
@@ -925,15 +927,15 @@ void main() {
         p1Leader: CardInstance(
           instanceId: 'p1_leader',
           cardId: 'L-5',
-          attachedDon: 2,
+          attachedEnergy: 2,
         ),
         p2Leader: CardInstance(
           instanceId: 'p2_leader',
           cardId: 'L-5',
-          attachedDon: 3,
+          attachedEnergy: 3,
         ),
-        p1ActiveDon: 4,
-        p2ActiveDon: 3,
+        p1ActiveEnergy: 4,
+        p2ActiveEnergy: 3,
       );
 
       // P1's turn: P1 Leader (5000 + 2000 = 7000), P2 Leader (5000 + 0 = 5000).
@@ -949,9 +951,9 @@ void main() {
         p2Leader: CardInstance(
           instanceId: 'p2_leader',
           cardId: 'L-5',
-          attachedDon: 3,
+          attachedEnergy: 3,
         ),
-        p2ActiveDon: 3,
+        p2ActiveEnergy: 3,
       );
       state = _ok(
         engine.applyAction(
@@ -975,15 +977,15 @@ void main() {
         p1Leader: CardInstance(
           instanceId: 'p1_leader',
           cardId: 'L-5',
-          attachedDon: 2,
+          attachedEnergy: 2,
         ),
         p2Leader: CardInstance(
           instanceId: 'p2_leader',
           cardId: 'L-5',
-          attachedDon: 3,
+          attachedEnergy: 3,
         ),
-        p1ActiveDon: 4,
-        p2ActiveDon: 3,
+        p1ActiveEnergy: 4,
+        p2ActiveEnergy: 3,
       );
       expect(
         p2Turn.effectivePower(.p1, p2Turn.p1.leader, catalog),
@@ -1074,7 +1076,7 @@ void main() {
           CardInstance(
             instanceId: 'c1',
             cardId: 'C-ONKO',
-            attachedDon: 2,
+            attachedEnergy: 2,
             rested: true,
             turnPlayed: 1,
           ),
@@ -1084,8 +1086,8 @@ void main() {
         final sixthCard = CardInstance(instanceId: 'c6', cardId: 'C-VAN2');
         var state = _buildScenarioState(
           p1Chars: boardChars,
-          p1ActiveDon: 4,
-          p1RestedDon: 1,
+          p1ActiveEnergy: 4,
+          p1RestedEnergy: 1,
           p1Hand: [sixthCard],
         );
         final initialDeckSize = state.p1.deck.length;
@@ -1116,14 +1118,14 @@ void main() {
         expect(state.p1.characters.any((c) => c.instanceId == 'c6'), isTrue);
         expect(state.p1.trash.length, equals(1));
         expect(state.p1.trash.first.instanceId, equals('c1'));
-        expect(state.p1.trash.first.attachedDon, equals(0));
+        expect(state.p1.trash.first.attachedEnergy, equals(0));
         expect(state.p1.trash.first.rested, isFalse);
 
         // Active Energy: 4 - 2 (cost of C-VAN2) = 2.
         // Rested Energy: 1 (existing) + 2 (cost) + 2 (returned from c1) = 5.
-        expect(state.p1.activeDon, equals(2));
-        expect(state.p1.restedDon, equals(5));
-        expect(state.p1.totalDon, equals(10));
+        expect(state.p1.activeEnergy, equals(2));
+        expect(state.p1.restedEnergy, equals(5));
+        expect(state.p1.totalEnergy, equals(10));
 
         // Overflow trashing is NOT a K.O., so C-ONKO's [On K.O.] did NOT draw.
         expect(state.p1.deck.length, equals(initialDeckSize));
@@ -1301,10 +1303,10 @@ void main() {
         p1Leader: CardInstance(
           instanceId: 'p1_leader',
           cardId: 'L-5',
-          attachedDon: 5,
+          attachedEnergy: 5,
         ),
-        p1ActiveDon: 1,
-        p2ActiveDon: 2,
+        p1ActiveEnergy: 1,
+        p2ActiveEnergy: 2,
         p2Hand: [
           CardInstance(instanceId: 'ctr_1k', cardId: 'C-VAN1'),
           CardInstance(instanceId: 'ctr_2k', cardId: 'C-VAN2'),
@@ -1364,8 +1366,8 @@ void main() {
           const PlayCounterCardAction(handInstanceId: 'ctr_ev'),
         ),
       );
-      expect(state.p2.activeDon, equals(1));
-      expect(state.p2.restedDon, equals(1));
+      expect(state.p2.activeEnergy, equals(1));
+      expect(state.p2.restedEnergy, equals(1));
       expect(
         state.effectivePower(.p2, state.p2.leader, catalog),
         equals(12000),
@@ -1395,12 +1397,12 @@ void main() {
               instanceId: 'p2_onko',
               cardId: 'C-ONKO',
               rested: true,
-              attachedDon: 2,
+              attachedEnergy: 2,
               turnPlayed: 2,
             ),
           ],
-          p2ActiveDon: 3,
-          p2RestedDon: 1,
+          p2ActiveEnergy: 3,
+          p2RestedEnergy: 1,
         );
         final p2HandBefore = state.p2.hand.length;
 
@@ -1421,11 +1423,11 @@ void main() {
         expect(state.battle, isNull);
         expect(state.p2.characters, isEmpty);
         expect(state.p2.trash.map((c) => c.instanceId), equals(['p2_onko']));
-        expect(state.p2.trash.first.attachedDon, equals(0));
+        expect(state.p2.trash.first.attachedEnergy, equals(0));
         // Rested Energy: 1 (prior) + 2 (returned from K.O.'d char) = 3.
-        expect(state.p2.restedDon, equals(3));
-        expect(state.p2.activeDon, equals(3));
-        expect(state.p2.totalDon, equals(10));
+        expect(state.p2.restedEnergy, equals(3));
+        expect(state.p2.activeEnergy, equals(3));
+        expect(state.p2.totalEnergy, equals(10));
         // [On K.O.] drew 1 card for P2.
         expect(state.p2.hand.length, equals(p2HandBefore + 1));
       },
@@ -1730,13 +1732,13 @@ void main() {
           CardInstance(
             instanceId: 'p2_t1',
             cardId: 'C-ONKO',
-            attachedDon: 1,
+            attachedEnergy: 1,
             turnPlayed: 2,
           ),
           CardInstance(instanceId: 'p2_t2', cardId: 'C-VAN2', turnPlayed: 2),
           CardInstance(instanceId: 'p2_big', cardId: 'C-BIG5', turnPlayed: 2),
         ],
-        p2ActiveDon: 5,
+        p2ActiveEnergy: 5,
       );
 
       state = _ok(
@@ -1775,7 +1777,7 @@ void main() {
         equals(['p2_t2', 'p2_big']),
       );
       expect(state.p2.trash.map((c) => c.instanceId), equals(['p2_t1']));
-      expect(state.p2.restedDon, equals(1));
+      expect(state.p2.restedEnergy, equals(1));
       expect(state.p2.hand.length, equals(p2HandBefore + 1));
     });
 
@@ -1832,75 +1834,72 @@ void main() {
       expect(state.p2.trash.map((c) => c.instanceId), equals(['p2_big']));
     });
 
-    test(
-      'DonMinusCost returns Energy to Energy Deck (rested first) and rejects '
-      'when Cost Area has insufficient Energy',
-      () {
-        // Insufficient Energy in Cost Area (only 1 total in Cost Area).
-        final lowDonState = _buildScenarioState(
-          p1Chars: [
-            CardInstance(
-              instanceId: 'p1_dm',
-              cardId: 'C-DONMINUS',
-              turnPlayed: 1,
-            ),
-          ],
-          p1ActiveDon: 1,
-        );
-        final err = _err(
-          engine.applyAction(
-            lowDonState,
-            .p1,
-            const ActivateAbilityAction(
-              sourceInstanceId: 'p1_dm',
-              abilityId: 'don_minus_draw',
-            ),
+    test('ReturnEnergyCost returns Energy to Energy Deck (rested first) and rejects '
+        'when Cost Area has insufficient Energy', () {
+      // Insufficient Energy in Cost Area (only 1 total in Cost Area).
+      final lowEnergyState = _buildScenarioState(
+        p1Chars: [
+          CardInstance(
+            instanceId: 'p1_dm',
+            cardId: 'C-RETENERGY',
+            turnPlayed: 1,
           ),
-        );
-        expect(err.code, equals(RuleErrorCode.insufficientDon));
-
-        // 1 rested + 2 active in Cost Area -> DonMinusCost(2) takes 1 rested + 1 active.
-        var state = _buildScenarioState(
-          p1Chars: [
-            CardInstance(
-              instanceId: 'p1_dm',
-              cardId: 'C-DONMINUS',
-              turnPlayed: 1,
-            ),
-          ],
-          p1ActiveDon: 2,
-          p1RestedDon: 1,
-        );
-        final donDeckBefore = state.p1.donDeck;
-        state = _ok(
-          engine.applyAction(
-            state,
-            .p1,
-            const ActivateAbilityAction(
-              sourceInstanceId: 'p1_dm',
-              abilityId: 'don_minus_draw',
-            ),
+        ],
+        p1ActiveEnergy: 1,
+      );
+      final err = _err(
+        engine.applyAction(
+          lowEnergyState,
+          .p1,
+          const ActivateAbilityAction(
+            sourceInstanceId: 'p1_dm',
+            abilityId: 'return_energy_draw',
           ),
-        );
-        expect(state.p1.restedDon, equals(0));
-        expect(state.p1.activeDon, equals(1));
-        expect(state.p1.donDeck, equals(donDeckBefore + 2));
-        expect(state.p1.totalDon, equals(10));
-        expect(state.p1.hand.length, equals(1));
-      },
-    );
+        ),
+      );
+      expect(err.code, equals(RuleErrorCode.insufficientEnergy));
 
-    test('AddDonEffect adds active or rested Energy from Energy Deck', () {
+      // 1 rested + 2 active in Cost Area -> ReturnEnergyCost(2) takes 1 rested + 1 active.
       var state = _buildScenarioState(
-        p1ActiveDon: 5,
+        p1Chars: [
+          CardInstance(
+            instanceId: 'p1_dm',
+            cardId: 'C-RETENERGY',
+            turnPlayed: 1,
+          ),
+        ],
+        p1ActiveEnergy: 2,
+        p1RestedEnergy: 1,
+      );
+      final energyDeckBefore = state.p1.energyDeck;
+      state = _ok(
+        engine.applyAction(
+          state,
+          .p1,
+          const ActivateAbilityAction(
+            sourceInstanceId: 'p1_dm',
+            abilityId: 'return_energy_draw',
+          ),
+        ),
+      );
+      expect(state.p1.restedEnergy, equals(0));
+      expect(state.p1.activeEnergy, equals(1));
+      expect(state.p1.energyDeck, equals(energyDeckBefore + 2));
+      expect(state.p1.totalEnergy, equals(10));
+      expect(state.p1.hand.length, equals(1));
+    });
+
+    test('AddEnergyEffect adds active or rested Energy from Energy Deck', () {
+      var state = _buildScenarioState(
+        p1ActiveEnergy: 5,
         p1Hand: [
-          CardInstance(instanceId: 'h_add_a', cardId: 'C-ADDDON-A'),
-          CardInstance(instanceId: 'h_add_r', cardId: 'C-ADDDON-R'),
+          CardInstance(instanceId: 'h_add_a', cardId: 'C-ADDENERGY-A'),
+          CardInstance(instanceId: 'h_add_r', cardId: 'C-ADDENERGY-R'),
         ],
       );
-      // Initial: activeDon=5, restedDon=0, donDeck=5.
+      // Initial: activeEnergy=5, restedEnergy=0, energyDeck=5.
 
-      // Play C-ADDDON-A (cost 2, adds 1 active Energy).
+      // Play C-ADDENERGY-A (cost 2, adds 1 active Energy).
       state = _ok(
         engine.applyAction(
           state,
@@ -1908,12 +1907,12 @@ void main() {
           const PlayCardAction(handInstanceId: 'h_add_a'),
         ),
       );
-      expect(state.p1.activeDon, equals(4)); // 5 - 2 + 1
-      expect(state.p1.restedDon, equals(2));
-      expect(state.p1.donDeck, equals(4));
-      expect(state.p1.totalDon, equals(10));
+      expect(state.p1.activeEnergy, equals(4)); // 5 - 2 + 1
+      expect(state.p1.restedEnergy, equals(2));
+      expect(state.p1.energyDeck, equals(4));
+      expect(state.p1.totalEnergy, equals(10));
 
-      // Play C-ADDDON-R (cost 2, adds 1 rested Energy).
+      // Play C-ADDENERGY-R (cost 2, adds 1 rested Energy).
       state = _ok(
         engine.applyAction(
           state,
@@ -1921,10 +1920,10 @@ void main() {
           const PlayCardAction(handInstanceId: 'h_add_r'),
         ),
       );
-      expect(state.p1.activeDon, equals(2)); // 4 - 2
-      expect(state.p1.restedDon, equals(5)); // 2 + 2 + 1
-      expect(state.p1.donDeck, equals(3));
-      expect(state.p1.totalDon, equals(10));
+      expect(state.p1.activeEnergy, equals(2)); // 4 - 2
+      expect(state.p1.restedEnergy, equals(5)); // 2 + 2 + 1
+      expect(state.p1.energyDeck, equals(3));
+      expect(state.p1.totalEnergy, equals(10));
     });
 
     test('BounceToHandEffect returns Character to hand, resets state, returns '
@@ -1936,11 +1935,11 @@ void main() {
             instanceId: 'p2_onko',
             cardId: 'C-ONKO',
             rested: true,
-            attachedDon: 2,
+            attachedEnergy: 2,
             turnPlayed: 2,
           ),
         ],
-        p2ActiveDon: 4,
+        p2ActiveEnergy: 4,
       );
       final p2DeckBefore = state.p2.deck.length;
 
@@ -1953,11 +1952,11 @@ void main() {
       );
       expect(state.p2.characters, isEmpty);
       expect(state.p2.hand.map((c) => c.instanceId), equals(['p2_onko']));
-      expect(state.p2.hand.first.attachedDon, equals(0));
+      expect(state.p2.hand.first.attachedEnergy, equals(0));
       expect(state.p2.hand.first.rested, isFalse);
       expect(state.p2.hand.first.turnPlayed, equals(0));
-      expect(state.p2.restedDon, equals(2));
-      expect(state.p2.totalDon, equals(10));
+      expect(state.p2.restedEnergy, equals(2));
+      expect(state.p2.totalEnergy, equals(10));
       // Bounce is not a K.O., so [On K.O.] did NOT draw from deck.
       expect(state.p2.deck.length, equals(p2DeckBefore));
     });
@@ -1971,11 +1970,11 @@ void main() {
             instanceId: 'p2_onko',
             cardId: 'C-ONKO',
             rested: true,
-            attachedDon: 2,
+            attachedEnergy: 2,
             turnPlayed: 2,
           ),
         ],
-        p2ActiveDon: 4,
+        p2ActiveEnergy: 4,
         p2Deck: [
           CardInstance(instanceId: 'd0', cardId: 'C-VAN1'),
           CardInstance(instanceId: 'd1', cardId: 'C-VAN1'),
@@ -1994,11 +1993,11 @@ void main() {
         state.p2.deck.map((c) => c.instanceId),
         equals(['d0', 'd1', 'p2_onko']),
       );
-      expect(state.p2.deck.last.attachedDon, equals(0));
+      expect(state.p2.deck.last.attachedEnergy, equals(0));
       expect(state.p2.deck.last.rested, isFalse);
       expect(state.p2.deck.last.turnPlayed, equals(0));
-      expect(state.p2.restedDon, equals(2));
-      expect(state.p2.totalDon, equals(10));
+      expect(state.p2.restedEnergy, equals(2));
+      expect(state.p2.totalEnergy, equals(10));
       expect(state.p2.hand, isEmpty);
     });
   });

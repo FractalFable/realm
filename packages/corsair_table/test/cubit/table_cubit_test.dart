@@ -173,17 +173,17 @@ void main() {
         expect(mainState.mode, TableMode.soloBot);
         expect(mainState.projectedState.phase, TurnPhase.main);
         expect(mainState.projectedState.activePlayer, PlayerSeat.p1);
-        expect(mainState.bottomBoard.activeDon, greaterThan(0));
+        expect(mainState.bottomBoard.activeEnergy, greaterThan(0));
 
-        final initialDon = mainState.bottomBoard.activeDon;
+        final initialEnergy = mainState.bottomBoard.activeEnergy;
         cubit.toggleAttachEnergyMode();
         expect((cubit.state as TableActive).attachingEnergy, isTrue);
 
         await cubit.tapBoardTarget(mainState.bottomBoard.leader.instanceId);
         final afterAttach = cubit.state as TableActive;
         expect(afterAttach.attachingEnergy, isFalse);
-        expect(afterAttach.bottomBoard.activeDon, initialDon - 1);
-        expect(afterAttach.bottomBoard.leader.attachedDon, 1);
+        expect(afterAttach.bottomBoard.activeEnergy, initialEnergy - 1);
+        expect(afterAttach.bottomBoard.leader.attachedEnergy, 1);
 
         final turnBeforeEnd = afterAttach.projectedState.turnNumber;
         await cubit.endTurn();
@@ -251,14 +251,14 @@ void main() {
       expect(turn1.mode, TableMode.goldfish);
       expect(turn1.projectedState.turnNumber, 1);
       expect(turn1.projectedState.activePlayer, PlayerSeat.p1);
-      expect(turn1.bottomBoard.activeDon, 1);
+      expect(turn1.bottomBoard.activeEnergy, 1);
 
       // End Turn 1 -> Goldfish P2 immediately passes Turn 2 -> P1 starts Turn 3!
       await cubit.endTurn();
       final turn3 = cubit.state as TableActive;
       expect(turn3.projectedState.turnNumber, 3);
       expect(turn3.projectedState.activePlayer, PlayerSeat.p1);
-      expect(turn3.bottomBoard.activeDon, 3);
+      expect(turn3.bottomBoard.activeEnergy, 3);
 
       // Turn 3 allows attacks; tap our Leader then opponent Leader.
       final oppLifeBefore = turn3.topBoard.life.length;

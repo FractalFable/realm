@@ -97,14 +97,14 @@ void main() {
       expect(hasEffect<DrawCardsEffect>(.blue), isTrue);
       expect(hasKeyword(.blue, .blocker), isTrue);
 
-      // Purple: AddDon, DonMinusCost, Blocker, Rush + DoubleAttack boss
-      expect(hasEffect<AddDonEffect>(.purple), isTrue);
+      // Purple: AddEnergy, ReturnEnergyCost, Blocker, Rush + DoubleAttack boss
+      expect(hasEffect<AddEnergyEffect>(.purple), isTrue);
       expect(
         catalog
             .search(color: .purple)
             .any(
               (c) => c.abilities.any(
-                (a) => a.costs.any((cost) => cost is DonMinusCost),
+                (a) => a.costs.any((cost) => cost is ReturnEnergyCost),
               ),
             ),
         isTrue,
@@ -321,7 +321,7 @@ void main() {
       // must pass rather than wasting hand cards.
       final massiveBattle = tiedBattle.copyWith(
         p1: base.p1.copyWith(
-          leader: base.p1.leader.copyWith(rested: true, attachedDon: 7),
+          leader: base.p1.leader.copyWith(rested: true, attachedEnergy: 7),
         ),
       );
       expect(
@@ -348,8 +348,8 @@ void main() {
       expect(created.isOk, isTrue, reason: '${created.errorOrNull}');
       var state = created.valueOrNull!;
 
-      expect(state.p1.totalDon, donDeckSize);
-      expect(state.p2.totalDon, donDeckSize);
+      expect(state.p1.totalEnergy, energyDeckSize);
+      expect(state.p2.totalEnergy, energyDeckSize);
 
       var steps = 0;
       while (!state.isGameOver && steps < maxSteps) {
@@ -368,13 +368,13 @@ void main() {
 
         // Verify Energy conservation after EVERY SINGLE ACTION.
         expect(
-          state.p1.totalDon,
-          donDeckSize,
+          state.p1.totalEnergy,
+          energyDeckSize,
           reason: 'P1 Energy conservation violated at step $steps ($action)',
         );
         expect(
-          state.p2.totalDon,
-          donDeckSize,
+          state.p2.totalEnergy,
+          energyDeckSize,
           reason: 'P2 Energy conservation violated at step $steps ($action)',
         );
 
