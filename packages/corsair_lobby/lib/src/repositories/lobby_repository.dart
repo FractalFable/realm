@@ -6,10 +6,13 @@ import 'package:corsair_protocol/corsair_protocol.dart'
         cancelMatchmaking,
         createRoom,
         enqueueMatchmaking,
+        getLeaderboard,
         getMatchmakingStatus,
+        getMyActiveMatch,
         getReplay,
         joinRoom,
         leaveRoom,
+        listLiveMatches,
         listReplays,
         listRooms;
 import 'package:corsair_protocol/corsair_protocol.dart' as protocol;
@@ -49,6 +52,18 @@ abstract interface class LobbyRepository {
 
   /// Fetches the full deterministic replay payload for [matchId].
   Future<ApiResult<MatchReplayResponse>> getReplay(String matchId);
+
+  /// Fetches top players ordered by rating for [mode].
+  Future<ApiResult<LeaderboardResponse>> getLeaderboard({
+    QueueMode mode = .ranked,
+    int limit = 25,
+  });
+
+  /// Lists active matches open to spectators.
+  Future<ApiResult<List<LiveMatchSummaryDto>>> listLiveMatches();
+
+  /// Fetches the signed-in player's active match for rejoin prompts, if any.
+  Future<ApiResult<ActiveMatchSummaryDto?>> getMyActiveMatch();
 
   /// Emits live hints from `/api/v1/ws` so clients know when to refetch rooms
   /// or matchmaking status.
@@ -103,6 +118,29 @@ final class const ApiLobbyRepository({
       api.call(protocol.getReplay, GetReplayRequest(matchId: matchId));
 
   @override
+  Future<ApiResult<LeaderboardResponse>> getLeaderboard({
+    QueueMode mode = .ranked,
+    int limit = 25,
+  }) => api.call(
+    protocol.getLeaderboard,
+    GetLeaderboardRequest(mode: mode, limit: limit),
+  );
+
+  @override
+  Future<ApiResult<List<LiveMatchSummaryDto>>> listLiveMatches() async =>
+      (await api.call(
+        protocol.listLiveMatches,
+        const EmptyPayload(),
+      )).map((response) => response.matches);
+
+  @override
+  Future<ApiResult<ActiveMatchSummaryDto?>> getMyActiveMatch() async =>
+      (await api.call(
+        protocol.getMyActiveMatch,
+        const EmptyPayload(),
+      )).map((response) => response.match);
+
+  @override
   Stream<LiveSignal> liveSignals() =>
       (live ?? LiveConnection(config: api.config, path: lobbyLiveUpdatesPath))
           .signals;
@@ -116,12 +154,20 @@ class FakeLobbyRepository implements LobbyRepository {
     this.queueStatus = const MatchmakingStatusDto(inQueue: false),
     List<ReplaySummaryDto> replays = const [],
     Map<String, MatchReplayResponse> replayPayloads = const {},
+    List<LiveMatchSummaryDto> liveMatches = const [],
+    this.activeMatch,
+    Map<QueueMode, List<LeaderboardEntryDto>> leaderboards = const {},
     this.currentHandle = 'Navigator',
     this.autoMatchOnEnqueue = false,
     DateTime Function()? clock,
   }) : _rooms = List<RoomSummaryDto>.of(rooms),
        _replays = List<ReplaySummaryDto>.of(replays),
        _replayPayloads = Map<String, MatchReplayResponse>.of(replayPayloads),
+       _liveMatches = List<LiveMatchSummaryDto>.of(liveMatches),
+       _leaderboards = {
+         for (final entry in leaderboards.entries)
+           entry.key: List<LeaderboardEntryDto>.of(entry.value),
+       },
        _clock = clock ?? DateTime.now;
 
   /// Creates a pre-seeded [FakeLobbyRepository] with sample rooms and replays
@@ -185,6 +231,67 @@ class FakeLobbyRepository implements LobbyRepository {
       ],
       replays: [sampleSummary],
       replayPayloads: {sampleSummary.matchId: sampleReplay},
+      liveMatches: [
+        LiveMatchSummaryDto(
+          matchId: 'match-live-2',
+          mode: 'ranked',
+          p1Handle: 'Lookout',
+          p2Handle: 'Helmsman',
+          actionCount: 12,
+          startedAt: now.subtract(const Duration(minutes: 9)),
+        ),
+      ],
+      leaderboards: const {
+        .ranked: [
+          LeaderboardEntryDto(
+            rank: 1,
+            accountId: 'acct-preview-1',
+            handle: 'Captain',
+            avatarSeed: 1,
+            mmr: 1540,
+            wins: 12,
+            losses: 4,
+          ),
+          LeaderboardEntryDto(
+            rank: 2,
+            accountId: 'acct-preview-2',
+            handle: 'Lookout',
+            avatarSeed: 2,
+            mmr: 1480,
+            wins: 9,
+            losses: 5,
+          ),
+          LeaderboardEntryDto(
+            rank: 3,
+            accountId: 'acct-preview-3',
+            handle: 'Helmsman',
+            avatarSeed: 3,
+            mmr: 1425,
+            wins: 7,
+            losses: 6,
+          ),
+        ],
+        .casual: [
+          LeaderboardEntryDto(
+            rank: 1,
+            accountId: 'acct-preview-4',
+            handle: 'FirstMate',
+            avatarSeed: 4,
+            mmr: 1280,
+            wins: 6,
+            losses: 3,
+          ),
+          LeaderboardEntryDto(
+            rank: 2,
+            accountId: 'acct-preview-5',
+            handle: 'Quartermaster',
+            avatarSeed: 5,
+            mmr: 1210,
+            wins: 4,
+            losses: 4,
+          ),
+        ],
+      },
     );
   }
 
@@ -193,6 +300,9 @@ class FakeLobbyRepository implements LobbyRepository {
 
   /// Current matchmaking status held in memory.
   MatchmakingStatusDto queueStatus;
+
+  /// Current active match returned by [getMyActiveMatch].
+  ActiveMatchSummaryDto? activeMatch;
 
   /// When `true`, [enqueue] immediately produces a matched `matchedMatchId`.
   bool autoMatchOnEnqueue;
@@ -224,6 +334,15 @@ class FakeLobbyRepository implements LobbyRepository {
   /// Optional error returned by [getReplay].
   ApiError? getReplayError;
 
+  /// Optional error returned by [getLeaderboard].
+  ApiError? getLeaderboardError;
+
+  /// Optional error returned by [listLiveMatches].
+  ApiError? listLiveMatchesError;
+
+  /// Optional error returned by [getMyActiveMatch].
+  ApiError? getMyActiveMatchError;
+
   /// Number of times [listRooms] was called.
   int listRoomsCalls = 0;
 
@@ -233,9 +352,20 @@ class FakeLobbyRepository implements LobbyRepository {
   /// Number of times [listReplays] was called.
   int listReplaysCalls = 0;
 
+  /// Number of times [getLeaderboard] was called.
+  int getLeaderboardCalls = 0;
+
+  /// Number of times [listLiveMatches] was called.
+  int listLiveMatchesCalls = 0;
+
+  /// Number of times [getMyActiveMatch] was called.
+  int getMyActiveMatchCalls = 0;
+
   final List<RoomSummaryDto> _rooms;
   final List<ReplaySummaryDto> _replays;
   final Map<String, MatchReplayResponse> _replayPayloads;
+  final List<LiveMatchSummaryDto> _liveMatches;
+  final Map<QueueMode, List<LeaderboardEntryDto>> _leaderboards;
   final DateTime Function() _clock;
   final StreamController<LiveSignal> _signals = StreamController.broadcast();
   int _counter = 0;
@@ -261,6 +391,18 @@ class FakeLobbyRepository implements LobbyRepository {
     _replays
       ..clear()
       ..addAll(replays);
+  }
+
+  /// Replaces the in-memory live spectatable matches list for tests.
+  void setLiveMatches(List<LiveMatchSummaryDto> matches) {
+    _liveMatches
+      ..clear()
+      ..addAll(matches);
+  }
+
+  /// Replaces the in-memory leaderboard entries for [mode] in tests.
+  void setLeaderboard(QueueMode mode, List<LeaderboardEntryDto> entries) {
+    _leaderboards[mode] = List<LeaderboardEntryDto>.of(entries);
   }
 
   /// Registers a full [MatchReplayResponse] payload for [getReplay].
@@ -439,6 +581,40 @@ class FakeLobbyRepository implements LobbyRepository {
       return Err(ApiError(code: .notFound, message: 'Replay not found.'));
     }
     return Ok(replay);
+  }
+
+  @override
+  Future<ApiResult<LeaderboardResponse>> getLeaderboard({
+    QueueMode mode = .ranked,
+    int limit = 25,
+  }) async {
+    getLeaderboardCalls++;
+    if (getLeaderboardError case final error?) {
+      return Err(error);
+    }
+    final clamped = limit.clamp(1, 100);
+    final entries = _leaderboards[mode] ?? const <LeaderboardEntryDto>[];
+    return Ok(
+      LeaderboardResponse(mode: mode, entries: entries.take(clamped).toList()),
+    );
+  }
+
+  @override
+  Future<ApiResult<List<LiveMatchSummaryDto>>> listLiveMatches() async {
+    listLiveMatchesCalls++;
+    if (listLiveMatchesError case final error?) {
+      return Err(error);
+    }
+    return Ok(List<LiveMatchSummaryDto>.unmodifiable(_liveMatches));
+  }
+
+  @override
+  Future<ApiResult<ActiveMatchSummaryDto?>> getMyActiveMatch() async {
+    getMyActiveMatchCalls++;
+    if (getMyActiveMatchError case final error?) {
+      return Err(error);
+    }
+    return Ok(activeMatch);
   }
 
   @override

@@ -20,12 +20,14 @@ class LobbyCubit extends Cubit<LobbyState> {
   StreamSubscription<LiveSignal>? _liveSubscription;
   String? _selectedDeckId;
   String? _hostedRoomId;
+  QueueMode _leaderboardMode = .ranked;
+  int _leaderboardSeq = 0;
 
   /// ID of a waiting room created by this client session, if any.
   String? get hostedRoomId => _hostedRoomId;
 
-  /// Loads rooms, matchmaking status, and replays, and subscribes to live
-  /// server refresh hints.
+  /// Loads rooms, matchmaking status, replays, live matches, active match, and
+  /// leaderboard, and subscribes to live server refresh hints.
   Future<void> load() async {
     _ensureLiveSubscription();
 
@@ -34,10 +36,22 @@ class LobbyCubit extends Cubit<LobbyState> {
       emit(const LobbyLoading());
     }
 
-    final (roomsResult, queueResult, replaysResult) = await (
+    final mode = _leaderboardMode;
+    final leaderboardSeq = ++_leaderboardSeq;
+    final (
+      roomsResult,
+      queueResult,
+      replaysResult,
+      liveResult,
+      activeResult,
+      leaderboardResult,
+    ) = await (
       _repository.listRooms(),
       _repository.getQueueStatus(),
       _repository.listReplays(),
+      _repository.listLiveMatches(),
+      _repository.getMyActiveMatch(),
+      _repository.getLeaderboard(mode: mode),
     ).wait;
 
     if (isClosed) {
@@ -56,11 +70,23 @@ class LobbyCubit extends Cubit<LobbyState> {
       final nextRooms = rooms ?? prior.rooms;
       final nextQueue = queue ?? prior.queueStatus;
       final nextReplays = replays ?? prior.replays;
+      final isLatestLeaderboard = leaderboardSeq == _leaderboardSeq;
       emit(
         prior.copyWith(
           rooms: nextRooms,
           queueStatus: nextQueue,
           replays: nextReplays,
+          liveMatches: liveResult.valueOrNull ?? prior.liveMatches,
+          activeMatch: activeResult.isOk
+              ? activeResult.valueOrNull
+              : prior.activeMatch,
+          leaderboard: isLatestLeaderboard
+              ? (leaderboardResult.valueOrNull?.entries ?? prior.leaderboard)
+              : prior.leaderboard,
+          leaderboardMode: isLatestLeaderboard
+              ? (leaderboardResult.valueOrNull?.mode ?? mode)
+              : prior.leaderboardMode,
+          leaderboardLoading: !isLatestLeaderboard && prior.leaderboardLoading,
           errorMessage: firstError?.message,
           activeMatchId: _resolveMatchId(
             queue: nextQueue,
@@ -84,15 +110,65 @@ class LobbyCubit extends Cubit<LobbyState> {
       return;
     }
 
+    final board = leaderboardResult.valueOrNull;
     emit(
       LobbyReady(
         rooms: rooms,
         queueStatus: queue,
         replays: replays,
+        liveMatches: liveResult.valueOrNull ?? const [],
+        activeMatch: activeResult.valueOrNull,
+        leaderboard: board?.entries ?? const [],
+        leaderboardMode: board?.mode ?? mode,
         selectedDeckId: _selectedDeckId,
         activeMatchId: _resolveMatchId(queue: queue, rooms: rooms),
       ),
     );
+  }
+
+  /// Fetches leaderboard standings for [mode], ignoring stale out-of-order
+  /// responses.
+  Future<void> loadLeaderboard(QueueMode mode) async {
+    _leaderboardMode = mode;
+    final ready = _readyOrNull();
+    if (ready == null) {
+      return;
+    }
+    final seq = ++_leaderboardSeq;
+    final modeChanged = ready.leaderboardMode != mode;
+    emit(
+      ready.copyWith(
+        leaderboardMode: mode,
+        leaderboard: modeChanged ? const <LeaderboardEntryDto>[] : null,
+        leaderboardLoading: true,
+        errorMessage: null,
+      ),
+    );
+    final result = await _repository.getLeaderboard(mode: mode);
+    if (isClosed || seq != _leaderboardSeq) {
+      return;
+    }
+    final current = _readyOrNull();
+    if (current == null) {
+      return;
+    }
+    switch (result) {
+      case Ok(:final value):
+        emit(
+          current.copyWith(
+            leaderboard: value.entries,
+            leaderboardMode: value.mode,
+            leaderboardLoading: false,
+          ),
+        );
+      case Err(:final error):
+        emit(
+          current.copyWith(
+            leaderboardLoading: false,
+            errorMessage: error.message,
+          ),
+        );
+    }
   }
 
   /// Selects the active deck ID used for creating/joining rooms and queueing.
@@ -376,10 +452,22 @@ class LobbyCubit extends Cubit<LobbyState> {
     if (state is! LobbyReady) {
       return;
     }
-    final (roomsResult, queueResult, replaysResult) = await (
+    final mode = _leaderboardMode;
+    final leaderboardSeq = ++_leaderboardSeq;
+    final (
+      roomsResult,
+      queueResult,
+      replaysResult,
+      liveResult,
+      activeResult,
+      leaderboardResult,
+    ) = await (
       _repository.listRooms(),
       _repository.getQueueStatus(),
       _repository.listReplays(),
+      _repository.listLiveMatches(),
+      _repository.getMyActiveMatch(),
+      _repository.getLeaderboard(mode: mode),
     ).wait;
     if (isClosed) {
       return;
@@ -391,11 +479,23 @@ class LobbyCubit extends Cubit<LobbyState> {
     final nextRooms = roomsResult.valueOrNull ?? current.rooms;
     final nextQueue = queueResult.valueOrNull ?? current.queueStatus;
     final nextReplays = replaysResult.valueOrNull ?? current.replays;
+    final isLatestLeaderboard = leaderboardSeq == _leaderboardSeq;
     emit(
       current.copyWith(
         rooms: nextRooms,
         queueStatus: nextQueue,
         replays: nextReplays,
+        liveMatches: liveResult.valueOrNull ?? current.liveMatches,
+        activeMatch: activeResult.isOk
+            ? activeResult.valueOrNull
+            : current.activeMatch,
+        leaderboard: isLatestLeaderboard
+            ? (leaderboardResult.valueOrNull?.entries ?? current.leaderboard)
+            : current.leaderboard,
+        leaderboardMode: isLatestLeaderboard
+            ? (leaderboardResult.valueOrNull?.mode ?? mode)
+            : current.leaderboardMode,
+        leaderboardLoading: !isLatestLeaderboard && current.leaderboardLoading,
         activeMatchId: _resolveMatchId(
           queue: nextQueue,
           rooms: nextRooms,
@@ -409,7 +509,10 @@ class LobbyCubit extends Cubit<LobbyState> {
     if (state is! LobbyReady) {
       return;
     }
-    final result = await _repository.listRooms();
+    final (result, liveResult) = await (
+      _repository.listRooms(),
+      _repository.listLiveMatches(),
+    ).wait;
     if (isClosed) {
       return;
     }
@@ -417,11 +520,13 @@ class LobbyCubit extends Cubit<LobbyState> {
     if (current == null) {
       return;
     }
+    final nextLive = liveResult.valueOrNull ?? current.liveMatches;
     switch (result) {
       case Ok(:final value):
         emit(
           current.copyWith(
             rooms: value,
+            liveMatches: nextLive,
             activeMatchId: _resolveMatchId(
               queue: current.queueStatus,
               rooms: value,
@@ -430,7 +535,9 @@ class LobbyCubit extends Cubit<LobbyState> {
           ),
         );
       case Err(:final error):
-        emit(current.copyWith(errorMessage: error.message));
+        emit(
+          current.copyWith(liveMatches: nextLive, errorMessage: error.message),
+        );
     }
   }
 
