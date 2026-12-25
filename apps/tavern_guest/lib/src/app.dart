@@ -12,6 +12,8 @@ import 'package:tavern_songs/tavern_songs.dart';
 import 'package:tavern_trivia/tavern_trivia.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
+import 'system_labels.dart';
+
 /// The code of the table in [address], such as `/t/<code>` from a QR card, or
 /// `null` for a guest who did not scan one.
 String? tableCodeIn(Uri address) => switch (address.pathSegments) {
@@ -198,6 +200,12 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
     theme: buildRealmTheme(branding),
     darkTheme: buildRealmTheme(branding, brightness: .dark),
     themeMode: widget.themeMode,
+    // Screen readers pick the voice by it.
+    locale: Locale(_language.name),
+    supportedLocales: [
+      for (final language in MenuLanguage.values) Locale(language.name),
+    ],
+    localizationsDelegates: SystemLabels.delegates,
     home: home,
   );
 

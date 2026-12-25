@@ -311,6 +311,26 @@ void main() {
     expect(find.text('Danes odprto 10:00–22:00'), findsOneWidget);
   });
 
+  testWidgets('tells screen readers which language it speaks', (tester) async {
+    await pump(tester, onlineOrdering: true, tableCode: 'code-of-the-table');
+    expect(tester.platformDispatcher.applicationLocale, const Locale('en'));
+    await tester.tap(
+      find.byKey(const ValueKey('tavern_guest_language_button')),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.platformDispatcher.applicationLocale, const Locale('sl'));
+    await tester.tap(find.byKey(const ValueKey('tavern_order_add_lemonade')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tavern_order_cart_button')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Nazaj'), findsOneWidget);
+    final labels = MaterialLocalizations.of(
+      tester.element(find.byTooltip('Nazaj')),
+    );
+    expect(labels.scrimLabel, 'Opusti');
+    expect(labels.scrimOnTapHint(labels.bottomSheetLabel), 'Zapri');
+  });
+
   testWidgets("starts in the browser's language", (tester) async {
     tester.platformDispatcher.localeTestValue = const Locale('sl');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
