@@ -143,4 +143,36 @@ void main() {
       },
     );
   }
+
+  testWidgets('renders structured kind label and target count when present', (
+    tester,
+  ) async {
+    await pumpLog(
+      tester,
+      entries: const [
+        GameLogEntry(
+          sequence: 10,
+          turnNumber: 3,
+          actor: .p1,
+          type: 'legacyCustom',
+          kind: 'search',
+          sourceInstanceId: 'card_1',
+          targetInstanceIds: ['card_2', 'card_3'],
+          message: 'Alpha searched top 5 cards.',
+        ),
+        GameLogEntry(
+          sequence: 11,
+          turnNumber: 3,
+          actor: .p2,
+          type: 'legacyCustom',
+          kind: 'battle',
+          message: 'Battle resolved.',
+        ),
+      ],
+    );
+
+    expect(find.text('Alpha searched top 5 cards.'), findsOneWidget);
+    expect(find.text('Search · Alpha · #10 · 2 targets'), findsOneWidget);
+    expect(find.text('Battle · Beta · #11'), findsOneWidget);
+  });
 }
