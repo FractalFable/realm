@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,7 +33,16 @@ final _all = EventsDto(
     ),
     _event('band', DateTime(2027, 1, 2)),
   ],
-  galleries: const [],
+  galleries: [
+    GalleryDto(
+      id: 'autumn',
+      title: _text('Autumn', 'Jesen'),
+      photos: [
+        for (var i = 1; i <= 3; i++) PhotoDto(id: 'a$i', width: 4, height: 3),
+      ],
+      isPublished: true,
+    ),
+  ],
 );
 
 Finder _control(String name) => find.byKey(ValueKey('tavern_events_$name'));
@@ -79,7 +89,7 @@ void main() {
 
   testWidgets('shows what is coming, and when', (tester) async {
     await pump(tester, FakeEventRepository(Ok(_all)));
-    expect(find.text('Events'), findsOneWidget);
+    expect(find.text('Events and photos'), findsOneWidget);
     await tap(tester, 'button');
     expect(find.text('Event old'), findsNothing);
     expect(find.text('Today, 20:00–01:00'), findsOneWidget);
@@ -148,10 +158,36 @@ void main() {
     expect(find.textContaining('nothing here'), findsOneWidget);
   });
 
+  testWidgets('shows the photos of a gallery one after the other', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      FakeEventRepository(
+        Ok(EventsDto(events: const [], galleries: _all.galleries)),
+      ),
+    );
+    expect(find.text('Photos'), findsOneWidget);
+    await tap(tester, 'button');
+    await tap(tester, 'photo_a2');
+    expect(find.text('2 / 3'), findsOneWidget);
+    await tap(tester, 'next_button');
+    expect(find.text('3 / 3'), findsOneWidget);
+    expect(tester.widget<IconButton>(_control('next_button')).onPressed, null);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 3'), findsOneWidget);
+    await tester.fling(find.byType(PageView), const Offset(300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 3'), findsOneWidget);
+    await tap(tester, 'close_button');
+    expect(_control('viewer'), findsNothing);
+  });
+
   testWidgets('speaks Slovenian', (tester) async {
     await pump(tester, FakeEventRepository(Ok(_all)), languageCode: 'sl');
     await tap(tester, 'button');
-    expect(find.text('Dogodki'), findsOneWidget);
+    expect(find.text('Dogodki in fotografije'), findsOneWidget);
     expect(find.text('Danes, 20:00–01:00'), findsOneWidget);
     expect(find.text('Sobota 2. januar, 20:00'), findsOneWidget);
     expect(find.text('Dogodek band'), findsOneWidget);
@@ -184,6 +220,12 @@ void main() {
       );
       await check();
       await tap(tester, 'button');
+      await check();
+      await tester.scrollUntilVisible(_control('photo_a3'), 200);
+      await tester.pumpAndSettle();
+      await check();
+      expect(find.bySemanticsLabel('Autumn, photo 3 / 3'), findsOneWidget);
+      await tap(tester, 'photo_a3');
       await check();
       semantics.dispose();
     });

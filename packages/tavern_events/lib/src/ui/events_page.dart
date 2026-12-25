@@ -8,8 +8,9 @@ import '../cubit/events_cubit.dart';
 import 'events_button.dart';
 import 'events_strings.dart';
 import 'every_minute.dart';
+import 'photo_viewer.dart';
 
-/// What is coming.
+/// Everything the venue has published: first what is coming, then the photos.
 ///
 /// Needs an [EventsCubit] above it.
 class EventsPage extends StatefulWidget {
@@ -39,6 +40,7 @@ class _EventsPageState extends State<EventsPage> with EveryMinute {
     final all = context.watch<EventsCubit>().state;
     final now = widget.clock();
     final events = upcoming(all, now);
+    final galleries = all?.galleries ?? const <GalleryDto>[];
     return Scaffold(
       appBar: AppBar(
         leading: Semantics(
@@ -50,27 +52,79 @@ class _EventsPageState extends State<EventsPage> with EveryMinute {
             onPressed: () => Navigator.pop(context),
           ),
         ),
-        title: Text(strings.events),
+        title: Text(switch ((events.isEmpty, galleries.isEmpty)) {
+          (false, true) => strings.events,
+          (true, false) => strings.photos,
+          _ => strings.eventsAndPhotos,
+        }),
       ),
-      body: events.isEmpty
+      body: events.isEmpty && galleries.isEmpty
           ? Center(child: Text(strings.nothing))
           : LayoutBuilder(
-              builder: (context, constraints) => ListView.separated(
-                padding: .symmetric(
-                  vertical: 16,
-                  horizontal: max(16, (constraints.maxWidth - _maxWidth) / 2),
-                ),
-                itemCount: events.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 16),
-                itemBuilder: (_, index) => _EventCard(
-                  key: ValueKey(events[index].id),
-                  event: events[index],
-                  time: strings.time(events[index].time, now),
-                  languageCode: widget.languageCode,
-                ),
+              builder: (context, constraints) => CustomScrollView(
+                slivers: [
+                  SliverPadding(
+                    padding: .symmetric(
+                      vertical: 16,
+                      horizontal: max(
+                        16,
+                        (constraints.maxWidth - _maxWidth) / 2,
+                      ),
+                    ),
+                    // Builds only what is on the screen, so that the browser
+                    // does not fetch hundreds of photos at once.
+                    sliver: SliverMainAxisGroup(
+                      slivers: [
+                        SliverList.separated(
+                          itemCount: events.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 16),
+                          itemBuilder: (_, index) => _EventCard(
+                            key: ValueKey(events[index].id),
+                            event: events[index],
+                            time: strings.time(events[index].time, now),
+                            languageCode: widget.languageCode,
+                          ),
+                        ),
+                        for (final gallery in galleries)
+                          ..._gallery(context, gallery),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
     );
+  }
+
+  List<Widget> _gallery(BuildContext context, GalleryDto gallery) {
+    final title = gallery.title.resolve(widget.languageCode);
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 24, bottom: 12),
+          child: Semantics(
+            header: true,
+            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+          ),
+        ),
+      ),
+      SliverGrid.builder(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 180,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+        ),
+        itemCount: gallery.photos.length,
+        itemBuilder: (_, index) => _PhotoButton(
+          title: title,
+          photos: gallery.photos,
+          index: index,
+          languageCode: widget.languageCode,
+          isSmall: true,
+        ),
+      ),
+    ];
   }
 }
 
@@ -89,7 +143,6 @@ class _EventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final strings = EventsStrings.fromCode(languageCode);
     final title = event.title.resolve(languageCode);
     return Card.outlined(
       margin: .zero,
@@ -101,13 +154,12 @@ class _EventCard extends StatelessWidget {
             AspectRatio(
               // Its own shape, unless it would fill the screen.
               aspectRatio: max(photo.width / photo.height, 4 / 3),
-              child: Image.network(
-                '${context.read<EventsCubit>().photoUrl(photo.id)}',
-                fit: .cover,
-                semanticLabel: strings.photo(title, 1, 1),
-                errorBuilder: (_, _, _) => ColoredBox(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                ),
+              child: _PhotoButton(
+                title: title,
+                photos: [photo],
+                index: 0,
+                languageCode: languageCode,
+                isSmall: false,
               ),
             ),
           Padding(
@@ -132,6 +184,57 @@ class _EventCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One of [photos], cut to fit. Shows all of it when tapped.
+class _PhotoButton extends StatelessWidget {
+  const _PhotoButton({
+    required this.title,
+    required this.photos,
+    required this.index,
+    required this.languageCode,
+    required this.isSmall,
+  });
+
+  final String title;
+  final List<PhotoDto> photos;
+  final int index;
+  final String languageCode;
+  final bool isSmall;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = EventsStrings.fromCode(languageCode);
+    final id = photos[index].id;
+    return Semantics(
+      identifier: 'tavern_events_photo_$id',
+      label: strings.photo(title, index + 1, photos.length),
+      button: true,
+      child: Material(
+        clipBehavior: .antiAlias,
+        borderRadius: .circular(isSmall ? 8 : 0),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        child: InkWell(
+          key: ValueKey('tavern_events_photo_$id'),
+          onTap: () => showPhotos(
+            context,
+            title: title,
+            photos: photos,
+            first: index,
+            languageCode: languageCode,
+          ),
+          child: Ink.image(
+            image: NetworkImage(
+              '${context.read<EventsCubit>().photoUrl(id, isSmall: isSmall)}',
+            ),
+            fit: .cover,
+            // The label stays, and the color behind it.
+            onImageError: (_, _) {},
+          ),
+        ),
       ),
     );
   }
