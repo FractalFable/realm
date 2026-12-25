@@ -19,6 +19,7 @@ const _all = VenueCapabilities(
   itemOptionsEnabled: true,
   eventsEnabled: true,
   triviaEnabled: true,
+  reservationsEnabled: true,
 );
 
 void main() {
@@ -58,6 +59,10 @@ void main() {
         [getTriviaGame.path, getTriviaQuestions.path],
       ),
       (_all.copyWith(songRequestsEnabled: false), [getSongRequests.path]),
+      (
+        _all.copyWith(reservationsEnabled: false),
+        [getReservationTimes.path, getReservations.path],
+      ),
       (_all.copyWith(venueCodeEnabled: false), [getVenueCode.path]),
       (_all.copyWith(takeawayEnabled: false), [getTakeaway.path]),
       (_all.copyWith(onlineOrderingEnabled: false), [getTakeaway.path]),

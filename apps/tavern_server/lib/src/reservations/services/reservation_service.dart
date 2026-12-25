@@ -1,0 +1,116 @@
+import 'package:realm_auth/realm_auth.dart' show hashSecretToken;
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../../db/venue_clock.dart';
+import '../../venue/repositories/venue_repository.dart';
+import '../repositories/reservation_repository.dart';
+import 'reservation_days.dart';
+
+/// Lets guests ask for a table, and staff answer.
+class ReservationService(
+  final ReservationRepository _reservations,
+  final VenueRepository _venue,
+  final VenueClock _clock, {
+
+  /// Called after every change is stored, such as to tell the staff's screens.
+  final void Function()? _onChanged,
+}) {
+  /// When guests can come.
+  Future<ReservationTimesDto> times() async => ReservationTimesDto(
+    reservationDays(
+      (await _venue.load()).openingHours,
+      (await _clock.now()).local,
+    ),
+  );
+
+  /// Asks for a table. Sending the same token again changes nothing.
+  Future<ApiResult<MyReservationDto>> request(
+    RequestReservationRequest request,
+  ) async {
+    final venue = await _venue.load();
+    final now = await _clock.now();
+    final at = request.at;
+    final canCome = reservationDays(venue.openingHours, now.local).any(
+      (day) => day.times.any(
+        (minutes) => day.date.add(Duration(minutes: minutes)) == at,
+      ),
+    );
+    return _announced(
+      request.token,
+      await _reservations.add(
+        request,
+        tokenHash: hashSecretToken(request.token.value),
+        now: now,
+        refusal: canCome ? null : _notThen,
+      ),
+    );
+  }
+
+  /// What became of a guest's reservations.
+  Future<MyReservationsDto> mine(MyReservationsRequest request) async {
+    final found = await _reservations.withTokens([
+      for (final token in request.tokens) hashSecretToken(token.value),
+    ], await _clock.now());
+    return MyReservationsDto([
+      for (final MapEntry(key: index, value: reservation) in found.entries)
+        _dto(request.tokens[index], reservation),
+    ]);
+  }
+
+  /// The guest does not come after all.
+  Future<ApiResult<MyReservationDto>> cancel(
+    CancelReservationRequest request,
+  ) async => _announced(
+    request.token,
+    await _reservations.cancel(
+      hashSecretToken(request.token.value),
+      await _clock.now(),
+    ),
+  );
+
+  /// Everything that guests have asked for.
+  Future<ReservationListDto> all() async =>
+      await _reservations.all(await _clock.now());
+
+  /// Stores what staff say.
+  Future<ApiResult<void>> answer(AnswerReservationRequest request) async {
+    final result = await _reservations.answer(request, await _clock.now());
+    if (result.valueOrNull ?? false) {
+      _onChanged?.call();
+    }
+    return result;
+  }
+
+  /// Deletes what nobody needs any more. Call it now and then.
+  Future<void> forgetOld() async =>
+      await _reservations.forgetOld(await _clock.now());
+
+  /// Tells the others, if [result] says that something is new.
+  ApiResult<MyReservationDto> _announced(
+    OrderToken token,
+    ApiResult<({GuestReservation reservation, bool isNew})> result,
+  ) {
+    if (result.valueOrNull?.isNew ?? false) {
+      _onChanged?.call();
+    }
+    return result.map((stored) => _dto(token, stored.reservation));
+  }
+
+  static MyReservationDto _dto(
+    OrderToken token,
+    GuestReservation reservation,
+  ) => MyReservationDto(
+    token: token,
+    at: reservation.at,
+    guests: reservation.guests,
+    status: reservation.status,
+  );
+}
+
+final _notThen = ApiError(
+  code: .conflict,
+  message: 'Guests cannot come at this time.',
+  fieldErrors: const {'at': 'unavailable'},
+);
