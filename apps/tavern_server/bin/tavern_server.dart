@@ -191,8 +191,8 @@ String? _readTakeawayTimeZone() {
       ));
 }
 
-/// Where to ask for the weather, or `null` if the venue does not want it.
-WeatherPlace? _readWeatherPlace({required Uri? publicUrl}) {
+/// Whom to ask for the weather, or `null` if the venue does not want it.
+WeatherProvider? _readWeather(http.Client client, {required Uri? publicUrl}) {
   final text = _setting('WEATHER_LOCATION');
   if (text == null) {
     return null;
@@ -204,13 +204,22 @@ WeatherPlace? _readWeatherPlace({required Uri? publicUrl}) {
       '51.4779,-0.0015, not "$text".',
     );
   }
-  if (publicUrl == null) {
-    throw StateError(
-      'WEATHER_LOCATION needs PUBLIC_URL too, because the weather service '
-      'wants to know who asks.',
-    );
+  switch (_setting('WEATHER_SOURCE')) {
+    case 'arso':
+      return Arso(client, place: place);
+    case null || 'met-norway':
+      if (publicUrl == null) {
+        throw StateError(
+          'WEATHER_LOCATION needs PUBLIC_URL too, because MET Norway wants to '
+          'know who asks.',
+        );
+      }
+      return MetNorway(client, place: place, publicUrl: publicUrl);
+    case final source:
+      throw StateError(
+        'WEATHER_SOURCE must be met-norway or arso, not "$source".',
+      );
   }
-  return place;
 }
 
 const _venueHint =
@@ -268,13 +277,13 @@ Future<void> _serve() async {
   final hasVenueCode = _readSwitch('VENUE_CODE', ifUnset: false);
   final takeawayTimeZone = _readTakeawayTimeZone();
 
-  final weatherPlace = _readWeatherPlace(publicUrl: publicUrl);
+  final weatherClient = http.Client();
+  final weather = _readWeather(weatherClient, publicUrl: publicUrl);
 
   final database = await _openDatabase(publicUrl: publicUrl);
   if (database == null) {
     stdout.writeln('No DATABASE_URL set: running without a database.');
   }
-  final weatherClient = http.Client();
   try {
     // From now on it counts how long the server has been running.
     final health = database?.health;
@@ -312,17 +321,9 @@ Future<void> _serve() async {
       onlinePayments: onlinePayments,
       assistant: database?.assistant,
       // Only staff see it, and there are none without a database.
-      weather: weatherPlace == null || health == null
+      weather: weather == null || health == null
           ? null
-          : WeatherService(
-              health.watchWeather(
-                MetNorway(
-                  weatherClient,
-                  place: weatherPlace,
-                  publicUrl: publicUrl!,
-                ),
-              ),
-            ),
+          : WeatherService(health.watchWeather(weather)),
       health: health,
       live: database?.live,
       push: database?.push,

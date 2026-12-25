@@ -92,6 +92,8 @@ enum DeckIssueCode {
   copyLimitExceeded,
   bannedCard,
   nonPositiveCount,
+  cardNotInFormat,
+  restrictedExceeded,
 }
 
 /// Structured deck parsing or legality issue.
@@ -237,8 +239,13 @@ String formatDeckListText(DeckList deck) {
   return buffer.toString().trimRight();
 }
 
-/// Validates [deck] against official constructed rules and [catalog] banlist.
-List<DeckValidationIssue> validateDeck(DeckList deck, CardCatalog catalog) {
+/// Validates [deck] against official constructed rules, [catalog] banlist,
+/// and an optional [format].
+List<DeckValidationIssue> validateDeck(
+  DeckList deck,
+  CardCatalog catalog, {
+  GameFormat? format,
+}) {
   final issues = <DeckValidationIssue>[];
   final leader = catalog[deck.leaderId];
   if (leader == null) {
@@ -257,14 +264,29 @@ List<DeckValidationIssue> validateDeck(DeckList deck, CardCatalog catalog) {
         message: '"${deck.leaderId}" is not a Leader card.',
       ),
     );
-  } else if (catalog.maxCopiesFor(leader.baseCardId) == 0) {
-    issues.add(
-      DeckValidationIssue(
-        code: .bannedCard,
-        cardId: leader.id,
-        message: 'Leader "${leader.id}" is banned.',
-      ),
-    );
+  } else {
+    if (format != null && format.packIds.isNotEmpty) {
+      final leaderPack = catalog.packIdFor(leader.id);
+      if (leaderPack == null || !format.allowsPack(leaderPack)) {
+        issues.add(
+          DeckValidationIssue(
+            code: .cardNotInFormat,
+            cardId: leader.id,
+            message:
+                'Leader "${leader.id}" is not legal in format "${format.name}".',
+          ),
+        );
+      }
+    }
+    if (catalog.maxCopiesFor(leader.baseCardId, format: format) == 0) {
+      issues.add(
+        DeckValidationIssue(
+          code: .bannedCard,
+          cardId: leader.id,
+          message: 'Leader "${leader.id}" is banned.',
+        ),
+      );
+    }
   }
 
   var totalCards = 0;
@@ -312,12 +334,25 @@ List<DeckValidationIssue> validateDeck(DeckList deck, CardCatalog catalog) {
         ),
       );
     }
+    if (format != null && format.packIds.isNotEmpty) {
+      final cardPack = catalog.packIdFor(card.id);
+      if (cardPack == null || !format.allowsPack(cardPack)) {
+        issues.add(
+          DeckValidationIssue(
+            code: .cardNotInFormat,
+            cardId: card.id,
+            message:
+                'Card "${card.id}" is not legal in format "${format.name}".',
+          ),
+        );
+      }
+    }
     copiesByBaseId[card.baseCardId] =
         (copiesByBaseId[card.baseCardId] ?? 0) + entry.count;
   }
 
   for (final MapEntry(key: baseId, value: copies) in copiesByBaseId.entries) {
-    final maxAllowed = catalog.maxCopiesFor(baseId);
+    final maxAllowed = catalog.maxCopiesFor(baseId, format: format);
     if (maxAllowed == 0) {
       issues.add(
         DeckValidationIssue(
@@ -327,14 +362,27 @@ List<DeckValidationIssue> validateDeck(DeckList deck, CardCatalog catalog) {
         ),
       );
     } else if (copies > maxAllowed) {
-      issues.add(
-        DeckValidationIssue(
-          code: .copyLimitExceeded,
-          cardId: baseId,
-          message:
-              'Card "$baseId" has $copies copies (max $maxAllowed allowed).',
-        ),
-      );
+      final formatLimit = format?.restrictedBaseIds[baseId];
+      if (formatLimit != null && formatLimit == maxAllowed) {
+        issues.add(
+          DeckValidationIssue(
+            code: .restrictedExceeded,
+            cardId: baseId,
+            message:
+                'Card "$baseId" is restricted to $formatLimit copies in format '
+                '"${format!.name}" (found $copies).',
+          ),
+        );
+      } else {
+        issues.add(
+          DeckValidationIssue(
+            code: .copyLimitExceeded,
+            cardId: baseId,
+            message:
+                'Card "$baseId" has $copies copies (max $maxAllowed allowed).',
+          ),
+        );
+      }
     }
   }
 

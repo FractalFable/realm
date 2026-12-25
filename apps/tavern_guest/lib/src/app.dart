@@ -8,6 +8,7 @@ import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_trivia/tavern_trivia.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
 /// The code of the table in [address], such as `/t/<code>` from a QR card, or
@@ -26,8 +27,11 @@ class TavernGuestApp extends StatefulWidget {
     required this.venueRepository,
     required this.menuRepository,
     required this.eventRepository,
+    required this.triviaRepository,
     required this.orderRepository,
     required this.orderTokens,
+    required this.savedCart,
+    required this.savedLanguage,
     required this.openPaymentPage,
     required this.tableCode,
     super.key,
@@ -46,11 +50,20 @@ class TavernGuestApp extends StatefulWidget {
   /// Where events and photos come from, if the venue has any.
   final EventRepository eventRepository;
 
+  /// Where the quiz comes from, if the venue has one now and then.
+  final TriviaRepository triviaRepository;
+
   /// Where orders go, if the venue takes them.
   final GuestOrderRepository orderRepository;
 
   /// Remembers the guest's orders.
   final OrderTokenStore orderTokens;
+
+  /// Remembers the cart while the guest is away to pay.
+  final SavedText savedCart;
+
+  /// Remembers the language that the guest chose.
+  final SavedText savedLanguage;
 
   /// Leaves the app, so that the guest can pay.
   final void Function(Uri page) openPaymentPage;
@@ -68,8 +81,13 @@ class TavernGuestApp extends StatefulWidget {
 
 class _TavernGuestAppState extends State<TavernGuestApp> {
   late MenuLanguage _language = MenuLanguage.fromCode(
-    WidgetsBinding.instance.platformDispatcher.locale.languageCode,
+    widget.savedLanguage.read() ??
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode,
   );
+
+  /// Tables play, so a guest needs the code of one.
+  bool get _canPlay =>
+      widget.tableCode != null && widget.bootstrap.capabilities.triviaEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -102,11 +120,18 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
               return cubit;
             },
           ),
+        if (_canPlay)
+          BlocProvider(
+            create: (_) =>
+                TriviaCubit(widget.triviaRepository, code: widget.tableCode)
+                  ..start(),
+          ),
       ],
       child: canOrder
           ? _Ordering(
               repository: widget.orderRepository,
               tokens: widget.orderTokens,
+              savedCart: widget.savedCart,
               openPaymentPage: capabilities.paymentsEnabled
                   ? widget.openPaymentPage
                   : null,
@@ -135,44 +160,61 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
               padding: const EdgeInsets.only(right: 8),
               child: _LanguageButton(
                 language: _language,
-                onChanged: (language) => setState(() => _language = language),
+                onChanged: (language) {
+                  widget.savedLanguage.write(language.name);
+                  setState(() => _language = language);
+                },
               ),
             ),
           ],
         ),
         body: Column(
           children: [
-            Wrap(
-              alignment: .center,
-              children: [
-                OpeningHoursButton(languageCode: languageCode),
-                if (widget.bootstrap.capabilities.eventsEnabled)
-                  EventsButton(languageCode: languageCode),
-              ],
-            ),
-            if (canOrder) ...[
-              TableNotice(languageCode: languageCode),
-              TableCallButtons(languageCode: languageCode),
-              MyOrdersBar(languageCode: languageCode),
-              if (widget.bootstrap.capabilities.paymentsEnabled)
-                BillBar(languageCode: languageCode),
-            ],
             Expanded(
-              child: MenuScreen(
-                language: _language,
-                itemAction: canOrder
-                    ? (menu, item) => switch (menu.groupsOf(item)) {
-                        [] => QuantityButtons(
-                          item: CartItem(item),
-                          languageCode: languageCode,
+              // On a small phone, or one on its side, the menu needs the room of
+              // what is above it.
+              child: NestedScrollView(
+                key: const ValueKey('tavern_guest_scroll'),
+                headerSliverBuilder: (_, _) => [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      children: [
+                        Wrap(
+                          alignment: .center,
+                          children: [
+                            OpeningHoursButton(languageCode: languageCode),
+                            if (widget.bootstrap.capabilities.eventsEnabled)
+                              EventsButton(languageCode: languageCode),
+                          ],
                         ),
-                        final groups => OptionsButton(
-                          item: item,
-                          groups: groups,
-                          languageCode: languageCode,
-                        ),
-                      }
-                    : null,
+                        if (_canPlay) TriviaButton(languageCode: languageCode),
+                        if (canOrder) ...[
+                          TableNotice(languageCode: languageCode),
+                          TableCallButtons(languageCode: languageCode),
+                          MyOrdersBar(languageCode: languageCode),
+                          if (widget.bootstrap.capabilities.paymentsEnabled)
+                            BillBar(languageCode: languageCode),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                body: MenuScreen(
+                  language: _language,
+                  itemAction: canOrder
+                      ? (menu, item) => switch (menu.groupsOf(item)) {
+                          [] => QuantityButtons(
+                            item: CartItem(item),
+                            languageCode: languageCode,
+                          ),
+                          final groups => OptionsButton(
+                            item: item,
+                            groups: groups,
+                            languageCode: languageCode,
+                          ),
+                        }
+                      : null,
+                ),
               ),
             ),
             if (canOrder) CartBar(languageCode: languageCode),
@@ -189,6 +231,7 @@ class _Ordering extends StatelessWidget {
   const _Ordering({
     required this.repository,
     required this.tokens,
+    required this.savedCart,
     required this.openPaymentPage,
     required this.tableCode,
     required this.needsVenueCode,
@@ -197,6 +240,7 @@ class _Ordering extends StatelessWidget {
 
   final GuestOrderRepository repository;
   final OrderTokenStore tokens;
+  final SavedText savedCart;
 
   /// Or `null` if guests cannot pay online.
   final void Function(Uri page)? openPaymentPage;
@@ -246,6 +290,7 @@ class _Ordering extends StatelessWidget {
           onPlaced: context.read<MyOrdersCubit>().add,
           onMenuChanged: () => unawaited(context.read<MenuCubit>().load()),
           needsVenueCode: needsVenueCode,
+          saved: savedCart,
         ),
       ),
     ],

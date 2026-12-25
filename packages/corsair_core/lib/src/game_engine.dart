@@ -389,6 +389,7 @@ class const GameEngine(final CardCatalog catalog) {
           turnNumber: 0,
           actor: decider,
           type: 'matchStarted',
+          kind: 'matchLifecycle',
           message:
               '${decider.name.toUpperCase()} won the roll and chooses turn order.',
         ),
@@ -718,6 +719,7 @@ class const GameEngine(final CardCatalog catalog) {
       next,
       actor: decider,
       type: 'turnOrderChosen',
+      kind: 'matchLifecycle',
       message: '${first.name.toUpperCase()} will go first.',
     );
 
@@ -753,6 +755,7 @@ class const GameEngine(final CardCatalog catalog) {
       next,
       actor: actor,
       type: 'mulligan',
+      kind: 'matchLifecycle',
       message:
           '${actor.name.toUpperCase()} ${keepHand ? 'kept' : 'mulliganed'} opening hand.',
     );
@@ -801,6 +804,7 @@ class const GameEngine(final CardCatalog catalog) {
         next,
         actor: defender,
         type: 'lifeAddedToHand',
+        kind: 'life',
         message: '${defender.name.toUpperCase()} added Life card to hand.',
       );
       return EngineOk(_continueAfterLeaderDamage(next));
@@ -815,22 +819,24 @@ class const GameEngine(final CardCatalog catalog) {
       next,
       actor: defender,
       type: 'lifeTriggerActivated',
+      kind: 'ability',
+      sourceInstanceId: lifeCard.instanceId,
       message:
           '${defender.name.toUpperCase()} activated [Trigger] of ${def.name}.',
     );
-    final triggerAbilities = def.abilitiesFor(.lifeTrigger);
-    if (triggerAbilities.isEmpty) {
+    final triggers = _collectCardTriggers(
+      next,
+      defender,
+      lifeCard,
+      .lifeTrigger,
+    );
+    if (triggers.isEmpty) {
       return EngineOk(_continueAfterLeaderDamage(next));
     }
-    next = _executeEffectQueue(
-      next,
-      controller: defender,
-      sourceInstanceId: lifeCard.instanceId,
-      abilityId: triggerAbilities.first.id,
-      effects: triggerAbilities.first.effects,
-      continuation: .continueLeaderDamage,
+    next = _enqueueTriggers(next, triggers);
+    return EngineOk(
+      _drainPendingTriggers(next, afterAll: .continueLeaderDamage),
     );
-    return EngineOk(next);
   }
 
   EngineResult<GameState> _resolveSelectTargets(
@@ -911,6 +917,8 @@ class const GameEngine(final CardCatalog catalog) {
       next,
       actor: actor,
       type: 'searchResolved',
+      kind: 'search',
+      sourceInstanceId: prompt.sourceInstanceId,
       message: picked == null
           ? '${actor.name.toUpperCase()} returned ${toBottom.length} searched cards to deck bottom.'
           : '${actor.name.toUpperCase()} revealed ${catalog.require(picked.cardId).name} and added it to hand.',
@@ -1023,44 +1031,25 @@ class const GameEngine(final CardCatalog catalog) {
       next,
       actor: active,
       type: 'turnStarted',
+      kind: 'turn',
       message:
           'Turn $turnNumber (${active.name.toUpperCase()}) started (+$added Energy).',
     );
+    final auras = _collectBoardTriggers(next, active, .yourTurnAura);
+    if (auras.isNotEmpty) {
+      next = _enqueueTriggers(next, auras);
+      next = _drainPendingTriggers(next);
+    }
     return next;
   }
 
   GameState _endTurnAndStartNext(GameState state, PlayerSeat actor) {
     var next = _bumpSeq(state).copyWith(phase: .end);
-
-    // Trigger [End of Your Turn] abilities.
-    final board = next.boardOf(actor);
-    final sources = [
-      board.leader,
-      ...board.characters,
-      if (board.stage != null) board.stage!,
-    ];
-    for (final src in sources) {
-      final def = catalog.require(src.cardId);
-      for (final ability in def.abilitiesFor(.endOfTurn)) {
-        if (src.attachedEnergy >= ability.energyRequired &&
-            _canPayCosts(next, actor, src, ability.costs) == null) {
-          next = _payCosts(next, actor, src, ability.costs);
-          next = _executeEffectQueue(
-            next,
-            controller: actor,
-            sourceInstanceId: src.instanceId,
-            abilityId: ability.id,
-            effects: ability.effects,
-            continuation: .finishEndPhase,
-          );
-          if (next.isGameOver || next.pendingPrompt != null) {
-            return next;
-          }
-        }
-      }
-    }
-
-    return _finishEndPhase(next, actor);
+    final endTriggers = _collectBoardTriggers(next, actor, .endOfTurn);
+    next = _enqueueTriggers(next, endTriggers);
+    return next.pendingTriggers.isEmpty
+        ? _finishEndPhase(next, actor)
+        : _drainPendingTriggers(next, afterAll: .finishEndPhase);
   }
 
   GameState _finishEndPhase(GameState state, PlayerSeat actor) {
@@ -1120,6 +1109,8 @@ class const GameEngine(final CardCatalog catalog) {
         next,
         actor: actor,
         type: 'energyAttached',
+        kind: 'energy',
+        targetInstanceIds: [board.leader.instanceId],
         message:
             '${actor.name.toUpperCase()} attached ${action.amount} Energy to Leader.',
       );
@@ -1153,6 +1144,8 @@ class const GameEngine(final CardCatalog catalog) {
       next,
       actor: actor,
       type: 'energyAttached',
+      kind: 'energy',
+      targetInstanceIds: [target.instanceId],
       message:
           '${actor.name.toUpperCase()} attached ${action.amount} Energy to ${catalog.require(target.cardId).name}.',
     );
@@ -1271,23 +1264,20 @@ class const GameEngine(final CardCatalog catalog) {
       next,
       actor: actor,
       type: 'cardPlayed',
+      kind: 'play',
+      sourceInstanceId: card.instanceId,
+      targetInstanceIds: [
+        if (action.trashCharacterInstanceId != null)
+          action.trashCharacterInstanceId!,
+      ],
       message: '${actor.name.toUpperCase()} played ${def.name} (cost $cost).',
     );
 
-    // Resolve [On Play] / [Main] abilities on the played card.
-    final onPlayAbilities = def.abilitiesFor(.onPlay);
-    if (onPlayAbilities.isNotEmpty) {
-      final ability = onPlayAbilities.first;
-      if (_canPayCosts(next, actor, card, ability.costs) == null) {
-        next = _payCosts(next, actor, card, ability.costs);
-        next = _executeEffectQueue(
-          next,
-          controller: actor,
-          sourceInstanceId: card.instanceId,
-          abilityId: ability.id,
-          effects: ability.effects,
-        );
-      }
+    // Resolve [On Play] / [Main] abilities on the played card via the trigger queue.
+    final onPlayTriggers = _collectCardTriggers(next, actor, card, .onPlay);
+    if (onPlayTriggers.isNotEmpty) {
+      next = _enqueueTriggers(next, onPlayTriggers);
+      next = _drainPendingTriggers(next);
     }
     return EngineOk(next);
   }
@@ -1347,6 +1337,8 @@ class const GameEngine(final CardCatalog catalog) {
       next,
       actor: actor,
       type: 'abilityActivated',
+      kind: 'ability',
+      sourceInstanceId: card.instanceId,
       message:
           '${actor.name.toUpperCase()} activated ${def.name} (${ability.id}).',
     );
@@ -1377,6 +1369,12 @@ class const GameEngine(final CardCatalog catalog) {
       return const RuleError(
         code: .abilityUnavailable,
         message: 'This [Once Per Turn] ability was already used this turn.',
+      );
+    }
+    if (!_conditionsMet(state, actor, ability.conditions)) {
+      return const RuleError(
+        code: .abilityUnavailable,
+        message: 'Ability conditions are not met.',
       );
     }
     return _canPayCosts(state, actor, card, ability.costs);
@@ -1488,28 +1486,27 @@ class const GameEngine(final CardCatalog catalog) {
       next,
       actor: actor,
       type: 'attackDeclared',
+      kind: 'attack',
+      sourceInstanceId: attacker.instanceId,
+      targetInstanceIds: [target.instanceId],
       message:
           '${actor.name.toUpperCase()} attacked ${catalog.require(target.cardId).name} with ${attackerDef.name}.',
     );
 
-    // Trigger [When Attacking] abilities on the attacker.
-    final whenAttacking = attackerDef.abilitiesFor(.whenAttacking);
-    if (whenAttacking.isNotEmpty) {
-      final ability = whenAttacking.first;
-      final latestAttacker = next.findInPlay(attacker.instanceId)?.$2;
-      if (latestAttacker != null &&
-          latestAttacker.attachedEnergy >= ability.energyRequired &&
-          _canPayCosts(next, actor, latestAttacker, ability.costs) == null) {
-        next = _payCosts(next, actor, latestAttacker, ability.costs);
-        next = _executeEffectQueue(
-          next,
-          controller: actor,
-          sourceInstanceId: latestAttacker.instanceId,
-          abilityId: ability.id,
-          effects: ability.effects,
-          continuation: .proceedToBlockStep,
+    // Trigger [When Attacking] abilities on the attacker via the trigger queue.
+    final latestAttacker = next.findInPlay(attacker.instanceId)?.$2;
+    if (latestAttacker != null) {
+      final attackTriggers = _collectCardTriggers(
+        next,
+        actor,
+        latestAttacker,
+        .whenAttacking,
+      );
+      if (attackTriggers.isNotEmpty) {
+        next = _enqueueTriggers(next, attackTriggers);
+        return EngineOk(
+          _drainPendingTriggers(next, afterAll: .proceedToBlockStep),
         );
-        return EngineOk(next);
       }
     }
 
@@ -1608,24 +1605,23 @@ class const GameEngine(final CardCatalog catalog) {
         next,
         actor: actor,
         type: 'blockerDeclared',
+        kind: 'block',
+        sourceInstanceId: blocker.instanceId,
+        targetInstanceIds: [battle.attackerInstanceId],
         message: '${actor.name.toUpperCase()} blocked with ${blockerDef.name}.',
       );
 
-      final onBlock = blockerDef.abilitiesFor(.onBlock);
-      if (onBlock.isNotEmpty) {
-        final ability = onBlock.first;
-        if (_canPayCosts(next, actor, blocker, ability.costs) == null) {
-          next = _payCosts(next, actor, blocker, ability.costs);
-          next = _executeEffectQueue(
-            next,
-            controller: actor,
-            sourceInstanceId: blocker.instanceId,
-            abilityId: ability.id,
-            effects: ability.effects,
-            continuation: .proceedToCounterStep,
-          );
-          return EngineOk(next);
-        }
+      final blockTriggers = _collectCardTriggers(
+        next,
+        actor,
+        blocker,
+        .onBlock,
+      );
+      if (blockTriggers.isNotEmpty) {
+        next = _enqueueTriggers(next, blockTriggers);
+        return EngineOk(
+          _drainPendingTriggers(next, afterAll: .proceedToCounterStep),
+        );
       }
       return EngineOk(
         next.copyWith(battle: next.battle!.copyWith(step: .counter)),
@@ -1685,6 +1681,9 @@ class const GameEngine(final CardCatalog catalog) {
           next,
           actor: actor,
           type: 'counterPlayed',
+          kind: 'counter',
+          sourceInstanceId: card.instanceId,
+          targetInstanceIds: [battle.targetInstanceId],
           message:
               '${actor.name.toUpperCase()} countered with ${def.name} (+${def.counter}).',
         );
@@ -1719,10 +1718,14 @@ class const GameEngine(final CardCatalog catalog) {
           next,
           actor: actor,
           type: 'counterEventPlayed',
+          kind: 'counter',
+          sourceInstanceId: card.instanceId,
+          targetInstanceIds: [battle.targetInstanceId],
           message:
               '${actor.name.toUpperCase()} played [Counter] Event ${def.name}.',
         );
-        if (_canPayCosts(next, actor, card, ability.costs) == null) {
+        if (_conditionsMet(next, actor, ability.conditions) &&
+            _canPayCosts(next, actor, card, ability.costs) == null) {
           next = _payCosts(next, actor, card, ability.costs);
           next = _executeEffectQueue(
             next,
@@ -1776,6 +1779,9 @@ class const GameEngine(final CardCatalog catalog) {
         state,
         actor: battle.defenderSeat,
         type: 'attackBlockedOrDefended',
+        kind: 'battle',
+        sourceInstanceId: battle.attackerInstanceId,
+        targetInstanceIds: [battle.targetInstanceId],
         message: 'Attack failed ($attackerPower < $defenderPower).',
       );
       return _cleanupBattle(logged);
@@ -1787,8 +1793,9 @@ class const GameEngine(final CardCatalog catalog) {
         state,
         battle.defenderSeat,
         target.instanceId,
+        drainTriggers: false,
       );
-      return _cleanupBattle(afterKo);
+      return _drainPendingTriggers(_cleanupBattle(afterKo));
     }
 
     // Target is Opponent's Leader!
@@ -1858,6 +1865,9 @@ class const GameEngine(final CardCatalog catalog) {
         next,
         actor: battle.attackerSeat,
         type: 'lifeBanished',
+        kind: 'damage',
+        sourceInstanceId: battle.attackerInstanceId,
+        targetInstanceIds: [defenderBoard.leader.instanceId],
         message:
             '${battle.defenderSeat.name.toUpperCase()} lost 1 Life to [Banish] (sent to Trash).',
       );
@@ -1870,6 +1880,9 @@ class const GameEngine(final CardCatalog catalog) {
         next,
         actor: battle.defenderSeat,
         type: 'lifeTriggerRevealed',
+        kind: 'damage',
+        sourceInstanceId: battle.attackerInstanceId,
+        targetInstanceIds: [defenderBoard.leader.instanceId],
         message:
             '${battle.defenderSeat.name.toUpperCase()} took 1 Life and may activate [Trigger].',
       );
@@ -1890,6 +1903,9 @@ class const GameEngine(final CardCatalog catalog) {
       next,
       actor: battle.defenderSeat,
       type: 'lifeTaken',
+      kind: 'damage',
+      sourceInstanceId: battle.attackerInstanceId,
+      targetInstanceIds: [defenderBoard.leader.instanceId],
       message:
           '${battle.defenderSeat.name.toUpperCase()} took 1 Life into hand.',
     );
@@ -2218,6 +2234,9 @@ class const GameEngine(final CardCatalog catalog) {
     if (state.isGameOver) {
       return state;
     }
+    if (state.pendingTriggers.isNotEmpty) {
+      return _drainPendingTriggers(state, afterAll: continuation);
+    }
     return switch (continuation) {
       .none => state,
       .proceedToBlockStep => _enterBlockStep(state),
@@ -2318,6 +2337,9 @@ class const GameEngine(final CardCatalog catalog) {
     required EffectStep effect,
     required List<String> targetIds,
   }) {
+    if (effect is KoTargetEffect) {
+      return _koCharactersBatch(state, targetIds);
+    }
     var next = state;
     for (final targetId in targetIds) {
       final found = next.findInPlay(targetId);
@@ -2351,7 +2373,7 @@ class const GameEngine(final CardCatalog catalog) {
             ],
           );
         case KoTargetEffect():
-          next = _koCharacter(next, owner, targetId);
+          break;
         case BounceToHandEffect():
           next = _moveCharacterToZone(
             next,
@@ -2407,45 +2429,269 @@ class const GameEngine(final CardCatalog catalog) {
   }
 
   // ---------------------------------------------------------------------------
+  // Trigger Queue & Conditions
+  // ---------------------------------------------------------------------------
+
+  bool _conditionsMet(
+    GameState state,
+    PlayerSeat controller,
+    List<AbilityCondition> conditions,
+  ) {
+    if (conditions.isEmpty) {
+      return true;
+    }
+    final board = state.boardOf(controller);
+    final opp = state.boardOf(controller.opponent);
+    for (final condition in conditions) {
+      final ok = switch (condition) {
+        LifeAtMostCondition(:final count) => board.life.length <= count,
+        HandAtMostCondition(:final count) => board.hand.length <= count,
+        ControlsTraitCondition(:final trait, :final minCount) =>
+          [board.leader, ...board.characters, ?board.stage]
+                  .where(
+                    (c) => catalog.require(c.cardId).traits.contains(trait),
+                  )
+                  .length >=
+              minCount,
+        OpponentCharactersAtLeastCondition(:final count) =>
+          opp.characters.length >= count,
+      };
+      if (!ok) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool _canTriggerAbility(
+    GameState state,
+    PlayerSeat controller,
+    CardInstance source,
+    CardAbility ability,
+  ) {
+    if (ability.trigger != .onKO &&
+        ability.trigger != .lifeTrigger &&
+        ability.trigger != .onPlay &&
+        source.attachedEnergy < ability.energyRequired) {
+      return false;
+    }
+    if (ability.oncePerTurn &&
+        source.usedOncePerTurnAbilityIds.contains(ability.id)) {
+      return false;
+    }
+    if (!_conditionsMet(state, controller, ability.conditions)) {
+      return false;
+    }
+    return _canPayCosts(state, controller, source, ability.costs) == null;
+  }
+
+  List<PendingTrigger> _collectCardTriggers(
+    GameState state,
+    PlayerSeat controller,
+    CardInstance source,
+    AbilityTrigger timing,
+  ) {
+    final def = catalog.require(source.cardId);
+    final out = <PendingTrigger>[];
+    for (final ability in def.abilitiesFor(timing)) {
+      if (_canTriggerAbility(state, controller, source, ability)) {
+        out.add(
+          PendingTrigger(
+            controller: controller,
+            sourceInstanceId: source.instanceId,
+            sourceCardId: source.cardId,
+            abilityId: ability.id,
+            trigger: ability.trigger,
+            effects: ability.effects,
+            costs: ability.costs,
+            conditions: ability.conditions,
+            energyRequired: ability.energyRequired,
+            oncePerTurn: ability.oncePerTurn,
+          ),
+        );
+      }
+    }
+    return out;
+  }
+
+  List<PendingTrigger> _collectBoardTriggers(
+    GameState state,
+    PlayerSeat seat,
+    AbilityTrigger timing,
+  ) {
+    final board = state.boardOf(seat);
+    final sources = [board.leader, ...board.characters, ?board.stage];
+    return [
+      for (final src in sources)
+        ..._collectCardTriggers(state, seat, src, timing),
+    ];
+  }
+
+  int _boardPosition(GameState state, PlayerSeat seat, String instanceId) {
+    final board = state.boardOf(seat);
+    if (board.leader.instanceId == instanceId) {
+      return 0;
+    }
+    final charIdx = board.characters.indexWhere(
+      (c) => c.instanceId == instanceId,
+    );
+    if (charIdx != -1) {
+      return charIdx + 1;
+    }
+    if (board.stage?.instanceId == instanceId) {
+      return 100;
+    }
+    return 999;
+  }
+
+  GameState _enqueueTriggers(GameState state, List<PendingTrigger> triggers) =>
+      triggers.isEmpty
+      ? state
+      : state.copyWith(
+          pendingTriggers: [...state.pendingTriggers, ...triggers],
+        );
+
+  GameState _drainPendingTriggers(
+    GameState state, {
+    PromptContinuation afterAll = .none,
+  }) {
+    var next = state;
+    while (!next.isGameOver && next.pendingTriggers.isNotEmpty) {
+      final trigger = next.pendingTriggers.first;
+      next = next.copyWith(pendingTriggers: next.pendingTriggers.sublist(1));
+      final inPlay = next.findInPlay(trigger.sourceInstanceId);
+      final requiresInPlay =
+          trigger.trigger != .onKO &&
+          trigger.trigger != .lifeTrigger &&
+          trigger.trigger != .onPlay;
+      if (requiresInPlay && inPlay == null) {
+        continue;
+      }
+      final source =
+          inPlay?.$2 ??
+          CardInstance(
+            instanceId: trigger.sourceInstanceId,
+            cardId: trigger.sourceCardId,
+          );
+      if (requiresInPlay && source.attachedEnergy < trigger.energyRequired) {
+        continue;
+      }
+      if (trigger.oncePerTurn &&
+          source.usedOncePerTurnAbilityIds.contains(trigger.abilityId)) {
+        continue;
+      }
+      if (!_conditionsMet(next, trigger.controller, trigger.conditions)) {
+        continue;
+      }
+      if (_canPayCosts(next, trigger.controller, source, trigger.costs) !=
+          null) {
+        continue;
+      }
+      if (trigger.oncePerTurn && inPlay != null) {
+        next = _updateInPlayCard(
+          next,
+          trigger.controller,
+          source.instanceId,
+          (c) => c.copyWith(
+            usedOncePerTurnAbilityIds: {
+              ...c.usedOncePerTurnAbilityIds,
+              trigger.abilityId,
+            },
+          ),
+        );
+      }
+      next = _payCosts(next, trigger.controller, source, trigger.costs);
+      final isPublic =
+          inPlay != null ||
+          next.p1.trash.any((c) => c.instanceId == source.instanceId) ||
+          next.p2.trash.any((c) => c.instanceId == source.instanceId);
+      next = _appendLog(
+        next,
+        actor: trigger.controller,
+        type: 'abilityTriggered',
+        kind: 'ability',
+        sourceInstanceId: isPublic ? source.instanceId : null,
+        message: isPublic
+            ? '${trigger.controller.name.toUpperCase()} triggered ${catalog.require(source.cardId).name} (${trigger.abilityId}).'
+            : '${trigger.controller.name.toUpperCase()} triggered an ability.',
+      );
+      final cont = trigger.continuation != .none
+          ? trigger.continuation
+          : afterAll;
+      return _executeEffectQueue(
+        next,
+        controller: trigger.controller,
+        sourceInstanceId: trigger.sourceInstanceId,
+        abilityId: trigger.abilityId,
+        effects: trigger.effects,
+        continuation: cont,
+      );
+    }
+    return _runContinuation(next, afterAll);
+  }
+
+  // ---------------------------------------------------------------------------
   // Zone Helpers
   // ---------------------------------------------------------------------------
+
+  /// K.O.s multiple characters simultaneously, queuing their `onKO` triggers
+  /// ordered by turn player first, then original board position.
+  GameState _koCharactersBatch(GameState state, List<String> targetIds) {
+    final victims = <(PlayerSeat seat, int pos, CardInstance card)>[];
+    final seen = <String>{};
+    for (final id in targetIds) {
+      if (!seen.add(id)) {
+        continue;
+      }
+      final found = state.findInPlay(id);
+      if (found == null) {
+        continue;
+      }
+      final (seat, card) = found;
+      final def = catalog.require(card.cardId);
+      if (def.type != .character) {
+        continue;
+      }
+      victims.add((seat, _boardPosition(state, seat, id), card));
+    }
+    if (victims.isEmpty) {
+      return state;
+    }
+    victims.sort((a, b) {
+      final aActive = a.$1 == state.activePlayer ? 0 : 1;
+      final bActive = b.$1 == state.activePlayer ? 0 : 1;
+      if (aActive != bActive) {
+        return aActive.compareTo(bActive);
+      }
+      return a.$2.compareTo(b.$2);
+    });
+    var next = state;
+    for (final (seat, _, card) in victims) {
+      next = _removeCharacterToTrash(next, seat, card.instanceId);
+      next = _appendLog(
+        next,
+        actor: seat,
+        type: 'characterKo',
+        kind: 'ko',
+        targetInstanceIds: [card.instanceId],
+        message: "${catalog.require(card.cardId).name} was K.O.'d.",
+      );
+    }
+    final queued = <PendingTrigger>[
+      for (final (seat, _, card) in victims)
+        ..._collectCardTriggers(next, seat, card, .onKO),
+    ];
+    return _enqueueTriggers(next, queued);
+  }
 
   GameState _koCharacter(
     GameState state,
     PlayerSeat owner,
-    String characterInstanceId,
-  ) {
-    final board = state.boardOf(owner);
-    final idx = board.characters.indexWhere(
-      (c) => c.instanceId == characterInstanceId,
-    );
-    if (idx == -1) {
-      return state;
-    }
-    final victim = board.characters[idx];
-    final victimDef = catalog.require(victim.cardId);
-    var next = _removeCharacterToTrash(state, owner, characterInstanceId);
-    next = _appendLog(
-      next,
-      actor: owner,
-      type: 'characterKo',
-      message: "${victimDef.name} was K.O.'d.",
-    );
-    final onKo = victimDef.abilitiesFor(.onKO);
-    if (onKo.isNotEmpty) {
-      final ability = onKo.first;
-      if (_canPayCosts(next, owner, victim, ability.costs) == null) {
-        next = _payCosts(next, owner, victim, ability.costs);
-        next = _executeEffectQueue(
-          next,
-          controller: owner,
-          sourceInstanceId: victim.instanceId,
-          abilityId: ability.id,
-          effects: ability.effects,
-        );
-      }
-    }
-    return next;
+    String characterInstanceId, {
+    bool drainTriggers = true,
+  }) {
+    final next = _koCharactersBatch(state, [characterInstanceId]);
+    return drainTriggers ? _drainPendingTriggers(next) : next;
   }
 
   GameState _removeCharacterToTrash(
@@ -2577,6 +2823,7 @@ class const GameEngine(final CardCatalog catalog) {
       phase: .gameOver,
       clearBattle: true,
       clearPrompt: true,
+      pendingTriggers: const [],
       winner: winner,
       endReason: reason,
     );
@@ -2584,6 +2831,7 @@ class const GameEngine(final CardCatalog catalog) {
       ended,
       actor: actor,
       type: 'matchEnded',
+      kind: 'matchLifecycle',
       message: message,
     );
   }
@@ -2596,6 +2844,9 @@ class const GameEngine(final CardCatalog catalog) {
     required PlayerSeat? actor,
     required String type,
     required String message,
+    String? kind,
+    String? sourceInstanceId,
+    List<String> targetInstanceIds = const [],
   }) => state.copyWith(
     log: [
       ...state.log,
@@ -2605,6 +2856,9 @@ class const GameEngine(final CardCatalog catalog) {
         actor: actor,
         type: type,
         message: message,
+        kind: kind,
+        sourceInstanceId: sourceInstanceId,
+        targetInstanceIds: targetInstanceIds,
       ),
     ],
   );

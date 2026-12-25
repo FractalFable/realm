@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import 'weather_http.dart';
 import 'weather_provider.dart';
 
 /// Asks the Norwegian Meteorological Institute, which has forecasts for the
@@ -37,28 +37,15 @@ class MetNorway(
 
   @override
   Future<WeatherReport> fetch({WeatherReport? last}) async {
-    final http.Response response;
-    try {
-      response = await _http
-          .get(
-            _url,
-            headers: {
-              'user-agent': 'RealmTavern/1.0 ${_publicUrl.origin}',
-              'if-modified-since': ?last?.version,
-            },
-          )
-          .timeout(_timeout);
-    } on http.ClientException {
-      throw const WeatherException('$_host cannot be reached.');
-    } on IOException {
-      // Such as a certificate that is not valid, which http passes on as it is.
-      throw const WeatherException('$_host cannot be reached.');
-    } on FormatException {
-      // Such as a compressed answer that is damaged.
-      throw const WeatherException('$_host sent no forecast.');
-    } on TimeoutException {
-      throw const WeatherException('$_host did not answer in time.');
-    }
+    final response = await askWeather(
+      _http,
+      _url,
+      headers: {
+        'user-agent': 'RealmTavern/1.0 ${_publicUrl.origin}',
+        'if-modified-since': ?last?.version,
+      },
+      timeout: _timeout,
+    );
     final status = response.statusCode;
     if (status == 304 && last != null) {
       return WeatherReport(

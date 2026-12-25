@@ -1189,6 +1189,79 @@ void main() {
     total: Money(minorUnits: 380, currencyCode: 'EUR'),
   );
 
+  testWidgets(
+    'orders stay in reach on a small phone with everything turned on',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final orders = FakeOrderBoardRepository(
+        [order(1)],
+        [
+          for (final kind in TableCallKind.values)
+            TableCallDto(
+              id: kind.name,
+              kind: kind,
+              table: order(1).table,
+              calledAt: DateTime.now(),
+            ),
+        ],
+      );
+      addTearDown(orders.close);
+      await tester.pumpWidget(
+        TavernStaffApp(
+          bootstrap: _venue.copyWith(
+            capabilities: const VenueCapabilities(
+              venueCodeEnabled: true,
+              takeawayEnabled: true,
+            ),
+          ),
+          authRepository: _signedIn(),
+          staffRepository: FakeStaffRepository(const []),
+          menuRepository: _menu(),
+          tableRepository: FakeTableRepository(const []),
+          orderRepository: orders,
+          ticketRepository: FakeTicketRepository(),
+          cashReportRepository: FakeCashReportRepository(),
+          shiftRepository: FakeShiftRepository(),
+          weatherRepository: FakeWeatherRepository(),
+          recipeRepository: FakeRecipeRepository(),
+          assistantRepository: FakeAssistantRepository(),
+          integrationRepository: FakeIntegrationRepository(),
+          billRepository: FakeBillRepository(),
+          notificationRepository: FakeNotificationRepository(),
+          pushDevice: FakePushDevice(),
+          statisticsRepository: FakeStatisticsRepository(),
+          eventRepository: FakeEventAdminRepository(),
+          photoPicker: FakePhotoPicker(),
+          triviaHostRepository: FakeTriviaHostRepository(),
+          triviaQuestionRepository: FakeTriviaQuestionRepository(),
+          fiscalRepository: FakeFiscalRepository(isOn: false),
+          stockRepository: FakeStockRepository(),
+          venueCodeRepository: FakeVenueCodeRepository(),
+          songRequestRepository: FakeSongRequestRepository(),
+        ),
+      );
+      for (final size in const [Size(360, 560), Size(932, 430)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        final next = find.byKey(const ValueKey('tavern_board_next_1'));
+        await tester.scrollUntilVisible(
+          next,
+          100,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const ValueKey('tavern_board_list')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.ensureVisible(next);
+        await tester.pumpAndSettle();
+        expect(next.hitTestable(), findsOneWidget);
+      }
+    },
+  );
+
   testWidgets('new orders and calls show up in every section, until sign-out', (
     tester,
   ) async {

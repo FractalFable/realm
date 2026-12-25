@@ -310,6 +310,83 @@ class CardDefinition {
   }
 }
 
+/// Tournament or casual deckbuilding format specifying legal packs and banlist
+/// overrides.
+@immutable
+class GameFormat {
+  /// Creates a [GameFormat].
+  ///
+  /// When [packIds] is empty, all packs loaded in the catalog are allowed.
+  GameFormat({
+    required String id,
+    required String name,
+    Set<String> packIds = const {},
+    Set<String> bannedBaseIds = const {},
+    Map<String, int> restrictedBaseIds = const {},
+  }) : id = _validateNonEmpty(id, 'id', 'Format id must not be empty.'),
+       name = _validateNonEmpty(name, 'name', 'Format name must not be empty.'),
+       packIds = Set.unmodifiable({
+         for (final packId in packIds)
+           if (packId.trim().isNotEmpty) packId.trim(),
+       }),
+       bannedBaseIds = Set.unmodifiable({
+         for (final baseId in bannedBaseIds) normalizeBaseCardId(baseId),
+       }),
+       restrictedBaseIds = Map.unmodifiable({
+         for (final entry in restrictedBaseIds.entries)
+           normalizeBaseCardId(entry.key): entry.value,
+       }) {
+    for (final entry in this.restrictedBaseIds.entries) {
+      if (entry.value < 0) {
+        throw ArgumentError.value(
+          entry.value,
+          'restrictedBaseIds[${entry.key}]',
+          'Restriction limit must be >= 0.',
+        );
+      }
+    }
+  }
+
+  /// Decodes a [GameFormat] from JSON.
+  factory GameFormat.fromJson(Map<String, Object?> json) => GameFormat(
+    id: _reqStr(json, 'id'),
+    name: _reqStr(json, 'name'),
+    packIds: _optStrList(json, 'packIds').toSet(),
+    bannedBaseIds: _optStrList(json, 'bannedBaseIds').toSet(),
+    restrictedBaseIds: _parseRestrictedBaseIds(
+      json['restrictedBaseIds'],
+      strict: true,
+    ),
+  );
+
+  /// Stable format identifier (e.g. `standard`, `ex01-block`).
+  final String id;
+
+  /// Human-readable display name.
+  final String name;
+
+  /// Allowed pack IDs; empty means all packs in the active catalog are legal.
+  final Set<String> packIds;
+
+  /// Base card IDs banned in this format.
+  final Set<String> bannedBaseIds;
+
+  /// Base card IDs restricted to fewer than 4 copies in this format.
+  final Map<String, int> restrictedBaseIds;
+
+  /// Whether cards from [packId] are legal in this format.
+  bool allowsPack(String packId) => packIds.isEmpty || packIds.contains(packId);
+
+  /// Encodes this format to JSON.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    if (packIds.isNotEmpty) 'packIds': packIds.toList(),
+    if (bannedBaseIds.isNotEmpty) 'bannedBaseIds': bannedBaseIds.toList(),
+    if (restrictedBaseIds.isNotEmpty) 'restrictedBaseIds': restrictedBaseIds,
+  };
+}
+
 /// Runtime-loaded card database pack with optional banlist and image base URL.
 @immutable
 class CardPackManifest {
@@ -323,6 +400,7 @@ class CardPackManifest {
     this.imageBaseUrl,
     Set<String> bannedBaseIds = const {},
     Map<String, int> restrictedBaseIds = const {},
+    List<GameFormat> formats = const [],
   }) : cards = List.unmodifiable(cards),
        bannedBaseIds = Set.unmodifiable({
          for (final id in bannedBaseIds) normalizeBaseCardId(id),
@@ -330,7 +408,8 @@ class CardPackManifest {
        restrictedBaseIds = Map.unmodifiable({
          for (final entry in restrictedBaseIds.entries)
            normalizeBaseCardId(entry.key): entry.value,
-       });
+       }),
+       formats = List.unmodifiable(formats);
 
   /// Decodes a [CardPackManifest] from JSON.
   factory CardPackManifest.fromJson(Map<String, Object?> json) {
@@ -357,17 +436,11 @@ class CardPackManifest {
         );
       }
     }
-    final rawRestricted = json['restrictedBaseIds'];
-    final restricted = <String, int>{};
-    if (rawRestricted is Map) {
-      for (final entry in rawRestricted.entries) {
-        final limit = entry.value;
-        if (entry.key is String && limit is int && limit >= 0) {
-          restricted[entry.key as String] = limit;
-        }
-      }
-    }
     final rawResourceLabel = (json['resourceLabel'] as String?)?.trim();
+    final rawFormats = json['formats'];
+    if (rawFormats != null && rawFormats is! List) {
+      throw ArgumentError.value(rawFormats, 'formats', 'Expected List.');
+    }
     return CardPackManifest(
       packId: _reqStr(json, 'packId'),
       name: _reqStr(json, 'name'),
@@ -380,7 +453,11 @@ class CardPackManifest {
         for (final raw in rawCards) CardDefinition.fromJson(_castMap(raw)),
       ],
       bannedBaseIds: _optStrList(json, 'bannedBaseIds').toSet(),
-      restrictedBaseIds: restricted,
+      restrictedBaseIds: _parseRestrictedBaseIds(json['restrictedBaseIds']),
+      formats: [
+        for (final raw in (rawFormats as List<Object?>?) ?? const [])
+          GameFormat.fromJson(_castMap(raw)),
+      ],
     );
   }
 
@@ -409,6 +486,9 @@ class CardPackManifest {
   /// Base card IDs restricted to fewer than 4 copies.
   final Map<String, int> restrictedBaseIds;
 
+  /// Optional constructed formats declared by this pack.
+  final List<GameFormat> formats;
+
   /// Encodes this manifest to JSON.
   Map<String, Object?> toJson() => {
     'packId': packId,
@@ -419,32 +499,133 @@ class CardPackManifest {
     'cards': [for (final c in cards) c.toJson()],
     if (bannedBaseIds.isNotEmpty) 'bannedBaseIds': bannedBaseIds.toList(),
     if (restrictedBaseIds.isNotEmpty) 'restrictedBaseIds': restrictedBaseIds,
+    if (formats.isNotEmpty) 'formats': [for (final f in formats) f.toJson()],
   };
 }
 
-/// Indexed, read-only lookup over a [CardPackManifest].
+/// Indexed, read-only lookup over one or more [CardPackManifest]s.
 @immutable
 class CardCatalog {
   /// Builds an indexed catalog from [manifest].
   factory CardCatalog.fromManifest(CardPackManifest manifest) {
     final byId = <String, CardDefinition>{};
+    final packByCardId = <String, CardPackManifest>{};
     for (final card in manifest.cards) {
       byId[card.id] = card;
+      packByCardId[card.id] = manifest;
     }
-    return CardCatalog._(manifest: manifest, byId: Map.unmodifiable(byId));
+    return CardCatalog._(
+      manifest: manifest,
+      packs: List.unmodifiable([manifest]),
+      formats: _mergeFormats([manifest]),
+      byId: Map.unmodifiable(byId),
+      packByCardId: Map.unmodifiable(packByCardId),
+    );
   }
 
-  const CardCatalog._({required this.manifest, required this.byId});
+  /// Merges multiple [manifests] into one indexed catalog.
+  ///
+  /// Throws [ArgumentError] if [manifests] is empty or contains duplicate card
+  /// IDs (within a pack or across packs).
+  factory CardCatalog.merge(List<CardPackManifest> manifests) {
+    if (manifests.isEmpty) {
+      throw ArgumentError.value(
+        manifests,
+        'manifests',
+        'Must provide at least one pack manifest.',
+      );
+    }
+    final byId = <String, CardDefinition>{};
+    final packByCardId = <String, CardPackManifest>{};
+    final allCards = <CardDefinition>[];
+    final banned = <String>{};
+    final restricted = <String, int>{};
 
-  /// Underlying pack manifest.
+    for (final pack in manifests) {
+      for (final card in pack.cards) {
+        final existing = packByCardId[card.id];
+        if (existing != null) {
+          throw ArgumentError.value(
+            card.id,
+            'manifests',
+            'Duplicate card ID "${card.id}" in packs "${existing.packId}" '
+                'and "${pack.packId}".',
+          );
+        }
+        byId[card.id] = card;
+        packByCardId[card.id] = pack;
+        allCards.add(card);
+      }
+      banned.addAll(pack.bannedBaseIds);
+      _mergeRestrictions(restricted, pack.restrictedBaseIds);
+    }
+
+    final formats = _mergeFormats(manifests);
+    final mergedManifest = manifests.length == 1
+        ? manifests.single
+        : CardPackManifest(
+            packId: manifests.map((m) => m.packId).join('+'),
+            name: manifests.map((m) => m.name).join(' + '),
+            version: manifests.map((m) => m.version).join('+'),
+            resourceLabel: manifests.first.resourceLabel,
+            imageBaseUrl: manifests.first.imageBaseUrl,
+            cards: allCards,
+            bannedBaseIds: banned,
+            restrictedBaseIds: restricted,
+            formats: formats,
+          );
+
+    return CardCatalog._(
+      manifest: mergedManifest,
+      packs: List.unmodifiable(manifests),
+      formats: formats,
+      byId: Map.unmodifiable(byId),
+      packByCardId: Map.unmodifiable(packByCardId),
+    );
+  }
+
+  const CardCatalog._({
+    required this.manifest,
+    required this.packs,
+    required this.formats,
+    required this.byId,
+    required this._packByCardId,
+  });
+
+  /// Underlying pack manifest (synthetic aggregate when built via
+  /// [CardCatalog.merge]).
   final CardPackManifest manifest;
+
+  /// Source pack manifests contributing cards to this catalog.
+  final List<CardPackManifest> packs;
+
+  /// Constructed formats declared across [packs], merged by format ID.
+  final List<GameFormat> formats;
 
   /// Cards indexed by uppercase printing ID.
   final Map<String, CardDefinition> byId;
 
+  final Map<String, CardPackManifest> _packByCardId;
+
   /// Looks up a card by exact printing ID (case-insensitive).
   CardDefinition? operator [](String cardId) =>
       byId[cardId.trim().toUpperCase()];
+
+  /// Returns the source [CardPackManifest.packId] for [cardId], or `null` if
+  /// unknown.
+  String? packIdFor(String cardId) =>
+      _packByCardId[cardId.trim().toUpperCase()]?.packId;
+
+  /// Looks up a declared [GameFormat] by [id], or `null` if absent.
+  GameFormat? formatById(String id) {
+    final target = id.trim();
+    for (final format in formats) {
+      if (format.id == target) {
+        return format;
+      }
+    }
+    return null;
+  }
 
   /// Looks up a card and throws [StateError] if missing.
   CardDefinition require(String cardId) {
@@ -457,20 +638,30 @@ class CardCatalog {
     return card;
   }
 
-  /// Resolves the maximum legal copies for [baseCardId].
-  int maxCopiesFor(String baseCardId) {
+  /// Resolves the maximum legal copies for [baseCardId], optionally applying
+  /// [format] banlist and restriction overrides (strictest limit wins).
+  int maxCopiesFor(String baseCardId, {GameFormat? format}) {
     final normalized = normalizeBaseCardId(baseCardId);
-    if (manifest.bannedBaseIds.contains(normalized)) {
+    if (manifest.bannedBaseIds.contains(normalized) ||
+        (format?.bannedBaseIds.contains(normalized) ?? false)) {
       return 0;
     }
-    return manifest.restrictedBaseIds[normalized] ?? 4;
+    var limit = manifest.restrictedBaseIds[normalized] ?? 4;
+    final formatLimit = format?.restrictedBaseIds[normalized];
+    if (formatLimit != null && formatLimit < limit) {
+      limit = formatLimit;
+    }
+    return limit;
   }
 
-  /// Resolves a safe same-origin image URI under [CardPackManifest.imageBaseUrl]
-  /// for [card], or `null` if none configured or [CardDefinition.imagePath] is
-  /// unsafe.
+  /// Resolves a safe same-origin image URI under the source pack's
+  /// [CardPackManifest.imageBaseUrl] for [card], or `null` if none configured
+  /// or [CardDefinition.imagePath] is unsafe.
   Uri? imageUriFor(CardDefinition card) {
-    final base = manifest.imageBaseUrl;
+    final sourcePack = _packByCardId[card.id];
+    final base = sourcePack != null
+        ? sourcePack.imageBaseUrl
+        : manifest.imageBaseUrl;
     final path = card.imagePath?.trim();
     if (base == null || path == null || path.isEmpty) {
       return null;
@@ -524,6 +715,46 @@ class CardCatalog {
           card,
     ];
   }
+
+  static List<GameFormat> _mergeFormats(List<CardPackManifest> manifests) {
+    final byId = <String, GameFormat>{};
+    for (final pack in manifests) {
+      for (final format in pack.formats) {
+        final existing = byId[format.id];
+        if (existing == null) {
+          byId[format.id] = format;
+          continue;
+        }
+        final mergedPackIds = existing.packIds.isEmpty || format.packIds.isEmpty
+            ? const <String>{}
+            : {...existing.packIds, ...format.packIds};
+        final mergedRestricted = Map<String, int>.of(
+          existing.restrictedBaseIds,
+        );
+        _mergeRestrictions(mergedRestricted, format.restrictedBaseIds);
+        byId[format.id] = GameFormat(
+          id: existing.id,
+          name: existing.name,
+          packIds: mergedPackIds,
+          bannedBaseIds: {...existing.bannedBaseIds, ...format.bannedBaseIds},
+          restrictedBaseIds: mergedRestricted,
+        );
+      }
+    }
+    return List.unmodifiable(byId.values);
+  }
+
+  static void _mergeRestrictions(
+    Map<String, int> target,
+    Map<String, int> source,
+  ) {
+    for (final entry in source.entries) {
+      final current = target[entry.key];
+      if (current == null || entry.value < current) {
+        target[entry.key] = entry.value;
+      }
+    }
+  }
 }
 
 String _reqStr(Map<String, Object?> json, String key) {
@@ -553,4 +784,45 @@ Map<String, Object?> _castMap(Object? value) {
     return {for (final e in value.entries) e.key.toString(): e.value};
   }
   throw ArgumentError.value(value, 'item', 'Expected JSON object.');
+}
+
+String _validateNonEmpty(String value, String name, String message) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) {
+    throw ArgumentError.value(value, name, message);
+  }
+  return trimmed;
+}
+
+Map<String, int> _parseRestrictedBaseIds(
+  Object? rawRestricted, {
+  bool strict = false,
+}) {
+  if (rawRestricted == null) {
+    return const {};
+  }
+  if (rawRestricted is! Map) {
+    if (strict) {
+      throw ArgumentError.value(
+        rawRestricted,
+        'restrictedBaseIds',
+        'Expected Map<String, int>.',
+      );
+    }
+    return const {};
+  }
+  final restricted = <String, int>{};
+  for (final entry in rawRestricted.entries) {
+    final limit = entry.value;
+    if (entry.key is String && limit is int && limit >= 0) {
+      restricted[entry.key as String] = limit;
+    } else if (strict) {
+      throw ArgumentError.value(
+        entry.value,
+        'restrictedBaseIds[${entry.key}]',
+        'Expected String key and non-negative int limit.',
+      );
+    }
+  }
+  return restricted;
 }

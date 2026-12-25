@@ -7,6 +7,7 @@ import 'package:tavern_guest/src/app.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_trivia/tavern_trivia.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
 final _menu = MenuDto(
@@ -37,7 +38,10 @@ void main() {
     bool venueCode = false,
     bool payments = false,
     bool events = false,
+    bool trivia = false,
     OrderTokenStore? tokens,
+    SavedText? savedCart,
+    SavedText? savedLanguage,
     String? tableCode,
     GuestOrderRepository? orders,
     List<MenuDto>? menus,
@@ -81,8 +85,23 @@ void main() {
             ),
           ),
         ),
+        triviaRepository: FakeTriviaRepository(
+          TriviaGameDto(
+            id: 'g1',
+            phase: .lobby,
+            number: 0,
+            count: 10,
+            question: null,
+            teams: 1,
+            answered: 0,
+            scores: const [],
+            mine: null,
+          ),
+        ),
         orderRepository: orders ?? FakeGuestOrderRepository(),
         orderTokens: tokens ?? .inMemory(),
+        savedCart: savedCart ?? .inMemory(),
+        savedLanguage: savedLanguage ?? .inMemory(),
         openPaymentPage: pages.add,
         tableCode: tableCode,
         bootstrap: VenueBootstrap(
@@ -93,6 +112,7 @@ void main() {
             venueCodeEnabled: venueCode,
             paymentsEnabled: payments,
             eventsEnabled: events,
+            triviaEnabled: trivia,
           ),
         ),
         themeMode: themeMode,
@@ -156,6 +176,43 @@ void main() {
     expect(pages, [Uri.https('example.com', '/pay')]);
   });
 
+  testWidgets('guests reach the whole menu on a phone on its side', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(640, 320)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pump(
+      tester,
+      onlineOrdering: true,
+      payments: true,
+      events: true,
+      tableCode: 'code-of-the-table',
+      orders: FakeGuestOrderRepository()
+        ..bill = GuestBillDto(
+          total: Money(minorUnits: 290, currencyCode: 'EUR'),
+          due: Money(minorUnits: 290, currencyCode: 'EUR'),
+        ),
+      tokens: .inMemory()..add(.random()),
+    );
+    final item = find.byKey(const ValueKey('tavern_menu_item_lemonade'));
+    // Wherever the finger is, everything scrolls together.
+    await tester.dragFrom(const Offset(320, 200), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(item).bottom, lessThan(260));
+    expect(
+      find.byKey(const ValueKey('tavern_order_bill_button')).hitTestable(),
+      findsNothing,
+    );
+    await tester.dragFrom(const Offset(320, 200), const Offset(0, 600));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('tavern_order_bill_button')).hitTestable(),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('shows events only if the venue publishes them', (tester) async {
     final button = find.byKey(const ValueKey('tavern_events_button'));
     await pump(tester);
@@ -164,6 +221,20 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.text('Quiz'), findsOneWidget);
+  });
+
+  testWidgets('plays the quiz only from a table, where there is one', (
+    tester,
+  ) async {
+    final button = find.byKey(const ValueKey('tavern_trivia_button'));
+    await pump(tester, trivia: true);
+    expect(button, findsNothing);
+    await pump(tester, tableCode: 'code-of-the-table');
+    expect(button, findsNothing);
+    await pump(tester, trivia: true, tableCode: 'code-of-the-table');
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tavern_trivia_page')), findsOneWidget);
   });
 
   testWidgets('shows the menu and switches language', (tester) async {
@@ -239,6 +310,36 @@ void main() {
         venueCode ? findsOneWidget : findsNothing,
       );
     }
+  });
+
+  testWidgets('keeps cart, code and language when the page loads again', (
+    tester,
+  ) async {
+    final cart = SavedText.inMemory();
+    final language = SavedText.inMemory();
+    Future<void> load() => pump(
+      tester,
+      onlineOrdering: true,
+      venueCode: true,
+      tableCode: 'code-of-the-table',
+      savedCart: cart,
+      savedLanguage: language,
+    );
+    final open = find.byKey(const ValueKey('tavern_order_cart_button'));
+    final code = find.byKey(const ValueKey('tavern_order_code_field'));
+    await load();
+    await tester.tap(find.text('Slovenščina'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(add));
+    await tester.pumpAndSettle();
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.enterText(code, '7KQ4');
+    await load();
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.text('Limonada'), findsOneWidget);
+    expect(find.descendant(of: code, matching: find.text('7KQ4')), findsOne);
   });
 
   testWidgets('takes orders without a table only if the venue wants them, and '

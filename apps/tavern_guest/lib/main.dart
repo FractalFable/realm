@@ -4,6 +4,7 @@ import 'package:realm_core/realm_core.dart';
 import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
+import 'package:tavern_trivia/tavern_trivia.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
 import 'src/app.dart';
@@ -22,8 +23,11 @@ void main() {
         venueRepository: venue,
         menuRepository: ApiMenuRepository(api),
         eventRepository: ApiEventRepository(api),
+        triviaRepository: ApiTriviaRepository(api),
         orderRepository: ApiGuestOrderRepository(api),
         orderTokens: openOrderTokenStore(),
+        savedCart: openSavedText('cart'),
+        savedLanguage: openSavedText('language'),
         openPaymentPage: openPaymentPage,
         tableCode: tableCodeIn(Uri.base),
       ),

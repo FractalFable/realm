@@ -18,8 +18,13 @@ class OrderBoardScreen extends StatefulWidget {
     required this.isSoundOn,
     required this.onSoundChanged,
     super.key,
+    this.header,
     this.clock = DateTime.now,
   });
+
+  /// What else staff need here, above the orders. On a small screen it scrolls
+  /// away with them.
+  final Widget? header;
 
   /// Whether a new order or call rings.
   final bool isSoundOn;
@@ -59,105 +64,135 @@ class _OrderBoardScreenState extends State<OrderBoardScreen> {
   Widget build(BuildContext context) {
     final strings = BoardStrings.of(context);
     return BlocBuilder<OrderBoardCubit, OrderBoard>(
-      builder: (context, board) => Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  strings.title,
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-              ),
-              Semantics(
-                identifier: 'tavern_board_sound_button',
-                child: IconButton(
-                  key: const ValueKey('tavern_board_sound_button'),
-                  tooltip: widget.isSoundOn
-                      ? strings.soundOn
-                      : strings.soundOff,
-                  onPressed: () => widget.onSoundChanged(!widget.isSoundOn),
-                  icon: Icon(
-                    widget.isSoundOn
-                        ? Icons.notifications_active_outlined
-                        : Icons.notifications_off_outlined,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (board.orders != null && (board.error != null || !board.isLive))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  board.error == null ? strings.offline : strings.outdated,
-                  key: const ValueKey('tavern_board_connection'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            ),
-          TableCallStrip(
-            calls: board.calls ?? const [],
-            now: widget.clock(),
-            finishing: board.moving,
-            strings: strings,
-            onDone: (call) => unawaited(_finish(call, strings)),
-          ),
-          Expanded(child: _body(board, strings)),
-        ],
+      builder: (context, board) => LayoutBuilder(
+        builder: (context, constraints) {
+          final BoxConstraints(:maxWidth, :maxHeight) = constraints;
+          // Also a phone on its side, which has no room for a second list.
+          final isSmall = maxWidth < 840 || maxHeight < 480;
+          return isSmall
+              ? ListView(
+                  key: const ValueKey('tavern_board_list'),
+                  children: [
+                    ..._top(board, strings, isInList: true),
+                    ..._list(board, strings),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: .stretch,
+                  children: [
+                    ..._top(board, strings, isInList: false),
+                    Expanded(child: _columnsOf(board, strings)),
+                  ],
+                );
+        },
       ),
     );
   }
 
-  Widget _body(OrderBoard board, BoardStrings strings) =>
-      switch (board.orders) {
-        null when board.error != null => Center(
-          child: Column(
-            mainAxisSize: .min,
-            spacing: 16,
-            children: [
-              Text(strings.explain(board.error!), textAlign: .center),
-              Semantics(
-                identifier: 'tavern_board_retry_button',
-                child: FilledButton(
-                  key: const ValueKey('tavern_board_retry_button'),
-                  onPressed: context.read<OrderBoardCubit>().refresh,
-                  child: Text(strings.retry),
-                ),
-              ),
-            ],
+  /// Everything above the orders.
+  List<Widget> _top(
+    OrderBoard board,
+    BoardStrings strings, {
+    required bool isInList,
+  }) => [
+    ?widget.header,
+    Row(
+      children: [
+        Expanded(
+          child: Text(
+            strings.title,
+            style: Theme.of(context).textTheme.headlineSmall,
           ),
         ),
-        null => Center(
-          child: CircularProgressIndicator(semanticsLabel: strings.loading),
+        Semantics(
+          identifier: 'tavern_board_sound_button',
+          child: IconButton(
+            key: const ValueKey('tavern_board_sound_button'),
+            tooltip: widget.isSoundOn ? strings.soundOn : strings.soundOff,
+            onPressed: () => widget.onSoundChanged(!widget.isSoundOn),
+            icon: Icon(
+              widget.isSoundOn
+                  ? Icons.notifications_active_outlined
+                  : Icons.notifications_off_outlined,
+            ),
+          ),
         ),
-        [] => Center(child: Text(strings.empty, textAlign: .center)),
-        final orders => LayoutBuilder(
-          builder: (context, constraints) => constraints.maxWidth >= 840
-              ? Row(
-                  crossAxisAlignment: .start,
-                  spacing: 16,
-                  children: [
-                    for (final status in _columns)
-                      Expanded(
-                        child: ListView(
-                          key: ValueKey('tavern_board_${status.name}'),
-                          children: _group(status, orders, board, strings),
-                        ),
-                      ),
-                  ],
-                )
-              : ListView(
-                  key: const ValueKey('tavern_board_list'),
-                  children: [
-                    for (final status in _columns)
-                      if (orders.any((order) => order.status == status))
-                        ..._group(status, orders, board, strings),
-                  ],
+      ],
+    ),
+    if (board.orders != null && (board.error != null || !board.isLive))
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Semantics(
+          liveRegion: true,
+          child: Text(
+            board.error == null ? strings.offline : strings.outdated,
+            key: const ValueKey('tavern_board_connection'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+      ),
+    TableCallStrip(
+      calls: board.calls ?? const [],
+      now: widget.clock(),
+      finishing: board.moving,
+      strings: strings,
+      onDone: (call) => unawaited(_finish(call, strings)),
+      isInList: isInList,
+    ),
+  ];
+
+  /// What there is instead of orders, or `null` if there are some.
+  Widget? _message(OrderBoard board, BoardStrings strings) =>
+      switch (board.orders) {
+        null when board.error != null => Column(
+          mainAxisSize: .min,
+          spacing: 16,
+          children: [
+            Text(strings.explain(board.error!), textAlign: .center),
+            Semantics(
+              identifier: 'tavern_board_retry_button',
+              child: FilledButton(
+                key: const ValueKey('tavern_board_retry_button'),
+                onPressed: context.read<OrderBoardCubit>().refresh,
+                child: Text(strings.retry),
+              ),
+            ),
+          ],
+        ),
+        null => CircularProgressIndicator(semanticsLabel: strings.loading),
+        [] => Text(strings.empty, textAlign: .center),
+        _ => null,
+      };
+
+  /// The groups below each other, without the empty ones.
+  List<Widget> _list(OrderBoard board, BoardStrings strings) => [
+    if (_message(board, strings) case final message?)
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 48),
+        child: Center(child: message),
+      )
+    else
+      for (final status in _columns)
+        if (board.orders!.any((order) => order.status == status))
+          ..._group(status, board.orders!, board, strings),
+  ];
+
+  /// The groups next to each other.
+  Widget _columnsOf(OrderBoard board, BoardStrings strings) =>
+      switch (_message(board, strings)) {
+        final message? => Center(child: message),
+        null => Row(
+          crossAxisAlignment: .start,
+          spacing: 16,
+          children: [
+            for (final status in _columns)
+              Expanded(
+                child: ListView(
+                  key: ValueKey('tavern_board_${status.name}'),
+                  children: _group(status, board.orders!, board, strings),
                 ),
+              ),
+          ],
         ),
       };
 

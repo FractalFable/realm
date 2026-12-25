@@ -67,7 +67,7 @@ void main() {
     await pump(tester);
     expect(find.text('12° / 4° · 2.4 mm'), findsOneWidget);
     expect(_key('day_2'), findsNothing); // Nobody knows yet.
-    expect(find.text('Weather: Example Weather'), findsOneWidget);
+    expect(find.text('Weather · Example Weather'), findsOneWidget);
     await tester.tap(_key('day_1'));
     await tester.pumpAndSettle();
     expect(find.text('Monday'), findsOneWidget);
@@ -83,7 +83,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     await pump(tester);
     expect(find.text('12° / 4° · 2,4 mm'), findsOneWidget);
-    expect(find.text('Vreme: Example Weather'), findsOneWidget);
+    expect(find.text('Vreme · Example Weather'), findsOneWidget);
   });
 
   testWidgets('says so without a forecast, and tries again', (tester) async {

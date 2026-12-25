@@ -133,6 +133,7 @@ export 'src/venue/repositories/postgres_venue_repository.dart';
 export 'src/venue/repositories/venue_repository.dart';
 export 'src/venue_code/repositories/venue_code_repository.dart';
 export 'src/venue_code/services/venue_code_service.dart';
+export 'src/weather/arso.dart';
 export 'src/weather/met_norway.dart';
 export 'src/weather/services/weather_service.dart';
 export 'src/weather/weather_provider.dart';
