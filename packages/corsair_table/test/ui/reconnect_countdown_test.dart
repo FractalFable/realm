@@ -39,14 +39,24 @@ class _FakeWebSocket implements WebSocket {
 
 class _FlakyMatchSessionRepository extends FakeMatchSessionRepository {
   int failNextConnects = 0;
+  int disconnectCount = 0;
+  final Map<String, Completer<void>> connectGates = {};
 
   @override
   Future<void> connect(String matchId) async {
+    final gate = connectGates.remove(matchId);
+    if (gate != null) await gate.future;
     if (failNextConnects > 0) {
       failNextConnects--;
       throw Exception('Transient socket failure');
     }
     await super.connect(matchId);
+  }
+
+  @override
+  Future<void> disconnect() async {
+    disconnectCount++;
+    await super.disconnect();
   }
 }
 
@@ -353,6 +363,103 @@ void main() {
         );
       },
     );
+
+    test(
+      'stale joinOnlineMatch resolution does not disconnect newer session',
+      () async {
+        final repo = _FlakyMatchSessionRepository();
+        addTearDown(repo.dispose);
+        final m1Gate = Completer<void>();
+        repo.connectGates['m1'] = m1Gate;
+        final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+        addTearDown(cubit.close);
+
+        final join1 = cubit.joinOnlineMatch(matchId: 'm1');
+        await pumpEventQueue();
+        await cubit.joinOnlineMatch(matchId: 'm2');
+        final disconnectsAfterM2 = repo.disconnectCount;
+
+        m1Gate.complete();
+        await join1;
+        await pumpEventQueue();
+
+        expect(repo.isConnected, isTrue);
+        expect(repo.disconnectCount, disconnectsAfterM2);
+      },
+    );
+
+    test('mid-backoff snapshot keeps reconnecting true and exhausted resync send disconnects', () async {
+      final repo = _FlakyMatchSessionRepository();
+      addTearDown(repo.dispose);
+      final backoffGate = Completer<void>();
+      final cubit = TableCubit(
+        catalog: catalog,
+        onlineRepository: repo,
+        reconnectDelay: (_) => backoffGate.future,
+      );
+      addTearDown(cubit.close);
+
+      await cubit.joinOnlineMatch(matchId: 'online-rc');
+      repo.emit(
+        MatchSnapshotMessage(
+          state: p1Snapshot,
+          p1Handle: 'Captain',
+          p2Handle: 'Rival',
+        ),
+      );
+      await pumpEventQueue();
+
+      repo.emitDisconnect();
+      await pumpEventQueue();
+      expect((cubit.state as TableActive).reconnecting, isTrue);
+
+      repo.emit(
+        MatchSnapshotMessage(
+          state: p1Snapshot,
+          p1Handle: 'Captain',
+          p2Handle: 'Rival',
+        ),
+      );
+      await pumpEventQueue();
+      expect((cubit.state as TableActive).reconnecting, isTrue);
+
+      repo.sendError = Exception('Resync write failed');
+      backoffGate.complete();
+      await pumpEventQueue();
+
+      final latest = cubit.state as TableActive;
+      expect(latest.reconnecting, isFalse);
+      expect(latest.errorBanner, contains('Unable to reconnect'));
+      expect(repo.isConnected, isFalse);
+    });
+
+    test('close cancels in-flight reconnect without reconnecting', () async {
+      final repo = _FlakyMatchSessionRepository();
+      addTearDown(repo.dispose);
+      final backoffGate = Completer<void>();
+      final cubit = TableCubit(
+        catalog: catalog,
+        onlineRepository: repo,
+        reconnectDelay: (_) => backoffGate.future,
+      );
+
+      await cubit.joinOnlineMatch(matchId: 'online-rc');
+      repo.emit(
+        MatchSnapshotMessage(
+          state: p1Snapshot,
+          p1Handle: 'Captain',
+          p2Handle: 'Rival',
+        ),
+      );
+      await pumpEventQueue();
+
+      repo.emitDisconnect();
+      await pumpEventQueue();
+      await cubit.close();
+      backoffGate.complete();
+      await pumpEventQueue();
+      expect(repo.connectedMatchIds, ['online-rc']);
+    });
   });
 
   group('GameTableScreen reconnect banner and offline countdown chip', () {
@@ -453,6 +560,36 @@ void main() {
           find.byKey(const ValueKey('corsair_reconnecting_banner')),
           findsNothing,
         );
+
+        // Null deadline falls back to 'Opponent Offline'.
+        repo.emit(const MatchPresenceMessage(seat: .p2, connected: false));
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Opponent Offline'), findsOneWidget);
+
+        // Updating deadline mid-countdown recalculates remaining seconds.
+        repo.emit(
+          MatchPresenceMessage(
+            seat: .p2,
+            connected: false,
+            reconnectDeadlineMs: clockMs + 10000,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Opponent offline · 10s'), findsOneWidget);
+
+        // Past deadline clamps cleanly to 0s.
+        repo.emit(
+          MatchPresenceMessage(
+            seat: .p2,
+            connected: false,
+            reconnectDeadlineMs: clockMs - 5000,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Opponent offline · 0s'), findsOneWidget);
       });
     }
   });

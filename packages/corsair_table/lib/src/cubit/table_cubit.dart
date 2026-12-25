@@ -180,7 +180,8 @@ class TableCubit extends Cubit<TableState> {
     );
     try {
       await repository.connect(matchId);
-      if (isClosed || generation != _reconnectGeneration) {
+      if (generation != _reconnectGeneration) return;
+      if (isClosed) {
         await repository.disconnect();
         return;
       }
@@ -858,6 +859,7 @@ class TableCubit extends Cubit<TableState> {
             p1Handle: p1Handle,
             p2Handle: p2Handle,
             opponentConnected: _opponentConnectedFor(projected.viewer),
+            reconnecting: _reconnecting,
             opponentReconnectDeadlineMs: _opponentReconnectDeadlineFor(
               projected.viewer,
             ),
@@ -931,7 +933,8 @@ class TableCubit extends Cubit<TableState> {
       if (isClosed || generation != _reconnectGeneration) return;
       try {
         await repository.connect(matchId);
-        if (isClosed || generation != _reconnectGeneration) {
+        if (generation != _reconnectGeneration) return;
+        if (isClosed) {
           await repository.disconnect();
           return;
         }
@@ -945,8 +948,10 @@ class TableCubit extends Cubit<TableState> {
       } catch (_) {}
     }
     if (isClosed || generation != _reconnectGeneration) return;
-    _reconnecting = false;
-    _initialConnectSucceeded = false;
+    _cancelReconnect();
+    final afterCancel = _reconnectGeneration;
+    await _disconnectOnline();
+    if (isClosed || _reconnectGeneration != afterCancel) return;
     final suffix = error == null ? '' : ' ($error)';
     final message = 'Connection lost. Unable to reconnect.$suffix';
     final latest = state;
