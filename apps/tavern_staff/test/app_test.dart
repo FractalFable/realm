@@ -18,6 +18,7 @@ import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_recipes/tavern_recipes.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
+import 'package:tavern_songs_admin/tavern_songs_admin.dart';
 import 'package:tavern_staff/src/app.dart';
 import 'package:tavern_staff/src/muted_sounds.dart';
 import 'package:tavern_staff/src/order_board.dart';
@@ -97,6 +98,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -137,11 +139,80 @@ void main() {
           fiscalRepository: FakeFiscalRepository(isOn: false),
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
+          songRequestRepository: FakeSongRequestRepository(),
           weatherRepository: FakeWeatherRepository(),
         ),
       );
       await tester.pumpAndSettle();
       expect(find.text('7KQ4'), hasCode ? findsOneWidget : findsNothing);
+    }
+  });
+
+  testWidgets('staff see song requests in a section of their own', (
+    tester,
+  ) async {
+    final songs = FakeSongRequestRepository();
+    for (final hasSongs in [true, false]) {
+      await tester.pumpWidget(
+        TavernStaffApp(
+          key: ValueKey(hasSongs),
+          bootstrap: _venue.copyWith(
+            capabilities: VenueCapabilities(songRequestsEnabled: hasSongs),
+          ),
+          authRepository: _signedIn(),
+          staffRepository: FakeStaffRepository(const []),
+          menuRepository: _menu(),
+          tableRepository: FakeTableRepository(const []),
+          orderRepository: FakeOrderBoardRepository(),
+          ticketRepository: FakeTicketRepository(),
+          cashReportRepository: FakeCashReportRepository(),
+          shiftRepository: FakeShiftRepository(),
+          recipeRepository: FakeRecipeRepository(),
+          assistantRepository: FakeAssistantRepository(),
+          integrationRepository: FakeIntegrationRepository(),
+          billRepository: FakeBillRepository(),
+          notificationRepository: FakeNotificationRepository(),
+          pushDevice: FakePushDevice(),
+          statisticsRepository: FakeStatisticsRepository(),
+          eventRepository: FakeEventAdminRepository(),
+          photoPicker: FakePhotoPicker(),
+          fiscalRepository: FakeFiscalRepository(isOn: false),
+          stockRepository: FakeStockRepository(),
+          venueCodeRepository: FakeVenueCodeRepository(),
+          songRequestRepository: songs,
+          weatherRepository: FakeWeatherRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final section = find.byIcon(Icons.queue_music_outlined);
+      final more = find.byIcon(Icons.more_horiz);
+      if (!hasSongs) {
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        expect(section, findsNothing);
+        expect(songs.isListening, isFalse);
+        continue;
+      }
+      songs.arrive(
+        SongRequestDto(
+          id: 'a',
+          song: SongDto(title: 'Example Song'),
+          status: .waiting,
+          table: const GuestTableDto(name: '12', zone: null),
+          requestedAt: DateTime(2026, 6, 17, 20, 15),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final badge = find.byKey(const ValueKey('tavern_staff_waiting_songs'));
+      expect(
+        find.descendant(of: badge, matching: find.text('1')),
+        findsOneWidget,
+      );
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      await tester.tap(section);
+      await tester.pumpAndSettle();
+      expect(find.text('Example Song'), findsOneWidget);
     }
   });
 
@@ -161,6 +232,7 @@ void main() {
         photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
         cashReportRepository: FakeCashReportRepository(),
         bootstrap: _venue,
         authRepository: staff,
@@ -214,6 +286,7 @@ void main() {
         photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
         cashReportRepository: FakeCashReportRepository(),
         bootstrap: _venue,
         authRepository: staff,
@@ -279,6 +352,7 @@ void main() {
           fiscalRepository: FakeFiscalRepository(isOn: false),
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
+          songRequestRepository: FakeSongRequestRepository(),
         ),
       );
       await tester.pumpAndSettle();
@@ -332,6 +406,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -372,6 +447,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -449,6 +525,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -503,6 +580,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -548,6 +626,7 @@ void main() {
         photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         billRepository: FakeBillRepository(),
@@ -609,6 +688,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
         bootstrap: _venue,
         authRepository: auth,
         staffRepository: FakeStaffRepository(const []),
@@ -665,6 +745,7 @@ void main() {
         photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
         bootstrap: _venue,
         authRepository: auth,
         staffRepository: FakeStaffRepository(const []),
@@ -734,6 +815,7 @@ void main() {
           photoPicker: FakePhotoPicker(),
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
+          songRequestRepository: FakeSongRequestRepository(),
         ),
       );
       await tester.pumpAndSettle();
@@ -811,6 +893,7 @@ void main() {
       TavernStaffApp(
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -877,6 +960,7 @@ void main() {
         TavernStaffApp(
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
+          songRequestRepository: FakeSongRequestRepository(),
           bootstrap: _venue,
           authRepository: auth,
           staffRepository: FakeStaffRepository(const []),
@@ -1015,6 +1099,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -1091,6 +1176,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -1155,6 +1241,7 @@ void main() {
         photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
         bootstrap: _venue,
         authRepository: _signedIn(),
         staffRepository: FakeStaffRepository(const []),
@@ -1287,6 +1374,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
@@ -1508,6 +1596,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
         themeMode: .light,
       ),
     );
@@ -1544,6 +1633,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
         themeMode: .dark,
       ),
     );
@@ -1589,6 +1679,7 @@ void main() {
           photoPicker: FakePhotoPicker(),
           stockRepository: stock,
           venueCodeRepository: FakeVenueCodeRepository(),
+          songRequestRepository: FakeSongRequestRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
@@ -1644,6 +1735,7 @@ void main() {
         photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -1697,6 +1789,7 @@ void main() {
         photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -1740,6 +1833,7 @@ void main() {
         photoPicker: FakePhotoPicker(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -1809,6 +1903,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -1859,6 +1954,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -1942,6 +2038,7 @@ void main() {
           photoPicker: FakePhotoPicker(),
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
+          songRequestRepository: FakeSongRequestRepository(),
         ),
       );
       await tester.pumpAndSettle();
@@ -1994,6 +2091,7 @@ void main() {
           fiscalRepository: FakeFiscalRepository(isOn: false),
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
+          songRequestRepository: FakeSongRequestRepository(),
           themeMode: .light,
         ),
       );

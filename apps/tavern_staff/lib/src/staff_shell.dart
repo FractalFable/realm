@@ -7,6 +7,7 @@ import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
+import 'package:tavern_songs_admin/tavern_songs_admin.dart';
 
 import 'bill_closing.dart';
 import 'cash_up.dart';
@@ -18,6 +19,7 @@ import 'order_board.dart';
 import 'recipe_section.dart';
 import 'settings.dart';
 import 'shift_schedule.dart';
+import 'song_requests.dart';
 import 'staff_accounts.dart';
 import 'statistics.dart';
 import 'stock.dart';
@@ -52,6 +54,13 @@ class _StaffShellState extends State<StaffShell> {
     (key: 'cash', label: 'Cash up', icon: Icons.payments_outlined),
     (key: 'stock', label: 'Stock', icon: Icons.inventory_2_outlined),
   ];
+
+  /// Only if the venue takes song requests.
+  static const _Section _songs = (
+    key: 'songs',
+    label: 'Songs',
+    icon: Icons.queue_music_outlined,
+  );
 
   /// Only if the venue has a key for a language model.
   static const _Section _assistant = (
@@ -90,9 +99,11 @@ class _StaffShellState extends State<StaffShell> {
 
   static Widget _icon(_Section section) => Semantics(
     identifier: 'tavern_staff_nav_${section.key}',
-    child: section.key == 'orders'
-        ? OrdersIcon(icon: section.icon)
-        : Icon(section.icon),
+    child: switch (section.key) {
+      'orders' => OrdersIcon(icon: section.icon),
+      'songs' => SongsIcon(icon: section.icon),
+      _ => Icon(section.icon),
+    },
   );
 
   /// The buttons at the bottom of a phone. What does not fit is behind "More".
@@ -133,7 +144,9 @@ class _StaffShellState extends State<StaffShell> {
                 ],
                 child: Semantics(
                   identifier: 'tavern_staff_nav_more',
-                  child: const Icon(Icons.more_horiz),
+                  child: sections.skip(direct).contains(_songs)
+                      ? const SongsIcon(icon: Icons.more_horiz)
+                      : const Icon(Icons.more_horiz),
                 ),
               ),
               label: 'More',
@@ -146,7 +159,12 @@ class _StaffShellState extends State<StaffShell> {
   @override
   Widget build(BuildContext context) => OrderListener(
     child: BillKeeper(
-      child: FiscalKeeper(child: Builder(builder: _frame)),
+      child: FiscalKeeper(
+        child: SongKeeper(
+          isOn: widget.bootstrap.capabilities.songRequestsEnabled,
+          child: Builder(builder: _frame),
+        ),
+      ),
     ),
   );
 
@@ -155,6 +173,7 @@ class _StaffShellState extends State<StaffShell> {
     final isAdmin = session is SignedIn && session.session.role == .admin;
     final sections = [
       ..._forEveryone,
+      if (widget.bootstrap.capabilities.songRequestsEnabled) _songs,
       if (widget.bootstrap.capabilities.aiAssistantEnabled) _assistant,
       _settings,
       if (isAdmin) ..._forAdmins,
@@ -232,6 +251,7 @@ class _StaffShellState extends State<StaffShell> {
                                 widget.bootstrap.capabilities.weatherEnabled,
                           ),
                           'recipes' => const RecipeSection(),
+                          'songs' => const SongRequestsScreen(),
                           'stock' => const Stock(),
                           'assistant' => AssistantScreen(isAdmin: isAdmin),
                           'cash' => CashUp(

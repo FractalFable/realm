@@ -3,3 +3,4 @@ library;
 
 export 'src/cubit/song_requests_cubit.dart';
 export 'src/repositories/song_request_repository.dart';
+export 'src/ui/song_requests_screen.dart';
