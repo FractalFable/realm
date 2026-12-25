@@ -42,3 +42,7 @@ const triviaChangedEvent = 'trivia.changed';
 /// The type of the event that says that a guest has asked for a song, or that
 /// staff have decided about one. Fetch the requests again.
 const songsChangedEvent = 'songs.changed';
+
+/// The type of the event that says that staff have ticked something off, or
+/// that admins have changed the checklists. Fetch them again.
+const checklistsChangedEvent = 'checklists.changed';
