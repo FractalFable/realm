@@ -9,10 +9,13 @@ OrderDto sampleOrder(
   OrderStatus status = .placed,
   String? note,
   List<LocalizedText> options = const [],
+  String? pickupName,
 }) => OrderDto(
   id: 'o$number',
   number: number,
-  table: GuestTableDto(name: '$number', zone: 'Terrace'),
+  table: pickupName == null
+      ? GuestTableDto(name: '$number', zone: 'Terrace')
+      : GuestTableDto(name: pickupName, zone: null, isTakeaway: true),
   status: status,
   placedAt: noon,
   lines: [

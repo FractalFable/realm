@@ -36,10 +36,11 @@ class OrderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final serve = order.table.isTakeaway ? strings.handOver : strings.serve;
     final (next, label) = switch (order.status) {
       .placed => (OrderStatus.accepted, strings.accept),
       .accepted => (OrderStatus.ready, strings.markReady),
-      _ => (OrderStatus.served, strings.serve),
+      _ => (OrderStatus.served, serve),
     };
     return Card.outlined(
       child: Padding(
@@ -118,7 +119,7 @@ class OrderCard extends StatelessWidget {
                           value: .served,
                           child: Semantics(
                             identifier: 'tavern_board_serve_item',
-                            child: Text(strings.serve),
+                            child: Text(serve),
                           ),
                         ),
                       PopupMenuItem(

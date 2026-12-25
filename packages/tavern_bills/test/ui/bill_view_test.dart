@@ -85,6 +85,23 @@ void main() {
     expect(find.text('1 × Soup'), findsOneWidget);
   });
 
+  testWidgets('a takeaway bill is paid, but not moved', (tester) async {
+    repository.bills = [
+      ...repository.bills,
+      sampleBill('Eva', orders: [sampleOrder(4)], isTakeaway: true),
+    ];
+    await pumpBills(tester, repository);
+    expect(find.text('Takeaway: Eva'), findsOneWidget);
+    await tap(tester, 'open_Eva');
+    expect(tester.widget<Text>(key('due')).data, '€15.90');
+    expect(key('move_button'), findsNothing);
+    expect(key('move_order_4'), findsNothing);
+    await tap(tester, 'close_button');
+    await tap(tester, 'open_1');
+    expect(key('move_button'), findsOneWidget);
+    expect(key('move_order_1'), findsOneWidget);
+  });
+
   testWidgets('moves one order, and closes after the last one', (tester) async {
     await pumpBills(tester, repository);
     await tap(tester, 'open_1');

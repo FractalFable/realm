@@ -90,6 +90,25 @@ void main() {
     expect(find.text('With lime, No foam'), findsOneWidget);
   });
 
+  testWidgets('says who collects an order', (tester) async {
+    repository.orders = [
+      sampleOrder(4, status: .accepted, pickupName: 'Eva'),
+      sampleOrder(5, status: .ready),
+    ];
+    await pump(tester);
+    expect(find.text('Takeaway: Eva'), findsOneWidget);
+    expect(find.text('Served'), findsOneWidget); // Table 5.
+    expect(find.text('Collected'), findsNothing);
+    await tap(tester, 'more_4');
+    expect(find.text('Collected'), findsOneWidget);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    await tap(tester, 'next_4');
+    await tester.tap(find.text('Collected'));
+    await tester.pumpAndSettle();
+    expect(repository.orders.single.number, 5);
+  });
+
   testWidgets('can skip to served, and cancels only after a question', (
     tester,
   ) async {

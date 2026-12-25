@@ -278,6 +278,9 @@ class _BillViewState extends State<BillView> {
 
   void _choose(PartChoice choice) => setState(() => _choice = choice);
 
+  /// A takeaway order is at no table, so there is none to move it from.
+  bool get _canMove => !_bill.table.table.isTakeaway;
+
   /// Whether there is something to pay, and no payment to settle before that.
   bool _canChoose(BillsState state) =>
       _bill.due.minorUnits > 0 && !state.unanswered.containsKey(_bill.id);
@@ -361,15 +364,16 @@ class _BillViewState extends State<BillView> {
           ),
       ],
       const SizedBox(height: 16),
-      control(
-        'move_button',
-        (key) => OutlinedButton.icon(
-          key: key,
-          onPressed: _isActing ? null : () => unawaited(_move()),
-          icon: const Icon(Icons.drive_file_move_outlined),
-          label: Text(strings.moveBill),
+      if (_canMove)
+        control(
+          'move_button',
+          (key) => OutlinedButton.icon(
+            key: key,
+            onPressed: _isActing ? null : () => unawaited(_move()),
+            icon: const Icon(Icons.drive_file_move_outlined),
+            label: Text(strings.moveBill),
+          ),
         ),
-      ),
     ];
   }
 
@@ -391,15 +395,16 @@ class _BillViewState extends State<BillView> {
             style: Theme.of(context).textTheme.titleSmall,
           ),
         ),
-        control(
-          'move_order_${order.number}',
-          (key) => IconButton(
-            key: key,
-            tooltip: '${strings.moveOrder}: ${strings.order(order.number)}',
-            onPressed: _isActing ? null : () => unawaited(_move(order)),
-            icon: const Icon(Icons.drive_file_move_outlined),
+        if (_canMove)
+          control(
+            'move_order_${order.number}',
+            (key) => IconButton(
+              key: key,
+              tooltip: '${strings.moveOrder}: ${strings.order(order.number)}',
+              onPressed: _isActing ? null : () => unawaited(_move(order)),
+              icon: const Icon(Icons.drive_file_move_outlined),
+            ),
           ),
-        ),
       ],
     ),
     for (final (index, line) in order.lines.indexed) ...[

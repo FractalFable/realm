@@ -38,11 +38,17 @@ BillDto sampleBill(
   String table, {
   required List<OrderDto> orders,
   List<PaymentDto> payments = const [],
+  bool isTakeaway = false,
 }) {
   final total = orders.fold(euros(0), (sum, order) => sum + order.total);
   return BillDto(
     id: 'b$table',
-    table: sampleTable(table),
+    table: isTakeaway
+        ? BillTableDto(
+            id: 'b$table',
+            table: GuestTableDto(name: table, zone: null, isTakeaway: true),
+          )
+        : sampleTable(table),
     openedAt: noon,
     orders: orders,
     payments: payments,
