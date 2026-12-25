@@ -21,10 +21,11 @@ final class PostgresMenuRepository(final Pool<void> _database)
       isolationLevel: .repeatableRead,
       accessMode: .readOnly,
     ),
-    _load,
+    readMenu,
   );
 
-  static Future<MenuDto> _load(TxSession tx) async {
+  /// Reads the menu within a transaction.
+  static Future<MenuDto> readMenu(TxSession tx) async {
     final groups = await readItemGroups(tx);
     final rows = await tx.execute('''
 SELECT c.id AS category_id, c.name AS category_name,

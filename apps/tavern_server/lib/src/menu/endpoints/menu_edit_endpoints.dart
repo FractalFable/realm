@@ -39,6 +39,12 @@ void registerMenuEditEndpoints(
   handle(saveMenuCategory, admin, menu.saveCategory);
   handle(moveMenuCategory, admin, menu.moveCategory);
   handle(deleteMenuCategory, admin, (body) => menu.deleteCategory(body.id));
+  app.handleAs(
+    importMenu,
+    admin,
+    (_, _, body) => menu.import(body),
+    maxBodyBytes: 1024 * 1024,
+  );
   if (hasOptions) {
     handle(setMenuOptionAvailability, anyone, menu.setOptionAvailability);
     handle(saveOptionGroup, admin, menu.saveOptionGroup);
