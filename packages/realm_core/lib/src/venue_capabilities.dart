@@ -27,6 +27,10 @@ class const VenueCapabilities({
   /// together with [onlineOrderingEnabled].
   final bool takeawayEnabled = false,
 
+  /// Whether guests at a table need the code that they can read in the venue to
+  /// order. Only together with [onlineOrderingEnabled].
+  final bool venueCodeEnabled = false,
+
   /// Whether staff can see the weather forecast for the venue.
   final bool weatherEnabled = false,
 }) {
@@ -39,6 +43,7 @@ class const VenueCapabilities({
         paymentsEnabled: _readBoolField(json, 'paymentsEnabled'),
         itemOptionsEnabled: _readBoolField(json, 'itemOptionsEnabled'),
         takeawayEnabled: _readBoolField(json, 'takeawayEnabled'),
+        venueCodeEnabled: _readBoolField(json, 'venueCodeEnabled'),
         weatherEnabled: _readBoolField(json, 'weatherEnabled'),
       );
 
@@ -50,6 +55,7 @@ class const VenueCapabilities({
     'paymentsEnabled': paymentsEnabled,
     'itemOptionsEnabled': itemOptionsEnabled,
     'takeawayEnabled': takeawayEnabled,
+    'venueCodeEnabled': venueCodeEnabled,
     'weatherEnabled': weatherEnabled,
   };
 
@@ -61,6 +67,7 @@ class const VenueCapabilities({
     bool? paymentsEnabled,
     bool? itemOptionsEnabled,
     bool? takeawayEnabled,
+    bool? venueCodeEnabled,
     bool? weatherEnabled,
   }) => VenueCapabilities(
     aiAssistantEnabled: aiAssistantEnabled ?? this.aiAssistantEnabled,
@@ -69,6 +76,7 @@ class const VenueCapabilities({
     paymentsEnabled: paymentsEnabled ?? this.paymentsEnabled,
     itemOptionsEnabled: itemOptionsEnabled ?? this.itemOptionsEnabled,
     takeawayEnabled: takeawayEnabled ?? this.takeawayEnabled,
+    venueCodeEnabled: venueCodeEnabled ?? this.venueCodeEnabled,
     weatherEnabled: weatherEnabled ?? this.weatherEnabled,
   );
 
@@ -82,6 +90,7 @@ class const VenueCapabilities({
           other.paymentsEnabled == paymentsEnabled &&
           other.itemOptionsEnabled == itemOptionsEnabled &&
           other.takeawayEnabled == takeawayEnabled &&
+          other.venueCodeEnabled == venueCodeEnabled &&
           other.weatherEnabled == weatherEnabled;
 
   @override
@@ -92,6 +101,7 @@ class const VenueCapabilities({
     paymentsEnabled,
     itemOptionsEnabled,
     takeawayEnabled,
+    venueCodeEnabled,
     weatherEnabled,
   );
 
@@ -103,5 +113,6 @@ class const VenueCapabilities({
       'paymentsEnabled: $paymentsEnabled, '
       'itemOptionsEnabled: $itemOptionsEnabled, '
       'takeawayEnabled: $takeawayEnabled, '
+      'venueCodeEnabled: $venueCodeEnabled, '
       'weatherEnabled: $weatherEnabled)';
 }
