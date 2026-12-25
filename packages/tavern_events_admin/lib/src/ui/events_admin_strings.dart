@@ -70,6 +70,34 @@ enum EventsAdminStrings {
     'Dogodek in njegova fotografija bosta trajno izbrisana.',
   );
 
+  String get close => _pick('Close', 'Zapri');
+  String get choosePhoto => _pick('Choose a photo', 'Izberi fotografijo');
+  String get removePhoto => _pick('Remove the photo', 'Odstrani fotografijo');
+  String get addingPhotos => _pick('Adding photos', 'Dodajanje fotografij');
+  String get deletePhotoQuestion => _pick(
+    'The photo is gone for good after this.',
+    'Fotografija bo trajno izbrisana.',
+  );
+
+  /// Names the photo at place [number].
+  String photo(int number) => '${_pick('Photo', 'Fotografija')} $number';
+
+  /// Says how many photos are done.
+  String progress(int done, int count) =>
+      _pick('$done of $count done', 'Končano: $done od $count');
+
+  /// Says how many photos the server has now.
+  String added(int added, int count) =>
+      _pick('$added of $count added.', 'Dodanih: $added od $count.');
+
+  /// Says that [count] files are no pictures.
+  String unreadable(int count) => _pick(
+    'This device cannot read ${count == 1 ? 'one file' : '$count files'} as a '
+        'photo, so we left ${count == 1 ? 'it' : 'them'} out.',
+    'Naprava ne more prebrati vseh datotek kot fotografije. '
+        'Izpuščenih: $count.',
+  );
+
   /// Writes [date] with its weekday.
   String date(DateTime date) => switch (this) {
     .en => const DefaultMaterialLocalizations().formatFullDate(date),

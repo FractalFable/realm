@@ -1,5 +1,9 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:realm_protocol/realm_protocol.dart';
 
+import '../cubit/events_admin_cubit.dart';
+import '../repositories/event_admin_repository.dart';
 import 'events_admin_strings.dart';
 
 /// Builds a control whose key is also its identifier for tests and previews.
@@ -13,9 +17,33 @@ void say(ScaffoldMessengerState messenger, String text) => messenger
   ..clearSnackBars()
   ..showSnackBar(SnackBar(content: Text(text)));
 
+/// Deletes what is called [name] with [delete], if the person is sure. Says in
+/// [text] what that does. Returns whether it is gone.
+///
+/// Needs an [EventsAdminCubit] above [context].
+Future<bool> deleteAfterAsking(
+  BuildContext context, {
+  required String name,
+  required String text,
+  required Future<ApiResult<void>> Function(EventAdminRepository events) delete,
+}) async {
+  final strings = EventsAdminStrings.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final cubit = context.read<EventsAdminCubit>();
+  if (!await _confirmDelete(context, name: name, text: text)) {
+    return false;
+  }
+  final result = await cubit.change(delete);
+  // The app checks who is signed in after a refusal, and these buttons go.
+  if (result.errorOrNull case final error? when !isRefusal(error)) {
+    say(messenger, strings.explain(error));
+  }
+  return result.isOk;
+}
+
 /// Asks whether to delete what is called [name], after saying in [text] what
 /// that does.
-Future<bool> confirmDelete(
+Future<bool> _confirmDelete(
   BuildContext context, {
   required String name,
   required String text,

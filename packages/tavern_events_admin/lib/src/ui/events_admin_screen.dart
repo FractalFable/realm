@@ -3,16 +3,25 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/events_admin_cubit.dart';
+import '../photos/photo_picker.dart';
 import 'event_form.dart';
 import 'events_admin_controls.dart';
 import 'events_admin_strings.dart';
+import 'photo_upload.dart';
 
 /// The venue's events, for admins.
 ///
 /// Needs an [EventsAdminCubit] above it.
 class EventsAdminScreen extends StatelessWidget {
   /// Creates the screen.
-  const EventsAdminScreen({super.key, this.clock = DateTime.now});
+  const EventsAdminScreen({
+    required this.picker,
+    super.key,
+    this.clock = DateTime.now,
+  });
+
+  /// Finds photos on the device.
+  final PhotoPicker picker;
 
   /// Tells the time at the venue.
   final DateTime Function() clock;
@@ -60,8 +69,12 @@ class EventsAdminScreen extends StatelessWidget {
     for (final event in all.events) {
       (event.time.isOverAt(now) ? past : coming).add(event);
     }
-    Widget row(EventDto event) =>
-        _EventRow(key: ValueKey('event ${event.id}'), event: event, now: now);
+    Widget row(EventDto event) => _EventRow(
+      key: ValueKey('event ${event.id}'),
+      event: event,
+      now: now,
+      picker: picker,
+    );
     return ListView(
       children: [
         SectionHeader(
@@ -143,13 +156,19 @@ class SectionHeader extends StatelessWidget {
   );
 }
 
-enum _Action { edit, delete }
+enum _Action { edit, choosePhoto, removePhoto, delete }
 
 class _EventRow extends StatelessWidget {
-  const _EventRow({required this.event, required this.now, super.key});
+  const _EventRow({
+    required this.event,
+    required this.now,
+    required this.picker,
+    super.key,
+  });
 
   final EventDto event;
   final DateTime now;
+  final PhotoPicker picker;
 
   @override
   Widget build(BuildContext context) {
@@ -163,6 +182,7 @@ class _EventRow extends StatelessWidget {
             (key) => ListTile(
               key: key,
               contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              leading: PhotoThumbnail(photo: event.photo),
               title: Text(title),
               subtitle: Text(
                 [
@@ -183,6 +203,17 @@ class _EventRow extends StatelessWidget {
             itemBuilder: (_) => [
               for (final (action, icon, label) in [
                 (_Action.edit, Icons.edit_outlined, strings.edit),
+                (
+                  _Action.choosePhoto,
+                  Icons.add_a_photo_outlined,
+                  strings.choosePhoto,
+                ),
+                if (event.photo != null)
+                  (
+                    _Action.removePhoto,
+                    Icons.hide_image_outlined,
+                    strings.removePhoto,
+                  ),
                 (_Action.delete, Icons.delete_outlined, strings.delete),
               ])
                 PopupMenuItem(
@@ -206,24 +237,32 @@ class _EventRow extends StatelessWidget {
     );
   }
 
-  Future<void> _act(BuildContext context, _Action action) async {
-    if (action == .edit) {
-      return await editEvent(context, now: now, event: event);
-    }
+  Future<void> _act(BuildContext context, _Action action) {
     final strings = EventsAdminStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final cubit = context.read<EventsAdminCubit>();
-    if (!await confirmDelete(
-      context,
-      name: event.title.resolve(strings.name),
-      text: strings.deleteEventQuestion,
-    )) {
-      return;
-    }
-    final result = await cubit.change((events) => events.deleteEvent(event.id));
-    // The app checks who is signed in after a refusal, and these buttons go.
-    if (result.errorOrNull case final error? when !isRefusal(error)) {
-      say(messenger, strings.explain(error));
-    }
+    return switch (action) {
+      .edit => editEvent(context, now: now, event: event),
+      .choosePhoto => uploadPhotos(
+        context,
+        picker,
+        id: event.id,
+        isMultiple: false,
+        send: (events, request) => events.setEventPhoto(request),
+      ),
+      .removePhoto => switch (event.photo) {
+        null => Future.value(), // It went while the menu was open.
+        final photo => deleteAfterAsking(
+          context,
+          name: strings.photo(1),
+          text: strings.deletePhotoQuestion,
+          delete: (events) => events.deletePhoto(photo.id),
+        ),
+      },
+      .delete => deleteAfterAsking(
+        context,
+        name: event.title.resolve(strings.name),
+        text: strings.deleteEventQuestion,
+        delete: (events) => events.deleteEvent(event.id),
+      ),
+    };
   }
 }

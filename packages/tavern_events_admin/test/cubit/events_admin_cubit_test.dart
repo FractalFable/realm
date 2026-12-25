@@ -112,7 +112,7 @@ void main() {
         FakePhotoFile(isReadable: false),
         FakePhotoFile(),
       ], progress);
-      expect((upload.unreadable, upload.error), (1, null));
+      expect((upload.added, upload.unreadable, upload.error), (2, 1, null));
       expect(progress, [1, 2, 3]);
       expect(all().galleries.last.photos, hasLength(2));
     });
