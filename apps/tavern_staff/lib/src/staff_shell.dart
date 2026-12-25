@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
+import 'package:tavern_checklists/tavern_checklists.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
 import 'package:tavern_songs_admin/tavern_songs_admin.dart';
@@ -12,6 +13,7 @@ import 'package:tavern_venue/tavern_venue.dart';
 
 import 'bill_closing.dart';
 import 'cash_up.dart';
+import 'checklists.dart';
 import 'event_publishing.dart';
 import 'fiscal_receipts.dart';
 import 'floor_section.dart';
@@ -59,6 +61,7 @@ class _StaffShellState extends State<StaffShell> {
     (key: 'bills', label: 'Bills', icon: Icons.point_of_sale_outlined),
     (key: 'menu', label: 'Menu', icon: Icons.restaurant_menu_outlined),
     (key: 'shifts', label: 'Shifts', icon: Icons.calendar_month_outlined),
+    (key: 'checklists', label: 'Checklists', icon: Icons.checklist_outlined),
     (key: 'recipes', label: 'Recipes', icon: Icons.menu_book_outlined),
     (key: 'cash', label: 'Cash up', icon: Icons.payments_outlined),
     (key: 'stock', label: 'Stock', icon: Icons.inventory_2_outlined),
@@ -118,6 +121,7 @@ class _StaffShellState extends State<StaffShell> {
     child: switch (section.key) {
       'orders' => OrdersIcon(icon: section.icon),
       'songs' => SongsIcon(icon: section.icon),
+      'checklists' => ChecklistsIcon(icon: section.icon),
       _ => Icon(section.icon),
     },
   );
@@ -160,9 +164,7 @@ class _StaffShellState extends State<StaffShell> {
                 ],
                 child: Semantics(
                   identifier: 'tavern_staff_nav_more',
-                  child: sections.skip(direct).contains(_songs)
-                      ? const SongsIcon(icon: Icons.more_horiz)
-                      : const Icon(Icons.more_horiz),
+                  child: MoreIcon(hasSongs: sections.contains(_songs)),
                 ),
               ),
               label: 'More',
@@ -178,7 +180,7 @@ class _StaffShellState extends State<StaffShell> {
       child: FiscalKeeper(
         child: SongKeeper(
           isOn: widget.bootstrap.capabilities.songRequestsEnabled,
-          child: Builder(builder: _frame),
+          child: ChecklistKeeper(child: Builder(builder: _frame)),
         ),
       ),
     ),
@@ -296,6 +298,7 @@ class _StaffShellState extends State<StaffShell> {
                             hasWeather:
                                 widget.bootstrap.capabilities.weatherEnabled,
                           ),
+                          'checklists' => const ChecklistsScreen(),
                           'recipes' => const RecipeSection(),
                           'songs' => const SongRequestsScreen(),
                           'stock' => const Stock(),
