@@ -116,6 +116,37 @@ void main() {
     );
   });
 
+  test(
+    'says once that a guest wants a table, and nothing about them',
+    () async {
+      final venue = await open();
+      await subscribe(venue.waiter);
+      final times = await venue.guest.call(getReservationTimes, _none);
+      final day = times.valueOrNull!.days.last;
+      final request = RequestReservationRequest(
+        token: .random(),
+        at: day.date.add(Duration(minutes: day.times.first)),
+        guests: 4,
+        name: 'Eva',
+        phone: '+15550100123',
+      );
+      for (var tries = 0; tries < 2; tries++) {
+        expect(
+          (await venue.guest.call(requestReservation, request)).isOk,
+          isTrue,
+        );
+      }
+      await venue.guest.call(
+        cancelReservation,
+        CancelReservationRequest(request.token),
+      );
+      await until(() => service.messages.isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      final (endpoint: _, :body) = service.messages.single;
+      expect(jsonDecode(phone.decrypt(body)), {'notice': 'reservation'});
+    },
+  );
+
   test('says nothing about who collects an order', () async {
     final venue = await open();
     await subscribe(venue.waiter);

@@ -68,6 +68,7 @@ Open **Settings → Features**. A change counts at once, but pages that are alre
 | :--- | :--- | :--- |
 | **Ordering at the table** | on | Guests order and call the staff from their table, at any hour. Without it, they only read the menu |
 | **Takeaway** | off | Anybody with the address can order and collect, but only while you are open. Enter your opening hours first: without any, you count as always open. It asks for your time zone, such as `Europe/Ljubljana`, and needs ordering at the table. Staff can **Pause** it above the orders |
+| **Reservations** | off | Anybody with the address can ask for a table, up to 60 days ahead, with a name and a phone number. Somebody has to answer them under **Reservations**. Needs your opening hours and your time zone, as takeaway does. A guest's details are deleted a day after the visit. If you turn it off, you still see those that you have |
 | **Venue code** | off | Guests at a table type four characters, so that nobody orders from home. As soon as it is on, write the code from **Orders** on a board, or nobody can order |
 | **Song requests** | off | Guests at a table ask for songs, which staff see under **Songs**. Somebody has to play them |
 | **Choices and extras** | on | Items on the menu can have choices and paid extras |

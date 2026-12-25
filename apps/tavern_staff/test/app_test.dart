@@ -151,6 +151,7 @@ void main() {
     VenueBootstrap served() => _venue.copyWith(
       capabilities: VenueCapabilities(
         songRequestsEnabled: features.features.isOn(.songRequests),
+        reservationsEnabled: features.features.isOn(.reservations),
         triviaEnabled: features.features.isOn(.trivia),
         venueCodeEnabled: features.features.isOn(.venueCode),
       ),
@@ -220,13 +221,21 @@ void main() {
     // Another admin turns something on while somebody looks at the orders.
     await tap(find.text('Orders'));
     expect(find.text('7KQ4'), findsNothing);
+    expect(find.text('Reservations'), findsNothing);
     features
-      ..features = features.features.after(
-        const ChangeFeatureRequest(feature: .venueCode, isOn: true),
-      )
+      ..features = features.features
+          .after(const ChangeFeatureRequest(feature: .venueCode, isOn: true))
+          .after(
+            const ChangeFeatureRequest(
+              feature: .reservations,
+              isOn: true,
+              timeZone: 'UTC',
+            ),
+          )
       ..changeElsewhere();
     await tester.pumpAndSettle();
     expect(find.text('7KQ4'), findsOneWidget);
+    expect(find.text('Reservations'), findsOneWidget);
   });
 
   testWidgets('an open app follows changes to the branding', (tester) async {

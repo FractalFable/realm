@@ -46,7 +46,7 @@ class FeaturesDto({
     final canOrder = wanted.contains(TavernFeature.onlineOrdering);
     return switch (feature) {
       .takeaway when !canOrder => .ordering,
-      .takeaway when timeZone == null => .timeZone,
+      .takeaway || .reservations when timeZone == null => .timeZone,
       .venueCode
           when !canOrder && !wanted.contains(TavernFeature.songRequests) =>
         .orderingOrSongs,
@@ -127,7 +127,8 @@ class const ChangeFeatureRequest({
   required final TavernFeature feature,
   required final bool isOn,
 
-  /// For [TavernFeature.takeaway]: where the venue's clock is.
+  /// For [TavernFeature.takeaway] and [TavernFeature.reservations], which share
+  /// it: where the venue's clock is.
   final String? timeZone,
 
   /// For [TavernFeature.weather]: where to forecast it.

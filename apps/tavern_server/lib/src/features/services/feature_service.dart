@@ -34,8 +34,9 @@ class FeatureService._(
   /// there is a forecast, and calls [onChanged] after each change.
   ///
   /// The [problems] say what is wrong with the server's own settings for a
-  /// feature. Throws a [StateError] with the first one, or if takeaway's time
-  /// zone does not exist, unless an admin has decided about that feature.
+  /// feature. Throws a [StateError] with the first one, or if the time zone does
+  /// not exist and a feature needs it, unless an admin has decided about that
+  /// feature.
   static Future<FeatureService> open(
     FeatureRepository repository, {
     required FeaturesDto defaults,
@@ -66,9 +67,10 @@ class FeatureService._(
     );
     await service._read();
     final all = {
-      if (!isUsable && defaults.wanted.contains(TavernFeature.takeaway))
-        TavernFeature.takeaway:
-            'TIME_ZONE must be a name such as Europe/London, not "$timeZone".',
+      if (!isUsable)
+        for (final feature in _onTheClock.intersection(defaults.wanted))
+          feature:
+              'TIME_ZONE must be a name such as Europe/London, not "$timeZone".',
       ...problems,
     };
     for (final MapEntry(key: feature, value: problem) in all.entries) {
@@ -105,6 +107,7 @@ class FeatureService._(
   VenueCapabilities get capabilities => VenueCapabilities(
     onlineOrderingEnabled: _now.isOn(.onlineOrdering),
     takeawayEnabled: _now.isOn(.takeaway),
+    reservationsEnabled: _now.isOn(.reservations),
     venueCodeEnabled: _now.isOn(.venueCode),
     songRequestsEnabled: _now.isOn(.songRequests),
     itemOptionsEnabled: _now.isOn(.itemOptions),
@@ -137,9 +140,10 @@ class FeatureService._(
     }
     final feature = request.feature;
     final timeZone = request.timeZone;
+    final needsClock = _onTheClock.contains(feature);
     // It would change another feature behind the admin's back.
-    if (timeZone != null && feature != .takeaway) {
-      return _refuse('timeZone', 'Only takeaway needs a time zone.');
+    if (timeZone != null && !needsClock) {
+      return _refuse('timeZone', 'This does not need a time zone.');
     }
     if (feature != .weather) {
       if (request.weatherPlace != null) {
@@ -157,7 +161,7 @@ class FeatureService._(
     final next = _now.after(request);
     if (request.isOn) {
       // Also while ordering is off, or it would be missing later.
-      if (feature == .takeaway && next.timeZone == null) {
+      if (needsClock && next.timeZone == null) {
         return _refuse('timeZone', 'This needs a time zone.');
       }
       switch (next.needOf(feature)) {
@@ -178,7 +182,7 @@ class FeatureService._(
         ChangeFeatureRequest(
           feature: feature,
           isOn: request.isOn,
-          timeZone: feature == .takeaway ? next.timeZone : null,
+          timeZone: needsClock ? next.timeZone : null,
           weatherPlace: feature == .weather ? next.weatherPlace : null,
           weatherSource: feature == .weather ? next.weatherSource : null,
         ),
@@ -230,6 +234,9 @@ class FeatureService._(
       _onChanged?.call();
     }
   }
+
+  /// What guests can use only at the right time by the venue's one clock.
+  static const Set<TavernFeature> _onTheClock = {.takeaway, .reservations};
 
   static final _timeZone = RegExp(r'^[A-Za-z0-9_+/-]{1,64}$');
 

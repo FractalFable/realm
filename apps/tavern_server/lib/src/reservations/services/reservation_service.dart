@@ -16,6 +16,9 @@ class ReservationService(
 
   /// Called after every change is stored, such as to tell the staff's screens.
   final void Function()? _onChanged,
+
+  /// Called after a guest has asked for a table, but not when they repeat it.
+  final void Function()? _onRequested,
 }) {
   /// When guests can come.
   Future<ReservationTimesDto> times() async => ReservationTimesDto(
@@ -49,6 +52,9 @@ class ReservationService(
         true => null,
       },
     );
+    if (result.valueOrNull?.isNew ?? false) {
+      _onRequested?.call();
+    }
     return _announced(request.token, result);
   }
 

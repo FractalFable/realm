@@ -19,6 +19,9 @@ enum StaffNotice {
   /// A guest has ordered something to take away.
   takeaway,
 
+  /// A guest asks for a table on some day.
+  reservation,
+
   /// A guest wants somebody to come.
   waiter,
 
@@ -32,7 +35,7 @@ typedef _Sender = ({SenderKey key, WebPushClient client});
 ///
 /// Whoever holds a locked phone can read a notification. So it says only what
 /// happened and at which table: never what was ordered, a price, or a name. For
-/// takeaway, there is only a name, so it says nothing but that.
+/// takeaway and reservations, there is only a name, so it says nothing but that.
 class PushService(
   final PushRepository _browsers, {
 
@@ -86,9 +89,10 @@ class PushService(
   Future<void> unsubscribe(CurrentSession current) =>
       _browsers.delete(current.idHash);
 
-  /// Tells every browser that something happened at [table]. Call it after that
-  /// is stored, and do not wait for it: this can take a while, and never fails.
-  Future<void> notify(StaffNotice notice, GuestTableDto table) =>
+  /// Tells every browser that something happened, at [table] if it was at one.
+  /// Call it after that is stored, and do not wait for it: this can take a
+  /// while, and never fails.
+  Future<void> notify(StaffNotice notice, [GuestTableDto? table]) =>
       _guarded(() async {
         final sender = await _loadSender();
         if (sender == null) {
@@ -100,7 +104,10 @@ class PushService(
         }
         final text = jsonEncode({
           'notice': notice.name,
-          if (!table.isTakeaway) ...{'table': table.name, 'zone': table.zone},
+          if (table != null && !table.isTakeaway) ...{
+            'table': table.name,
+            'zone': table.zone,
+          },
         });
         final sending = <Future<void>>[];
         for (final browser in browsers) {
