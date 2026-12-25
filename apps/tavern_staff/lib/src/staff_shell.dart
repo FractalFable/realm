@@ -215,7 +215,10 @@ class _StaffShellState extends State<StaffShell> {
                         padding: const EdgeInsets.all(16),
                         child: switch (active.key) {
                           'receipts' => const FiscalReceiptsScreen(),
-                          'orders' => const OrderBoardSection(),
+                          'orders' => OrderBoardSection(
+                            hasVenueCode:
+                                widget.bootstrap.capabilities.venueCodeEnabled,
+                          ),
                           'floor' => const FloorSection(),
                           'bills' => const BillsScreen(),
                           'menu' => MenuEditing(

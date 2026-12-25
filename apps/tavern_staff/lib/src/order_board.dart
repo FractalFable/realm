@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
+import 'package:tavern_venue_code/tavern_venue_code.dart';
 
 import 'muted_sounds.dart';
 import 'station_display.dart';
@@ -61,10 +62,13 @@ class _Ring extends InheritedWidget {
 }
 
 /// The orders section, for everyone who is signed in. It needs an
-/// [OrderListener] above it.
+/// [OrderListener] and, with [hasVenueCode], a [VenueCodeRepository] above it.
 class OrderBoardSection extends StatelessWidget {
   /// Creates the section.
-  const OrderBoardSection({super.key});
+  const OrderBoardSection({this.hasVenueCode = false, super.key});
+
+  /// Whether guests need a code to order at a table, which staff see here.
+  final bool hasVenueCode;
 
   @override
   Widget build(BuildContext context) {
@@ -96,6 +100,20 @@ class OrderBoardSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
+        if (hasVenueCode) ...[
+          BlocProvider(
+            create: (context) {
+              // Answers can come after the person has left this section.
+              final sessions = context.read<SessionCubit>();
+              return VenueCodeCubit(
+                context.read<VenueCodeRepository>(),
+                onRefused: () => unawaited(sessions.refresh()),
+              )..start();
+            },
+            child: const VenueCodeBar(),
+          ),
+          const SizedBox(height: 8),
+        ],
         Expanded(
           child: OrderBoardScreen(
             isSoundOn: !muted.state.contains(_sound),

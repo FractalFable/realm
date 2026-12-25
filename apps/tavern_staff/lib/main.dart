@@ -19,6 +19,7 @@ import 'package:tavern_stock/tavern_stock.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
 import 'package:tavern_venue/tavern_venue.dart';
+import 'package:tavern_venue_code/tavern_venue_code.dart';
 import 'package:tavern_weather/tavern_weather.dart';
 
 import 'src/app.dart';
@@ -44,6 +45,7 @@ void main() {
         recipeRepository: ApiRecipeRepository(api),
         statisticsRepository: ApiStatisticsRepository(api),
         stockRepository: ApiStockRepository(api),
+        venueCodeRepository: ApiVenueCodeRepository(api),
         assistantRepository: ApiAssistantRepository(api),
         integrationRepository: ApiIntegrationRepository(api),
         billRepository: ApiBillRepository(api),
