@@ -13,7 +13,7 @@ This repository targets **Claude Code**. Everything agent-related is committed, 
 | [`.flutter-version`](../.flutter-version) | Single Flutter pin shared by CI and the cloud hook (bump `FLUTTER_SHA256` in the hook with it) |
 | [`.claude/settings.json`](../.claude/settings.json) | Dart auto-format hook, SessionStart hook, safe command allowlist, `.env` read deny, `CLAUDE_CODE_SUBAGENT_MODEL` default |
 | [`.mcp.json`](../.mcp.json) | `dart` MCP server (`dart mcp-server --enable flutter_app_lifecycle`); Claude Code asks once to approve it |
-| [`.github/workflows/check.yml`](../.github/workflows/check.yml) | CI running `./scripts/check.sh --quiet`; the required check for auto-merge |
+| [`.github/workflows/check.yml`](../.github/workflows/check.yml) | CI running `./scripts/check.sh --quiet` in three parallel shares; the required check for auto-merge |
 
 Personal overrides go in `.claude/settings.local.json` (gitignored).
 
