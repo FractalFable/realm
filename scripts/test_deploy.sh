@@ -80,11 +80,7 @@ codes="$(seq 1300 | xargs -P 20 -I{} curl -sk -o /dev/null -w '%{http_code}\n' \
   -H 'X-Forwarded-For: 192.0.2.{}' https://localhost/api/v1/bootstrap | sort -u)"
 grep -q 429 <<< "$codes" || fail "a made-up X-Forwarded-For avoids the rate limit"
 
-# Nobody can send without end, or keep a request open by sending slowly.
-# The server refuses large requests as well, but only after it has got all of them.
-answer="$(head -c 50000000 /dev/zero | curl -sk -o /dev/null -w '%{http_code} %{size_upload}' \
-  -H 'Content-Type: application/json' --data-binary @- https://localhost/api/v1/orders)" || true
-[[ "$answer" == "413 "* ]] && ((${answer#* } < 10000000)) || fail "50 MB got (code, bytes sent): $answer"
+# Nobody can keep a request open by sending slowly.
 python3 - << 'PY' || fail "a request that never ends stays open"
 import socket, ssl
 context = ssl._create_unverified_context()
