@@ -8,15 +8,24 @@ import '../cubit/statistics_cubit.dart';
 import 'sales_view.dart';
 import 'statistics_controls.dart';
 import 'statistics_strings.dart';
+import 'till_sales_view.dart';
+import 'till_strings.dart';
 
 /// How much the venue sold in a day, a week or a month. Needs a
 /// [StatisticsCubit] above it.
-class StatisticsScreen extends StatelessWidget {
+class StatisticsScreen extends StatefulWidget {
   /// Creates the screen.
   const StatisticsScreen({super.key, this.clock = DateTime.now});
 
   /// Tells the time at the venue.
   final DateTime Function() clock;
+
+  @override
+  State<StatisticsScreen> createState() => _StatisticsScreenState();
+}
+
+class _StatisticsScreenState extends State<StatisticsScreen> {
+  bool _showsTill = false;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +43,10 @@ class StatisticsScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 _periodBar(context, strings, state.period),
                 const SizedBox(height: 8),
+                if (_showsTill || _hasTill(state)) ...[
+                  _sourceSwitch(context),
+                  const SizedBox(height: 8),
+                ],
                 ...switch (state) {
                   StatisticsLoading() => [
                     Padding(
@@ -60,6 +73,14 @@ class StatisticsScreen extends StatelessWidget {
                       ),
                     ),
                   ],
+                  StatisticsReady(:final period, :final till) when _showsTill =>
+                    [
+                      TillSalesView(
+                        period: period,
+                        till: till,
+                        today: SalesPeriod.dayOf(widget.clock()),
+                      ),
+                    ],
                   StatisticsReady(:final period, :final statistics) => [
                     SalesView(period: period, statistics: statistics),
                   ],
@@ -69,6 +90,39 @@ class StatisticsScreen extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  /// Whether the venue has a till, or had one in this time.
+  static bool _hasTill(StatisticsState state) => switch (state) {
+    StatisticsReady(:final till?) =>
+      till.isConnected || till.currencies.isNotEmpty,
+    _ => false,
+  };
+
+  Widget _sourceSwitch(BuildContext context) {
+    final strings = TillStrings.of(context);
+    return Align(
+      alignment: .centerLeft,
+      child: SegmentedButton<bool>(
+        showSelectedIcon: false,
+        segments: [
+          for (final (value, id, label) in [
+            (false, 'from_tavern', strings.fromTavern),
+            (true, 'from_till', strings.fromTill),
+          ])
+            ButtonSegment(
+              value: value,
+              label: Semantics(
+                identifier: 'tavern_statistics_$id',
+                child: Text(label, key: ValueKey('tavern_statistics_$id')),
+              ),
+            ),
+        ],
+        selected: {_showsTill},
+        onSelectionChanged: (chosen) =>
+            setState(() => _showsTill = chosen.single),
+      ),
     );
   }
 
@@ -101,7 +155,7 @@ class StatisticsScreen extends StatelessWidget {
     SalesPeriod period,
   ) {
     final cubit = context.read<StatisticsCubit>();
-    final today = SalesPeriod.dayOf(clock());
+    final today = SalesPeriod.dayOf(widget.clock());
     final isCurrent = period.contains(today);
     void show(SalesPeriod period) => unawaited(cubit.show(period));
     return Wrap(

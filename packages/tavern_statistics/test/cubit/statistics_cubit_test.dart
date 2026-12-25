@@ -19,7 +19,12 @@ void main() {
       StatisticsCubit(repository, now: now, onRefused: () => refusals++);
 
   final week = SalesPeriod(.week, DateTime.utc(2026, 12, 28));
-  final ready = StatisticsReady(week, SalesStatisticsDto([sampleSales()]));
+  final noTill = TillStatisticsDto(isConnected: false);
+  final ready = StatisticsReady(
+    week,
+    SalesStatisticsDto([sampleSales()]),
+    till: noTill,
+  );
 
   blocTest<StatisticsCubit, StatisticsState>(
     'loads this week, fails, and can try again',
@@ -60,7 +65,11 @@ void main() {
     expect: () => [
       StatisticsLoading(week),
       StatisticsLoading(week.previous),
-      StatisticsReady(week.previous, SalesStatisticsDto(const [])),
+      StatisticsReady(
+        week.previous,
+        SalesStatisticsDto(const []),
+        till: noTill,
+      ),
     ],
   );
 
@@ -73,6 +82,34 @@ void main() {
       expect(await cubit.refresh(), offline);
     },
     expect: () => [StatisticsLoading(week), ready],
+  );
+
+  blocTest<StatisticsCubit, StatisticsState>(
+    "asks for the till's sales on the same dates, and does without them",
+    setUp: () => repository
+      ..till = sampleTill()
+      ..tillErrors.add(offline),
+    build: build,
+    act: (cubit) async {
+      await cubit.load();
+      expect(await cubit.refresh(), isNull);
+      // What is there stays.
+      repository.tillErrors.add(offline);
+      expect(await cubit.refresh(), offline);
+    },
+    expect: () => [
+      StatisticsLoading(week),
+      StatisticsReady(week, SalesStatisticsDto([sampleSales()])),
+      StatisticsReady(
+        week,
+        SalesStatisticsDto([sampleSales()]),
+        till: sampleTill(),
+      ),
+    ],
+    verify: (_) => expect(repository.tillRequests.last.toJson(), {
+      'firstDay': '2026-12-28',
+      'lastDay': '2027-01-03',
+    }),
   );
 
   test('reports a refusal, also after it has closed', () async {
