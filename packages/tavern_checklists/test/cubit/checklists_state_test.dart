@@ -16,7 +16,7 @@ void main() {
     now: DateTime.utc(2026, 6, day, hour, minute),
   );
 
-  test('sorts what is due now by its end', () {
+  test('sorts what is due now by its end, and the rest by its start', () {
     final lists = [
       sample('Closing', starts: '23:00', ends: '02:00'),
       sample('Deep clean', days: {.monday}),
@@ -31,6 +31,9 @@ void main() {
     );
     expect(now.current.map((round) => round.isLate), [true, false, false]);
     expect(now.waiting, 3);
+    final (list, round) = now.later.single;
+    expect(list.name, 'Deep clean');
+    expect(round.startsAt, DateTime.utc(2026, 6, 22, 16));
   });
 
   test('a repeated round replaces the one before it', () {
@@ -55,6 +58,7 @@ void main() {
     ChecklistDto from(int hour, int minute) =>
         sample('Opening', changedAt: DateTime(2026, 6, 17, hour, minute));
     expect(at(18, [from(17, 0)]).current, isEmpty);
+    expect(at(18, [from(17, 0)]).later, hasLength(1));
     expect(at(18, [from(16, 59)]).current.single.isLate, isTrue);
   });
 

@@ -67,6 +67,19 @@ final class ChecklistsReady extends ChecklistsState {
     ]..sort((a, b) => a.round.endsAt.compareTo(b.round.endsAt)),
   );
 
+  /// The checklists without a [current] round, with their next one. Those that
+  /// begin first are at the top.
+  late final List<(ChecklistDto, ChecklistRound)> later = () {
+    final open = {for (final round in current) round.checklist.id};
+    return List<(ChecklistDto, ChecklistRound)>.unmodifiable(
+      <(ChecklistDto, ChecklistRound)>[
+        for (final checklist in all.checklists)
+          if (!open.contains(checklist.id))
+            (checklist, checklist.schedule.nextAfter(now)),
+      ]..sort((a, b) => a.$2.startsAt.compareTo(b.$2.startsAt)),
+    );
+  }();
+
   @override
   int get waiting => current.where((round) => !round.isDone).length;
 
