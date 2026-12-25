@@ -31,7 +31,8 @@ class const VenueCapabilities({
   final bool songRequestsEnabled = false,
 
   /// Whether guests at a table need the code that they can read in the venue to
-  /// order. Only together with [onlineOrderingEnabled].
+  /// order, and to ask for songs. Only together with [onlineOrderingEnabled] or
+  /// [songRequestsEnabled].
   final bool venueCodeEnabled = false,
 
   /// Whether staff can see the weather forecast for the venue.

@@ -377,6 +377,38 @@ void main() {
       expect(await server.exitCode, 0);
     });
 
+    test('protects songs with the code, also without orders', () async {
+      final server = await start([], {
+        'DATABASE_URL': postgres.url(await postgres.createDatabase()),
+        'ONLINE_ORDERING': 'false',
+        'VENUE_CODE': 'true',
+        'SONG_REQUESTS': 'true',
+      });
+      addTearDown(server.kill);
+      final line = await server.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .firstWhere((line) => line.contains('listening on'));
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      final request = await client.get(
+        '127.0.0.1',
+        int.parse(line.split(':').last),
+        getVenueBootstrap.path,
+      );
+      final json = jsonDecode(await utf8.decodeStream(await request.close()));
+      final VenueCapabilities(
+        :onlineOrderingEnabled,
+        :songRequestsEnabled,
+        :venueCodeEnabled,
+      ) = VenueBootstrap.fromJson(json as Map<String, Object?>)
+          .capabilities;
+      expect(
+        (onlineOrderingEnabled, songRequestsEnabled, venueCodeEnabled),
+        (false, true, true),
+      );
+    });
+
     test('prints a setup link until there is an admin', () async {
       final env = {
         'DATABASE_URL': postgres.url(await postgres.createDatabase()),

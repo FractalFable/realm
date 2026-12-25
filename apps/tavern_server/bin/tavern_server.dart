@@ -277,6 +277,9 @@ Future<void> _serve() async {
   final hasVenueCode = _readSwitch('VENUE_CODE', ifUnset: false);
   final takeawayTimeZone = _readTakeawayTimeZone();
 
+  // Off by default, because somebody has to play the songs.
+  final hasSongRequests = _readSwitch('SONG_REQUESTS', ifUnset: false);
+
   final weatherClient = http.Client();
   final weather = _readWeather(weatherClient, publicUrl: publicUrl);
 
@@ -329,14 +332,19 @@ Future<void> _serve() async {
       push: database?.push,
       venueCode: database?.venueCode,
       takeaway: takeaway,
+      songs: database?.songs,
       capabilities: VenueCapabilities(
         // On by default. Without a database there is nowhere to keep anything.
         eventsEnabled: database != null && hasEvents,
         triviaEnabled: database != null && hasTrivia,
         onlineOrderingEnabled: database != null && isOrderingOn,
         itemOptionsEnabled: areOptionsOn,
-        venueCodeEnabled: database != null && isOrderingOn && hasVenueCode,
+        venueCodeEnabled:
+            database != null &&
+            (isOrderingOn || hasSongRequests) &&
+            hasVenueCode,
         takeawayEnabled: isOrderingOn && takeaway != null,
+        songRequestsEnabled: database != null && hasSongRequests,
       ),
       trustProxy: _setting('TRUST_PROXY') == 'true',
     );
