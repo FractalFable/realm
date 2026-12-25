@@ -50,7 +50,7 @@ Saving does not check a key. **Settings → Server health** shows how the last u
 
 Tavern does not use the keys for email and text messages yet.
 
-**A Besteron test account**: turn on **This is a test account** when you add its key. Tavern then marks bills as paid although no money arrives, and a connected till would report them as real sales. So use it only before you open and before you connect the till, and replace the key with the real one after that.
+**A Besteron test account**: turn on **This is a test account** when you add its key. Tavern then marks bills as paid although no money arrives, and a connected till would report them as real sales. So use it only before you open, and replace the key with the real one before you connect the till.
 
 **The till**, under **Settings → Till**:
 
