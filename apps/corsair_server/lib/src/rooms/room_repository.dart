@@ -230,6 +230,19 @@ WHERE id = @id:uuid'''),
     });
   }
 
+  /// Marks waiting rooms created before [cutoff] as finished and returns the
+  /// number of expired rooms.
+  Future<int> expireWaitingOlderThan(DateTime cutoff) async {
+    final result = await _pool.execute(
+      Sql.named('''
+UPDATE rooms
+SET status = 'finished'
+WHERE status = 'waiting' AND created_at < @cutoff:timestamptz'''),
+      parameters: {'cutoff': cutoff.toUtc()},
+    );
+    return result.affectedRows;
+  }
+
   /// Marks any room associated with [matchId] as finished.
   Future<void> markMatchFinished(String matchId) async {
     if (!isUuid(matchId)) {

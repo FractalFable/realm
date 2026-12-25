@@ -436,12 +436,12 @@ void main() {
       postgres,
       disconnectGrace: const Duration(seconds: 5),
     );
-    final (p1, _) = await registerTestPlayer(
+    final (p1, p1Session) = await registerTestPlayer(
       server,
       email: 'load-p1@example.com',
       handle: 'LoadCaptainA',
     );
-    final (p2, _) = await registerTestPlayer(
+    final (p2, p2Session) = await registerTestPlayer(
       server,
       email: 'load-p2@example.com',
       handle: 'LoadCaptainB',
@@ -456,17 +456,28 @@ void main() {
     final p2Deck = await saveStarterDeck(p2, color: .blue);
     final catalog = buildStarterCatalog();
 
-    final matchIds = <String>[];
-    for (var i = 0; i < _concurrentMatchCount; i++) {
-      matchIds.add(
-        await _createRoomMatch(
-          host: p1,
-          guest: p2,
-          hostDeckId: p1Deck.id,
-          guestDeckId: p2Deck.id,
-          index: i,
-        ),
+    // Create the first match via rooms; seed the remaining 19 directly so a
+    // single test pair can stress-test 20 concurrent WS rooms despite the
+    // single-active-match guard on createRoom/joinRoom.
+    final matchIds = <String>[
+      await _createRoomMatch(
+        host: p1,
+        guest: p2,
+        hostDeckId: p1Deck.id,
+        guestDeckId: p2Deck.id,
+        index: 0,
+      ),
+    ];
+    for (var i = 1; i < _concurrentMatchCount; i++) {
+      final created = await server.database.matches.createMatch(
+        mode: 'room',
+        p1AccountId: p1Session.accountId,
+        p2AccountId: p2Session.accountId,
+        p1Deck: buildStarterDeck(.red),
+        p2Deck: buildStarterDeck(.blue),
       );
+      expect(created.isOk, isTrue, reason: 'createMatch $i failed');
+      matchIds.add(created.valueOrNull!.meta.id);
     }
 
     final counts = await Future.wait([

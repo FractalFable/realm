@@ -31,6 +31,7 @@ final class CorsairDatabase._(
   final int _maxInboundBytes,
   final int _maxMessagesPerWindow,
   final Duration _rateLimitWindow,
+  final Duration _staleRoomTtl,
   final PasswordHasher _hasher,
   final DateTime Function() _clock,
 ) {
@@ -50,6 +51,7 @@ final class CorsairDatabase._(
     int maxInboundBytes = 16 * 1024,
     int maxMessagesPerWindow = 60,
     Duration rateLimitWindow = const Duration(seconds: 5),
+    Duration staleRoomTtl = const Duration(minutes: 30),
     PasswordHasher hasher = const PasswordHasher(),
     DateTime Function() clock = DateTime.now,
   }) async {
@@ -92,6 +94,7 @@ final class CorsairDatabase._(
       maxInboundBytes,
       maxMessagesPerWindow,
       rateLimitWindow,
+      staleRoomTtl,
       hasher,
       clock,
     );
@@ -159,6 +162,7 @@ final class CorsairDatabase._(
     decks,
     matches,
     profiles,
+    staleRoomTtl: _staleRoomTtl,
     clock: _clock,
     onChanged: () => live.publish(CorsairLiveEvents.roomsChanged),
   );

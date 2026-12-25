@@ -108,6 +108,7 @@ Future<RunningCorsairServer> openCorsairServer(
   int maxInboundBytes = 16 * 1024,
   int maxMessagesPerWindow = 60,
   Duration rateLimitWindow = const Duration(seconds: 5),
+  Duration staleRoomTtl = const Duration(minutes: 30),
   DateTime Function() clock = DateTime.now,
 }) async {
   final databaseUrl = postgres.url(await postgres.createDatabase());
@@ -127,6 +128,7 @@ Future<RunningCorsairServer> openCorsairServer(
     maxInboundBytes: maxInboundBytes,
     maxMessagesPerWindow: maxMessagesPerWindow,
     rateLimitWindow: rateLimitWindow,
+    staleRoomTtl: staleRoomTtl,
     clock: clock,
   ))!;
 
