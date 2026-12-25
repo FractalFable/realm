@@ -56,6 +56,7 @@ import 'src/venue/endpoints/branding_endpoints.dart';
 import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
 import 'src/venue/services/branding_service.dart';
+import 'src/venue/services/opening_hours_service.dart';
 import 'src/venue_code/endpoints/venue_code_endpoints.dart';
 import 'src/venue_code/services/venue_code_gate.dart';
 import 'src/venue_code/services/venue_code_service.dart';
@@ -137,6 +138,7 @@ export 'src/trivia/services/trivia_service.dart';
 export 'src/venue/repositories/postgres_venue_repository.dart';
 export 'src/venue/repositories/venue_repository.dart';
 export 'src/venue/services/branding_service.dart';
+export 'src/venue/services/opening_hours_service.dart';
 export 'src/venue/services/png.dart';
 export 'src/venue_code/repositories/venue_code_repository.dart';
 export 'src/venue_code/services/venue_code_service.dart';
@@ -148,8 +150,8 @@ export 'src/weather/weather_provider.dart';
 /// Creates the Tavern [RelicApp] router, serving [venue] and [menu].
 ///
 /// Staff can sign in only with [staff], which needs a database, and can then
-/// change the [branding], the menu with [menuEditing], the [tables], the [shifts], the
-/// [recipes], and the API keys in [integrations].
+/// change the [branding], the [openingHours], the menu with [menuEditing], the
+/// [tables], the [shifts], the [recipes], and the API keys in [integrations].
 /// Guests can place [orders] if [capabilities] has online ordering turned on,
 /// and staff take payments for their [bills] and move them to other tables.
 /// With [takeaway], guests also order without a table, if [capabilities] has it
@@ -180,6 +182,7 @@ RelicApp createTavernServerApp({
   MenuRepository? menu,
   StaffService? staff,
   BrandingService? branding,
+  OpeningHoursService? openingHours,
   MenuEditService? menuEditing,
   TableService? tables,
   OrderService? orders,
@@ -278,6 +281,9 @@ RelicApp createTavernServerApp({
             staff.auth,
             logoReads: reads(),
           );
+        }
+        if (openingHours != null) {
+          registerOpeningHoursEndpoints(app, openingHours, staff.auth);
         }
         if (menuEditing != null) {
           registerMenuEditEndpoints(

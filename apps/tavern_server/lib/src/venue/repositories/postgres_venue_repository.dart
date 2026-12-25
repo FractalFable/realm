@@ -25,10 +25,6 @@ FROM (VALUES (1)) AS one LEFT JOIN venue ON true LEFT JOIN venue_logo ON true'''
     );
     final columns = rows.single.toColumnMap();
     final logoId = columns['logo_id'] as String?;
-    if (columns['name'] == null) {
-      final Venue(:branding) = InMemoryVenueRepository.placeholder;
-      return Venue(branding: branding, logoId: logoId);
-    }
     final weekly = <Weekday, List<OpeningPeriod>>{};
     for (final row in _rows(columns['weekly'])) {
       final day = Weekday.values[(row['weekday']! as int) - 1];
@@ -36,15 +32,18 @@ FROM (VALUES (1)) AS one LEFT JOIN venue ON true LEFT JOIN venue_logo ON true'''
     }
     return Venue(
       logoId: logoId,
-      branding: VenueBranding(
-        name: columns['name']! as String,
-        primaryColorArgb: columns['primary_color_argb']! as int,
-        tagline: columns['tagline'] as String?,
-        logoUrl: switch (columns['logo_url']) {
-          null => null,
-          final url => Uri.parse(url as String),
-        },
-      ),
+      // Admins can enter the hours before the name.
+      branding: columns['name'] == null
+          ? InMemoryVenueRepository.placeholder.branding
+          : VenueBranding(
+              name: columns['name']! as String,
+              primaryColorArgb: columns['primary_color_argb']! as int,
+              tagline: columns['tagline'] as String?,
+              logoUrl: switch (columns['logo_url']) {
+                null => null,
+                final url => Uri.parse(url as String),
+              },
+            ),
       openingHours: OpeningHoursDto(
         weekly: weekly,
         specialDays: [
@@ -109,11 +108,46 @@ ON CONFLICT (only_row) DO UPDATE SET id = excluded.id, file = excluded.file'''),
     return rows.firstOrNull?.first as Uint8List?;
   }
 
+  /// Changes the hours of a normal week, and leaves the special days.
+  Future<void> saveWeekly(Map<Weekday, List<OpeningPeriod>> weekly) =>
+      _database.runTx((tx) async {
+        await _lock(tx);
+        await tx.execute('DELETE FROM opening_periods');
+        await _insertWeekly(tx, weekly);
+      });
+
+  /// Takes the special days on the dates in [remove] out, and then puts those
+  /// in [add] in. Changes nothing if that is not possible, and says why.
+  Future<SpecialDaysProblem?> changeSpecialDays({
+    required List<DateTime> remove,
+    required List<SpecialDayDto> add,
+  }) async {
+    try {
+      await _database.runTx((tx) async {
+        await _lock(tx);
+        for (final day in remove) {
+          await tx.execute(
+            Sql.named('DELETE FROM special_days WHERE day = @day:date'),
+            parameters: {'day': day},
+          );
+        }
+        await _insertSpecialDays(tx, add);
+      });
+      return null;
+    } on UniqueViolationException {
+      return .taken;
+    } on ServerException catch (e) {
+      if (e.constraintName == 'special_periods_overlap') {
+        return .overlap;
+      }
+      rethrow;
+    }
+  }
+
   /// Replaces all details with [venue], or changes nothing if that fails. An
   /// uploaded logo stays, unless [venue] says where another one is.
   Future<void> replace(Venue venue) => _database.runTx((tx) async {
-    // Guests can still read the old details while a second import waits here.
-    await tx.execute('LOCK TABLE venue IN SHARE ROW EXCLUSIVE MODE');
+    await _lock(tx);
     await tx.execute('DELETE FROM special_days');
     await tx.execute('DELETE FROM opening_periods');
     await tx.execute('DELETE FROM venue');
@@ -132,8 +166,20 @@ VALUES (@name, @color:int8, @tagline, @logoUrl)'''),
     if (branding.logoUrl != null) {
       await tx.execute('DELETE FROM venue_logo');
     }
-    for (final MapEntry(key: day, value: periods)
-        in openingHours.weekly.entries) {
+    await _insertWeekly(tx, openingHours.weekly);
+    await _insertSpecialDays(tx, openingHours.specialDays);
+  });
+
+  /// Lets one change of the hours, or one import, follow the other. Guests can
+  /// still read the old details meanwhile.
+  static Future<void> _lock(TxSession tx) =>
+      tx.execute('LOCK TABLE venue IN SHARE ROW EXCLUSIVE MODE');
+
+  static Future<void> _insertWeekly(
+    TxSession tx,
+    Map<Weekday, List<OpeningPeriod>> weekly,
+  ) async {
+    for (final MapEntry(key: day, value: periods) in weekly.entries) {
       for (final period in periods) {
         await tx.execute(
           Sql.named('''
@@ -143,7 +189,13 @@ VALUES (@weekday:int4, @opensAt:int4, @closesAt:int4)'''),
         );
       }
     }
-    for (final day in openingHours.specialDays) {
+  }
+
+  static Future<void> _insertSpecialDays(
+    TxSession tx,
+    List<SpecialDayDto> days,
+  ) async {
+    for (final day in days) {
       await tx.execute(
         Sql.named(
           'INSERT INTO special_days (day, note) VALUES (@day:date, @note:jsonb)',
@@ -159,7 +211,16 @@ VALUES (@day:date, @opensAt:int4, @closesAt:int4)'''),
         );
       }
     }
-  });
+  }
+}
+
+/// Why special days could not be changed.
+enum SpecialDaysProblem {
+  /// There is already a special day on one of the dates.
+  taken,
+
+  /// One of them is still open when the next one opens.
+  overlap,
 }
 
 /// Rows that Postgres sent as JSON. `null` if there are none.
