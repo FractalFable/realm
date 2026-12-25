@@ -18,10 +18,17 @@ import 'trivia_host_strings.dart';
 /// Needs a [TriviaHostCubit] and a [TriviaQuestionsCubit] above it.
 class TriviaHostScreen extends StatefulWidget {
   /// Creates the screen.
-  const TriviaHostScreen({required this.canEditQuestions, super.key});
+  const TriviaHostScreen({
+    required this.canEditQuestions,
+    required this.board,
+    super.key,
+  });
 
   /// Whether this person is an admin.
   final bool canEditQuestions;
+
+  /// Where the big screen for a television is.
+  final Uri board;
 
   @override
   State<TriviaHostScreen> createState() => _TriviaHostScreenState();
@@ -91,6 +98,7 @@ class _TriviaHostScreenState extends State<TriviaHostScreen> {
               child: switch (state.game) {
                 null => _StartView(
                   last: quiz.game,
+                  board: widget.board,
                   onEditQuestions: widget.canEditQuestions
                       ? () => setState(() => _isEditing = true)
                       : null,
@@ -107,9 +115,14 @@ class _TriviaHostScreenState extends State<TriviaHostScreen> {
 
 /// Opens a quiz, and shows who has won the last one.
 class _StartView extends StatefulWidget {
-  const _StartView({required this.last, required this.onEditQuestions});
+  const _StartView({
+    required this.last,
+    required this.board,
+    required this.onEditQuestions,
+  });
 
   final TriviaGameDto? last;
+  final Uri board;
   final VoidCallback? onEditQuestions;
 
   @override
@@ -158,6 +171,12 @@ class _StartViewState extends State<_StartView> {
           const SizedBox(height: 32),
         ],
         Text(strings.intro),
+        const SizedBox(height: 8),
+        SelectableText(
+          strings.onTelevision(
+            widget.board.replace(queryParameters: {'lang': strings.name}),
+          ),
+        ),
         const SizedBox(height: 24),
         switch (questions.state) {
           TriviaQuestionsLoading() => const TriviaLoading(),

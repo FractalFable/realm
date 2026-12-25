@@ -38,7 +38,10 @@ void main() {
           BlocProvider.value(value: host),
           BlocProvider.value(value: all),
         ],
-        child: TriviaHostScreen(canEditQuestions: isAdmin),
+        child: TriviaHostScreen(
+          canEditQuestions: isAdmin,
+          board: Uri.parse('https://example.com/quiz'),
+        ),
       ),
       brightness: brightness,
       seed: seed,
@@ -65,6 +68,10 @@ void main() {
       game(.finished, number: 2),
     ]);
     await pump(tester);
+    expect(
+      find.textContaining('https://example.com/quiz?lang=en'),
+      findsOneWidget,
+    );
     await step(tester, 'open_button');
     expect((quiz.requests.single as StartTriviaRequest).toJson(), {
       'count': 2,
