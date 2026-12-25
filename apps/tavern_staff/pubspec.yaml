@@ -28,6 +28,7 @@ dependencies:
   tavern_fiscal: ^0.1.0
   tavern_floor: ^0.1.0
   tavern_health: ^0.1.0
+  tavern_hours_admin: ^0.1.0
   tavern_integrations: ^0.1.0
   tavern_menu_admin: ^0.1.0
   tavern_notifications: ^0.1.0

@@ -6,6 +6,7 @@ import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_branding/tavern_branding.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_health/tavern_health.dart';
+import 'package:tavern_hours_admin/tavern_hours_admin.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_venue/tavern_venue.dart';
@@ -13,12 +14,12 @@ import 'package:tavern_venue/tavern_venue.dart';
 import 'fiscal_receipts.dart';
 
 /// The settings section: notifications on this device, what the venue offers
-/// and, for admins, its branding, its API keys, its till and how the server is
-/// doing.
+/// and, for admins, its branding, its opening hours, its API keys, its till
+/// and how the server is doing.
 class SettingsSection extends StatefulWidget {
   /// Creates the section. It needs an [IntegrationRepository], a
   /// `FiscalRepository`, a [HealthRepository], a [BrandingRepository], a
-  /// [LogoPicker] and a [NotificationsCubit] above it.
+  /// [LogoPicker], a [HoursAdminRepository] and a [NotificationsCubit] above it.
   const SettingsSection({
     required this.capabilities,
     required this.isAdmin,
@@ -40,7 +41,7 @@ class SettingsSection extends StatefulWidget {
 }
 
 /// What only admins can open here.
-enum _Page { branding, keys, till, health }
+enum _Page { branding, hours, keys, till, health }
 
 class _SettingsSectionState extends State<SettingsSection> {
   _Page? _page;
@@ -64,6 +65,7 @@ class _SettingsSectionState extends State<SettingsSection> {
           Expanded(
             child: switch (page) {
               .branding => VenueLook(onChanged: widget.onBrandingChanged),
+              .hours => const VenueHours(),
               .keys => const ApiKeys(),
               .till => const TillSetup(),
               .health => const ServerHealth(),
@@ -103,6 +105,13 @@ class _SettingsSectionState extends State<SettingsSection> {
             icon: Icons.palette_outlined,
             title: 'Branding',
             subtitle: 'Name, colors and logo of the venue',
+          ),
+          _link(
+            .hours,
+            id: 'tavern_staff_hours',
+            icon: Icons.schedule,
+            title: 'Opening hours',
+            subtitle: 'Normal week, holidays and other special days',
           ),
           _link(
             .keys,
@@ -176,6 +185,29 @@ class VenueLook extends StatelessWidget {
         picker: context.read<LogoPicker>(),
         heading: (branding) => VenueTitle(branding: branding),
       ),
+    );
+  }
+}
+
+/// When the venue is open, for admins.
+class VenueHours extends StatelessWidget {
+  /// Creates the page. It needs a [HoursAdminRepository] above it.
+  const VenueHours({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // Answers can come after the admin has left this page.
+    final sessions = context.read<SessionCubit>();
+    return BlocProvider(
+      create: (context) {
+        final hours = HoursAdminCubit(
+          context.read<HoursAdminRepository>(),
+          onRefused: () => unawaited(sessions.refresh()),
+        );
+        unawaited(hours.load());
+        return hours;
+      },
+      child: const HoursAdminScreen(),
     );
   }
 }

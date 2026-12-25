@@ -13,6 +13,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
 import 'package:tavern_health/tavern_health.dart';
+import 'package:tavern_hours_admin/tavern_hours_admin.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
@@ -57,6 +58,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.integrationRepository,
     required this.healthRepository,
     required this.brandingRepository,
+    required this.hoursRepository,
     required this.logoPicker,
     required this.onBrandingChanged,
     required this.billRepository,
@@ -125,6 +127,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Changes the venue's branding.
   final BrandingRepository brandingRepository;
+
+  /// Reads and changes the opening hours.
+  final HoursAdminRepository hoursRepository;
 
   /// Finds a logo on this device.
   final LogoPicker logoPicker;
@@ -273,6 +278,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.integrationRepository),
         RepositoryProvider.value(value: widget.healthRepository),
         RepositoryProvider.value(value: widget.brandingRepository),
+        RepositoryProvider.value(value: widget.hoursRepository),
         RepositoryProvider.value(value: widget.logoPicker),
         RepositoryProvider.value(value: widget.billRepository),
         RepositoryProvider.value(value: widget.cashReportRepository),
