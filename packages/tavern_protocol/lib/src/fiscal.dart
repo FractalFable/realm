@@ -11,7 +11,7 @@ class const FiscalReceiptDto({
   /// Changes with every try. See [RetryFiscalReceiptRequest.version].
   required final int version,
 
-  /// Where the guests sat, such as `Terrace 4`.
+  /// Where the guests sat, such as `Terrace 4`, or who collected the order.
   required final String tableName,
 
   /// What they paid.
@@ -26,6 +26,9 @@ class const FiscalReceiptDto({
   /// For [FiscalProblem.articles] the ids of the items, cut off if they are
   /// many.
   final String? detail,
+
+  /// Whether [tableName] is the name of a guest who collected the order.
+  final bool isTakeaway = false,
 }) {
   /// Decodes a [FiscalReceiptDto] from JSON.
   factory FiscalReceiptDto.fromJson(Map<String, Object?> json) =>
@@ -44,6 +47,7 @@ class const FiscalReceiptDto({
         status: FiscalStatus.fromName(field(json, 'status')),
         problem: _problem(json),
         detail: field(json, 'detail'),
+        isTakeaway: field<bool?>(json, 'isTakeaway') ?? false,
       );
 
   /// Whether nothing happens until a staff member does something.
@@ -62,6 +66,7 @@ class const FiscalReceiptDto({
     'status': status.name,
     'problem': problem?.name,
     'detail': detail,
+    if (isTakeaway) 'isTakeaway': true,
   };
 
   @override
@@ -74,7 +79,8 @@ class const FiscalReceiptDto({
       other.closedAt.isAtSameMomentAs(closedAt) &&
       other.status == status &&
       other.problem == problem &&
-      other.detail == detail;
+      other.detail == detail &&
+      other.isTakeaway == isTakeaway;
 
   @override
   int get hashCode => Object.hash(billId, status, problem, detail);
@@ -102,6 +108,9 @@ class const FiscalCorrectionDto({
   /// The tax office's code on the receipt, unless staff made that themselves or
   /// it is not there yet.
   final String? officeCode,
+
+  /// Whether [tableName] is the name of a guest who collected the order.
+  final bool isTakeaway = false,
 }) {
   /// Decodes a [FiscalCorrectionDto] from JSON.
   factory FiscalCorrectionDto.fromJson(Map<String, Object?> json) =>
@@ -119,6 +128,7 @@ class const FiscalCorrectionDto({
               'Expected a time.',
             )),
         officeCode: field(json, 'officeCode'),
+        isTakeaway: field<bool?>(json, 'isTakeaway') ?? false,
       );
 
   /// Serializes this correction to JSON.
@@ -130,6 +140,7 @@ class const FiscalCorrectionDto({
     'amount': amount.toJson(),
     'createdAt': createdAt.toUtc().toIso8601String(),
     'officeCode': officeCode,
+    if (isTakeaway) 'isTakeaway': true,
   };
 
   @override
@@ -141,7 +152,8 @@ class const FiscalCorrectionDto({
       other.tableName == tableName &&
       other.amount == amount &&
       other.createdAt.isAtSameMomentAs(createdAt) &&
-      other.officeCode == officeCode;
+      other.officeCode == officeCode &&
+      other.isTakeaway == isTakeaway;
 
   @override
   int get hashCode => Object.hash(id, kind, billId, tableName, amount);

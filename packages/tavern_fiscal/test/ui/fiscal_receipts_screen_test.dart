@@ -66,6 +66,18 @@ void main() {
     expect(find.textContaining('Do not cancel that one'), findsOneWidget);
   });
 
+  testWidgets('says whose order it was without a table', (tester) async {
+    final repository = FakeFiscalRepository(
+      all: [
+        sampleReceipt('1', problem: .refused, isTakeaway: true),
+        sampleReceipt('2', problem: .refused),
+      ],
+    );
+    await pumpFiscal(tester, screen(repository));
+    expect(find.text('Takeaway: Terrace 1'), findsOneWidget);
+    expect(find.text('Table Terrace 2'), findsOneWidget);
+  });
+
   testWidgets('sends a refused sale again at once', (tester) async {
     final repository = FakeFiscalRepository(
       all: [sampleReceipt('1', problem: .refused, detail: 'No such price')],

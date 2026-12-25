@@ -123,13 +123,16 @@ void main() {
   );
 
   /// Sells one item, and has the guest pay [online] units of it.
-  Future<void> sell({int online = 0}) async {
+  Future<void> sell({int online = 0, String? pickupName}) async {
     final token = OrderToken.random();
     final tables = await venue.boss.call(getTables, _none);
     final order = await venue.guest.call(
       placeOrder,
       PlaceOrderRequest(
-        tableCode: tables.valueOrNull!.tables.single.code,
+        tableCode: pickupName == null
+            ? tables.valueOrNull!.tables.single.code
+            : null,
+        pickupName: pickupName,
         token: token,
         items: [OrderItemRequest(itemId: item.id, quantity: 1)],
         note: null,
@@ -230,6 +233,7 @@ INSERT INTO till_hours VALUES ('2026-12-21', 18, 1, 380), ('2026-12-23', 18, 1, 
     expect(waiting.receipts.single.status, FiscalStatus.queued);
     expect(waiting.receipts.single.total, item.price);
     expect(waiting.receipts.single.tableName, '1');
+    expect(waiting.receipts.single.isTakeaway, isFalse);
     await work();
     expect(till.sales, hasLength(1));
     expect((await receipts()).receipts.single.status, FiscalStatus.issued);
@@ -238,6 +242,27 @@ INSERT INTO till_hours VALUES ('2026-12-21', 18, 1, 380), ('2026-12-23', 18, 1, 
     for (final result in [await retry(isNotInTill: true), await byHand()]) {
       expectError(result, .conflict, {'status': 'changed'});
     }
+  });
+
+  test('a takeaway order gets a receipt, without the name', () async {
+    await open();
+    await save(venue.boss, settings());
+    await sell(pickupName: 'Eva');
+    await work();
+    final receipt = (await receipts()).receipts.single;
+    expect(receipt.status, FiscalStatus.issued);
+    expect((receipt.tableName, receipt.isTakeaway), ('Eva', true));
+    expect(jsonEncode(till.sales.single), isNot(contains('Eva')));
+    expect(till.sales.single, containsPair('name', startsWith('#')));
+
+    final paid = await venue.waiter.call(
+      getPaidBills,
+      const PaidBillsRequest(),
+    );
+    final payment = paid.valueOrNull!.bills.single.payments.single;
+    await venue.waiter.call(undoPayment, UndoPaymentRequest(payment.id!));
+    final correction = (await receipts()).corrections.single;
+    expect((correction.tableName, correction.isTakeaway), ('Eva', true));
   });
 
   test('setting an article sends the bills that waited for it', () async {

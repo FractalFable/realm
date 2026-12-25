@@ -242,10 +242,10 @@ enum FiscalStrings {
           .languageCode] ??
       en;
 
-  /// Where the guests sat.
-  String table(String name) => switch (this) {
-    en => 'Table $name',
-    sl => 'Miza $name',
+  /// Where the guests sat, or who collected the order.
+  String place(String name, {required bool isTakeaway}) => switch (this) {
+    en => isTakeaway ? 'Takeaway: $name' : 'Table $name',
+    sl => isTakeaway ? 'Za s seboj: $name' : 'Miza $name',
   };
 
   /// How far a receipt is.
