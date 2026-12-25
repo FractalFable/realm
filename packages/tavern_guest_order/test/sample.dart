@@ -11,7 +11,52 @@ MenuItemDto sampleItem(String id, int cents, {String? sl}) => MenuItemDto(
 final lager = sampleItem('Lager', 380, sl: 'Pivo');
 final soup = sampleItem('Soup', 450, sl: 'Juha');
 
-MenuDto sampleMenu(List<MenuItemDto> items) => MenuDto(
+MenuOptionDto _option(
+  String id,
+  int cents, {
+  bool isAvailable = true,
+  Set<Allergen> allergens = const {},
+}) => MenuOptionDto(
+  id: id,
+  name: LocalizedText({'en': id}),
+  price: Money(minorUnits: cents, currencyCode: 'EUR'),
+  allergens: allergens,
+  isAvailable: isAvailable,
+);
+
+final cow = _option('Cow', 0, allergens: const {.milk});
+final oat = _option('Oat', 40, allergens: const {.gluten});
+final shot = _option('Shot', 80);
+final syrup = _option('Syrup', 50);
+final cream = _option('Cream', 30);
+
+/// One of these has to be picked.
+final milk = OptionGroupDto(
+  id: 'milk',
+  name: LocalizedText(const {'en': 'Milk'}),
+  min: 1,
+  max: 1,
+  options: [cow, oat, _option('Soy', 40, isAvailable: false)],
+);
+
+/// Up to two of these.
+final extras = OptionGroupDto(
+  id: 'extras',
+  name: LocalizedText(const {'en': 'Extras'}),
+  min: 0,
+  max: 2,
+  options: [shot, syrup, cream],
+);
+final coffee = sampleItem(
+  'Coffee',
+  200,
+).copyWith(optionGroupIds: const ['milk', 'extras']);
+
+MenuDto sampleMenu(
+  List<MenuItemDto> items, {
+  List<OptionGroupDto> groups = const [],
+}) => MenuDto(
+  optionGroups: groups,
   categories: [
     MenuCategoryDto(
       id: 'all',

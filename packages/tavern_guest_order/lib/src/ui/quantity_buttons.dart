@@ -1,7 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
-import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/cart_cubit.dart';
 import '../cubit/table_cubit.dart';
@@ -19,7 +18,7 @@ class QuantityButtons extends StatelessWidget {
   });
 
   /// The item to order.
-  final MenuItemDto item;
+  final CartItem item;
 
   /// Language of the texts, such as `sl`.
   final String languageCode;
@@ -28,7 +27,7 @@ class QuantityButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     final canOrder = context.watch<TableCubit>().code != null;
     final strings = OrderStrings.fromCode(languageCode);
-    final name = item.name.resolve(languageCode);
+    final name = item.item.name.resolve(languageCode);
     final cubit = context.read<CartCubit>();
     return BlocBuilder<CartCubit, CartState>(
       builder: (context, state) {

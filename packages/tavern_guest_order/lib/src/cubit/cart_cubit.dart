@@ -7,15 +7,50 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import '../repositories/guest_order_repository.dart';
 import '../storage/order_token_store.dart';
 
+/// An item with the options that a guest picked for it.
+@immutable
+class CartItem {
+  /// Creates an entry for [item] with [options], in the order of the menu.
+  CartItem(this.item, [List<MenuOptionDto> options = const []])
+    : options = List.unmodifiable(options);
+
+  /// What the menu says about the item.
+  final MenuItemDto item;
+
+  /// What the guest picked.
+  final List<MenuOptionDto> options;
+
+  /// Tells the same item with other options apart. For an item without
+  /// options, it is the id of the item.
+  late final String id = [
+    item.id,
+    for (final option in options) option.id,
+  ].join('+');
+
+  /// What one piece costs, with its options.
+  Money get price =>
+      options.fold(item.price, (sum, option) => sum + option.price);
+
+  @override
+  bool operator ==(Object other) =>
+      other is CartItem &&
+      other.item == item &&
+      other.options.length == options.length &&
+      other.options.indexed.every((entry) => options[entry.$1] == entry.$2);
+
+  @override
+  int get hashCode => Object.hash(item, Object.hashAll(options));
+}
+
 /// What a guest wants to order.
 @immutable
 class Cart {
   /// Creates a cart with [quantities] of items, in the order they were added.
-  Cart([Map<MenuItemDto, int> quantities = const {}])
+  Cart([Map<CartItem, int> quantities = const {}])
     : quantities = Map.unmodifiable(quantities);
 
   /// How many of each item. Never zero.
-  final Map<MenuItemDto, int> quantities;
+  final Map<CartItem, int> quantities;
 
   /// Whether there is nothing in it.
   bool get isEmpty => quantities.isEmpty;
@@ -23,9 +58,14 @@ class Cart {
   /// How many pieces there are in all.
   int get count => quantities.values.fold(0, (sum, quantity) => sum + quantity);
 
-  /// How many of the item with this [id] there are.
+  /// How many there are of the entry with this [CartItem.id].
   int quantityOf(String id) => quantities.entries
       .where((entry) => entry.key.id == id)
+      .fold(0, (sum, entry) => sum + entry.value);
+
+  /// How many pieces of an item there are, whatever their options.
+  int piecesOf(MenuItemDto item) => quantities.entries
+      .where((entry) => entry.key.item.id == item.id)
       .fold(0, (sum, entry) => sum + entry.value);
 
   /// What it costs, or `null` if it is empty. The server has the last word.
@@ -40,22 +80,32 @@ class Cart {
         );
 
   /// This cart with [quantity] of [item].
-  Cart withQuantity(MenuItemDto item, int quantity) => Cart({
+  Cart withQuantity(CartItem item, int quantity) => Cart({
     for (final MapEntry(key: old, value: count) in quantities.entries)
       if (old.id != item.id) old: count else if (quantity > 0) item: quantity,
     if (quantity > 0 && quantityOf(item.id) == 0) item: quantity,
   });
 
-  /// This cart with the names and prices of [menu], without what is sold out.
+  /// This cart with the names and prices of [menu], without what guests can no
+  /// longer have like that.
   Cart withMenu(MenuDto menu) {
     final items = {
       for (final category in menu.categories)
         for (final item in category.items)
           if (item.isAvailable) item.id: item,
     };
+    CartItem? renewed(CartItem old) => switch (items[old.item.id]) {
+      null => null,
+      final item => switch (pickOptions(menu.groupsOf(item), {
+        for (final option in old.options) option.id,
+      })) {
+        null => null,
+        final options => CartItem(item, options),
+      },
+    };
     return Cart({
       for (final MapEntry(key: old, value: count) in quantities.entries)
-        ?items[old.id]: count,
+        ?renewed(old): count,
     });
   }
 
@@ -162,14 +212,17 @@ class CartCubit extends Cubit<CartState> {
   PlaceOrderRequest? _sent;
   MenuDto? _menu;
 
-  /// Changes how many of [item] the guest wants, as far as one order allows.
-  void setQuantity(MenuItemDto item, int quantity) {
+  /// Changes how many of [item] the guest wants, as far as one order and the
+  /// latest menu allow.
+  void setQuantity(CartItem item, int quantity) {
     final cart = state.cart;
     final isNew = cart.quantityOf(item.id) == 0;
     if (state.canChange &&
         quantity <= maxOrderQuantity &&
         !(isNew && cart.quantities.length >= maxOrderLines)) {
-      emit(CartOpen(cart.withQuantity(item, quantity)));
+      final changed = cart.withQuantity(item, quantity);
+      final menu = _menu; // Newer than what a guest looks at for a while.
+      emit(CartOpen(menu == null ? changed : changed.withMenu(menu)));
     }
   }
 
@@ -202,7 +255,11 @@ class CartCubit extends Cubit<CartState> {
         items: [
           for (final MapEntry(key: item, value: quantity)
               in cart.quantities.entries)
-            OrderItemRequest(itemId: item.id, quantity: quantity),
+            OrderItemRequest(
+              itemId: item.item.id,
+              quantity: quantity,
+              optionIds: {for (final option in item.options) option.id},
+            ),
         ],
         note: normalizeOrderNote(note),
         expectedTotal: total,

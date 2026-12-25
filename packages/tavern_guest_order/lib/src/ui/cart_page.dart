@@ -131,6 +131,7 @@ class _CartPageState extends State<CartPage> {
                   for (final MapEntry(key: item, value: quantity)
                       in state.cart.quantities.entries)
                     Padding(
+                      key: ValueKey('cart ${item.id}'),
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Row(
                         spacing: 8,
@@ -140,9 +141,18 @@ class _CartPageState extends State<CartPage> {
                               crossAxisAlignment: .start,
                               children: [
                                 Text(
-                                  item.name.resolve(widget.languageCode),
+                                  item.item.name.resolve(widget.languageCode),
                                   style: textTheme.titleMedium,
                                 ),
+                                if (item.options.isNotEmpty)
+                                  Text(
+                                    [
+                                      for (final option in item.options)
+                                        option.name.resolve(
+                                          widget.languageCode,
+                                        ),
+                                    ].join(', '),
+                                  ),
                                 Text(
                                   strings.price(
                                     Money(

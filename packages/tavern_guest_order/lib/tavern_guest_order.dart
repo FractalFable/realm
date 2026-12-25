@@ -16,6 +16,7 @@ export 'src/storage/order_token_store.dart';
 export 'src/ui/bill_page.dart';
 export 'src/ui/cart_page.dart';
 export 'src/ui/my_orders_page.dart';
+export 'src/ui/options_button.dart';
 export 'src/ui/quantity_buttons.dart';
 export 'src/ui/table_call_buttons.dart';
 export 'src/ui/table_notice.dart';

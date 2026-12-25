@@ -54,8 +54,13 @@ void main() {
               children: [
                 TableNotice(languageCode: language),
                 MyOrdersBar(languageCode: language),
-                QuantityButtons(item: lager, languageCode: language),
-                QuantityButtons(item: soup, languageCode: language),
+                QuantityButtons(item: CartItem(lager), languageCode: language),
+                QuantityButtons(item: CartItem(soup), languageCode: language),
+                OptionsButton(
+                  item: coffee,
+                  groups: [milk, extras],
+                  languageCode: language,
+                ),
                 const Spacer(),
                 CartBar(languageCode: language),
               ],
@@ -68,6 +73,8 @@ void main() {
   }
 
   Future<void> tap(WidgetTester tester, String name) async {
+    await tester.ensureVisible(key(name));
+    await tester.pumpAndSettle();
     await tester.tap(key(name));
     await tester.pumpAndSettle();
   }
@@ -102,6 +109,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(key('mine_button'), findsOneWidget);
     expect(key('cart_button'), findsNothing);
+  });
+
+  testWidgets('an item is added only with what it needs', (tester) async {
+    await pump(tester);
+    await tap(tester, 'choose_Coffee');
+    FilledButton add() => tester.widget(key('options_add_button'));
+    bool isOn(String id) =>
+        tester.widget<CheckboxListTile>(key('option_$id')).value!;
+    bool canTap(String id) =>
+        tester.widget<CheckboxListTile>(key('option_$id')).onChanged != null;
+    expect(find.text('Pick 1'), findsOneWidget);
+    expect(find.text('Up to 2'), findsOneWidget);
+    expect(find.text('+ €0.40 · Contains: Gluten'), findsOneWidget);
+    expect(find.text('Sold out'), findsOneWidget);
+    expect(canTap('Soy'), isFalse);
+    expect(find.text('Make your choice first'), findsOneWidget);
+    expect(add().onPressed, isNull);
+
+    await tap(tester, 'option_Cow');
+    expect(find.text('Add  €2.00'), findsOneWidget);
+    await tap(tester, 'option_Oat'); // Takes the place of the other one.
+    expect((isOn('Cow'), isOn('Oat')), (false, true));
+    await tap(tester, 'option_Syrup');
+    await tap(tester, 'option_Shot');
+    expect(canTap('Cream'), isFalse); // Two are enough.
+    await tap(tester, 'option_Syrup');
+    expect(canTap('Cream'), isTrue);
+    expect(find.text('Add  €3.20'), findsOneWidget);
+    await tap(tester, 'options_add_button');
+    expect(find.text('Choose (1)'), findsOneWidget);
+
+    await tap(tester, 'choose_Coffee');
+    await tap(tester, 'option_Cow');
+    await tap(tester, 'options_add_button');
+    await tap(tester, 'cart_button');
+    expect(find.text('Oat, Shot'), findsOneWidget);
+    await tap(tester, 'more_Coffee+Oat+Shot');
+    await tap(tester, 'less_Coffee+Cow');
+    expect(find.text('Total: €6.40'), findsOneWidget);
+    await tap(tester, 'place_button');
+    expect(repository.requests.single.items.single.optionIds, {'Oat', 'Shot'});
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('names the options of an order', (tester) async {
@@ -209,7 +258,7 @@ void main() {
     await pump(tester);
     expect(find.textContaining('no longer valid'), findsOneWidget);
     expect(key('add_Lager'), findsNothing);
-    cart.setQuantity(lager, 1);
+    cart.setQuantity(CartItem(lager), 1);
     await tester.pumpAndSettle();
     await tap(tester, 'cart_button');
     expect(find.textContaining('no longer valid'), findsOneWidget);
@@ -230,6 +279,10 @@ void main() {
 
     for (final brightness in Brightness.values) {
       await pump(tester, brightness: brightness);
+      await tap(tester, 'choose_Coffee');
+      await tap(tester, 'option_Cow');
+      await check();
+      await tap(tester, 'options_add_button');
       await tap(tester, 'add_Lager');
       await check();
       await tap(tester, 'cart_button');

@@ -9,6 +9,10 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 enum OrderStrings {
   en(
     add: 'Add',
+    choose: 'Choose',
+    pickFirst: 'Make your choice first',
+    soldOut: 'Sold out',
+    contains: 'Contains',
     cart: 'Your order',
     open: 'View order',
     checkArrived: 'Did your order arrive? Check',
@@ -70,6 +74,10 @@ enum OrderStrings {
   ),
   sl(
     add: 'Dodaj',
+    choose: 'Izberi',
+    pickFirst: 'Najprej izberite',
+    soldOut: 'Razprodano',
+    contains: 'Vsebuje',
     cart: 'Vaše naročilo',
     open: 'Poglej naročilo',
     checkArrived: 'Je naročilo prispelo? Preveri',
@@ -129,6 +137,10 @@ enum OrderStrings {
 
   const OrderStrings({
     required this.add,
+    required this.choose,
+    required this.pickFirst,
+    required this.soldOut,
+    required this.contains,
     required this.cart,
     required this.open,
     required this.checkArrived,
@@ -175,6 +187,18 @@ enum OrderStrings {
 
   /// Label of the button that puts an item in the cart.
   final String add;
+
+  /// Label of the button that opens the choices of an item.
+  final String choose;
+
+  /// Shown until the guest has picked what an item needs.
+  final String pickFirst;
+
+  /// Shown at an option that nobody can have now.
+  final String soldOut;
+
+  /// Label before the allergens of an option.
+  final String contains;
 
   /// Title of the cart page.
   final String cart;
@@ -334,6 +358,20 @@ enum OrderStrings {
     (sl, .served) => 'Postreženo',
     (sl, .cancelled) => 'Preklicano',
   };
+
+  /// Says how many options of [group] a guest can pick.
+  String howMany(OptionGroupDto group) =>
+      switch ((this, group.min, group.max)) {
+        (en, 0, final max) when max == group.options.length =>
+          'As many as you like',
+        (sl, 0, final max) when max == group.options.length => 'Kolikor želite',
+        (en, 0, final max) => 'Up to $max',
+        (sl, 0, final max) => 'Največ $max',
+        (en, final min, final max) when min == max => 'Pick $min',
+        (sl, final min, final max) when min == max => 'Izberite $min',
+        (en, final min, final max) => 'Pick $min to $max',
+        (sl, final min, final max) => 'Izberite od $min do $max',
+      };
 
   /// Read aloud on the button for one less of [item].
   String less(String item) => switch (this) {
