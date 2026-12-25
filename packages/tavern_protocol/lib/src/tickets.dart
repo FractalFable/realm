@@ -14,6 +14,9 @@ class const TicketLineDto({
 
   /// Whether a recipe says how to make it.
   required final bool hasRecipe,
+
+  /// What the guest picked, in the order of the menu.
+  final List<LocalizedText> options = const [],
 }) {
   /// Decodes a [TicketLineDto] from JSON.
   factory TicketLineDto.fromJson(Map<String, Object?> json) => TicketLineDto(
@@ -21,6 +24,7 @@ class const TicketLineDto({
     name: LocalizedText.fromJson(field(json, 'name')),
     quantity: field(json, 'quantity'),
     hasRecipe: field(json, 'hasRecipe'),
+    options: listFieldOrEmpty(json, 'options', LocalizedText.fromJson),
   );
 
   /// Serializes this line to JSON.
@@ -29,6 +33,7 @@ class const TicketLineDto({
     'name': name.toJson(),
     'quantity': quantity,
     'hasRecipe': hasRecipe,
+    'options': [for (final option in options) option.toJson()],
   };
 
   @override
@@ -37,10 +42,12 @@ class const TicketLineDto({
       other.itemId == itemId &&
       other.name == name &&
       other.quantity == quantity &&
-      other.hasRecipe == hasRecipe;
+      other.hasRecipe == hasRecipe &&
+      listEquals(other.options, options);
 
   @override
-  int get hashCode => Object.hash(itemId, name, quantity, hasRecipe);
+  int get hashCode =>
+      Object.hash(itemId, name, quantity, hasRecipe, Object.hashAll(options));
 }
 
 /// The part of an order that one station still has to make.

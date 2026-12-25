@@ -15,7 +15,8 @@ class TicketRepository(final Pool<void> _database) {
     final rows = await _database.execute('''
 SELECT o.id::text, o.number, l.station, o.table_name::text,
   o.table_zone::text, o.placed_at, o.note::text, l.name, l.quantity,
-  l.item_id::text, EXISTS (SELECT 1 FROM recipes r WHERE r.item_id = l.item_id)
+  l.item_id::text, EXISTS (SELECT 1 FROM recipes r WHERE r.item_id = l.item_id),
+  l.options
 FROM orders o
 JOIN order_lines l ON l.order_id = o.id
 WHERE o.status NOT IN ('served', 'cancelled') -- For the index.
@@ -51,6 +52,7 @@ ORDER BY o.placed_at, o.number, l.station, l.position''');
             name: LocalizedText.fromJson(row[7]! as Map<String, Object?>),
             quantity: row[8]! as int,
             hasRecipe: row[10]! as bool,
+            options: optionNames(row[11]),
           ),
       ],
     );
