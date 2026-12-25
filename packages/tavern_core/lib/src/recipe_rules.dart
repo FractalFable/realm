@@ -33,7 +33,7 @@ String? normalizeRecipeYield(String input) =>
 /// `200 g flour`. Without blank ones. `null` if there are none, or too many, or
 /// if one is not a proper line of text.
 List<String>? normalizeRecipeIngredients(Iterable<String> lines) =>
-    switch (_normalizeLines(
+    switch (normalizeLines(
       lines,
       maxLines: maxRecipeIngredients,
       maxLength: maxRecipeIngredientLength,
@@ -44,29 +44,8 @@ List<String>? normalizeRecipeIngredients(Iterable<String> lines) =>
 
 /// [lines] as they are stored as steps, without blank ones, which can be none.
 /// `null` if there are too many, or if one is not a proper line of text.
-List<String>? normalizeRecipeSteps(Iterable<String> lines) => _normalizeLines(
+List<String>? normalizeRecipeSteps(Iterable<String> lines) => normalizeLines(
   lines,
   maxLines: maxRecipeSteps,
   maxLength: maxRecipeStepLength,
 );
-
-List<String>? _normalizeLines(
-  Iterable<String> lines, {
-  required int maxLines,
-  required int maxLength,
-}) {
-  final kept = <String>[];
-  for (final line in lines) {
-    // Text that is copied from a table has tabs.
-    final text = line.replaceAll('\t', ' ').trim();
-    if (text.isEmpty) {
-      continue;
-    }
-    final normal = normalizeLine(text, maxLength: maxLength);
-    if (normal == null || kept.length == maxLines) {
-      return null;
-    }
-    kept.add(normal);
-  }
-  return kept;
-}

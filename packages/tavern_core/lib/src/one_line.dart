@@ -10,6 +10,29 @@ String? normalizeLine(String input, {required int maxLength}) {
       : text;
 }
 
+/// [lines] as they are stored, each by [normalizeLine] and without blank ones.
+/// `null` if there are more than [maxLines], or if one is not a proper line.
+List<String>? normalizeLines(
+  Iterable<String> lines, {
+  required int maxLines,
+  required int maxLength,
+}) {
+  final kept = <String>[];
+  for (final line in lines) {
+    // Text that is copied from a table has tabs.
+    final text = line.replaceAll('\t', ' ').trim();
+    if (text.isEmpty) {
+      continue;
+    }
+    final normal = normalizeLine(text, maxLength: maxLength);
+    if (normal == null || kept.length == maxLines) {
+      return null;
+    }
+    kept.add(normal);
+  }
+  return kept;
+}
+
 /// Whether there is anything to see in [text].
 bool hasVisibleText(String text) => text.contains(_visible);
 
