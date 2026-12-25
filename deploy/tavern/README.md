@@ -36,7 +36,7 @@ If `.env` still says `ONLINE_ORDERING=false` from an older installation, set it 
 
 ## Backups
 
-- Every day a file goes to `BACKUP_DIR`. Files older than `BACKUP_KEEP_DAYS` are deleted, but only after a new backup has worked. `docker compose ps` shows `backup` as unhealthy when the newest daily backup is more than 26 hours old.
+- Every day a file goes to `BACKUP_DIR`. Files older than `BACKUP_KEEP_DAYS` are deleted, but only after a new backup has worked. `docker compose ps` shows `backup` as unhealthy when the newest daily backup is more than 26 hours old, and admins see the time of the last one in the staff app.
 - **Copy the folder to another machine every day**, for example with `rclone` or `restic`. A backup on the same disk does not survive losing the server.
 - The files hold staff emails, password hashes, and orders, unencrypted. Keep the copies private.
 - `.env`, `secrets/` and `branding/` are not in them. For a new server, run `init.sh`, then put back your copies of `secrets/realm_master_key` and `branding/`.

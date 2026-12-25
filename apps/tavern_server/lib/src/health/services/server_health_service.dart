@@ -54,7 +54,7 @@ class ServerHealthService(
       startedAt: _startedAt,
       databaseDelay: delay,
       databaseBytes: await _database.size(),
-      lastBackupAt: null,
+      lastBackupAt: await _database.lastBackupAt(),
       services: [
         for (final service in OutsideService.values)
           await switch (service) {
