@@ -40,6 +40,8 @@ final class const TableActive({
   required final String p1Handle,
   required final String p2Handle,
   final bool opponentConnected = true,
+  final bool reconnecting = false,
+  final int? opponentReconnectDeadlineMs,
   final String? selectedHandInstanceId,
   final String? selectedAttackerInstanceId,
   final bool attachingEnergy = false,
@@ -101,6 +103,9 @@ final class const TableActive({
     String? p1Handle,
     String? p2Handle,
     bool? opponentConnected,
+    bool? reconnecting,
+    int? opponentReconnectDeadlineMs,
+    bool clearOpponentReconnectDeadline = false,
     String? selectedHandInstanceId,
     bool clearSelectedHand = false,
     String? selectedAttackerInstanceId,
@@ -120,6 +125,10 @@ final class const TableActive({
     p1Handle: p1Handle ?? this.p1Handle,
     p2Handle: p2Handle ?? this.p2Handle,
     opponentConnected: opponentConnected ?? this.opponentConnected,
+    reconnecting: reconnecting ?? this.reconnecting,
+    opponentReconnectDeadlineMs: clearOpponentReconnectDeadline
+        ? null
+        : (opponentReconnectDeadlineMs ?? this.opponentReconnectDeadlineMs),
     selectedHandInstanceId: clearSelectedHand
         ? null
         : (selectedHandInstanceId ?? this.selectedHandInstanceId),
@@ -145,6 +154,8 @@ final class const TableActive({
           other.p1Handle == p1Handle &&
           other.p2Handle == p2Handle &&
           other.opponentConnected == opponentConnected &&
+          other.reconnecting == reconnecting &&
+          other.opponentReconnectDeadlineMs == opponentReconnectDeadlineMs &&
           other.selectedHandInstanceId == selectedHandInstanceId &&
           other.selectedAttackerInstanceId == selectedAttackerInstanceId &&
           other.attachingEnergy == attachingEnergy &&
@@ -163,6 +174,8 @@ final class const TableActive({
     p1Handle,
     p2Handle,
     opponentConnected,
+    reconnecting,
+    opponentReconnectDeadlineMs,
     selectedHandInstanceId,
     selectedAttackerInstanceId,
     attachingEnergy,

@@ -109,10 +109,13 @@ Widget _draggableCard({
 /// Expects a [TableCubit] above it in the widget tree.
 class GameTableScreen extends StatelessWidget {
   /// Creates a [GameTableScreen].
-  const GameTableScreen({this.onBack, super.key});
+  const GameTableScreen({this.onBack, this.nowMs, super.key});
 
   /// Optional callback invoked when the user taps the Back button.
   final VoidCallback? onBack;
+
+  /// Optional clock callback in epoch milliseconds for countdown chips.
+  final int Function()? nowMs;
 
   @override
   Widget build(BuildContext context) => BlocBuilder<TableCubit, TableState>(
@@ -142,6 +145,7 @@ class GameTableScreen extends StatelessWidget {
         active: active,
         catalog: context.read<TableCubit>().catalog,
         onBack: onBack,
+        nowMs: nowMs,
       ),
     },
   );
@@ -224,11 +228,13 @@ class _ActivePlaymat extends StatefulWidget {
     required this.active,
     required this.catalog,
     this.onBack,
+    this.nowMs,
   });
 
   final TableActive active;
   final CardCatalog catalog;
   final VoidCallback? onBack;
+  final int Function()? nowMs;
 
   @override
   State<_ActivePlaymat> createState() => _ActivePlaymatState();
@@ -290,8 +296,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                   resourceLabel: resourceLabel,
                   compact: isCompact,
                   onBack: widget.onBack,
+                  nowMs: widget.nowMs,
                   onToggleActionLog: () => unawaited(_toggleActionLog()),
                 ),
+                if (active.reconnecting) const _ReconnectingBanner(),
                 if (active.errorBanner case final banner?)
                   _ErrorBanner(
                     message: banner,
@@ -489,6 +497,7 @@ class _TopBar extends StatelessWidget {
     required this.compact,
     required this.onToggleActionLog,
     this.onBack,
+    this.nowMs,
   });
 
   final TableActive active;
@@ -496,6 +505,7 @@ class _TopBar extends StatelessWidget {
   final bool compact;
   final VoidCallback onToggleActionLog;
   final VoidCallback? onBack;
+  final int Function()? nowMs;
 
   @override
   Widget build(BuildContext context) {
@@ -504,18 +514,22 @@ class _TopBar extends StatelessWidget {
     final projected = active.projectedState;
     final activeHandle = active.handleOf(projected.activePlayer);
     final phaseLabel = _phaseLabel(projected, resourceLabel);
+    final isOnline = active.mode == .online;
     final statusLabel = switch (active.mode) {
       .soloBot => 'Solo Bot',
       .goldfish => 'Goldfish',
       .replay => 'Replay',
       .online => active.opponentConnected ? 'Online' : 'Opponent Offline',
     };
-    final statusColor = active.mode == .online && !active.opponentConnected
+    final statusColor = isOnline && !active.opponentConnected
         ? scheme.errorContainer
         : scheme.secondaryContainer;
-    final statusForeground = active.mode == .online && !active.opponentConnected
+    final statusForeground = isOnline && !active.opponentConnected
         ? scheme.onErrorContainer
         : scheme.onSecondaryContainer;
+    final offlineDeadline = isOnline && !active.opponentConnected
+        ? active.opponentReconnectDeadlineMs
+        : null;
 
     return Material(
       color: scheme.surfaceContainer,
@@ -553,11 +567,19 @@ class _TopBar extends StatelessWidget {
                       background: scheme.tertiaryContainer,
                       foreground: scheme.onTertiaryContainer,
                     ),
-                    _HeaderBadge(
-                      label: statusLabel,
-                      background: statusColor,
-                      foreground: statusForeground,
-                    ),
+                    if (offlineDeadline != null)
+                      _OpponentOfflineChip(
+                        deadlineMs: offlineDeadline,
+                        nowMs: nowMs,
+                        background: statusColor,
+                        foreground: statusForeground,
+                      )
+                    else
+                      _HeaderBadge(
+                        label: statusLabel,
+                        background: statusColor,
+                        foreground: statusForeground,
+                      ),
                     Text(
                       compact
                           ? 'Active: $activeHandle'
@@ -639,11 +661,83 @@ class _TopBar extends StatelessWidget {
   }
 }
 
+class _OpponentOfflineChip extends StatefulWidget {
+  const _OpponentOfflineChip({
+    required this.deadlineMs,
+    required this.background,
+    required this.foreground,
+    this.nowMs,
+  });
+
+  final int deadlineMs;
+  final int Function()? nowMs;
+  final Color background;
+  final Color foreground;
+
+  @override
+  State<_OpponentOfflineChip> createState() => _OpponentOfflineChipState();
+}
+
+class _OpponentOfflineChipState extends State<_OpponentOfflineChip> {
+  Timer? _timer;
+  late int _remaining;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _OpponentOfflineChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.deadlineMs != widget.deadlineMs ||
+        oldWidget.nowMs != widget.nowMs) {
+      _sync();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _sync() {
+    _timer?.cancel();
+    _remaining = _compute();
+    if (_remaining <= 0) return;
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final next = _compute();
+      if (next != _remaining && mounted) setState(() => _remaining = next);
+      if (next <= 0) {
+        _timer?.cancel();
+        _timer = null;
+      }
+    });
+  }
+
+  int _compute() {
+    final now = widget.nowMs?.call() ?? DateTime.now().millisecondsSinceEpoch;
+    final diffMs = widget.deadlineMs - now;
+    return diffMs <= 0 ? 0 : (diffMs / 1000).ceil().clamp(0, 9999);
+  }
+
+  @override
+  Widget build(BuildContext context) => _HeaderBadge(
+    key: const ValueKey('corsair_opponent_offline_chip'),
+    label: 'Opponent offline · ${_remaining}s',
+    background: widget.background,
+    foreground: widget.foreground,
+  );
+}
+
 class _HeaderBadge extends StatelessWidget {
   const _HeaderBadge({
     required this.label,
     required this.background,
     required this.foreground,
+    super.key,
   });
 
   final String label;
@@ -665,6 +759,37 @@ class _HeaderBadge extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _ReconnectingBanner extends StatelessWidget {
+  const _ReconnectingBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = scheme.onSecondaryContainer;
+    return Material(
+      key: const ValueKey('corsair_reconnecting_banner'),
+      color: scheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          spacing: 8,
+          children: [
+            SizedBox.square(
+              dimension: 14,
+              child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+            ),
+            Text(
+              'Reconnecting…',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: fg, fontWeight: .w600),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _ErrorBanner extends StatelessWidget {

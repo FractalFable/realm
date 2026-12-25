@@ -10,6 +10,15 @@ import 'table_state.dart';
 /// Maximum automated opponent actions stepped in a single turn sequence.
 const int _maxBotStepsPerTurn = 512;
 
+/// Exponential backoff delays across the 5 auto-reconnect attempts (capped at 4s).
+const List<Duration> _reconnectBackoffDelays = [
+  Duration(milliseconds: 500),
+  Duration(seconds: 1),
+  Duration(seconds: 2),
+  Duration(seconds: 4),
+  Duration(seconds: 4),
+];
+
 /// Coordinates solo bot, goldfish, online WebSocket, and deterministic replay
 /// match sessions for `GameTableScreen`.
 class TableCubit extends Cubit<TableState> {
@@ -19,20 +28,24 @@ class TableCubit extends Cubit<TableState> {
     required CardCatalog catalog,
     this._onlineRepository,
     this.replayStepInterval = const Duration(milliseconds: 900),
+    Future<void> Function(Duration delay)? reconnectDelay,
   }) : _catalog = catalog,
        _engine = GameEngine(catalog),
        _bot = SoloBot(catalog),
+       _reconnectDelay = reconnectDelay ?? Future<void>.delayed,
        super(const TableIdle());
 
   final CardCatalog _catalog;
   final GameEngine _engine;
   final SoloBot _bot;
   final MatchSessionRepository? _onlineRepository;
+  final Future<void> Function(Duration delay) _reconnectDelay;
 
   /// Base interval per replay step at `1x` auto-play speed.
   final Duration replayStepInterval;
 
   StreamSubscription<MatchServerMessage>? _onlineSubscription;
+  StreamSubscription<void>? _disconnectSubscription;
   Timer? _replayTimer;
   GameState? _localState;
   GameState? _replayGameState;
@@ -42,8 +55,14 @@ class TableCubit extends Cubit<TableState> {
   String _localP1Handle = 'Player 1';
   String _localP2Handle = 'Player 2';
   final List<ReplayActionEntry> _localActions = [];
+  String? _activeMatchId;
+  int _reconnectGeneration = 0;
+  bool _initialConnectSucceeded = false;
+  bool _reconnecting = false;
   bool _p1Connected = true;
   bool _p2Connected = true;
+  int? _p1ReconnectDeadlineMs;
+  int? _p2ReconnectDeadlineMs;
 
   /// Active card catalog used to render cards and resolve rules.
   CardCatalog get catalog => _catalog;
@@ -100,7 +119,7 @@ class TableCubit extends Cubit<TableState> {
     String playerHandle = 'You',
     String botHandle = 'Solo Bot',
   }) async {
-    _stopReplayTimer();
+    _stopSessionTimers();
     await _disconnectOnline();
     final resolvedBotDeck = botDeck ?? _defaultOpponentDeck(playerDeck);
     _startLocalMatch(
@@ -122,7 +141,7 @@ class TableCubit extends Cubit<TableState> {
     String playerHandle = 'You',
     String goldfishHandle = 'Goldfish',
   }) async {
-    _stopReplayTimer();
+    _stopSessionTimers();
     await _disconnectOnline();
     _startLocalMatch(
       mode: .goldfish,
@@ -142,36 +161,39 @@ class TableCubit extends Cubit<TableState> {
       emit(const TableError('Online match transport is not configured.'));
       return;
     }
-    _stopReplayTimer();
+    _stopSessionTimers();
+    final generation = _reconnectGeneration;
     await _disconnectOnline();
+    if (isClosed || generation != _reconnectGeneration) return;
     _clearLocalMatch();
-    _p1Connected = true;
-    _p2Connected = true;
+    _activeMatchId = matchId;
+    _p1Connected = _p2Connected = true;
+    _p1ReconnectDeadlineMs = _p2ReconnectDeadlineMs = null;
     emit(TableConnecting(matchId: matchId));
-
     _onlineSubscription = repository.messages.listen(
       _handleServerMessage,
-      onError: (Object error) {
-        if (isClosed) {
-          return;
-        }
-        final current = state;
-        if (current is TableActive) {
-          emit(current.copyWith(errorBanner: 'Connection error: $error'));
-        } else {
-          emit(TableError('Connection error: $error'));
-        }
-      },
+      onError: (Object error) =>
+          unawaited(_onUnexpectedDisconnect(generation, error: error)),
     );
-
+    _disconnectSubscription = repository.disconnects.listen(
+      (_) => unawaited(_onUnexpectedDisconnect(generation)),
+    );
     try {
       await repository.connect(matchId);
+      if (isClosed || generation != _reconnectGeneration) {
+        await repository.disconnect();
+        return;
+      }
+      _initialConnectSucceeded = true;
       // Repository implementations may throw platform-specific connection errors.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
-      await _disconnectOnline();
-      if (!isClosed) {
-        emit(TableError('Failed to connect to match "$matchId": $error'));
+      if (generation == _reconnectGeneration) {
+        _cancelReconnect();
+        await _disconnectOnline();
+        if (!isClosed) {
+          emit(TableError('Failed to connect to match "$matchId": $error'));
+        }
       }
     }
   }
@@ -185,7 +207,7 @@ class TableCubit extends Cubit<TableState> {
     ViewerRole viewer = .spectator,
     int initialStep = 0,
   }) async {
-    _stopReplayTimer();
+    _stopSessionTimers();
     await _disconnectOnline();
     _clearLocalMatch();
     final clamped = initialStep.clamp(0, record.actions.length);
@@ -639,7 +661,7 @@ class TableCubit extends Cubit<TableState> {
 
   /// Disconnects any active session and returns to [TableIdle].
   Future<void> reset() async {
-    _stopReplayTimer();
+    _stopSessionTimers();
     await _disconnectOnline();
     _clearLocalMatch();
     if (!isClosed) {
@@ -649,7 +671,7 @@ class TableCubit extends Cubit<TableState> {
 
   @override
   Future<void> close() async {
-    _stopReplayTimer();
+    _stopSessionTimers();
     await _disconnectOnline();
     await super.close();
   }
@@ -816,9 +838,7 @@ class TableCubit extends Cubit<TableState> {
   // ---------------------------------------------------------------------------
 
   void _handleServerMessage(MatchServerMessage message) {
-    if (isClosed) {
-      return;
-    }
+    if (isClosed) return;
     switch (message) {
       case MatchSnapshotMessage(
         state: final projected,
@@ -829,6 +849,8 @@ class TableCubit extends Cubit<TableState> {
       ):
         _p1Connected = p1Connected;
         _p2Connected = p2Connected;
+        if (p1Connected) _p1ReconnectDeadlineMs = null;
+        if (p2Connected) _p2ReconnectDeadlineMs = null;
         emit(
           TableActive(
             mode: .online,
@@ -836,6 +858,9 @@ class TableCubit extends Cubit<TableState> {
             p1Handle: p1Handle,
             p2Handle: p2Handle,
             opponentConnected: _opponentConnectedFor(projected.viewer),
+            opponentReconnectDeadlineMs: _opponentReconnectDeadlineFor(
+              projected.viewer,
+            ),
             legalHints: TableLegalHints.fromProjectedState(projected, _catalog),
           ),
         );
@@ -851,19 +876,30 @@ class TableCubit extends Cubit<TableState> {
             ),
           );
         }
-      case MatchPresenceMessage(:final seat, :final connected):
+      case MatchPresenceMessage(
+        :final seat,
+        :final connected,
+        :final reconnectDeadlineMs,
+      ):
         if (seat == .p1) {
           _p1Connected = connected;
+          _p1ReconnectDeadlineMs = connected ? null : reconnectDeadlineMs;
         } else {
           _p2Connected = connected;
+          _p2ReconnectDeadlineMs = connected ? null : reconnectDeadlineMs;
         }
         final current = state;
         if (current is TableActive) {
+          final deadline = _opponentReconnectDeadlineFor(
+            current.projectedState.viewer,
+          );
           emit(
             current.copyWith(
               opponentConnected: _opponentConnectedFor(
                 current.projectedState.viewer,
               ),
+              opponentReconnectDeadlineMs: deadline,
+              clearOpponentReconnectDeadline: deadline == null,
             ),
           );
         }
@@ -874,11 +910,68 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
+  Future<void> _onUnexpectedDisconnect(int generation, {Object? error}) async {
+    final matchId = _activeMatchId;
+    final repository = _onlineRepository;
+    if (isClosed ||
+        generation != _reconnectGeneration ||
+        _reconnecting ||
+        !_initialConnectSucceeded ||
+        matchId == null ||
+        repository == null) {
+      return;
+    }
+    _reconnecting = true;
+    final current = state;
+    if (current is TableActive && !current.reconnecting) {
+      emit(current.copyWith(reconnecting: true));
+    }
+    for (final delay in _reconnectBackoffDelays) {
+      await _reconnectDelay(delay);
+      if (isClosed || generation != _reconnectGeneration) return;
+      try {
+        await repository.connect(matchId);
+        if (isClosed || generation != _reconnectGeneration) {
+          await repository.disconnect();
+          return;
+        }
+        await repository.send(const RequestResyncMessage());
+        if (!isClosed && generation == _reconnectGeneration) {
+          _reconnecting = false;
+        }
+        return;
+        // Repository implementations may throw platform-specific transport errors.
+        // ignore: avoid_catches_without_on_clauses
+      } catch (_) {}
+    }
+    if (isClosed || generation != _reconnectGeneration) return;
+    _reconnecting = false;
+    _initialConnectSucceeded = false;
+    final suffix = error == null ? '' : ' ($error)';
+    final message = 'Connection lost. Unable to reconnect.$suffix';
+    final latest = state;
+    emit(
+      latest is TableActive
+          ? latest.copyWith(reconnecting: false, errorBanner: message)
+          : TableError(message),
+    );
+  }
+
   bool _opponentConnectedFor(ViewerRole viewer) => switch (viewer) {
     .p1 => _p2Connected,
     .p2 => _p1Connected,
     .spectator => _p1Connected && _p2Connected,
   };
+
+  int? _opponentReconnectDeadlineFor(ViewerRole viewer) {
+    final p1 = _p1Connected ? null : _p1ReconnectDeadlineMs;
+    final p2 = _p2Connected ? null : _p2ReconnectDeadlineMs;
+    return switch (viewer) {
+      .p1 => p2,
+      .p2 => p1,
+      .spectator => p1 != null && p2 != null ? (p1 < p2 ? p1 : p2) : (p1 ?? p2),
+    };
+  }
 
   void _clearLocalMatch() {
     _localState = null;
@@ -891,6 +984,18 @@ class TableCubit extends Cubit<TableState> {
     _localActions.clear();
   }
 
+  void _stopSessionTimers() {
+    _cancelReconnect();
+    _stopReplayTimer();
+  }
+
+  void _cancelReconnect() {
+    _reconnectGeneration++;
+    _reconnecting = _initialConnectSucceeded = false;
+    _activeMatchId = null;
+    _p1ReconnectDeadlineMs = _p2ReconnectDeadlineMs = null;
+  }
+
   void _stopReplayTimer() {
     _replayTimer?.cancel();
     _replayTimer = null;
@@ -899,9 +1004,8 @@ class TableCubit extends Cubit<TableState> {
   Future<void> _disconnectOnline() async {
     await _onlineSubscription?.cancel();
     _onlineSubscription = null;
-    final repository = _onlineRepository;
-    if (repository != null) {
-      await repository.disconnect();
-    }
+    await _disconnectSubscription?.cancel();
+    _disconnectSubscription = null;
+    await _onlineRepository?.disconnect();
   }
 }
