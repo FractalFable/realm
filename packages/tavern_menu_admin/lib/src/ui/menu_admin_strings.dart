@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 /// This package's texts. They move to `realm_l10n` once that package exists.
 enum MenuAdminStrings {
@@ -43,6 +44,25 @@ enum MenuAdminStrings {
     allergens: 'Allergens',
     noAllergens:
         'None chosen. Guests with an allergy rely on this, so please check.',
+    options: 'Choices and extras',
+    optionsHint:
+        'Ask guests something about an item, such as which milk, or offer '
+        'extras. Many items can share the same group.',
+    addGroup: 'Add group',
+    editGroup: 'Edit group',
+    deleteGroupQuestion:
+        'Guests can no longer choose any of it, on every item that has it.',
+    option: 'Option',
+    addOption: 'Add option',
+    removeOption: 'Remove',
+    surcharge: 'Adds to the price',
+    free: 'free',
+    atLeast: 'Guests pick at least',
+    atMost: 'Guests pick at most',
+    invalidRange: 'This has to be at least as many as above.',
+    taxHint:
+        'On receipts, options are part of the item and have its tax rate. '
+        'Sell something with another rate as an item of its own.',
     save: 'Save',
     cancel: 'Cancel',
     oneName: 'Enter a name in at least one language.',
@@ -94,6 +114,26 @@ enum MenuAdminStrings {
     allergens: 'Alergeni',
     noAllergens:
         'Nič ni izbrano. Gostje z alergijo se zanašajo na to, zato preverite.',
+    options: 'Izbire in dodatki',
+    optionsHint:
+        'Goste vprašajte nekaj o izdelku, na primer katero mleko želijo, ali '
+        'ponudite dodatke. Isto skupino lahko uporablja več izdelkov.',
+    addGroup: 'Dodaj skupino',
+    editGroup: 'Uredi skupino',
+    deleteGroupQuestion:
+        'Gostje tega ne bodo mogli več izbrati pri nobenem izdelku, ki to '
+        'ima.',
+    option: 'Možnost',
+    addOption: 'Dodaj možnost',
+    removeOption: 'Odstrani',
+    surcharge: 'Doplačilo',
+    free: 'brez doplačila',
+    atLeast: 'Gost izbere najmanj',
+    atMost: 'Gost izbere največ',
+    invalidRange: 'To mora biti vsaj toliko kot zgoraj.',
+    taxHint:
+        'Na računih so možnosti del izdelka in imajo njegovo davčno stopnjo. '
+        'Kar ima drugo stopnjo, prodajajte kot samostojen izdelek.',
     save: 'Shrani',
     cancel: 'Prekliči',
     oneName: 'Vnesite ime v vsaj enem jeziku.',
@@ -142,6 +182,20 @@ enum MenuAdminStrings {
     required this.currency,
     required this.allergens,
     required this.noAllergens,
+    required this.options,
+    required this.optionsHint,
+    required this.addGroup,
+    required this.editGroup,
+    required this.deleteGroupQuestion,
+    required this.option,
+    required this.addOption,
+    required this.removeOption,
+    required this.surcharge,
+    required this.free,
+    required this.atLeast,
+    required this.atMost,
+    required this.invalidRange,
+    required this.taxHint,
     required this.save,
     required this.cancel,
     required this.oneName,
@@ -189,6 +243,20 @@ enum MenuAdminStrings {
   final String currency;
   final String allergens;
   final String noAllergens;
+  final String options;
+  final String optionsHint;
+  final String addGroup;
+  final String editGroup;
+  final String deleteGroupQuestion;
+  final String option;
+  final String addOption;
+  final String removeOption;
+  final String surcharge;
+  final String free;
+  final String atLeast;
+  final String atMost;
+  final String invalidRange;
+  final String taxHint;
   final String save;
   final String cancel;
   final String oneName;
@@ -220,6 +288,16 @@ enum MenuAdminStrings {
   String typedPrice(Money money) => switch (this) {
     en => money.decimalText,
     sl => money.decimalText.replaceAll('.', ','),
+  };
+
+  /// How many options guests pick, such as "Pick 1".
+  String picks(OptionGroupDto group) => switch ((this, group.min, group.max)) {
+    (en, 0, final max) => 'Optional, up to $max',
+    (sl, 0, final max) => 'Neobvezno, največ $max',
+    (en, final min, final max) when min == max => 'Pick $min',
+    (sl, final min, final max) when min == max => 'Izbira: $min',
+    (en, final min, final max) => 'Pick $min to $max',
+    (sl, final min, final max) => 'Izbira: $min do $max',
   };
 
   /// What to tell staff about [error].

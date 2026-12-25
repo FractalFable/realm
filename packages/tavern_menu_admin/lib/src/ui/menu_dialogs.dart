@@ -200,14 +200,19 @@ class TextEditors {
   }
 }
 
-/// The two fields for a name, which needs at least one language.
-List<Widget> nameFields(MenuAdminStrings strings, TextEditors name) => [
+/// The two fields for a name, which needs at least one language. A form with
+/// more than one name tells them apart by [prefix].
+List<Widget> nameFields(
+  MenuAdminStrings strings,
+  TextEditors name, {
+  String prefix = '',
+}) => [
   for (final (language, label) in [
     ('en', strings.nameEn),
     ('sl', strings.nameSl),
   ])
     MenuTextField(
-      id: 'name_$language',
+      id: '${prefix}name_$language',
       label: label,
       controller: name.byLanguage[language]!,
       validator: (text) => switch (name.value) {
@@ -219,6 +224,135 @@ List<Widget> nameFields(MenuAdminStrings strings, TextEditors name) => [
       },
     ),
 ];
+
+/// The currency of a form: that of the menu, or one to enter while the menu has
+/// no prices.
+class CurrencyEditor {
+  /// Starts with the currency of the menu, if it has one.
+  CurrencyEditor(this.menuCurrency)
+    : _typed = TextEditingController(text: menuCurrency ?? 'EUR');
+
+  /// What every price on the menu is in, or `null` if there is none yet.
+  final String? menuCurrency;
+
+  final TextEditingController _typed;
+
+  String? get _code {
+    if (menuCurrency case final code?) {
+      return code; // Also an old one, such as from an import.
+    }
+    final code = _typed.text.trim().toUpperCase();
+    return Money.isCurrency(code) ? code : null;
+  }
+
+  // The field for the currency shows the error if there is one.
+  String get _codeOrDefault => _code ?? 'EUR';
+
+  /// The price in [text], or `null` if it is none.
+  Money? parse(String text) =>
+      Money.tryParse(text, currencyCode: _codeOrDefault);
+
+  /// The field for the currency, unless the menu decides it.
+  List<Widget> field(MenuAdminStrings strings) => [
+    if (menuCurrency == null)
+      MenuTextField(
+        id: 'currency',
+        label: strings.currency,
+        controller: _typed,
+        validator: (_) => _code == null ? strings.invalidCurrency : null,
+      ),
+  ];
+
+  /// A field for a price in this currency.
+  Widget priceField(
+    MenuAdminStrings strings, {
+    required String id,
+    required String label,
+    required TextEditingController controller,
+  }) => MenuTextField(
+    id: id,
+    label: label,
+    controller: controller,
+    suffix: menuCurrency,
+    keyboardType: const .numberWithOptions(decimal: true),
+    validator: (text) => switch (parse(text)) {
+      final price? when isMenuPrice(price.minorUnits) => null,
+      _ => '${strings.invalidPrice} ${_example(strings)}.',
+    },
+  );
+
+  String _example(MenuAdminStrings strings) {
+    final digits = Money(
+      minorUnits: 0,
+      currencyCode: _codeOrDefault,
+    ).decimalDigits;
+    return strings.typedPrice(
+      Money(
+        minorUnits: int.parse('4'.padRight(digits + 1, '5')),
+        currencyCode: _codeOrDefault,
+      ),
+    );
+  }
+
+  /// Releases the controller.
+  void dispose() => _typed.dispose();
+}
+
+/// Chips for the allergens. It changes [chosen] itself.
+class AllergenChoice extends StatefulWidget {
+  /// Creates the chips. A form with more than one tells them apart by [prefix].
+  const AllergenChoice({required this.chosen, this.prefix = '', super.key});
+
+  /// The allergens that are chosen now.
+  final Set<Allergen> chosen;
+
+  /// Starts the end of every key and identifier.
+  final String prefix;
+
+  @override
+  State<AllergenChoice> createState() => _AllergenChoiceState();
+}
+
+class _AllergenChoiceState extends State<AllergenChoice> {
+  @override
+  Widget build(BuildContext context) {
+    final strings = MenuAdminStrings.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final AllergenChoice(:chosen, :prefix) = widget;
+    return Column(
+      crossAxisAlignment: .start,
+      spacing: 8,
+      children: [
+        Text(strings.allergens, style: textTheme.titleSmall),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final allergen in Allergen.values)
+              Semantics(
+                identifier:
+                    'tavern_menu_admin_${prefix}allergen_${allergen.name}',
+                child: FilterChip(
+                  key: ValueKey(
+                    'tavern_menu_admin_${prefix}allergen_${allergen.name}',
+                  ),
+                  label: Text(allergen.label.resolve(strings.name)),
+                  selected: chosen.contains(allergen),
+                  onSelected: (isSelected) => setState(
+                    () => isSelected
+                        ? chosen.add(allergen)
+                        : chosen.remove(allergen),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (chosen.isEmpty)
+          Text(strings.noAllergens, style: textTheme.bodySmall),
+      ],
+    );
+  }
+}
 
 /// A labelled text field with an identifier for tests.
 class MenuTextField extends StatelessWidget {
