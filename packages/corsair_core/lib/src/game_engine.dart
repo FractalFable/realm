@@ -15,7 +15,7 @@ enum RuleErrorCode {
   promptRequired,
   invalidPromptResponse,
   cardNotFound,
-  insufficientDon,
+  insufficientEnergy,
   boardFull,
   cannotAttackNow,
   invalidAttackTarget,
@@ -84,7 +84,7 @@ sealed class GameAction {
           goFirst: json['goFirst']! as bool,
         ),
         'mulligan' => MulliganAction(keepHand: json['keepHand']! as bool),
-        'attachDon' => AttachDonAction(
+        'attachEnergy' || 'attachDon' => AttachEnergyAction(
           targetInstanceId: json['targetInstanceId']! as String,
           amount: (json['amount'] as int?) ?? 1,
         ),
@@ -153,13 +153,13 @@ final class const MulliganAction({required final bool keepHand})
 
 /// Attaches [amount] active Energy cards to [targetInstanceId].
 @immutable
-final class const AttachDonAction({
+final class const AttachEnergyAction({
   required final String targetInstanceId,
   final int amount = 1,
 }) extends GameAction {
   @override
   Map<String, Object?> toJson() => {
-    'kind': 'attachDon',
+    'kind': 'attachEnergy',
     'targetInstanceId': targetInstanceId,
     'amount': amount,
   };
@@ -360,9 +360,9 @@ class const GameEngine(final CardCatalog catalog) {
         seat: .p1,
         leader: p1Leader,
         characters: const [],
-        activeDon: 0,
-        restedDon: 0,
-        donDeck: donDeckSize,
+        activeEnergy: 0,
+        restedEnergy: 0,
+        energyDeck: energyDeckSize,
         deck: p1Shuffled,
         hand: const [],
         life: const [],
@@ -372,9 +372,9 @@ class const GameEngine(final CardCatalog catalog) {
         seat: .p2,
         leader: p2Leader,
         characters: const [],
-        activeDon: 0,
-        restedDon: 0,
-        donDeck: donDeckSize,
+        activeEnergy: 0,
+        restedEnergy: 0,
+        energyDeck: energyDeckSize,
         deck: p2Shuffled,
         hand: const [],
         life: const [],
@@ -448,7 +448,7 @@ class const GameEngine(final CardCatalog catalog) {
     }
 
     return switch (action) {
-      AttachDonAction() => _applyAttachDon(state, actor, action),
+      AttachEnergyAction() => _applyAttachEnergy(state, actor, action),
       PlayCardAction() => _applyPlayCard(state, actor, action),
       ActivateAbilityAction() => _applyActivateAbility(state, actor, action),
       DeclareAttackAction() => _applyDeclareAttack(state, actor, action),
@@ -528,7 +528,8 @@ class const GameEngine(final CardCatalog catalog) {
             actions.add(PlayCounterCardAction(handInstanceId: card.instanceId));
           } else if (def.type == .event &&
               def.abilitiesFor(.counter).isNotEmpty &&
-              defenderBoard.activeDon >= state.effectiveCost(card, catalog)) {
+              defenderBoard.activeEnergy >=
+                  state.effectiveCost(card, catalog)) {
             actions.add(PlayCounterCardAction(handInstanceId: card.instanceId));
           }
         }
@@ -550,7 +551,7 @@ class const GameEngine(final CardCatalog catalog) {
     for (final card in board.hand) {
       final def = catalog.require(card.cardId);
       final cost = state.effectiveCost(card, catalog);
-      if (board.activeDon < cost) {
+      if (board.activeEnergy < cost) {
         continue;
       }
       if (def.type == .event) {
@@ -576,10 +577,12 @@ class const GameEngine(final CardCatalog catalog) {
     }
 
     // Attach 1 active Energy
-    if (board.activeDon > 0) {
-      actions.add(AttachDonAction(targetInstanceId: board.leader.instanceId));
+    if (board.activeEnergy > 0) {
+      actions.add(
+        AttachEnergyAction(targetInstanceId: board.leader.instanceId),
+      );
       for (final char in board.characters) {
-        actions.add(AttachDonAction(targetInstanceId: char.instanceId));
+        actions.add(AttachEnergyAction(targetInstanceId: char.instanceId));
       }
     }
 
@@ -939,19 +942,19 @@ class const GameEngine(final CardCatalog catalog) {
   }) {
     // 1. Refresh Phase
     final board = state.boardOf(active);
-    var returnedDon = board.leader.attachedDon;
+    var returnedEnergy = board.leader.attachedEnergy;
     final refreshedLeader = board.leader.copyWith(
       rested: false,
-      attachedDon: 0,
+      attachedEnergy: 0,
       usedOncePerTurnAbilityIds: const {},
     );
     final refreshedChars = <CardInstance>[];
     for (final char in board.characters) {
-      returnedDon += char.attachedDon;
+      returnedEnergy += char.attachedEnergy;
       refreshedChars.add(
         char.copyWith(
           rested: false,
-          attachedDon: 0,
+          attachedEnergy: 0,
           usedOncePerTurnAbilityIds: const {},
         ),
       );
@@ -960,7 +963,8 @@ class const GameEngine(final CardCatalog catalog) {
       rested: false,
       usedOncePerTurnAbilityIds: const {},
     );
-    final totalCostDon = board.activeDon + board.restedDon + returnedDon;
+    final totalCostEnergy =
+        board.activeEnergy + board.restedEnergy + returnedEnergy;
 
     // Expire modifiers whose duration ended at the start of this player's turn.
     final nextPowerMods = [
@@ -979,8 +983,8 @@ class const GameEngine(final CardCatalog catalog) {
             leader: refreshedLeader,
             characters: refreshedChars,
             stage: refreshedStage,
-            activeDon: totalCostDon,
-            restedDon: 0,
+            activeEnergy: totalCostEnergy,
+            restedEnergy: 0,
           ),
         )
         .copyWith(
@@ -999,16 +1003,18 @@ class const GameEngine(final CardCatalog catalog) {
       }
     }
 
-    // 3. Energy Phase (+1 on Turn 1, +2 thereafter, capped by remaining donDeck)
-    final donToAdd = turnNumber == 1 ? 1 : 2;
+    // 3. Energy Phase (+1 on Turn 1, +2 thereafter, capped by remaining energyDeck)
+    final energyToAdd = turnNumber == 1 ? 1 : 2;
     final bAfterDraw = next.boardOf(active);
-    final added = donToAdd > bAfterDraw.donDeck ? bAfterDraw.donDeck : donToAdd;
+    final added = energyToAdd > bAfterDraw.energyDeck
+        ? bAfterDraw.energyDeck
+        : energyToAdd;
     next = next
         .withBoard(
           active,
           bAfterDraw.copyWith(
-            activeDon: bAfterDraw.activeDon + added,
-            donDeck: bAfterDraw.donDeck - added,
+            activeEnergy: bAfterDraw.activeEnergy + added,
+            energyDeck: bAfterDraw.energyDeck - added,
           ),
         )
         .copyWith(phase: .main);
@@ -1036,7 +1042,7 @@ class const GameEngine(final CardCatalog catalog) {
     for (final src in sources) {
       final def = catalog.require(src.cardId);
       for (final ability in def.abilitiesFor(.endOfTurn)) {
-        if (src.attachedDon >= ability.donRequired &&
+        if (src.attachedEnergy >= ability.energyRequired &&
             _canPayCosts(next, actor, src, ability.costs) == null) {
           next = _payCosts(next, actor, src, ability.costs);
           next = _executeEffectQueue(
@@ -1077,24 +1083,24 @@ class const GameEngine(final CardCatalog catalog) {
   // Main Phase Actions
   // ---------------------------------------------------------------------------
 
-  EngineResult<GameState> _applyAttachDon(
+  EngineResult<GameState> _applyAttachEnergy(
     GameState state,
     PlayerSeat actor,
-    AttachDonAction action,
+    AttachEnergyAction action,
   ) {
     if (action.amount <= 0) {
       return const EngineErr(
         RuleError(
-          code: .insufficientDon,
+          code: .insufficientEnergy,
           message: 'Must attach at least 1 Energy.',
         ),
       );
     }
     final board = state.boardOf(actor);
-    if (board.activeDon < action.amount) {
+    if (board.activeEnergy < action.amount) {
       return const EngineErr(
         RuleError(
-          code: .insufficientDon,
+          code: .insufficientEnergy,
           message: 'Not enough active Energy to attach.',
         ),
       );
@@ -1104,16 +1110,16 @@ class const GameEngine(final CardCatalog catalog) {
       var next = _bumpSeq(state).withBoard(
         actor,
         board.copyWith(
-          activeDon: board.activeDon - action.amount,
+          activeEnergy: board.activeEnergy - action.amount,
           leader: board.leader.copyWith(
-            attachedDon: board.leader.attachedDon + action.amount,
+            attachedEnergy: board.leader.attachedEnergy + action.amount,
           ),
         ),
       );
       next = _appendLog(
         next,
         actor: actor,
-        type: 'donAttached',
+        type: 'energyAttached',
         message:
             '${actor.name.toUpperCase()} attached ${action.amount} Energy to Leader.',
       );
@@ -1134,19 +1140,19 @@ class const GameEngine(final CardCatalog catalog) {
     final updatedChars = List<CardInstance>.of(board.characters);
     final target = updatedChars[idx];
     updatedChars[idx] = target.copyWith(
-      attachedDon: target.attachedDon + action.amount,
+      attachedEnergy: target.attachedEnergy + action.amount,
     );
     var next = _bumpSeq(state).withBoard(
       actor,
       board.copyWith(
-        activeDon: board.activeDon - action.amount,
+        activeEnergy: board.activeEnergy - action.amount,
         characters: updatedChars,
       ),
     );
     next = _appendLog(
       next,
       actor: actor,
-      type: 'donAttached',
+      type: 'energyAttached',
       message:
           '${actor.name.toUpperCase()} attached ${action.amount} Energy to ${catalog.require(target.cardId).name}.',
     );
@@ -1171,10 +1177,10 @@ class const GameEngine(final CardCatalog catalog) {
     final card = board.hand[handIdx];
     final def = catalog.require(card.cardId);
     final cost = state.effectiveCost(card, catalog);
-    if (board.activeDon < cost) {
+    if (board.activeEnergy < cost) {
       return EngineErr(
         RuleError(
-          code: .insufficientDon,
+          code: .insufficientEnergy,
           message: 'Need $cost active Energy to play ${def.name}.',
         ),
       );
@@ -1182,15 +1188,15 @@ class const GameEngine(final CardCatalog catalog) {
 
     final remainingHand = List<CardInstance>.of(board.hand)..removeAt(handIdx);
     var updatedBoard = board.copyWith(
-      activeDon: board.activeDon - cost,
-      restedDon: board.restedDon + cost,
+      activeEnergy: board.activeEnergy - cost,
+      restedEnergy: board.restedEnergy + cost,
       hand: remainingHand,
     );
 
     if (def.type == .character) {
       final chars = List<CardInstance>.of(updatedBoard.characters);
       final trash = List<CardInstance>.of(updatedBoard.trash);
-      var restedDon = updatedBoard.restedDon;
+      var restedEnergy = updatedBoard.restedEnergy;
 
       if (chars.length >= maxCharactersInPlay) {
         final trashId = action.trashCharacterInstanceId;
@@ -1213,8 +1219,8 @@ class const GameEngine(final CardCatalog catalog) {
           );
         }
         final removed = chars.removeAt(trashIdx);
-        restedDon += removed.attachedDon;
-        trash.add(removed.copyWith(attachedDon: 0, rested: false));
+        restedEnergy += removed.attachedEnergy;
+        trash.add(removed.copyWith(attachedEnergy: 0, rested: false));
       } else if (action.trashCharacterInstanceId != null) {
         return const EngineErr(
           RuleError(
@@ -1228,7 +1234,7 @@ class const GameEngine(final CardCatalog catalog) {
       updatedBoard = updatedBoard.copyWith(
         characters: chars,
         trash: trash,
-        restedDon: restedDon,
+        restedEnergy: restedEnergy,
       );
     } else if (def.type == .stage) {
       final trash = List<CardInstance>.of(updatedBoard.trash);
@@ -1360,10 +1366,10 @@ class const GameEngine(final CardCatalog catalog) {
     CardInstance card,
     CardAbility ability,
   ) {
-    if (card.attachedDon < ability.donRequired) {
+    if (card.attachedEnergy < ability.energyRequired) {
       return RuleError(
-        code: .insufficientDon,
-        message: 'Requires [Energy x${ability.donRequired}] attached.',
+        code: .insufficientEnergy,
+        message: 'Requires [Energy x${ability.energyRequired}] attached.',
       );
     }
     if (ability.oncePerTurn &&
@@ -1492,7 +1498,7 @@ class const GameEngine(final CardCatalog catalog) {
       final ability = whenAttacking.first;
       final latestAttacker = next.findInPlay(attacker.instanceId)?.$2;
       if (latestAttacker != null &&
-          latestAttacker.attachedDon >= ability.donRequired &&
+          latestAttacker.attachedEnergy >= ability.energyRequired &&
           _canPayCosts(next, actor, latestAttacker, ability.costs) == null) {
         next = _payCosts(next, actor, latestAttacker, ability.costs);
         next = _executeEffectQueue(
@@ -1688,10 +1694,10 @@ class const GameEngine(final CardCatalog catalog) {
       // Counter Event (pays active Energy and runs counter ability)
       if (def.type == .event && def.abilitiesFor(.counter).isNotEmpty) {
         final cost = state.effectiveCost(card, catalog);
-        if (defenderBoard.activeDon < cost) {
+        if (defenderBoard.activeEnergy < cost) {
           return EngineErr(
             RuleError(
-              code: .insufficientDon,
+              code: .insufficientEnergy,
               message:
                   'Need $cost active Energy to play Counter Event ${def.name}.',
             ),
@@ -1703,8 +1709,8 @@ class const GameEngine(final CardCatalog catalog) {
         var next = _bumpSeq(state).withBoard(
           actor,
           defenderBoard.copyWith(
-            activeDon: defenderBoard.activeDon - cost,
-            restedDon: defenderBoard.restedDon + cost,
+            activeEnergy: defenderBoard.activeEnergy - cost,
+            restedEnergy: defenderBoard.restedEnergy + cost,
             hand: remainingHand,
             trash: [...defenderBoard.trash, card],
           ),
@@ -1916,15 +1922,15 @@ class const GameEngine(final CardCatalog catalog) {
     List<AbilityCost> costs,
   ) {
     final board = state.boardOf(actor);
-    var neededActiveDon = 0;
-    var neededAnyDon = 0;
+    var neededActiveEnergy = 0;
+    var neededAnyEnergy = 0;
     var neededHandTrash = 0;
     var neededLife = 0;
 
     for (final cost in costs) {
       switch (cost) {
-        case RestDonCost(:final amount):
-          neededActiveDon += amount;
+        case RestEnergyCost(:final amount):
+          neededActiveEnergy += amount;
         case RestSelfCost():
           if (source.rested) {
             return const RuleError(
@@ -1934,8 +1940,8 @@ class const GameEngine(final CardCatalog catalog) {
           }
         case TrashFromHandCost(:final count):
           neededHandTrash += count;
-        case DonMinusCost(:final amount):
-          neededAnyDon += amount;
+        case ReturnEnergyCost(:final amount):
+          neededAnyEnergy += amount;
         case TrashSelfCost():
           if (state.findInPlay(source.instanceId) == null) {
             return const RuleError(
@@ -1948,16 +1954,16 @@ class const GameEngine(final CardCatalog catalog) {
       }
     }
 
-    if (board.activeDon < neededActiveDon) {
+    if (board.activeEnergy < neededActiveEnergy) {
       return const RuleError(
-        code: .insufficientDon,
+        code: .insufficientEnergy,
         message: 'Not enough active Energy to pay ability cost.',
       );
     }
-    if (board.activeDon + board.restedDon < neededAnyDon) {
+    if (board.activeEnergy + board.restedEnergy < neededAnyEnergy) {
       return const RuleError(
-        code: .insufficientDon,
-        message: 'Not enough Energy in Cost Area for Energy-minus cost.',
+        code: .insufficientEnergy,
+        message: 'Not enough Energy in Cost Area for Return-Energy cost.',
       );
     }
     if (board.hand.length < neededHandTrash) {
@@ -1984,13 +1990,13 @@ class const GameEngine(final CardCatalog catalog) {
     var next = state;
     for (final cost in costs) {
       switch (cost) {
-        case RestDonCost(:final amount):
+        case RestEnergyCost(:final amount):
           final b = next.boardOf(actor);
           next = next.withBoard(
             actor,
             b.copyWith(
-              activeDon: b.activeDon - amount,
-              restedDon: b.restedDon + amount,
+              activeEnergy: b.activeEnergy - amount,
+              restedEnergy: b.restedEnergy + amount,
             ),
           );
         case RestSelfCost():
@@ -2008,16 +2014,16 @@ class const GameEngine(final CardCatalog catalog) {
             actor,
             b.copyWith(hand: kept, trash: [...b.trash, ...toTrash]),
           );
-        case DonMinusCost(:final amount):
+        case ReturnEnergyCost(:final amount):
           final b = next.boardOf(actor);
-          final fromRested = amount > b.restedDon ? b.restedDon : amount;
+          final fromRested = amount > b.restedEnergy ? b.restedEnergy : amount;
           final fromActive = amount - fromRested;
           next = next.withBoard(
             actor,
             b.copyWith(
-              restedDon: b.restedDon - fromRested,
-              activeDon: b.activeDon - fromActive,
-              donDeck: b.donDeck + amount,
+              restedEnergy: b.restedEnergy - fromRested,
+              activeEnergy: b.activeEnergy - fromActive,
+              energyDeck: b.energyDeck + amount,
             ),
           );
         case TrashSelfCost():
@@ -2056,15 +2062,15 @@ class const GameEngine(final CardCatalog catalog) {
       switch (step) {
         case DrawCardsEffect(:final count):
           next = _drawCards(next, controller, count);
-        case AddDonEffect(:final count, :final active):
+        case AddEnergyEffect(:final count, :final active):
           final b = next.boardOf(controller);
-          final added = count > b.donDeck ? b.donDeck : count;
+          final added = count > b.energyDeck ? b.energyDeck : count;
           next = next.withBoard(
             controller,
             b.copyWith(
-              donDeck: b.donDeck - added,
-              activeDon: active ? b.activeDon + added : b.activeDon,
-              restedDon: active ? b.restedDon : b.restedDon + added,
+              energyDeck: b.energyDeck - added,
+              activeEnergy: active ? b.activeEnergy + added : b.activeEnergy,
+              restedEnergy: active ? b.restedEnergy : b.restedEnergy + added,
             ),
           );
         case TrashTopLifeEffect(:final targetOwner, :final count):
@@ -2166,9 +2172,9 @@ class const GameEngine(final CardCatalog catalog) {
               continuation: continuation,
             ),
           );
-        case AttachRestedDonEffect(:final target):
+        case AttachRestedEnergyEffect(:final target):
           final b = next.boardOf(controller);
-          if (b.restedDon <= 0) {
+          if (b.restedEnergy <= 0) {
             continue;
           }
           final candidates = _findTargets(
@@ -2374,23 +2380,23 @@ class const GameEngine(final CardCatalog catalog) {
             targetId,
             (c) => c.copyWith(rested: false),
           );
-        case AttachRestedDonEffect(:final count):
+        case AttachRestedEnergyEffect(:final count):
           final b = next.boardOf(controller);
-          final actual = count > b.restedDon ? b.restedDon : count;
+          final actual = count > b.restedEnergy ? b.restedEnergy : count;
           if (actual > 0 && owner == controller) {
             next = next.withBoard(
               controller,
-              b.copyWith(restedDon: b.restedDon - actual),
+              b.copyWith(restedEnergy: b.restedEnergy - actual),
             );
             next = _updateInPlayCard(
               next,
               controller,
               targetId,
-              (c) => c.copyWith(attachedDon: c.attachedDon + actual),
+              (c) => c.copyWith(attachedEnergy: c.attachedEnergy + actual),
             );
           }
         case DrawCardsEffect():
-        case AddDonEffect():
+        case AddEnergyEffect():
         case SearchTopDeckEffect():
         case TrashTopLifeEffect():
         case RecoverLifeFromDeckEffect():
@@ -2460,10 +2466,10 @@ class const GameEngine(final CardCatalog catalog) {
       owner,
       board.copyWith(
         characters: chars,
-        restedDon: board.restedDon + removed.attachedDon,
+        restedEnergy: board.restedEnergy + removed.attachedEnergy,
         trash: [
           ...board.trash,
-          removed.copyWith(attachedDon: 0, rested: false),
+          removed.copyWith(attachedEnergy: 0, rested: false),
         ],
       ),
     );
@@ -2485,7 +2491,7 @@ class const GameEngine(final CardCatalog catalog) {
     final chars = List<CardInstance>.of(board.characters);
     final removed = chars.removeAt(idx);
     final reset = removed.copyWith(
-      attachedDon: 0,
+      attachedEnergy: 0,
       rested: false,
       turnPlayed: 0,
       usedOncePerTurnAbilityIds: const {},
@@ -2494,7 +2500,7 @@ class const GameEngine(final CardCatalog catalog) {
       owner,
       board.copyWith(
         characters: chars,
-        restedDon: board.restedDon + removed.attachedDon,
+        restedEnergy: board.restedEnergy + removed.attachedEnergy,
         hand: toBottomDeck ? board.hand : [...board.hand, reset],
         deck: toBottomDeck ? [...board.deck, reset] : board.deck,
       ),

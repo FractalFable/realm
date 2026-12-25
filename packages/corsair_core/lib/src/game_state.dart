@@ -31,13 +31,16 @@ enum TurnPhase {
   mulligan,
   refresh,
   draw,
-  don,
+  energy,
   main,
   end,
   gameOver;
 
   /// Parses a [TurnPhase] from its wire [name].
   static TurnPhase fromName(String name) {
+    if (name == 'don') {
+      return .energy;
+    }
     for (final value in values) {
       if (value.name == name) {
         return value;
@@ -100,7 +103,7 @@ class CardInstance {
     required this.instanceId,
     required this.cardId,
     this.rested = false,
-    this.attachedDon = 0,
+    this.attachedEnergy = 0,
     this.turnPlayed = 0,
     this.faceUp = false,
     Set<String> usedOncePerTurnAbilityIds = const {},
@@ -111,7 +114,8 @@ class CardInstance {
     instanceId: json['instanceId']! as String,
     cardId: json['cardId']! as String,
     rested: (json['rested'] as bool?) ?? false,
-    attachedDon: (json['attachedDon'] as int?) ?? 0,
+    attachedEnergy:
+        ((json['attachedEnergy'] ?? json['attachedDon']) as int?) ?? 0,
     turnPlayed: (json['turnPlayed'] as int?) ?? 0,
     faceUp: (json['faceUp'] as bool?) ?? false,
     usedOncePerTurnAbilityIds: {
@@ -131,7 +135,7 @@ class CardInstance {
   final bool rested;
 
   /// Number of Energy cards currently attached to this card.
-  final int attachedDon;
+  final int attachedEnergy;
 
   /// Match turn number on which this card entered play (0 for Leader).
   final int turnPlayed;
@@ -145,7 +149,7 @@ class CardInstance {
   /// Returns an updated copy of this instance.
   CardInstance copyWith({
     bool? rested,
-    int? attachedDon,
+    int? attachedEnergy,
     int? turnPlayed,
     bool? faceUp,
     Set<String>? usedOncePerTurnAbilityIds,
@@ -153,7 +157,7 @@ class CardInstance {
     instanceId: instanceId,
     cardId: cardId,
     rested: rested ?? this.rested,
-    attachedDon: attachedDon ?? this.attachedDon,
+    attachedEnergy: attachedEnergy ?? this.attachedEnergy,
     turnPlayed: turnPlayed ?? this.turnPlayed,
     faceUp: faceUp ?? this.faceUp,
     usedOncePerTurnAbilityIds:
@@ -165,7 +169,7 @@ class CardInstance {
     'instanceId': instanceId,
     'cardId': cardId,
     if (rested) 'rested': true,
-    if (attachedDon > 0) 'attachedDon': attachedDon,
+    if (attachedEnergy > 0) 'attachedEnergy': attachedEnergy,
     if (turnPlayed > 0) 'turnPlayed': turnPlayed,
     if (faceUp) 'faceUp': true,
     if (usedOncePerTurnAbilityIds.isNotEmpty)
@@ -179,7 +183,7 @@ class CardInstance {
           other.instanceId == instanceId &&
           other.cardId == cardId &&
           other.rested == rested &&
-          other.attachedDon == attachedDon &&
+          other.attachedEnergy == attachedEnergy &&
           other.turnPlayed == turnPlayed &&
           other.faceUp == faceUp &&
           other.usedOncePerTurnAbilityIds.length ==
@@ -193,7 +197,7 @@ class CardInstance {
     instanceId,
     cardId,
     rested,
-    attachedDon,
+    attachedEnergy,
     turnPlayed,
     faceUp,
     Object.hashAllUnordered(usedOncePerTurnAbilityIds),
@@ -437,9 +441,9 @@ class PlayerBoardState {
     required this.seat,
     required this.leader,
     required List<CardInstance> characters,
-    required this.activeDon,
-    required this.restedDon,
-    required this.donDeck,
+    required this.activeEnergy,
+    required this.restedEnergy,
+    required this.energyDeck,
     required List<CardInstance> deck,
     required List<CardInstance> hand,
     required List<CardInstance> life,
@@ -464,13 +468,13 @@ class PlayerBoardState {
   final CardInstance? stage;
 
   /// Active (untapped) Energy cards in the Cost Area.
-  final int activeDon;
+  final int activeEnergy;
 
   /// Rested (tapped) Energy cards in the Cost Area.
-  final int restedDon;
+  final int restedEnergy;
 
   /// Remaining Energy cards in the Energy Deck.
-  final int donDeck;
+  final int energyDeck;
 
   /// Main Deck ordered from top (index 0) to bottom (last index).
   final List<CardInstance> deck;
@@ -485,12 +489,12 @@ class PlayerBoardState {
   final List<CardInstance> trash;
 
   /// Total Energy currently controlled across all zones (should always be 10).
-  int get totalDon =>
-      donDeck +
-      activeDon +
-      restedDon +
-      leader.attachedDon +
-      characters.fold<int>(0, (sum, c) => sum + c.attachedDon);
+  int get totalEnergy =>
+      energyDeck +
+      activeEnergy +
+      restedEnergy +
+      leader.attachedEnergy +
+      characters.fold<int>(0, (sum, c) => sum + c.attachedEnergy);
 
   /// Returns an updated copy of this board state.
   PlayerBoardState copyWith({
@@ -498,9 +502,9 @@ class PlayerBoardState {
     List<CardInstance>? characters,
     CardInstance? stage,
     bool clearStage = false,
-    int? activeDon,
-    int? restedDon,
-    int? donDeck,
+    int? activeEnergy,
+    int? restedEnergy,
+    int? energyDeck,
     List<CardInstance>? deck,
     List<CardInstance>? hand,
     List<CardInstance>? life,
@@ -510,9 +514,9 @@ class PlayerBoardState {
     leader: leader ?? this.leader,
     characters: characters ?? this.characters,
     stage: clearStage ? null : (stage ?? this.stage),
-    activeDon: activeDon ?? this.activeDon,
-    restedDon: restedDon ?? this.restedDon,
-    donDeck: donDeck ?? this.donDeck,
+    activeEnergy: activeEnergy ?? this.activeEnergy,
+    restedEnergy: restedEnergy ?? this.restedEnergy,
+    energyDeck: energyDeck ?? this.energyDeck,
     deck: deck ?? this.deck,
     hand: hand ?? this.hand,
     life: life ?? this.life,
@@ -640,7 +644,7 @@ class GameState {
     final def = catalog.require(card.cardId);
     var power = def.power ?? 0;
     if (owner == activePlayer) {
-      power += card.attachedDon * 1000;
+      power += card.attachedEnergy * 1000;
     }
     for (final mod in powerModifiers) {
       if (mod.targetInstanceId == card.instanceId) {

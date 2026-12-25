@@ -142,11 +142,11 @@ class const SoloBot(final CardCatalog catalog) {
     List<GameAction> legal,
   ) {
     final board = state.boardOf(seat);
-    final totalDon =
-        board.activeDon +
-        board.restedDon +
-        board.leader.attachedDon +
-        board.characters.fold<int>(0, (sum, c) => sum + c.attachedDon);
+    final totalEnergy =
+        board.activeEnergy +
+        board.restedEnergy +
+        board.leader.attachedEnergy +
+        board.characters.fold<int>(0, (sum, c) => sum + c.attachedEnergy);
     final byId = {for (final c in revealedCards) c.instanceId: c};
 
     SelectRevealedCardAction? bestAction;
@@ -169,7 +169,7 @@ class const SoloBot(final CardCatalog catalog) {
       if (def.type == .character) {
         score += 1000;
       }
-      if (cost <= totalDon + 2) {
+      if (cost <= totalEnergy + 2) {
         score += 1500;
       }
       if (def.counter >= 2000) {
@@ -230,9 +230,9 @@ class const SoloBot(final CardCatalog catalog) {
       ModifyPowerEffect(:final delta) => delta < 0,
       ModifyCostEffect(:final delta) => delta < 0,
       SetActiveEffect() ||
-      AttachRestedDonEffect() ||
+      AttachRestedEnergyEffect() ||
       DrawCardsEffect() ||
-      AddDonEffect() ||
+      AddEnergyEffect() ||
       SearchTopDeckEffect() ||
       TrashTopLifeEffect() ||
       RecoverLifeFromDeckEffect() => false,
@@ -583,9 +583,9 @@ class const SoloBot(final CardCatalog catalog) {
     }
 
     final totalCharCounter = charCounters.fold<int>(0, (s, e) => s + e.$2);
-    final maxEventCounter = _maxEventCounterWithinDon(
+    final maxEventCounter = _maxEventCounterWithinEnergy(
       eventCounters,
-      board.activeDon,
+      board.activeEnergy,
     );
     // Do not spend any Counter card if we cannot survive the attack overall.
     if (totalCharCounter + maxEventCounter < needed) {
@@ -668,23 +668,23 @@ class const SoloBot(final CardCatalog catalog) {
     return bonus;
   }
 
-  int _maxEventCounterWithinDon(
+  int _maxEventCounterWithinEnergy(
     List<(PlayCounterCardAction, int, int)> events,
-    int activeDon,
+    int activeEnergy,
   ) {
-    if (events.isEmpty || activeDon <= 0) {
+    if (events.isEmpty || activeEnergy <= 0) {
       return 0;
     }
-    final dp = List<int>.filled(activeDon + 1, 0);
+    final dp = List<int>.filled(activeEnergy + 1, 0);
     for (final (_, bonus, cost) in events) {
-      for (var d = activeDon; d >= cost; d--) {
+      for (var d = activeEnergy; d >= cost; d--) {
         final candidate = dp[d - cost] + bonus;
         if (candidate > dp[d]) {
           dp[d] = candidate;
         }
       }
     }
-    return dp[activeDon];
+    return dp[activeEnergy];
   }
 
   // ---------------------------------------------------------------------------
@@ -725,9 +725,9 @@ class const SoloBot(final CardCatalog catalog) {
     }
 
     // 4. Attach spare active Energy to active attackers before attacking.
-    final donAction = _chooseBestDonAttach(state, seat, legal);
-    if (donAction != null) {
-      return donAction;
+    final energyAction = _chooseBestEnergyAttach(state, seat, legal);
+    if (energyAction != null) {
+      return energyAction;
     }
 
     // 5. Declare favorable attacks (effectivePower >= targetPower).
@@ -780,7 +780,7 @@ class const SoloBot(final CardCatalog catalog) {
         continue;
       }
 
-      final hasRestDonCost = ability.costs.any((c) => c is RestDonCost);
+      final hasRestEnergyCost = ability.costs.any((c) => c is RestEnergyCost);
       final hasCostReduction = ability.effects.any(
         (e) => e is ModifyCostEffect && e.delta < 0,
       );
@@ -791,10 +791,12 @@ class const SoloBot(final CardCatalog catalog) {
             hasCostReduction &&
             opp.characters.isNotEmpty &&
             _hasAffordableCostKoAfter(state, seat, ability.costs);
-        if (hasRestDonCost && !isCostSetup) {
+        if (hasRestEnergyCost && !isCostSetup) {
           continue;
         }
-        if (ability.costs.any((c) => c is DonMinusCost || c is TakeLifeCost)) {
+        if (ability.costs.any(
+          (c) => c is ReturnEnergyCost || c is TakeLifeCost,
+        )) {
           continue;
         }
       }
@@ -816,7 +818,7 @@ class const SoloBot(final CardCatalog catalog) {
       if (ability.effects.any((e) => e is ModifyPowerEffect)) {
         score += 1500;
       }
-      if (board.activeDon == 0 && !hasRestDonCost) {
+      if (board.activeEnergy == 0 && !hasRestEnergyCost) {
         score += 500;
       }
 
@@ -834,16 +836,16 @@ class const SoloBot(final CardCatalog catalog) {
     List<AbilityCost> costs,
   ) {
     final board = state.boardOf(seat);
-    var donSpent = 0;
+    var energySpent = 0;
     for (final cost in costs) {
-      if (cost is RestDonCost) {
-        donSpent += cost.amount;
+      if (cost is RestEnergyCost) {
+        energySpent += cost.amount;
       }
     }
-    final remainingDon = board.activeDon - donSpent;
+    final remainingEnergy = board.activeEnergy - energySpent;
     for (final card in board.hand) {
       final def = catalog.require(card.cardId);
-      if (state.effectiveCost(card, catalog) > remainingDon) {
+      if (state.effectiveCost(card, catalog) > remainingEnergy) {
         continue;
       }
       for (final ability in def.abilitiesFor(.onPlay)) {
@@ -873,8 +875,8 @@ class const SoloBot(final CardCatalog catalog) {
           if (board.life.length - count < 2 && !pushingLethal) {
             return false;
           }
-        case DonMinusCost(:final amount):
-          if (board.activeDon + board.restedDon - amount < 4 &&
+        case ReturnEnergyCost(:final amount):
+          if (board.activeEnergy + board.restedEnergy - amount < 4 &&
               !pushingLethal) {
             return false;
           }
@@ -882,7 +884,7 @@ class const SoloBot(final CardCatalog catalog) {
           if (board.hand.length <= count) {
             return false;
           }
-        case RestDonCost() || RestSelfCost() || TrashSelfCost():
+        case RestEnergyCost() || RestSelfCost() || TrashSelfCost():
           break;
       }
     }
@@ -980,7 +982,7 @@ class const SoloBot(final CardCatalog catalog) {
         final onPlay = def.abilitiesFor(.onPlay);
         if (onPlay.isNotEmpty) {
           var dangerousDeckOut = false;
-          var badDonMinus = false;
+          var badReturnEnergy = false;
           for (final step in onPlay.first.effects) {
             if (step is DrawCardsEffect &&
                 board.deck.length <= step.count + 2) {
@@ -991,8 +993,8 @@ class const SoloBot(final CardCatalog catalog) {
               dangerousDeckOut = true;
             }
           }
-          if (onPlay.first.costs.any((c) => c is DonMinusCost) &&
-              board.activeDon + board.restedDon < 5 &&
+          if (onPlay.first.costs.any((c) => c is ReturnEnergyCost) &&
+              board.activeEnergy + board.restedEnergy < 5 &&
               !_isEffectListBeneficial(
                 state,
                 seat,
@@ -1000,9 +1002,9 @@ class const SoloBot(final CardCatalog catalog) {
                 sourceInstanceId: card.instanceId,
                 allowInBattle: false,
               )) {
-            badDonMinus = true;
+            badReturnEnergy = true;
           }
-          if (dangerousDeckOut || badDonMinus) {
+          if (dangerousDeckOut || badReturnEnergy) {
             continue;
           }
         }
@@ -1037,8 +1039,8 @@ class const SoloBot(final CardCatalog catalog) {
                 )) {
                   score += 3600;
                 }
-              case AddDonEffect():
-                if (board.donDeck > 0) {
+              case AddEnergyEffect():
+                if (board.energyDeck > 0) {
                   score += 2600;
                 }
               case TrashTopLifeEffect():
@@ -1080,8 +1082,8 @@ class const SoloBot(final CardCatalog catalog) {
                 )) {
                   score += 1500;
                 }
-              case AttachRestedDonEffect():
-                if (board.restedDon > 0 && state.turnNumber > 2) {
+              case AttachRestedEnergyEffect():
+                if (board.restedEnergy > 0 && state.turnNumber > 2) {
                   score += 1000;
                 }
             }
@@ -1106,7 +1108,7 @@ class const SoloBot(final CardCatalog catalog) {
     return best;
   }
 
-  AttachDonAction? _chooseBestDonAttach(
+  AttachEnergyAction? _chooseBestEnergyAttach(
     GameState state,
     PlayerSeat seat,
     List<GameAction> legal,
@@ -1115,7 +1117,7 @@ class const SoloBot(final CardCatalog catalog) {
       return null;
     }
     final board = state.boardOf(seat);
-    if (board.activeDon <= 0) {
+    if (board.activeEnergy <= 0) {
       return null;
     }
 
@@ -1135,10 +1137,10 @@ class const SoloBot(final CardCatalog catalog) {
       }
     }
 
-    AttachDonAction? best;
+    AttachEnergyAction? best;
     var bestScore = -1;
     for (final action in legal) {
-      if (action is! AttachDonAction) {
+      if (action is! AttachEnergyAction) {
         continue;
       }
       final found = state.findInPlay(action.targetInstanceId);
@@ -1158,7 +1160,7 @@ class const SoloBot(final CardCatalog catalog) {
         if ((ability.trigger == .whenAttacking ||
                 (ability.trigger == .activateMain &&
                     !card.usedOncePerTurnAbilityIds.contains(ability.id))) &&
-            ability.donRequired > card.attachedDon) {
+            ability.energyRequired > card.attachedEnergy) {
           score += 6000;
           break;
         }
@@ -1177,7 +1179,7 @@ class const SoloBot(final CardCatalog catalog) {
         score += 1500;
       }
       // Spread surplus Energy across attackers rather than stacking infinitely.
-      score -= card.attachedDon * 300;
+      score -= card.attachedEnergy * 300;
       if (def.type == .leader) {
         score += 200;
       }
@@ -1319,8 +1321,8 @@ class const SoloBot(final CardCatalog catalog) {
             return false;
           }
           anyBeneficial = true;
-        case AddDonEffect():
-          if (board.donDeck > 0) {
+        case AddEnergyEffect():
+          if (board.energyDeck > 0) {
             anyBeneficial = true;
           }
         case TrashTopLifeEffect(:final targetOwner):
@@ -1385,8 +1387,8 @@ class const SoloBot(final CardCatalog catalog) {
               )) {
             anyBeneficial = true;
           }
-        case AttachRestedDonEffect():
-          if (board.restedDon > 0 && _hasActiveAttacker(state, seat)) {
+        case AttachRestedEnergyEffect():
+          if (board.restedEnergy > 0 && _hasActiveAttacker(state, seat)) {
             anyBeneficial = true;
           }
       }

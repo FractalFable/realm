@@ -6,7 +6,7 @@ import 'card_catalog.dart';
 const int mainDeckRequiredSize = 50;
 
 /// Standard Energy deck size.
-const int donDeckSize = 10;
+const int energyDeckSize = 10;
 
 /// Single quantity + card ID row in a [DeckList].
 @immutable

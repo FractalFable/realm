@@ -79,7 +79,7 @@ class BoardCardTile extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final rested = instance?.rested ?? false;
-    final attachedDon = instance?.attachedDon ?? 0;
+    final attachedEnergy = instance?.attachedEnergy ?? 0;
     final power = effectivePower ?? definition.power;
     final cost = effectiveCost ?? definition.cost;
     final width = compact ? 92.0 : 114.0;
@@ -107,7 +107,7 @@ class BoardCardTile extends StatelessWidget {
       definition.type.name,
       if (cost != null) 'cost $cost',
       if (power != null) 'power $power',
-      if (attachedDon > 0) '+$attachedDon $resourceLabel',
+      if (attachedEnergy > 0) '+$attachedEnergy $resourceLabel',
       if (rested) 'rested',
     ];
 
@@ -240,10 +240,10 @@ class BoardCardTile extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                            if (attachedDon > 0) ...[
+                            if (attachedEnergy > 0) ...[
                               const SizedBox(width: 4),
                               _StatPill(
-                                label: '+$attachedDon',
+                                label: '+$attachedEnergy',
                                 background: scheme.primary,
                                 foreground: scheme.onPrimary,
                               ),

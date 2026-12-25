@@ -135,20 +135,22 @@ sealed class AbilityCost {
   const AbilityCost();
 
   /// Decodes an [AbilityCost] from JSON.
-  factory AbilityCost.fromJson(Map<String, Object?> json) =>
-      switch (_reqString(json, 'kind')) {
-        'restDon' => RestDonCost(_reqInt(json, 'amount')),
-        'restSelf' => const RestSelfCost(),
-        'trashFromHand' => TrashFromHandCost(_reqInt(json, 'count')),
-        'donMinus' => DonMinusCost(_reqInt(json, 'amount')),
-        'trashSelf' => const TrashSelfCost(),
-        'takeLife' => TakeLifeCost(_reqInt(json, 'count')),
-        final other => throw ArgumentError.value(
-          other,
-          'kind',
-          'Unknown AbilityCost kind.',
-        ),
-      };
+  factory AbilityCost.fromJson(Map<String, Object?> json) => switch (_reqString(
+    json,
+    'kind',
+  )) {
+    'restEnergy' || 'restDon' => RestEnergyCost(_reqInt(json, 'amount')),
+    'restSelf' => const RestSelfCost(),
+    'trashFromHand' => TrashFromHandCost(_reqInt(json, 'count')),
+    'returnEnergy' || 'donMinus' => ReturnEnergyCost(_reqInt(json, 'amount')),
+    'trashSelf' => const TrashSelfCost(),
+    'takeLife' => TakeLifeCost(_reqInt(json, 'count')),
+    final other => throw ArgumentError.value(
+      other,
+      'kind',
+      'Unknown AbilityCost kind.',
+    ),
+  };
 
   /// Encodes this cost to JSON.
   Map<String, Object?> toJson();
@@ -156,9 +158,9 @@ sealed class AbilityCost {
 
 /// Rests [amount] active Energy cards in the Cost Area.
 @immutable
-final class const RestDonCost(final int amount) extends AbilityCost {
+final class const RestEnergyCost(final int amount) extends AbilityCost {
   @override
-  Map<String, Object?> toJson() => {'kind': 'restDon', 'amount': amount};
+  Map<String, Object?> toJson() => {'kind': 'restEnergy', 'amount': amount};
 }
 
 /// Rests the card that owns this ability.
@@ -177,9 +179,9 @@ final class const TrashFromHandCost(final int count) extends AbilityCost {
 
 /// Returns [amount] Energy cards from the Cost Area to the Energy Deck.
 @immutable
-final class const DonMinusCost(final int amount) extends AbilityCost {
+final class const ReturnEnergyCost(final int amount) extends AbilityCost {
   @override
-  Map<String, Object?> toJson() => {'kind': 'donMinus', 'amount': amount};
+  Map<String, Object?> toJson() => {'kind': 'returnEnergy', 'amount': amount};
 }
 
 /// Trashes the source card as part of the cost.
@@ -237,11 +239,11 @@ sealed class EffectStep {
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
         ),
-        'addDon' => AddDonEffect(
+        'addEnergy' || 'addDon' => AddEnergyEffect(
           count: _reqInt(json, 'count'),
           active: _optBool(json, 'active'),
         ),
-        'attachRestedDon' => AttachRestedDonEffect(
+        'attachRestedEnergy' || 'attachRestedDon' => AttachRestedEnergyEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           count: _reqInt(json, 'count'),
         ),
@@ -380,13 +382,13 @@ final class const SetActiveEffect({
 
 /// Adds [count] Energy from the Energy Deck to the Cost Area.
 @immutable
-final class const AddDonEffect({
+final class const AddEnergyEffect({
   required final int count,
   required final bool active,
 }) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {
-    'kind': 'addDon',
+    'kind': 'addEnergy',
     'count': count,
     'active': active,
   };
@@ -394,13 +396,13 @@ final class const AddDonEffect({
 
 /// Moves up to [count] rested Energy from Cost Area onto a matching target.
 @immutable
-final class const AttachRestedDonEffect({
+final class const AttachRestedEnergyEffect({
   required final TargetFilter target,
   required final int count,
 }) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {
-    'kind': 'attachRestedDon',
+    'kind': 'attachRestedEnergy',
     'target': target.toJson(),
     'count': count,
   };
@@ -449,7 +451,7 @@ class const CardAbility({
   required final String id,
   required final AbilityTrigger trigger,
   required final List<EffectStep> effects,
-  final int donRequired = 0,
+  final int energyRequired = 0,
   final bool oncePerTurn = false,
   final List<AbilityCost> costs = const [],
   final bool optional = false,
@@ -462,7 +464,8 @@ class const CardAbility({
       for (final raw in _reqList(json, 'effects'))
         EffectStep.fromJson(_asMap(raw, 'effects')),
     ],
-    donRequired: _optInt(json, 'donRequired') ?? 0,
+    energyRequired:
+        _optInt(json, 'energyRequired') ?? _optInt(json, 'donRequired') ?? 0,
     oncePerTurn: _optBool(json, 'oncePerTurn'),
     costs: [
       for (final raw in _optList(json, 'costs'))
@@ -476,7 +479,7 @@ class const CardAbility({
     'id': id,
     'trigger': trigger.name,
     'effects': [for (final e in effects) e.toJson()],
-    if (donRequired > 0) 'donRequired': donRequired,
+    if (energyRequired > 0) 'energyRequired': energyRequired,
     if (oncePerTurn) 'oncePerTurn': true,
     if (costs.isNotEmpty) 'costs': [for (final c in costs) c.toJson()],
     if (optional) 'optional': true,

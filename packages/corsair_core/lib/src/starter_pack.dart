@@ -167,7 +167,7 @@ List<CardDefinition> _buildRedCards() => [
       CardAbility(
         id: 'ex01_001_main',
         trigger: .activateMain,
-        donRequired: 1,
+        energyRequired: 1,
         oncePerTurn: true,
         effects: [
           ModifyPowerEffect(
@@ -430,7 +430,7 @@ List<CardDefinition> _buildGreenCards() => [
         id: 'ex01_015_rest',
         trigger: .activateMain,
         oncePerTurn: true,
-        costs: [RestDonCost(2)],
+        costs: [RestEnergyCost(2)],
         effects: [
           RestTargetEffect(
             target: TargetFilter(
@@ -501,7 +501,7 @@ List<CardDefinition> _buildGreenCards() => [
         id: 'ex01_018_restand',
         trigger: .activateMain,
         oncePerTurn: true,
-        costs: [RestDonCost(2)],
+        costs: [RestEnergyCost(2)],
         effects: [
           SetActiveEffect(
             target: TargetFilter(
@@ -720,7 +720,7 @@ List<CardDefinition> _buildBlueCards() => [
       CardAbility(
         id: 'ex01_029_draw',
         trigger: .whenAttacking,
-        donRequired: 1,
+        energyRequired: 1,
         effects: [DrawCardsEffect(1)],
       ),
     ],
@@ -960,7 +960,7 @@ List<CardDefinition> _buildBlueCards() => [
 ];
 
 // -----------------------------------------------------------------------------
-// Purple — Amethyst Forge (Energy ramp, Energy-minus payoffs, Blockers, Boss)
+// Purple — Amethyst Forge (Energy ramp, Return-Energy payoffs, Blockers, Boss)
 // -----------------------------------------------------------------------------
 
 List<CardDefinition> _buildPurpleCards() => [
@@ -979,7 +979,7 @@ List<CardDefinition> _buildPurpleCards() => [
         id: 'ex01_043_main',
         trigger: .activateMain,
         oncePerTurn: true,
-        costs: [DonMinusCost(1)],
+        costs: [ReturnEnergyCost(1)],
         effects: [
           ModifyPowerEffect(
             target: TargetFilter(owner: .self, zone: .leaderOrCharacter),
@@ -1006,7 +1006,7 @@ List<CardDefinition> _buildPurpleCards() => [
       CardAbility(
         id: 'ex01_044_ramp',
         trigger: .onPlay,
-        effects: [AddDonEffect(count: 1, active: false)],
+        effects: [AddEnergyEffect(count: 1, active: false)],
       ),
     ],
   ),
@@ -1025,7 +1025,7 @@ List<CardDefinition> _buildPurpleCards() => [
       CardAbility(
         id: 'ex01_045_ramp',
         trigger: .onPlay,
-        effects: [AddDonEffect(count: 1, active: true)],
+        effects: [AddEnergyEffect(count: 1, active: true)],
       ),
     ],
   ),
@@ -1043,7 +1043,7 @@ List<CardDefinition> _buildPurpleCards() => [
       CardAbility(
         id: 'ex01_046_ko',
         trigger: .onPlay,
-        costs: [DonMinusCost(1)],
+        costs: [ReturnEnergyCost(1)],
         effects: [
           KoTargetEffect(
             target: TargetFilter(
@@ -1081,7 +1081,7 @@ List<CardDefinition> _buildPurpleCards() => [
       CardAbility(
         id: 'ex01_048_main',
         trigger: .onPlay,
-        costs: [DonMinusCost(1)],
+        costs: [ReturnEnergyCost(1)],
         effects: [
           ModifyPowerEffect(
             target: TargetFilter(owner: .self, zone: .leaderOrCharacter),
@@ -1202,7 +1202,7 @@ List<CardDefinition> _buildPurpleCards() => [
       CardAbility(
         id: 'ex01_055_attack',
         trigger: .whenAttacking,
-        costs: [DonMinusCost(1)],
+        costs: [ReturnEnergyCost(1)],
         effects: [
           ModifyPowerEffect(
             target: TargetFilter(owner: .self, zone: .leaderOrCharacter),
@@ -1248,7 +1248,7 @@ List<CardDefinition> _buildBlackCards() => [
         id: 'ex01_057_cost',
         trigger: .activateMain,
         oncePerTurn: true,
-        costs: [RestDonCost(1)],
+        costs: [RestEnergyCost(1)],
         effects: [
           ModifyCostEffect(
             target: TargetFilter(owner: .opponent, zone: .character),
@@ -1532,7 +1532,7 @@ List<CardDefinition> _buildYellowCards() => [
         id: 'ex01_071_main',
         trigger: .activateMain,
         oncePerTurn: true,
-        costs: [RestDonCost(1), TakeLifeCost(1)],
+        costs: [RestEnergyCost(1), TakeLifeCost(1)],
         effects: [
           ModifyPowerEffect(
             target: TargetFilter(owner: .self, zone: .leaderOrCharacter),

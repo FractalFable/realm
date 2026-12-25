@@ -81,9 +81,9 @@ class ProjectedPlayerBoard {
     required this.seat,
     required this.leader,
     required List<CardInstance> characters,
-    required this.activeDon,
-    required this.restedDon,
-    required this.donDeck,
+    required this.activeEnergy,
+    required this.restedEnergy,
+    required this.energyDeck,
     required List<CardInstance> trash,
     required this.deckCount,
     required this.handCount,
@@ -111,9 +111,9 @@ class ProjectedPlayerBoard {
       stage: rawStage == null
           ? null
           : CardInstance.fromJson(_castMap(rawStage)),
-      activeDon: json['activeDon']! as int,
-      restedDon: json['restedDon']! as int,
-      donDeck: json['donDeck']! as int,
+      activeEnergy: (json['activeEnergy'] ?? json['activeDon'])! as int,
+      restedEnergy: (json['restedEnergy'] ?? json['restedDon'])! as int,
+      energyDeck: (json['energyDeck'] ?? json['donDeck'])! as int,
       trash: [
         for (final raw in json['trash']! as List<Object?>)
           CardInstance.fromJson(_castMap(raw)),
@@ -146,13 +146,13 @@ class ProjectedPlayerBoard {
   final CardInstance? stage;
 
   /// Active (untapped) Energy cards in the Cost Area.
-  final int activeDon;
+  final int activeEnergy;
 
   /// Rested (tapped) Energy cards in the Cost Area.
-  final int restedDon;
+  final int restedEnergy;
 
   /// Remaining Energy cards in the Energy Deck.
-  final int donDeck;
+  final int energyDeck;
 
   /// Public Trash pile ordered from oldest to newest.
   final List<CardInstance> trash;
@@ -175,9 +175,9 @@ class ProjectedPlayerBoard {
     'leader': leader.toJson(),
     'characters': [for (final c in characters) c.toJson()],
     if (stage != null) 'stage': stage!.toJson(),
-    'activeDon': activeDon,
-    'restedDon': restedDon,
-    'donDeck': donDeck,
+    'activeEnergy': activeEnergy,
+    'restedEnergy': restedEnergy,
+    'energyDeck': energyDeck,
     'trash': [for (final c in trash) c.toJson()],
     'deckCount': deckCount,
     'handCount': handCount,
@@ -449,9 +449,9 @@ ProjectedPlayerBoard _projectBoard(PlayerBoardState board, ViewerRole viewer) =>
       leader: board.leader,
       characters: board.characters,
       stage: board.stage,
-      activeDon: board.activeDon,
-      restedDon: board.restedDon,
-      donDeck: board.donDeck,
+      activeEnergy: board.activeEnergy,
+      restedEnergy: board.restedEnergy,
+      energyDeck: board.energyDeck,
       trash: board.trash,
       deckCount: board.deck.length,
       handCount: board.hand.length,
