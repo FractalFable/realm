@@ -106,6 +106,17 @@ void main() {
     );
   });
 
+  test('says nothing about who collects an order', () async {
+    final venue = await open();
+    await subscribe(venue.waiter);
+    await venue.database.push.notify(
+      .takeaway,
+      const GuestTableDto(name: 'Eva', zone: null, isTakeaway: true),
+    );
+    final (endpoint: _, :body) = service.messages.single;
+    expect(jsonDecode(phone.decrypt(body)), {'notice': 'takeaway'});
+  });
+
   test(
     'goes on while nobody uses the app, and ends with the session',
     () async {

@@ -4,6 +4,7 @@
 const texts = {
   en: {
     order: 'New order',
+    takeaway: 'New takeaway order',
     waiter: 'A guest calls',
     bill: 'A guest asks for the bill',
     other: 'Something new',
@@ -11,6 +12,7 @@ const texts = {
   },
   sl: {
     order: 'Novo naročilo',
+    takeaway: 'Novo naročilo za s seboj',
     waiter: 'Gost kliče',
     bill: 'Gost prosi za račun',
     other: 'Nekaj novega',
