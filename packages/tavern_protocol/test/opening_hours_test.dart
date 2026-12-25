@@ -64,6 +64,26 @@ void main() {
     expect(hours.periodsOn(DateTime(2026, 12, 26)).single.opens, '04:00');
   });
 
+  test('knows whether the venue is open', () {
+    for (final (time, isOpen) in [
+      (DateTime(2026, 12, 18, 9, 59), false), // A Friday.
+      (DateTime(2026, 12, 18, 10), true),
+      (DateTime(2026, 12, 18, 14), false),
+      (DateTime(2026, 12, 18, 23, 59), true),
+      (DateTime(2026, 12, 19, 1, 59), true), // Still Friday's hours.
+      (DateTime(2026, 12, 19, 2), false),
+      (DateTime(2026, 12, 25, 12), false), // Christmas.
+      (DateTime(2027, 1, 1, 3), true), // New Year's Eve goes on.
+    ]) {
+      expect(_hours.isOpenAt(time), isOpen, reason: '$time');
+    }
+    expect(OpeningHoursDto().isOpenAt(DateTime(2026)), isNull);
+    final onlySpecial = _hours.copyWith(weekly: const {});
+    expect(onlySpecial.isOpenAt(DateTime(2026, 12, 18, 12)), isNull);
+    expect(onlySpecial.isOpenAt(DateTime(2026, 12, 25, 12)), isFalse);
+    expect(onlySpecial.isOpenAt(DateTime(2027, 1, 1, 3)), isTrue);
+  });
+
   test('compares and copies every field', () {
     final day = _hours.specialDays.first;
     expect(day.copyWith(note: () => null).note, isNull);
