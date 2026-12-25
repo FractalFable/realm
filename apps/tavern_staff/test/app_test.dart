@@ -22,6 +22,7 @@ import 'package:tavern_songs_admin/tavern_songs_admin.dart';
 import 'package:tavern_staff/src/app.dart';
 import 'package:tavern_staff/src/muted_sounds.dart';
 import 'package:tavern_staff/src/order_board.dart';
+import 'package:tavern_staff/src/settings.dart';
 import 'package:tavern_staff/src/station_display.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 import 'package:tavern_statistics/tavern_statistics.dart';
@@ -1259,6 +1260,25 @@ void main() {
         await tester.pumpAndSettle();
         expect(next.hitTestable(), findsOneWidget);
       }
+      // On its side, the phone keeps most of its height for the section.
+      final list = find.byKey(const ValueKey('tavern_board_list'));
+      expect(tester.getSize(list).height, greaterThan(300));
+      expect(
+        find.byKey(const ValueKey('tavern_auth_sign_out_button')).hitTestable(),
+        findsOneWidget,
+      );
+      final last = find.text('Settings');
+      await tester.ensureVisible(last);
+      await tester.pumpAndSettle();
+      await tester.tap(last);
+      await tester.pumpAndSettle();
+      expect(list, findsNothing);
+      // Turning the phone does not start the section again.
+      final section = tester.element(find.byType(SettingsSection));
+      tester.view.physicalSize = const Size(430, 932);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tavern_staff_nav_bar')), findsOne);
+      expect(tester.element(find.byType(SettingsSection)), same(section));
     },
   );
 

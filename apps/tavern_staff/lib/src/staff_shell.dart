@@ -205,15 +205,39 @@ class _StaffShellState extends State<StaffShell> {
     final active = sections[selected];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isExpanded = constraints.maxWidth >= 1024;
+        // A phone on its side has no height to spare, only width.
+        final isLow =
+            constraints.maxHeight < 480 && constraints.maxWidth >= 600;
+        final hasRail = isLow || constraints.maxWidth >= 1024;
+        final title = Text(
+          '${widget.bootstrap.branding.name} — Staff',
+          key: const ValueKey('tavern_staff_title'),
+          overflow: .ellipsis,
+        );
         return Scaffold(
           key: const ValueKey('tavern_staff_scaffold'),
           appBar: AppBar(
-            title: Text(
-              '${widget.bootstrap.branding.name} — Staff',
-              key: const ValueKey('tavern_staff_title'),
-            ),
-            bottom: const SignedInBar(),
+            toolbarHeight: isLow ? 48 : null,
+            title: isLow
+                ? Row(
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth / 2,
+                        ),
+                        child: title,
+                      ),
+                      Expanded(
+                        // Not as large as the title.
+                        child: DefaultTextStyle(
+                          style: Theme.of(context).textTheme.bodyMedium!,
+                          child: const SignedInBar(),
+                        ),
+                      ),
+                    ],
+                  )
+                : title,
+            bottom: isLow ? null : const SignedInBar(),
           ),
           body: Column(
             children: [
@@ -222,7 +246,7 @@ class _StaffShellState extends State<StaffShell> {
               Expanded(
                 child: Row(
                   children: [
-                    if (isExpanded)
+                    if (hasRail)
                       NavigationRail(
                         key: const ValueKey('tavern_staff_rail'),
                         selectedIndex: selected,
@@ -291,9 +315,7 @@ class _StaffShellState extends State<StaffShell> {
               ),
             ],
           ),
-          bottomNavigationBar: isExpanded
-              ? null
-              : _bottomBar(sections, selected),
+          bottomNavigationBar: hasRail ? null : _bottomBar(sections, selected),
         );
       },
     );
