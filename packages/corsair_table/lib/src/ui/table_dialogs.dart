@@ -55,9 +55,9 @@ Future<void> showCardInspectorDialog(
                     Chip(label: Text('Life: ${definition.life}')),
                   if (definition.counter > 0)
                     Chip(label: Text('Counter: +${definition.counter}')),
-                  if (instance != null && instance.attachedDon > 0)
+                  if (instance != null && instance.attachedEnergy > 0)
                     Chip(
-                      label: Text('+${instance.attachedDon} $resourceLabel'),
+                      label: Text('+${instance.attachedEnergy} $resourceLabel'),
                     ),
                   if (instance?.rested ?? false)
                     const Chip(label: Text('Rested')),

@@ -153,14 +153,14 @@ GameState _buildSyntheticState({
       CardInstance(
         instanceId: 'p1_char_1',
         cardId: 'R-C01',
-        attachedDon: 1,
+        attachedEnergy: 1,
         turnPlayed: 1,
       ),
     ],
     stage: CardInstance(instanceId: 'p1_stage_1', cardId: 'R-STG'),
-    activeDon: 2,
-    restedDon: 1,
-    donDeck: 6,
+    activeEnergy: 2,
+    restedEnergy: 1,
+    energyDeck: 6,
     deck: [
       CardInstance(instanceId: 'p1_deck_0', cardId: 'SECRET-P1-DECK-0'),
       CardInstance(instanceId: 'p1_deck_1', cardId: 'SECRET-P1-DECK-1'),
@@ -192,9 +192,9 @@ GameState _buildSyntheticState({
         turnPlayed: 2,
       ),
     ],
-    activeDon: 2,
-    restedDon: 0,
-    donDeck: 8,
+    activeEnergy: 2,
+    restedEnergy: 0,
+    energyDeck: 8,
     deck: [CardInstance(instanceId: 'p2_deck_0', cardId: 'SECRET-P2-DECK-0')],
     hand: [
       CardInstance(instanceId: 'p2_hand_0', cardId: 'SECRET-P2-HAND-0'),
@@ -259,9 +259,9 @@ void _expectStatesEqual(GameState actual, GameState expected) {
     expect(a.leader, e.leader);
     expect(a.characters, e.characters);
     expect(a.stage, e.stage);
-    expect(a.activeDon, e.activeDon);
-    expect(a.restedDon, e.restedDon);
-    expect(a.donDeck, e.donDeck);
+    expect(a.activeEnergy, e.activeEnergy);
+    expect(a.restedEnergy, e.restedEnergy);
+    expect(a.energyDeck, e.energyDeck);
     expect(a.deck, e.deck);
     expect(a.hand, e.hand);
     expect(a.life, e.life);
@@ -334,9 +334,9 @@ void main() {
       expect(p1Decoded.leader, p1View.p1.leader);
       expect(p1Decoded.characters, p1View.p1.characters);
       expect(p1Decoded.stage, p1View.p1.stage);
-      expect(p1Decoded.activeDon, p1View.p1.activeDon);
-      expect(p1Decoded.restedDon, p1View.p1.restedDon);
-      expect(p1Decoded.donDeck, p1View.p1.donDeck);
+      expect(p1Decoded.activeEnergy, p1View.p1.activeEnergy);
+      expect(p1Decoded.restedEnergy, p1View.p1.restedEnergy);
+      expect(p1Decoded.energyDeck, p1View.p1.energyDeck);
       expect(p1Decoded.trash, p1View.p1.trash);
       expect(p1Decoded.deckCount, p1View.p1.deckCount);
       expect(p1Decoded.handCount, p1View.p1.handCount);
@@ -555,9 +555,9 @@ void main() {
             seat: .p1,
             leader: CardInstance(instanceId: 'p1_leader', cardId: 'R-L01'),
             characters: const [],
-            activeDon: 3,
-            restedDon: 0,
-            donDeck: 7,
+            activeEnergy: 3,
+            restedEnergy: 0,
+            energyDeck: 7,
             deck: [
               CardInstance(instanceId: 'p1_d0', cardId: 'R-C09'),
               CardInstance(instanceId: 'p1_d1', cardId: 'R-C10'),
@@ -571,9 +571,9 @@ void main() {
             seat: .p2,
             leader: CardInstance(instanceId: 'p2_leader', cardId: 'B-L01'),
             characters: const [],
-            activeDon: 2,
-            restedDon: 0,
-            donDeck: 8,
+            activeEnergy: 2,
+            restedEnergy: 0,
+            energyDeck: 8,
             deck: [CardInstance(instanceId: 'p2_d0', cardId: 'B-C08')],
             hand: const [],
             life: [CardInstance(instanceId: 'p2_l0', cardId: 'B-TRIG')],
@@ -697,7 +697,7 @@ void main() {
       // Turn 1 (first player): attach 1 Energy to leader, then end turn.
       step(
         first,
-        AttachDonAction(
+        AttachEnergyAction(
           targetInstanceId: state.boardOf(first).leader.instanceId,
         ),
       );
@@ -706,7 +706,7 @@ void main() {
       // Turn 2 (second player): attach 1 Energy to leader, then end turn.
       step(
         second,
-        AttachDonAction(
+        AttachEnergyAction(
           targetInstanceId: state.boardOf(second).leader.instanceId,
         ),
       );

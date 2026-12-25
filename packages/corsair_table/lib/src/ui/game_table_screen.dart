@@ -426,7 +426,7 @@ class _TopBar extends StatelessWidget {
       .mulligan => 'Mulligan',
       .refresh => 'Refresh',
       .draw => 'Draw',
-      .don => resourceLabel,
+      .energy => resourceLabel,
       .main => 'Main',
       .end => 'End',
       .gameOver => 'Game Over',
@@ -527,11 +527,11 @@ class _BoardZoneSection extends StatelessWidget {
     final scheme = theme.colorScheme;
     final projected = active.projectedState;
     final resourceLabel = catalog.manifest.resourceLabel;
-    final totalCostAreaDon = board.activeDon + board.restedDon;
+    final totalCostAreaEnergy = board.activeEnergy + board.restedEnergy;
     final attachedTotal =
-        board.leader.attachedDon +
-        board.characters.fold<int>(0, (sum, c) => sum + c.attachedDon);
-    final totalDeployedDon = totalCostAreaDon + attachedTotal;
+        board.leader.attachedEnergy +
+        board.characters.fold<int>(0, (sum, c) => sum + c.attachedEnergy);
+    final totalDeployedEnergy = totalCostAreaEnergy + attachedTotal;
     final isActiveSeat = projected.activePlayer == board.seat;
 
     final statsStrip = _ZoneStatsRow(
@@ -539,7 +539,7 @@ class _BoardZoneSection extends StatelessWidget {
       board: board,
       catalog: catalog,
       resourceLabel: resourceLabel,
-      totalDeployedDon: totalDeployedDon,
+      totalDeployedEnergy: totalDeployedEnergy,
       isActiveSeat: isActiveSeat,
       showHiddenHand: !isBottom || board.visibleHand == null,
       compact: compact,
@@ -691,7 +691,7 @@ class _ZoneStatsRow extends StatelessWidget {
     required this.board,
     required this.catalog,
     required this.resourceLabel,
-    required this.totalDeployedDon,
+    required this.totalDeployedEnergy,
     required this.isActiveSeat,
     required this.showHiddenHand,
     required this.compact,
@@ -701,7 +701,7 @@ class _ZoneStatsRow extends StatelessWidget {
   final ProjectedPlayerBoard board;
   final CardCatalog catalog;
   final String resourceLabel;
-  final int totalDeployedDon;
+  final int totalDeployedEnergy;
   final bool isActiveSeat;
   final bool showHiddenHand;
   final bool compact;
@@ -752,8 +752,8 @@ class _ZoneStatsRow extends StatelessWidget {
           children: [
             _HeaderBadge(
               label:
-                  '$resourceLabel: ${board.activeDon} / $totalDeployedDon '
-                  '(Deck ${board.donDeck})',
+                  '$resourceLabel: ${board.activeEnergy} / $totalDeployedEnergy '
+                  '(Deck ${board.energyDeck})',
               background: scheme.secondaryContainer,
               foreground: scheme.onSecondaryContainer,
             ),
@@ -1610,7 +1610,8 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                                 ((def.type == .character && def.counter > 0) ||
                                     (def.type == .event &&
                                         def.abilitiesFor(.counter).isNotEmpty &&
-                                        active.bottomBoard.activeDon >= cost));
+                                        active.bottomBoard.activeEnergy >=
+                                            cost));
                             return BoardCardTile(
                               key: ValueKey('corsair_hand_${card.instanceId}'),
                               definition: def,
@@ -1727,7 +1728,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                                 key: const ValueKey('corsair_attach_energy'),
                                 onPressed:
                                     active.isViewerMainPhase &&
-                                        active.bottomBoard.activeDon > 0
+                                        active.bottomBoard.activeEnergy > 0
                                     ? cubit.toggleAttachEnergyMode
                                     : null,
                                 child: Text('+1 $resourceLabel'),

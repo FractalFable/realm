@@ -80,7 +80,7 @@ void main() {
       // Now in Turn 1 Main Phase with +1 Energy available.
       expect(find.text('Turn 1'), findsOneWidget);
       final active = cubit.state as TableActive;
-      expect(active.bottomBoard.activeDon, 1);
+      expect(active.bottomBoard.activeEnergy, 1);
 
       // Toggle +1 Energy and tap our Leader to attach it.
       await tapKey(tester, 'corsair_attach_energy');
@@ -88,7 +88,7 @@ void main() {
         tester,
         'corsair_card_${active.bottomBoard.leader.instanceId}',
       );
-      expect((cubit.state as TableActive).bottomBoard.leader.attachedDon, 1);
+      expect((cubit.state as TableActive).bottomBoard.leader.attachedEnergy, 1);
 
       // Select a hand card and open Card Inspector.
       final firstHandCard =
