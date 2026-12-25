@@ -49,7 +49,7 @@ class OrderRepository(final Pool<void> _database) {
       Sql.named('''
 SELECT id::text, name::text, zone::text FROM venue_tables
 WHERE code = @code FOR NO KEY UPDATE'''),
-      parameters: {'code': request.tableCode.value},
+      parameters: {'code': request.tableCode?.value},
     );
     // Also if the code has changed since the first try.
     final known = await _read(tx, 'token_hash = @hash:bytea', {

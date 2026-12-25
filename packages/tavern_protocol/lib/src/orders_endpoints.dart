@@ -2,8 +2,9 @@ import 'package:realm_protocol/realm_protocol.dart';
 
 import 'orders.dart';
 
-/// `POST /api/v1/orders`: a guest orders to their table. Anyone who has the
-/// table's code can call this.
+/// `POST /api/v1/orders`: a guest orders to their table, or to take away. Anyone
+/// who has the table's code can call this, and anyone at all if the venue has
+/// takeaway.
 ///
 /// A `conflict` means that the menu has changed since the guest saw it: fetch it
 /// again and show what is different.

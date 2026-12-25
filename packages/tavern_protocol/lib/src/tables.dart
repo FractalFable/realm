@@ -159,23 +159,39 @@ class const FindTableRequest(final TableCode code) {
   Map<String, Object?> toJson() => {'code': code.toJson()};
 }
 
-/// The table where a guest sits.
+/// Where an order has to go: the table where a guest sits, or the guest who
+/// collects it.
 @immutable
 class const GuestTableDto({
+  /// What the table is called, or the guest's own name for a takeaway order.
   required final String name,
   required final String? zone,
+
+  /// Whether there is no table, because the guest collects the order. The name
+  /// is then for people who work here, and must not go anywhere else.
+  final bool isTakeaway = false,
 }) {
   /// Decodes a [GuestTableDto] from JSON.
-  factory GuestTableDto.fromJson(Map<String, Object?> json) =>
-      GuestTableDto(name: field(json, 'name'), zone: field(json, 'zone'));
+  factory GuestTableDto.fromJson(Map<String, Object?> json) => GuestTableDto(
+    name: field(json, 'name'),
+    zone: field(json, 'zone'),
+    isTakeaway: field<bool?>(json, 'isTakeaway') ?? false,
+  );
 
   /// Serializes this table to JSON.
-  Map<String, Object?> toJson() => {'name': name, 'zone': ?zone};
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'zone': ?zone,
+    if (isTakeaway) 'isTakeaway': true,
+  };
 
   @override
   bool operator ==(Object other) =>
-      other is GuestTableDto && other.name == name && other.zone == zone;
+      other is GuestTableDto &&
+      other.name == name &&
+      other.zone == zone &&
+      other.isTakeaway == isTakeaway;
 
   @override
-  int get hashCode => Object.hash(name, zone);
+  int get hashCode => Object.hash(name, zone, isTakeaway);
 }

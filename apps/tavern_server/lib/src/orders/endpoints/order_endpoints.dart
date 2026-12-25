@@ -25,9 +25,14 @@ void registerOrderEndpoints(
   if (canPlace) {
     app.handle(
       placeOrder,
-      (_, body) async => perTable.allowKey(body.tableCode.value)
-          ? await orders.place(body, hasOptions: hasOptions)
-          : Err(_tooMany),
+      (_, body) async => switch (body.tableCode) {
+        null => Err(_noTakeaway),
+        final code when perTable.allowKey(code.value) => await orders.place(
+          body,
+          hasOptions: hasOptions,
+        ),
+        _ => Err(_tooMany),
+      },
       limiter: perAddress,
     );
   }
@@ -54,6 +59,11 @@ void registerOrderEndpoints(
     );
 }
 
+final _noTakeaway = ApiError(
+  code: .forbidden,
+  message: 'This venue takes no orders without a table.',
+  fieldErrors: const {'pickupName': 'off'},
+);
 final _tooMany = ApiError(
   code: .rateLimited,
   message: 'Too many orders from this table. Try again in a minute.',

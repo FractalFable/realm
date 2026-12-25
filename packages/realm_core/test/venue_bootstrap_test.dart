@@ -11,6 +11,7 @@ void main() {
       expect(capabilities.onlineOrderingEnabled, isFalse);
       expect(capabilities.paymentsEnabled, isFalse);
       expect(capabilities.itemOptionsEnabled, isFalse);
+      expect(capabilities.takeawayEnabled, isFalse);
     });
 
     test('round-trips JSON and validates field types', () {
@@ -30,6 +31,10 @@ void main() {
       final withEvents = capabilities.copyWith(eventsEnabled: true);
       expect(VenueCapabilities.fromJson(withEvents.toJson()), withEvents);
       expect(withEvents, isNot(equals(capabilities)));
+
+      final withTakeaway = capabilities.copyWith(takeawayEnabled: true);
+      expect(VenueCapabilities.fromJson(withTakeaway.toJson()), withTakeaway);
+      expect(withTakeaway, isNot(equals(capabilities)));
 
       expect(
         () => VenueCapabilities.fromJson({'aiAssistantEnabled': 'yes'}),

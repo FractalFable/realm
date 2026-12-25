@@ -62,9 +62,6 @@ class OrderItemRequest({
 /// A guest's order, as their app sends it.
 @immutable
 class PlaceOrderRequest({
-  /// From the QR code on the table.
-  required final TableCode tableCode,
-
   /// Made by the app. Sending the same one again never orders twice.
   required final OrderToken token,
   required List<OrderItemRequest> items,
@@ -75,8 +72,23 @@ class PlaceOrderRequest({
   /// What the app showed as the total. The server computes its own, and refuses
   /// the order if they differ, so that nobody pays more than they saw.
   required final Money expectedTotal,
+
+  /// From the QR code on the table, or `null` for a takeaway order.
+  final TableCode? tableCode,
+
+  /// Who collects a takeaway order, or `null` for one to a table.
+  final String? pickupName,
 }) {
   this {
+    if ((tableCode == null) == (pickupName == null)) {
+      throw ArgumentError(
+        'Expected either a table or who collects the order.',
+        'tableCode',
+      );
+    }
+    if (pickupName case final name? when normalizePickupName(name) != name) {
+      throw ArgumentError('Expected one short line.', 'pickupName');
+    }
     if (items.isEmpty || items.length > maxOrderLines) {
       throw ArgumentError.value(items.length, 'items', 'Out of range.');
     }
@@ -91,7 +103,11 @@ class PlaceOrderRequest({
   /// Decodes a [PlaceOrderRequest] from JSON.
   factory PlaceOrderRequest.fromJson(Map<String, Object?> json) =>
       PlaceOrderRequest(
-        tableCode: TableCode.fromJson(json['tableCode']),
+        tableCode: switch (json['tableCode']) {
+          null => null,
+          final code => TableCode.fromJson(code),
+        },
+        pickupName: field(json, 'pickupName'),
         token: OrderToken.fromJson(json['token']),
         items: listField(json, 'items', OrderItemRequest.fromJson),
         note: field(json, 'note'),
@@ -103,7 +119,8 @@ class PlaceOrderRequest({
 
   /// Serializes this request to JSON.
   Map<String, Object?> toJson() => {
-    'tableCode': tableCode.toJson(),
+    'tableCode': ?tableCode?.toJson(),
+    'pickupName': ?pickupName,
     'token': token.toJson(),
     'items': [for (final item in items) item.toJson()],
     'note': ?note,
@@ -160,7 +177,7 @@ class OrderDto({
   /// Short, for talking about it. It counts up over all tables.
   required final int number,
 
-  /// The table as it was called when the order came in.
+  /// The table as it was called when the order came in, or who collects it.
   required final GuestTableDto table,
   required final OrderStatus status,
   required final DateTime placedAt,

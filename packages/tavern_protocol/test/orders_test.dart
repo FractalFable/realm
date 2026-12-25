@@ -74,6 +74,31 @@ void main() {
     expect((status.id, status.status), ('o1', OrderStatus.served));
   });
 
+  test('an order goes to a table or to somebody who collects it', () {
+    PlaceOrderRequest order({TableCode? tableCode, String? pickupName}) =>
+        PlaceOrderRequest(
+          tableCode: tableCode,
+          pickupName: pickupName,
+          token: .random(),
+          items: _request.items,
+          note: null,
+          expectedTotal: _eur(760),
+        );
+    final sent = PlaceOrderRequest.fromJson(
+      _wire(order(pickupName: 'Ana').toJson()),
+    );
+    expect((sent.tableCode, sent.pickupName), (null, 'Ana'));
+    expect(_request.pickupName, isNull);
+    expect(order, _refuses('tableCode'));
+    expect(
+      () => order(tableCode: .random(), pickupName: 'Ana'),
+      _refuses('tableCode'),
+    );
+    for (final bad in ['', ' Ana', 'a\nb', 'x' * (maxPickupNameLength + 1)]) {
+      expect(() => order(pickupName: bad), _refuses('pickupName'));
+    }
+  });
+
   test('refuses an order that makes no sense', () {
     Map<String, Object?> item(String id, Object quantity) => {
       'itemId': id,

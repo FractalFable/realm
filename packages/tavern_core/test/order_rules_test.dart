@@ -15,6 +15,14 @@ void main() {
     expect(isOrderNoteShort('x' * 301), isFalse);
   });
 
+  test('a guest who collects an order has a name on one line', () {
+    expect(normalizePickupName(' Ana Novak '), 'Ana Novak');
+    expect(normalizePickupName('x' * 40), 'x' * 40);
+    for (final bad in ['', '  ', 'x' * 41, 'a\nb', 'a\u202eb']) {
+      expect(normalizePickupName(bad), isNull);
+    }
+  });
+
   test('an order only moves forward, and stops at the end', () {
     bool can(OrderStatus from, OrderStatus to) => from.canBecome(to);
     expect(can(.placed, .accepted), isTrue);
