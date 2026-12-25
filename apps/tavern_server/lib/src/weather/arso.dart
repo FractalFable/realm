@@ -190,11 +190,10 @@ class Arso(
   }
 
   /// The service writes numbers as text.
-  static double? _number(Object value) => switch (value) {
-    final num number => number.toDouble(),
-    final String text => double.tryParse(text),
-    _ => null,
-  };
+  static double? _number(Object value) {
+    final number = double.tryParse('$value');
+    return number != null && number.isFinite ? number : null;
+  }
 
   /// Translates an icon such as `prevCloudy_lightRA_day`: the clouds, then
   /// what falls from them, if anything does, then the time of day.

@@ -105,6 +105,7 @@ void main() {
             null,
             _step('soon'),
             _step('2026-12-28T23:00:00+00:00', precipitation: '-'),
+            _step('2026-12-28T23:00:00+00:00', precipitation: 'NaN'),
           ],
           [_step('2026-12-28T23:00:00+00:00')],
         ]),
