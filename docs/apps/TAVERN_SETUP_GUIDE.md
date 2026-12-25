@@ -14,7 +14,7 @@ For the opening hours, copy [`example_venue.json`](../../apps/tavern_server/exam
 
 - `"closes": "02:00"` is the next morning, and a weekday that you leave out is closed.
 - `specialDays` win over the week. A day with empty `periods` is closed.
-- To change the hours later, edit the same file and import it again. That also puts back the name, color, and tagline of the file, so first bring them in line with what **Settings → Branding** shows. A logo that you chose there stays.
+- To change the hours later, edit the same file and import it again. That also puts back the name, color, and tagline of the file, so first bring them in line with what **Settings → Branding** shows. A logo that you chose there stays, unless the file has a `logoUrl`, so take that line out first.
 
 ## 2. Sign in for the first time
 
