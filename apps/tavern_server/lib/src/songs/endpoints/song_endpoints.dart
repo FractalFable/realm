@@ -8,13 +8,13 @@ import '../../venue_code/services/venue_code_gate.dart';
 import '../services/song_service.dart';
 
 /// Registers the routes for songs. Guests at a table ask for them, with the
-/// venue's code if there is a [venueCodeGate]. Everyone who works here sees them
+/// venue's code while there is a [venueCodeGate]. Everyone who works here sees them
 /// all and decides about them.
 void registerSongEndpoints(
   RelicApp app,
   SongService songs,
   AuthService auth, {
-  required VenueCodeGate? venueCodeGate,
+  required VenueCodeGate? Function() venueCodeGate,
   required RateLimiter reads,
   required bool trustProxy,
 }) {
@@ -25,19 +25,22 @@ void registerSongEndpoints(
   app
     ..handle(
       requestSong,
-      (request, body) async => perTable.allowKey(body.tableCode.value)
-          ? (await songs.request(
-              body,
-              checkVenueCode: venueCodeGate == null
-                  ? null
-                  : (now) => venueCodeGate.check(
-                      request,
-                      body.tableCode,
-                      given: body.venueCode,
-                      now: now,
-                    ),
-            )).map((_) => const EmptyPayload())
-          : Err(_tooMany),
+      (request, body) async {
+        final gate = venueCodeGate();
+        return perTable.allowKey(body.tableCode.value)
+            ? (await songs.request(
+                body,
+                checkVenueCode: gate == null
+                    ? null
+                    : (now) => gate.check(
+                        request,
+                        body.tableCode,
+                        given: body.venueCode,
+                        now: now,
+                      ),
+              )).map((_) => const EmptyPayload())
+            : Err(_tooMany);
+      },
       limiter: perAddress,
       maxBodyBytes: 2 * 1024,
     )

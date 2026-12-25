@@ -4,16 +4,17 @@ import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart' show RelicApp;
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../features/only_while.dart';
 import '../services/menu_edit_service.dart';
 
 /// Registers the routes that change the menu. All staff can mark an item as
-/// sold out, and admins can do the rest. Without [hasOptions], items have no
-/// choices and extras.
+/// sold out, and admins can do the rest. While the venue does
+/// not have options ([hasOptions]), items have no choices and extras.
 void registerMenuEditEndpoints(
   RelicApp app,
   MenuEditService menu,
   AuthService auth, {
-  required bool hasOptions,
+  required bool Function() hasOptions,
 }) {
   void handle<Req>(
     Endpoint<Req, EmptyPayload> endpoint,
@@ -32,22 +33,22 @@ void registerMenuEditEndpoints(
     saveMenuItem,
     admin,
     // Nobody sees the options then, so nobody can mean to take them away.
-    (body) => menu.saveItem(hasOptions ? body : body.withoutOptionGroups()),
+    (body) => menu.saveItem(hasOptions() ? body : body.withoutOptionGroups()),
   );
   handle(moveMenuItem, admin, menu.moveItem);
   handle(deleteMenuItem, admin, (body) => menu.deleteItem(body.id));
   handle(saveMenuCategory, admin, menu.saveCategory);
   handle(moveMenuCategory, admin, menu.moveCategory);
   handle(deleteMenuCategory, admin, (body) => menu.deleteCategory(body.id));
-  app.handleAs(
-    importMenu,
-    admin,
-    (_, _, body) => menu.import(body),
-    maxBodyBytes: 1024 * 1024,
-  );
-  if (hasOptions) {
-    handle(setMenuOptionAvailability, anyone, menu.setOptionAvailability);
-    handle(saveOptionGroup, admin, menu.saveOptionGroup);
-    handle(deleteOptionGroup, admin, (body) => menu.deleteOptionGroup(body.id));
-  }
+  app
+    ..handleAs(
+      importMenu,
+      admin,
+      (_, _, body) => menu.import(body),
+      maxBodyBytes: 1024 * 1024,
+    )
+    ..onlyWhile(hasOptions, '/api/v1/menu/options');
+  handle(setMenuOptionAvailability, anyone, menu.setOptionAvailability);
+  handle(saveOptionGroup, admin, menu.saveOptionGroup);
+  handle(deleteOptionGroup, admin, (body) => menu.deleteOptionGroup(body.id));
 }

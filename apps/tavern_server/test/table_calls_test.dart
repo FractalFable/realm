@@ -147,9 +147,8 @@ void main() {
   test('guests cannot call while ordering is off', () async {
     final code = table.code;
     venue = await openVenue(postgres, onlineOrdering: false);
-    // Not even an answer from these routes.
-    await expectLater(call(.waiter, code: code), throwsFormatException);
-    await expectLater(mine(code), throwsFormatException);
+    expectCode(await call(.waiter, code: code), .notFound);
+    expectCode(await mine(code), .notFound);
     expect(await open(), isEmpty); // The board still works.
   });
 

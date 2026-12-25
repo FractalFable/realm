@@ -5,16 +5,16 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../repositories/menu_repository.dart';
 
-/// Registers the public menu routes. Without [hasOptions], guests and staff see
-/// a menu without choices and extras.
+/// Registers the public menu routes. While the venue does not have
+/// options ([hasOptions]), guests and staff see a menu without them.
 void registerMenuEndpoints(
   RelicApp app,
   MenuRepository menu, {
-  required bool hasOptions,
+  required bool Function() hasOptions,
   required RateLimiter limiter,
 }) {
   app.handle(getMenu, (_, _) async {
     final all = await menu.load();
-    return Ok(hasOptions ? all : all.withoutOptions());
+    return Ok(hasOptions() ? all : all.withoutOptions());
   }, limiter: limiter);
 }

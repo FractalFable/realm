@@ -39,7 +39,7 @@ void main() {
       );
       final app = createTavernServerApp(
         venue: InMemoryVenueRepository(Venue(branding: bootstrap.branding)),
-        capabilities: bootstrap.capabilities,
+        capabilities: () => bootstrap.capabilities,
       );
       final server = await app.serve(
         address: InternetAddress.loopbackIPv4,

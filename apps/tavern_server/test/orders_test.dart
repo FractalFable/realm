@@ -149,10 +149,9 @@ void main() {
     expect(menu.isOk, isTrue);
     final pool = openDatabase(closed.databaseUrl);
     addTearDown(pool.close);
-    await expectLater(
-      closed.guest.call(placeOrder, request()),
-      throwsFormatException, // Not even an answer from this route.
-    );
+    final refused = await closed.guest.call(placeOrder, request());
+    expectCode(refused, .forbidden);
+    expect(refused.errorOrNull!.fieldErrors, {'ordering': 'off'});
     final orders = await pool.execute('SELECT 1 FROM orders');
     expect(orders, isEmpty);
   });

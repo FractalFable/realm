@@ -8,19 +8,19 @@ import '../../takeaway/services/takeaway_service.dart';
 import '../../venue_code/services/venue_code_gate.dart';
 import '../services/order_service.dart';
 
-/// Registers the routes for orders. Guests place them if [canPlace], also
-/// without a table while [takeaway] allows it, with the venue's code at a table
-/// if there is a [venueCodeGate], with choices and extras if the venue
-/// [hasOptions], and look at their own. Everyone who works here sees them all
+/// Registers the routes for orders. Guests place them while they [canPlace],
+/// also without a table while [takeaway] allows it, with the venue's code at a
+/// table while there is a [venueCodeGate], with choices and extras while the
+/// venue [hasOptions], and look at their own at any time. Everyone who works here sees them all
 /// and moves them on.
 void registerOrderEndpoints(
   RelicApp app,
   OrderService orders,
   AuthService auth, {
-  required bool canPlace,
-  required TakeawayService? takeaway,
-  required VenueCodeGate? venueCodeGate,
-  required bool hasOptions,
+  required bool Function() canPlace,
+  required TakeawayService? Function() takeaway,
+  required VenueCodeGate? Function() venueCodeGate,
+  required bool Function() hasOptions,
   required RateLimiter reads,
   required bool trustProxy,
 }) {
@@ -31,23 +31,30 @@ void registerOrderEndpoints(
   // For takeaway, there is no code that somebody would need first.
   final perCollector = RateLimiter(maxRequests: 10, trustProxy: trustProxy);
   final anyone = SessionAuthenticator.anyone(auth);
-  if (canPlace) {
-    app.handle(placeOrder, (request, body) async {
+  app
+    ..handle(placeOrder, (request, body) async {
       final code = body.tableCode;
-      if (code == null && takeaway == null) {
-        return Err(_noTakeaway);
-      }
       final isAllowed = code == null
           ? perCollector.allow(request)
           : perTable.allowKey(code.value);
+      final gate = venueCodeGate();
       return isAllowed
           ? await orders.place(
               body,
-              hasOptions: hasOptions,
-              refusal: code == null ? await takeaway!.refusal() : null,
-              checkVenueCode: venueCodeGate == null || code == null
+              hasOptions: hasOptions(),
+              // Not at once, because this can be an order that is already
+              // here, whose answer got lost before it was turned off.
+              refusal: !canPlace()
+                  ? _off
+                  : code != null
                   ? null
-                  : (now) => venueCodeGate.check(
+                  : await switch (takeaway()) {
+                      null => _noTakeaway,
+                      final takeaway => takeaway.refusal(),
+                    },
+              checkVenueCode: gate == null || code == null
+                  ? null
+                  : (now) => gate.check(
                       request,
                       code,
                       given: body.venueCode,
@@ -55,9 +62,7 @@ void registerOrderEndpoints(
                     ),
             )
           : Err(_tooMany);
-    }, limiter: perAddress);
-  }
-  app
+    }, limiter: perAddress)
     ..handle(
       getMyOrders,
       (_, body) async => Ok(await orders.mine(body)),
@@ -80,6 +85,11 @@ void registerOrderEndpoints(
     );
 }
 
+final _off = ApiError(
+  code: .forbidden,
+  message: 'This venue takes no orders here.',
+  fieldErrors: const {'ordering': 'off'},
+);
 final _noTakeaway = ApiError(
   code: .forbidden,
   message: 'This venue takes no orders without a table.',

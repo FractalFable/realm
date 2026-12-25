@@ -299,6 +299,9 @@ Future<void> _serve() async {
     final takeaway = takeawayTimeZone == null
         ? null
         : await database?.takeaway(takeawayTimeZone);
+    final forecasting = weather == null || health == null
+        ? null
+        : WeatherService(health.watchWeather(weather));
     final app = createTavernServerApp(
       venue: database?.venue ?? InMemoryVenueRepository(venue),
       menu:
@@ -329,16 +332,14 @@ Future<void> _serve() async {
       onlinePayments: onlinePayments,
       assistant: database?.assistant,
       // Only staff see it, and there are none without a database.
-      weather: weather == null || health == null
-          ? null
-          : WeatherService(health.watchWeather(weather)),
+      weather: forecasting == null ? null : () => forecasting,
       health: health,
       live: database?.live,
       push: database?.push,
       venueCode: database?.venueCode,
       takeaway: takeaway,
       songs: database?.songs,
-      capabilities: VenueCapabilities(
+      capabilities: () => VenueCapabilities(
         // On by default. Without a database there is nowhere to keep anything.
         eventsEnabled: database != null && hasEvents,
         triviaEnabled: database != null && hasTrivia,
