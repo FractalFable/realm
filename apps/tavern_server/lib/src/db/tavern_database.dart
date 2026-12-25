@@ -13,6 +13,7 @@ import 'package:tavern_protocol/tavern_protocol.dart'
         stockChangedEvent,
         tableCallsChangedEvent,
         tablesChangedEvent,
+        takeawayChangedEvent,
         triviaChangedEvent,
         venueCodeChangedEvent;
 
@@ -61,6 +62,8 @@ import '../stock/repositories/stock_repository.dart';
 import '../stock/services/stock_service.dart';
 import '../tables/repositories/table_repository.dart';
 import '../tables/services/table_service.dart';
+import '../takeaway/repositories/takeaway_repository.dart';
+import '../takeaway/services/takeaway_service.dart';
 import '../tickets/repositories/ticket_repository.dart';
 import '../tickets/services/ticket_service.dart';
 import '../trivia/repositories/trivia_game_repository.dart';
@@ -167,6 +170,27 @@ final class TavernDatabase._(
       push.notify(order.table.isTakeaway ? .takeaway : .order, order.table),
     ),
   );
+
+  /// Lets guests order without a table while the venue is open, by the clock of
+  /// its [timeZone], such as `Europe/London`. Throws a [StateError] if there is
+  /// no such time zone. Tests can set the [clock].
+  Future<TakeawayService> takeaway(
+    String timeZone, {
+    DateTime Function() clock = DateTime.now,
+  }) async {
+    final repository = TakeawayRepository(_pool, timeZone: timeZone);
+    if (!await repository.knowsTimeZone()) {
+      throw StateError(
+        'TIME_ZONE must be a name such as Europe/London, not "$timeZone".',
+      );
+    }
+    return TakeawayService(
+      repository,
+      venue,
+      onChanged: () => live.publish(takeawayChangedEvent),
+      clock: clock,
+    );
+  }
 
   /// What the bar and the kitchen have to make.
   late final TicketService tickets = TicketService(

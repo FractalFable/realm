@@ -109,6 +109,8 @@ export 'src/stock/repositories/stock_repository.dart';
 export 'src/stock/services/stock_service.dart';
 export 'src/tables/repositories/table_repository.dart';
 export 'src/tables/services/table_service.dart';
+export 'src/takeaway/repositories/takeaway_repository.dart';
+export 'src/takeaway/services/takeaway_service.dart';
 export 'src/tickets/repositories/ticket_repository.dart';
 export 'src/tickets/services/ticket_service.dart';
 export 'src/trivia/repositories/trivia_game_repository.dart';
