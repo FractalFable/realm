@@ -61,6 +61,9 @@ class FakeBrandingRepository implements BrandingRepository {
   /// The errors for the next calls.
   final List<ApiError> errors = [];
 
+  /// Answers wait for this, if it is set.
+  Future<void>? delay;
+
   @override
   Future<ApiResult<VenueBranding>> fetch() => _answer(() => branding);
 
@@ -88,6 +91,9 @@ class FakeBrandingRepository implements BrandingRepository {
   Future<ApiResult<void>> deleteLogo() =>
       _answer(() => branding = branding.copyWith(logoUrl: () => null));
 
-  Future<ApiResult<T>> _answer<T>(T Function() change) async =>
-      errors.isEmpty ? Ok(change()) : Err(errors.removeAt(0));
+  Future<ApiResult<T>> _answer<T>(T Function() change) async {
+    final error = errors.isEmpty ? null : errors.removeAt(0);
+    await delay;
+    return error == null ? Ok(change()) : Err(error);
+  }
 }
