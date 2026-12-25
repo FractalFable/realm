@@ -13,9 +13,11 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_bloc: ^9.1.1
+  material_ui: ^1.8.0
   meta: ^1.17.0
   realm_client: ^0.1.0
   realm_protocol: ^0.1.0
+  realm_ui: ^0.1.0
   tavern_core: ^0.1.0
   tavern_protocol: ^0.1.0
   web: ^1.1.1
