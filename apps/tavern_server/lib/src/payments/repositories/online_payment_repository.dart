@@ -175,13 +175,18 @@ AND p.order_id IN (SELECT id FROM orders WHERE token_hash = ANY(@hashes:_bytea))
         {'hashes': tokenHashes},
       );
 
-  /// The unpaid payments of the last half hour for the bill of these orders,
-  /// unless the service was asked about them a few seconds ago.
+  /// The newest unpaid payments of the last half hour for the bill of these
+  /// orders, unless the service was asked about them a few seconds ago. Only a
+  /// few, because guests can start many; [unpaidNow] finds the others.
   Future<List<UnpaidOnlinePayment>> unpaidOf(List<List<int>> tokenHashes) =>
       _claim(
         '''
-p.started_at > now() - interval '30 minutes'
-AND p.bill_id IN (SELECT bill_id FROM orders WHERE token_hash = ANY(@hashes:_bytea))
+p.id IN (SELECT id FROM online_payments
+  WHERE started_at > now() - interval '30 minutes'
+    AND status <> 'paid' AND transaction_id IS NOT NULL
+    AND bill_id IN
+      (SELECT bill_id FROM orders WHERE token_hash = ANY(@hashes:_bytea))
+  ORDER BY started_at DESC, id LIMIT 5)
 AND (p.checked_at IS NULL OR p.checked_at < now() - interval '4 seconds')''',
         {'hashes': tokenHashes},
       );

@@ -19,6 +19,8 @@ void registerOnlinePaymentEndpoints(
   final perAddress = RateLimiter(maxRequests: 60, trustProxy: trustProxy);
   // All of the service's calls come from a few addresses.
   final notifications = RateLimiter(maxRequests: 600, trustProxy: trustProxy);
+  // Guests know the id of their own payment, and every call asks the service.
+  final perTransaction = RateLimiter(maxRequests: 10);
   app
     ..handle(
       getMyBill,
@@ -41,6 +43,9 @@ void registerOnlinePaymentEndpoints(
         final id = request.url.queryParameters['transactionId'] ?? '';
         if (!_transactionId.hasMatch(id)) {
           return _received; // Such as news about a refund.
+        }
+        if (!perTransaction.allowKey(id.toLowerCase())) {
+          return jsonError(429, 'rateLimited', 'Too many requests.');
         }
         return await payments.notified(id)
             ? _received

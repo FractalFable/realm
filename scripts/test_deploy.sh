@@ -80,6 +80,21 @@ codes="$(seq 1300 | xargs -P 20 -I{} curl -sk -o /dev/null -w '%{http_code}\n' \
   -H 'X-Forwarded-For: 192.0.2.{}' https://localhost/api/v1/bootstrap | sort -u)"
 grep -q 429 <<< "$codes" || fail "a made-up X-Forwarded-For avoids the rate limit"
 
+# Nobody can send without end, or keep a request open by sending slowly.
+code="$(head -c 3000000 /dev/zero | curl -sk -o /dev/null -w '%{http_code}' \
+  -H 'Content-Type: application/json' --data-binary @- https://localhost/api/v1/orders)" || true
+[[ "$code" == 413 ]] || fail "a request of 3 MB got $code"
+python3 - << 'PY' || fail "a request that never ends stays open"
+import socket, ssl
+context = ssl._create_unverified_context()
+with context.wrap_socket(socket.create_connection(("localhost", 443)), server_hostname="localhost") as client:
+    client.settimeout(40)
+    client.sendall(b"POST /api/v1/orders HTTP/1.1\r\nHost: localhost\r\n"
+                   b"Content-Type: application/json\r\nContent-Length: 10\r\n\r\n{")
+    while client.recv(4096):
+        pass
+PY
+
 # Back up, lose the orders, and get them back.
 query() { docker compose exec -T postgres psql -U postgres -d tavern -XAtc "$1"; }
 restore() { docker compose run --rm -T backup restore "$@"; }

@@ -315,4 +315,28 @@ void main() {
     expect((await start()).errorOrNull?.code, ApiErrorCode.rateLimited);
     expect((await open()).bills.single.isPayingOnline, isTrue);
   });
+
+  test('a guest cannot make the server ask without end', () async {
+    await order();
+    for (var i = 0; i < 6; i++) {
+      expect((await start()).isOk, isTrue);
+    }
+    final before = besteron.checks;
+    final answers = [
+      for (var i = 0; i < 12; i++)
+        // In either case, it is the same payment.
+        await notify('?transactionId=${i.isEven ? 't' : 'T'}ransaction-6'),
+    ];
+    expect(answers, [...List.filled(10, 200), 429, 429]);
+    expect(besteron.checks, before + 10);
+    // Another payment has its own limit.
+    expect(await notify('?transactionId=transaction-5'), 200);
+
+    // Looking at the bill asks only about the newest payments.
+    await pool.execute('UPDATE online_payments SET checked_at = NULL');
+    besteron.statuses['transaction-6'] = 'Completed';
+    final beforeBill = besteron.checks;
+    expect((await bill())!.onlinePayment, OnlinePaymentStatus.paid);
+    expect(besteron.checks, beforeBill + 5);
+  });
 }
