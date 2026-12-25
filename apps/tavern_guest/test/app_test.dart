@@ -196,6 +196,21 @@ void main() {
         ),
       tokens: .inMemory()..add(.random()),
     );
+    // The color of a tile is painted by the Material below it. One that does not
+    // scroll leaves the color behind when something above the tile appears.
+    final paper = find
+        .ancestor(
+          of: find.byKey(const ValueKey('tavern_order_bill_button')),
+          matching: find.byType(Material),
+        )
+        .first;
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('tavern_guest_scroll')),
+        matching: paper,
+      ),
+      findsOneWidget,
+    );
     final item = find.byKey(const ValueKey('tavern_menu_item_lemonade'));
     // Wherever the finger is, everything scrolls together.
     await tester.dragFrom(const Offset(320, 200), const Offset(0, -400));

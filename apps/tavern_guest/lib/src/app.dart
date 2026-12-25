@@ -177,25 +177,30 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                 key: const ValueKey('tavern_guest_scroll'),
                 headerSliverBuilder: (_, _) => [
                   SliverToBoxAdapter(
-                    child: Column(
-                      children: [
-                        Wrap(
-                          alignment: .center,
-                          children: [
-                            OpeningHoursButton(languageCode: languageCode),
-                            if (widget.bootstrap.capabilities.eventsEnabled)
-                              EventsButton(languageCode: languageCode),
+                    // What the tiles paint has to move with them.
+                    child: Material(
+                      type: .transparency,
+                      child: Column(
+                        children: [
+                          Wrap(
+                            alignment: .center,
+                            children: [
+                              OpeningHoursButton(languageCode: languageCode),
+                              if (widget.bootstrap.capabilities.eventsEnabled)
+                                EventsButton(languageCode: languageCode),
+                            ],
+                          ),
+                          if (_canPlay)
+                            TriviaButton(languageCode: languageCode),
+                          if (canOrder) ...[
+                            TableNotice(languageCode: languageCode),
+                            TableCallButtons(languageCode: languageCode),
+                            MyOrdersBar(languageCode: languageCode),
+                            if (widget.bootstrap.capabilities.paymentsEnabled)
+                              BillBar(languageCode: languageCode),
                           ],
-                        ),
-                        if (_canPlay) TriviaButton(languageCode: languageCode),
-                        if (canOrder) ...[
-                          TableNotice(languageCode: languageCode),
-                          TableCallButtons(languageCode: languageCode),
-                          MyOrdersBar(languageCode: languageCode),
-                          if (widget.bootstrap.capabilities.paymentsEnabled)
-                            BillBar(languageCode: languageCode),
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ],
