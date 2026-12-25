@@ -20,6 +20,8 @@ String cardKeywordLabel(CardKeyword keyword) => switch (keyword) {
   .blocker => 'Blocker',
   .doubleAttack => '2x Attack',
   .banish => 'Banish',
+  .evasive => 'Evasive',
+  .steadfast => 'Steadfast',
 };
 
 /// Self-contained board or hand card tile rendered directly from

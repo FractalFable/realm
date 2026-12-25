@@ -330,6 +330,7 @@ class ProjectedGameState {
     this.battle,
     List<StatModifier> powerModifiers = const [],
     List<StatModifier> costModifiers = const [],
+    List<KeywordModifier> keywordModifiers = const [],
     this.pendingPrompt,
     List<ProjectedPendingTrigger> pendingTriggers = const [],
     this.winner,
@@ -337,6 +338,7 @@ class ProjectedGameState {
     List<GameLogEntry> log = const [],
   }) : powerModifiers = List.unmodifiable(powerModifiers),
        costModifiers = List.unmodifiable(costModifiers),
+       keywordModifiers = List.unmodifiable(keywordModifiers),
        pendingTriggers = List.unmodifiable(pendingTriggers),
        log = List.unmodifiable(log);
 
@@ -362,6 +364,11 @@ class ProjectedGameState {
     costModifiers: [
       for (final raw in (json['costModifiers'] as List<Object?>?) ?? const [])
         StatModifier.fromJson(_castMap(raw)),
+    ],
+    keywordModifiers: [
+      for (final raw
+          in (json['keywordModifiers'] as List<Object?>?) ?? const [])
+        KeywordModifier.fromJson(_castMap(raw)),
     ],
     pendingPrompt: json['pendingPrompt'] == null
         ? null
@@ -416,6 +423,9 @@ class ProjectedGameState {
   /// Active temporary cost modifiers.
   final List<StatModifier> costModifiers;
 
+  /// Active temporary keyword modifiers.
+  final List<KeywordModifier> keywordModifiers;
+
   /// Projected interactive prompt (redacted when containing hidden info for
   /// another seat).
   final ProjectedPrompt? pendingPrompt;
@@ -454,6 +464,8 @@ class ProjectedGameState {
     if (battle != null) 'battle': battle!.toJson(),
     'powerModifiers': [for (final m in powerModifiers) m.toJson()],
     'costModifiers': [for (final m in costModifiers) m.toJson()],
+    if (keywordModifiers.isNotEmpty)
+      'keywordModifiers': [for (final m in keywordModifiers) m.toJson()],
     if (pendingPrompt != null) 'pendingPrompt': pendingPrompt!.toJson(),
     if (pendingTriggers.isNotEmpty)
       'pendingTriggers': [for (final t in pendingTriggers) t.toJson()],
@@ -479,6 +491,7 @@ ProjectedGameState projectGameState(GameState state, ViewerRole viewer) =>
       battle: state.battle,
       powerModifiers: state.powerModifiers,
       costModifiers: state.costModifiers,
+      keywordModifiers: state.keywordModifiers,
       pendingPrompt: _projectPrompt(state.pendingPrompt, viewer),
       pendingTriggers: _projectPendingTriggers(state),
       sequence: state.sequence,
@@ -559,9 +572,11 @@ ProjectedPrompt? _projectPrompt(PendingPrompt? prompt, ViewerRole viewer) {
   }
   final viewerSeat = viewer.seat;
   return switch (prompt) {
-    ChooseTurnOrderPrompt() ||
-    MulliganPrompt() ||
-    SelectTargetsPrompt() => VisiblePrompt(prompt),
+    ChooseTurnOrderPrompt() || MulliganPrompt() => VisiblePrompt(prompt),
+    SelectTargetsPrompt(:final pendingEffect) =>
+      pendingEffect is DrawThenTrashEffect && prompt.player != viewerSeat
+          ? WaitingOnOpponentPrompt(player: prompt.player)
+          : VisiblePrompt(prompt),
     SelectFromRevealedPrompt() || LifeTriggerPrompt() =>
       prompt.player == viewerSeat
           ? VisiblePrompt(prompt)

@@ -243,6 +243,32 @@ class const StatModifier({
   };
 }
 
+/// Temporary [CardKeyword] granted to a single card instance.
+@immutable
+class const KeywordModifier({
+  required final String targetInstanceId,
+  required final CardKeyword keyword,
+  required final ModifierDuration duration,
+  required final PlayerSeat sourceSeat,
+}) {
+  /// Decodes a [KeywordModifier] from JSON.
+  factory KeywordModifier.fromJson(Map<String, Object?> json) =>
+      KeywordModifier(
+        targetInstanceId: json['targetInstanceId']! as String,
+        keyword: CardKeyword.fromName(json['keyword']! as String),
+        duration: ModifierDuration.fromName(json['duration']! as String),
+        sourceSeat: PlayerSeat.fromName(json['sourceSeat']! as String),
+      );
+
+  /// Encodes this modifier to JSON.
+  Map<String, Object?> toJson() => {
+    'targetInstanceId': targetInstanceId,
+    'keyword': keyword.name,
+    'duration': duration.name,
+    'sourceSeat': sourceSeat.name,
+  };
+}
+
 /// Active combat state during the Main Phase.
 @immutable
 class const ActiveBattle({
@@ -706,6 +732,7 @@ class GameState {
     this.battle,
     List<StatModifier> powerModifiers = const [],
     List<StatModifier> costModifiers = const [],
+    List<KeywordModifier> keywordModifiers = const [],
     this.pendingPrompt,
     List<PendingTrigger> pendingTriggers = const [],
     this.winner,
@@ -713,6 +740,7 @@ class GameState {
     List<GameLogEntry> log = const [],
   }) : powerModifiers = List.unmodifiable(powerModifiers),
        costModifiers = List.unmodifiable(costModifiers),
+       keywordModifiers = List.unmodifiable(keywordModifiers),
        pendingTriggers = List.unmodifiable(pendingTriggers),
        log = List.unmodifiable(log);
 
@@ -747,6 +775,9 @@ class GameState {
   /// Active temporary cost modifiers.
   final List<StatModifier> costModifiers;
 
+  /// Active temporary keyword modifiers.
+  final List<KeywordModifier> keywordModifiers;
+
   /// Interactive choice blocking normal phase actions until resolved.
   final PendingPrompt? pendingPrompt;
 
@@ -773,6 +804,19 @@ class GameState {
 
   /// Returns the board owned by [seat].
   PlayerBoardState boardOf(PlayerSeat seat) => seat == .p1 ? p1 : p2;
+
+  /// Whether [card] has [keyword] either printed or granted by an active modifier.
+  bool hasKeyword(CardInstance card, CardKeyword keyword, CardCatalog catalog) {
+    if (catalog.require(card.cardId).hasKeyword(keyword)) {
+      return true;
+    }
+    for (final mod in keywordModifiers) {
+      if (mod.targetInstanceId == card.instanceId && mod.keyword == keyword) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// Computes effective combat power of [card] owned by [owner].
   int effectivePower(PlayerSeat owner, CardInstance card, CardCatalog catalog) {
@@ -834,6 +878,7 @@ class GameState {
     bool clearBattle = false,
     List<StatModifier>? powerModifiers,
     List<StatModifier>? costModifiers,
+    List<KeywordModifier>? keywordModifiers,
     PendingPrompt? pendingPrompt,
     bool clearPrompt = false,
     List<PendingTrigger>? pendingTriggers,
@@ -853,6 +898,7 @@ class GameState {
     battle: clearBattle ? null : (battle ?? this.battle),
     powerModifiers: powerModifiers ?? this.powerModifiers,
     costModifiers: costModifiers ?? this.costModifiers,
+    keywordModifiers: keywordModifiers ?? this.keywordModifiers,
     pendingPrompt: clearPrompt ? null : (pendingPrompt ?? this.pendingPrompt),
     pendingTriggers: pendingTriggers ?? this.pendingTriggers,
     rngState: rngState ?? this.rngState,

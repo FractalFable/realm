@@ -256,6 +256,31 @@ sealed class EffectStep {
           count: _reqInt(json, 'count'),
         ),
         'recoverLife' => RecoverLifeFromDeckEffect(_reqInt(json, 'count')),
+        'koAll' => KoAllEffect(
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+        ),
+        'grantKeyword' => GrantKeywordEffect(
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+          keyword: CardKeyword.fromName(_reqString(json, 'keyword')),
+          duration: ModifierDuration.fromName(_reqString(json, 'duration')),
+          maxTargets: _optInt(json, 'maxTargets') ?? 1,
+        ),
+        'returnFromTrash' => ReturnFromTrashEffect(
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+          maxTargets: _optInt(json, 'maxTargets') ?? 1,
+        ),
+        'playFromTrash' => PlayFromTrashEffect(
+          maxCost: _reqInt(json, 'maxCost'),
+          requiredTrait: _optString(json, 'requiredTrait'),
+          requiredColor: switch (_optString(json, 'requiredColor')) {
+            final String color => CardColor.fromName(color),
+            null => null,
+          },
+        ),
+        'drawThenTrash' => DrawThenTrashEffect(
+          drawCount: _reqInt(json, 'drawCount'),
+          trashCount: _reqInt(json, 'trashCount'),
+        ),
         final other => throw ArgumentError.value(
           other,
           'kind',
@@ -443,6 +468,76 @@ final class const RecoverLifeFromDeckEffect(final int count)
     extends EffectStep {
   @override
   Map<String, Object?> toJson() => {'kind': 'recoverLife', 'count': count};
+}
+
+/// K.O.s every Character matching [target] simultaneously (respects steadfast).
+@immutable
+final class const KoAllEffect({required final TargetFilter target})
+    extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'koAll', 'target': target.toJson()};
+}
+
+/// Grants [keyword] to up to [maxTargets] cards matching [target] for [duration].
+@immutable
+final class const GrantKeywordEffect({
+  required final TargetFilter target,
+  required final CardKeyword keyword,
+  required final ModifierDuration duration,
+  final int maxTargets = 1,
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'grantKeyword',
+    'target': target.toJson(),
+    'keyword': keyword.name,
+    'duration': duration.name,
+    'maxTargets': maxTargets,
+  };
+}
+
+/// Returns up to [maxTargets] cards matching [target] from Trash to hand.
+@immutable
+final class const ReturnFromTrashEffect({
+  required final TargetFilter target,
+  final int maxTargets = 1,
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'returnFromTrash',
+    'target': target.toJson(),
+    'maxTargets': maxTargets,
+  };
+}
+
+/// Plays a Character from Trash with effective cost at most [maxCost].
+@immutable
+final class const PlayFromTrashEffect({
+  required final int maxCost,
+  final String? requiredTrait,
+  final CardColor? requiredColor,
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'playFromTrash',
+    'maxCost': maxCost,
+    if (requiredTrait != null) 'requiredTrait': requiredTrait,
+    if (requiredColor != null) 'requiredColor': requiredColor!.name,
+  };
+}
+
+/// Draws [drawCount] cards, then prompts to trash [trashCount] cards from hand.
+@immutable
+final class const DrawThenTrashEffect({
+  required final int drawCount,
+  required final int trashCount,
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'drawThenTrash',
+    'drawCount': drawCount,
+    'trashCount': trashCount,
+  };
 }
 
 /// Condition that must hold for a [CardAbility] to trigger or activate.
