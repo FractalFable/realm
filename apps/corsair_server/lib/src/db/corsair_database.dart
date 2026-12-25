@@ -77,7 +77,7 @@ final class CorsairDatabase._(
     return CorsairDatabase._(
       pool,
       resolvedConfig,
-      catalog ?? buildStarterCatalog(),
+      catalog ?? buildDefaultCorsairCatalog(),
       packVersion,
       disconnectGrace,
       hasher,

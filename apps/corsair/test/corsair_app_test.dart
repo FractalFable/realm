@@ -145,7 +145,10 @@ void main() {
           find.byKey(const ValueKey('corsair_catalog_pack_name')),
           findsOneWidget,
         );
-        expect(find.text('Corsair Horizons Starter Set'), findsOneWidget);
+        expect(
+          find.textContaining('Corsair Horizons Starter Set'),
+          findsOneWidget,
+        );
 
         // Navigate Catalog -> Decks -> Play Solo -> GameTableScreen.
         await tester.tap(find.byKey(const ValueKey('corsair_nav_decks')));

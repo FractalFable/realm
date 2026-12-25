@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
+import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -64,11 +65,18 @@ final class CorsairDependencies {
     MatchSessionRepository? matchRepository,
     AppBranding? branding,
   }) {
+    final defaultCatalog = buildDefaultCorsairCatalog();
     final fakeLobby = lobbyRepository ?? FakeLobbyRepository.preview();
     final fakeMatch = matchRepository ?? FakeMatchSessionRepository();
     return CorsairDependencies(
-      catalogRepository: catalogRepository ?? const DefaultCatalogRepository(),
-      deckRepository: deckRepository ?? LocalDeckRepository(),
+      catalogRepository:
+          catalogRepository ??
+          FakeCatalogRepository(
+            initialCatalog: defaultCatalog,
+            starterCatalog: defaultCatalog,
+          ),
+      deckRepository:
+          deckRepository ?? LocalDeckRepository(catalog: defaultCatalog),
       authRepository: authRepository ?? FakePlayerAuthRepository(),
       lobbyRepository: fakeLobby,
       matchRepository: fakeMatch,
@@ -92,18 +100,22 @@ final class CorsairDependencies {
     ClientEndpointConfig config, {
     AppBranding? branding,
   }) {
+    final defaultCatalog = buildDefaultCorsairCatalog();
     final api = ApiClient(config: config);
     final live = LiveConnection(config: config, path: lobbyLiveUpdatesPath);
     final matchRepository = WebSocketMatchRepository(config);
     final sessionStatus = CorsairSessionStatus();
-    final localDecks = LocalDeckRepository();
+    final localDecks = LocalDeckRepository(catalog: defaultCatalog);
     final lobbyRepository = OfflineFallbackLobbyRepository(
       remote: ApiLobbyRepository(api: api, live: live),
       sessionStatus: sessionStatus,
     );
 
     return CorsairDependencies(
-      catalogRepository: const DefaultCatalogRepository(),
+      catalogRepository: FakeCatalogRepository(
+        initialCatalog: defaultCatalog,
+        starterCatalog: defaultCatalog,
+      ),
       deckRepository: OfflineFallbackDeckRepository(
         remote: ApiDeckRepository(api),
         local: localDecks,
