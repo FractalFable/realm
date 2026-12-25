@@ -74,6 +74,7 @@ void main() {
           'aiAssistantEnabled': true,
           'eventsEnabled': false,
           'itemOptionsEnabled': false,
+          'takeawayEnabled': false,
         }),
       );
     },

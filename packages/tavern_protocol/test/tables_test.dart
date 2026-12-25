@@ -95,5 +95,8 @@ void main() {
     expect(_send(findTable, FindTableRequest(_code)).code, _code);
     const guest = GuestTableDto(name: '12', zone: 'Terrace');
     expect(GuestTableDto.fromJson(guest.toJson()), guest);
+    const takeaway = GuestTableDto(name: '12', zone: null, isTakeaway: true);
+    expect(GuestTableDto.fromJson(takeaway.toJson()), takeaway);
+    expect(takeaway, isNot(const GuestTableDto(name: '12', zone: null)));
   });
 }
