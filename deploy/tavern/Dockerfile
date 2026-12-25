@@ -1,7 +1,7 @@
 # Builds Tavern's server and both web apps from this repository.
 FROM debian:trixie-slim AS build
 RUN apt-get update \
-  && apt-get install --yes --no-install-recommends ca-certificates curl git unzip \
+  && apt-get install --yes --no-install-recommends brotli ca-certificates curl git unzip \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /realm
 COPY .flutter-version .
@@ -21,6 +21,11 @@ RUN for app in guest staff; do \
     (cd "apps/tavern_$app" && flutter build web --release --no-web-resources-cdn --no-wasm-dry-run --base-href "$base") || exit 1; \
     find "apps/tavern_$app/build/web" \( -name '*.symbols' -o -name '*.map' \) -delete; \
   done
+# Guests load these on the venue's Wi-Fi or a weak signal. This makes them a
+# quarter smaller than what Caddy packs while somebody waits.
+RUN find apps/tavern_*/build/web -type f -size +1k \
+  \( -name '*.js' -o -name '*.wasm' -o -name '*.json' -o -name '*.ttf' -o -name '*.otf' -o -name '*.bin' -o -name '*.frag' -o -name NOTICES \) \
+  -exec brotli --best --keep {} +
 
 FROM debian:trixie-slim AS server
 COPY --from=build /out/tavern_server /app/bin/tavern_server
