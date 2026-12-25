@@ -10,9 +10,93 @@ import 'action_log_sheet.dart';
 import 'card_tile.dart';
 import 'table_dialogs.dart';
 
+/// Drag payload for playmat drag-and-drop gestures.
+sealed class TableDragPayload {
+  const TableDragPayload();
+}
+
+/// Dragging a playable hand card onto the player's own board to play it.
+final class const HandCardDrag({
+  required final String instanceId,
+  required final CardType type,
+}) extends TableDragPayload;
+
+/// Dragging an active Energy token onto an own Leader or Character to attach.
+final class const EnergyTokenDrag() extends TableDragPayload;
+
+/// Dragging a ready attacker onto an opponent Leader or rested Character.
+final class const AttackerCardDrag(final String instanceId)
+    extends TableDragPayload;
+
 TableLegalHints _resolveHints(TableActive active, CardCatalog catalog) =>
     active.legalHints ??
     TableLegalHints.fromProjectedState(active.projectedState, catalog);
+
+Future<void> _playHandCardWithReplace(
+  BuildContext context, {
+  required TableActive active,
+  required CardCatalog catalog,
+  required String handInstanceId,
+  required CardType cardType,
+}) async {
+  final cubit = context.read<TableCubit>();
+  String? replaceId;
+  if (cardType == .character &&
+      active.bottomBoard.characters.length >= maxCharactersInPlay) {
+    replaceId = await showReplaceCharacterDialog(
+      context,
+      characters: active.bottomBoard.characters,
+      catalog: catalog,
+    );
+    if (replaceId == null) return;
+  }
+  await cubit.submitAction(
+    PlayCardAction(
+      handInstanceId: handInstanceId,
+      trashCharacterInstanceId: replaceId,
+    ),
+  );
+}
+
+Widget _draggableCard({
+  required TableDragPayload data,
+  required CardDefinition definition,
+  required String resourceLabel,
+  required CardInstance instance,
+  required bool compact,
+  required Widget child,
+  int? effectivePower,
+  int? effectiveCost,
+}) => Draggable<TableDragPayload>(
+  data: data,
+  feedback: Material(
+    color: Colors.transparent,
+    child: Opacity(
+      opacity: 0.85,
+      child: BoardCardTile(
+        definition: definition,
+        resourceLabel: resourceLabel,
+        instance: instance,
+        effectivePower: effectivePower,
+        effectiveCost: effectiveCost,
+        compact: compact,
+        selected: true,
+      ),
+    ),
+  ),
+  childWhenDragging: Opacity(
+    opacity: 0.35,
+    child: BoardCardTile(
+      definition: definition,
+      resourceLabel: resourceLabel,
+      instance: instance,
+      effectivePower: effectivePower,
+      effectiveCost: effectiveCost,
+      compact: compact,
+    ),
+  ),
+  child: child,
+);
 
 /// Responsive interactive playmat for solo bot, goldfish, online, and replay
 /// matches.
@@ -602,7 +686,7 @@ class _BoardZoneSection extends StatelessWidget {
       ),
     );
 
-    return DecoratedBox(
+    final zoneBox = DecoratedBox(
       decoration: BoxDecoration(
         color: isActiveSeat
             ? scheme.surfaceContainerLow
@@ -637,6 +721,34 @@ class _BoardZoneSection extends StatelessWidget {
         ),
       ),
     );
+    if (!isBottom || !active.isViewerMainPhase) return zoneBox;
+    return DragTarget<TableDragPayload>(
+      key: const ValueKey('corsair_own_board_drop_zone'),
+      onWillAcceptWithDetails: (d) => d.data is HandCardDrag,
+      onAcceptWithDetails: (d) {
+        final payload = d.data;
+        if (payload is HandCardDrag) {
+          unawaited(
+            _playHandCardWithReplace(
+              context,
+              active: active,
+              catalog: catalog,
+              handInstanceId: payload.instanceId,
+              cardType: payload.type,
+            ),
+          );
+        }
+      },
+      builder: (_, candidate, _) => candidate.isEmpty
+          ? zoneBox
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: scheme.tertiary, width: 2.5),
+              ),
+              child: zoneBox,
+            ),
+    );
   }
 
   Widget _buildPlayCardTile(BuildContext context, CardInstance card) {
@@ -657,7 +769,7 @@ class _BoardZoneSection extends StatelessWidget {
         isBottom &&
         active.isViewerMainPhase &&
         def.abilitiesFor(.activateMain).isNotEmpty;
-    return BoardCardTile(
+    final tile = BoardCardTile(
       key: ValueKey('corsair_card_${card.instanceId}'),
       definition: def,
       resourceLabel: catalog.manifest.resourceLabel,
@@ -686,6 +798,64 @@ class _BoardZoneSection extends StatelessWidget {
               : null,
         ),
       ),
+    );
+
+    final cubit = context.read<TableCubit>();
+    final canAttackFrom =
+        isBottom &&
+        active.isViewerMainPhase &&
+        hints.attackTargetsByAttacker.containsKey(card.instanceId);
+    final wrappedSource = canAttackFrom
+        ? _draggableCard(
+            data: AttackerCardDrag(card.instanceId),
+            definition: def,
+            resourceLabel: catalog.manifest.resourceLabel,
+            instance: card,
+            effectivePower: power,
+            compact: compact,
+            child: tile,
+          )
+        : tile;
+
+    if (!active.isViewerMainPhase) return wrappedSource;
+    final scheme = Theme.of(context).colorScheme;
+    return DragTarget<TableDragPayload>(
+      onWillAcceptWithDetails: (d) => switch (d.data) {
+        EnergyTokenDrag() =>
+          isBottom && hints.energyTargetIds.contains(card.instanceId),
+        AttackerCardDrag(:final instanceId) =>
+          !isBottom &&
+              (hints.attackTargetsByAttacker[instanceId]?.contains(
+                    card.instanceId,
+                  ) ??
+                  false),
+        HandCardDrag() => false,
+      },
+      onAcceptWithDetails: (d) => switch (d.data) {
+        EnergyTokenDrag() => unawaited(
+          cubit.submitAction(
+            AttachEnergyAction(targetInstanceId: card.instanceId),
+          ),
+        ),
+        AttackerCardDrag(:final instanceId) => unawaited(
+          cubit.submitAction(
+            DeclareAttackAction(
+              attackerInstanceId: instanceId,
+              targetInstanceId: card.instanceId,
+            ),
+          ),
+        ),
+        HandCardDrag() => null,
+      },
+      builder: (_, candidate, _) => candidate.isEmpty
+          ? wrappedSource
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: scheme.primary, width: 3),
+              ),
+              child: wrappedSource,
+            ),
     );
   }
 
@@ -1735,7 +1905,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                             final canCounter =
                                 isCounterWindow &&
                                 hints.counterHandIds.contains(card.instanceId);
-                            return BoardCardTile(
+                            final tile = BoardCardTile(
                               key: ValueKey('corsair_hand_${card.instanceId}'),
                               definition: def,
                               resourceLabel: resourceLabel,
@@ -1758,6 +1928,19 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                                   effectiveCost: cost,
                                 ),
                               ),
+                            );
+                            if (!canPlay) return tile;
+                            return _draggableCard(
+                              data: HandCardDrag(
+                                instanceId: card.instanceId,
+                                type: def.type,
+                              ),
+                              definition: def,
+                              resourceLabel: resourceLabel,
+                              instance: card,
+                              effectiveCost: cost,
+                              compact: compact,
+                              child: tile,
                             );
                           },
                         ),
@@ -1874,13 +2057,30 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                                 onPressed: cubit.toggleAttachEnergyMode,
                                 child: Text('Cancel +1 $resourceLabel'),
                               )
+                            : active.isViewerMainPhase &&
+                                  active.bottomBoard.activeEnergy > 0
+                            ? Draggable<TableDragPayload>(
+                                data: const EnergyTokenDrag(),
+                                feedback: Material(
+                                  color: Colors.transparent,
+                                  child: Chip(
+                                    label: Text('+1 $resourceLabel'),
+                                    backgroundColor: scheme.primaryContainer,
+                                    labelStyle: TextStyle(
+                                      color: scheme.onPrimaryContainer,
+                                      fontWeight: .w700,
+                                    ),
+                                  ),
+                                ),
+                                child: OutlinedButton(
+                                  key: const ValueKey('corsair_attach_energy'),
+                                  onPressed: cubit.toggleAttachEnergyMode,
+                                  child: Text('+1 $resourceLabel'),
+                                ),
+                              )
                             : OutlinedButton(
                                 key: const ValueKey('corsair_attach_energy'),
-                                onPressed:
-                                    active.isViewerMainPhase &&
-                                        active.bottomBoard.activeEnergy > 0
-                                    ? cubit.toggleAttachEnergyMode
-                                    : null,
+                                onPressed: null,
                                 child: Text('+1 $resourceLabel'),
                               ),
                       ),
