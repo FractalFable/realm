@@ -30,12 +30,19 @@ final class LobbyReady extends LobbyState {
     required List<RoomSummaryDto> rooms,
     required this.queueStatus,
     required List<ReplaySummaryDto> replays,
+    List<LiveMatchSummaryDto> liveMatches = const [],
+    List<LeaderboardEntryDto> leaderboard = const [],
+    this.leaderboardMode = .ranked,
+    this.leaderboardLoading = false,
+    this.activeMatch,
     this.selectedDeckId,
     this.busy = false,
     this.errorMessage,
     this.activeMatchId,
   }) : rooms = List.unmodifiable(rooms),
-       replays = List.unmodifiable(replays);
+       replays = List.unmodifiable(replays),
+       liveMatches = List.unmodifiable(liveMatches),
+       leaderboard = List.unmodifiable(leaderboard);
 
   /// Open public rooms and active spectatable rooms.
   final List<RoomSummaryDto> rooms;
@@ -45,6 +52,21 @@ final class LobbyReady extends LobbyState {
 
   /// Recent completed match summaries for the replay browser.
   final List<ReplaySummaryDto> replays;
+
+  /// Active matches open to spectators.
+  final List<LiveMatchSummaryDto> liveMatches;
+
+  /// Top players ordered by rating for [leaderboardMode].
+  final List<LeaderboardEntryDto> leaderboard;
+
+  /// Ladder currently displayed in the leaderboard section.
+  final QueueMode leaderboardMode;
+
+  /// Whether a leaderboard refresh is currently in flight.
+  final bool leaderboardLoading;
+
+  /// Signed-in player's ongoing match available to rejoin, if any.
+  final ActiveMatchSummaryDto? activeMatch;
 
   /// Currently selected valid deck ID used for room/queue actions.
   final String? selectedDeckId;
@@ -60,12 +82,17 @@ final class LobbyReady extends LobbyState {
 
   /// Returns a copy of this state with updated fields.
   ///
-  /// Passing `null` explicitly for [selectedDeckId], [errorMessage], or
-  /// [activeMatchId] clears that field.
+  /// Passing `null` explicitly for [selectedDeckId], [errorMessage],
+  /// [activeMatch], or [activeMatchId] clears that field.
   LobbyReady copyWith({
     List<RoomSummaryDto>? rooms,
     MatchmakingStatusDto? queueStatus,
     List<ReplaySummaryDto>? replays,
+    List<LiveMatchSummaryDto>? liveMatches,
+    List<LeaderboardEntryDto>? leaderboard,
+    QueueMode? leaderboardMode,
+    bool? leaderboardLoading,
+    Object? activeMatch = _unset,
     Object? selectedDeckId = _unset,
     bool? busy,
     Object? errorMessage = _unset,
@@ -74,6 +101,13 @@ final class LobbyReady extends LobbyState {
     rooms: rooms ?? this.rooms,
     queueStatus: queueStatus ?? this.queueStatus,
     replays: replays ?? this.replays,
+    liveMatches: liveMatches ?? this.liveMatches,
+    leaderboard: leaderboard ?? this.leaderboard,
+    leaderboardMode: leaderboardMode ?? this.leaderboardMode,
+    leaderboardLoading: leaderboardLoading ?? this.leaderboardLoading,
+    activeMatch: identical(activeMatch, _unset)
+        ? this.activeMatch
+        : activeMatch as ActiveMatchSummaryDto?,
     selectedDeckId: identical(selectedDeckId, _unset)
         ? this.selectedDeckId
         : selectedDeckId as String?,
@@ -93,6 +127,11 @@ final class LobbyReady extends LobbyState {
           _roomsEqual(other.rooms, rooms) &&
           _queueStatusEqual(other.queueStatus, queueStatus) &&
           _replaysEqual(other.replays, replays) &&
+          _listEqual(other.liveMatches, liveMatches) &&
+          _listEqual(other.leaderboard, leaderboard) &&
+          other.leaderboardMode == leaderboardMode &&
+          other.leaderboardLoading == leaderboardLoading &&
+          other.activeMatch == activeMatch &&
           other.selectedDeckId == selectedDeckId &&
           other.busy == busy &&
           other.errorMessage == errorMessage &&
@@ -103,6 +142,11 @@ final class LobbyReady extends LobbyState {
     Object.hashAll(rooms.map(_roomHash)),
     _queueStatusHash(queueStatus),
     Object.hashAll(replays.map(_replayHash)),
+    Object.hashAll(liveMatches),
+    Object.hashAll(leaderboard),
+    leaderboardMode,
+    leaderboardLoading,
+    activeMatch,
     selectedDeckId,
     busy,
     errorMessage,
@@ -120,6 +164,18 @@ final class const LobbyFailure(final String message) extends LobbyState {
 
   @override
   int get hashCode => Object.hash(LobbyFailure, message);
+}
+
+bool _listEqual<T>(List<T> a, List<T> b) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool _roomsEqual(List<RoomSummaryDto> a, List<RoomSummaryDto> b) {

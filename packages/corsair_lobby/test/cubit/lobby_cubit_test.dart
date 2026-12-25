@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
@@ -411,8 +413,14 @@ void main() {
 
         final rooms = await preview.listRooms();
         final replays = await preview.listReplays();
+        final live = await preview.listLiveMatches();
+        final ranked = await preview.getLeaderboard(limit: 2);
+        final casual = await preview.getLeaderboard(mode: .casual);
         expect(rooms.valueOrNull, hasLength(2));
         expect(replays.valueOrNull, hasLength(1));
+        expect(live.valueOrNull, hasLength(1));
+        expect(ranked.valueOrNull?.entries, hasLength(2));
+        expect(casual.valueOrNull?.entries, hasLength(2));
 
         final replay = await preview.getReplay(
           replays.valueOrNull!.first.matchId,
@@ -421,5 +429,271 @@ void main() {
         expect(replay.valueOrNull!.record.actions, hasLength(2));
       },
     );
+
+    test('loads live matches, active match, and leaderboard and clears active '
+        'match on reconnect', () async {
+      final liveMatch = LiveMatchSummaryDto(
+        matchId: 'match-live-55',
+        mode: 'ranked',
+        p1Handle: 'Lookout',
+        p2Handle: 'Helmsman',
+        actionCount: 7,
+        startedAt: fixedNow.subtract(const Duration(minutes: 3)),
+      );
+      final active = ActiveMatchSummaryDto(
+        matchId: 'match-active-1',
+        seat: .p2,
+        mode: 'casual',
+        opponentHandle: 'Captain',
+        startedAt: fixedNow.subtract(const Duration(minutes: 2)),
+      );
+      const rankedEntry = LeaderboardEntryDto(
+        rank: 1,
+        accountId: 'a1',
+        handle: 'Captain',
+        avatarSeed: 1,
+        mmr: 1600,
+        wins: 10,
+        losses: 2,
+      );
+      repo
+        ..setLiveMatches([liveMatch])
+        ..activeMatch = active
+        ..setLeaderboard(.ranked, [rankedEntry]);
+
+      final cubit = LobbyCubit(repo, initialDeckId: 'deck-1');
+      addTearDown(cubit.close);
+      await cubit.load();
+
+      final ready = cubit.state as LobbyReady;
+      expect(ready.liveMatches, [liveMatch]);
+      expect(ready.activeMatch, active);
+      expect(ready.leaderboard, [rankedEntry]);
+      expect(ready.leaderboardMode, QueueMode.ranked);
+      expect(repo.listLiveMatchesCalls, 1);
+      expect(repo.getMyActiveMatchCalls, 1);
+      expect(repo.getLeaderboardCalls, 1);
+
+      // roomsChanged refreshes liveMatches.
+      repo
+        ..setLiveMatches([])
+        ..emitLiveEvent(CorsairLiveEvents.roomsChanged);
+      await Future<void>.delayed(Duration.zero);
+      expect((cubit.state as LobbyReady).liveMatches, isEmpty);
+      expect(repo.listLiveMatchesCalls, 2);
+
+      // Reconnect when active match finished clears activeMatch to null.
+      repo
+        ..activeMatch = null
+        ..emitSignal(const LiveConnected());
+      await Future<void>.delayed(Duration.zero);
+      expect((cubit.state as LobbyReady).activeMatch, isNull);
+      expect(repo.getMyActiveMatchCalls, 2);
+      expect(repo.getLeaderboardCalls, 2);
+    });
+
+    test(
+      'secondary endpoint failures degrade gracefully without LobbyFailure',
+      () async {
+        final err = ApiError(code: .networkError, message: 'Unavailable');
+        repo
+          ..listLiveMatchesError = err
+          ..getMyActiveMatchError = err
+          ..getLeaderboardError = err;
+
+        final cubit = LobbyCubit(repo);
+        addTearDown(cubit.close);
+        await cubit.load();
+
+        final ready = cubit.state as LobbyReady;
+        expect(ready.rooms, hasLength(1));
+        expect(ready.liveMatches, isEmpty);
+        expect(ready.activeMatch, isNull);
+        expect(ready.leaderboard, isEmpty);
+      },
+    );
+
+    test(
+      'loadLeaderboard switches mode and ignores stale out-of-order responses',
+      () async {
+        final slowRepo = _DelayedLeaderboardRepository();
+        addTearDown(slowRepo.dispose);
+        final cubit = LobbyCubit(slowRepo);
+        addTearDown(cubit.close);
+        await cubit.load();
+
+        final casualLoad = cubit.loadLeaderboard(.casual);
+        final rankedLoad = cubit.loadLeaderboard(.ranked);
+
+        const rankedRow = LeaderboardEntryDto(
+          rank: 1,
+          accountId: 'r1',
+          handle: 'Ace',
+          avatarSeed: 1,
+          mmr: 1700,
+          wins: 15,
+          losses: 1,
+        );
+        const staleCasualRow = LeaderboardEntryDto(
+          rank: 1,
+          accountId: 'c1',
+          handle: 'StalePlayer',
+          avatarSeed: 2,
+          mmr: 1100,
+          wins: 2,
+          losses: 2,
+        );
+
+        slowRepo.completers[QueueMode.ranked]!.complete(
+          Ok(LeaderboardResponse(mode: .ranked, entries: const [rankedRow])),
+        );
+        await rankedLoad;
+
+        slowRepo.completers[QueueMode.casual]!.complete(
+          Ok(
+            LeaderboardResponse(mode: .casual, entries: const [staleCasualRow]),
+          ),
+        );
+        await casualLoad;
+
+        final ready = cubit.state as LobbyReady;
+        expect(ready.leaderboardMode, QueueMode.ranked);
+        expect(ready.leaderboard, [rankedRow]);
+        expect(ready.leaderboardLoading, isFalse);
+      },
+    );
+
+    test(
+      'load() preserves concurrent loadLeaderboard and selectDeck changes made '
+      'while reload is in flight',
+      () async {
+        final slowRepo = _DelayedLeaderboardRepository();
+        addTearDown(slowRepo.dispose);
+        const rankedRow = LeaderboardEntryDto(
+          rank: 1,
+          accountId: 'r1',
+          handle: 'RankedSeed',
+          avatarSeed: 1,
+          mmr: 1500,
+          wins: 5,
+          losses: 2,
+        );
+        const casualRow = LeaderboardEntryDto(
+          rank: 1,
+          accountId: 'c1',
+          handle: 'CasualLead',
+          avatarSeed: 2,
+          mmr: 1200,
+          wins: 4,
+          losses: 1,
+        );
+        slowRepo
+          ..setRooms([sampleRoom()])
+          ..setLeaderboard(.ranked, [rankedRow]);
+
+        final cubit = LobbyCubit(slowRepo, initialDeckId: 'deck-1');
+        addTearDown(cubit.close);
+        await cubit.load();
+
+        final reloadRooms = Completer<ApiResult<List<RoomSummaryDto>>>();
+        slowRepo.nextListRooms = reloadRooms;
+        final reload = cubit.load();
+
+        // Mutate state while reload is in flight.
+        cubit.selectDeck('deck-2');
+        final casualLoad = cubit.loadLeaderboard(.casual);
+
+        slowRepo.completers[QueueMode.ranked]!.complete(
+          Ok(LeaderboardResponse(mode: .ranked, entries: const [rankedRow])),
+        );
+        reloadRooms.complete(Ok([sampleRoom()]));
+        await reload;
+
+        final midFlight = cubit.state as LobbyReady;
+        expect(midFlight.selectedDeckId, 'deck-2');
+        expect(midFlight.leaderboardMode, QueueMode.casual);
+        expect(midFlight.leaderboardLoading, isTrue);
+        expect(midFlight.leaderboard, isEmpty);
+
+        slowRepo.completers[QueueMode.casual]!.complete(
+          Ok(LeaderboardResponse(mode: .casual, entries: const [casualRow])),
+        );
+        await casualLoad;
+
+        final done = cubit.state as LobbyReady;
+        expect(done.leaderboardMode, QueueMode.casual);
+        expect(done.leaderboardLoading, isFalse);
+        expect(done.leaderboard, [casualRow]);
+      },
+    );
+
+    test(
+      'loadLeaderboard before initial load() does not change initial mode',
+      () async {
+        const rankedRow = LeaderboardEntryDto(
+          rank: 1,
+          accountId: 'r1',
+          handle: 'RankedTop',
+          avatarSeed: 1,
+          mmr: 1650,
+          wins: 12,
+          losses: 3,
+        );
+        const casualRow = LeaderboardEntryDto(
+          rank: 1,
+          accountId: 'c1',
+          handle: 'CasualTop',
+          avatarSeed: 2,
+          mmr: 1250,
+          wins: 6,
+          losses: 2,
+        );
+        repo
+          ..setLeaderboard(.ranked, [rankedRow])
+          ..setLeaderboard(.casual, [casualRow]);
+
+        final cubit = LobbyCubit(repo);
+        addTearDown(cubit.close);
+        await cubit.loadLeaderboard(.casual);
+        expect(cubit.state, isA<LobbyLoading>());
+        expect(repo.getLeaderboardCalls, 0);
+
+        await cubit.load();
+        final ready = cubit.state as LobbyReady;
+        expect(ready.leaderboardMode, QueueMode.ranked);
+        expect(ready.leaderboard, [rankedRow]);
+      },
+    );
   });
+}
+
+final class _DelayedLeaderboardRepository extends FakeLobbyRepository {
+  final Map<QueueMode, Completer<ApiResult<LeaderboardResponse>>> completers =
+      {};
+  Completer<ApiResult<List<RoomSummaryDto>>>? nextListRooms;
+  bool _initialDone = false;
+
+  @override
+  Future<ApiResult<List<RoomSummaryDto>>> listRooms() {
+    final completer = nextListRooms;
+    if (completer != null) {
+      nextListRooms = null;
+      return completer.future;
+    }
+    return super.listRooms();
+  }
+
+  @override
+  Future<ApiResult<LeaderboardResponse>> getLeaderboard({
+    QueueMode mode = .ranked,
+    int limit = 25,
+  }) {
+    if (!_initialDone) {
+      _initialDone = true;
+      return super.getLeaderboard(mode: mode, limit: limit);
+    }
+    final completer = Completer<ApiResult<LeaderboardResponse>>();
+    completers[mode] = completer;
+    return completer.future;
+  }
 }

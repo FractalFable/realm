@@ -412,6 +412,55 @@ final class OfflineFallbackLobbyRepository({
   }
 
   @override
+  Future<ApiResult<LeaderboardResponse>> getLeaderboard({
+    QueueMode mode = .ranked,
+    int limit = 25,
+  }) async {
+    final empty = LeaderboardResponse(mode: mode, entries: const []);
+    if (!sessionStatus.isSignedIn) {
+      return Ok(empty);
+    }
+    final result = await remote.getLeaderboard(mode: mode, limit: limit);
+    return switch (result) {
+      Ok() => result,
+      Err(:final error)
+          when _isBackendUnavailable(error) || error.code == .unauthorized =>
+        Ok(empty),
+      Err() => result,
+    };
+  }
+
+  @override
+  Future<ApiResult<List<LiveMatchSummaryDto>>> listLiveMatches() async {
+    if (!sessionStatus.isSignedIn) {
+      return const Ok(<LiveMatchSummaryDto>[]);
+    }
+    final result = await remote.listLiveMatches();
+    return switch (result) {
+      Ok() => result,
+      Err(:final error)
+          when _isBackendUnavailable(error) || error.code == .unauthorized =>
+        const Ok(<LiveMatchSummaryDto>[]),
+      Err() => result,
+    };
+  }
+
+  @override
+  Future<ApiResult<ActiveMatchSummaryDto?>> getMyActiveMatch() async {
+    if (!sessionStatus.isSignedIn) {
+      return const Ok(null);
+    }
+    final result = await remote.getMyActiveMatch();
+    return switch (result) {
+      Ok() => result,
+      Err(:final error)
+          when _isBackendUnavailable(error) || error.code == .unauthorized =>
+        const Ok(null),
+      Err() => result,
+    };
+  }
+
+  @override
   Stream<LiveSignal> liveSignals() {
     _syncLiveSubscription();
     return _signals.stream;

@@ -334,7 +334,10 @@ void main() {
       final failingLobby = FakeLobbyRepository()
         ..listRoomsError = offlineError
         ..getQueueStatusError = offlineError
-        ..listReplaysError = offlineError;
+        ..listReplaysError = offlineError
+        ..getLeaderboardError = offlineError
+        ..listLiveMatchesError = offlineError
+        ..getMyActiveMatchError = offlineError;
       final lobbyFallback = OfflineFallbackLobbyRepository(
         remote: failingLobby,
         sessionStatus: sessionStatus,
@@ -345,12 +348,32 @@ void main() {
       // Signed out: zero remote calls, returns empty offline lobby.
       sessionStatus.isSignedIn = false;
       expect((await lobbyFallback.listRooms()).valueOrNull, isEmpty);
+      expect((await lobbyFallback.listLiveMatches()).valueOrNull, isEmpty);
+      expect((await lobbyFallback.getMyActiveMatch()).valueOrNull, isNull);
+      expect(
+        (await lobbyFallback.getLeaderboard(mode: .casual))
+            .valueOrNull
+            ?.entries,
+        isEmpty,
+      );
       expect(failingLobby.listRoomsCalls, 0);
+      expect(failingLobby.listLiveMatchesCalls, 0);
+      expect(failingLobby.getMyActiveMatchCalls, 0);
+      expect(failingLobby.getLeaderboardCalls, 0);
 
       // Signed in while unreachable: falls back cleanly without crashing.
       sessionStatus.isSignedIn = true;
       expect((await lobbyFallback.listRooms()).valueOrNull, isEmpty);
+      expect((await lobbyFallback.listLiveMatches()).valueOrNull, isEmpty);
+      expect((await lobbyFallback.getMyActiveMatch()).valueOrNull, isNull);
+      expect(
+        (await lobbyFallback.getLeaderboard()).valueOrNull?.entries,
+        isEmpty,
+      );
       expect(failingLobby.listRoomsCalls, 1);
+      expect(failingLobby.listLiveMatchesCalls, 1);
+      expect(failingLobby.getMyActiveMatchCalls, 1);
+      expect(failingLobby.getLeaderboardCalls, 1);
     });
   });
 }
