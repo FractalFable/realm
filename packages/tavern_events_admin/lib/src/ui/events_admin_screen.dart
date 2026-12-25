@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/events_admin_cubit.dart';
+import 'event_form.dart';
 import 'events_admin_controls.dart';
 import 'events_admin_strings.dart';
 
@@ -60,7 +61,7 @@ class EventsAdminScreen extends StatelessWidget {
       (event.time.isOverAt(now) ? past : coming).add(event);
     }
     Widget row(EventDto event) =>
-        _EventRow(key: ValueKey('event ${event.id}'), event: event);
+        _EventRow(key: ValueKey('event ${event.id}'), event: event, now: now);
     return ListView(
       children: [
         SectionHeader(
@@ -73,6 +74,15 @@ class EventsAdminScreen extends StatelessWidget {
                 tooltip: strings.refresh,
                 icon: const Icon(Icons.refresh),
                 onPressed: () => _refresh(context),
+              ),
+            ),
+            eventsControl(
+              'add_button',
+              (key) => FilledButton.icon(
+                key: key,
+                icon: const Icon(Icons.add),
+                label: Text(strings.addEvent),
+                onPressed: () => editEvent(context, now: now),
               ),
             ),
           ],
@@ -133,12 +143,13 @@ class SectionHeader extends StatelessWidget {
   );
 }
 
-enum _Action { delete }
+enum _Action { edit, delete }
 
 class _EventRow extends StatelessWidget {
-  const _EventRow({required this.event, super.key});
+  const _EventRow({required this.event, required this.now, super.key});
 
   final EventDto event;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +170,7 @@ class _EventRow extends StatelessWidget {
                   if (!event.isPublished) strings.hidden,
                 ].join('\n'),
               ),
+              onTap: () => editEvent(context, now: now, event: event),
             ),
           ),
         ),
@@ -167,9 +179,10 @@ class _EventRow extends StatelessWidget {
           (key) => PopupMenuButton<_Action>(
             key: key,
             tooltip: '${strings.actions}: $title',
-            onSelected: (_) => _delete(context),
+            onSelected: (action) => _act(context, action),
             itemBuilder: (_) => [
               for (final (action, icon, label) in [
+                (_Action.edit, Icons.edit_outlined, strings.edit),
                 (_Action.delete, Icons.delete_outlined, strings.delete),
               ])
                 PopupMenuItem(
@@ -193,7 +206,10 @@ class _EventRow extends StatelessWidget {
     );
   }
 
-  Future<void> _delete(BuildContext context) async {
+  Future<void> _act(BuildContext context, _Action action) async {
+    if (action == .edit) {
+      return await editEvent(context, now: now, event: event);
+    }
     final strings = EventsAdminStrings.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final cubit = context.read<EventsAdminCubit>();
