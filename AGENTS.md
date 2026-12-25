@@ -7,6 +7,7 @@ Multi-app monorepo for **Realm** (Dart & Flutter shared platform + modular backe
 - [Architecture Decisions](docs/ARCHITECTURE.md) — Read §1 before scaffolding packages/apps or picking a library; then only the section for your task.
 - [Tavern Architecture](docs/apps/TAVERN.md) — Read when working on Tavern (pub/restaurant management suite).
 - [Grimoire Architecture](docs/apps/GRIMOIRE.md) — Read when working on Grimoire (E2EE interactive notes, local-first RAG, A2UI, and sandboxed scripts).
+- [Corsair Architecture](docs/apps/CORSAIR.md) — Read when working on Corsair (zero-IP online card battle simulator, deterministic engine, matchmaking, and replays).
 - [Config, Branding & BYOK Secrets](docs/CONFIG_AND_SECRETS.md) — Read when touching endpoints (`ClientEndpointConfig`), `/api/v1/bootstrap`, or backend secrets.
 - [Monorepo & Linting](docs/MONOREPO.md) — Read when adding packages/dependencies or configuring `realm_lints`.
 - [Testing & Debugging](docs/TESTING_AND_DEBUGGING.md) — Read Sec 1–2 for unit/widget tests & Previews; Sec 3–5 only when live-debugging via DTD/VM Service or scaffolding `apps/*`.
