@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:realm_core/realm_core.dart' show IntegrationProvider;
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:realm_server_kit/testing.dart';
 import 'package:realm_web_push/testing.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -195,6 +196,13 @@ void main() {
           ServiceHealthDto(service: service, isOn: false),
       ]);
       expect((await check(venue)).startedAt, health.startedAt);
+
+      final pool = openDatabase(venue.databaseUrl);
+      addTearDown(pool.close);
+      await pool.execute(
+        "INSERT INTO last_backup (made_at) VALUES ('2026-06-17T040000Z')",
+      );
+      expect((await check(venue)).lastBackupAt, DateTime.utc(2026, 6, 17, 4));
     });
 
     test('finds bad keys without calling anybody', () async {

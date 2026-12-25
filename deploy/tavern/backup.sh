@@ -27,11 +27,28 @@ save() {
 
 now() { save "tavern-$(date -u +%Y-%m-%dT%H%M%SZ).dump"; }
 
+# Tells the server when the newest backup was made, for its page about its health.
+# From the files, so that it is right again soon after one is restored or deleted.
+tell() {
+  newest="$(find . -maxdepth 1 -name 'tavern-????-??-??T??????Z.dump' | sort | tail -n 1)"
+  newest="${newest#./tavern-}"
+  # A server from before there was such a table has no use for it.
+  psql -X --quiet --single-transaction -v ON_ERROR_STOP=1 -v at="${newest%.dump}" > /dev/null << 'SQL' \
+    || echo "Could not tell the server about the backup." >&2
+SELECT to_regclass('last_backup') IS NOT NULL AS is_known \gset
+\if :is_known
+  DELETE FROM last_backup;
+  INSERT INTO last_backup (made_at)
+  SELECT v.at::timestamptz FROM (SELECT nullif(:'at', '') AS at) v WHERE v.at IS NOT NULL;
+\endif
+SQL
+}
+
 # Whether there is a daily backup from the last $1 minutes.
 is_recent() { [ -n "$(find . -maxdepth 1 -name 'tavern-*.dump' -mmin "-$1")" ]; }
 
 case "${1:-}" in
-  now) now ;;
+  now) now && tell ;;
 
   daily)
     case "$BACKUP_KEEP_DAYS" in
@@ -44,6 +61,7 @@ case "${1:-}" in
         find . -maxdepth 1 -name '*.dump' -mmin "+$((BACKUP_KEEP_DAYS * 1440))" -delete
         find . -maxdepth 1 -name '.*.partial' -mmin +1440 -delete
       fi
+      tell
       sleep 600
     done
     ;;

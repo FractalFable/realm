@@ -83,8 +83,11 @@ grep -q 429 <<< "$codes" || fail "a made-up X-Forwarded-For avoids the rate limi
 # Back up, lose the orders, and get them back.
 query() { docker compose exec -T postgres psql -U postgres -d tavern -XAtc "$1"; }
 restore() { docker compose run --rm -T backup restore "$@"; }
-before="$(docker compose exec -T postgres pg_dump -U postgres --data-only --restrict-key=x tavern | sha256sum)"
+# Without the time of the last backup, which the backup service may note meanwhile.
+data() { docker compose exec -T postgres pg_dump -U postgres --data-only --exclude-table-data=last_backup --restrict-key=x tavern; }
+before="$(data | sha256sum)"
 docker compose exec -T backup sh /backup.sh now
+[[ "$(query "SELECT made_at > now() - interval '5 minutes' FROM last_backup")" == t ]] || fail "the server does not know of the backup"
 file="$(docker compose exec -T backup sh -c 'ls -t /backups/tavern-*.dump | head -1')"
 file="${file##*/}"
 refusal="$(restore "$file" 2>&1)" && fail "restored while the server was running"
@@ -93,7 +96,7 @@ docker compose stop tavern_server
 query 'SET ROLE tavern; DROP TABLE orders CASCADE; CREATE TABLE newer (id int)' > /dev/null
 restore "$file"
 restore "$file" --discard # A restored database can be restored again.
-after="$(docker compose exec -T postgres pg_dump -U postgres --data-only --restrict-key=x tavern | sha256sum)"
+after="$(data | sha256sum)"
 [[ "$before" == "$after" ]] || fail "the restored data differs"
 docker compose up --detach --no-build --wait --wait-timeout 60 tavern_server
 echo "DEPLOY_OK: installed, ordered, and restored a backup"

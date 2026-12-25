@@ -17,4 +17,11 @@ class ServerHealthRepository(final Pool<void> _database) {
     );
     return rows.single.single! as int;
   }
+
+  /// When the newest backup was made, or `null` if the backup service has not
+  /// told of any.
+  Future<DateTime?> lastBackupAt() async {
+    final rows = await _database.execute('SELECT made_at FROM last_backup');
+    return rows.isEmpty ? null : rows.single.single! as DateTime;
+  }
 }
