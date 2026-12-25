@@ -51,8 +51,10 @@ import 'src/tickets/endpoints/ticket_endpoints.dart';
 import 'src/tickets/services/ticket_service.dart';
 import 'src/trivia/endpoints/trivia_endpoints.dart';
 import 'src/trivia/services/trivia_service.dart';
+import 'src/venue/endpoints/branding_endpoints.dart';
 import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
+import 'src/venue/services/branding_service.dart';
 import 'src/venue_code/endpoints/venue_code_endpoints.dart';
 import 'src/venue_code/services/venue_code_gate.dart';
 import 'src/venue_code/services/venue_code_service.dart';
@@ -131,6 +133,8 @@ export 'src/trivia/repositories/trivia_question_repository.dart'
 export 'src/trivia/services/trivia_service.dart';
 export 'src/venue/repositories/postgres_venue_repository.dart';
 export 'src/venue/repositories/venue_repository.dart';
+export 'src/venue/services/branding_service.dart';
+export 'src/venue/services/png.dart';
 export 'src/venue_code/repositories/venue_code_repository.dart';
 export 'src/venue_code/services/venue_code_service.dart';
 export 'src/weather/arso.dart';
@@ -141,7 +145,7 @@ export 'src/weather/weather_provider.dart';
 /// Creates the Tavern [RelicApp] router, serving [venue] and [menu].
 ///
 /// Staff can sign in only with [staff], which needs a database, and can then
-/// change the menu with [menuEditing], the [tables], the [shifts], the
+/// change the [branding], the menu with [menuEditing], the [tables], the [shifts], the
 /// [recipes], and the API keys in [integrations].
 /// Guests can place [orders] if [capabilities] has online ordering turned on,
 /// and staff take payments for their [bills] and move them to other tables.
@@ -170,6 +174,7 @@ RelicApp createTavernServerApp({
   VenueRepository? venue,
   MenuRepository? menu,
   StaffService? staff,
+  BrandingService? branding,
   MenuEditService? menuEditing,
   TableService? tables,
   OrderService? orders,
@@ -219,12 +224,16 @@ RelicApp createTavernServerApp({
   return createRealmApp(
     RealmServerSpec(
       serviceName: 'tavern_server',
-      bootstrapPayload: () async => getVenueBootstrap.encodeResponse(
-        VenueBootstrap(
-          branding: (await venues.load()).branding,
-          capabilities: await currentCapabilities(),
-        ),
-      ),
+      bootstrapPayload: () async {
+        final Venue(:branding, :logoId) = await venues.load();
+        return getVenueBootstrap.encodeResponse(
+          VenueBootstrap(
+            branding: branding,
+            capabilities: await currentCapabilities(),
+            logoPath: logoId == null ? null : logoPath(logoId),
+          ),
+        );
+      },
       bootstrapLimiter: reads(),
     ),
     configureRoutes: (app) {
@@ -256,6 +265,14 @@ RelicApp createTavernServerApp({
       if (staff != null) {
         registerAuthEndpoints(app, staff.auth, trustProxy: trustProxy);
         registerStaffEndpoints(app, staff);
+        if (branding != null) {
+          registerBrandingEndpoints(
+            app,
+            branding,
+            staff.auth,
+            logoReads: reads(),
+          );
+        }
         if (menuEditing != null) {
           registerMenuEditEndpoints(
             app,
