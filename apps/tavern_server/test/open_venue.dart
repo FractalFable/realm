@@ -42,6 +42,7 @@ Future<OpenVenue> openVenue(
   WeatherService? weather,
   WeatherService? Function()? forecasting,
   VenueCapabilities Function()? capabilities,
+  Future<FeatureService> Function(TavernDatabase database)? features,
 }) async {
   final databaseUrl = postgres.url(await postgres.createDatabase());
   final database = (await TavernDatabase.open(
@@ -85,6 +86,7 @@ Future<OpenVenue> openVenue(
     takeaway: await database.takeaway('Europe/London', clock: clock),
     songs: database.songs,
     health: database.health,
+    features: await features?.call(database),
     capabilities:
         capabilities ??
         () => VenueCapabilities(

@@ -17,7 +17,9 @@ import 'src/checklists/endpoints/checklist_endpoints.dart';
 import 'src/checklists/services/checklist_service.dart';
 import 'src/events/endpoints/event_endpoints.dart';
 import 'src/events/services/event_service.dart';
+import 'src/features/endpoints/feature_endpoints.dart';
 import 'src/features/only_while.dart';
+import 'src/features/services/feature_service.dart';
 import 'src/fiscal/endpoints/fiscal_endpoints.dart';
 import 'src/fiscal/services/fiscal_service.dart';
 import 'src/health/endpoints/server_health_endpoints.dart';
@@ -88,6 +90,7 @@ export 'src/db/venue_clock.dart';
 export 'src/events/repositories/event_repository.dart';
 export 'src/events/services/event_service.dart';
 export 'src/events/services/jpeg.dart';
+export 'src/features/services/feature_service.dart';
 export 'src/fiscal/eblagajna/eblagajna_client.dart';
 export 'src/fiscal/eblagajna/eblagajna_provider.dart';
 export 'src/fiscal/eblagajna/eblagajna_reports.dart';
@@ -182,7 +185,8 @@ export 'src/weather/weather_provider.dart';
 /// With [venueCode], guests at a table need the code that they can read in the
 /// venue, if [capabilities] has it turned on.
 /// Guests at a table can ask for [songs], if [capabilities] has them turned on.
-/// Admins see in [health] whether all of this is working.
+/// Admins see in [health] whether all of this is working, and turn parts of it
+/// on and off in [features].
 /// [capabilities] says which optional features are on now. The answer can change
 /// while the server runs: what is off then answers with 404. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
@@ -218,6 +222,7 @@ RelicApp createTavernServerApp({
   TakeawayService? takeaway,
   SongService? songs,
   ServerHealthService? health,
+  FeatureService? features,
   VenueCapabilities Function() capabilities = VenueCapabilities.new,
   bool trustProxy = false,
 }) {
@@ -395,6 +400,9 @@ RelicApp createTavernServerApp({
         if (takeaway != null) {
           app.onlyWhile(() => collecting() != null, getTakeaway.path);
           registerTakeawayEndpoints(app, takeaway, staff.auth, reads: reads());
+        }
+        if (features != null) {
+          registerFeatureEndpoints(app, features, staff.auth);
         }
         if (health != null) {
           registerServerHealthEndpoints(app, health, staff.auth);

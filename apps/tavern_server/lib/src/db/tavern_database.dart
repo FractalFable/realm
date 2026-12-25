@@ -5,10 +5,14 @@ import 'package:http/http.dart' as http;
 import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
+import 'package:tavern_core/tavern_core.dart'
+    show TavernFeature, WeatherPlace, WeatherSource;
 import 'package:tavern_protocol/tavern_protocol.dart'
     show
+        FeaturesDto,
         billsChangedEvent,
         checklistsChangedEvent,
+        featuresChangedEvent,
         fiscalChangedEvent,
         ordersChangedEvent,
         songsChangedEvent,
@@ -35,6 +39,8 @@ import '../checklists/repositories/checklist_repository.dart';
 import '../checklists/services/checklist_service.dart';
 import '../events/repositories/event_repository.dart';
 import '../events/services/event_service.dart';
+import '../features/repositories/feature_repository.dart';
+import '../features/services/feature_service.dart';
 import '../fiscal/eblagajna/eblagajna_till.dart';
 import '../fiscal/repositories/fiscal_queue_repository.dart';
 import '../fiscal/repositories/fiscal_repository.dart';
@@ -86,6 +92,8 @@ import '../venue/services/branding_service.dart';
 import '../venue/services/opening_hours_service.dart';
 import '../venue_code/repositories/venue_code_repository.dart';
 import '../venue_code/services/venue_code_service.dart';
+import '../weather/services/weather_service.dart';
+import '../weather/weather_provider.dart';
 import 'venue_clock.dart';
 
 /// Tavern's Postgres database, with every migration applied.
@@ -204,12 +212,45 @@ final class TavernDatabase._(
   Future<TakeawayService> takeaway(
     String timeZone, {
     DateTime Function() clock = DateTime.now,
-  }) async => TakeawayService(
+  }) async => takeawayBy(
+    await VenueClock.open(_pool, timeZone: timeZone, clock: clock),
+  );
+
+  /// Like [takeaway], by a [clock] that can follow the venue to another time
+  /// zone.
+  TakeawayService takeawayBy(VenueClock clock) => TakeawayService(
     TakeawayRepository(_pool),
     venue,
-    await VenueClock.open(_pool, timeZone: timeZone, clock: clock),
+    clock,
     onChanged: () => live.publish(takeawayChangedEvent),
   );
+
+  /// What the venue has turned on: what admins say, or else the [defaults] from
+  /// the server's own settings. Call it once.
+  ///
+  /// [openWeather] connects to a weather service. Throws a [StateError] if the
+  /// server's own settings have [problems] and still count, such as takeaway in a
+  /// time zone that does not exist.
+  Future<FeatureService> features(
+    FeaturesDto defaults, {
+    required WeatherProvider Function(WeatherPlace place, WeatherSource source)
+    openWeather,
+    Map<TavernFeature, String> problems = const {},
+  }) => FeatureService.open(
+    FeatureRepository(_pool),
+    defaults: defaults,
+    isTimeZone: (name) => VenueClock.isTimeZone(_pool, name),
+    problems: problems,
+    openForecast: (place, source) =>
+        WeatherService(health.watchWeather(openWeather(place, source))),
+    onWeather: ({required isOn}) => health.hasWeather = isOn,
+    onChanged: () => live.publish(featuresChangedEvent),
+  );
+
+  /// The clock on the venue's wall, wherever [features] say that it is.
+  VenueClock clockOf(FeatureService features) =>
+      // Whatever needs the right time is off as long as nobody has said.
+      VenueClock(_pool, timeZone: () => features.now.timeZone ?? 'UTC');
 
   /// What the bar and the kitchen have to make.
   late final TicketService tickets = TicketService(
