@@ -22,7 +22,7 @@ List<DeckList> builtInSoloOpponentDecks({CardCatalog? catalog}) {
     for (final deck in decks)
       if (validateDeck(deck, catalog).isEmpty) deck,
   ];
-  return legal.isEmpty ? decks : legal;
+  return legal;
 }
 
 /// Opens the modal dialog for picking solo bot difficulty and opponent deck.
@@ -60,9 +60,12 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
     catalog: widget.catalog,
   );
   late BotDifficulty _difficulty = widget.initialDifficulty;
-  late String _opponentLeaderId = _resolveInitialLeaderId();
+  late String? _opponentLeaderId = _resolveInitialLeaderId();
 
-  String _resolveInitialLeaderId() {
+  String? _resolveInitialLeaderId() {
+    if (_opponentDecks.isEmpty) {
+      return null;
+    }
     final initial = widget.initialOpponentDeck?.leaderId;
     if (initial != null && _opponentDecks.any((d) => d.leaderId == initial)) {
       return initial;
@@ -75,6 +78,9 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
   }
 
   void _submit() {
+    if (_opponentDecks.isEmpty) {
+      return;
+    }
     final selected = _opponentDecks.firstWhere(
       (deck) => deck.leaderId == _opponentLeaderId,
       orElse: () => _opponentDecks.first,
@@ -86,6 +92,7 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final hasOpponentDecks = _opponentDecks.isNotEmpty;
     return AlertDialog(
       key: const ValueKey('corsair_solo_setup_dialog'),
       scrollable: true,
@@ -123,34 +130,44 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
               ),
             ],
           ),
-          Semantics(
-            identifier: 'corsair_solo_setup_opponent_deck',
-            label: 'Opponent deck',
-            child: DropdownButtonFormField<String>(
-              key: const ValueKey('corsair_solo_setup_opponent_deck'),
-              initialValue: _opponentLeaderId,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Opponent Deck',
-                border: OutlineInputBorder(),
+          if (!hasOpponentDecks)
+            Text(
+              'No built-in opponent decks are legal for the active card '
+              'catalog.',
+              key: const ValueKey('corsair_solo_setup_no_decks'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
               ),
-              items: [
-                for (final deck in _opponentDecks)
-                  DropdownMenuItem<String>(
-                    value: deck.leaderId,
-                    child: Text(
-                      '${deck.name} (${deck.leaderId})',
-                      overflow: .ellipsis,
+            )
+          else
+            Semantics(
+              identifier: 'corsair_solo_setup_opponent_deck',
+              label: 'Opponent deck',
+              child: DropdownButtonFormField<String>(
+                key: const ValueKey('corsair_solo_setup_opponent_deck'),
+                initialValue: _opponentLeaderId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Opponent Deck',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (final deck in _opponentDecks)
+                    DropdownMenuItem<String>(
+                      value: deck.leaderId,
+                      child: Text(
+                        '${deck.name} (${deck.leaderId})',
+                        overflow: .ellipsis,
+                      ),
                     ),
-                  ),
-              ],
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => _opponentLeaderId = value);
-                }
-              },
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _opponentLeaderId = value);
+                  }
+                },
+              ),
             ),
-          ),
         ],
       ),
       actions: [
@@ -166,7 +183,7 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
           identifier: 'corsair_solo_setup_start_button',
           child: FilledButton(
             key: const ValueKey('corsair_solo_setup_start_button'),
-            onPressed: _submit,
+            onPressed: hasOpponentDecks ? _submit : null,
             child: const Text('Start Match'),
           ),
         ),

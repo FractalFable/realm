@@ -9,6 +9,8 @@ void main() {
   Future<void> pumpHost(
     WidgetTester tester, {
     required void Function(SoloSetupDraft? draft) onResult,
+    CardCatalog? catalog,
+    DeckList? initialOpponentDeck,
     Brightness brightness = .light,
     int seedColorArgb = 0xFF0E6BA8,
     Size viewport = const Size(390, 844),
@@ -29,7 +31,11 @@ void main() {
               child: FilledButton(
                 key: const ValueKey('open_solo_setup'),
                 onPressed: () async {
-                  final draft = await showSoloSetupDialog(context);
+                  final draft = await showSoloSetupDialog(
+                    context,
+                    catalog: catalog,
+                    initialOpponentDeck: initialOpponentDeck,
+                  );
                   onResult(draft);
                 },
                 child: const Text('Open'),
@@ -56,6 +62,16 @@ void main() {
     final ex01Only = builtInSoloOpponentDecks(catalog: buildStarterCatalog());
     expect(ex01Only, hasLength(6));
     expect(ex01Only.any((d) => d.leaderId == 'EX02-001'), isFalse);
+
+    final emptyCatalog = CardCatalog.fromManifest(
+      CardPackManifest(
+        packId: 'custom-empty',
+        name: 'Custom Empty',
+        version: '1.0.0',
+        cards: const [],
+      ),
+    );
+    expect(builtInSoloOpponentDecks(catalog: emptyCatalog), isEmpty);
   });
 
   group('showSoloSetupDialog theming and responsive layout', () {
@@ -114,6 +130,52 @@ void main() {
     expect(result!.difficulty, BotDifficulty.tactical);
     expect(result!.opponentDeck.leaderId, 'EX02-001');
   });
+
+  testWidgets(
+    'disables Start Match when active catalog has no legal built-in decks',
+    (tester) async {
+      final emptyCatalog = CardCatalog.fromManifest(
+        CardPackManifest(
+          packId: 'custom-empty',
+          name: 'Custom Empty',
+          version: '1.0.0',
+          cards: const [],
+        ),
+      );
+      await pumpHost(tester, catalog: emptyCatalog, onResult: (_) {});
+
+      expect(
+        find.byKey(const ValueKey('corsair_solo_setup_no_decks')),
+        findsOneWidget,
+      );
+      final startButton = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('corsair_solo_setup_start_button')),
+      );
+      expect(startButton.onPressed, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'falls back cleanly when initialOpponentDeck is missing from catalog',
+    (tester) async {
+      SoloSetupDraft? result;
+      await pumpHost(
+        tester,
+        catalog: buildStarterCatalog(),
+        initialOpponentDeck: buildEx02StarterDeck(),
+        onResult: (draft) => result = draft,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_solo_setup_start_button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(result, isNotNull);
+      expect(result!.opponentDeck.leaderId, buildStarterDeck(.blue).leaderId);
+    },
+  );
 
   testWidgets('cancel returns null without error', (tester) async {
     var called = false;

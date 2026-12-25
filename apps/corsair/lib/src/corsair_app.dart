@@ -753,33 +753,53 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
     }
   }
 
-  bool _shouldRelaunch(_TableLaunch previous, _TableLaunch next) => switch ((
-    previous,
-    next,
-  )) {
-    (
-      _SoloLaunch(
-        deck: final a,
-        opponentDeck: final oppA,
-        difficulty: final dA,
-      ),
-      _SoloLaunch(
-        deck: final b,
-        opponentDeck: final oppB,
-        difficulty: final dB,
-      ),
-    ) =>
-      a != b || oppA != oppB || dA != dB,
-    (_GoldfishLaunch(deck: final a), _GoldfishLaunch(deck: final b)) => a != b,
-    (
-      _OnlineMatchLaunch(matchId: final a),
-      _OnlineMatchLaunch(matchId: final b),
-    ) =>
-      a != b,
-    (_ReplayLaunch(replay: final a), _ReplayLaunch(replay: final b)) =>
-      a?.summary.matchId != b?.summary.matchId,
-    _ => true,
-  };
+  bool _shouldRelaunch(_TableLaunch previous, _TableLaunch next) =>
+      switch ((previous, next)) {
+        (
+          _SoloLaunch(
+            deck: final a,
+            opponentDeck: final oppA,
+            difficulty: final dA,
+          ),
+          _SoloLaunch(
+            deck: final b,
+            opponentDeck: final oppB,
+            difficulty: final dB,
+          ),
+        ) =>
+          !_sameDeck(a, b) || !_sameDeck(oppA, oppB) || dA != dB,
+        (_GoldfishLaunch(deck: final a), _GoldfishLaunch(deck: final b)) =>
+          !_sameDeck(a, b),
+        (
+          _OnlineMatchLaunch(matchId: final a),
+          _OnlineMatchLaunch(matchId: final b),
+        ) =>
+          a != b,
+        (_ReplayLaunch(replay: final a), _ReplayLaunch(replay: final b)) =>
+          a?.summary.matchId != b?.summary.matchId,
+        _ => true,
+      };
+
+  static bool _sameDeck(DeckList? a, DeckList? b) {
+    if (identical(a, b)) {
+      return true;
+    }
+    if (a == null || b == null) {
+      return false;
+    }
+    if (a.name != b.name ||
+        a.leaderId != b.leaderId ||
+        a.mainDeck.length != b.mainDeck.length) {
+      return false;
+    }
+    for (var i = 0; i < a.mainDeck.length; i++) {
+      if (a.mainDeck[i].cardId != b.mainDeck[i].cardId ||
+          a.mainDeck[i].count != b.mainDeck[i].count) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   void _triggerLaunch(_TableLaunch launch) {
     final table = context.read<TableCubit>();

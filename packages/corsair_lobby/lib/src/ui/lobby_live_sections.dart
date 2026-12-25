@@ -274,7 +274,11 @@ class LeaderboardSection extends StatelessWidget {
                       ),
                       label: Text(candidate == .casual ? 'Casual' : 'Ranked'),
                       selected: mode == candidate,
-                      onSelected: (_) => onSelectMode(candidate),
+                      onSelected: (_) {
+                        if (mode != candidate) {
+                          onSelectMode(candidate);
+                        }
+                      },
                     ),
                   ),
               ],
