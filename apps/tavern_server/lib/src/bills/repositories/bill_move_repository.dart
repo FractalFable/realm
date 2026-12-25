@@ -128,6 +128,9 @@ FROM bills WHERE id = ($billOf)'''),
       if (isOpen != true) {
         return Err(_changed);
       }
+      if (from == null) {
+        return Err(_takeaway);
+      }
       // No guest orders at either table until this is done.
       final tables = await tx.execute(
         Sql.named('''
@@ -141,7 +144,7 @@ ORDER BY id FOR NO KEY UPDATE'''),
       await lockBill(tx, billId! as String);
       return await move(tx, (
         billId: billId as String,
-        tableId: from! as String,
+        tableId: from as String,
         currency: currency! as String,
       ));
     });
@@ -215,6 +218,11 @@ final _notFound = ApiError(
 final _changed = ApiError(
   code: .conflict,
   message: 'This is closed or cancelled already.',
+);
+final _takeaway = ApiError(
+  code: .conflict,
+  message: 'A takeaway order has no table to move from.',
+  fieldErrors: const {'bill': 'takeaway'},
 );
 final _otherCurrency = ApiError(
   code: .conflict,

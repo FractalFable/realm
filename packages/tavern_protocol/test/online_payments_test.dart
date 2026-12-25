@@ -29,6 +29,13 @@ void main() {
       expect(sent, mine);
       expect(sent.hashCode, mine.hashCode);
     }
+    final takeaway = GuestBillDto(
+      total: _eur(760),
+      due: _eur(460),
+      isTakeaway: true,
+    );
+    expect(GuestBillDto.fromJson(_wire(takeaway.toJson())), takeaway);
+    expect(takeaway, isNot(GuestBillDto(total: _eur(760), due: _eur(460))));
     const none = MyBillDto(null);
     expect(getMyBill.decodeResponse(_wire(none.toJson())), none);
   });

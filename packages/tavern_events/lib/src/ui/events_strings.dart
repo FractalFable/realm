@@ -14,9 +14,15 @@ enum EventsStrings {
   };
 
   String get events => _pick('Events', 'Dogodki');
+  String get photos => _pick('Photos', 'Fotografije');
+  String get eventsAndPhotos =>
+      _pick('Events and photos', 'Dogodki in fotografije');
   String get nothing =>
       _pick('There is nothing here at the moment.', 'Trenutno tu ni ničesar.');
   String get back => _pick('Back', 'Nazaj');
+  String get close => _pick('Close', 'Zapri');
+  String get previous => _pick('Previous photo', 'Prejšnja fotografija');
+  String get next => _pick('Next photo', 'Naslednja fotografija');
 
   /// Names one of [count] photos of [title].
   String photo(String title, int number, int count) => count == 1

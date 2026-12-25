@@ -16,8 +16,9 @@ class TicketRepository(final Pool<void> _database) {
 SELECT o.id::text, o.number, l.station, o.table_name::text,
   o.table_zone::text, o.placed_at, o.note::text, l.name, l.quantity,
   l.item_id::text, EXISTS (SELECT 1 FROM recipes r WHERE r.item_id = l.item_id),
-  l.options
+  l.options, b.is_takeaway
 FROM orders o
+JOIN bills b ON b.id = o.bill_id
 JOIN order_lines l ON l.order_id = o.id
 WHERE o.status NOT IN ('served', 'cancelled') -- For the index.
   AND o.status <> 'ready'
@@ -42,6 +43,7 @@ ORDER BY o.placed_at, o.number, l.station, l.position''');
       table: GuestTableDto(
         name: first[3]! as String,
         zone: first[4] as String?,
+        isTakeaway: first[12]! as bool,
       ),
       placedAt: first[5]! as DateTime,
       note: first[6] as String?,

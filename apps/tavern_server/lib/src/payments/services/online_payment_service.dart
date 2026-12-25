@@ -97,7 +97,9 @@ class OnlinePaymentService(
           email: request.email,
           languageCode: request.languageCode,
           validFor: OnlinePaymentRepository.validFor,
-          returnUrl: publicUrl.resolve('/t/${tableCode.value}'),
+          returnUrl: publicUrl.resolve(
+            tableCode == null ? '/' : '/t/${tableCode.value}',
+          ),
           notificationUrl: publicUrl.resolve(notificationPath),
         ),
       );

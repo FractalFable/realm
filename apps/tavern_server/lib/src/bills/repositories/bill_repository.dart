@@ -34,11 +34,12 @@ ORDER BY zone COLLATE natural_order NULLS FIRST, name COLLATE natural_order, id'
             spot: TableRepository.spotFrom(row.sublist(3)),
           ),
       ];
-      final bills = {
-        for (final row in await tx.execute('''
+      final openBills = await tx.execute('''
 SELECT table_id::text, id::text, opened_at, currency_code FROM bills
-WHERE closed_at IS NULL'''))
-          row.first! as String: row,
+WHERE closed_at IS NULL ORDER BY opened_at, id''');
+      final bills = {
+        for (final row in openBills)
+          if (row.first case final String tableId) tableId: row,
       };
       final orders = <String, List<OrderDto>>{};
       for (final (:billId, :order) in await OrderRepository.read(
@@ -56,26 +57,33 @@ SELECT bill_id::text FROM online_payments
 WHERE status = 'pending' AND expires_at > now()'''))
           row.single! as String,
       };
+      BillDto bill(ResultRow row, BillTableDto table) {
+        final id = row[1]! as String;
+        return _bill(
+          id,
+          table: table,
+          openedAt: row[2]! as DateTime,
+          currency: row[3]! as String,
+          orders: orders[id] ?? const [],
+          payments: payments[id] ?? const [],
+          isPayingOnline: payingOnline.contains(id),
+        );
+      }
+
       return OpenBillsDto(
         tables: tables,
         moneyBack: await _moneyBack(tx),
         bills: [
           for (final table in tables)
-            if (bills[table.id] case [
-              _,
+            if (bills[table.id] case final row?) bill(row, table),
+          for (final row in openBills)
+            // Without an order that counts, there is nobody to collect it.
+            if ((row[0], row[1], orders[row[1]]) case (
+              null,
               final String id,
-              final DateTime openedAt,
-              final String currency,
-            ])
-              _bill(
-                id,
-                table: table,
-                openedAt: openedAt,
-                currency: currency,
-                orders: orders[id] ?? const [],
-                payments: payments[id] ?? const [],
-                isPayingOnline: payingOnline.contains(id),
-              ),
+              [final order, ...],
+            ))
+              bill(row, BillTableDto(id: id, table: order.table)),
         ],
       );
     },
@@ -170,7 +178,8 @@ WHERE $condition AND p.kind = 'payment' AND $isNotUndone ORDER BY p.id'''),
       (tx) async {
         final rows = await tx.execute(
           Sql.named('''
-SELECT b.id::text, b.closed_at, o.table_name::text, o.table_zone::text
+SELECT b.id::text, b.closed_at, o.table_name::text, o.table_zone::text,
+  b.is_takeaway
 FROM bills b CROSS JOIN LATERAL (
   SELECT table_name, table_zone FROM orders WHERE bill_id = b.id
   ORDER BY number DESC LIMIT 1
@@ -189,12 +198,15 @@ ORDER BY b.closed_at DESC, b.id DESC LIMIT ${paidPageSize + 1}'''),
         });
         return PaidBillsDto(
           bills: [
-            for (final [id, closedAt, name, zone] in rows.take(paidPageSize))
+            for (final [id, closedAt, name, zone, isTakeaway] in rows.take(
+              paidPageSize,
+            ))
               PaidBillDto(
                 id: id! as String,
                 table: GuestTableDto(
                   name: name! as String,
                   zone: zone as String?,
+                  isTakeaway: isTakeaway! as bool,
                 ),
                 closedAt: closedAt! as DateTime,
                 total: payments[id]!
@@ -212,13 +224,17 @@ ORDER BY b.closed_at DESC, b.id DESC LIMIT ${paidPageSize + 1}'''),
   static Future<List<MoneyBackDto>> _moneyBack(TxSession tx) async => [
     for (final row in await tx.execute('''
 SELECT p.id::text, p.table_name::text, p.table_zone::text,
-  p.excess_minor_units, b.currency_code, p.paid_at
+  p.excess_minor_units, b.currency_code, p.paid_at, b.is_takeaway
 FROM online_payments p JOIN bills b ON b.id = p.bill_id
 WHERE p.excess_minor_units > 0 AND p.returned_at IS NULL
 ORDER BY p.paid_at, p.id'''))
       MoneyBackDto(
         id: row[0]! as String,
-        table: GuestTableDto(name: row[1]! as String, zone: row[2] as String?),
+        table: GuestTableDto(
+          name: row[1]! as String,
+          zone: row[2] as String?,
+          isTakeaway: row[6]! as bool,
+        ),
         amount: Money(
           minorUnits: row[3]! as int,
           currencyCode: row[4]! as String,
