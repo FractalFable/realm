@@ -16,22 +16,28 @@ class StockService(
 
   /// Adds something to count, or changes it.
   Future<ApiResult<void>> save(SaveStockItemRequest request) async {
-    final SaveStockItemRequest(:id, :containerMl, :lowAt, :uses) = request;
+    final SaveStockItemRequest(:id, :containerMl, :lowAt) = request;
+    final optionUses = request.optionUses;
+    final uses = [
+      [for (final use in request.uses) (use.itemId, use.amount)],
+      [
+        for (final use in optionUses ?? const <StockOptionUseDto>[])
+          (use.optionId, use.amount),
+      ],
+    ];
     final name = normalizeStockName(request.name);
     final errors = {
       if (name == null) 'name': 'invalid',
       if (containerMl != null && !isContainerSize(containerMl))
         'containerMl': 'invalid',
       if (!isStockCount(lowAt)) 'lowAt': 'invalid',
-      if (uses.any((use) => !isStockUse(use.amount)) ||
-          {for (final use in uses) use.itemId}.length != uses.length)
-        'uses': 'invalid',
+      if (!uses.every(_areUses)) 'uses': 'invalid',
     };
     if (name == null || errors.isNotEmpty) {
       return Err(_invalid(errors));
     }
     // Postgres cannot even look for a NUL character. No such item exists.
-    if (uses.any((use) => use.itemId.contains('\u0000'))) {
+    if (uses.expand((u) => u).any((use) => use.$1.contains('\u0000'))) {
       return Err(ApiError(code: .notFound, message: 'No such item.'));
     }
     return _announced(
@@ -41,7 +47,8 @@ class StockService(
           name: name,
           containerMl: containerMl,
           lowAt: lowAt,
-          uses: uses,
+          uses: request.uses,
+          optionUses: optionUses,
         ),
       ),
     );
@@ -96,6 +103,11 @@ class StockService(
     }
     return result;
   }
+
+  /// Whether each id is there once, with an amount that can be.
+  static bool _areUses(List<(String id, int amount)> uses) =>
+      uses.every((use) => isStockUse(use.$2)) &&
+      {for (final (id, _) in uses) id}.length == uses.length;
 
   static ApiError _invalid(Map<String, String> fields) => ApiError(
     code: .validationFailed,

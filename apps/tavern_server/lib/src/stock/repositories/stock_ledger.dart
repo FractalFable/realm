@@ -25,6 +25,24 @@ enum StockChange {
   opened,
 }
 
+/// What on the menu takes from the stock, each with a table of its own.
+enum StockUser(
+  /// The table that says how much each takes.
+  final String uses,
+
+  /// The column of [uses] with the id on the menu.
+  final String id,
+
+  /// The table of the menu.
+  final String menu,
+) {
+  /// An item.
+  item('stock_uses', 'item_id', 'menu_items'),
+
+  /// A choice or an extra. It takes on top of what its item takes.
+  option('stock_option_uses', 'option_id', 'menu_options'),
+}
+
 /// One row of `stock_items`, locked.
 typedef LockedStock = ({String id, int? containerMl, StockLevel level});
 
@@ -52,10 +70,18 @@ WHERE id = ANY(@ids:_uuid) ORDER BY id FOR UPDATE'''),
 /// Takes what a new order needs out of stock.
 Future<void> takeStock(TxSession tx, String orderId) async {
   const uses = '''
-FROM order_lines l JOIN stock_uses u ON u.item_id = l.item_id
-WHERE l.order_id = @order:uuid''';
+FROM (
+  SELECT u.stock_id, l.quantity::int8 * u.amount AS amount
+  FROM order_lines l JOIN stock_uses u ON u.item_id = l.item_id
+  WHERE l.order_id = @order:uuid
+  UNION ALL
+  SELECT u.stock_id, l.quantity::int8 * u.amount
+  FROM order_lines l CROSS JOIN jsonb_array_elements(l.options) o
+  JOIN stock_option_uses u ON u.option_id = o->>'id'
+  WHERE l.order_id = @order:uuid
+) taken''';
   final ids = await tx.execute(
-    Sql.named('SELECT DISTINCT u.stock_id::text $uses'),
+    Sql.named('SELECT DISTINCT stock_id::text $uses'),
     parameters: {'order': orderId},
   );
   final locked = await lockStock(tx, [
@@ -67,8 +93,8 @@ WHERE l.order_id = @order:uuid''';
   // Again, because an admin may have changed the uses before the lock.
   final rows = await tx.execute(
     Sql.named('''
-SELECT u.stock_id::text, sum(l.quantity * u.amount)::int8 $uses
-GROUP BY u.stock_id'''),
+SELECT stock_id::text, sum(amount)::int8 $uses
+GROUP BY stock_id'''),
     parameters: {'order': orderId},
   );
   final amounts = {for (final row in rows) row[0]! as String: row[1]! as int};
@@ -146,8 +172,8 @@ WHERE s.order_id = @order:uuid AND s.kind = 'sold'
 
 /// Stores the new levels of locked rows, and why they changed.
 ///
-/// The moment something runs out, its items on the menu become sold out. Once
-/// there is some again, those items are available again. Only that moment
+/// The moment something runs out, the items and options that need it become sold
+/// out. Once there is some again, they are available again. Only that moment
 /// counts: something new, or something that an item starts to use, may be at 0
 /// because nobody has counted it yet, so it does not hold an item back.
 Future<void> changeLevels(
@@ -188,47 +214,58 @@ VALUES (@id:uuid, @kind:text, @pieces:int4, @ml:int4, @order:uuid,
   await makeAvailable(tx, changedTo(isOut: false));
 }
 
-/// Marks the items that need any of [stockIds] as sold out.
+/// Marks the items and options that need any of [stockIds] as sold out.
 Future<void> _sellOut(TxSession tx, List<String> stockIds) async {
   if (stockIds.isEmpty) {
     return;
   }
   await lockMenu(tx);
-  // Not those that staff have marked themselves: they stay sold out later.
-  await tx.execute(
-    Sql.named('''
-UPDATE stock_uses u SET made_sold_out = true FROM menu_items i
-WHERE u.stock_id = ANY(@ids:_uuid) AND i.id = u.item_id
-  AND (i.is_available OR EXISTS (SELECT 1 FROM stock_uses o
-    WHERE o.item_id = u.item_id AND o.made_sold_out))'''),
-    parameters: {'ids': stockIds},
-  );
-  await tx.execute(
-    Sql.named('''
-UPDATE menu_items SET is_available = false
-WHERE id IN (SELECT item_id FROM stock_uses
+  for (final StockUser(:uses, :id, :menu) in StockUser.values) {
+    // Not those that staff have marked themselves: they stay sold out later.
+    await tx.execute(
+      Sql.named('''
+UPDATE $uses u SET made_sold_out = true FROM $menu m
+WHERE u.stock_id = ANY(@ids:_uuid) AND m.id = u.$id
+  AND (m.is_available OR EXISTS (SELECT 1 FROM $uses o
+    WHERE o.$id = u.$id AND o.made_sold_out))'''),
+      parameters: {'ids': stockIds},
+    );
+    await tx.execute(
+      Sql.named('''
+UPDATE $menu SET is_available = false
+WHERE id IN (SELECT $id FROM $uses
   WHERE stock_id = ANY(@ids:_uuid) AND made_sold_out)'''),
-    parameters: {'ids': stockIds},
-  );
+      parameters: {'ids': stockIds},
+    );
+  }
 }
 
-/// Makes the items available that are sold out only because of [stockIds],
-/// except for the items in [keep].
-Future<void> makeAvailable(
-  TxSession tx,
-  List<String> stockIds, {
-  List<String> keep = const [],
-}) async {
+/// Makes everything available that is sold out only because of [stockIds].
+Future<void> makeAvailable(TxSession tx, List<String> stockIds) async {
   if (stockIds.isEmpty) {
     return;
   }
   await lockMenu(tx);
+  for (final user in StockUser.values) {
+    await releaseUses(tx, user, stockIds);
+  }
+}
+
+/// Makes each [user] available that is sold out only because of [stockIds],
+/// except for those in [keep]. Lock the menu first.
+Future<void> releaseUses(
+  TxSession tx,
+  StockUser user,
+  List<String> stockIds, {
+  List<String> keep = const [],
+}) async {
+  final StockUser(:uses, :id, :menu) = user;
   final rows = await tx.execute(
     Sql.named('''
-UPDATE stock_uses SET made_sold_out = false
+UPDATE $uses SET made_sold_out = false
 WHERE stock_id = ANY(@ids:_uuid) AND made_sold_out
-  AND item_id <> ALL(@keep:_text)
-RETURNING item_id::text'''),
+  AND $id <> ALL(@keep:_text)
+RETURNING $id::text'''),
     parameters: {'ids': stockIds, 'keep': keep},
   );
   if (rows.isEmpty) {
@@ -236,14 +273,24 @@ RETURNING item_id::text'''),
   }
   await tx.execute(
     Sql.named('''
-UPDATE menu_items i SET is_available = true
-WHERE id = ANY(@items:_text) AND NOT EXISTS (SELECT 1 FROM stock_uses u
-  WHERE u.item_id = i.id AND u.made_sold_out)'''),
+UPDATE $menu m SET is_available = true
+WHERE id = ANY(@released:_text) AND NOT EXISTS (SELECT 1 FROM $uses u
+  WHERE u.$id = m.id AND u.made_sold_out)'''),
     parameters: {
-      'items': [for (final row in rows) row.first! as String],
+      'released': [for (final row in rows) row.first! as String],
     },
   );
 }
+
+/// Forgets that the stock made [user] with this [id] on the menu sold out, or
+/// everything if [id] is `null`. Lock the menu first.
+Future<void> forgetSoldOut(TxSession tx, StockUser user, [String? id]) =>
+    tx.execute(
+      Sql.named('''
+UPDATE ${user.uses} SET made_sold_out = false
+WHERE made_sold_out AND (@id:text IS NULL OR ${user.id} = @id:text)'''),
+      parameters: {'id': id},
+    );
 
 /// Keeps everybody else from changing the menu until [tx] ends. Guests can
 /// still read it. Lock the stock first.

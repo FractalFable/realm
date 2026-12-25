@@ -2,6 +2,7 @@ import 'package:postgres/postgres.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../stock/repositories/stock_ledger.dart';
 import 'option_groups.dart';
 
 /// Makes single changes to the menu in Postgres.
@@ -17,12 +18,7 @@ final class MenuEditRepository(final Pool<void> _database) {
           {'id': id, 'value': value},
         );
         // From now on it is as this person says, and not as the stock says.
-        await tx.execute(
-          Sql.named(
-            'UPDATE stock_uses SET made_sold_out = false WHERE item_id = @id',
-          ),
-          parameters: {'id': id},
-        );
+        await forgetSoldOut(tx, .item, id);
         return result;
       });
 
@@ -151,13 +147,15 @@ FROM menu_categories''', values),
   Future<ApiResult<void>> setOptionAvailability(
     String id, {
     required bool value,
-  }) => _edit(
-    (tx) => _changeOne(
+  }) => _edit((tx) async {
+    final result = await _changeOne(
       tx,
       'UPDATE menu_options SET is_available = @value WHERE id = @id',
       {'id': id, 'value': value},
-    ),
-  );
+    );
+    await forgetSoldOut(tx, .option, id); // As for an item.
+    return result;
+  });
 
   /// Adds a group of options, or changes one. What was sold out stays so.
   Future<ApiResult<void>> saveOptionGroup(

@@ -6,6 +6,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:test/test.dart';
 
 const _use = StockUseDto(itemId: 'lager', amount: 500);
+const _optionUse = StockOptionUseDto(optionId: 'large', amount: 200);
 
 StockItemDto _keg({int inStock = 2, int openMl = 1500, int lowAt = 1}) =>
     StockItemDto(
@@ -15,6 +16,7 @@ StockItemDto _keg({int inStock = 2, int openMl = 1500, int lowAt = 1}) =>
       level: StockLevel(inStock: inStock, openMl: openMl),
       lowAt: lowAt,
       uses: const [_use],
+      optionUses: const [_optionUse],
     );
 
 StockItemDto _bottles(int inStock) => StockItemDto(
@@ -65,6 +67,31 @@ void main() {
       () => StockUseDto.fromJson({..._use.toJson(), 'amount': '500'}),
       throwsArgumentError,
     );
+    expect(
+      () => StockOptionUseDto.fromJson({..._optionUse.toJson(), 'optionId': 1}),
+      throwsArgumentError,
+    );
+  });
+
+  test('works with a server or an app that knows no options', () {
+    final old = _keg().toJson()..remove('optionUses');
+    expect(StockItemDto.fromJson(_wire(old)).optionUses, isEmpty);
+    for (final optionUses in [
+      null,
+      const <StockOptionUseDto>[],
+      const [_optionUse],
+    ]) {
+      final request = SaveStockItemRequest(
+        id: 's1',
+        name: 'Lager',
+        containerMl: 50000,
+        lowAt: 1,
+        uses: const [_use],
+        optionUses: optionUses,
+      );
+      expect(request.toJson().containsKey('optionUses'), optionUses != null);
+      expect(_send(saveStockItem, request).optionUses, optionUses);
+    }
   });
 
   test('requests survive the trip', () {
