@@ -3,6 +3,7 @@
 
     ./scripts/changes.py             # Tier, reviewer, merge rule, size
     ./scripts/changes.py --packages  # Changed packages plus everything that depends on them
+    ./scripts/changes.py --shard 1/3 # One of three equal shares of all packages, for CI
     ./scripts/changes.py --flows     # Apps whose flows.json must run (see run_flows.mjs)
     ./scripts/changes.py --fingerprint  # Id of the committed diff, for the PR's Critic line
 
@@ -63,6 +64,9 @@ SENSITIVE_RE = re.compile(
 )
 # A change to one of these can break any package.
 GLOBAL_FILES = ("pubspec.yaml", "pubspec.lock", ".flutter-version", "analysis_options.yaml")
+# For `--shard`: packages whose tests take far longer than the usual few seconds.
+SLOW_TESTS = {"apps/tavern_server": 210}
+STATIC_SECONDS = 40
 # A change to one of these can break any app flow.
 FLOW_FILES = (
     "scripts/run_flows.mjs", "scripts/run_order_e2e.mjs", "scripts/preview_app.mjs",
@@ -150,6 +154,29 @@ def workspace_deps() -> dict[str, set[str]]:
     }
 
 
+def test_seconds(deps: dict[str, set[str]]) -> dict[str, int]:
+    """Rough time to test each package. Only the balance of the shares depends on it."""
+    return {p: SLOW_TESTS.get(p, 20 if "flutter" in names else 5) for p, names in deps.items()}
+
+
+def shard(seconds: dict[str, int], index: int, count: int) -> list[str]:
+    """Share `index` (from 1) of `count`. Every package is in exactly one share."""
+    shares: list[list[str]] = [[] for _ in range(count)]
+    load = [STATIC_SECONDS] + [0] * (count - 1)  # share 1 also formats, analyzes, and lints
+    for package in sorted(seconds, key=lambda p: (-seconds[p], p)):
+        lightest = load.index(min(load))
+        shares[lightest].append(package)
+        load[lightest] += seconds[package]
+    return shares[index - 1]
+
+
+def shard_arg(value: str) -> tuple[int, int]:
+    match = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", value)
+    if not match or int(match[1]) > int(match[2]):
+        raise argparse.ArgumentTypeError(f"{value!r} is not a share such as 1/3")
+    return int(match[1]), int(match[2])
+
+
 def flow_apps(
     paths: list[str], affected: list[str], servers: dict[str, str | None]
 ) -> list[str]:
@@ -234,8 +261,12 @@ def main() -> int:
     parser.add_argument("--packages", action="store_true")
     parser.add_argument("--flows", action="store_true")
     parser.add_argument("--fingerprint", action="store_true")
+    parser.add_argument("--shard", type=shard_arg, metavar="I/N")
     args = parser.parse_args()
 
+    if args.shard:
+        print("\n".join(shard(test_seconds(workspace_deps()), *args.shard)))
+        return 0
     base = merge_base()
     if args.fingerprint:
         if git("status", "--porcelain"):

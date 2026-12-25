@@ -1,5 +1,6 @@
 """Run with: python3 scripts/test_changes.py"""
 
+import argparse
 import pathlib
 import tempfile
 import unittest
@@ -90,6 +91,24 @@ class AffectedPackages(unittest.TestCase):
 
     def test_lockfile_affects_everything(self):
         self.assertEqual(affected_packages(["pubspec.lock"], self.deps), sorted(self.deps))
+
+
+class Shard(unittest.TestCase):
+    def test_every_package_is_in_exactly_one_share(self):
+        seconds = changes.test_seconds(changes.workspace_deps())
+        for count in range(1, 6):
+            shares = [changes.shard(seconds, i + 1, count) for i in range(count)]
+            self.assertEqual(sorted(sum(shares, [])), sorted(seconds))
+
+    def test_slow_packages_are_spread_out(self):
+        seconds = {"a": 5, "b": 20, "c": 5, "d": 200, "e": 20}
+        self.assertEqual(changes.shard(seconds, 2, 2), ["d"])
+        self.assertEqual(changes.shard(seconds, 1, 2), ["b", "e", "a", "c"])
+
+    def test_refuses_a_share_that_does_not_exist(self):
+        for value in ("0/3", "4/3", "3", "1/0", "", "a/b"):
+            with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
+                changes.shard_arg(value)
 
 
 class FlowApps(unittest.TestCase):
