@@ -77,6 +77,7 @@ void main() {
           'takeawayEnabled': false,
           'venueCodeEnabled': false,
           'weatherEnabled': false,
+          'triviaEnabled': false,
         }),
       );
     },

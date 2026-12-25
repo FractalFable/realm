@@ -39,6 +39,7 @@ services:
       DATABASE_URL_FILE: /run/secrets/database_url
       REALM_MASTER_KEY_FILE: /run/secrets/realm_master_key
       EVENTS: ${EVENTS:-true}
+      TRIVIA: ${TRIVIA:-true}
       ONLINE_ORDERING: ${ONLINE_ORDERING:-true}
       TAKEAWAY: ${TAKEAWAY:-false}
       VENUE_CODE: ${VENUE_CODE:-false}
