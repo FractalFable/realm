@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 /// This package's texts. They move to `realm_l10n` once that package exists.
 enum TriviaHostStrings {
@@ -117,4 +118,76 @@ enum TriviaHostStrings {
     'Prostora je za največ $maxTriviaQuestions vprašanj. Najprej izbrišite '
         'kakšno staro.',
   );
+
+  String get quiz => _pick('Pub quiz', 'Pub kviz');
+  String get intro => _pick(
+    'Each table is one team. Guests scan the code on their table and answer on '
+        'a phone, and the fastest right answers get the most points.',
+    'Vsaka miza je ena ekipa. Gostje skenirajo kodo na mizi in odgovarjajo na '
+        'telefonu, najhitrejši pravilni odgovori pa prinesejo največ točk.',
+  );
+  String get tooFewQuestions => _pick(
+    'A quiz needs questions first. An admin can write them.',
+    'Kviz najprej potrebuje vprašanja. Vnese jih lahko administrator.',
+  );
+  String get questionCount => _pick('Number of questions', 'Število vprašanj');
+  String get timePerQuestion =>
+      _pick('Time for each question', 'Čas za vsako vprašanje');
+  String get open => _pick('Open the quiz', 'Odpri kviz');
+  String get lobby => _pick(
+    'The quiz is open, and tables can join. Start when everyone is ready.',
+    'Kviz je odprt in mize se lahko pridružijo. Začnite, ko so vse '
+        'pripravljene.',
+  );
+  String get noTeams =>
+      _pick('No table has joined yet.', 'Nobena miza se še ni pridružila.');
+  String get firstQuestion =>
+      _pick('Ask the first question', 'Postavi prvo vprašanje');
+  String get showAnswer => _pick('Show the answer', 'Pokaži odgovor');
+  String get nextQuestion => _pick('Next question', 'Naslednje vprašanje');
+  String get showWinners => _pick('Show who has won', 'Pokaži zmagovalce');
+  String get rightAnswer => _pick('Right answer', 'Pravilni odgovor');
+  String get onlyYou => _pick(
+    'Guests see which answer is right when you show it.',
+    'Gostje vidijo pravilni odgovor, ko ga pokažete.',
+  );
+  String get timeIsUp => _pick('Time is up', 'Čas je potekel');
+  String get scores => _pick('Scores', 'Rezultati');
+  String get lastScores => _pick('The last quiz', 'Zadnji kviz');
+  String get end => _pick('End the quiz', 'Končaj kviz');
+  String get endQuestion => _pick(
+    'The scores stay as they are, and nobody can answer any more.',
+    'Rezultati ostanejo takšni, kot so, in nihče več ne more odgovarjati.',
+  );
+  String get outOfDate => _pick(
+    'We cannot reach the server, so this may be out of date.',
+    'Strežnik ni dosegljiv, zato prikaz morda ni svež.',
+  );
+  String get cannotStart => _pick(
+    'There is a quiz already, or there are too few questions.',
+    'Kviz že poteka ali pa je vprašanj premalo.',
+  );
+
+  /// Writes [seconds].
+  String seconds(int seconds) => '$seconds s';
+
+  /// Says which question the quiz is at.
+  String progress(int number, int count) =>
+      _pick('Question $number of $count', '$number. vprašanje od $count');
+
+  /// Says how many tables have answered.
+  String answered(int answered, int teams) => _pick(
+    'Answered: $answered of $teams tables',
+    'Odgovorilo: $answered od $teams miz',
+  );
+
+  /// Says how many tables play.
+  String teams(int teams) => _pick('Tables: $teams', 'Mize: $teams');
+
+  /// Writes [points].
+  String points(int points) => _pick('$points pts', '$points t');
+
+  /// Names a table, with its zone if it has one.
+  String table(GuestTableDto table) =>
+      ['${_pick('Table', 'Miza')} ${table.name}', ?table.zone].join(', ');
 }
