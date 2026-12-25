@@ -24,6 +24,7 @@ import 'staff_accounts.dart';
 import 'statistics.dart';
 import 'stock.dart';
 import 'table_editing.dart';
+import 'trivia_hosting.dart';
 
 /// The frame around every section of the staff app.
 class StaffShell extends StatefulWidget {
@@ -67,6 +68,13 @@ class _StaffShellState extends State<StaffShell> {
     key: 'assistant',
     label: 'Assistant',
     icon: Icons.auto_awesome_outlined,
+  );
+
+  /// Only if the venue has a use for a quiz.
+  static const _Section _quiz = (
+    key: 'quiz',
+    label: 'Quiz',
+    icon: Icons.quiz_outlined,
   );
 
   static const _Section _settings = (
@@ -175,6 +183,7 @@ class _StaffShellState extends State<StaffShell> {
       ..._forEveryone,
       if (widget.bootstrap.capabilities.songRequestsEnabled) _songs,
       if (widget.bootstrap.capabilities.aiAssistantEnabled) _assistant,
+      if (widget.bootstrap.capabilities.triviaEnabled) _quiz,
       _settings,
       if (isAdmin) ..._forAdmins,
       if (isAdmin && widget.bootstrap.capabilities.eventsEnabled) _events,
@@ -263,6 +272,7 @@ class _StaffShellState extends State<StaffShell> {
                           'staff' => const StaffAccounts(),
                           'statistics' => const Statistics(),
                           'events' => const EventPublishing(),
+                          'quiz' => TriviaHosting(isAdmin: isAdmin),
                           'settings' => SettingsSection(
                             capabilities: widget.bootstrap.capabilities,
                             isAdmin: isAdmin,

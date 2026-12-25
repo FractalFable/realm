@@ -28,6 +28,7 @@ import 'package:tavern_statistics/tavern_statistics.dart';
 import 'package:tavern_stock/tavern_stock.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
+import 'package:tavern_trivia_host/tavern_trivia_host.dart';
 import 'package:tavern_venue_code/tavern_venue_code.dart';
 import 'package:tavern_weather/tavern_weather.dart';
 
@@ -95,6 +96,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -136,6 +139,8 @@ void main() {
           statisticsRepository: FakeStatisticsRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
+          triviaHostRepository: FakeTriviaHostRepository(),
+          triviaQuestionRepository: FakeTriviaQuestionRepository(),
           fiscalRepository: FakeFiscalRepository(isOn: false),
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
@@ -177,6 +182,8 @@ void main() {
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
           fiscalRepository: FakeFiscalRepository(isOn: false),
+          triviaHostRepository: FakeTriviaHostRepository(),
+          triviaQuestionRepository: FakeTriviaQuestionRepository(),
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
           songRequestRepository: songs,
@@ -230,6 +237,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
         songRequestRepository: FakeSongRequestRepository(),
@@ -284,6 +293,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
         songRequestRepository: FakeSongRequestRepository(),
@@ -349,6 +360,8 @@ void main() {
           statisticsRepository: FakeStatisticsRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
+          triviaHostRepository: FakeTriviaHostRepository(),
+          triviaQuestionRepository: FakeTriviaQuestionRepository(),
           fiscalRepository: FakeFiscalRepository(isOn: false),
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
@@ -403,6 +416,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -444,6 +459,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -522,6 +539,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -577,6 +596,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -624,6 +645,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
         songRequestRepository: FakeSongRequestRepository(),
@@ -685,6 +708,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -743,6 +768,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
         songRequestRepository: FakeSongRequestRepository(),
@@ -813,6 +840,8 @@ void main() {
           fiscalRepository: FakeFiscalRepository(isOn: false),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
+          triviaHostRepository: FakeTriviaHostRepository(),
+          triviaQuestionRepository: FakeTriviaQuestionRepository(),
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
           songRequestRepository: FakeSongRequestRepository(),
@@ -900,6 +929,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         bootstrap: _venue,
         authRepository: auth,
@@ -979,6 +1010,8 @@ void main() {
           statisticsRepository: FakeStatisticsRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
+          triviaHostRepository: FakeTriviaHostRepository(),
+          triviaQuestionRepository: FakeTriviaQuestionRepository(),
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
         ),
@@ -1096,6 +1129,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -1173,6 +1208,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -1239,6 +1276,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
         songRequestRepository: FakeSongRequestRepository(),
@@ -1371,6 +1410,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -1593,6 +1634,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -1630,6 +1673,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -1677,6 +1722,8 @@ void main() {
           statisticsRepository: FakeStatisticsRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
+          triviaHostRepository: FakeTriviaHostRepository(),
+          triviaQuestionRepository: FakeTriviaQuestionRepository(),
           stockRepository: stock,
           venueCodeRepository: FakeVenueCodeRepository(),
           songRequestRepository: FakeSongRequestRepository(),
@@ -1733,6 +1780,8 @@ void main() {
         statisticsRepository: statistics,
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
         songRequestRepository: FakeSongRequestRepository(),
@@ -1750,6 +1799,64 @@ void main() {
     // They start again with the orders.
     final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
     expect(bar.selectedIndex, 0);
+  });
+
+  testWidgets('everyone can host a quiz, and admins write questions', (
+    tester,
+  ) async {
+    final auth = _signedIn();
+    auth.session = auth.session!.copyWith(role: .admin);
+    final questions = FakeTriviaQuestionRepository();
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      TavernStaffApp(
+        fiscalRepository: FakeFiscalRepository(isOn: false),
+        cashReportRepository: FakeCashReportRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
+        bootstrap: VenueBootstrap(
+          branding: _venue.branding,
+          capabilities: const VenueCapabilities(triviaEnabled: true),
+        ),
+        authRepository: auth,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
+        shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
+        assistantRepository: FakeAssistantRepository(),
+        recipeRepository: FakeRecipeRepository(),
+        integrationRepository: FakeIntegrationRepository(),
+        billRepository: FakeBillRepository(),
+        statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: questions,
+        songRequestRepository: FakeSongRequestRepository(),
+        stockRepository: FakeStockRepository(),
+        venueCodeRepository: FakeVenueCodeRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(find.text('More'));
+    await tap(find.text('Quiz'));
+    await tap(key('tavern_trivia_host_questions_button'));
+    expect(key('tavern_trivia_host_add_button'), findsOneWidget);
+
+    // Someone who is no longer an admin can still host.
+    auth.session = auth.session!.copyWith(role: .member);
+    questions.errors.add(ApiError(code: .forbidden, message: 'No.'));
+    await tap(key('tavern_trivia_host_back_button'));
+    expect(key('tavern_trivia_host_questions_button'), findsNothing);
+    expect(find.text('Pub quiz'), findsOneWidget);
   });
 
   testWidgets('admins publish events until the role is gone', (tester) async {
@@ -1787,6 +1894,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: events,
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
         songRequestRepository: FakeSongRequestRepository(),
@@ -1806,7 +1915,7 @@ void main() {
     expect(bar.selectedIndex, 0);
   });
 
-  testWidgets('no events if the venue does not publish any', (tester) async {
+  testWidgets('no events and no quiz if the venue has none', (tester) async {
     final auth = _signedIn();
     auth.session = auth.session!.copyWith(role: .admin);
     await tester.pumpWidget(
@@ -1831,6 +1940,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
         songRequestRepository: FakeSongRequestRepository(),
@@ -1841,6 +1952,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Statistics'), findsOneWidget);
     expect(find.text('Events'), findsNothing);
+    expect(find.text('Quiz'), findsNothing);
   });
 
   testWidgets('every waiter sees on the floor who calls and who has a bill', (
@@ -1900,6 +2012,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -1951,6 +2065,8 @@ void main() {
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         venueCodeRepository: FakeVenueCodeRepository(),
@@ -2036,6 +2152,8 @@ void main() {
           fiscalRepository: FakeFiscalRepository(isOn: false),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
+          triviaHostRepository: FakeTriviaHostRepository(),
+          triviaQuestionRepository: FakeTriviaQuestionRepository(),
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
           songRequestRepository: FakeSongRequestRepository(),
@@ -2088,6 +2206,8 @@ void main() {
           statisticsRepository: FakeStatisticsRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
+          triviaHostRepository: FakeTriviaHostRepository(),
+          triviaQuestionRepository: FakeTriviaQuestionRepository(),
           fiscalRepository: FakeFiscalRepository(isOn: false),
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),

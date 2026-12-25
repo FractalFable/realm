@@ -38,6 +38,7 @@ dependencies:
   tavern_stock: ^0.1.0
   tavern_tables: ^0.1.0
   tavern_tickets: ^0.1.0
+  tavern_trivia_host: ^0.1.0
   tavern_venue: ^0.1.0
   tavern_venue_code: ^0.1.0
   tavern_weather: ^0.1.0
