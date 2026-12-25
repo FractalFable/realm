@@ -34,6 +34,7 @@ Future<OpenVenue> openVenue(
   Uri? publicUrl,
   HttpClient? http,
   Uri? besteron,
+  WeatherService? weather,
 }) async {
   final databaseUrl = postgres.url(await postgres.createDatabase());
   final database = (await TavernDatabase.open(
@@ -64,6 +65,7 @@ Future<OpenVenue> openVenue(
     calls: database.calls,
     onlinePayments: onlinePayments,
     assistant: database.assistant,
+    weather: weather,
     live: database.live,
     push: database.push,
     capabilities: VenueCapabilities(
