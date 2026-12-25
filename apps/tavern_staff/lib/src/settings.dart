@@ -12,6 +12,7 @@ import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
 import 'fiscal_receipts.dart';
+import 'staff_texts.dart';
 
 /// The settings section: notifications on this device, what the venue offers
 /// and, for admins, its branding, its opening hours, its API keys, its till
@@ -58,7 +59,7 @@ class _SettingsSectionState extends State<SettingsSection> {
             child: TextButton.icon(
               key: const ValueKey('tavern_staff_settings_back'),
               icon: const Icon(Icons.arrow_back),
-              label: const Text('Settings'),
+              label: Text(context.staffText('Settings')),
               onPressed: () => setState(() => _page = null),
             ),
           ),
@@ -76,7 +77,10 @@ class _SettingsSectionState extends State<SettingsSection> {
     }
     return ListView(
       children: [
-        Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
+        Text(
+          context.staffText('Settings'),
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
         const SizedBox(height: 12),
         const NotificationsCard(),
         Card.outlined(
@@ -87,12 +91,12 @@ class _SettingsSectionState extends State<SettingsSection> {
               spacing: 8,
               children: [
                 Text(
-                  'Online Ordering: '
-                  '${capabilities.onlineOrderingEnabled ? "Enabled" : "Off"}',
+                  '${context.staffText('Online Ordering')}: '
+                  '${context.staffText(capabilities.onlineOrderingEnabled ? 'Enabled' : 'Off')}',
                 ),
                 Text(
-                  'AI assistant: '
-                  '${capabilities.aiAssistantEnabled ? "Enabled" : "Off"}',
+                  '${context.staffText('AI assistant')}: '
+                  '${context.staffText(capabilities.aiAssistantEnabled ? 'Enabled' : 'Off')}',
                 ),
               ],
             ),
@@ -150,8 +154,8 @@ class _SettingsSectionState extends State<SettingsSection> {
     child: ListTile(
       key: ValueKey(id),
       leading: Icon(icon),
-      title: Text(title),
-      subtitle: Text(subtitle),
+      title: Text(context.staffText(title)),
+      subtitle: Text(context.staffText(subtitle)),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => setState(() => _page = page),
     ),

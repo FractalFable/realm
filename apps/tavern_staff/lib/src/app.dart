@@ -35,6 +35,7 @@ import 'package:tavern_weather/tavern_weather.dart';
 import 'assistant.dart';
 import 'muted_sounds.dart';
 import 'staff_shell.dart';
+import 'staff_texts.dart';
 import 'station_display.dart';
 
 /// Root of the Flutter web app for Tavern staff and venue managers.
@@ -322,10 +323,20 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
           child: AssistantKeeper(
             child: MaterialApp.router(
               debugShowCheckedModeBanner: false,
-              title: '${branding.name} Staff',
+              onGenerateTitle: (context) =>
+                  '${branding.name} — ${context.staffText('Staff')}',
               theme: buildRealmTheme(branding),
               darkTheme: buildRealmTheme(branding, brightness: .dark),
               themeMode: widget.themeMode,
+              // Screen readers pick the voice by the language, which is that of
+              // the texts: the browser's first one, or else English.
+              supportedLocales: staffLocales,
+              localeResolutionCallback: (wanted, supported) =>
+                  supported.firstWhere(
+                    (locale) => locale.languageCode == wanted?.languageCode,
+                    orElse: () => supported.first,
+                  ),
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
               builder: (_, child) => FocusRing(child: child!),
               routerConfig: _router,
             ),

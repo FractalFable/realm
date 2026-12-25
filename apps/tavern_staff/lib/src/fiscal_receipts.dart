@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
 
+import 'staff_texts.dart';
+
 /// Follows the fiscal receipts in every section of the app, so that staff hear
 /// of one that needs them. It needs a [FiscalRepository] above it.
 class FiscalKeeper extends StatelessWidget {
@@ -57,7 +59,9 @@ class FiscalNotice extends StatelessWidget {
           textColor: colors.onErrorContainer,
           iconColor: colors.onErrorContainer,
           leading: const Icon(Icons.receipt_outlined),
-          title: Text('Fiscal receipts that need you: $count'),
+          title: Text(
+            '${context.staffText('Fiscal receipts that need you')}: $count',
+          ),
           trailing: const Icon(Icons.chevron_right),
           onTap: onOpen,
         ),

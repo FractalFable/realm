@@ -10,6 +10,7 @@ import 'package:tavern_recipes/tavern_recipes.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
 
 import 'muted_sounds.dart';
+import 'staff_texts.dart';
 
 /// Where the display of [station] is, such as `/kitchen`.
 String stationPath(PrepStation station) => '/${station.name}';
@@ -46,7 +47,7 @@ class StationDisplay extends StatelessWidget {
             onPressed: () => context.go('/'),
           ),
         ),
-        title: Text('$venueName — Staff'),
+        title: Text('$venueName — ${context.staffText('Staff')}'),
         bottom: const SignedInBar(),
       ),
       body: Padding(

@@ -27,6 +27,7 @@ import 'package:tavern_staff/src/app.dart';
 import 'package:tavern_staff/src/muted_sounds.dart';
 import 'package:tavern_staff/src/order_board.dart';
 import 'package:tavern_staff/src/settings.dart';
+import 'package:tavern_staff/src/staff_texts.dart';
 import 'package:tavern_staff/src/station_display.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
 import 'package:tavern_statistics/tavern_statistics.dart';
@@ -2633,6 +2634,91 @@ void main() {
     await openShifts(hasWeather: false);
     expect(find.textContaining('Weather', skipOffstage: false), findsNothing);
     expect(find.byType(ShiftsScreen), findsOneWidget);
+  });
+
+  testWidgets('speaks one language, and tells screen readers which', (
+    tester,
+  ) async {
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1280, 1600));
+    for (final (browser, app, labels) in const [
+      (Locale('sl', 'SI'), Locale('sl'), ['Naročila', 'Zaslon za šank']),
+      (Locale('de', 'AT'), Locale('en'), ['Orders', 'Bar display']),
+    ]) {
+      tester.platformDispatcher
+        ..localesTestValue = [browser, const Locale('sl')]
+        ..localeTestValue = browser;
+      await tester.pumpWidget(
+        TavernStaffApp(
+          key: UniqueKey(),
+          bootstrap: _venue,
+          authRepository: _signedIn(),
+          staffRepository: FakeStaffRepository(const []),
+          menuRepository: _menu(),
+          tableRepository: FakeTableRepository(const []),
+          orderRepository: FakeOrderBoardRepository(),
+          ticketRepository: FakeTicketRepository(),
+          cashReportRepository: FakeCashReportRepository(),
+          shiftRepository: FakeShiftRepository(),
+          weatherRepository: FakeWeatherRepository(),
+          recipeRepository: FakeRecipeRepository(),
+          checklistRepository: FakeChecklistRepository(),
+          assistantRepository: FakeAssistantRepository(),
+          integrationRepository: FakeIntegrationRepository(),
+          healthRepository: _health(),
+          brandingRepository: FakeBrandingRepository(_venue.branding),
+          hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
+          logoPicker: FakeLogoPicker(),
+          onBrandingChanged: () {},
+          billRepository: FakeBillRepository(),
+          notificationRepository: FakeNotificationRepository(),
+          pushDevice: FakePushDevice(),
+          statisticsRepository: FakeStatisticsRepository(),
+          eventRepository: FakeEventAdminRepository(),
+          photoPicker: FakePhotoPicker(),
+          triviaHostRepository: FakeTriviaHostRepository(),
+          triviaQuestionRepository: FakeTriviaQuestionRepository(),
+          fiscalRepository: FakeFiscalRepository(isOn: false),
+          stockRepository: FakeStockRepository(),
+          venueCodeRepository: FakeVenueCodeRepository(),
+          songRequestRepository: FakeSongRequestRepository(),
+          themeMode: .light,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.platformDispatcher.applicationLocale, app);
+      expect(
+        tester.widget<Title>(find.byType(Title)).title,
+        endsWith(app.languageCode == 'sl' ? ' — Osebje' : ' — Staff'),
+      );
+      for (final label in labels) {
+        expect(find.text(label), findsWidgets);
+      }
+      if (app.languageCode == 'sl') {
+        final rail = tester.widget<NavigationRail>(
+          find.byKey(const ValueKey('tavern_staff_rail')),
+        );
+        for (final destination in rail.destinations) {
+          expect(
+            slovenianTexts.values,
+            contains((destination.label as Text).data),
+          );
+        }
+        await tester.tap(find.text('Nastavitve'));
+        await tester.pumpAndSettle();
+        expect(find.text('Nastavitve'), findsNWidgets(2));
+        expect(find.textContaining('Spletno naročanje: '), findsOneWidget);
+        expect(find.textContaining(' — Osebje'), findsOneWidget);
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        await tester.pumpAndSettle();
+        expect(find.text('Naročila'), findsOneWidget);
+        await tester.tap(find.text('Več'));
+        await tester.pumpAndSettle();
+        expect(find.text('Zaloga'), findsOneWidget);
+        await tester.binding.setSurfaceSize(const Size(1280, 1600));
+      }
+    }
   });
 
   testWidgets('adapts between compact and expanded viewports and meets a11y', (
