@@ -13,10 +13,31 @@ enum ChecklistsStrings {
     retry: 'Try again',
     outdated: 'We cannot reach the server. This may be out of date.',
     empty: 'There are no checklists yet. An admin can add them.',
+    emptyAdmin: 'There are no checklists yet. Add the first one, such as Opening or Cleaning.',
     actions: 'Change',
+    add: 'Add checklist',
+    edit: 'Edit',
     delete: 'Delete',
     deleteQuestion: 'This also deletes the record of who has done what.',
+    save: 'Save',
     cancel: 'Cancel',
+    saving: 'Saving',
+    name: 'Name, such as Opening',
+    tasks: 'Tasks',
+    tasksHint: 'One on each line, in the order to do them.',
+    onDays: 'Days',
+    starts: 'From',
+    ends: 'To',
+    repeat: 'Repeat',
+    once: 'Once',
+    nextDay: 'Ends the next day.',
+    invalidName: 'Enter up to $maxChecklistNameLength characters.',
+    invalidTasks:
+        'Enter 1 to $maxChecklistTasks different tasks of up to $maxChecklistTaskLength characters.',
+    invalidTime: 'Such as 16:00',
+    invalidRepeat: 'This is longer than the time from start to end.',
+    noDays: 'Pick a day.',
+    taken: 'There is already a checklist with this name.',
     nothingDue: 'Nothing to do right now.',
     done: 'Done',
     later: 'Later',
@@ -32,10 +53,31 @@ enum ChecklistsStrings {
     retry: 'Poskusi znova',
     outdated: 'Strežnik ni dosegljiv. To je morda zastarelo.',
     empty: 'Seznamov opravil še ni. Doda jih lahko skrbnik.',
+    emptyAdmin: 'Seznamov opravil še ni. Dodajte prvega, na primer Odpiranje ali Čiščenje.',
     actions: 'Spremeni',
+    add: 'Dodaj seznam',
+    edit: 'Uredi',
     delete: 'Izbriši',
     deleteQuestion: 'Izbriše se tudi zapis o tem, kdo je kaj opravil.',
+    save: 'Shrani',
     cancel: 'Prekliči',
+    saving: 'Shranjevanje',
+    name: 'Ime, na primer Odpiranje',
+    tasks: 'Opravila',
+    tasksHint: 'Vsako v svoji vrstici, po vrstnem redu.',
+    onDays: 'Dnevi',
+    starts: 'Od',
+    ends: 'Do',
+    repeat: 'Ponavljanje',
+    once: 'Enkrat',
+    nextDay: 'Konča se naslednji dan.',
+    invalidName: 'Vnesite največ $maxChecklistNameLength znakov.',
+    invalidTasks:
+        'Vnesite od 1 do $maxChecklistTasks različnih opravil, dolgih največ $maxChecklistTaskLength znakov.',
+    invalidTime: 'Na primer 16:00',
+    invalidRepeat: 'To je dlje kot čas od začetka do konca.',
+    noDays: 'Izberite dan.',
+    taken: 'Seznam s tem imenom že obstaja.',
     nothingDue: 'Trenutno ni ničesar za opraviti.',
     done: 'Opravljeno',
     later: 'Pozneje',
@@ -52,10 +94,30 @@ enum ChecklistsStrings {
     required this.retry,
     required this.outdated,
     required this.empty,
+    required this.emptyAdmin,
     required this.actions,
+    required this.add,
+    required this.edit,
     required this.delete,
     required this.deleteQuestion,
+    required this.save,
     required this.cancel,
+    required this.saving,
+    required this.name,
+    required this.tasks,
+    required this.tasksHint,
+    required this.onDays,
+    required this.starts,
+    required this.ends,
+    required this.repeat,
+    required this.once,
+    required this.nextDay,
+    required this.invalidName,
+    required this.invalidTasks,
+    required this.invalidTime,
+    required this.invalidRepeat,
+    required this.noDays,
+    required this.taken,
     required this.nothingDue,
     required this.done,
     required this.later,
@@ -71,10 +133,30 @@ enum ChecklistsStrings {
   final String retry;
   final String outdated;
   final String empty;
+  final String emptyAdmin;
   final String actions;
+  final String add;
+  final String edit;
   final String delete;
   final String deleteQuestion;
+  final String save;
   final String cancel;
+  final String saving;
+  final String name;
+  final String tasks;
+  final String tasksHint;
+  final String onDays;
+  final String starts;
+  final String ends;
+  final String repeat;
+  final String once;
+  final String nextDay;
+  final String invalidName;
+  final String invalidTasks;
+  final String invalidTime;
+  final String invalidRepeat;
+  final String noDays;
+  final String taken;
   final String nothingDue;
   final String done;
   final String later;
@@ -123,9 +205,27 @@ enum ChecklistsStrings {
     sl => 'Od ${time(start, now: now)}',
   };
 
+  /// How often a checklist repeats, such as `Every 2 h`.
+  String every(int? minutes) {
+    if (minutes == null) {
+      return once;
+    }
+    final hours = minutes ~/ 60;
+    final rest = minutes % 60;
+    final length = [
+      if (hours > 0) '$hours h',
+      if (rest > 0) '$rest min',
+    ].join(' ');
+    return switch (this) {
+      en => 'Every $length',
+      sl => 'Na $length',
+    };
+  }
+
   /// What to tell people about [error].
   String explain(ApiError error) => switch (error.code) {
     .notFound => gone,
+    .conflict when error.fieldErrors['name'] == 'taken' => taken,
     .conflict => closed,
     .networkError || .serviceUnavailable => unreachable,
     _ => failed,

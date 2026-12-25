@@ -4,9 +4,10 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/checklists_cubit.dart';
 import 'checklist_controls.dart';
+import 'checklist_form.dart';
 import 'checklists_strings.dart';
 
-enum _Action { delete }
+enum _Action { edit, delete }
 
 /// What an admin can do with a checklist. Needs a [ChecklistsCubit] above it.
 class ChecklistMenu extends StatelessWidget {
@@ -25,10 +26,12 @@ class ChecklistMenu extends StatelessWidget {
         key: key,
         tooltip: '${strings.actions}: ${checklist.name}',
         onSelected: (action) => switch (action) {
+          .edit => editChecklist(context, checklist),
           .delete => _delete(context),
         },
         itemBuilder: (_) => [
           for (final (action, icon, label) in [
+            (_Action.edit, Icons.edit_outlined, strings.edit),
             (_Action.delete, Icons.delete_outlined, strings.delete),
           ])
             PopupMenuItem(

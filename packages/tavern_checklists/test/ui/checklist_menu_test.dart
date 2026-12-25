@@ -79,7 +79,7 @@ void main() {
       sample('Deep clean', days: {.monday}),
     ]);
     await pump(tester, isAdmin: false);
-    for (final name in ['menu_Opening', 'menu_Deep clean']) {
+    for (final name in ['add_button', 'menu_Opening', 'menu_Deep clean']) {
       expect(key(name), findsNothing);
     }
   });
