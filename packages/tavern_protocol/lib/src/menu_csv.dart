@@ -114,9 +114,13 @@ class _Reader(var String? _currency) {
     void complain(MenuImportProblemKind kind, [String? column]) =>
         problems.add(.new(kind, row: number, column: column));
 
+    if (cells.length > columns.length) {
+      complain(.extraCell); // Also an empty one: something moved it there.
+      return null;
+    }
     final values = <String, String>{};
     for (final (index, cell) in cells.indexed) {
-      final column = columns.elementAtOrNull(index) ?? '';
+      final column = columns[index];
       if (column.isNotEmpty) {
         values[column] = cell.trim();
       } else if (cell.trim().isNotEmpty) {
@@ -261,7 +265,8 @@ const _noAllergens = 'none';
 /// It has columns for every language on the menu, and for [languages]. In
 /// countries with a decimal comma, spreadsheets expect semicolons between the
 /// cells, and could take `3.80` for a date: that is what [hasDecimalComma] is
-/// for. What guests can choose about an item, and whether it is sold out, is
+/// for. More than [maxMenuCsvRows] items have to be split up before anyone can
+/// read them. What guests can choose about an item, and whether it is sold out, is
 /// not in the file.
 String writeMenuCsv(
   MenuDto menu, {

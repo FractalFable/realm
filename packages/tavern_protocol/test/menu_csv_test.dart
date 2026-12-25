@@ -186,6 +186,13 @@ void main() {
     expect(_problems('$_header\nA,B,3,80,none\n'), const [
       MenuImportProblem(.extraCell, row: 2),
     ]);
+    // The cell that is too many can be an empty one.
+    expect(
+      _problems(
+        'category_en,name_en,allergens,price,description_en\nA,B,none,3,80,\n',
+      ),
+      const [MenuImportProblem(.extraCell, row: 2)],
+    );
   });
 
   test('the header has to make sense', () {
