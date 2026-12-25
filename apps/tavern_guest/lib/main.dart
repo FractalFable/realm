@@ -4,6 +4,7 @@ import 'package:realm_core/realm_core.dart';
 import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
+import 'package:tavern_reservations/tavern_reservations.dart';
 import 'package:tavern_songs/tavern_songs.dart';
 import 'package:tavern_trivia/tavern_trivia.dart';
 import 'package:tavern_venue/tavern_venue.dart';
@@ -16,6 +17,12 @@ void main() {
     config: ClientEndpointConfig.resolve(webOrigin: Uri.parse(Uri.base.origin)),
   );
   final venue = ApiVenueRepository(api);
+  final reservations = openKeptText('reservations');
+  // One for as long as the app is open, because it knows more than it keeps.
+  final reservationTokens = ReservationTokenStore(
+    read: reservations.read,
+    write: reservations.write,
+  );
   runApp(
     VenueGate(
       repository: venue,
@@ -27,6 +34,8 @@ void main() {
         triviaRepository: ApiTriviaRepository(api),
         orderRepository: ApiGuestOrderRepository(api),
         songRepository: ApiSongRepository(api),
+        reservationRepository: ApiReservationRepository(api),
+        reservationTokens: reservationTokens,
         orderTokens: openOrderTokenStore(),
         savedCart: openSavedText('cart'),
         savedLanguage: openSavedText('language'),
