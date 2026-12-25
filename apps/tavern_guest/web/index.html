@@ -7,8 +7,25 @@
   <!-- Placeholder until bootstrap branding loads; MaterialApp sets the real title. -->
   <title>Tavern Guest</title>
   <link rel="icon" href="data:,">
+  <!-- The browser would find these only one after the other. -->
+  <link rel="preload" href="main.dart.js" as="script">
+  <link rel="preload" href="/api/v1/bootstrap" as="fetch" crossorigin>
+  <link rel="preload" href="/api/v1/menu" as="fetch" crossorigin>
+  <style>
+    /* Until the app is there, in the gray of its own loading screen. */
+    :root { color-scheme: light dark; }
+    #loading {
+      position: fixed; inset: 0; margin: auto; width: 32px; height: 32px;
+      border: 4px solid #8886; border-top-color: #888; border-radius: 50%;
+      animation: turn 1s linear infinite;
+    }
+    @keyframes turn { to { transform: rotate(1turn); } }
+    @media (prefers-reduced-motion: reduce) { #loading { animation-duration: 4s; } }
+    body:has(flutter-view) #loading { display: none; }
+  </style>
 </head>
 <body>
+  <div id="loading" role="progressbar" aria-label="Loading"></div>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

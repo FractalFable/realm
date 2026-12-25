@@ -18,7 +18,10 @@
 (app) {
 	header Cache-Control no-cache
 	try_files {path} /index.html
-	file_server
+	# The Dockerfile has packed the large ones as small as they get.
+	file_server {
+		precompressed br
+	}
 }
 
 {$DOMAIN} {
