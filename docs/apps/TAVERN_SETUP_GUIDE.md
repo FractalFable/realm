@@ -2,7 +2,7 @@
 
 From nothing to guests ordering at their tables. Sections 1 and 5 happen on the server and need somebody who is at ease with a terminal, as do the first sign-in link and the backups. Most of the rest happens in the staff app, in a browser.
 
-Have these ready: a server and a domain ([what they need](../../deploy/tavern/README.md#install)), your menu with prices and **allergens**, your opening hours, and the list of your tables. Keys for payments, the till, and the AI assistant can wait.
+Have these ready: a server and a domain ([what they need](../../deploy/tavern/README.md#install)), your menu with prices and **allergens**, your opening hours, and the list of your tables. Keys for payments, the till, and the AI assistant can wait, but until the till is connected, Tavern makes no fiscal receipts: make them in your till as you do now.
 
 To try Tavern first, install it on your own computer with `DOMAIN=localhost`. The browser warns about the certificate, which is fine there, and phones cannot open it.
 
@@ -10,11 +10,11 @@ To try Tavern first, install it on your own computer with `DOMAIN=localhost`. Th
 
 Settle on the domain first: it is in the QR code of every table card, so changing it later means printing them all again. Then follow [Install](../../deploy/tavern/README.md#install).
 
-For the opening hours, copy [`example_venue.json`](../../apps/tavern_server/example/example_venue.json), put in your venue's name, color, and hours, save it as `venue.json`, and import it with `import-venue` as in install step 6. The app has no page for the hours yet.
+For the opening hours, copy [`example_venue.json`](../../apps/tavern_server/example/example_venue.json), put in your venue's name, color, and hours, and next to the name the `"logoUrl"` from install step 5 if you have a logo. Save it as `venue.json`, and import it with `import-venue` as in install step 6. The app has no page for the hours yet.
 
 - `"closes": "02:00"` is the next morning, and a weekday that you leave out is closed.
 - `specialDays` win over the week. A day with empty `periods` is closed.
-- To change anything later, edit the same file and import it again. It replaces the name, color, and tagline too, so keep them right in the file.
+- To change anything later, edit the same file and import it again. It replaces the name, color, tagline, and `logoUrl` too, so keep them right in the file.
 
 ## 2. Sign in for the first time
 
@@ -44,17 +44,19 @@ Saving does not check a key. **Settings → Server health** shows how the last u
 
 | Key | Copy from your account | Then |
 | :--- | :--- | :--- |
-| Online payments (Besteron) | Client ID (CID), payment key, API key | Guests see **Pay online** on their bill. For a test account, turn on **This is a test account** |
+| Online payments (Besteron) | Client ID (CID), payment key, API key | Guests see **Pay online** on their bill. To try it first, see below |
 | Till and fiscal receipts (eBlagajna) | Server address, business ID, client ID, client secret | Set the till up as below |
-| AI assistant (Anthropic, OpenAI, or a service with OpenAI's API) | Model name, as the service writes it, and API key. For OpenAI, or a service with its API, also the server address | Staff see **Assistant** when they open the app again. Their questions go to that service |
+| AI assistant (Anthropic, OpenAI, or a service with OpenAI's API) | Model name, as the service writes it, and API key. For OpenAI, or a service with its API, also the server address | Staff see **Assistant** when they open the app again. Their questions go to that service, and so does what it looks up, such as sales, stock, and open tables |
 
 Tavern does not use the keys for email and text messages yet.
+
+**A Besteron test account**: turn on **This is a test account** when you add its key. Tavern then marks bills as paid although no money arrives, and a connected till would report them as real sales. So use it only before you open and before you connect the till, and replace the key with the real one after that.
 
 **The till**, under **Settings → Till**:
 
 1. Choose what the till calls **Cash** and **Card**, and **Paid online** if guests can pay online. Ask your accountant what to choose for **Paid online**.
 2. Give every item on the menu an article, which decides its tax. **Match by name** finds those that have the same name in the till.
-3. Turn on **Send paid bills to the till**, and save. From then on, every paid bill goes to the tax office. There is no test mode, and a receipt can only be cancelled in the till, so compare the first one with the till.
+3. Turn on **Send paid bills to the till**, and save. From then on, every paid bill goes to the tax office. There is no test mode, and a receipt can only be cancelled in the till, so compare the first one with the till. Bills that were paid before are not sent later.
 
 A bill that the till does not accept waits under **Receipts**, which says what to do.
 
@@ -73,13 +75,15 @@ These are settings in `.env` on the server. To apply a change, or if the server 
 | `EVENTS` | on | Admins publish events and photos under **Events**, next to the guests' menu |
 | `TRIVIA` | on | Staff host a pub quiz under **Quiz**, once an admin has written questions. It can also run on a television |
 
-**Stock**, **Recipes**, **Shifts**, **Cash up**, and **Statistics** are always there. They need no setting, and you can start with them whenever you like.
+**Stock**, **Recipes**, **Shifts**, **Cash up**, and, for admins, **Statistics** are always there. They need no setting, and you can start with them whenever you like.
 
 ## 6. Before you open
 
 - [ ] The name, hours, prices, and allergens are right in the guests' app, in each language that you use.
 - [ ] Every table has its card, and one from each area opens the right table.
 - [ ] Everybody has signed in once, and the devices at the bar ring for a new order.
+- [ ] The key for online payments, if there is one, is the real one and not that of a test account.
+- [ ] Every sale gets a fiscal receipt, from Tavern once the till is connected, or made by hand in your till.
 - [ ] **Server health** has no problems, and [the backups are copied to another machine](../../deploy/tavern/README.md#backups).
 - [ ] A copy of `secrets/realm_master_key` is somewhere safe, apart from the backups.
 
