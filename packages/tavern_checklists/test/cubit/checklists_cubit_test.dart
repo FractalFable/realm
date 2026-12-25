@@ -155,6 +155,23 @@ void main() {
     expect(repository.fetches, fetches);
   });
 
+  test('an admin adds, changes, and removes a list', () async {
+    await cubit.refresh();
+    SaveChecklistRequest request(String? id, String name) =>
+        SaveChecklistRequest(
+          id: id,
+          name: name,
+          tasks: const ['Doors'],
+          schedule: opening.schedule,
+        );
+    expect((await cubit.save(request(null, 'Closing'))).isOk, isTrue);
+    expect(ready().all.checklists, hasLength(2));
+    await cubit.save(request(opening.id, 'Start'));
+    expect(ready().all.checklists.first.name, 'Start');
+    await cubit.delete(opening.id);
+    expect(ready().all.checklists.single.name, 'Closing');
+  });
+
   test('says when the server refuses this person', () async {
     await cubit.refresh();
     final refused = ApiError(code: .unauthorized, message: 'No.');
@@ -162,7 +179,10 @@ void main() {
     await cubit.tick(round(), 'Lights', isDone: true);
     expect(refusals, 1);
     repository.errors.add(refused);
-    await cubit.refresh();
+    await cubit.delete(opening.id);
     expect(refusals, 2);
+    repository.errors.add(refused);
+    await cubit.refresh();
+    expect(refusals, 3);
   });
 }

@@ -298,7 +298,7 @@ class _StaffShellState extends State<StaffShell> {
                             hasWeather:
                                 widget.bootstrap.capabilities.weatherEnabled,
                           ),
-                          'checklists' => const ChecklistsScreen(),
+                          'checklists' => ChecklistsScreen(isAdmin: isAdmin),
                           'recipes' => const RecipeSection(),
                           'songs' => const SongRequestsScreen(),
                           'stock' => const Stock(),

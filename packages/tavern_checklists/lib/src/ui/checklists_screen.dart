@@ -5,14 +5,18 @@ import '../cubit/checklists_cubit.dart';
 import '../cubit/checklists_state.dart';
 import '../cubit/current_round.dart';
 import 'checklist_controls.dart';
+import 'checklist_menu.dart';
 import 'checklists_strings.dart';
 import 'round_card.dart';
 
 /// What staff have to do: first what is due now, then what is done, and then
 /// when the other checklists begin. Needs a [ChecklistsCubit] above it.
 class ChecklistsScreen extends StatelessWidget {
-  /// Creates the screen.
-  const ChecklistsScreen({super.key});
+  /// Creates the screen for an admin, or for someone else.
+  const ChecklistsScreen({required this.isAdmin, super.key});
+
+  /// Whether to show what only admins can do. The server checks it too.
+  final bool isAdmin;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +78,7 @@ class ChecklistsScreen extends StatelessWidget {
       key: ValueKey((round.checklist.id, round.round, round.isDone)),
       round: round,
       ready: ready,
+      menu: isAdmin ? ChecklistMenu(round.checklist) : null,
     );
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 8),
@@ -118,6 +123,7 @@ class ChecklistsScreen extends StatelessWidget {
                 key: ValueKey('later ${checklist.id}'),
                 title: Text(checklist.name),
                 subtitle: Text(strings.from(round.startsAt, now: ready.now)),
+                trailing: isAdmin ? ChecklistMenu(checklist) : null,
               ),
           ],
         ),

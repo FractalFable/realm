@@ -13,6 +13,10 @@ enum ChecklistsStrings {
     retry: 'Try again',
     outdated: 'We cannot reach the server. This may be out of date.',
     empty: 'There are no checklists yet. An admin can add them.',
+    actions: 'Change',
+    delete: 'Delete',
+    deleteQuestion: 'This also deletes the record of who has done what.',
+    cancel: 'Cancel',
     nothingDue: 'Nothing to do right now.',
     done: 'Done',
     later: 'Later',
@@ -28,6 +32,10 @@ enum ChecklistsStrings {
     retry: 'Poskusi znova',
     outdated: 'Strežnik ni dosegljiv. To je morda zastarelo.',
     empty: 'Seznamov opravil še ni. Doda jih lahko skrbnik.',
+    actions: 'Spremeni',
+    delete: 'Izbriši',
+    deleteQuestion: 'Izbriše se tudi zapis o tem, kdo je kaj opravil.',
+    cancel: 'Prekliči',
     nothingDue: 'Trenutno ni ničesar za opraviti.',
     done: 'Opravljeno',
     later: 'Pozneje',
@@ -44,6 +52,10 @@ enum ChecklistsStrings {
     required this.retry,
     required this.outdated,
     required this.empty,
+    required this.actions,
+    required this.delete,
+    required this.deleteQuestion,
+    required this.cancel,
     required this.nothingDue,
     required this.done,
     required this.later,
@@ -59,6 +71,10 @@ enum ChecklistsStrings {
   final String retry;
   final String outdated;
   final String empty;
+  final String actions;
+  final String delete;
+  final String deleteQuestion;
+  final String cancel;
   final String nothingDue;
   final String done;
   final String later;
