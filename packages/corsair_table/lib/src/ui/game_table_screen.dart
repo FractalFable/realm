@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/services.dart';
@@ -424,7 +425,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   void _onReplayPlayPauseShortcut() {
     if (_isTextInputFocused() || widget.active.mode != .replay) return;
-    // Auto-play playback wiring arrives in PR 2.
+    context.read<TableCubit>().toggleReplayAutoPlay();
   }
 
   Future<void> _toggleActionLog() async {
@@ -1334,23 +1335,66 @@ class _CenterBattlefieldBanner extends StatelessWidget {
         .disconnectForfeit => 'Disconnect Forfeit',
         null => 'Match Ended',
       };
+      final cubit = context.read<TableCubit>();
+      final hasLocalReplay =
+          (active.mode == .soloBot || active.mode == .goldfish) &&
+          cubit.buildLocalReplay() != null;
       return _BannerCard(
         key: const ValueKey('corsair_game_over_banner'),
         background: scheme.primaryContainer,
         foreground: scheme.onPrimaryContainer,
-        child: Row(
+        child: Column(
+          crossAxisAlignment: .stretch,
+          spacing: 8,
           children: [
-            Icon(Icons.emoji_events_outlined, color: scheme.onPrimaryContainer),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Winner: $winnerHandle ($reason)',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            Row(
+              children: [
+                Icon(
+                  Icons.emoji_events_outlined,
                   color: scheme.onPrimaryContainer,
-                  fontWeight: .w700,
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Winner: $winnerHandle ($reason)',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: scheme.onPrimaryContainer,
+                      fontWeight: .w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
+            if (hasLocalReplay)
+              Wrap(
+                alignment: .center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Semantics(
+                    identifier: 'corsair_watch_local_replay',
+                    child: FilledButton.icon(
+                      key: const ValueKey('corsair_watch_local_replay'),
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).removeCurrentSnackBar();
+                        unawaited(cubit.openLocalReplay());
+                      },
+                      icon: const Icon(Icons.replay),
+                      label: const Text('Watch Replay'),
+                    ),
+                  ),
+                  Semantics(
+                    identifier: 'corsair_copy_local_replay',
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('corsair_copy_local_replay'),
+                      onPressed: () =>
+                          unawaited(_copyLocalReplayJson(context, cubit)),
+                      icon: const Icon(Icons.copy_outlined),
+                      label: const Text('Copy Replay JSON'),
+                    ),
+                  ),
+                ],
+              ),
           ],
         ),
       );
@@ -2561,8 +2605,8 @@ class _ReplayDock extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  Row(
-                    mainAxisSize: .min,
+                  Wrap(
+                    crossAxisAlignment: .center,
                     children: [
                       IconButton(
                         key: const ValueKey('corsair_replay_start'),
@@ -2600,6 +2644,33 @@ class _ReplayDock extends StatelessWidget {
                             ? () => cubit.seekReplay(total)
                             : null,
                       ),
+                      Semantics(
+                        identifier: 'corsair_replay_play_pause',
+                        child: IconButton(
+                          key: const ValueKey('corsair_replay_play_pause'),
+                          tooltip: active.replayPlaying
+                              ? 'Pause Replay'
+                              : 'Play Replay',
+                          icon: Icon(
+                            active.replayPlaying
+                                ? Icons.pause
+                                : Icons.play_arrow,
+                          ),
+                          onPressed: total > 0
+                              ? cubit.toggleReplayAutoPlay
+                              : null,
+                        ),
+                      ),
+                      Semantics(
+                        identifier: 'corsair_replay_speed',
+                        child: ActionChip(
+                          key: const ValueKey('corsair_replay_speed'),
+                          label: Text('${active.replaySpeed}x'),
+                          tooltip: 'Playback speed',
+                          visualDensity: .compact,
+                          onPressed: cubit.toggleReplaySpeed,
+                        ),
+                      ),
                     ],
                   ),
                   Wrap(
@@ -2626,4 +2697,20 @@ class _ReplayDock extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> _copyLocalReplayJson(
+  BuildContext context,
+  TableCubit cubit,
+) async {
+  final record = cubit.buildLocalReplay();
+  if (record == null) {
+    return;
+  }
+  await Clipboard.setData(ClipboardData(text: jsonEncode(record.toJson())));
+  if (!context.mounted) {
+    return;
+  }
+  ScaffoldMessenger.of(context)
+      .showSnackBar(const SnackBar(content: Text('Replay JSON copied')));
 }

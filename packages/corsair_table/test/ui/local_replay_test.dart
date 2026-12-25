@@ -1,0 +1,319 @@
+import 'dart:convert';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+Finder _key(String name) => find.byKey(ValueKey(name));
+
+void main() {
+  late CardCatalog catalog;
+  late DeckList redDeck;
+  late DeckList blueDeck;
+
+  setUp(() {
+    catalog = buildStarterCatalog();
+    redDeck = buildStarterDeck(.red);
+    blueDeck = buildStarterDeck(.blue);
+  });
+
+  Future<void> pumpTable(
+    WidgetTester tester,
+    TableCubit cubit, {
+    Brightness brightness = .light,
+    int seed = 0xFF6B2D5C,
+    Size size = const Size(1280, 800),
+  }) async {
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildRealmTheme(
+          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+          brightness: brightness,
+        ),
+        home: BlocProvider.value(value: cubit, child: const GameTableScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> finishSetupToMain(TableCubit cubit) async {
+    while (cubit.state is TableActive &&
+        (cubit.state as TableActive).projectedState.pendingPrompt != null) {
+      final prompt =
+          ((cubit.state as TableActive).projectedState.pendingPrompt!
+                  as VisiblePrompt)
+              .prompt;
+      if (prompt is ChooseTurnOrderPrompt) {
+        await cubit.submitAction(const ChooseTurnOrderAction(goFirst: true));
+      } else if (prompt is MulliganPrompt) {
+        await cubit.submitAction(const MulliganAction(keepHand: true));
+      }
+    }
+  }
+
+  group('local replay recording', () {
+    test('records solo bot match and opens deterministic replay', () async {
+      final cubit = TableCubit(catalog: catalog);
+      addTearDown(cubit.close);
+
+      await cubit.startSoloBot(
+        playerDeck: redDeck,
+        botDeck: blueDeck,
+        seed: 77,
+        playerHandle: 'Captain',
+        botHandle: 'AI Opponent',
+      );
+      await cubit.concede();
+
+      final record = cubit.buildLocalReplay();
+      expect(record, isNotNull);
+      expect(record!.seed, 77);
+      expect(record.p1Deck, redDeck);
+      expect(record.p2Deck, blueDeck);
+      expect(record.actions, isNotEmpty);
+
+      final replayedEnd = replayToStep(catalog, record, record.actions.length);
+      expect(replayedEnd.valueOrNull?.isGameOver, isTrue);
+
+      await cubit.openLocalReplay();
+      final active = cubit.state as TableActive;
+      expect(active.mode, TableMode.replay);
+      expect(active.p1Handle, 'Captain');
+      expect(active.p2Handle, 'AI Opponent');
+      expect(active.replayStep, 0);
+      expect(active.replayTotalSteps, record.actions.length);
+    });
+
+    test(
+      'records goldfish match actions and returns null after reset',
+      () async {
+        final cubit = TableCubit(catalog: catalog);
+        addTearDown(cubit.close);
+
+        await cubit.startGoldfish(playerDeck: redDeck, seed: 23);
+        await finishSetupToMain(cubit);
+        await cubit.endTurn();
+        await cubit.concede();
+
+        final record = cubit.buildLocalReplay();
+        expect(record, isNotNull);
+        expect(record!.seed, 23);
+        expect(record.actions.length, greaterThanOrEqualTo(3));
+
+        await cubit.reset();
+        expect(cubit.buildLocalReplay(), isNull);
+      },
+    );
+  });
+
+  group('replay auto-play timer', () {
+    test('advances at 1x and 2x and stops at end of replay', () async {
+      final recorder = TableCubit(catalog: catalog);
+      addTearDown(recorder.close);
+      await recorder.startGoldfish(playerDeck: redDeck, seed: 11);
+      await finishSetupToMain(recorder);
+      await recorder.endTurn();
+      final record = recorder.localReplayRecord!;
+      expect(record.actions.length, greaterThanOrEqualTo(3));
+
+      final cubit = TableCubit(
+        catalog: catalog,
+        replayStepInterval: const Duration(milliseconds: 60),
+      );
+      addTearDown(cubit.close);
+      await cubit.loadReplay(record: record);
+
+      cubit.toggleReplayAutoPlay();
+      expect((cubit.state as TableActive).replayPlaying, isTrue);
+
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      expect((cubit.state as TableActive).replayStep, greaterThanOrEqualTo(1));
+
+      cubit.toggleReplaySpeed();
+      expect((cubit.state as TableActive).replaySpeed, 2);
+
+      // Wait until auto-play completes and pauses cleanly at the final step.
+      await Future<void>.delayed(
+        Duration(milliseconds: record.actions.length * 45 + 120),
+      );
+      final ended = cubit.state as TableActive;
+      expect(ended.replayStep, record.actions.length);
+      expect(ended.replayPlaying, isFalse);
+
+      // Toggling play at the end restarts from step 0.
+      cubit.toggleReplayAutoPlay();
+      expect((cubit.state as TableActive).replayStep, 0);
+      expect((cubit.state as TableActive).replayPlaying, isTrue);
+      cubit.pauseReplay();
+      expect((cubit.state as TableActive).replayPlaying, isFalse);
+    });
+
+    test(
+      'seekReplay, reset, and close cancel active auto-play timer',
+      () async {
+        final recorder = TableCubit(catalog: catalog);
+        addTearDown(recorder.close);
+        await recorder.startGoldfish(playerDeck: redDeck, seed: 19);
+        await finishSetupToMain(recorder);
+        await recorder.endTurn();
+        final record = recorder.localReplayRecord!;
+
+        final cubit = TableCubit(
+          catalog: catalog,
+          replayStepInterval: const Duration(milliseconds: 40),
+        );
+        await cubit.loadReplay(record: record);
+
+        // seekReplay cancels auto-play.
+        cubit
+          ..toggleReplayAutoPlay()
+          ..seekReplay(1);
+        final afterSeek = cubit.state as TableActive;
+        expect(afterSeek.replayPlaying, isFalse);
+        expect(afterSeek.replayStep, 1);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect((cubit.state as TableActive).replayStep, 1);
+
+        // reset cancels auto-play.
+        cubit.toggleReplayAutoPlay();
+        await cubit.reset();
+        expect(cubit.state, const TableIdle());
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        expect(cubit.state, const TableIdle());
+
+        // close cancels auto-play without throwing.
+        await cubit.loadReplay(record: record);
+        cubit.toggleReplayAutoPlay();
+        await cubit.close();
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        expect(cubit.isClosed, isTrue);
+      },
+    );
+  });
+
+  group('local replay & auto-play UI', () {
+    for (final (brightness, seed, size, label) in const [
+      (Brightness.light, 0xFF6B2D5C, Size(1280, 800), 'desktop light plum'),
+      (Brightness.dark, 0xFF0B6E4F, Size(360, 800), 'mobile dark teal'),
+    ]) {
+      testWidgets(
+        'game-over shows Watch Replay & Copy Replay JSON and opens replay '
+        'controls ($label)',
+        (tester) async {
+          String? copiedText;
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+                if (call.method == 'Clipboard.setData') {
+                  final args = call.arguments as Map<Object?, Object?>;
+                  copiedText = args['text'] as String?;
+                }
+                return null;
+              });
+          addTearDown(
+            () => TestDefaultBinaryMessengerBinding
+                .instance
+                .defaultBinaryMessenger
+                .setMockMethodCallHandler(SystemChannels.platform, null),
+          );
+
+          final cubit = TableCubit(
+            catalog: catalog,
+            replayStepInterval: const Duration(seconds: 5),
+          );
+          addTearDown(cubit.close);
+          await cubit.startGoldfish(playerDeck: redDeck, seed: 31);
+          await finishSetupToMain(cubit);
+          await cubit.concede();
+
+          await pumpTable(
+            tester,
+            cubit,
+            brightness: brightness,
+            seed: seed,
+            size: size,
+          );
+
+          expect(tester.takeException(), isNull);
+          expect(_key('corsair_watch_local_replay'), findsOneWidget);
+          expect(_key('corsair_copy_local_replay'), findsOneWidget);
+
+          await tester.tap(_key('corsair_copy_local_replay'));
+          await tester.pumpAndSettle();
+          expect(copiedText, isNotNull);
+          final decoded = ReplayRecord.fromJson(
+            jsonDecode(copiedText!) as Map<String, Object?>,
+          );
+          expect(decoded.seed, 31);
+          expect(find.text('Replay JSON copied'), findsOneWidget);
+
+          await tester.tap(_key('corsair_watch_local_replay'));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(_key('corsair_replay_bar'), findsOneWidget);
+          expect(_key('corsair_replay_play_pause'), findsOneWidget);
+          expect(_key('corsair_replay_speed'), findsOneWidget);
+          expect(find.text('1x'), findsOneWidget);
+
+          // Speed toggle switches between 1x and 2x.
+          await tester.tap(_key('corsair_replay_speed'));
+          await tester.pumpAndSettle();
+          expect(find.text('2x'), findsOneWidget);
+
+          // P keyboard shortcut toggles auto-play on and off.
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+          await tester.pump();
+          expect((cubit.state as TableActive).replayPlaying, isTrue);
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+          await tester.pump();
+          expect((cubit.state as TableActive).replayPlaying, isFalse);
+        },
+      );
+    }
+
+    testWidgets('hides local replay actions on online game-over banner', (
+      tester,
+    ) async {
+      final repo = FakeMatchSessionRepository();
+      addTearDown(repo.dispose);
+      final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+      addTearDown(cubit.close);
+      await cubit.joinOnlineMatch(matchId: 'online-end');
+
+      final initial = GameEngine(catalog)
+          .createMatch(
+            matchId: 'online-end',
+            p1Deck: redDeck,
+            p2Deck: blueDeck,
+            seed: 5,
+          )
+          .valueOrNull!;
+      final ended = initial.copyWith(
+        phase: .gameOver,
+        clearPrompt: true,
+        winner: .p1,
+        endReason: .concede,
+      );
+      repo.emit(
+        MatchSnapshotMessage(
+          state: projectGameState(ended, .p1),
+          p1Handle: 'Alpha',
+          p2Handle: 'Bravo',
+        ),
+      );
+      await pumpTable(tester, cubit);
+
+      expect(_key('corsair_game_over_banner'), findsOneWidget);
+      expect(_key('corsair_watch_local_replay'), findsNothing);
+      expect(_key('corsair_copy_local_replay'), findsNothing);
+    });
+  });
+}

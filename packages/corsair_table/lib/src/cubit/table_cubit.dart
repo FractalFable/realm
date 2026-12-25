@@ -15,23 +15,32 @@ const int _maxBotStepsPerTurn = 512;
 class TableCubit extends Cubit<TableState> {
   /// Creates a [TableCubit] backed by [catalog] and an optional
   /// online repository for online play.
-  TableCubit({required CardCatalog catalog, this._onlineRepository})
-    : _catalog = catalog,
-      _engine = GameEngine(catalog),
-      _bot = SoloBot(catalog),
-      super(const TableIdle());
+  TableCubit({
+    required CardCatalog catalog,
+    this._onlineRepository,
+    this.replayStepInterval = const Duration(milliseconds: 900),
+  }) : _catalog = catalog,
+       _engine = GameEngine(catalog),
+       _bot = SoloBot(catalog),
+       super(const TableIdle());
 
   final CardCatalog _catalog;
   final GameEngine _engine;
   final SoloBot _bot;
   final MatchSessionRepository? _onlineRepository;
 
+  /// Base interval per replay step at `1x` auto-play speed.
+  final Duration replayStepInterval;
+
   StreamSubscription<MatchServerMessage>? _onlineSubscription;
+  Timer? _replayTimer;
   GameState? _localState;
   GameState? _replayGameState;
   DeckList? _localP1Deck;
   DeckList? _localP2Deck;
   int? _localSeed;
+  String _localP1Handle = 'Player 1';
+  String _localP2Handle = 'Player 2';
   final List<ReplayActionEntry> _localActions = [];
   bool _p1Connected = true;
   bool _p2Connected = true;
@@ -56,6 +65,30 @@ class TableCubit extends Cubit<TableState> {
       p1Deck: p1Deck,
       p2Deck: p2Deck,
       actions: List<ReplayActionEntry>.of(_localActions),
+    );
+  }
+
+  /// Builds a deterministic [ReplayRecord] for the current local solo or
+  /// goldfish match, or returns `null` when no local match is loaded.
+  ReplayRecord? buildLocalReplay() => localReplayRecord;
+
+  /// Opens the current local match's deterministic replay in replay mode.
+  Future<void> openLocalReplay({
+    ViewerRole viewer = .p1,
+    int initialStep = 0,
+  }) async {
+    final record = buildLocalReplay();
+    if (record == null) {
+      return;
+    }
+    final p1Handle = _localP1Handle;
+    final p2Handle = _localP2Handle;
+    await loadReplay(
+      record: record,
+      p1Handle: p1Handle,
+      p2Handle: p2Handle,
+      viewer: viewer,
+      initialStep: initialStep,
     );
   }
 
@@ -150,6 +183,7 @@ class TableCubit extends Cubit<TableState> {
     int initialStep = 0,
   }) async {
     await _disconnectOnline();
+    _stopReplayTimer();
     _clearLocalMatch();
     final clamped = initialStep.clamp(0, record.actions.length);
     switch (replayToStep(_catalog, record, clamped)) {
@@ -171,7 +205,7 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
-  /// Advances or rewinds an active replay by [delta] steps.
+  /// Advances or rewinds an active replay by [delta] steps, pausing auto-play.
   void stepReplay(int delta) {
     final current = state;
     if (current is! TableActive || current.mode != .replay) {
@@ -181,8 +215,63 @@ class TableCubit extends Cubit<TableState> {
     seekReplay(step + delta);
   }
 
-  /// Seeks an active replay to [step] (clamped to `0..replayTotalSteps`).
-  void seekReplay(int step) {
+  /// Seeks an active replay to [step] (clamped to `0..replayTotalSteps`) and
+  /// pauses auto-play.
+  void seekReplay(int step) => _applyReplaySeek(step, stopAutoPlay: true);
+
+  /// Toggles replay auto-play. Restarts from step `0` when invoked at the end
+  /// of a non-empty replay.
+  void toggleReplayAutoPlay() {
+    final current = state;
+    if (current is! TableActive || current.mode != .replay) {
+      return;
+    }
+    final total = current.replayTotalSteps ?? 0;
+    if (total == 0) {
+      return;
+    }
+    if (current.replayPlaying) {
+      pauseReplay();
+      return;
+    }
+    final step = current.replayStep ?? 0;
+    if (step >= total) {
+      _applyReplaySeek(0, stopAutoPlay: false);
+    }
+    final latest = state;
+    if (latest is! TableActive || latest.mode != .replay) {
+      return;
+    }
+    emit(latest.copyWith(replayPlaying: true, clearErrorBanner: true));
+    _scheduleReplayTick(latest.replaySpeed);
+  }
+
+  /// Pauses replay auto-play and cancels any active playback timer.
+  void pauseReplay() {
+    _stopReplayTimer();
+    final current = state;
+    if (current is TableActive && current.replayPlaying) {
+      emit(current.copyWith(replayPlaying: false));
+    }
+  }
+
+  /// Toggles replay playback speed between `1x` and `2x`.
+  void toggleReplaySpeed() {
+    final current = state;
+    if (current is! TableActive || current.mode != .replay) {
+      return;
+    }
+    final nextSpeed = current.replaySpeed == 1 ? 2 : 1;
+    emit(current.copyWith(replaySpeed: nextSpeed));
+    if (current.replayPlaying) {
+      _scheduleReplayTick(nextSpeed);
+    }
+  }
+
+  void _applyReplaySeek(int step, {required bool stopAutoPlay}) {
+    if (stopAutoPlay) {
+      _stopReplayTimer();
+    }
     final current = state;
     if (current is! TableActive ||
         current.mode != .replay ||
@@ -202,6 +291,7 @@ class TableCubit extends Cubit<TableState> {
             ),
             replayStep: clamped,
             replayTotalSteps: record.actions.length,
+            replayPlaying: !stopAutoPlay && current.replayPlaying,
             clearSelectedHand: true,
             clearSelectedAttacker: true,
             attachingEnergy: false,
@@ -209,8 +299,37 @@ class TableCubit extends Cubit<TableState> {
           ),
         );
       case EngineErr(:final error):
-        emit(current.copyWith(errorBanner: error.message));
+        _stopReplayTimer();
+        emit(
+          current.copyWith(errorBanner: error.message, replayPlaying: false),
+        );
     }
+  }
+
+  void _scheduleReplayTick(int speed) {
+    _stopReplayTimer();
+    final intervalMs = (replayStepInterval.inMilliseconds / speed).round();
+    final interval = Duration(milliseconds: intervalMs < 1 ? 1 : intervalMs);
+    _replayTimer = Timer.periodic(interval, (_) {
+      if (isClosed) {
+        _stopReplayTimer();
+        return;
+      }
+      final current = state;
+      if (current is! TableActive ||
+          current.mode != .replay ||
+          !current.replayPlaying) {
+        _stopReplayTimer();
+        return;
+      }
+      final nextStep = (current.replayStep ?? 0) + 1;
+      final total = current.replayTotalSteps ?? 0;
+      if (nextStep >= total) {
+        _applyReplaySeek(total, stopAutoPlay: true);
+        return;
+      }
+      _applyReplaySeek(nextStep, stopAutoPlay: false);
+    });
   }
 
   /// Switches the projection perspective of an active replay.
@@ -515,6 +634,7 @@ class TableCubit extends Cubit<TableState> {
 
   /// Disconnects any active session and returns to [TableIdle].
   Future<void> reset() async {
+    _stopReplayTimer();
     await _disconnectOnline();
     _clearLocalMatch();
     if (!isClosed) {
@@ -524,6 +644,7 @@ class TableCubit extends Cubit<TableState> {
 
   @override
   Future<void> close() async {
+    _stopReplayTimer();
     await _disconnectOnline();
     await super.close();
   }
@@ -551,6 +672,7 @@ class TableCubit extends Cubit<TableState> {
     required String p1Handle,
     required String p2Handle,
   }) {
+    _stopReplayTimer();
     _clearLocalMatch();
     final created = _engine.createMatch(
       matchId: matchId,
@@ -563,6 +685,8 @@ class TableCubit extends Cubit<TableState> {
         _localP1Deck = playerDeck;
         _localP2Deck = opponentDeck;
         _localSeed = seed;
+        _localP1Handle = p1Handle;
+        _localP2Handle = p2Handle;
         _localState = _advanceAutomatedOpponent(value, mode);
         final projected = projectGameState(_localState!, .p1);
         emit(
@@ -757,7 +881,14 @@ class TableCubit extends Cubit<TableState> {
     _localP1Deck = null;
     _localP2Deck = null;
     _localSeed = null;
+    _localP1Handle = 'Player 1';
+    _localP2Handle = 'Player 2';
     _localActions.clear();
+  }
+
+  void _stopReplayTimer() {
+    _replayTimer?.cancel();
+    _replayTimer = null;
   }
 
   Future<void> _disconnectOnline() async {
