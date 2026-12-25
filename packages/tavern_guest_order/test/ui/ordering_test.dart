@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_guest_order/src/ui/order_strings.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -407,6 +408,55 @@ void main() {
     await tap(tester, 'less_Lager');
     expect(find.textContaining('no longer valid'), findsOneWidget);
     expect(find.text('Your order is empty.'), findsOneWidget);
+  });
+
+  testWidgets('fits on a small phone in every language', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final language in GuestLanguage.values) {
+      final strings = OrderStrings.fromCode(language.name);
+      expect(strings.name, language.name);
+      await pump(tester, language: language.name, isTakeaway: true);
+      await tap(tester, 'choose_Coffee');
+      expect(find.text(strings.howMany(milk)), findsOneWidget);
+      await tap(tester, 'option_Oat');
+      await tap(tester, 'options_add_button');
+      await tap(tester, 'cart_button');
+      await tester.enterText(key('name_field'), 'Guest');
+      await tap(tester, 'place_button');
+      final order = repository.orders.values.last;
+      final line = '${strings.order(order.number)}: ${strings.status(order)}';
+      expect(find.text(line), findsOneWidget);
+    }
+  });
+
+  test('says in every language how an order is doing', () {
+    for (final language in GuestLanguage.values) {
+      final strings = OrderStrings.fromCode(language.name);
+      expect({
+        for (final status in OrderStatus.values)
+          for (final table in [
+            const GuestTableDto(name: '12', zone: null),
+            const GuestTableDto(name: 'Eva', zone: null, isTakeaway: true),
+          ])
+            strings.status(
+              .new(
+                id: 'order',
+                number: 1,
+                table: table,
+                status: status,
+                placedAt: DateTime.utc(2026),
+                lines: [
+                  .new(name: lager.name, quantity: 1, unitPrice: lager.price),
+                ],
+                note: null,
+                total: lager.price,
+              ),
+            ),
+      }, hasLength(7));
+      expect(strings.howMany(milk), isNot(strings.howMany(extras)));
+    }
   });
 
   testWidgets('meets accessibility guidelines, light and dark', (tester) async {

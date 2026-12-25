@@ -21,11 +21,24 @@ void main() {
     ]);
   });
 
-  test('has an English and a Slovenian label for each', () {
+  test('has a label in every language of the guests', () {
     for (final allergen in Allergen.values) {
-      expect(allergen.label.translations.keys, ['en', 'sl']);
+      expect(
+        allergen.label.translations.keys,
+        GuestLanguage.values.map((language) => language.name),
+      );
       expect(Allergen.fromName(allergen.name), allergen);
     }
+  });
+
+  test('no label means one allergen here and another one there', () {
+    final meanings = <String, Set<Allergen>>{};
+    for (final allergen in Allergen.values) {
+      for (final label in allergen.label.translations.values) {
+        (meanings[label.toLowerCase()] ??= {}).add(allergen);
+      }
+    }
+    expect(meanings.values.where((found) => found.length > 1), isEmpty);
   });
 
   test('rejects unknown names', () {

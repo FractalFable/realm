@@ -15,6 +15,7 @@ export 'src/checklist_rules.dart';
 export 'src/display_name.dart';
 export 'src/event_rules.dart';
 export 'src/fiscal.dart';
+export 'src/guest_language.dart';
 export 'src/localized_text.dart';
 export 'src/menu_rules.dart';
 export 'src/money.dart';

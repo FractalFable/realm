@@ -127,12 +127,12 @@ void main() {
     }
   });
 
-  testWidgets('is readable and accessible in both languages', (tester) async {
+  testWidgets('is readable and accessible in every language', (tester) async {
     final semantics = tester.ensureSemantics();
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    for (final language in ['en', 'sl']) {
+    for (final GuestLanguage(name: language) in GuestLanguage.values) {
       for (final brightness in Brightness.values) {
         repository.bill = bill(380, .failed);
         await pump(tester, language: language, brightness: brightness);
