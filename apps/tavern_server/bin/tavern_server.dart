@@ -250,6 +250,8 @@ Future<void> _serve() async {
   final hasEvents = _readSwitch('EVENTS', ifUnset: true);
   // Off by default, because then anybody on the internet can order.
   final hasTakeaway = _readSwitch('TAKEAWAY', ifUnset: false);
+  // Off by default, because guests can order only once the code is on display.
+  final hasVenueCode = _readSwitch('VENUE_CODE', ifUnset: false);
 
   final weatherPlace = _readWeatherPlace(publicUrl: publicUrl);
 
@@ -299,12 +301,14 @@ Future<void> _serve() async {
             ),
       live: database?.live,
       push: database?.push,
+      venueCode: database?.venueCode,
       capabilities: VenueCapabilities(
         // On by default. Without a database there is nowhere to keep anything.
         eventsEnabled: database != null && hasEvents,
         onlineOrderingEnabled: database != null && isOrderingOn,
         itemOptionsEnabled: areOptionsOn,
         takeawayEnabled: database != null && isOrderingOn && hasTakeaway,
+        venueCodeEnabled: database != null && isOrderingOn && hasVenueCode,
       ),
       trustProxy: _setting('TRUST_PROXY') == 'true',
     );

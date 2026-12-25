@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 // The one path that has to work: an admin sets up the venue, two tables, their
-// floor plan, and a keg, a guest orders from the QR link, the staff see it at
-// once and the keg has less in it, the guest sees how it goes, asks for the
-// bill, moves to another table, and pays. Then the admin counts the cash, plans
-// a shift, writes a recipe, looks at the statistics, publishes an event and
-// photos that the guest looks at, and saves the keys for online payments and
-// the AI assistant, and the guest pays the next bill on the website. At last the
-// admin gets a notification, connects a pretend till, sends a receipt again that
-// it refused, lets the assistant add a delivery, and lets guests choose a size
-// and extras, and somebody without a table orders to take away. Real apps, real
-// server, an empty Postgres that is gone afterwards, and something that plays
-// Besteron and the language model.
+// floor plan, and a keg, a guest orders from the QR link with the code that
+// staff have just changed, the staff see it at once and the keg has less in it,
+// the guest sees how it goes, asks for the bill, moves to another table, and
+// pays. Then the admin counts the cash, plans a shift, writes a recipe, looks
+// at the statistics, publishes an event and photos that the guest looks at, and
+// saves the keys for online payments and the AI assistant, and the guest pays
+// the next bill on the website. At last the admin gets a notification, connects
+// a pretend till, sends a receipt again that it refused, lets the assistant add
+// a delivery, and lets guests choose a size and extras, and somebody without a
+// table orders to take away. Real apps, real server, an empty Postgres that is
+// gone afterwards, and something that plays Besteron and the language model.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -85,6 +85,7 @@ async function startTavern(databaseUrl, besteron) {
     PUBLIC_URL: publicUrl,
     BESTERON_STAND_IN: besteron,
     TAKEAWAY: 'true',
+    VENUE_CODE: 'true',
   };
   const options = { cwd: serverDir, env, stdio: ['ignore', 'pipe', 'inherit'] };
   execFileSync(exe, ['import-menu', 'example/menu.json'], options);
@@ -449,6 +450,33 @@ async function publishEvents(staff) {
   return photos;
 }
 
+/** The code that guests need now, as the staff's screen shows it. */
+const venueCode = async (staff) =>
+  (await staff.page.evaluate(() => fetch('/api/v1/venue-code').then((r) => r.json()))).code;
+
+/** Staff change the code for guests, and the guest first types the old one. */
+async function enterVenueCode(guest, staff) {
+  const old = await venueCode(staff);
+  await staff.sees(old);
+  await staff.page.screenshot({ path: join(outDir, 'venue_code_staff.png') });
+  await staff.tap('tavern_venue_code_change_button');
+  await staff.sees('Make a new code?');
+  await staff.page.screenshot({ path: join(outDir, 'venue_code_change.png') });
+  await staff.tap('tavern_venue_code_confirm_button');
+  await staff.seesNo(old);
+  await guest.type('tavern_order_code_field', old.toLowerCase());
+  await guest.tap('tavern_order_place_button');
+  await guest.sees('This code is wrong');
+  await guest.page.screenshot({ path: join(outDir, 'venue_code_wrong.png') });
+  // The browser reports the refusal too, and only that one is fine.
+  const refusal = problems.findIndex((problem) => problem.startsWith('guest: ') && problem.includes('status of 403'));
+  if (refusal >= 0) problems.splice(refusal, 1);
+  const now = await venueCode(staff);
+  await staff.sees(now);
+  await guest.type('tavern_order_code_field', now.toLowerCase());
+  await guest.page.screenshot({ path: join(outDir, 'venue_code_guest.png') });
+}
+
 /**
  * An admin lets guests choose a size and extras for the lemonade. A guest picks
  * some, and staff see which. `number` is that of the order.
@@ -493,6 +521,8 @@ async function orderWithOptions(staff, guest, number) {
   await guest.tap('tavern_order_options_add_button');
   await guest.tap('tavern_order_cart_button');
   await guest.sees('Large, Mint, Ginger');
+  // The page is new, so the app asks for the code again.
+  if (!deployed) await guest.type('tavern_order_code_field', await venueCode(staff));
   await guest.page.screenshot({ path: join(outDir, 'options_cart.png') });
   await guest.tap('tavern_order_place_button');
   await guest.sees(`Order ${number}: Sent`);
@@ -607,6 +637,7 @@ try {
   await guest.tap('tavern_order_more_lager');
   await guest.tap('tavern_order_cart_button');
   await guest.type('tavern_order_note_field', 'No ice');
+  if (!deployed) await enterVenueCode(guest, staff);
   await guest.tap('tavern_order_place_button');
   await guest.sees('Order 1: Sent');
 
@@ -822,6 +853,7 @@ try {
     await guest.start();
     await guest.tap('tavern_order_add_lager');
     await guest.tap('tavern_order_cart_button');
+    await guest.type('tavern_order_code_field', await venueCode(staff));
     await guest.tap('tavern_order_place_button');
     await guest.sees('Order 2: Sent');
 
@@ -897,6 +929,8 @@ try {
 
     await guest.tap('tavern_order_add_lager');
     await guest.tap('tavern_order_cart_button');
+    // The guest has been away to pay, so the app asks for the code again.
+    await guest.type('tavern_order_code_field', await venueCode(staff));
     await guest.tap('tavern_order_place_button');
     await guest.sees('Order 3: Sent');
     await staff.tap('tavern_staff_nav_bills');
