@@ -62,6 +62,7 @@ import '../tables/repositories/table_repository.dart';
 import '../tables/services/table_service.dart';
 import '../tickets/repositories/ticket_repository.dart';
 import '../tickets/services/ticket_service.dart';
+import '../trivia/repositories/trivia_game_repository.dart';
 import '../trivia/repositories/trivia_question_repository.dart';
 import '../venue/repositories/postgres_venue_repository.dart';
 import '../venue_code/repositories/venue_code_repository.dart';
@@ -206,6 +207,9 @@ final class TavernDatabase._(
   /// What the venue can ask in a quiz.
   late final TriviaQuestionRepository triviaQuestions =
       TriviaQuestionRepository(_pool);
+
+  /// The quiz that is on.
+  late final TriviaGameRepository triviaGames = TriviaGameRepository(_pool);
 
   /// The venue's API keys for outside services.
   late final IntegrationService integrations = IntegrationService(
