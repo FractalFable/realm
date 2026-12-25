@@ -31,6 +31,8 @@ export 'src/recipes.dart';
 export 'src/recipes_endpoints.dart';
 export 'src/shifts.dart';
 export 'src/shifts_endpoints.dart';
+export 'src/songs.dart';
+export 'src/songs_endpoints.dart';
 export 'src/staff.dart';
 export 'src/staff_endpoints.dart';
 export 'src/statistics.dart';
