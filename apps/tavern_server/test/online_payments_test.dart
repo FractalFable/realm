@@ -335,6 +335,35 @@ void main() {
     expect((await open()).bills.single.isPayingOnline, isTrue);
   });
 
+  test('a full pub can pay at once from one address', () async {
+    await order();
+    for (var i = 0; i < 100; i++) {
+      // They have ordered nothing, but the address is not refused.
+      final result = await venue.guest.call(
+        startOnlinePayment,
+        StartOnlinePaymentRequest(
+          tokens: [.random()],
+          amount: price,
+          email: 'guest@example.com',
+          languageCode: 'en',
+        ),
+      );
+      expect(result.errorOrNull?.fieldErrors, {'amount': 'due'});
+    }
+    expect(besteron.intents, isEmpty);
+  });
+
+  test('a full pub can wait for its payments at one address', () async {
+    // More than the 15 seconds between other questions would allow.
+    for (var hundreds = 0; hundreds < 21; hundreds++) {
+      final results = await Future.wait([
+        for (var i = 0; i < 100; i++)
+          venue.guest.call(getMyBill, MyOrdersRequest(const [])),
+      ]);
+      expect(results.every((result) => result.isOk), isTrue);
+    }
+  });
+
   test('a guest cannot make the server ask without end', () async {
     await order();
     for (var i = 0; i < 6; i++) {

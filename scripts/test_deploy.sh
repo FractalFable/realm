@@ -76,8 +76,8 @@ token="$(docker compose logs tavern_server | grep -o '/setup/[A-Za-z0-9_-]*' | t
 node ../../scripts/run_order_e2e.mjs --deployed https://localhost "$token"
 
 # Guests cannot get around the limits by making up an address.
-# 1300 is more than two of its one-minute windows allow.
-codes="$(seq 1300 | xargs -P 20 -I{} curl -sk -o /dev/null -w '%{http_code}\n' \
+# 4100 is more than two one-minute windows of `readsPerAddress` allow.
+codes="$(seq 4100 | xargs -P 20 -I{} curl -sk -o /dev/null -w '%{http_code}\n' \
   -H 'X-Forwarded-For: 192.0.2.{}' https://localhost/api/v1/bootstrap | sort -u)"
 grep -q 429 <<< "$codes" || fail "a made-up X-Forwarded-For avoids the rate limit"
 

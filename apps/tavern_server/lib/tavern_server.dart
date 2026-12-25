@@ -22,6 +22,7 @@ import 'src/features/only_while.dart';
 import 'src/features/services/feature_service.dart';
 import 'src/fiscal/endpoints/fiscal_endpoints.dart';
 import 'src/fiscal/services/fiscal_service.dart';
+import 'src/guests/guest_limits.dart';
 import 'src/health/endpoints/server_health_endpoints.dart';
 import 'src/health/services/server_health_service.dart';
 import 'src/integrations/endpoints/integration_endpoints.dart';
@@ -228,7 +229,8 @@ RelicApp createTavernServerApp({
 }) {
   final venues = venue ?? InMemoryVenueRepository();
   // Guests on the venue's Wi-Fi share one address, so leave room for all.
-  RateLimiter reads() => RateLimiter(maxRequests: 600, trustProxy: trustProxy);
+  RateLimiter reads() =>
+      RateLimiter(maxRequests: readsPerAddress, trustProxy: trustProxy);
   bool canOrder() => capabilities().onlineOrderingEnabled;
   bool hasOptions() => capabilities().itemOptionsEnabled;
   TakeawayService? collecting() =>
@@ -289,7 +291,6 @@ RelicApp createTavernServerApp({
           app,
           onlinePayments,
           canStart: canOrder,
-          reads: reads(),
           trustProxy: trustProxy,
         );
       }

@@ -4,6 +4,7 @@ import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart' show RelicApp;
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../guests/guest_limits.dart';
 import '../services/trivia_service.dart';
 
 /// Registers the routes for the quiz. Guests play for their table, everyone who
@@ -16,8 +17,14 @@ void registerTriviaEndpoints(
 }) {
   // Guests on the venue's Wi-Fi share one address, and while a quiz is open on
   // a phone, it asks every second.
-  final reads = RateLimiter(maxRequests: 6000, trustProxy: trustProxy);
-  final writes = RateLimiter(maxRequests: 1200, trustProxy: trustProxy);
+  final reads = RateLimiter(
+    maxRequests: quizReadsPerAddress,
+    trustProxy: trustProxy,
+  );
+  final writes = RateLimiter(
+    maxRequests: quizAnswersPerAddress,
+    trustProxy: trustProxy,
+  );
   // All phones at a table together.
   final perTable = RateLimiter(maxRequests: 60);
   final anyone = SessionAuthenticator.anyone(auth);

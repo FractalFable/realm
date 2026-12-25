@@ -454,7 +454,13 @@ Future<void> _serveUntilStopped(
   required List<String> hints,
   required Future<void> Function() everyMinute,
 }) async {
-  final server = await app.serve(address: address, port: port);
+  final server = await app.serve(
+    address: address,
+    port: port,
+    // By default only 128 can connect at once, and a phone that finds no room
+    // waits for a second.
+    backlog: 1024,
+  );
   stdout.writeln(
     'tavern_server listening on ${address.address}:${server.port}',
   );
