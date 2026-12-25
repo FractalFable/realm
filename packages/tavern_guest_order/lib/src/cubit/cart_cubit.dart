@@ -5,7 +5,9 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../repositories/guest_order_repository.dart';
+import '../storage/cart_draft.dart';
 import '../storage/order_token_store.dart';
+import '../storage/saved_text.dart';
 
 /// An item with the options that a guest picked for it.
 @immutable
@@ -85,6 +87,19 @@ class Cart {
       if (old.id != item.id) old: count else if (quantity > 0) item: quantity,
     if (quantity > 0 && quantityOf(item.id) == 0) item: quantity,
   });
+
+  /// This cart with what [request] asks for, if [menu] still has it like that.
+  Cart withRequest(OrderItemRequest request, MenuDto menu) {
+    for (final item in menu.categories.expand((category) => category.items)) {
+      if (item.id == request.itemId && item.isAvailable) {
+        final options = pickOptions(menu.groupsOf(item), request.optionIds);
+        return options == null
+            ? this
+            : withQuantity(CartItem(item, options), request.quantity);
+      }
+    }
+    return this;
+  }
 
   /// This cart with the names and prices of [menu], without what guests can no
   /// longer have like that.
@@ -181,6 +196,9 @@ final class CartUnsure extends CartState {
 class CartCubit extends Cubit<CartState> {
   /// Creates a cubit with an empty cart.
   ///
+  /// What the guest chose and typed before the page loaded again comes from
+  /// [saved], the items as soon as there is a menu.
+  ///
   /// It calls [onPlaced] with every order that the server took, and
   /// [onMenuChanged] when the menu is no longer what the guest sees. With
   /// [needsVenueCode], a guest at a table has to give the venue's code.
@@ -190,10 +208,22 @@ class CartCubit extends Cubit<CartState> {
     required this.onPlaced,
     required this.onMenuChanged,
     this._needsVenueCode = false,
-  }) : super(CartOpen(Cart()));
+    SavedText? saved,
+  }) : _saved = saved ?? .inMemory(),
+       super(CartOpen(Cart())) {
+    final draft = CartDraft.decode(_saved.read());
+    _waiting = draft.items;
+    _note = draft.note;
+    _pickupName = draft.pickupName;
+    _venueCode = draft.venueCode;
+  }
 
   final GuestOrderRepository _repository;
   final OrderTokenStore _tokens;
+  final SavedText _saved;
+
+  /// Items from before the page loaded, until there is a menu to find them on.
+  List<OrderItemRequest> _waiting = const [];
 
   /// Called with every order that the server took.
   final void Function(OrderDto order) onPlaced;
@@ -207,6 +237,7 @@ class CartCubit extends Cubit<CartState> {
   set note(String text) {
     if (state.canChange) {
       _note = text;
+      _save();
     }
   }
 
@@ -216,6 +247,7 @@ class CartCubit extends Cubit<CartState> {
   set pickupName(String text) {
     if (state.canChange) {
       _pickupName = text;
+      _save();
     }
   }
 
@@ -229,6 +261,7 @@ class CartCubit extends Cubit<CartState> {
   set venueCode(String text) {
     if (state.canChange) {
       _venueCode = text;
+      _save();
     }
   }
 
@@ -238,6 +271,37 @@ class CartCubit extends Cubit<CartState> {
   String _pickupName = '';
   PlaceOrderRequest? _sent;
   MenuDto? _menu;
+
+  @override
+  void onChange(Change<CartState> change) {
+    super.onChange(change);
+    _save(change.nextState);
+  }
+
+  /// Keeps what the guest has chosen and typed. An order that is on its way may
+  /// arrive, so its items must not come back, or the guest would order twice.
+  void _save([CartState? now]) {
+    final state = now ?? this.state;
+    _saved.write(
+      CartDraft(
+        items: state.canChange
+            ? [..._waiting, ..._itemsOf(state.cart)]
+            : const [],
+        note: state.canChange ? _note : '',
+        pickupName: _pickupName,
+        venueCode: _venueCode,
+      ).encode(),
+    );
+  }
+
+  static List<OrderItemRequest> _itemsOf(Cart cart) => [
+    for (final MapEntry(key: item, value: quantity) in cart.quantities.entries)
+      OrderItemRequest(
+        itemId: item.item.id,
+        quantity: quantity,
+        optionIds: {for (final option in item.options) option.id},
+      ),
+  ];
 
   /// Changes how many of [item] the guest wants, as far as one order and the
   /// latest menu allow.
@@ -256,7 +320,12 @@ class CartCubit extends Cubit<CartState> {
   /// Takes over what [menu] says about the items in the cart.
   void updateMenu(MenuDto menu) {
     _menu = menu;
-    final cart = state.cart.withMenu(menu);
+    final waiting = _waiting;
+    _waiting = const [];
+    final cart = waiting.fold(
+      state.cart.withMenu(menu),
+      (cart, item) => cart.withRequest(item, menu),
+    );
     switch (state) {
       case CartOpen():
         emit(CartOpen(cart));
@@ -288,15 +357,7 @@ class CartCubit extends Cubit<CartState> {
         pickupName: name,
         venueCode: proof,
         token: .random(),
-        items: [
-          for (final MapEntry(key: item, value: quantity)
-              in cart.quantities.entries)
-            OrderItemRequest(
-              itemId: item.item.id,
-              quantity: quantity,
-              optionIds: {for (final option in item.options) option.id},
-            ),
-        ],
+        items: _itemsOf(cart),
         note: normalizeOrderNote(note),
         expectedTotal: total,
       ),

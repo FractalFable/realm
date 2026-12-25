@@ -24,6 +24,8 @@ void main() {
         eventRepository: ApiEventRepository(api),
         orderRepository: ApiGuestOrderRepository(api),
         orderTokens: openOrderTokenStore(),
+        savedCart: openSavedText('cart'),
+        savedLanguage: openSavedText('language'),
         openPaymentPage: openPaymentPage,
         tableCode: tableCodeIn(Uri.base),
       ),

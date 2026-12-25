@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -226,5 +228,118 @@ void main() {
     expect(await sending, isTrue);
     expect(placed, isEmpty);
     expect(tokens.load(), hasLength(1));
+  });
+
+  group('when the page loads again', () {
+    late SavedText saved;
+    CartCubit load() {
+      final loaded = CartCubit(
+        repository,
+        tokens,
+        onPlaced: placed.add,
+        onMenuChanged: () => menuChanges++,
+        saved: saved,
+      );
+      addTearDown(loaded.close);
+      return loaded;
+    }
+
+    final menu = sampleMenu([lager, soup, coffee], groups: [milk, extras]);
+    setUp(() => saved = .inMemory());
+
+    test('the cart and what the guest typed are still there', () {
+      load()
+        ..updateMenu(menu)
+        ..setQuantity(CartItem(coffee, [oat, shot]), 2)
+        ..setQuantity(CartItem(lager), 1)
+        ..note = 'No ice'
+        ..pickupName = 'Eva'
+        ..venueCode = '7KQ4';
+      load().note = 'No ice, please'; // Before there is a menu.
+      final again = load();
+      expect(again.state.cart.isEmpty, isTrue);
+      final dearer = sampleItem('Lager', 400);
+      again.updateMenu(sampleMenu([dearer, coffee], groups: [milk, extras]));
+      expect(
+        again.state,
+        CartOpen(
+          Cart({
+            CartItem(coffee, [oat, shot]): 2,
+            CartItem(dearer): 1,
+          }),
+        ),
+      );
+      expect(
+        (again.note, again.pickupName, again.venueCode),
+        ('No ice, please', 'Eva', '7KQ4'),
+      );
+    });
+
+    test('what the menu no longer has is gone', () {
+      load()
+        ..updateMenu(menu)
+        ..setQuantity(CartItem(lager), 1)
+        ..setQuantity(CartItem(coffee, [cow]), 1)
+        ..setQuantity(CartItem(soup), 3);
+      final again = load()
+        ..updateMenu(
+          sampleMenu(
+            [lager.copyWith(isAvailable: false), coffee, soup],
+            groups: [
+              milk.withOptions([cow.withAvailability(isAvailable: false), oat]),
+              extras,
+            ],
+          ),
+        );
+      expect(again.state.cart, Cart({CartItem(soup): 3}));
+    });
+
+    test('an order that arrived, or may have, does not come back', () async {
+      for (final error in [null, offline]) {
+        final cubit = load()
+          ..updateMenu(menu)
+          ..setQuantity(CartItem(lager), 1)
+          ..note = 'No ice'
+          ..venueCode = '7KQ4';
+        repository.errors.addAll([?error]);
+        await cubit.send(code);
+        final again = load()..updateMenu(menu);
+        expect(again.state.cart.isEmpty, isTrue);
+        expect((again.note, again.venueCode), ('', '7KQ4'));
+      }
+    });
+
+    test('a refused order is still there', () async {
+      final cubit = load()
+        ..updateMenu(menu)
+        ..setQuantity(CartItem(lager), 1);
+      repository.errors.add(menuChanged);
+      await cubit.send(code);
+      expect(
+        (load()..updateMenu(menu)).state,
+        CartOpen(Cart({CartItem(lager): 1})),
+      );
+    });
+
+    test('something unreadable counts as nothing', () {
+      for (final text in [
+        '',
+        '{',
+        '[]',
+        '{"items":[1],"note":"","pickupName":"","venueCode":""}',
+        jsonEncode({
+          'items': [
+            {'itemId': 'Lager', 'quantity': 0},
+          ],
+          'note': '',
+          'pickupName': '',
+          'venueCode': '',
+        }),
+      ]) {
+        saved = .inMemory(text);
+        final cubit = load()..updateMenu(menu);
+        expect(cubit.state, CartOpen(Cart()), reason: text);
+      }
+    });
   });
 }

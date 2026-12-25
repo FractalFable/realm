@@ -1,6 +1,7 @@
 import 'package:web/web.dart';
 
 import 'order_token_store.dart';
+import 'saved_text.dart';
 
 /// Named after the app, because the staff app shares the same storage.
 const _key = 'tavern_guest.order_tokens';
@@ -15,6 +16,23 @@ OrderTokenStore openOrderTokenStore() {
       unsaved = text;
       _try(() {
         window.localStorage.setItem(_key, text);
+        unsaved = null;
+      });
+    },
+  );
+}
+
+/// Keeps the text called [name] in this tab, or until the page closes if the
+/// browser does not allow that.
+SavedText openSavedText(String name) {
+  final key = 'tavern_guest.$name';
+  String? unsaved;
+  return SavedText(
+    read: () => unsaved ?? _try(() => window.sessionStorage.getItem(key)),
+    write: (text) {
+      unsaved = text;
+      _try(() {
+        window.sessionStorage.setItem(key, text);
         unsaved = null;
       });
     },

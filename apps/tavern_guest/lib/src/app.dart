@@ -28,6 +28,8 @@ class TavernGuestApp extends StatefulWidget {
     required this.eventRepository,
     required this.orderRepository,
     required this.orderTokens,
+    required this.savedCart,
+    required this.savedLanguage,
     required this.openPaymentPage,
     required this.tableCode,
     super.key,
@@ -52,6 +54,12 @@ class TavernGuestApp extends StatefulWidget {
   /// Remembers the guest's orders.
   final OrderTokenStore orderTokens;
 
+  /// Remembers the cart while the guest is away to pay.
+  final SavedText savedCart;
+
+  /// Remembers the language that the guest chose.
+  final SavedText savedLanguage;
+
   /// Leaves the app, so that the guest can pay.
   final void Function(Uri page) openPaymentPage;
 
@@ -68,7 +76,8 @@ class TavernGuestApp extends StatefulWidget {
 
 class _TavernGuestAppState extends State<TavernGuestApp> {
   late MenuLanguage _language = MenuLanguage.fromCode(
-    WidgetsBinding.instance.platformDispatcher.locale.languageCode,
+    widget.savedLanguage.read() ??
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode,
   );
 
   @override
@@ -107,6 +116,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
           ? _Ordering(
               repository: widget.orderRepository,
               tokens: widget.orderTokens,
+              savedCart: widget.savedCart,
               openPaymentPage: capabilities.paymentsEnabled
                   ? widget.openPaymentPage
                   : null,
@@ -135,7 +145,10 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
               padding: const EdgeInsets.only(right: 8),
               child: _LanguageButton(
                 language: _language,
-                onChanged: (language) => setState(() => _language = language),
+                onChanged: (language) {
+                  widget.savedLanguage.write(language.name);
+                  setState(() => _language = language);
+                },
               ),
             ),
           ],
@@ -202,6 +215,7 @@ class _Ordering extends StatelessWidget {
   const _Ordering({
     required this.repository,
     required this.tokens,
+    required this.savedCart,
     required this.openPaymentPage,
     required this.tableCode,
     required this.needsVenueCode,
@@ -210,6 +224,7 @@ class _Ordering extends StatelessWidget {
 
   final GuestOrderRepository repository;
   final OrderTokenStore tokens;
+  final SavedText savedCart;
 
   /// Or `null` if guests cannot pay online.
   final void Function(Uri page)? openPaymentPage;
@@ -259,6 +274,7 @@ class _Ordering extends StatelessWidget {
           onPlaced: context.read<MyOrdersCubit>().add,
           onMenuChanged: () => unawaited(context.read<MenuCubit>().load()),
           needsVenueCode: needsVenueCode,
+          saved: savedCart,
         ),
       ),
     ],
