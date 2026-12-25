@@ -43,6 +43,8 @@ export 'src/tables.dart';
 export 'src/tables_endpoints.dart';
 export 'src/tickets.dart';
 export 'src/tickets_endpoints.dart';
+export 'src/trivia.dart';
+export 'src/trivia_endpoints.dart';
 export 'src/trivia_questions.dart';
 export 'src/trivia_questions_endpoints.dart';
 export 'src/venue_code.dart';

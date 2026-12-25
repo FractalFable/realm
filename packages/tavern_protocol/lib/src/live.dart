@@ -30,3 +30,7 @@ const stockChangedEvent = 'stock.changed';
 /// The type of the event that says that guests need another code from now on.
 /// Fetch it again.
 const venueCodeChangedEvent = 'venueCode.changed';
+
+/// The type of the event that says that the quiz has moved on, or that a table
+/// has joined or answered. Fetch the quiz again.
+const triviaChangedEvent = 'trivia.changed';
