@@ -68,4 +68,22 @@ class VenueCubit extends Cubit<VenueState> {
     }
     emit(result.fold(onOk: VenueReady.new, onErr: VenueFailure.new));
   }
+
+  /// Fetches the branding again while the app goes on, such as after an admin
+  /// has changed it. If that fails, what is there stays.
+  Future<void> refresh() async {
+    final thisLoad = ++_latestLoad;
+    final result = await _repository.fetchBootstrap();
+    if (isClosed || thisLoad != _latestLoad) {
+      return;
+    }
+    switch (result) {
+      case Ok(:final value):
+        emit(VenueReady(value));
+      case Err(:final error) when state is! VenueReady:
+        emit(VenueFailure(error));
+      case Err():
+        break;
+    }
+  }
 }
