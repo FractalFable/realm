@@ -9,6 +9,8 @@ export 'src/branding.dart';
 export 'src/branding_endpoints.dart';
 export 'src/cash_reports.dart';
 export 'src/cash_reports_endpoints.dart';
+export 'src/checklists.dart';
+export 'src/checklists_endpoints.dart';
 export 'src/events.dart';
 export 'src/events_endpoints.dart';
 export 'src/fiscal.dart';
