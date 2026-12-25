@@ -24,6 +24,7 @@ void main() {
     String language = 'en',
     Brightness brightness = .light,
     bool isTakeaway = false,
+    bool needsVenueCode = false,
   }) async {
     final tokens = OrderTokenStore.inMemory();
     final orders = MyOrdersCubit(repository, tokens);
@@ -32,6 +33,7 @@ void main() {
       tokens,
       onPlaced: orders.add,
       onMenuChanged: () {},
+      needsVenueCode: needsVenueCode,
     );
     table = isTakeaway
         ? (TableCubit.takeaway(repository)..setOpen(isOpen: true))
@@ -283,6 +285,73 @@ void main() {
     expect(key('place_button'), findsNothing);
   });
 
+  testWidgets('a guest at a table types the code of the venue', (tester) async {
+    await pump(tester, needsVenueCode: true);
+    await tap(tester, 'add_Lager');
+    await tap(tester, 'cart_button');
+    expect(find.textContaining('four characters'), findsNothing);
+    await tap(tester, 'place_button');
+    // Under the field, and next to the button.
+    expect(find.textContaining('four characters'), findsNWidgets(2));
+    await tester.enterText(key('code_field'), '7kq');
+    await tap(tester, 'place_button');
+    expect(repository.requests, isEmpty);
+
+    await tester.enterText(key('code_field'), '7kq4');
+    for (final (reason, text) in [
+      ('wrong', 'This code is wrong'),
+      ('blocked', 'too many wrong codes'),
+    ]) {
+      repository.errors.add(
+        ApiError(
+          code: .forbidden,
+          message: 'No.',
+          fieldErrors: {'venueCode': reason},
+        ),
+      );
+      await tap(tester, 'place_button');
+      expect(find.textContaining(text), findsOneWidget);
+    }
+    await tap(tester, 'place_button');
+    expect(repository.requests.last.venueCode, VenueCode('7KQ4'));
+    expect(find.text('Order 1: Sent'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, 'add_Lager');
+    await tap(tester, 'cart_button');
+    expect(find.text('7kq4'), findsOneWidget); // For another round.
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('asks for the code when the server wants it', (tester) async {
+    await pump(tester, language: 'sl');
+    await tap(tester, 'add_Lager');
+    await tap(tester, 'cart_button');
+    expect(key('code_field'), findsNothing);
+    repository.errors.add(
+      ApiError(
+        code: .forbidden,
+        message: 'No.',
+        fieldErrors: const {'venueCode': 'missing'},
+      ),
+    );
+    await tap(tester, 'place_button');
+    expect(find.text('Koda lokala'), findsOneWidget);
+    expect(find.textContaining('štiri znake'), findsNWidgets(2));
+  });
+
+  testWidgets('a guest who collects the order needs no code', (tester) async {
+    await pump(tester, isTakeaway: true, needsVenueCode: true);
+    await tap(tester, 'add_Lager');
+    await tap(tester, 'cart_button');
+    expect(key('code_field'), findsNothing);
+    await tester.enterText(key('name_field'), 'Eva');
+    await tap(tester, 'place_button');
+    expect(repository.requests.single.venueCode, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('waits for the answer, and refuses a long note', (tester) async {
     await pump(tester);
     await tap(tester, 'add_Lager');
@@ -338,6 +407,12 @@ void main() {
 
     for (final brightness in Brightness.values) {
       await pump(tester, brightness: brightness, isTakeaway: true);
+      await tap(tester, 'add_Lager');
+      await tap(tester, 'cart_button');
+      await check();
+      await tap(tester, 'place_button');
+      await check();
+      await pump(tester, brightness: brightness, needsVenueCode: true);
       await tap(tester, 'add_Lager');
       await tap(tester, 'cart_button');
       await check();

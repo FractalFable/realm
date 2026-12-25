@@ -23,6 +23,15 @@ enum OrderStrings {
     pickupName: 'Your name',
     nameUse: 'We call this name when your order is ready.',
     badName: 'Please enter a name of up to $maxPickupNameLength characters.',
+    venueCode: 'Code of the venue',
+    codeUse: 'It is on the board here, and shows us that you are in.',
+    badCode: 'Please enter the four characters from the board here.',
+    wrongCode:
+        'This code is wrong, or there is a new one. Please look at the board, or '
+        'ask our staff.',
+    codeBlocked:
+        'There were too many wrong codes. Please order with our staff, or try '
+        'again in ten minutes.',
     total: 'Total',
     place: 'Place order',
     sending: 'Sending your order',
@@ -96,6 +105,15 @@ enum OrderStrings {
     pickupName: 'Vaše ime',
     nameUse: 'To ime pokličemo, ko je naročilo pripravljeno.',
     badName: 'Vnesite ime z največ $maxPickupNameLength znaki.',
+    venueCode: 'Koda lokala',
+    codeUse: 'Napisana je na tabli v lokalu, da vemo, da ste pri nas.',
+    badCode: 'Vnesite štiri znake s table v lokalu.',
+    wrongCode:
+        'Koda ni prava ali pa je že nova. Poglejte na tablo ali vprašajte '
+        'osebje.',
+    codeBlocked:
+        'Napačnih kod je bilo preveč. Naročite pri osebju ali poskusite znova '
+        'čez deset minut.',
     total: 'Skupaj',
     place: 'Oddaj naročilo',
     sending: 'Pošiljanje naročila',
@@ -167,6 +185,11 @@ enum OrderStrings {
     required this.pickupName,
     required this.nameUse,
     required this.badName,
+    required this.venueCode,
+    required this.codeUse,
+    required this.badCode,
+    required this.wrongCode,
+    required this.codeBlocked,
     required this.total,
     required this.place,
     required this.sending,
@@ -253,6 +276,21 @@ enum OrderStrings {
 
   /// Shown under a name that the server would refuse.
   final String badName;
+
+  /// Label of the field for the code that shows that a guest is here.
+  final String venueCode;
+
+  /// Says where the guest finds the code, and what it is for.
+  final String codeUse;
+
+  /// Shown under a text that cannot be a code.
+  final String badCode;
+
+  /// Shown when it is not the code of the venue, or no longer.
+  final String wrongCode;
+
+  /// Shown after too many wrong codes.
+  final String codeBlocked;
 
   /// Label before the total.
   final String total;
@@ -473,6 +511,9 @@ enum OrderStrings {
   String explain(ApiError error) => switch (error) {
     ApiError(fieldErrors: {'takeaway': 'busy'}) => takeawayBusy,
     ApiError(fieldErrors: {'takeaway': _}) => takeawayOff,
+    ApiError(fieldErrors: {'venueCode': 'missing'}) => badCode,
+    ApiError(fieldErrors: {'venueCode': 'blocked'}) => codeBlocked,
+    ApiError(fieldErrors: {'venueCode': _}) => wrongCode,
     ApiError(code: .conflict) => menuChanged,
     ApiError(code: .notFound) => tableGone,
     _ => refused,

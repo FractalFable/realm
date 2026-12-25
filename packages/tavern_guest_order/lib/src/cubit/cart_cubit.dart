@@ -182,12 +182,14 @@ class CartCubit extends Cubit<CartState> {
   /// Creates a cubit with an empty cart.
   ///
   /// It calls [onPlaced] with every order that the server took, and
-  /// [onMenuChanged] when the menu is no longer what the guest sees.
+  /// [onMenuChanged] when the menu is no longer what the guest sees. With
+  /// [needsVenueCode], a guest at a table has to give the venue's code.
   CartCubit(
     this._repository,
     this._tokens, {
     required this.onPlaced,
     required this.onMenuChanged,
+    this._needsVenueCode = false,
   }) : super(CartOpen(Cart()));
 
   final GuestOrderRepository _repository;
@@ -217,6 +219,21 @@ class CartCubit extends Cubit<CartState> {
     }
   }
 
+  /// Whether a guest at a table has to give the [venueCode]. The server can say
+  /// so later than the app has learned it.
+  bool get needsVenueCode => _needsVenueCode;
+
+  /// What the guest typed as the code that they can read in the venue. It stays
+  /// for the next order, and changes only while the cart can.
+  String get venueCode => _venueCode;
+  set venueCode(String text) {
+    if (state.canChange) {
+      _venueCode = text;
+    }
+  }
+
+  bool _needsVenueCode;
+  String _venueCode = '';
   String _note = '';
   String _pickupName = '';
   PlaceOrderRequest? _sent;
@@ -251,18 +268,25 @@ class CartCubit extends Cubit<CartState> {
   }
 
   /// Orders what is in the cart to the table with this [code], or without one
-  /// for [pickupName] to collect. Returns whether the server took it.
+  /// for [pickupName] to collect. Returns whether the server took it, and does
+  /// nothing while a name or a [venueCode] is missing.
   Future<bool> send(TableCode? code) async {
     final cart = state.cart;
     final total = cart.total;
     final name = code == null ? normalizePickupName(pickupName) : null;
-    if (!state.canChange || total == null || code == null && name == null) {
+    final needsCode = code != null && needsVenueCode;
+    final proof = needsCode ? VenueCode.tryParse(venueCode) : null;
+    if (!state.canChange ||
+        total == null ||
+        code == null && name == null ||
+        needsCode && proof == null) {
       return false;
     }
     return await _send(
       PlaceOrderRequest(
         tableCode: code,
         pickupName: name,
+        venueCode: proof,
         token: .random(),
         items: [
           for (final MapEntry(key: item, value: quantity)
@@ -306,6 +330,9 @@ class CartCubit extends Cubit<CartState> {
         // After a retry, an earlier try may still have arrived.
         if (!isRetry) {
           _tokens.remove(request.token);
+        }
+        if (error.fieldErrors.containsKey('venueCode')) {
+          _needsVenueCode = true;
         }
         if (!isClosed) {
           final menu = _menu;

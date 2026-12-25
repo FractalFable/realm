@@ -34,6 +34,7 @@ void main() {
     ThemeMode themeMode = .light,
     bool onlineOrdering = false,
     bool takeaway = false,
+    bool venueCode = false,
     DateTime Function()? clock,
     int hoursFailures = 0,
     bool payments = false,
@@ -95,6 +96,7 @@ void main() {
           capabilities: VenueCapabilities(
             onlineOrderingEnabled: onlineOrdering,
             takeawayEnabled: takeaway,
+            venueCodeEnabled: venueCode,
             paymentsEnabled: payments,
             eventsEnabled: events,
           ),
@@ -223,6 +225,27 @@ void main() {
     expect(old.errors, isEmpty);
     expect(find.byKey(add), findsNothing);
     expect(find.text('Lemonade'), findsOneWidget);
+  });
+
+  testWidgets('asks for the code of the venue only if it wants one', (
+    tester,
+  ) async {
+    for (final venueCode in [true, false]) {
+      await pump(
+        tester,
+        onlineOrdering: true,
+        venueCode: venueCode,
+        tableCode: 'code-of-the-table',
+      );
+      await tester.tap(find.byKey(add));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tavern_order_cart_button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('tavern_order_code_field')),
+        venueCode ? findsOneWidget : findsNothing,
+      );
+    }
   });
 
   testWidgets('takes orders without a table only if the venue wants them, and '
