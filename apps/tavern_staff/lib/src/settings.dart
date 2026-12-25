@@ -4,16 +4,18 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_health/tavern_health.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
 
 import 'fiscal_receipts.dart';
 
 /// The settings section: notifications on this device, what the venue offers
-/// and, for admins, its API keys and its till.
+/// and, for admins, its API keys, its till and how the server is doing.
 class SettingsSection extends StatefulWidget {
   /// Creates the section. It needs an [IntegrationRepository], a
-  /// `FiscalRepository` and a [NotificationsCubit] above it.
+  /// `FiscalRepository`, a [HealthRepository] and a [NotificationsCubit] above
+  /// it.
   const SettingsSection({
     required this.capabilities,
     required this.isAdmin,
@@ -31,7 +33,7 @@ class SettingsSection extends StatefulWidget {
 }
 
 /// What only admins can open here.
-enum _Page { keys, till }
+enum _Page { keys, till, health }
 
 class _SettingsSectionState extends State<SettingsSection> {
   _Page? _page;
@@ -56,6 +58,7 @@ class _SettingsSectionState extends State<SettingsSection> {
             child: switch (page) {
               .keys => const ApiKeys(),
               .till => const TillSetup(),
+              .health => const ServerHealth(),
             },
           ),
         ],
@@ -99,6 +102,13 @@ class _SettingsSectionState extends State<SettingsSection> {
             icon: Icons.receipt_outlined,
             title: 'Till',
             subtitle: 'Fiscal receipts for paid bills',
+          ),
+          _link(
+            .health,
+            id: 'tavern_staff_health',
+            icon: Icons.monitor_heart_outlined,
+            title: 'Server health',
+            subtitle: 'Database, backups and outside services',
           ),
         ],
       ],
@@ -145,6 +155,29 @@ class ApiKeys extends StatelessWidget {
         },
         child: const IntegrationsScreen(),
       ),
+    );
+  }
+}
+
+/// Whether the server is working, for admins.
+class ServerHealth extends StatelessWidget {
+  /// Creates the page. It needs a [HealthRepository] above it.
+  const ServerHealth({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // Answers can come after the admin has left this page.
+    final sessions = context.read<SessionCubit>();
+    return BlocProvider(
+      create: (context) {
+        final health = HealthCubit(
+          context.read<HealthRepository>(),
+          onRefused: () => unawaited(sessions.refresh()),
+        );
+        unawaited(health.load());
+        return health;
+      },
+      child: const HealthScreen(),
     );
   }
 }
