@@ -257,6 +257,7 @@ void main() {
           await tester.tap(_key('corsair_watch_local_replay'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
+          expect(find.text('Replay JSON copied'), findsNothing);
           expect(_key('corsair_replay_bar'), findsOneWidget);
           expect(_key('corsair_replay_play_pause'), findsOneWidget);
           expect(_key('corsair_replay_speed'), findsOneWidget);

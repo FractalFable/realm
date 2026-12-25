@@ -100,6 +100,7 @@ class TableCubit extends Cubit<TableState> {
     String playerHandle = 'You',
     String botHandle = 'Solo Bot',
   }) async {
+    _stopReplayTimer();
     await _disconnectOnline();
     final resolvedBotDeck = botDeck ?? _defaultOpponentDeck(playerDeck);
     _startLocalMatch(
@@ -121,6 +122,7 @@ class TableCubit extends Cubit<TableState> {
     String playerHandle = 'You',
     String goldfishHandle = 'Goldfish',
   }) async {
+    _stopReplayTimer();
     await _disconnectOnline();
     _startLocalMatch(
       mode: .goldfish,
@@ -140,6 +142,7 @@ class TableCubit extends Cubit<TableState> {
       emit(const TableError('Online match transport is not configured.'));
       return;
     }
+    _stopReplayTimer();
     await _disconnectOnline();
     _clearLocalMatch();
     _p1Connected = true;
@@ -182,8 +185,8 @@ class TableCubit extends Cubit<TableState> {
     ViewerRole viewer = .spectator,
     int initialStep = 0,
   }) async {
-    await _disconnectOnline();
     _stopReplayTimer();
+    await _disconnectOnline();
     _clearLocalMatch();
     final clamped = initialStep.clamp(0, record.actions.length);
     switch (replayToStep(_catalog, record, clamped)) {
@@ -235,8 +238,8 @@ class TableCubit extends Cubit<TableState> {
       return;
     }
     final step = current.replayStep ?? 0;
-    if (step >= total) {
-      _applyReplaySeek(0, stopAutoPlay: false);
+    if (step >= total && !_applyReplaySeek(0, stopAutoPlay: false)) {
+      return;
     }
     final latest = state;
     if (latest is! TableActive || latest.mode != .replay) {
@@ -268,7 +271,7 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
-  void _applyReplaySeek(int step, {required bool stopAutoPlay}) {
+  bool _applyReplaySeek(int step, {required bool stopAutoPlay}) {
     if (stopAutoPlay) {
       _stopReplayTimer();
     }
@@ -276,7 +279,7 @@ class TableCubit extends Cubit<TableState> {
     if (current is! TableActive ||
         current.mode != .replay ||
         current.replayRecord == null) {
-      return;
+      return false;
     }
     final record = current.replayRecord!;
     final clamped = step.clamp(0, record.actions.length);
@@ -298,11 +301,13 @@ class TableCubit extends Cubit<TableState> {
             clearErrorBanner: true,
           ),
         );
+        return true;
       case EngineErr(:final error):
         _stopReplayTimer();
         emit(
           current.copyWith(errorBanner: error.message, replayPlaying: false),
         );
+        return false;
     }
   }
 

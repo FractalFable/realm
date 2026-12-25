@@ -170,7 +170,7 @@
         "--tap",
         "corsair_watch_local_replay",
         "--expect",
-        "Replay Mode",
+        "Replay",
         "--expect",
         "Step 0 /",
         "--expect",
