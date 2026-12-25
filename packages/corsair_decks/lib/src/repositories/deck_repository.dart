@@ -36,11 +36,12 @@ final class const ApiDeckRepository(final ApiClient _api)
 }
 
 /// Offline, in-memory [DeckRepository] pre-seeded with the 6 legal built-in
-/// starter decks so solo play and deck building work immediately without a
+/// EX01 starter decks (plus the EX02 Tidebreak starter deck when the catalog
+/// contains it) so solo play and deck building work immediately without a
 /// server.
 final class LocalDeckRepository implements DeckRepository {
-  /// Creates a local repository seeded with [initialDecks], or all 6 built-in
-  /// starter decks when [initialDecks] is omitted.
+  /// Creates a local repository seeded with [initialDecks], or all built-in
+  /// starter decks available in [catalog] when [initialDecks] is omitted.
   LocalDeckRepository({
     CardCatalog? catalog,
     List<SavedDeckDto>? initialDecks,
@@ -61,8 +62,18 @@ final class LocalDeckRepository implements DeckRepository {
     DateTime timestamp,
   ) {
     final utc = timestamp.toUtc();
+    final ex02Starter = buildEx02StarterDeck();
     return [
       for (final color in CardColor.values) _starterDtoFor(color, catalog, utc),
+      if (catalog[ex02Starter.leaderId] != null)
+        SavedDeckDto(
+          id: 'starter-ex02-tidebreak',
+          name: ex02Starter.name,
+          leaderId: ex02Starter.leaderId,
+          mainDeck: ex02Starter.mainDeck,
+          isValid: validateDeck(ex02Starter, catalog).isEmpty,
+          updatedAt: utc,
+        ),
     ];
   }
 

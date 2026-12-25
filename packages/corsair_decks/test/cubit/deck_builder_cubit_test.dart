@@ -366,6 +366,62 @@ void main() {
       await first;
       expect(cubit.state, isA<DeckBuilderReady>());
     });
+
+    test('pre-seeds EX02 starter when catalog includes EX02', () async {
+      final merged = buildDefaultCorsairCatalog();
+      final repo = LocalDeckRepository(catalog: merged, clock: () => fixedTime);
+      final decks = (await repo.listDecks()).valueOrNull!;
+      expect(decks, hasLength(CardColor.values.length + 1));
+      final ex02 = decks.firstWhere((d) => d.id == 'starter-ex02-tidebreak');
+      expect(ex02.name, buildEx02StarterDeck().name);
+      expect(ex02.isValid, isTrue);
+      expect(ex02.toDeckList().mainDeckCount, mainDeckRequiredSize);
+    });
+
+    test(
+      'cloneCurrentDeck creates an unsaved copy and filters by pack/keyword',
+      () async {
+        final merged = buildDefaultCorsairCatalog();
+        final repo = LocalDeckRepository(
+          catalog: merged,
+          clock: () => fixedTime,
+        );
+        final cubit = DeckBuilderCubit(repository: repo, catalog: merged);
+        addTearDown(cubit.close);
+        await cubit.load();
+
+        final original = cubit.state as DeckBuilderReady;
+        cubit.cloneCurrentDeck();
+        var ready = cubit.state as DeckBuilderReady;
+        expect(ready.activeDeckId, isNull);
+        expect(ready.draftName, '${original.draftName} (Copy)');
+        expect(ready.leaderId, original.leaderId);
+        expect(ready.entries, original.entries);
+
+        cubit
+          ..setLeader('EX02-001')
+          ..setPackFilter(ex02PackId)
+          ..setKeywordFilter(.evasive);
+        ready = cubit.state as DeckBuilderReady;
+        final pool = ready.filteredPool(merged);
+        expect(pool, isNotEmpty);
+        expect(
+          pool.every(
+            (c) =>
+                merged.packIdFor(c.id) == ex02PackId &&
+                c.keywords.contains(CardKeyword.evasive),
+          ),
+          isTrue,
+        );
+
+        final base = ready.copyWith(
+          packFilter: () => null,
+          keywordFilter: () => null,
+        );
+        expect(base, isNot(equals(ready)));
+        expect(base.hashCode, isNot(equals(ready.hashCode)));
+      },
+    );
   });
 }
 

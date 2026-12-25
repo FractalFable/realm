@@ -127,6 +127,36 @@
         "--expect",
         "Copy Code"
       ]
+    },
+    {
+      "name": "catalog_pack_and_keyword_filters",
+      "args": [
+        "--tap",
+        "corsair_nav_catalog",
+        "--tap",
+        "corsair_catalog_pack_ex02-tides",
+        "--tap",
+        "corsair_catalog_keyword_evasive",
+        "--expect",
+        "Skiff Runner",
+        "--absent",
+        "EX01-001"
+      ]
+    },
+    {
+      "name": "deck_opening_hand_simulator",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_test_hand_button",
+        "--tap",
+        "corsair_decks_hand_draw_button",
+        "--expect",
+        "Opening Hand Simulator",
+        "--expect",
+        "Drawn: 6/50"
+      ]
     }
   ]
 }

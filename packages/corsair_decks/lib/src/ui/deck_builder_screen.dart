@@ -10,6 +10,7 @@ import 'deck_card_tile.dart';
 import 'deck_color_visuals.dart';
 import 'deck_dialogs.dart';
 import 'deck_stats_panel.dart';
+import 'opening_hand_dialog.dart';
 
 /// Material 3 expanded layout breakpoint width (logical pixels).
 const double deckBuilderExpandedBreakpoint = 840;
@@ -110,6 +111,14 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
     );
   }
 
+  Future<void> _handleTestHand(BuildContext context, DeckBuilderReady state) =>
+      showOpeningHandDialog(
+        context,
+        catalog: widget.catalog,
+        entries: state.entries,
+        deckName: state.draftName,
+      );
+
   @override
   Widget build(BuildContext context) =>
       BlocConsumer<DeckBuilderCubit, DeckBuilderState>(
@@ -143,6 +152,8 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                 catalog: widget.catalog,
                 state: state,
                 onNewDeck: () => _handleNewDeck(context),
+                onClone: context.read<DeckBuilderCubit>().cloneCurrentDeck,
+                onTestHand: () => _handleTestHand(context, state),
                 onImportExport: () => _handleImportExport(context),
                 onSave: context.read<DeckBuilderCubit>().saveActiveDeck,
                 onDelete: context.read<DeckBuilderCubit>().deleteActiveDeck,
@@ -221,6 +232,8 @@ class _HeaderBar extends StatelessWidget {
     required this.catalog,
     required this.state,
     required this.onNewDeck,
+    required this.onClone,
+    required this.onTestHand,
     required this.onImportExport,
     required this.onSave,
     required this.onDelete,
@@ -231,6 +244,8 @@ class _HeaderBar extends StatelessWidget {
   final CardCatalog catalog;
   final DeckBuilderReady state;
   final VoidCallback onNewDeck;
+  final VoidCallback onClone;
+  final VoidCallback onTestHand;
   final VoidCallback onImportExport;
   final VoidCallback onSave;
   final VoidCallback onDelete;
@@ -346,6 +361,24 @@ class _HeaderBar extends StatelessWidget {
                   onPressed: state.isSaving ? null : onNewDeck,
                   icon: const Icon(Icons.add),
                   label: const Text('New Deck'),
+                ),
+              ),
+              Semantics(
+                identifier: 'corsair_decks_clone_button',
+                child: OutlinedButton.icon(
+                  key: const ValueKey('corsair_decks_clone_button'),
+                  onPressed: state.isSaving ? null : onClone,
+                  icon: const Icon(Icons.copy_outlined),
+                  label: const Text('Clone'),
+                ),
+              ),
+              Semantics(
+                identifier: 'corsair_decks_test_hand_button',
+                child: OutlinedButton.icon(
+                  key: const ValueKey('corsair_decks_test_hand_button'),
+                  onPressed: state.isSaving ? null : onTestHand,
+                  icon: const Icon(Icons.style_outlined),
+                  label: const Text('Test Hand'),
                 ),
               ),
               Semantics(
@@ -628,6 +661,39 @@ class _CardPoolPane extends StatelessWidget {
                     ),
                 ],
               ),
+              if (catalog.packs.length > 1)
+                _buildPoolChipRow(
+                  scrollKey: 'corsair_decks_pack_filter_scroll',
+                  allId: 'corsair_decks_pack_all',
+                  allLabel: 'All Sets',
+                  selectedValue: state.packFilter,
+                  options: [
+                    for (final pack in catalog.packs)
+                      (
+                        pack.packId,
+                        'corsair_decks_pack_${pack.packId}',
+                        pack.name,
+                      ),
+                  ],
+                  onSelected: cubit.setPackFilter,
+                ),
+              if (state.availableKeywords(catalog) case final keywords
+                  when keywords.isNotEmpty)
+                _buildPoolChipRow(
+                  scrollKey: 'corsair_decks_keyword_filter_scroll',
+                  allId: 'corsair_decks_keyword_all',
+                  allLabel: 'All Keywords',
+                  selectedValue: state.keywordFilter,
+                  options: [
+                    for (final kw in keywords)
+                      (
+                        kw,
+                        'corsair_decks_keyword_${kw.name}',
+                        cardKeywordLabel(kw),
+                      ),
+                  ],
+                  onSelected: cubit.setKeywordFilter,
+                ),
             ],
           ),
         ),
@@ -995,3 +1061,39 @@ class _DeckEntryRow extends StatelessWidget {
     );
   }
 }
+
+Widget _buildPoolChipRow<T>({
+  required String scrollKey,
+  required String allId,
+  required String allLabel,
+  required T? selectedValue,
+  required List<(T, String, String)> options,
+  required void Function(T?) onSelected,
+}) => SingleChildScrollView(
+  key: ValueKey(scrollKey),
+  scrollDirection: .horizontal,
+  child: Row(
+    spacing: 8,
+    children: [
+      Semantics(
+        identifier: allId,
+        child: FilterChip(
+          key: ValueKey(allId),
+          label: Text(allLabel),
+          selected: selectedValue == null,
+          onSelected: (_) => onSelected(null),
+        ),
+      ),
+      for (final (value, id, label) in options)
+        Semantics(
+          identifier: id,
+          child: FilterChip(
+            key: ValueKey(id),
+            label: Text(label),
+            selected: selectedValue == value,
+            onSelected: (selected) => onSelected(selected ? value : null),
+          ),
+        ),
+    ],
+  ),
+);
