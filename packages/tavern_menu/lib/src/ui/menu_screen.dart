@@ -91,6 +91,7 @@ class _MenuList extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 720),
         child: ListView(
           key: const ValueKey('tavern_menu_list'),
+          primary: true, // Scrolls together with what an app has above it.
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
             if (state.menuAllergens.isNotEmpty)

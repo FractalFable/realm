@@ -142,37 +142,50 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
         ),
         body: Column(
           children: [
-            Wrap(
-              alignment: .center,
-              children: [
-                OpeningHoursButton(languageCode: languageCode),
-                if (widget.bootstrap.capabilities.eventsEnabled)
-                  EventsButton(languageCode: languageCode),
-              ],
-            ),
-            if (canOrder) ...[
-              TableNotice(languageCode: languageCode),
-              TableCallButtons(languageCode: languageCode),
-              MyOrdersBar(languageCode: languageCode),
-              if (widget.bootstrap.capabilities.paymentsEnabled)
-                BillBar(languageCode: languageCode),
-            ],
             Expanded(
-              child: MenuScreen(
-                language: _language,
-                itemAction: canOrder
-                    ? (menu, item) => switch (menu.groupsOf(item)) {
-                        [] => QuantityButtons(
-                          item: CartItem(item),
-                          languageCode: languageCode,
+              // On a small phone, or one on its side, the menu needs the room of
+              // what is above it.
+              child: NestedScrollView(
+                key: const ValueKey('tavern_guest_scroll'),
+                headerSliverBuilder: (_, _) => [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      children: [
+                        Wrap(
+                          alignment: .center,
+                          children: [
+                            OpeningHoursButton(languageCode: languageCode),
+                            if (widget.bootstrap.capabilities.eventsEnabled)
+                              EventsButton(languageCode: languageCode),
+                          ],
                         ),
-                        final groups => OptionsButton(
-                          item: item,
-                          groups: groups,
-                          languageCode: languageCode,
-                        ),
-                      }
-                    : null,
+                        if (canOrder) ...[
+                          TableNotice(languageCode: languageCode),
+                          TableCallButtons(languageCode: languageCode),
+                          MyOrdersBar(languageCode: languageCode),
+                          if (widget.bootstrap.capabilities.paymentsEnabled)
+                            BillBar(languageCode: languageCode),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                body: MenuScreen(
+                  language: _language,
+                  itemAction: canOrder
+                      ? (menu, item) => switch (menu.groupsOf(item)) {
+                          [] => QuantityButtons(
+                            item: CartItem(item),
+                            languageCode: languageCode,
+                          ),
+                          final groups => OptionsButton(
+                            item: item,
+                            groups: groups,
+                            languageCode: languageCode,
+                          ),
+                        }
+                      : null,
+                ),
               ),
             ),
             if (canOrder) CartBar(languageCode: languageCode),
