@@ -6,6 +6,13 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 abstract interface class StatisticsRepository {
   /// Fetches the days that start at [dayStarts]. The last of these is the end.
   Future<ApiResult<SalesStatisticsDto>> fetch(List<DateTime> dayStarts);
+
+  /// Fetches what the venue's till sold from [firstDay] to [lastDay], of which
+  /// only the dates count.
+  Future<ApiResult<TillStatisticsDto>> fetchTill(
+    DateTime firstDay,
+    DateTime lastDay,
+  );
 }
 
 /// Talks to the Tavern server.
@@ -18,6 +25,15 @@ final class ApiStatisticsRepository implements StatisticsRepository {
   @override
   Future<ApiResult<SalesStatisticsDto>> fetch(List<DateTime> dayStarts) =>
       _api.call(getSalesStatistics, SalesStatisticsRequest(dayStarts));
+
+  @override
+  Future<ApiResult<TillStatisticsDto>> fetchTill(
+    DateTime firstDay,
+    DateTime lastDay,
+  ) => _api.call(
+    getTillStatistics,
+    TillStatisticsRequest(firstDay: firstDay, lastDay: lastDay),
+  );
 }
 
 /// Answers from memory. For tests and previews.
@@ -27,6 +43,15 @@ class FakeStatisticsRepository implements StatisticsRepository {
 
   /// The sales in every answer.
   List<CurrencySalesDto> currencies;
+
+  /// What the till sold in every answer. A venue without a till by default.
+  TillStatisticsDto till = TillStatisticsDto(isConnected: false);
+
+  /// The days of the till that were asked for.
+  final List<TillStatisticsRequest> tillRequests = [];
+
+  /// The errors for the next calls about the till.
+  final List<ApiError> tillErrors = [];
 
   /// The days that were asked for.
   final List<List<DateTime>> requests = [];
@@ -42,6 +67,20 @@ class FakeStatisticsRepository implements StatisticsRepository {
     requests.add(SalesStatisticsRequest(dayStarts).dayStarts);
     final error = errors.isEmpty ? null : errors.removeAt(0);
     final answer = SalesStatisticsDto(currencies);
+    await delay;
+    return error == null ? Ok(answer) : Err(error);
+  }
+
+  @override
+  Future<ApiResult<TillStatisticsDto>> fetchTill(
+    DateTime firstDay,
+    DateTime lastDay,
+  ) async {
+    tillRequests.add(
+      TillStatisticsRequest(firstDay: firstDay, lastDay: lastDay),
+    );
+    final answer = till;
+    final error = tillErrors.isEmpty ? null : tillErrors.removeAt(0);
     await delay;
     return error == null ? Ok(answer) : Err(error);
   }
