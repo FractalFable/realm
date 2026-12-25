@@ -3,8 +3,8 @@
 // floor plan, and a keg, a guest orders from the QR link with the code that
 // staff have just changed, the staff see it at once and the keg has less in it,
 // the guest sees how it goes, asks for the bill, moves to another table, and
-// pays. Then the admin counts the cash, plans a shift, writes a recipe, looks
-// at the statistics, publishes an event and photos that the guest looks at,
+// pays. Then the admin counts the cash, plans a shift, writes a recipe and two
+// checklists, looks at the statistics, publishes an event and photos that the guest looks at,
 // hosts a quiz that the guest plays, and saves the keys for online payments and
 // the AI assistant, and the guest pays
 // the next bill on the website. At last the admin gets a notification, connects
@@ -491,6 +491,45 @@ async function enterVenueCode(guest, staff) {
   await staff.sees(now);
   await guest.type('tavern_order_code_field', now.toLowerCase());
   await guest.page.screenshot({ path: join(outDir, 'venue_code_guest.png') });
+}
+
+/** An admin writes two checklists, ticks one off, and takes a tick back. */
+async function tickOff(staff) {
+  const shot = (name) => staff.page.screenshot({ path: join(outDir, `checklist_${name}.png`) });
+  const write = async (name, tasks, starts, ends) => {
+    await staff.tap('tavern_checklists_add_button');
+    await staff.type('tavern_checklists_name_field', name);
+    await staff.type('tavern_checklists_tasks_field', tasks);
+    await staff.type('tavern_checklists_starts_field', starts);
+    await staff.type('tavern_checklists_ends_field', ends);
+  };
+  await staff.tap('tavern_staff_nav_checklists');
+  await staff.sees('Add the first one');
+  // Open all day, so that it is due whenever this runs.
+  await write('Opening', 'Turn on the lights\nCount the till', '00:00', '00:00');
+  await shot('form');
+  await staff.tap('tavern_checklists_save_button');
+  await staff.sees('0 of 2');
+  await write('Cleaning', 'Wipe the tables\nCheck the restrooms\nEmpty the bins', '00:00', '23:59');
+  await staff.tap('tavern_checklists_repeat_field');
+  await staff.page.getByRole('menuitem', { name: 'Every 2 h' }).click();
+  await staff.tap('tavern_checklists_save_button');
+  await staff.sees('0 of 3');
+  await staff.tap('tavern_checklists_task_Cleaning_Wipe the tables');
+  await staff.sees('1 of 3');
+  await staff.tap('tavern_checklists_task_Opening_Turn on the lights');
+  await staff.sees('1 of 2');
+  await shot('open');
+  await staff.tap('tavern_checklists_task_Opening_Count the till');
+  await staff.sees('2 of 2');
+  await staff.sees('Done');
+  await shot('done');
+  await staff.tap('tavern_checklists_open_Opening');
+  await staff.tap('tavern_checklists_task_Opening_Count the till');
+  await staff.sees('1 of 2');
+  const { ticks } = await staff.page.evaluate(() => fetch('/api/v1/checklists').then((r) => r.json()));
+  const tasks = ticks.map(({ task }) => task).join(', ');
+  if (tasks !== 'Wipe the tables, Turn on the lights') throw new Error(`staff: ticked off: ${tasks}`);
 }
 
 /** A guest who looks at the menu asks for a song, and hears that staff played it. */
@@ -1052,6 +1091,8 @@ try {
   await staff.sees('Add the lager slowly.');
   await staff.page.screenshot({ path: join(outDir, 'recipe.png') });
   await staff.tap('tavern_recipes_close_button');
+
+  await tickOff(staff);
 
   // One paid order with two beers.
   await staff.tap('tavern_staff_nav_statistics');

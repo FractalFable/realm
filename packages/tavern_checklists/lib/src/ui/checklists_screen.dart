@@ -5,6 +5,7 @@ import '../cubit/checklists_cubit.dart';
 import '../cubit/checklists_state.dart';
 import '../cubit/current_round.dart';
 import 'checklist_controls.dart';
+import 'checklist_form.dart';
 import 'checklist_menu.dart';
 import 'checklists_strings.dart';
 import 'round_card.dart';
@@ -26,12 +27,29 @@ class ChecklistsScreen extends StatelessWidget {
       crossAxisAlignment: .stretch,
       spacing: 8,
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            strings.title,
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
+        Wrap(
+          alignment: .spaceBetween,
+          crossAxisAlignment: .center,
+          spacing: 16,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                strings.title,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+            ),
+            if (isAdmin && cubit.state is ChecklistsReady)
+              checklistControl(
+                'add_button',
+                (key) => FilledButton.icon(
+                  key: key,
+                  icon: const Icon(Icons.add),
+                  label: Text(strings.add),
+                  onPressed: () => editChecklist(context),
+                ),
+              ),
+          ],
         ),
         Expanded(
           child: switch (cubit.state) {
@@ -110,7 +128,7 @@ class ChecklistsScreen extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(
                   ready.all.checklists.isEmpty
-                      ? strings.empty
+                      ? (isAdmin ? strings.emptyAdmin : strings.empty)
                       : strings.nothingDue,
                 ),
               ),
