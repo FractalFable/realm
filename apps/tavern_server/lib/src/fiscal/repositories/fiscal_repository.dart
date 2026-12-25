@@ -29,7 +29,8 @@ SELECT r.bill_id::text, (extract(epoch FROM r.next_attempt_at) * 1000000)::int8,
   (SELECT sum(amount_minor_units)::int8 FROM payment_events p
    WHERE p.bill_id = b.id AND p.kind <> 'refund'),
   (SELECT concat_ws(' ', table_zone::text, table_name::text) FROM orders o
-   WHERE o.bill_id = b.id ORDER BY number DESC LIMIT 1)
+   WHERE o.bill_id = b.id ORDER BY number DESC LIMIT 1),
+  b.is_takeaway
 FROM shown r JOIN bills b ON b.id = r.bill_id
 ORDER BY r.finished_at DESC NULLS FIRST, r.status <> 'stopped', b.closed_at'''),
       parameters: {'count': _finishedCount},
@@ -53,6 +54,7 @@ ORDER BY r.finished_at DESC NULLS FIRST, r.status <> 'stopped', b.closed_at'''),
               minorUnits: row[7]! as int,
             ),
             tableName: row[8]! as String,
+            isTakeaway: row[9]! as bool,
           ),
       ],
       corrections: await _corrections(),
@@ -70,7 +72,7 @@ SELECT c.id, c.kind, c.bill_id::text, c.amount_minor_units, b.currency_code,
     (SELECT concat_ws(' ', zone::text, name::text) FROM venue_tables t
      WHERE t.id = b.table_id),
     '?'
-  )
+  ), b.is_takeaway
 FROM fiscal_corrections c JOIN bills b ON b.id = c.bill_id
   -- After an undo, the bill's receipt is another one.
   LEFT JOIN fiscal_receipts r ON r.bill_id = c.bill_id AND c.kind = 'refund'
@@ -86,6 +88,7 @@ WHERE c.done_at IS NULL ORDER BY c.id'''))
         createdAt: row[5]! as DateTime,
         officeCode: row[6] as String?,
         tableName: row[7]! as String,
+        isTakeaway: row[8]! as bool,
       ),
   ];
 

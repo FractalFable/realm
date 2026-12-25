@@ -153,6 +153,7 @@ class FakeFiscalRepository implements FiscalRepository {
           billId: billId,
           version: receipt.version + 1,
           tableName: receipt.tableName,
+          isTakeaway: receipt.isTakeaway,
           total: receipt.total,
           closedAt: receipt.closedAt,
           status: status,

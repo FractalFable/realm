@@ -68,7 +68,9 @@ RETURNING bill_id::text, status, attempts, till_id, next_attempt_at'''),
       final bills = await tx.execute(
         Sql.named('''
 SELECT b.currency_code, s.cash_method_id, s.card_method_id, s.online_method_id,
-  (SELECT concat_ws(' ', table_zone::text, table_name::text) FROM orders
+  -- The name of a guest is nothing for the till.
+  (SELECT CASE WHEN b.is_takeaway THEN '#' || number
+     ELSE concat_ws(' ', table_zone::text, table_name::text) END FROM orders
    WHERE bill_id = b.id ORDER BY number DESC LIMIT 1)
 FROM bills b, fiscal_settings s WHERE b.id = @bill:uuid'''),
         parameters: parameters,

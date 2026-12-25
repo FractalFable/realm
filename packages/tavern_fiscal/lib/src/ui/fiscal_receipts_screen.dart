@@ -149,7 +149,10 @@ class _CorrectionCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    strings.table(correction.tableName),
+                    strings.place(
+                      correction.tableName,
+                      isTakeaway: correction.isTakeaway,
+                    ),
                     style: textTheme.titleMedium,
                   ),
                 ),
@@ -233,7 +236,10 @@ class _ReceiptCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    strings.table(receipt.tableName),
+                    strings.place(
+                      receipt.tableName,
+                      isTakeaway: receipt.isTakeaway,
+                    ),
                     style: textTheme.titleMedium,
                   ),
                 ),

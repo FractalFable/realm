@@ -7,6 +7,7 @@ FiscalReceiptDto sampleReceipt(
   FiscalStatus status = .stopped,
   FiscalProblem? problem,
   String? detail,
+  bool isTakeaway = false,
 }) => FiscalReceiptDto(
   billId: id,
   version: 7,
@@ -16,6 +17,7 @@ FiscalReceiptDto sampleReceipt(
   status: status,
   problem: problem,
   detail: detail,
+  isTakeaway: isTakeaway,
 );
 
 /// Something about 12.50 euros to correct in the till.

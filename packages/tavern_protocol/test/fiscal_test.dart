@@ -39,7 +39,8 @@ void main() {
         FiscalReceiptDto(
           billId: 'b2',
           version: 8,
-          tableName: '1',
+          tableName: 'Eva',
+          isTakeaway: true,
           total: _receipt.total,
           closedAt: _receipt.closedAt,
           status: .issued,
@@ -66,6 +67,7 @@ void main() {
           amount: _receipt.total,
           createdAt: _receipt.closedAt,
           officeCode: code,
+          isTakeaway: code != null,
         );
     final all = FiscalReceiptsDto(
       isOn: true,
