@@ -3,22 +3,26 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
+import 'package:tavern_branding/tavern_branding.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_health/tavern_health.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
+import 'package:tavern_venue/tavern_venue.dart';
 
 import 'fiscal_receipts.dart';
 
 /// The settings section: notifications on this device, what the venue offers
-/// and, for admins, its API keys, its till and how the server is doing.
+/// and, for admins, its branding, its API keys, its till and how the server is
+/// doing.
 class SettingsSection extends StatefulWidget {
   /// Creates the section. It needs an [IntegrationRepository], a
-  /// `FiscalRepository`, a [HealthRepository] and a [NotificationsCubit] above
-  /// it.
+  /// `FiscalRepository`, a [HealthRepository], a [BrandingRepository], a
+  /// [LogoPicker] and a [NotificationsCubit] above it.
   const SettingsSection({
     required this.capabilities,
     required this.isAdmin,
+    required this.onBrandingChanged,
     super.key,
   });
 
@@ -28,12 +32,15 @@ class SettingsSection extends StatefulWidget {
   /// Whether to offer what only admins may change.
   final bool isAdmin;
 
+  /// Called after an admin has changed the branding.
+  final VoidCallback onBrandingChanged;
+
   @override
   State<SettingsSection> createState() => _SettingsSectionState();
 }
 
 /// What only admins can open here.
-enum _Page { keys, till, health }
+enum _Page { branding, keys, till, health }
 
 class _SettingsSectionState extends State<SettingsSection> {
   _Page? _page;
@@ -56,6 +63,7 @@ class _SettingsSectionState extends State<SettingsSection> {
           ),
           Expanded(
             child: switch (page) {
+              .branding => VenueLook(onChanged: widget.onBrandingChanged),
               .keys => const ApiKeys(),
               .till => const TillSetup(),
               .health => const ServerHealth(),
@@ -89,6 +97,13 @@ class _SettingsSectionState extends State<SettingsSection> {
           ),
         ),
         if (widget.isAdmin) ...[
+          _link(
+            .branding,
+            id: 'tavern_staff_branding',
+            icon: Icons.palette_outlined,
+            title: 'Branding',
+            subtitle: 'Name, colors and logo of the venue',
+          ),
           _link(
             .keys,
             id: 'tavern_staff_api_keys',
@@ -132,6 +147,37 @@ class _SettingsSectionState extends State<SettingsSection> {
       onTap: () => setState(() => _page = page),
     ),
   );
+}
+
+/// What the venue is called and how its apps look, for admins.
+class VenueLook extends StatelessWidget {
+  /// Creates the page. It needs a [BrandingRepository] and a [LogoPicker] above
+  /// it.
+  const VenueLook({required this.onChanged, super.key});
+
+  /// Called after each change.
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    // Answers can come after the admin has left this page.
+    final sessions = context.read<SessionCubit>();
+    return BlocProvider(
+      create: (context) {
+        final branding = BrandingCubit(
+          context.read<BrandingRepository>(),
+          onChanged: onChanged,
+          onRefused: () => unawaited(sessions.refresh()),
+        );
+        unawaited(branding.load());
+        return branding;
+      },
+      child: BrandingScreen(
+        picker: context.read<LogoPicker>(),
+        heading: (branding) => VenueTitle(branding: branding),
+      ),
+    );
+  }
 }
 
 /// The API keys, once the admin has confirmed their password.

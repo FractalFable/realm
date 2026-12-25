@@ -7,6 +7,7 @@ import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
+import 'package:tavern_branding/tavern_branding.dart';
 import 'package:tavern_cash_reports/tavern_cash_reports.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
@@ -55,6 +56,9 @@ class TavernStaffApp extends StatefulWidget {
     required this.assistantRepository,
     required this.integrationRepository,
     required this.healthRepository,
+    required this.brandingRepository,
+    required this.logoPicker,
+    required this.onBrandingChanged,
     required this.billRepository,
     required this.cashReportRepository,
     required this.notificationRepository,
@@ -119,6 +123,16 @@ class TavernStaffApp extends StatefulWidget {
   /// Asks the server how it is doing.
   final HealthRepository healthRepository;
 
+  /// Changes the venue's branding.
+  final BrandingRepository brandingRepository;
+
+  /// Finds a logo on this device.
+  final LogoPicker logoPicker;
+
+  /// Called after an admin has changed the branding, so that [bootstrap] can
+  /// follow.
+  final VoidCallback onBrandingChanged;
+
   /// Shows bills, takes payments for them, and moves them.
   final BillRepository billRepository;
 
@@ -163,7 +177,10 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         builder: (_, _) => _withVenue(
           (bootstrap) => AuthGate(
             heading: VenueTitle(branding: bootstrap.branding),
-            child: StaffShell(bootstrap: bootstrap),
+            child: StaffShell(
+              bootstrap: bootstrap,
+              onBrandingChanged: () => widget.onBrandingChanged(),
+            ),
           ),
         ),
       ),
@@ -255,6 +272,8 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.assistantRepository),
         RepositoryProvider.value(value: widget.integrationRepository),
         RepositoryProvider.value(value: widget.healthRepository),
+        RepositoryProvider.value(value: widget.brandingRepository),
+        RepositoryProvider.value(value: widget.logoPicker),
         RepositoryProvider.value(value: widget.billRepository),
         RepositoryProvider.value(value: widget.cashReportRepository),
         RepositoryProvider.value(value: widget.fiscalRepository),

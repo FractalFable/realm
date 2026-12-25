@@ -1,9 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
+import 'package:tavern_branding/tavern_branding.dart';
 import 'package:tavern_cash_reports/tavern_cash_reports.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
@@ -35,7 +39,7 @@ void main() {
   runApp(
     VenueGate(
       repository: ApiVenueRepository(api),
-      builder: (_, bootstrap) => TavernStaffApp(
+      builder: (context, bootstrap) => TavernStaffApp(
         bootstrap: bootstrap,
         authRepository: ApiAuthRepository(api),
         staffRepository: ApiStaffRepository(api),
@@ -53,6 +57,10 @@ void main() {
         assistantRepository: ApiAssistantRepository(api),
         integrationRepository: ApiIntegrationRepository(api),
         healthRepository: ApiHealthRepository(api),
+        brandingRepository: ApiBrandingRepository(api),
+        logoPicker: const BrowserLogoPicker(),
+        onBrandingChanged: () =>
+            unawaited(context.read<VenueCubit>().refresh()),
         billRepository: ApiBillRepository(api),
         cashReportRepository: ApiCashReportRepository(api),
         notificationRepository: ApiNotificationRepository(api),
