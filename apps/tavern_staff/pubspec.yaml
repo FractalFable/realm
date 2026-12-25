@@ -36,6 +36,7 @@ dependencies:
   tavern_notifications: ^0.1.0
   tavern_order_board: ^0.1.0
   tavern_recipes: ^0.1.0
+  tavern_reservations_admin: ^0.1.0
   tavern_shifts: ^0.1.0
   tavern_songs_admin: ^0.1.0
   tavern_staff_admin: ^0.1.0

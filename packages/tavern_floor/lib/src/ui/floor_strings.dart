@@ -21,6 +21,7 @@ enum FloorStrings {
     notOnPlan: 'Not on the floor plan',
     calling: 'Calling now',
     hint: 'Choose a table to see its bill and calls.',
+    reserved: 'Reserved soon',
     free: 'No open bill',
     hasBill: 'Open bill',
     openBill: 'Open the bill',
@@ -42,6 +43,7 @@ enum FloorStrings {
     notOnPlan: 'Ni na tlorisu',
     calling: 'Zdaj kličejo',
     hint: 'Izberite mizo, da vidite njen račun in klice.',
+    reserved: 'Kmalu rezervirana',
     free: 'Ni odprtega računa',
     hasBill: 'Odprt račun',
     openBill: 'Odpri račun',
@@ -64,6 +66,7 @@ enum FloorStrings {
     required this.notOnPlan,
     required this.calling,
     required this.hint,
+    required this.reserved,
     required this.free,
     required this.hasBill,
     required this.openBill,
@@ -85,6 +88,7 @@ enum FloorStrings {
   final String notOnPlan;
   final String calling;
   final String hint;
+  final String reserved;
   final String free;
   final String hasBill;
   final String openBill;
@@ -126,6 +130,21 @@ enum FloorStrings {
     }})';
   }
 
+  /// Says who comes, such as `Reserved for 19:30: Ana, 4 people`. The venue's
+  /// clock shows [now].
+  String reservation(ReservationDto reservation, {required DateTime now}) {
+    final ReservationDto(:at, :guests, :name) = reservation;
+    final time = OpeningPeriod.formatTime(at.hour * 60 + at.minute);
+    final isTomorrow = at.day != now.day && at.isAfter(now);
+    return switch (this) {
+      en =>
+        'Reserved for ${isTomorrow ? 'tomorrow, ' : ''}$time: $name, '
+            '${guests == 1 ? '1 person' : '$guests people'}',
+      sl =>
+        'Rezervirano ${isTomorrow ? 'jutri ' : ''}ob $time: $name, število oseb: $guests',
+    };
+  }
+
   /// Says what is left to pay of [bill].
   String due(BillDto bill) => switch (this) {
     en => 'Left to pay: ${_price(bill.due)}',
@@ -137,6 +156,7 @@ enum FloorStrings {
     this.table(table.table.table),
     for (final call in table.calls) this.call(call.kind),
     if (table.bill == null) free else hasBill,
+    if (table.isReserved) reserved,
   ].join('. ');
 
   /// Formats [money] the way this language writes it.

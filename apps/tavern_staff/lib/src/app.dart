@@ -21,6 +21,7 @@ import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_recipes/tavern_recipes.dart';
+import 'package:tavern_reservations_admin/tavern_reservations_admin.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_songs_admin/tavern_songs_admin.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
@@ -58,6 +59,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.stockRepository,
     required this.venueCodeRepository,
     required this.songRequestRepository,
+    required this.reservationRepository,
     required this.assistantRepository,
     required this.integrationRepository,
     required this.healthRepository,
@@ -123,6 +125,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Reads the songs that guests want to hear, and decides about them.
   final SongRequestRepository songRequestRepository;
+
+  /// Reads what guests have reserved, and answers them.
+  final StaffReservationRepository reservationRepository;
 
   /// Asks the assistant, if the venue has one.
   final AssistantRepository assistantRepository;
@@ -286,6 +291,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.stockRepository),
         RepositoryProvider.value(value: widget.venueCodeRepository),
         RepositoryProvider.value(value: widget.songRequestRepository),
+        RepositoryProvider.value(value: widget.reservationRepository),
         RepositoryProvider.value(value: widget.assistantRepository),
         RepositoryProvider.value(value: widget.integrationRepository),
         RepositoryProvider.value(value: widget.healthRepository),

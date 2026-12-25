@@ -15,6 +15,7 @@ class TablePanel extends StatelessWidget {
   /// Creates the panel of [table].
   const TablePanel({
     required this.table,
+    required this.now,
     required this.finishing,
     required this.onOpenBill,
     required this.onDone,
@@ -24,6 +25,9 @@ class TablePanel extends StatelessWidget {
 
   /// What to show.
   final FloorTable table;
+
+  /// What the venue's own clock shows, or `null` without reservations.
+  final DateTime? now;
 
   /// The IDs of the calls that are being finished right now.
   final Set<String> finishing;
@@ -94,6 +98,9 @@ class TablePanel extends StatelessWidget {
                   ),
                 ),
               ),
+            if (now case final now?)
+              for (final reservation in table.reservations)
+                Text(strings.reservation(reservation, now: now)),
             if (bill == null)
               Text(strings.free)
             else

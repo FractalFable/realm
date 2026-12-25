@@ -23,6 +23,7 @@ class FloorScreen extends StatefulWidget {
     required this.onRetry,
     required this.onOpenBill,
     required this.onFinishCall,
+    this.expected,
     super.key,
   });
 
@@ -49,6 +50,9 @@ class FloorScreen extends StatefulWidget {
 
   /// Finishes a call. Returns whether that worked.
   final Future<bool> Function(TableCallDto call) onFinishCall;
+
+  /// Who has reserved a table, or `null` if guests cannot, or nobody knows.
+  final ExpectedGuests? expected;
 
   @override
   State<FloorScreen> createState() => _FloorScreenState();
@@ -118,7 +122,11 @@ class _FloorScreenState extends State<FloorScreen> {
           ),
         Expanded(
           child: isLoaded
-              ? _floor(FloorTable.all(open, calls), calls, strings)
+              ? _floor(
+                  FloorTable.all(open, calls, widget.expected),
+                  calls,
+                  strings,
+                )
               : Center(child: _waiting(strings)),
         ),
       ],
@@ -177,9 +185,14 @@ class _FloorScreenState extends State<FloorScreen> {
                   // The plan stays in sight.
                   constraints: BoxConstraints(maxHeight: height / 2),
                   child: selected == null
-                      ? const SingleChildScrollView(child: FloorLegend())
+                      ? SingleChildScrollView(
+                          child: FloorLegend(
+                            hasReservations: widget.expected != null,
+                          ),
+                        )
                       : TablePanel(
                           table: selected,
+                          now: widget.expected?.now,
                           finishing: widget.finishing,
                           onOpenBill: widget.onOpenBill,
                           onDone: (call) => unawaited(_finish(call, strings)),
