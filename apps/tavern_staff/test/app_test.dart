@@ -14,6 +14,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
 import 'package:tavern_health/tavern_health.dart';
+import 'package:tavern_hours_admin/tavern_hours_admin.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
@@ -108,6 +109,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -155,6 +157,7 @@ void main() {
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
           brandingRepository: FakeBrandingRepository(_venue.branding),
+          hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
           logoPicker: FakeLogoPicker(),
           onBrandingChanged: () {},
           billRepository: FakeBillRepository(),
@@ -223,6 +226,7 @@ void main() {
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
           brandingRepository: FakeBrandingRepository(_venue.branding),
+          hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
           logoPicker: FakeLogoPicker(),
           onBrandingChanged: () {},
           billRepository: FakeBillRepository(),
@@ -272,6 +276,7 @@ void main() {
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
           brandingRepository: FakeBrandingRepository(_venue.branding),
+          hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
           logoPicker: FakeLogoPicker(),
           onBrandingChanged: () {},
           billRepository: FakeBillRepository(),
@@ -357,6 +362,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -418,6 +424,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -466,6 +473,7 @@ void main() {
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
           brandingRepository: FakeBrandingRepository(_venue.branding),
+          hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
           logoPicker: FakeLogoPicker(),
           onBrandingChanged: () {},
           billRepository: FakeBillRepository(),
@@ -527,6 +535,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -575,6 +584,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -660,6 +670,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -722,6 +733,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -803,6 +815,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         fiscalRepository: FakeFiscalRepository(isOn: false),
@@ -869,6 +882,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
       ),
@@ -929,6 +943,7 @@ void main() {
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         brandingRepository: FakeBrandingRepository(_venue.branding),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
@@ -1014,6 +1029,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
       ),
@@ -1065,6 +1081,7 @@ void main() {
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
           brandingRepository: FakeBrandingRepository(_venue.branding),
+          hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
           logoPicker: FakeLogoPicker(),
           onBrandingChanged: () {},
           billRepository: FakeBillRepository(),
@@ -1182,6 +1199,7 @@ void main() {
         integrationRepository: integrations,
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
       ),
@@ -1195,6 +1213,11 @@ void main() {
     final context = tester.element(key('tavern_staff_scaffold'));
     await context.read<SessionCubit>().refresh();
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(key('tavern_staff_hours'), 100);
+    await tap(key('tavern_staff_hours'));
+    expect(find.text('Normal week'), findsOneWidget);
+    await tap(key('tavern_staff_settings_back'));
+    await tester.scrollUntilVisible(key('tavern_staff_api_keys'), 100);
     await tap(key('tavern_staff_api_keys'));
     await tester.enterText(key('tavern_auth_password_field'), 'kava ob petih');
     await tap(key('tavern_auth_submit_button'));
@@ -1212,6 +1235,7 @@ void main() {
     expect(key('tavern_auth_password_field'), findsOneWidget);
 
     await tap(key('tavern_staff_settings_back'));
+    await tester.scrollUntilVisible(key('tavern_staff_api_keys'), 100);
     expect(key('tavern_staff_api_keys'), findsOneWidget);
     await tester.scrollUntilVisible(key('tavern_staff_health'), 100);
     await tap(key('tavern_staff_health'));
@@ -1249,6 +1273,7 @@ void main() {
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
           brandingRepository: FakeBrandingRepository(_venue.branding),
+          hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
           logoPicker: FakeLogoPicker(),
           onBrandingChanged: () {},
           billRepository: FakeBillRepository(),
@@ -1375,6 +1400,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -1489,6 +1515,7 @@ void main() {
           songRequestRepository: FakeSongRequestRepository(),
           healthRepository: _health(),
           brandingRepository: FakeBrandingRepository(_venue.branding),
+          hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
           logoPicker: FakeLogoPicker(),
           onBrandingChanged: () {},
         ),
@@ -1556,6 +1583,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -1627,6 +1655,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         cashReportRepository: FakeCashReportRepository(),
@@ -1785,6 +1814,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
       ),
@@ -1997,6 +2027,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -2041,6 +2072,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -2108,6 +2140,7 @@ void main() {
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
           brandingRepository: FakeBrandingRepository(_venue.branding),
+          hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
           logoPicker: FakeLogoPicker(),
           onBrandingChanged: () {},
           billRepository: FakeBillRepository(),
@@ -2160,6 +2193,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -2223,6 +2257,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -2284,6 +2319,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -2335,6 +2371,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -2410,6 +2447,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: bills,
@@ -2468,6 +2506,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
         logoPicker: FakeLogoPicker(),
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
@@ -2559,6 +2598,7 @@ void main() {
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
           brandingRepository: FakeBrandingRepository(_venue.branding),
+          hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
           logoPicker: FakeLogoPicker(),
           onBrandingChanged: () {},
           billRepository: FakeBillRepository(),
@@ -2619,6 +2659,7 @@ void main() {
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
           brandingRepository: FakeBrandingRepository(_venue.branding),
+          hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
           logoPicker: FakeLogoPicker(),
           onBrandingChanged: () {},
           billRepository: FakeBillRepository(),

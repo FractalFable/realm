@@ -6,7 +6,7 @@ import 'package:relic/relic.dart' show RelicApp;
 
 import 'match_service.dart';
 
-/// Registers `/api/v1/replays` endpoints.
+/// Registers `/api/v1/matches/*` and `/api/v1/replays` endpoints.
 void registerMatchEndpoints(
   RelicApp app,
   MatchService matches,
@@ -14,6 +14,17 @@ void registerMatchEndpoints(
 ) {
   final anyone = SessionAuthenticator.anyone(auth);
   app
+    ..handleAs(
+      listLiveMatches,
+      anyone,
+      (_, _, _) async => Ok(await matches.listLiveMatches()),
+    )
+    ..handleAs(
+      getMyActiveMatch,
+      anyone,
+      (_, current, _) async =>
+          Ok(await matches.getMyActiveMatch(current.details.accountId)),
+    )
     ..handleAs(
       listReplays,
       anyone,

@@ -747,6 +747,39 @@ async function changeBranding(browser, guestUrl, staff) {
   await guest.page.screenshot({ path: join(outDir, 'branding_guest.png') });
 }
 
+/** An admin changes a day of the week and closes today, and a guest who comes later sees both. */
+async function changeHours(browser, guestUrl, staff) {
+  const { page } = staff;
+  await staff.tap('tavern_staff_settings_back');
+  await staff.tap('tavern_staff_hours');
+  // Not which hours: with --deployed they are those of the example venue.
+  await staff.sees('Normal week');
+  await staff.tap('tavern_hours_admin_day_saturday');
+  await staff.type('tavern_hours_admin_opens_0_field', '9');
+  await staff.type('tavern_hours_admin_closes_0_field', '23.30');
+  await staff.tap('tavern_hours_admin_also_sunday');
+  await page.screenshot({ path: join(outDir, 'hours_day.png') });
+  await staff.tap('tavern_hours_admin_save_button');
+  await staff.sees('09:00–23:30');
+  await staff.tap('tavern_hours_admin_add_button');
+  await staff.type('tavern_hours_admin_note_en_field', 'Private party');
+  await page.screenshot({ path: join(outDir, 'hours_special_day.png') });
+  await staff.tap('tavern_hours_admin_save_button');
+  await staff.sees('Private party');
+  await page.screenshot({ path: join(outDir, 'hours.png') });
+
+  // At noon, because after midnight the night before can still be going on.
+  const noon = new Date();
+  noon.setHours(12, 0, 0, 0);
+  const guest = await open(browser, 'guest on a special day', guestUrl, { width: 390, height: 844 }, noon);
+  pages.specialDayGuest = guest.page;
+  await guest.sees('Closed today');
+  await guest.tap('tavern_venue_hours_button');
+  await guest.sees('09:00–23:30');
+  await guest.sees('Private party');
+  await guest.page.screenshot({ path: join(outDir, 'hours_guest.png') });
+}
+
 /** Somebody without a table orders, and collects it once it is ready. `number` is that of the order. */
 async function takeAway(browser, guestUrl, staff, number) {
   const guest = await open(browser, 'takeaway', guestUrl, { width: 390, height: 844 });
@@ -1247,6 +1280,7 @@ try {
   }
   await staff.page.screenshot({ path: join(outDir, 'health.png') });
   await changeBranding(browser, guestUrl, staff);
+  await changeHours(browser, guestUrl, staff);
   await staff.tap('tavern_staff_settings_back');
 
   // On a phone, the sections that do not fit are behind a button.

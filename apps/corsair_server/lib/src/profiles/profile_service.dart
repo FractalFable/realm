@@ -16,6 +16,17 @@ class ProfileService(final ProfileRepository _repository) {
   Future<Map<String, String>> findHandles(Iterable<String> accountIds) =>
       _repository.findHandles(accountIds);
 
+  /// Returns the leaderboard for `request.mode`, clamped to `1..100` entries.
+  Future<LeaderboardResponse> getLeaderboard(
+    GetLeaderboardRequest request,
+  ) async => LeaderboardResponse(
+    mode: request.mode,
+    entries: await _repository.listLeaderboard(
+      request.mode,
+      limit: request.limit,
+    ),
+  );
+
   /// Updates the signed-in player's handle and avatar seed.
   Future<ApiResult<PlayerProfileDto>> updateProfile({
     required String accountId,

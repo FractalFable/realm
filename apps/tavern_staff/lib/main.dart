@@ -13,6 +13,7 @@ import 'package:tavern_checklists/tavern_checklists.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
 import 'package:tavern_health/tavern_health.dart';
+import 'package:tavern_hours_admin/tavern_hours_admin.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
@@ -60,6 +61,7 @@ void main() {
         integrationRepository: ApiIntegrationRepository(api),
         healthRepository: ApiHealthRepository(api),
         brandingRepository: ApiBrandingRepository(api),
+        hoursRepository: ApiHoursAdminRepository(api),
         logoPicker: const BrowserLogoPicker(),
         onBrandingChanged: () =>
             unawaited(context.read<VenueCubit>().refresh()),

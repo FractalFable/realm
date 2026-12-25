@@ -47,7 +47,10 @@ Future<HoursAdminCubit> pumpHours(
         brightness: brightness,
       ),
       home: Scaffold(
-        body: BlocProvider.value(value: cubit, child: const HoursAdminScreen()),
+        body: BlocProvider.value(
+          value: cubit,
+          child: HoursAdminScreen(clock: () => DateTime(2026, 12, 20, 20)),
+        ),
       ),
     ),
   );

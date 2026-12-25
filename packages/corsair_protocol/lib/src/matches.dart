@@ -268,6 +268,166 @@ final class const MatchPongMessage() extends MatchServerMessage {
   Map<String, Object?> toJson() => {'type': 'pong'};
 }
 
+/// Summary row for an active match open to spectators.
+@immutable
+class const LiveMatchSummaryDto({
+  required final String matchId,
+  required final String mode,
+  required final String p1Handle,
+  required final String p2Handle,
+  required final int actionCount,
+  required final DateTime startedAt,
+}) {
+  /// Decodes a [LiveMatchSummaryDto] from JSON.
+  factory LiveMatchSummaryDto.fromJson(Map<String, Object?> json) =>
+      LiveMatchSummaryDto(
+        matchId: json['matchId']! as String,
+        mode: json['mode']! as String,
+        p1Handle: json['p1Handle']! as String,
+        p2Handle: json['p2Handle']! as String,
+        actionCount: json['actionCount']! as int,
+        startedAt: DateTime.parse(json['startedAt']! as String).toUtc(),
+      );
+
+  /// Encodes this summary to JSON.
+  Map<String, Object?> toJson() => {
+    'matchId': matchId,
+    'mode': mode,
+    'p1Handle': p1Handle,
+    'p2Handle': p2Handle,
+    'actionCount': actionCount,
+    'startedAt': startedAt.toUtc().toIso8601String(),
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LiveMatchSummaryDto &&
+          other.matchId == matchId &&
+          other.mode == mode &&
+          other.p1Handle == p1Handle &&
+          other.p2Handle == p2Handle &&
+          other.actionCount == actionCount &&
+          other.startedAt.toUtc() == startedAt.toUtc());
+
+  @override
+  int get hashCode => Object.hash(
+    matchId,
+    mode,
+    p1Handle,
+    p2Handle,
+    actionCount,
+    startedAt.toUtc(),
+  );
+}
+
+/// Response listing active spectatable matches.
+@immutable
+class LiveMatchListResponse {
+  /// Creates a [LiveMatchListResponse].
+  LiveMatchListResponse({required List<LiveMatchSummaryDto> matches})
+    : matches = List.unmodifiable(matches);
+
+  /// Decodes a [LiveMatchListResponse] from JSON.
+  factory LiveMatchListResponse.fromJson(Map<String, Object?> json) =>
+      LiveMatchListResponse(
+        matches: [
+          for (final raw in json['matches']! as List<Object?>)
+            LiveMatchSummaryDto.fromJson(
+              Map<String, Object?>.from(raw! as Map),
+            ),
+        ],
+      );
+
+  /// Active matches allowing spectators.
+  final List<LiveMatchSummaryDto> matches;
+
+  /// Encodes this response to JSON.
+  Map<String, Object?> toJson() => {
+    'matches': [for (final m in matches) m.toJson()],
+  };
+}
+
+/// Summary of the signed-in player's active match for rejoin prompts.
+@immutable
+class const ActiveMatchSummaryDto({
+  required final String matchId,
+  required final PlayerSeat seat,
+  required final String mode,
+  required final String opponentHandle,
+  required final DateTime startedAt,
+}) {
+  /// Decodes an [ActiveMatchSummaryDto] from JSON.
+  factory ActiveMatchSummaryDto.fromJson(Map<String, Object?> json) =>
+      ActiveMatchSummaryDto(
+        matchId: json['matchId']! as String,
+        seat: PlayerSeat.fromName(json['seat']! as String),
+        mode: json['mode']! as String,
+        opponentHandle: json['opponentHandle']! as String,
+        startedAt: DateTime.parse(json['startedAt']! as String).toUtc(),
+      );
+
+  /// Encodes this summary to JSON.
+  Map<String, Object?> toJson() => {
+    'matchId': matchId,
+    'seat': seat.name,
+    'mode': mode,
+    'opponentHandle': opponentHandle,
+    'startedAt': startedAt.toUtc().toIso8601String(),
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ActiveMatchSummaryDto &&
+          other.matchId == matchId &&
+          other.seat == seat &&
+          other.mode == mode &&
+          other.opponentHandle == opponentHandle &&
+          other.startedAt.toUtc() == startedAt.toUtc());
+
+  @override
+  int get hashCode =>
+      Object.hash(matchId, seat, mode, opponentHandle, startedAt.toUtc());
+}
+
+/// Response returning the signed-in player's active match, if any.
+@immutable
+class const ActiveMatchResponse({final ActiveMatchSummaryDto? match}) {
+  /// Decodes an [ActiveMatchResponse] from JSON.
+  factory ActiveMatchResponse.fromJson(Map<String, Object?> json) =>
+      ActiveMatchResponse(
+        match: json['match'] == null
+            ? null
+            : ActiveMatchSummaryDto.fromJson(
+                Map<String, Object?>.from(json['match']! as Map),
+              ),
+      );
+
+  /// Encodes this response to JSON.
+  Map<String, Object?> toJson() => {
+    if (match != null) 'match': match!.toJson(),
+  };
+}
+
+/// Lists active matches that allow spectators.
+const listLiveMatches = Endpoint<EmptyPayload, LiveMatchListResponse>.get(
+  '/api/v1/matches/live',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: _encodeEmpty,
+  decodeResponse: LiveMatchListResponse.fromJson,
+  encodeResponse: _encodeLiveMatchList,
+);
+
+/// Fetches the signed-in player's most recent active match, if any.
+const getMyActiveMatch = Endpoint<EmptyPayload, ActiveMatchResponse>.get(
+  '/api/v1/matches/active',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: _encodeEmpty,
+  decodeResponse: ActiveMatchResponse.fromJson,
+  encodeResponse: _encodeActiveMatch,
+);
+
 /// Lists recent completed replays for the signed-in player.
 const listReplays = Endpoint<EmptyPayload, ReplayListResponse>.get(
   '/api/v1/replays',
@@ -294,6 +454,9 @@ RuleErrorCode _ruleErrorCode(String name) =>
     (throw ArgumentError.value(name, 'code', 'Unknown RuleErrorCode.'));
 
 Map<String, Object?> _encodeEmpty(EmptyPayload v) => v.toJson();
+Map<String, Object?> _encodeLiveMatchList(LiveMatchListResponse v) =>
+    v.toJson();
+Map<String, Object?> _encodeActiveMatch(ActiveMatchResponse v) => v.toJson();
 Map<String, Object?> _encodeReplayList(ReplayListResponse v) => v.toJson();
 Map<String, Object?> _encodeGetReplay(GetReplayRequest v) => v.toJson();
 Map<String, Object?> _encodeMatchReplay(MatchReplayResponse v) => v.toJson();
