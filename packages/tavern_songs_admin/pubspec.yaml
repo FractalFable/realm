@@ -1,0 +1,24 @@
+name: tavern_songs_admin
+description: "The songs that guests of a Tavern venue want to hear, for its staff."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_bloc: ^9.1.1
+  realm_client: ^0.1.0
+  realm_protocol: ^0.1.0
+  tavern_core: ^0.1.0
+  tavern_protocol: ^0.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  realm_lints: ^0.1.0
