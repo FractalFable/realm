@@ -1,3 +1,7 @@
+/// How many days that are over Tavern reads from a till, also from a new one.
+/// Older days never come, unless they were read before.
+const tillDaysBack = 31;
+
 /// How far a bill's fiscal receipt is. The names are on the wire
 /// and in the database.
 enum FiscalStatus {

@@ -401,6 +401,31 @@ SELECT (SELECT sum(gross_minor_units)::int FROM till_article_sales),
       expect(till.asked, hasLength(before + 1));
     });
 
+    test('looks again at once for a new key', () async {
+      final till = _FakeReports({'2026-12-23': const FiscalAccessDenied()});
+      final worker = workerFor(till)..runSoon();
+      addTearDown(worker.stop);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(till.asked, isEmpty); // It has not started yet.
+      final gate = till.gate = Completer<void>();
+      worker.start();
+      while (till.asked.isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      worker.runSoon();
+      till.days['2026-12-23'] = _sales(1);
+      gate.complete();
+      while (till.asked.length < 31) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+
+      now = now.add(const Duration(days: 1));
+      worker.runSoon();
+      while (!till.asked.contains('2026-12-24')) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    });
+
     test('stops between two days', () async {
       final till = _FakeReports({});
       final gate = till.gate = Completer<void>();
