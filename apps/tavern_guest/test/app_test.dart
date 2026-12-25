@@ -7,6 +7,7 @@ import 'package:tavern_guest/src/app.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_songs/tavern_songs.dart';
 import 'package:tavern_trivia/tavern_trivia.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
@@ -36,6 +37,7 @@ void main() {
     bool onlineOrdering = false,
     bool takeaway = false,
     bool venueCode = false,
+    bool songRequests = false,
     bool payments = false,
     bool events = false,
     bool trivia = false,
@@ -101,6 +103,7 @@ void main() {
           ),
         ),
         orderRepository: orders ?? FakeGuestOrderRepository(),
+        songRepository: FakeSongRepository(),
         orderTokens: tokens ?? .inMemory(),
         savedCart: savedCart ?? .inMemory(),
         savedLanguage: savedLanguage ?? .inMemory(),
@@ -117,6 +120,7 @@ void main() {
             paymentsEnabled: payments,
             eventsEnabled: events,
             triviaEnabled: trivia,
+            songRequestsEnabled: songRequests,
           ),
         ),
         themeMode: themeMode,
@@ -269,6 +273,29 @@ void main() {
     expect((board.evaluate().length, menu.evaluate().length), (0, 1));
     expect(isQuizBoard(Uri.parse('https://example.com/quiz')), isTrue);
     expect(isQuizBoard(Uri.parse('https://example.com/t/quiz')), isFalse);
+  });
+
+  testWidgets('takes song requests only at a table, if the venue wants them', (
+    tester,
+  ) async {
+    final button = find.byKey(const ValueKey('tavern_songs_button'));
+    await pump(tester, tableCode: 'code-of-the-table');
+    expect(button, findsNothing);
+    await pump(tester, songRequests: true);
+    expect(button, findsNothing);
+    // Also if guests can only look at the menu.
+    await pump(
+      tester,
+      songRequests: true,
+      venueCode: true,
+      tableCode: 'code-of-the-table',
+    );
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('tavern_songs_code_field')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('shows the menu and switches language', (tester) async {

@@ -8,6 +8,7 @@ import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_songs/tavern_songs.dart';
 import 'package:tavern_trivia/tavern_trivia.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
@@ -39,6 +40,7 @@ class TavernGuestApp extends StatefulWidget {
     required this.eventRepository,
     required this.triviaRepository,
     required this.orderRepository,
+    required this.songRepository,
     required this.orderTokens,
     required this.savedCart,
     required this.savedLanguage,
@@ -67,6 +69,9 @@ class TavernGuestApp extends StatefulWidget {
 
   /// Where orders go, if the venue takes them.
   final GuestOrderRepository orderRepository;
+
+  /// Where song requests go, if the venue takes them.
+  final SongRepository songRepository;
 
   /// Remembers the guest's orders.
   final OrderTokenStore orderTokens;
@@ -154,6 +159,18 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                 TriviaCubit(widget.triviaRepository, code: widget.tableCode)
                   ..start(),
           ),
+        if (widget.tableCode case final code? when _canAskForSongs)
+          BlocProvider(
+            create: (_) {
+              final cubit = SongsCubit(
+                widget.songRepository,
+                tableCode: code,
+                needsVenueCode: capabilities.venueCodeEnabled,
+              );
+              unawaited(cubit.refresh());
+              return cubit;
+            },
+          ),
       ],
       child: canOrder
           ? _Ordering(
@@ -170,6 +187,10 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
           : _app(branding, canOrder: false),
     );
   }
+
+  bool get _canAskForSongs =>
+      widget.bootstrap.capabilities.songRequestsEnabled &&
+      widget.tableCode != null;
 
   Widget _frame(VenueBranding branding, Widget home) => MaterialApp(
     debugShowCheckedModeBanner: false,
@@ -221,6 +242,8 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                               OpeningHoursButton(languageCode: languageCode),
                               if (widget.bootstrap.capabilities.eventsEnabled)
                                 EventsButton(languageCode: languageCode),
+                              if (_canAskForSongs)
+                                SongsButton(languageCode: languageCode),
                             ],
                           ),
                           if (_canPlay)
