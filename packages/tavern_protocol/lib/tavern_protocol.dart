@@ -5,6 +5,8 @@ export 'src/assistant.dart';
 export 'src/assistant_endpoints.dart';
 export 'src/bills.dart';
 export 'src/bills_endpoints.dart';
+export 'src/branding.dart';
+export 'src/branding_endpoints.dart';
 export 'src/cash_reports.dart';
 export 'src/cash_reports_endpoints.dart';
 export 'src/events.dart';

@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:tavern_core/tavern_core.dart';
 
 /// Reads [key] from [json] as a [T], or throws an [ArgumentError] naming the
@@ -49,6 +52,16 @@ DateTime dateField(Map<String, Object?> json, String key) {
 
 /// The date of [date], such as `2026-12-25`.
 String dateText(DateTime date) => date.toIso8601String().substring(0, 10);
+
+/// Reads [key] as a file in Base64.
+Uint8List bytesField(Map<String, Object?> json, String key) {
+  try {
+    return base64Decode(field(json, key));
+  } on FormatException {
+    // Without the value, which can be very long.
+    throw ArgumentError.value('...', key, 'Expected Base64.');
+  }
+}
 
 /// Whether [a] and [b] hold equal elements in the same order.
 bool listEquals<T>(List<T> a, List<T> b) =>

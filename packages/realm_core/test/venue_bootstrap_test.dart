@@ -96,6 +96,40 @@ void main() {
       expect(updated, isNot(equals(minimal)));
     });
 
+    test('knows where the uploaded logo is', () {
+      final branding = VenueBranding(
+        name: 'Example Venue',
+        primaryColorArgb: 0xFF6B2D5C,
+        logoUrl: Uri.parse('https://example.com/old.png'),
+      );
+      Uri endpoint(String path) => Uri.parse('https://example.com$path');
+      final plain = VenueBootstrap(branding: branding);
+      expect(plain.brandingAt(endpoint), branding);
+
+      final uploaded = plain.copyWith(logoPath: () => '/api/logo/1');
+      expect(uploaded, isNot(plain));
+      expect(VenueBootstrap.fromJson(uploaded.toJson()), uploaded);
+      expect(
+        uploaded.brandingAt(endpoint).logoUrl,
+        Uri.parse('https://example.com/api/logo/1'),
+      );
+      expect(uploaded.copyWith(logoPath: () => null), plain);
+
+      for (final bad in [
+        1,
+        '',
+        'logo.png',
+        '//example.org/logo.png',
+        'https://example.org/logo.png',
+      ]) {
+        expect(
+          () => VenueBootstrap.fromJson({...plain.toJson(), 'logoPath': bad}),
+          throwsArgumentError,
+          reason: '$bad',
+        );
+      }
+    });
+
     test('rejects invalid branding, capabilities, or hostingMode in JSON', () {
       expect(
         () => VenueBootstrap.fromJson({'branding': 'not-a-map'}),
