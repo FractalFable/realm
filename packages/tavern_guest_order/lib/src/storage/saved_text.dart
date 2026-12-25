@@ -1,5 +1,5 @@
-/// One text that stays while the guest's tab is open, also after the page has
-/// loaded again, such as on the way back from the payment page.
+/// One text that stays after the page has loaded again, such as on the way back
+/// from the payment page. How long depends on what opened it.
 class SavedText {
   /// Creates a text that is kept through [read] and [write].
   const SavedText({required this.read, required this.write});

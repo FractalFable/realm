@@ -7,6 +7,7 @@ import 'package:tavern_guest/src/app.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_reservations/tavern_reservations.dart';
 import 'package:tavern_songs/tavern_songs.dart';
 import 'package:tavern_trivia/tavern_trivia.dart';
 import 'package:tavern_venue/tavern_venue.dart';
@@ -39,16 +40,19 @@ void main() {
     bool takeaway = false,
     bool venueCode = false,
     bool songRequests = false,
+    bool reservations = false,
     bool payments = false,
     bool events = false,
     bool trivia = false,
     bool isBoard = false,
     String? language,
     OrderTokenStore? tokens,
+    ReservationTokenStore? reservationTokens,
     SavedText? savedCart,
     SavedText? savedLanguage,
     String? tableCode,
     GuestOrderRepository? orders,
+    FakeReservationRepository? tables,
     List<MenuDto>? menus,
   }) async {
     await tester.pumpWidget(
@@ -105,6 +109,8 @@ void main() {
         ),
         orderRepository: orders ?? FakeGuestOrderRepository(),
         songRepository: FakeSongRepository(),
+        reservationRepository: tables ?? FakeReservationRepository(),
+        reservationTokens: reservationTokens ?? .inMemory(),
         orderTokens: tokens ?? .inMemory(),
         savedCart: savedCart ?? .inMemory(),
         savedLanguage: savedLanguage ?? .inMemory(),
@@ -122,6 +128,7 @@ void main() {
             eventsEnabled: events,
             triviaEnabled: trivia,
             songRequestsEnabled: songRequests,
+            reservationsEnabled: reservations,
           ),
         ),
         themeMode: themeMode,
@@ -164,10 +171,45 @@ void main() {
         events: isOn,
         trivia: !isOn,
         songRequests: isOn,
+        reservations: isOn,
       );
       expect(find.byKey(button), isOn ? findsOneWidget : findsNothing);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('a change does not lose what a guest types to get a table', (
+    tester,
+  ) async {
+    final tables = FakeReservationRepository([
+      ReservationDayDto(date: DateTime.utc(2026, 6, 19), times: const [1140]),
+    ]);
+    final tokens = ReservationTokenStore.inMemory();
+    Future<void> show({required bool events, required bool reservations}) =>
+        pump(
+          tester,
+          key: const ValueKey('app'),
+          events: events,
+          reservations: reservations,
+          tables: tables,
+          reservationTokens: tokens,
+        );
+    const events = ValueKey('tavern_events_button');
+    const button = ValueKey('tavern_reservations_button');
+    await show(events: false, reservations: true);
+    await tester.tap(find.byKey(button));
+    await tester.pumpAndSettle();
+    final name = find.byKey(const ValueKey('tavern_reservations_name_field'));
+    await tester.enterText(name, 'Ana');
+    await show(events: true, reservations: false);
+    expect(find.text('Ana'), findsOneWidget);
+    expect(find.byKey(events, skipOffstage: false), findsNothing);
+    // The app follows once the page is closed.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(events), findsOneWidget);
+    expect(find.byKey(button), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a change does not lose an order without an answer', (
@@ -676,5 +718,37 @@ void main() {
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     }
     semantics.dispose();
+  });
+
+  testWidgets('guests reserve a table only if the venue takes reservations', (
+    tester,
+  ) async {
+    const button = ValueKey('tavern_reservations_button');
+    final token = OrderToken.random();
+    final tables = FakeReservationRepository();
+    tables.reservations[token] = MyReservationDto(
+      token: token,
+      at: DateTime.utc(2026, 6, 19, 19),
+      guests: 2,
+      status: .accepted,
+    );
+    ReservationTokenStore tokens() => .inMemory()..add(token);
+    await pump(tester, tables: tables, reservationTokens: tokens());
+    expect(find.byKey(button), findsNothing);
+    expect(tables.fetches, 0);
+
+    await pump(
+      tester,
+      reservations: true,
+      tableCode: 'abc123def456',
+      tables: tables,
+      reservationTokens: tokens(),
+    );
+    expect(find.text('Table reserved'), findsOneWidget);
+    await tester.tap(find.byKey(button));
+    await tester.pumpAndSettle();
+    expect(find.text('Fri 19 June, 19:00 · 2 people'), findsOneWidget);
+    // It asks again while a reservation is open.
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

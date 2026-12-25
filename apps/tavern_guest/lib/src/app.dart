@@ -8,6 +8,7 @@ import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_reservations/tavern_reservations.dart';
 import 'package:tavern_songs/tavern_songs.dart';
 import 'package:tavern_trivia/tavern_trivia.dart';
 import 'package:tavern_venue/tavern_venue.dart';
@@ -43,6 +44,8 @@ class TavernGuestApp extends StatefulWidget {
     required this.triviaRepository,
     required this.orderRepository,
     required this.songRepository,
+    required this.reservationRepository,
+    required this.reservationTokens,
     required this.orderTokens,
     required this.savedCart,
     required this.savedLanguage,
@@ -74,6 +77,12 @@ class TavernGuestApp extends StatefulWidget {
 
   /// Where song requests go, if the venue takes them.
   final SongRepository songRepository;
+
+  /// Where guests ask for a table, if the venue takes reservations.
+  final ReservationRepository reservationRepository;
+
+  /// Remembers the guest's reservations.
+  final ReservationTokenStore reservationTokens;
 
   /// Remembers the guest's orders.
   final OrderTokenStore orderTokens;
@@ -112,9 +121,11 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
   );
 
   /// What the app shows. It follows the venue, but not while an order is on its
-  /// way: a new start would forget what was sent, and whether it arrived.
+  /// way, or while the guest asks for a table: a new start would forget what was
+  /// typed or sent, and whether it arrived.
   late VenueBootstrap _venue = widget.bootstrap;
   bool _isOrdering = false;
+  bool _isReserving = false;
 
   @override
   void didUpdateWidget(TavernGuestApp oldWidget) {
@@ -123,7 +134,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
   }
 
   void _follow() {
-    if (!_isOrdering) {
+    if (!_isOrdering && !_isReserving) {
       _venue = widget.bootstrap;
     }
   }
@@ -158,6 +169,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
         capabilities.eventsEnabled,
         capabilities.paymentsEnabled,
         capabilities.venueCodeEnabled,
+        capabilities.reservationsEnabled,
       )),
       providers: [
         BlocProvider(
@@ -179,6 +191,17 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
             create: (_) {
               final cubit = EventsCubit(widget.eventRepository);
               unawaited(cubit.load());
+              return cubit;
+            },
+          ),
+        if (capabilities.reservationsEnabled)
+          BlocProvider(
+            create: (_) {
+              final cubit = MyReservationsCubit(
+                widget.reservationRepository,
+                widget.reservationTokens,
+              );
+              unawaited(cubit.refresh());
               return cubit;
             },
           ),
@@ -281,6 +304,16 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                               OpeningHoursButton(languageCode: languageCode),
                               if (_venue.capabilities.eventsEnabled)
                                 EventsButton(languageCode: languageCode),
+                              if (_venue.capabilities.reservationsEnabled)
+                                ReservationButton(
+                                  repository: widget.reservationRepository,
+                                  tokens: widget.reservationTokens,
+                                  languageCode: languageCode,
+                                  onOpen: ({required isOpen}) => setState(() {
+                                    _isReserving = isOpen;
+                                    _follow();
+                                  }),
+                                ),
                               if (_canAskForSongs)
                                 SongsButton(languageCode: languageCode),
                             ],
