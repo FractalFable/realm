@@ -75,6 +75,7 @@ void main() {
           'eventsEnabled': false,
           'itemOptionsEnabled': false,
           'takeawayEnabled': false,
+          'weatherEnabled': false,
         }),
       );
     },

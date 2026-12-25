@@ -44,3 +44,5 @@ export 'src/tables_endpoints.dart';
 export 'src/tickets.dart';
 export 'src/tickets_endpoints.dart';
 export 'src/venue_endpoints.dart';
+export 'src/weather.dart';
+export 'src/weather_endpoints.dart';
