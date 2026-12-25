@@ -237,6 +237,8 @@ class _StaffShellState extends State<StaffShell> {
                           'orders' => OrderBoardSection(
                             hasVenueCode:
                                 widget.bootstrap.capabilities.venueCodeEnabled,
+                            hasTakeaway:
+                                widget.bootstrap.capabilities.takeawayEnabled,
                           ),
                           'floor' => const FloorSection(),
                           'bills' => const BillsScreen(),

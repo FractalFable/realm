@@ -111,13 +111,18 @@ void main() {
     expect(staff.session, isNull);
   });
 
-  testWidgets('staff see the code for guests among the orders', (tester) async {
-    for (final hasCode in [true, false]) {
+  testWidgets('staff see the code for guests and takeaway among the orders', (
+    tester,
+  ) async {
+    for (final isOn in [true, false]) {
       await tester.pumpWidget(
         TavernStaffApp(
-          key: ValueKey(hasCode),
+          key: ValueKey(isOn),
           bootstrap: _venue.copyWith(
-            capabilities: VenueCapabilities(venueCodeEnabled: hasCode),
+            capabilities: VenueCapabilities(
+              venueCodeEnabled: isOn,
+              takeawayEnabled: isOn,
+            ),
           ),
           authRepository: _signedIn(),
           staffRepository: FakeStaffRepository(const []),
@@ -144,7 +149,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('7KQ4'), hasCode ? findsOneWidget : findsNothing);
+      for (final text in ['7KQ4', 'Guests can order without a table.']) {
+        expect(find.text(text), isOn ? findsOneWidget : findsNothing);
+      }
     }
   });
 
