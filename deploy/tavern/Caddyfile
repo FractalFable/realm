@@ -1,6 +1,16 @@
 # One address for everything: guests at /, staff at /staff/, the server at /api/.
 {
 	admin off
+	# By default, whoever sends a request slowly can keep it open for ever. No
+	# upload here is large, and photos have to get through on a bad connection.
+	# A max_size as well could crash a Caddy built with Go before 1.27.4
+	# (CVE-2026-97054). The server has its own limits for the size.
+	servers {
+		timeouts {
+			read_body 2m
+			read_body_idle 15s
+		}
+	}
 }
 
 # Unknown paths, such as a table's /t/<code>, open the app. File names stay the
