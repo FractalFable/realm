@@ -248,6 +248,8 @@ Future<void> _serve() async {
   final isOrderingOn = _readSwitch('ONLINE_ORDERING', ifUnset: true);
   final areOptionsOn = _readSwitch('ITEM_OPTIONS', ifUnset: true);
   final hasEvents = _readSwitch('EVENTS', ifUnset: true);
+  // Off by default, because then anybody on the internet can order.
+  final hasTakeaway = _readSwitch('TAKEAWAY', ifUnset: false);
 
   final weatherPlace = _readWeatherPlace(publicUrl: publicUrl);
 
@@ -302,6 +304,7 @@ Future<void> _serve() async {
         eventsEnabled: database != null && hasEvents,
         onlineOrderingEnabled: database != null && isOrderingOn,
         itemOptionsEnabled: areOptionsOn,
+        takeawayEnabled: database != null && isOrderingOn && hasTakeaway,
       ),
       trustProxy: _setting('TRUST_PROXY') == 'true',
     );

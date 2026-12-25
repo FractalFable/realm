@@ -33,6 +33,9 @@ void main() {
     int color = 0xFF6B2D5C,
     ThemeMode themeMode = .light,
     bool onlineOrdering = false,
+    bool takeaway = false,
+    DateTime Function()? clock,
+    int hoursFailures = 0,
     bool payments = false,
     bool events = false,
     OrderTokenStore? tokens,
@@ -45,6 +48,10 @@ void main() {
         key: UniqueKey(),
         venueRepository: FakeVenueRepository(
           openingHours: [
+            for (var i = 0; i < hoursFailures; i++)
+              Future.value(
+                Err(ApiError(code: .networkError, message: 'Offline.')),
+              ),
             Future.value(
               Ok(
                 OpeningHoursDto(
@@ -87,11 +94,13 @@ void main() {
           branding: VenueBranding(name: name, primaryColorArgb: color),
           capabilities: VenueCapabilities(
             onlineOrderingEnabled: onlineOrdering,
+            takeawayEnabled: takeaway,
             paymentsEnabled: payments,
             eventsEnabled: events,
           ),
         ),
         themeMode: themeMode,
+        clock: clock ?? DateTime.now,
       ),
     );
     await tester.pumpAndSettle();
@@ -214,6 +223,53 @@ void main() {
     expect(old.errors, isEmpty);
     expect(find.byKey(add), findsNothing);
     expect(find.text('Lemonade'), findsOneWidget);
+  });
+
+  testWidgets('takes orders without a table only if the venue wants them, and '
+      'while it is open', (tester) async {
+    await pump(tester, takeaway: true);
+    expect(find.byKey(add), findsNothing);
+
+    var now = DateTime(2026, 12, 18, 21, 59);
+    final orders = FakeGuestOrderRepository();
+    await pump(
+      tester,
+      onlineOrdering: true,
+      takeaway: true,
+      orders: orders,
+      clock: () => now,
+      hoursFailures: 1,
+    );
+    // Nobody knows yet whether it is open.
+    expect(find.byKey(add), findsNothing);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(find.byKey(add), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('tavern_order_call_waiter_button')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(add));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tavern_order_cart_button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('tavern_order_name_field')),
+      'Eva',
+    );
+    await tester.tap(find.byKey(const ValueKey('tavern_order_place_button')));
+    await tester.pumpAndSettle();
+    expect(orders.requests.single.pickupName, 'Eva');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(add), findsOneWidget);
+
+    now = DateTime(2026, 12, 18, 22);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(find.byKey(add), findsNothing);
+    expect(find.textContaining('We are closed now.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('shows the new price after the menu changed, then orders', (

@@ -8,8 +8,9 @@
 // the AI assistant, and the guest pays the next bill on the website. At last the
 // admin gets a notification, connects a pretend till, sends a receipt again that
 // it refused, lets the assistant add a delivery, and lets guests choose a size
-// and extras. Real apps, real server, an empty Postgres that is gone afterwards,
-// and something that plays Besteron and the language model.
+// and extras, and somebody without a table orders to take away. Real apps, real
+// server, an empty Postgres that is gone afterwards, and something that plays
+// Besteron and the language model.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -83,6 +84,7 @@ async function startTavern(databaseUrl, besteron) {
     REALM_MASTER_KEY: randomBytes(32).toString('base64'),
     PUBLIC_URL: publicUrl,
     BESTERON_STAND_IN: besteron,
+    TAKEAWAY: 'true',
   };
   const options = { cwd: serverDir, env, stdio: ['ignore', 'pipe', 'inherit'] };
   execFileSync(exe, ['import-menu', 'example/menu.json'], options);
@@ -255,12 +257,13 @@ const deployed = process.argv[2] === '--deployed';
 const problems = [];
 const loaded = new Set(); // Addresses.
 
-/** Opens `url` for `who`, with helpers that find things as a screen reader does. */
-async function open(browser, who, url, viewport) {
+/** Opens `url` for `who`, at `time` if it matters, with helpers that find things as a screen reader does. */
+async function open(browser, who, url, viewport, time) {
   // Twice as sharp, because people look at the pictures.
   const context = await browser.newContext({
     viewport, deviceScaleFactor: 2, locale: 'en-GB', ignoreHTTPSErrors: deployed, permissions: ['notifications'],
   });
+  if (time) await context.clock.setFixedTime(time); // Timers still run.
   const page = await context.newPage();
   page.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
   page.on('console', (m) => {
@@ -501,6 +504,40 @@ async function orderWithOptions(staff, guest, number) {
   await staff.sees('+ Ginger');
   await staff.page.screenshot({ path: join(outDir, 'options_bar.png') });
   await staff.tap('tavern_staff_back_button');
+}
+
+/** Somebody without a table orders, and collects it once it is ready. `number` is that of the order. */
+async function takeAway(browser, guestUrl, staff, number) {
+  // The example venue is open then.
+  const guest = await open(browser, 'takeaway', guestUrl, { width: 390, height: 844 }, new Date(2026, 5, 17, 18));
+  pages.takeaway = guest.page;
+  const shoot = (name) => guest.page.screenshot({ path: join(outDir, `takeaway_${name}.png`) });
+  await guest.sees('Order here, and collect it from us.');
+  await guest.seesNo('Call the waiter');
+  await guest.tap('tavern_order_add_lager');
+  await shoot('menu');
+  await guest.tap('tavern_order_cart_button');
+  await guest.type('tavern_order_name_field', 'Eva');
+  await shoot('cart');
+  await guest.tap('tavern_order_place_button');
+  await guest.sees(`Order ${number}: Sent`);
+  await guest.sees('Takeaway: Eva');
+  await staff.tap('tavern_staff_nav_orders');
+  // The older orders are done, or the new one is out of sight below them.
+  for (let older = 2; older < number; older++) {
+    for (const _ of ['accept', 'ready', 'served']) await staff.tap(`tavern_board_next_${older}`);
+  }
+  await staff.sees('Takeaway: Eva', 5000);
+  await staff.tap(`tavern_board_next_${number}`);
+  await staff.tap(`tavern_board_next_${number}`);
+  await guest.sees(`Order ${number}: Ready to collect`, 20000); // It asks every 15 seconds.
+  await shoot('ready');
+  await staff.sees('Collected');
+  await staff.page.screenshot({ path: join(outDir, 'takeaway_staff.png') });
+  await staff.tap(`tavern_board_next_${number}`);
+  await staff.tap('tavern_staff_nav_bills');
+  await staff.sees('Takeaway: Eva');
+  await staff.page.screenshot({ path: join(outDir, 'takeaway_bills.png') });
 }
 
 const outDir = join(root, 'build/preview/order_e2e');
@@ -928,6 +965,7 @@ try {
   }
 
   await orderWithOptions(staff, guest, deployed ? 2 : 5);
+  if (!deployed) await takeAway(browser, guestUrl, staff, 6);
 
   // On a phone, the sections that do not fit are behind a button.
   // A tooltip that is open while the window changes trips an assertion in Flutter.

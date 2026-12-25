@@ -17,7 +17,8 @@ String? tableCodeIn(Uri address) => switch (address.pathSegments) {
   _ => null,
 };
 
-/// Root Flutter web shell for Tavern guests ordering from a table QR link.
+/// Root Flutter web shell for Tavern guests, who order from a table QR link or
+/// to take away.
 class TavernGuestApp extends StatefulWidget {
   /// Creates a [TavernGuestApp] configured from runtime [bootstrap].
   const TavernGuestApp({
@@ -31,6 +32,7 @@ class TavernGuestApp extends StatefulWidget {
     required this.tableCode,
     super.key,
     this.themeMode = .system,
+    this.clock = DateTime.now,
   });
 
   /// Runtime venue branding and capability flags.
@@ -54,11 +56,15 @@ class TavernGuestApp extends StatefulWidget {
   /// Leaves the app, so that the guest can pay.
   final void Function(Uri page) openPaymentPage;
 
-  /// The scanned code. Without one, guests can only look at the menu.
+  /// The scanned code. Without one, guests can order to take away if the venue
+  /// offers that, and else only look at the menu.
   final String? tableCode;
 
   /// Theme brightness mode used by [MaterialApp].
   final ThemeMode themeMode;
+
+  /// Tells the time, for guests in the venue's time zone.
+  final DateTime Function() clock;
 
   @override
   State<TavernGuestApp> createState() => _TavernGuestAppState();
@@ -72,6 +78,9 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
   @override
   Widget build(BuildContext context) {
     final VenueBootstrap(:branding, :capabilities) = widget.bootstrap;
+    final canOrder =
+        capabilities.onlineOrderingEnabled &&
+        (widget.tableCode != null || capabilities.takeawayEnabled);
     // Above the navigator, so that every page of an order finds them.
     return MultiBlocProvider(
       providers: [
@@ -98,18 +107,18 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
             },
           ),
       ],
-      child: switch (widget.tableCode) {
-        final code? when capabilities.onlineOrderingEnabled => _Ordering(
-          repository: widget.orderRepository,
-          tokens: widget.orderTokens,
-          openPaymentPage: capabilities.paymentsEnabled
-              ? widget.openPaymentPage
-              : null,
-          tableCode: code,
-          child: _app(branding, canOrder: true),
-        ),
-        _ => _app(branding, canOrder: false),
-      },
+      child: canOrder
+          ? _Ordering(
+              repository: widget.orderRepository,
+              tokens: widget.orderTokens,
+              openPaymentPage: capabilities.paymentsEnabled
+                  ? widget.openPaymentPage
+                  : null,
+              tableCode: widget.tableCode,
+              clock: widget.clock,
+              child: _app(branding, canOrder: true),
+            )
+          : _app(branding, canOrder: false),
     );
   }
 
@@ -179,13 +188,14 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
 }
 
 /// Provides what ordering needs, and keeps the cart in step with the menu.
-/// Needs a [MenuCubit] above it.
+/// Needs a [MenuCubit] and an [OpeningHoursCubit] above it.
 class _Ordering extends StatelessWidget {
   const _Ordering({
     required this.repository,
     required this.tokens,
     required this.openPaymentPage,
     required this.tableCode,
+    required this.clock,
     required this.child,
   });
 
@@ -194,7 +204,10 @@ class _Ordering extends StatelessWidget {
 
   /// Or `null` if guests cannot pay online.
   final void Function(Uri page)? openPaymentPage;
-  final String tableCode;
+
+  /// Or `null` for a guest who collects the order.
+  final String? tableCode;
+  final DateTime Function() clock;
   final Widget child;
 
   @override
@@ -202,7 +215,10 @@ class _Ordering extends StatelessWidget {
     providers: [
       BlocProvider(
         create: (_) {
-          final cubit = TableCubit(repository, code: tableCode);
+          final cubit = switch (tableCode) {
+            final code? => TableCubit(repository, code: code),
+            null => TableCubit.takeaway(repository),
+          };
           unawaited(cubit.load());
           return cubit;
         },
@@ -257,7 +273,15 @@ class _Ordering extends StatelessWidget {
           },
         ),
       ],
-      child: child,
+      child: Builder(
+        builder: (context) => OpenNowListener(
+          // A venue that has entered no hours takes orders at any time.
+          onChecked: (isOpen) =>
+              context.read<TableCubit>().setOpen(isOpen: isOpen ?? true),
+          clock: clock,
+          child: child,
+        ),
+      ),
     ),
   );
 }
