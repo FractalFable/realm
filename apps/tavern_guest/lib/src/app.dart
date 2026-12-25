@@ -32,7 +32,6 @@ class TavernGuestApp extends StatefulWidget {
     required this.tableCode,
     super.key,
     this.themeMode = .system,
-    this.clock = DateTime.now,
   });
 
   /// Runtime venue branding and capability flags.
@@ -62,9 +61,6 @@ class TavernGuestApp extends StatefulWidget {
 
   /// Theme brightness mode used by [MaterialApp].
   final ThemeMode themeMode;
-
-  /// Tells the time, for guests in the venue's time zone.
-  final DateTime Function() clock;
 
   @override
   State<TavernGuestApp> createState() => _TavernGuestAppState();
@@ -116,7 +112,6 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                   : null,
               tableCode: widget.tableCode,
               needsVenueCode: capabilities.venueCodeEnabled,
-              clock: widget.clock,
               child: _app(branding, canOrder: true),
             )
           : _app(branding, canOrder: false),
@@ -189,7 +184,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
 }
 
 /// Provides what ordering needs, and keeps the cart in step with the menu.
-/// Needs a [MenuCubit] and an [OpeningHoursCubit] above it.
+/// Needs a [MenuCubit] above it.
 class _Ordering extends StatelessWidget {
   const _Ordering({
     required this.repository,
@@ -197,7 +192,6 @@ class _Ordering extends StatelessWidget {
     required this.openPaymentPage,
     required this.tableCode,
     required this.needsVenueCode,
-    required this.clock,
     required this.child,
   });
 
@@ -212,7 +206,6 @@ class _Ordering extends StatelessWidget {
 
   /// Whether guests at a table show with a code that they are in the venue.
   final bool needsVenueCode;
-  final DateTime Function() clock;
   final Widget child;
 
   @override
@@ -271,6 +264,14 @@ class _Ordering extends StatelessWidget {
             listener: (context, _) =>
                 unawaited(context.read<BillCubit>().refresh()),
           ),
+        BlocListener<CartCubit, CartState>(
+          // The server knows better than what this page still offers.
+          listenWhen: (_, state) =>
+              state is CartRefused &&
+              state.error.fieldErrors.containsKey('takeaway'),
+          listener: (context, _) =>
+              unawaited(context.read<TableCubit>().load()),
+        ),
         BlocListener<TableCubit, TableState>(
           listener: (context, _) {
             if (context.read<TableCubit>().code case final code?) {
@@ -279,15 +280,7 @@ class _Ordering extends StatelessWidget {
           },
         ),
       ],
-      child: Builder(
-        builder: (context) => OpenNowListener(
-          // A venue that has entered no hours takes orders at any time.
-          onChecked: (isOpen) =>
-              context.read<TableCubit>().setOpen(isOpen: isOpen ?? true),
-          clock: clock,
-          child: child,
-        ),
-      ),
+      child: child,
     ),
   );
 }

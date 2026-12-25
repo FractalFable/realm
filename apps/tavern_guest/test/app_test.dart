@@ -35,8 +35,6 @@ void main() {
     bool onlineOrdering = false,
     bool takeaway = false,
     bool venueCode = false,
-    DateTime Function()? clock,
-    int hoursFailures = 0,
     bool payments = false,
     bool events = false,
     OrderTokenStore? tokens,
@@ -49,10 +47,6 @@ void main() {
         key: UniqueKey(),
         venueRepository: FakeVenueRepository(
           openingHours: [
-            for (var i = 0; i < hoursFailures; i++)
-              Future.value(
-                Err(ApiError(code: .networkError, message: 'Offline.')),
-              ),
             Future.value(
               Ok(
                 OpeningHoursDto(
@@ -102,7 +96,6 @@ void main() {
           ),
         ),
         themeMode: themeMode,
-        clock: clock ?? DateTime.now,
       ),
     );
     await tester.pumpAndSettle();
@@ -253,19 +246,12 @@ void main() {
     await pump(tester, takeaway: true);
     expect(find.byKey(add), findsNothing);
 
-    var now = DateTime(2026, 12, 18, 21, 59);
-    final orders = FakeGuestOrderRepository();
-    await pump(
-      tester,
-      onlineOrdering: true,
-      takeaway: true,
-      orders: orders,
-      clock: () => now,
-      hoursFailures: 1,
-    );
+    final orders = FakeGuestOrderRepository()
+      ..errors.add(ApiError(code: .networkError, message: 'Offline.'));
+    await pump(tester, onlineOrdering: true, takeaway: true, orders: orders);
     // Nobody knows yet whether it is open.
     expect(find.byKey(add), findsNothing);
-    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(seconds: 30));
     await tester.pumpAndSettle();
     expect(find.byKey(add), findsOneWidget);
     expect(
@@ -287,8 +273,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(add), findsOneWidget);
 
-    now = DateTime(2026, 12, 18, 22);
-    await tester.pump(const Duration(minutes: 1));
+    // The page hears of it at once when the server refuses an order.
+    await tester.tap(find.byKey(add));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tavern_order_cart_button')));
+    await tester.pumpAndSettle();
+    orders
+      ..takeaway = const TakeawayDto(isVenueOpen: false, isPaused: false)
+      ..errors.add(
+        ApiError(
+          code: .conflict,
+          message: 'Closed.',
+          fieldErrors: const {'takeaway': 'closed'},
+        ),
+      );
+    await tester.tap(find.byKey(const ValueKey('tavern_order_place_button')));
+    await tester.pumpAndSettle();
+    // At the top of the page and at the button.
+    expect(find.textContaining('We are closed now.'), findsNWidgets(2));
+    await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byKey(add), findsNothing);
     expect(find.textContaining('We are closed now.'), findsOneWidget);

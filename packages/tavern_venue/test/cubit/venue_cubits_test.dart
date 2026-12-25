@@ -66,6 +66,26 @@ void main() {
     );
   }
 
+  test('asks for the hours again after a failure', () async {
+    final cubit = OpeningHoursCubit(
+      FakeVenueRepository(
+        openingHours: [
+          Future.value(Err(offline)),
+          Future.value(Err(offline)),
+          Future.value(Ok(hours)),
+        ],
+      ),
+      retryAfter: Duration.zero,
+    );
+    addTearDown(cubit.close);
+    final states = cubit.stream.take(2).toList();
+    await cubit.load();
+    expect(await states, [
+      OpeningHoursFailure(offline),
+      OpeningHoursReady(hours),
+    ]);
+  });
+
   test('closing during a load is harmless', () async {
     final venue = Completer<ApiResult<VenueBootstrap>>();
     final open = Completer<ApiResult<OpeningHoursDto>>();

@@ -36,7 +36,7 @@ void main() {
       needsVenueCode: needsVenueCode,
     );
     table = isTakeaway
-        ? (TableCubit.takeaway(repository)..setOpen(isOpen: true))
+        ? TableCubit.takeaway(repository)
         : TableCubit(repository, code: code.value);
     addTearDown(cart.close);
     addTearDown(orders.close);
@@ -181,6 +181,8 @@ void main() {
     for (final (code, reason, text) in [
       (ApiErrorCode.conflict, 'busy', 'a lot of takeaway orders'),
       (ApiErrorCode.forbidden, 'off', 'do not take takeaway orders'),
+      (ApiErrorCode.conflict, 'paused', 'do not take takeaway orders'),
+      (ApiErrorCode.conflict, 'closed', 'We are closed now'),
     ]) {
       repository.errors.add(
         ApiError(code: code, message: 'No.', fieldErrors: {'takeaway': reason}),
@@ -202,14 +204,25 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('takes nothing away from a closed venue', (tester) async {
+  testWidgets('takes nothing away while the venue is closed or has paused it', (
+    tester,
+  ) async {
     await pump(tester, language: 'sl', isTakeaway: true);
     await tap(tester, 'add_Lager');
-    table.setOpen(isOpen: false);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Zdaj smo zaprti'), findsOneWidget);
-    expect(key('add_Soup'), findsNothing);
-    expect(key('choose_Coffee'), findsNothing);
+    for (final (isVenueOpen, text) in [
+      (true, 'Trenutno ne sprejemamo naročil za s seboj.'),
+      (false, 'Zdaj smo zaprti'),
+    ]) {
+      repository.takeaway = TakeawayDto(
+        isVenueOpen: isVenueOpen,
+        isPaused: true,
+      );
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(text), findsOneWidget);
+      expect(key('add_Soup'), findsNothing);
+      expect(key('choose_Coffee'), findsNothing);
+    }
     await tap(tester, 'cart_button');
     expect(tester.widget<FilledButton>(key('place_button')).onPressed, isNull);
   });

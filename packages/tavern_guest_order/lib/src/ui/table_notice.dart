@@ -1,12 +1,12 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/table_cubit.dart';
 import 'order_strings.dart';
 
 /// Names the guest's table, or says how to order without one, or why they
-/// cannot order. Needs a [TableCubit]
-/// above it.
+/// cannot order. Needs a [TableCubit] above it.
 class TableNotice extends StatelessWidget {
   /// Creates the notice in the language [languageCode].
   const TableNotice({required this.languageCode, super.key});
@@ -22,8 +22,11 @@ class TableNotice extends StatelessWidget {
         final text = switch (state) {
           TableLoading() => null,
           TableFound(:final table) => strings.table(table),
-          TableTakeaway(:final isOpen) =>
-            isOpen ? strings.takeaway : strings.takeawayClosed,
+          TableTakeaway(takeaway: TakeawayDto(isVenueOpen: false)) =>
+            strings.takeawayClosed,
+          TableTakeaway(takeaway: TakeawayDto(isPaused: true)) =>
+            strings.takeawayOff,
+          TableTakeaway() => strings.takeaway,
           TableUnknown() => strings.unknownTable,
           TableFailure() => strings.tableFailed,
         };

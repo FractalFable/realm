@@ -51,7 +51,7 @@ enum OrderStrings {
     unknownTable:
         'You cannot order with this code, because it is no longer valid. '
         'Please ask our staff.',
-    tableFailed: 'We could not find your table, so you cannot order yet.',
+    tableFailed: 'We could not reach the server, so you cannot order yet.',
     takeaway: 'Order here, and collect it from us.',
     takeawayClosed:
         'We are closed now. You can order to take away once we are open.',
@@ -132,7 +132,7 @@ enum OrderStrings {
     unknownTable:
         'S to kodo ne morete naročiti, ker ne velja več. '
         'Obrnite se na osebje.',
-    tableFailed: 'Vaše mize nismo našli, zato še ne morete naročiti.',
+    tableFailed: 'Strežnik ni dosegljiv, zato še ne morete naročiti.',
     takeaway: 'Naročite tukaj in prevzemite pri nas.',
     takeawayClosed: 'Zdaj smo zaprti. Za s seboj lahko naročite, ko odpremo.',
     retry: 'Poskusi znova',
@@ -510,6 +510,7 @@ enum OrderStrings {
   /// Says why the server refused an order.
   String explain(ApiError error) => switch (error) {
     ApiError(fieldErrors: {'takeaway': 'busy'}) => takeawayBusy,
+    ApiError(fieldErrors: {'takeaway': 'closed'}) => takeawayClosed,
     ApiError(fieldErrors: {'takeaway': _}) => takeawayOff,
     ApiError(fieldErrors: {'venueCode': 'missing'}) => badCode,
     ApiError(fieldErrors: {'venueCode': 'blocked'}) => codeBlocked,

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../sample.dart';
 
@@ -16,25 +17,34 @@ void main() {
     expect(cubit.code, code);
   });
 
-  test('a guest without a table orders only while the venue is open', () async {
+  test('without a table, asks whether the venue takes orders', () async {
     final repository = FakeGuestOrderRepository()..errors.add(offline);
-    final cubit = TableCubit.takeaway(repository);
+    final cubit = TableCubit.takeaway(
+      repository,
+      interval: const Duration(milliseconds: 1),
+    );
     addTearDown(cubit.close);
+    final states = cubit.stream.take(4).toList();
     await cubit.load();
-    expect(repository.errors, hasLength(1)); // There is nothing to ask for.
-    expect((cubit.state, cubit.code), (const TableLoading(), null));
-    expect(cubit.canOrder, isFalse); // Nobody knows yet.
-    cubit.setOpen(isOpen: false);
-    expect(cubit.canOrder, isFalse);
-    cubit.setOpen(isOpen: true);
-    expect(cubit.canOrder, isTrue);
+    expect((cubit.state, cubit.canOrder), (const TableFailure(), false));
+    await cubit.stream.first; // It asks again by itself.
+    expect((cubit.canOrder, cubit.code), (true, null));
 
-    repository.errors.clear();
-    final atTable = TableCubit(repository, code: code.value);
-    addTearDown(atTable.close);
-    await atTable.load();
-    atTable.setOpen(isOpen: false);
-    expect(atTable.canOrder, isTrue);
+    repository.errors.add(offline); // The last answer stays.
+    const paused = TakeawayDto(isVenueOpen: true, isPaused: true);
+    repository.takeaway = paused;
+    await cubit.stream.first;
+    expect(cubit.canOrder, isFalse);
+    const closed = TakeawayDto(isVenueOpen: false, isPaused: false);
+    repository.takeaway = closed;
+    await cubit.stream.first;
+    expect(cubit.canOrder, isFalse);
+    expect(await states, const [
+      TableFailure(),
+      TableTakeaway(TakeawayDto(isVenueOpen: true, isPaused: false)),
+      TableTakeaway(paused),
+      TableTakeaway(closed),
+    ]);
   });
 
   test('knows an old and a damaged code', () async {

@@ -87,7 +87,7 @@ void main() {
 
     repository.errors.add(offline);
     await pump();
-    expect(find.textContaining('could not find your table'), findsOneWidget);
+    expect(find.textContaining('could not reach the server'), findsOneWidget);
     await tester.tap(key('table_retry_button'));
     await tester.pump();
     await tester.pump();
