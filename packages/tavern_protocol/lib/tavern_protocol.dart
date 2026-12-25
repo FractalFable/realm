@@ -41,6 +41,8 @@ export 'src/table_calls.dart';
 export 'src/table_calls_endpoints.dart';
 export 'src/tables.dart';
 export 'src/tables_endpoints.dart';
+export 'src/takeaway.dart';
+export 'src/takeaway_endpoints.dart';
 export 'src/tickets.dart';
 export 'src/tickets_endpoints.dart';
 export 'src/trivia.dart';
