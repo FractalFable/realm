@@ -19,6 +19,7 @@ class TimeLeft extends StatelessWidget {
     required this.strings,
     required this.child,
     super.key,
+    this.style,
   });
 
   /// The question.
@@ -29,6 +30,9 @@ class TimeLeft extends StatelessWidget {
 
   /// Draws what depends on the time.
   final Widget Function({required bool isUp}) child;
+
+  /// Of the seconds.
+  final TextStyle? style;
 
   @override
   Widget build(BuildContext context) => Countdown(
@@ -50,7 +54,7 @@ class TimeLeft extends StatelessWidget {
               : strings.seconds((left.inMilliseconds / 1000).ceil()),
           key: const ValueKey('tavern_trivia_left'),
           textAlign: .center,
-          style: Theme.of(context).textTheme.titleMedium,
+          style: style ?? Theme.of(context).textTheme.titleMedium,
         ),
         child(isUp: left == .zero),
       ],
