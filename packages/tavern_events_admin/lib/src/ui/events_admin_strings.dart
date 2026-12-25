@@ -73,7 +73,28 @@ enum EventsAdminStrings {
   String get close => _pick('Close', 'Zapri');
   String get choosePhoto => _pick('Choose a photo', 'Izberi fotografijo');
   String get removePhoto => _pick('Remove the photo', 'Odstrani fotografijo');
+  String get back => _pick('Back', 'Nazaj');
+  String get galleries => _pick('Photo galleries', 'Galerije');
+  String get noGalleries => _pick(
+    'There are no photos yet. Add a gallery, such as for last weekend.',
+    'Fotografij še ni. Dodajte galerijo, na primer za prejšnji konec tedna.',
+  );
+  String get noGallery => _pick(
+    'This gallery is not here. Go back to see the others.',
+    'Te galerije tu ni. Pojdite nazaj, da vidite druge.',
+  );
+  String get noPhotos => _pick(
+    'Guests see this gallery once it has photos.',
+    'Gostje bodo galerijo videli, ko bo imela fotografije.',
+  );
+  String get addGallery => _pick('Add gallery', 'Dodaj galerijo');
+  String get editGallery => _pick('Edit gallery', 'Uredi galerijo');
+  String get addPhotos => _pick('Add photos', 'Dodaj fotografije');
   String get addingPhotos => _pick('Adding photos', 'Dodajanje fotografij');
+  String get deleteGalleryQuestion => _pick(
+    'The gallery and all of its photos are gone for good after this.',
+    'Galerija in vse njene fotografije bodo trajno izbrisane.',
+  );
   String get deletePhotoQuestion => _pick(
     'The photo is gone for good after this.',
     'Fotografija bo trajno izbrisana.',
@@ -81,6 +102,10 @@ enum EventsAdminStrings {
 
   /// Names the photo at place [number].
   String photo(int number) => '${_pick('Photo', 'Fotografija')} $number';
+
+  /// Says how many photos there are.
+  String photoCount(int count) =>
+      _pick(count == 1 ? '1 photo' : '$count photos', 'Fotografij: $count');
 
   /// Says how many photos are done.
   String progress(int done, int count) =>
