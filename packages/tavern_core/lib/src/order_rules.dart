@@ -16,6 +16,8 @@ String? normalizeOrderNote(String input) {
       .replaceAll(_space, ' ')
       .replaceAll(misleadingCharacters, '')
       .replaceAll(_halfCharacter, '')
+      // Two spaces can be next to each other now.
+      .replaceAll(_space, ' ')
       .trim();
   return hasVisibleText(note) ? note : null;
 }

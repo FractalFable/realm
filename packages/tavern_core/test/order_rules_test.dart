@@ -10,6 +10,8 @@ void main() {
       expect(normalizeOrderNote(empty), isNull);
     }
     expect(normalizeOrderNote('no\u200bnuts\u0085please'), 'nonuts please');
+    // What is stored stays as it is when the server checks it again.
+    expect(normalizeOrderNote('a \u200b b'), 'a b');
     expect(isOrderNoteShort('🍺' * 300), isTrue);
     expect(isOrderNoteShort('x' * 300), isTrue);
     expect(isOrderNoteShort('x' * 301), isFalse);
