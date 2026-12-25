@@ -2,6 +2,7 @@ import 'package:postgres/postgres.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../stock/repositories/stock_ledger.dart';
 import 'menu_repository.dart';
 import 'option_groups.dart';
 
@@ -73,9 +74,9 @@ ORDER BY c.position, c.id, i.position, i.id''');
     await tx.execute('DELETE FROM menu_option_groups');
     await tx.execute('DELETE FROM menu_currency');
     // The new menu says itself what is sold out.
-    await tx.execute(
-      'UPDATE stock_uses SET made_sold_out = false WHERE made_sold_out',
-    );
+    for (final user in StockUser.values) {
+      await forgetSoldOut(tx, user);
+    }
     if (menu.currencyCode case final code?) {
       await tx.execute(
         Sql.named('INSERT INTO menu_currency (code) VALUES (@code)'),

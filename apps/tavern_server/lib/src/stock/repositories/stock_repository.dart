@@ -8,11 +8,29 @@ import 'stock_ledger.dart';
 
 /// Reads and changes what the venue counts in Postgres.
 class StockRepository(final Pool<void> _database) {
-  /// Everything that the venue counts, by name. Uses by items that are no
-  /// longer on the menu are left out.
-  Future<StockListDto> load() async {
-    // One statement, so that everything is from one moment.
-    final rows = await _database.execute(
+  /// Everything that the venue counts, by name. Uses by what is no longer on
+  /// the menu are left out.
+  Future<StockListDto> load() => _database.runTx(
+    // All of it as it was at one moment.
+    settings: TransactionSettings(
+      isolationLevel: .repeatableRead,
+      accessMode: .readOnly,
+    ),
+    _load,
+  );
+
+  static Future<StockListDto> _load(TxSession tx) async {
+    final optionUses = <String, List<StockOptionUseDto>>{};
+    for (final row in await tx.execute('''
+SELECT u.stock_id::text, o.id::text, u.amount
+FROM stock_option_uses u JOIN menu_options o ON o.id = u.option_id
+JOIN menu_option_groups g ON g.id = o.group_id
+ORDER BY g.position, g.id, o.position, o.id''')) {
+      (optionUses[row[0]! as String] ??= []).add(
+        StockOptionUseDto(optionId: row[1]! as String, amount: row[2]! as int),
+      );
+    }
+    final rows = await tx.execute(
       '''
 SELECT s.id::text, s.name::text, container_ml, in_stock, open_ml, low_at,
   i.id::text, u.amount
@@ -42,6 +60,7 @@ ORDER BY s.name COLLATE "und-x-icu", s.id, c.position, c.id, i.position, i.id'''
               if (row[6] case final String itemId)
                 StockUseDto(itemId: itemId, amount: row[7]! as int),
           ],
+          optionUses: optionUses[id] ?? const [],
         ),
     ]);
   }
@@ -52,7 +71,14 @@ ORDER BY s.name COLLATE "und-x-icu", s.id, c.position, c.id, i.position, i.id'''
     if (id != null && !isUuid(id)) {
       return Err(_notFound);
     }
-    final itemIds = [for (final use in request.uses) use.itemId];
+    // The uses to store, by the id on the menu.
+    final users = <StockUser, Map<String, int>>{
+      .item: {for (final use in request.uses) use.itemId: use.amount},
+      .option: ?switch (request.optionUses) {
+        final uses? => {for (final use in uses) use.optionId: use.amount},
+        null => null, // They stay as they are.
+      },
+    };
     try {
       return await _database.runTx((tx) async {
         final values = {
@@ -70,12 +96,16 @@ ORDER BY s.name COLLATE "und-x-icu", s.id, c.position, c.id, i.position, i.id'''
           }
         }
         await lockMenu(tx);
-        final items = await tx.execute(
-          Sql.named('SELECT 1 FROM menu_items WHERE id = ANY(@items:_text)'),
-          parameters: {'items': itemIds},
-        );
-        if (items.length != itemIds.length) {
-          return Err(_noItem);
+        for (final MapEntry(key: user, value: amounts) in users.entries) {
+          final found = await tx.execute(
+            Sql.named('SELECT 1 FROM ${user.menu} WHERE id = ANY(@ids:_text)'),
+            parameters: {
+              'ids': [...amounts.keys],
+            },
+          );
+          if (found.length != amounts.length) {
+            return Err(_noItem);
+          }
         }
         final String stockId;
         if (id == null) {
@@ -94,26 +124,10 @@ UPDATE stock_items SET name = @name:text, container_ml = @container:int4,
   low_at = @low:int4 WHERE id = @id:uuid'''),
             parameters: {...values, 'id': id},
           );
-          await makeAvailable(tx, [id], keep: itemIds);
-          await tx.execute(
-            Sql.named('''
-DELETE FROM stock_uses
-WHERE stock_id = @id:uuid AND item_id <> ALL(@items:_text)'''),
-            parameters: {'id': id, 'items': itemIds},
-          );
         }
-        await tx.execute(
-          Sql.named('''
-INSERT INTO stock_uses (stock_id, item_id, amount)
-SELECT @id:uuid, item, amount
-FROM unnest(@items:_text, @amounts:_int4) AS uses (item, amount)
-ON CONFLICT (stock_id, item_id) DO UPDATE SET amount = excluded.amount'''),
-          parameters: {
-            'id': stockId,
-            'items': itemIds,
-            'amounts': [for (final use in request.uses) use.amount],
-          },
-        );
+        for (final MapEntry(key: user, value: amounts) in users.entries) {
+          await _replaceUses(tx, stockId, user, amounts);
+        }
         return const Ok(null);
       });
     } on UniqueViolationException catch (e) {
@@ -122,6 +136,36 @@ ON CONFLICT (stock_id, item_id) DO UPDATE SET amount = excluded.amount'''),
       }
       return Err(_taken);
     }
+  }
+
+  /// Stores how much each [user] with an id in [amounts] takes, and that no
+  /// other one does.
+  static Future<void> _replaceUses(
+    TxSession tx,
+    String stockId,
+    StockUser user,
+    Map<String, int> amounts,
+  ) async {
+    final StockUser(:uses, :id) = user;
+    final ids = [...amounts.keys];
+    await releaseUses(tx, user, [stockId], keep: ids);
+    await tx.execute(
+      Sql.named('''
+DELETE FROM $uses WHERE stock_id = @stock:uuid AND $id <> ALL(@ids:_text)'''),
+      parameters: {'stock': stockId, 'ids': ids},
+    );
+    await tx.execute(
+      Sql.named('''
+INSERT INTO $uses (stock_id, $id, amount)
+SELECT @stock:uuid, id, amount
+FROM unnest(@ids:_text, @amounts:_int4) AS wanted (id, amount)
+ON CONFLICT (stock_id, $id) DO UPDATE SET amount = excluded.amount'''),
+      parameters: {
+        'stock': stockId,
+        'ids': ids,
+        'amounts': [...amounts.values],
+      },
+    );
   }
 
   /// Stops counting something, and forgets its history.
@@ -213,7 +257,7 @@ ON CONFLICT (stock_id, item_id) DO UPDATE SET amount = excluded.amount'''),
 final _notFound = ApiError(code: .notFound, message: 'It is no longer there.');
 final _noItem = ApiError(
   code: .notFound,
-  message: 'One of these items is no longer on the menu.',
+  message: 'Something here is no longer on the menu.',
   fieldErrors: const {'uses': 'notFound'},
 );
 final _otherKind = ApiError(

@@ -30,6 +30,38 @@ class const StockUseDto({
   String toString() => 'StockUseDto($itemId, $amount)';
 }
 
+/// How much of something in stock a choice or an extra takes, on top of what its
+/// item takes.
+@immutable
+class const StockOptionUseDto({
+  required final String optionId,
+
+  /// Each time that a guest picks it: pieces, or millilitres from a container.
+  required final int amount,
+}) {
+  /// Decodes a [StockOptionUseDto] from JSON.
+  factory StockOptionUseDto.fromJson(Map<String, Object?> json) =>
+      StockOptionUseDto(
+        optionId: field(json, 'optionId'),
+        amount: field(json, 'amount'),
+      );
+
+  /// Serializes this use to JSON.
+  Map<String, Object?> toJson() => {'optionId': optionId, 'amount': amount};
+
+  @override
+  bool operator ==(Object other) =>
+      other is StockOptionUseDto &&
+      other.optionId == optionId &&
+      other.amount == amount;
+
+  @override
+  int get hashCode => Object.hash(optionId, amount);
+
+  @override
+  String toString() => 'StockOptionUseDto($optionId, $amount)';
+}
+
 /// Something that the venue counts: pieces, such as bottles that are sold
 /// whole, or containers to pour from, such as kegs.
 @immutable
@@ -47,6 +79,7 @@ class StockItemDto({
   /// left.
   required final int lowAt,
   required List<StockUseDto> uses,
+  List<StockOptionUseDto> optionUses = const [],
 }) {
   /// Decodes a [StockItemDto] from JSON.
   factory StockItemDto.fromJson(Map<String, Object?> json) => StockItemDto(
@@ -59,10 +92,18 @@ class StockItemDto({
     ),
     lowAt: field(json, 'lowAt'),
     uses: listField(json, 'uses', StockUseDto.fromJson),
+    optionUses: listFieldOrEmpty(
+      json,
+      'optionUses',
+      StockOptionUseDto.fromJson,
+    ),
   );
 
   /// What takes from it when a guest orders.
   final List<StockUseDto> uses = List.unmodifiable(uses);
+
+  /// Which choices and extras take from it too.
+  final List<StockOptionUseDto> optionUses = List.unmodifiable(optionUses);
 
   /// Whether it is poured from containers, and not sold by the piece.
   bool get isPoured => containerMl != null;
@@ -82,6 +123,7 @@ class StockItemDto({
     'openMl': level.openMl,
     'lowAt': lowAt,
     'uses': [for (final use in uses) use.toJson()],
+    'optionUses': [for (final use in optionUses) use.toJson()],
   };
 
   /// Returns a copy with another [level].
@@ -92,6 +134,7 @@ class StockItemDto({
     level: level,
     lowAt: lowAt,
     uses: uses,
+    optionUses: optionUses,
   );
 
   @override
@@ -102,11 +145,19 @@ class StockItemDto({
       other.containerMl == containerMl &&
       other.level == level &&
       other.lowAt == lowAt &&
-      listEquals(other.uses, uses);
+      listEquals(other.uses, uses) &&
+      listEquals(other.optionUses, optionUses);
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, containerMl, level, lowAt, Object.hashAll(uses));
+  int get hashCode => Object.hash(
+    id,
+    name,
+    containerMl,
+    level,
+    lowAt,
+    Object.hashAll(uses),
+    Object.hashAll(optionUses),
+  );
 
   @override
   String toString() => 'StockItemDto($name, $level)';
@@ -147,6 +198,7 @@ class SaveStockItemRequest({
   required final int? containerMl,
   required final int lowAt,
   required List<StockUseDto> uses,
+  List<StockOptionUseDto>? optionUses,
 }) {
   /// Decodes a [SaveStockItemRequest] from JSON.
   factory SaveStockItemRequest.fromJson(Map<String, Object?> json) =>
@@ -156,10 +208,19 @@ class SaveStockItemRequest({
         containerMl: field(json, 'containerMl'),
         lowAt: field(json, 'lowAt'),
         uses: listField(json, 'uses', StockUseDto.fromJson),
+        optionUses: json['optionUses'] == null
+            ? null
+            : listField(json, 'optionUses', StockOptionUseDto.fromJson),
       );
 
   /// Every use there is from now on, each item once.
   final List<StockUseDto> uses = List.unmodifiable(uses);
+
+  /// The same for choices and extras. `null` leaves them as they are, as an
+  /// app does that does not know about them.
+  final List<StockOptionUseDto>? optionUses = optionUses == null
+      ? null
+      : List.unmodifiable(optionUses);
 
   /// Serializes this request to JSON.
   Map<String, Object?> toJson() => {
@@ -168,6 +229,8 @@ class SaveStockItemRequest({
     'containerMl': ?containerMl,
     'lowAt': lowAt,
     'uses': [for (final use in uses) use.toJson()],
+    if (optionUses case final uses?)
+      'optionUses': [for (final use in uses) use.toJson()],
   };
 }
 
