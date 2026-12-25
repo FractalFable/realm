@@ -727,8 +727,8 @@ enum OrderStrings {
     (de, .served) when order.table.isTakeaway => 'Abgeholt',
     (it, .ready) when order.table.isTakeaway => 'Pronto per il ritiro',
     (it, .served) when order.table.isTakeaway => 'Ritirato',
-    (hr, .ready) when order.table.isTakeaway => 'Spremno za preuzimanje',
-    (hr, .served) when order.table.isTakeaway => 'Preuzeto',
+    (hr, .ready) when order.table.isTakeaway => 'Spremna za preuzimanje',
+    (hr, .served) when order.table.isTakeaway => 'Preuzeta',
     (en, .placed) => 'Sent',
     (en, .accepted) => 'Being prepared',
     (en, .ready) => 'Ready',
@@ -749,11 +749,11 @@ enum OrderStrings {
     (it, .ready) => 'Pronto',
     (it, .served) => 'Servito',
     (it, .cancelled) => 'Annullato',
-    (hr, .placed) => 'Poslano',
+    (hr, .placed) => 'Poslana',
     (hr, .accepted) => 'U pripremi',
-    (hr, .ready) => 'Spremno',
-    (hr, .served) => 'Posluženo',
-    (hr, .cancelled) => 'Otkazano',
+    (hr, .ready) => 'Spremna',
+    (hr, .served) => 'Poslužena',
+    (hr, .cancelled) => 'Otkazana',
   };
 
   /// Says how many options of [group] a guest can pick.

@@ -8,6 +8,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_songs/src/ui/songs_strings.dart';
 import 'package:tavern_songs/tavern_songs.dart';
 
 void main() {
@@ -108,6 +109,25 @@ void main() {
     await pump(tester, language: 'sl');
     await tap(tester, 'button');
     expect(find.text('The Examples · Predvajano'), findsOneWidget);
+  });
+
+  testWidgets('fits on a small phone in every language', (tester) async {
+    for (final GuestLanguage(:name) in GuestLanguage.values) {
+      final strings = SongsStrings.fromCode(name);
+      expect(strings.name, name);
+      await tester.pumpWidget(const SizedBox());
+      await pump(
+        tester,
+        language: name,
+        needsVenueCode: true,
+        size: const Size(320, 568),
+      );
+      await tap(tester, 'button');
+      await tester.ensureVisible(key('send_button'));
+      await tap(tester, 'send_button');
+      expect(find.text(strings.noSong), findsOneWidget);
+      expect(find.text(strings.badCode), findsOneWidget);
+    }
   });
 
   for (final (brightness, seed, size) in const [
