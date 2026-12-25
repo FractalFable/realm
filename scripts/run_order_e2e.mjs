@@ -530,8 +530,7 @@ async function orderWithOptions(staff, guest, number) {
   await guest.tap('tavern_order_options_add_button');
   await guest.tap('tavern_order_cart_button');
   await guest.sees('Large, Mint, Ginger');
-  // The page is new, so the app asks for the code again.
-  if (!deployed) await guest.type('tavern_order_code_field', await venueCode(staff));
+  // The page is new, but the app still knows the code.
   await guest.page.screenshot({ path: join(outDir, 'options_cart.png') });
   await guest.tap('tavern_order_place_button');
   await guest.sees(`Order ${number}: Sent`);
@@ -937,7 +936,6 @@ try {
     await guest.start();
     await guest.tap('tavern_order_add_lager');
     await guest.tap('tavern_order_cart_button');
-    await guest.type('tavern_order_code_field', await venueCode(staff));
     await guest.tap('tavern_order_place_button');
     await guest.sees('Order 2: Sent');
 
@@ -1013,8 +1011,7 @@ try {
 
     await guest.tap('tavern_order_add_lager');
     await guest.tap('tavern_order_cart_button');
-    // The guest has been away to pay, so the app asks for the code again.
-    await guest.type('tavern_order_code_field', await venueCode(staff));
+    // The guest has been away to pay, but the app still knows the code.
     await guest.tap('tavern_order_place_button');
     await guest.sees('Order 3: Sent');
     await staff.tap('tavern_staff_nav_bills');

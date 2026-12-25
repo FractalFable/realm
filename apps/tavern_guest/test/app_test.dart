@@ -40,6 +40,8 @@ void main() {
     bool events = false,
     bool trivia = false,
     OrderTokenStore? tokens,
+    SavedText? savedCart,
+    SavedText? savedLanguage,
     String? tableCode,
     GuestOrderRepository? orders,
     List<MenuDto>? menus,
@@ -98,6 +100,8 @@ void main() {
         ),
         orderRepository: orders ?? FakeGuestOrderRepository(),
         orderTokens: tokens ?? .inMemory(),
+        savedCart: savedCart ?? .inMemory(),
+        savedLanguage: savedLanguage ?? .inMemory(),
         openPaymentPage: pages.add,
         tableCode: tableCode,
         bootstrap: VenueBootstrap(
@@ -306,6 +310,36 @@ void main() {
         venueCode ? findsOneWidget : findsNothing,
       );
     }
+  });
+
+  testWidgets('keeps cart, code and language when the page loads again', (
+    tester,
+  ) async {
+    final cart = SavedText.inMemory();
+    final language = SavedText.inMemory();
+    Future<void> load() => pump(
+      tester,
+      onlineOrdering: true,
+      venueCode: true,
+      tableCode: 'code-of-the-table',
+      savedCart: cart,
+      savedLanguage: language,
+    );
+    final open = find.byKey(const ValueKey('tavern_order_cart_button'));
+    final code = find.byKey(const ValueKey('tavern_order_code_field'));
+    await load();
+    await tester.tap(find.text('Slovenščina'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(add));
+    await tester.pumpAndSettle();
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.enterText(code, '7KQ4');
+    await load();
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.text('Limonada'), findsOneWidget);
+    expect(find.descendant(of: code, matching: find.text('7KQ4')), findsOne);
   });
 
   testWidgets('takes orders without a table only if the venue wants them, and '
