@@ -241,8 +241,8 @@ class const AddPhotoRequest({
   factory AddPhotoRequest.fromJson(Map<String, Object?> json) =>
       AddPhotoRequest(
         id: field(json, 'id'),
-        photo: _bytesField(json, 'photo'),
-        small: _bytesField(json, 'small'),
+        photo: bytesField(json, 'photo'),
+        small: bytesField(json, 'small'),
       );
 
   /// Serializes this request to JSON, with the files as Base64.
@@ -290,13 +290,4 @@ int _sideField(Map<String, Object?> json, String key) {
   return side > 0
       ? side
       : throw ArgumentError.value(side, key, 'Expected 1 or more pixels.');
-}
-
-Uint8List _bytesField(Map<String, Object?> json, String key) {
-  try {
-    return base64Decode(field(json, key));
-  } on FormatException {
-    // Without the value, which can be very long.
-    throw ArgumentError.value('...', key, 'Expected Base64.');
-  }
 }
