@@ -24,8 +24,8 @@ import sys
 
 from check_hygiene import ROOT, extract_pubspec_dependencies
 
-MAX_FILES = 15
-MAX_LINES = 500
+MAX_FILES = 30
+MAX_LINES = 1200
 
 # First matching tier wins, highest first. Unmatched files are Tier 2.
 RULES: list[tuple[int, list[str]]] = [

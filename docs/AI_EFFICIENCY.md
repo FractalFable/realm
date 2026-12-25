@@ -4,7 +4,7 @@ Autonomous execution, verification, and self-improvement protocol. Goal: nothing
 
 ## 1. Classify Before Acting
 
-Estimate the tier before you start, and plan PRs under 500 lines. Once there is a diff, run `./scripts/changes.py`: it prints the tier, `critic` model, merge rule, and size ([Code Review Policy](REVIEW_POLICY.md); content overrides path; highest file tier wins).
+Estimate the tier before you start, and plan each PR as one usable step under 1,200 lines (§5). Once there is a diff, run `./scripts/changes.py`: it prints the tier, `critic` model, merge rule, and size ([Code Review Policy](REVIEW_POLICY.md); content overrides path; highest file tier wins).
 
 | Tier | Examples | Deterministic gate | Runtime proof | `critic` | Merge |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -30,8 +30,10 @@ Work on a branch from `develop` (see [Git Workflow](GIT_WORKFLOW.md)); never com
 
 ## 3. Circuit Breaker (Anti-Spin)
 
-- **Max 2 fix attempts** per failing check or `critic` FAIL. Re-reviews are delta-only (touched files + prior findings).
-- Still failing after 2 attempts: **stop**. Report what failed, the last 20 lines of error output, and what you tried. Open no PR (or leave it as draft).
+- **A failing check**: max 2 fix attempts. Then **stop**. Report what failed, the last 20 lines of error output, and what you tried. Open no PR (or leave it as draft).
+- **A `critic` FAIL**: fix it and get a delta review, without asking the owner for another round. [Code Review Policy](REVIEW_POLICY.md) rule 4 says when to change the approach and when to stop.
+- **Ask the owner** only about a product choice, or a risk that only they can accept. Go on with whatever does not depend on the answer.
+- **A test that fails at random** (it passes on a re-run of the same commit): fix its cause at once, in its own PR, before the work it interrupted. A second re-run is not a fix. Never wait for it to happen again, and never skip the test. A job that needs more than 15 of its 20 minutes gets split the same way.
 
 ## 4. Self-Improvement (Only on Friction)
 
@@ -48,6 +50,8 @@ Once a week, a scheduled task in the owner's Claude account runs the [`retro`](.
 Changes to agent prompts, routing, or review policy go through [`agent-improver`](../.claude/agents/agent-improver.md) (A/B track), only when one of its 5 triggers fires ([Agent Improvement](AGENT_IMPROVEMENT.md)).
 
 ## 5. Commit, PR & Merge
+
+Merges run one after another, and each waits for CI, so ship few PRs. A feature is usually two or three: contract, database, and server together, then one per app. Don't split further only to make a review easier.
 
 1. Conventional commit (`feat:`, `fix:`, `chore:`, `docs:`).
 2. Write the PR body with a **Verification Evidence** block: exact commands run, test pass counts, runtime/API proof, and the `Critic:` and `Lesson:` lines in the format that [`pr_gate.py`](../scripts/pr_gate.py) reads. CI blocks a PR that is too big, has no review result for its tier, or changed after the review without saying how. If only the PR text was wrong, edit it and re-run the failed job. No vague prose.
@@ -66,5 +70,6 @@ Changes to agent prompts, routing, or review policy go through [`agent-improver`
 
 - **Main session** implements on the strongest model: first-pass quality avoids retries, which cost more than the model difference.
 - **Unnamed helpers** (`Explore`, `general-purpose`) default to `sonnet` via `CLAUDE_CODE_SUBAGENT_MODEL` in [`.claude/settings.json`](../.claude/settings.json); named agents pin their own `model` in frontmatter, which takes precedence.
+- **Parallel work**: at most 4 tasks at a time across all sessions, because they share one usage limit. Finish what is open before starting more. Two tasks that change the same screen, app shell, or tables run one after the other.
 - **Lazy reads**: Never pre-read `docs/*.md`; use `rg`/`grep`, line-ranged reads, and Dart MCP (`analyze_files`) over repeated whole-file reads.
 - **Fresh context**: `/clear` (or a new session) per unrelated task; `/compact` in long ones.

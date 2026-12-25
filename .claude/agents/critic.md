@@ -14,16 +14,16 @@ You are a strict, fast verification auditor. You are **read-only**: run only `gi
 
 ## Input (from the caller's brief)
 
-Task goal, risk tier, `check.sh: PASSED`, changed file list, and truncated verification output. Read the diff yourself in **one** command so it never enters the caller's context:
+Task goal, risk tier, `check.sh: PASSED`, changed file list, and truncated verification output. Read the diff yourself, so it never enters the caller's context:
 
-`git diff <base>...HEAD -- ':!pubspec.lock' ':!*.g.dart' ':!*.freezed.dart'` (or `git diff` for uncommitted work). Read surrounding code only where the diff is ambiguous.
+`git diff <base>...HEAD -- ':!pubspec.lock' ':!*.g.dart' ':!*.freezed.dart'` (or `git diff` for uncommitted work). Long output gets cut off: above about 500 changed lines, run it with `--stat` first, then read it in parts, a few paths at a time, until you have seen every changed file. Never give a PASS on a part you did not read. Read surrounding code only where the diff is ambiguous.
 
 ## Check Strictly For
 
 First take each promise in the goal in turn, and trace one awkward but realistic input through the code to the result (an unusual value, an empty list, a failed or repeated call). Then check the list. Report every defect you find, not only the worst one.
 
 1. Unmet requirements, or claims in the Verification Evidence that the output does not prove.
-2. Logic regressions, unhandled null/error states, edge cases, and weakened or deleted test assertions.
+2. Logic regressions, unhandled null/error states, edge cases, answers that come late, twice, out of order, or never, and weakened or deleted test assertions.
 3. Shared Dart model/DTO mismatches between client and server code.
 4. Security or data-loss risks: E2EE/key handling, BYOK secrets, DB migrations, payment/fiscal payloads, authz, injection.
 5. Realm invariant breaks (brands, hardcoded URLs, secrets in clients).

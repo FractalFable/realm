@@ -12,7 +12,7 @@ Multi-app monorepo for **Realm** (Dart & Flutter shared platform + modular backe
 - [Monorepo & Linting](docs/MONOREPO.md) — Read when adding packages/dependencies or configuring `realm_lints`.
 - [Testing & Debugging](docs/TESTING_AND_DEBUGGING.md) — Read Sec 1–2 for unit/widget tests & Previews; Sec 3–5 only when live-debugging via DTD/VM Service or scaffolding `apps/*`.
 - [A2UI Architecture Note](docs/A2UI.md) — Read only when working on generative UI (`a2ui_flutter` / `a2ui_core`).
-- [AI Efficiency & Autonomy](docs/AI_EFFICIENCY.md) — **Read before any code task**: risk-tier routing, verification loop, 2-retry circuit breaker, self-improvement, PR delivery.
+- [AI Efficiency & Autonomy](docs/AI_EFFICIENCY.md) — **Read before any code task**: risk-tier routing, verification loop, circuit breaker, self-improvement, PR delivery.
 - [Model Routing](docs/MODEL_ROUTING.md) — Read only when choosing a subagent model or hitting quota limits.
 - [Code Review Policy](docs/REVIEW_POLICY.md) — Tier 1–4 path table, which tiers get `critic`, and on which model.
 - [Agent Improvement & Evals](docs/AGENT_IMPROVEMENT.md) — Read only when one of the 5 drift/failure triggers fires for `agent-improver`.
@@ -30,4 +30,4 @@ Multi-app monorepo for **Realm** (Dart & Flutter shared platform + modular backe
 - **Subagents** (`.claude/agents/`): `critic` (review), `web-researcher`, `security-auditor`, `doc-writer` (`> 3` files or `> 80` lines). Never spawn `agent-improver` on clean runs.
 - **Deterministic gate first**: `./scripts/check.sh --quiet --changed` must pass before `critic` or any runtime proof; pass `check.sh: PASSED` in the brief.
 - **Ship**: `./scripts/ship.py` checks, pushes, and opens the PR with auto-merge; don't do those steps by hand.
-- **Circuit breaker**: Max 2 fix attempts per failing check or `critic` FAIL, then stop and report.
+- **Circuit breaker**: Max 2 fix attempts per failing check, then stop and report. After a `critic` FAIL, fix and review again without asking the owner, within the limits in `docs/REVIEW_POLICY.md`.
