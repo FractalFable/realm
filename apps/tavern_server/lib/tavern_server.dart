@@ -109,6 +109,8 @@ export 'src/tables/repositories/table_repository.dart';
 export 'src/tables/services/table_service.dart';
 export 'src/tickets/repositories/ticket_repository.dart';
 export 'src/tickets/services/ticket_service.dart';
+export 'src/trivia/repositories/trivia_question_repository.dart'
+    hide readAnswers, readText;
 export 'src/venue/repositories/postgres_venue_repository.dart';
 export 'src/venue/repositories/venue_repository.dart';
 export 'src/venue_code/repositories/venue_code_repository.dart';
