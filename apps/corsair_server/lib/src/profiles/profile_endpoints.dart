@@ -29,5 +29,10 @@ void registerProfileEndpoints(
         email: current.details.email,
         request: body,
       ),
+    )
+    ..handleAs(
+      getLeaderboard,
+      anyone,
+      (_, _, body) async => Ok(await profiles.getLeaderboard(body)),
     );
 }

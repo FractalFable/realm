@@ -107,4 +107,60 @@ void main() {
       equals(EndReason.zeroLifeDamage),
     );
   });
+
+  test('Leaderboard, live match, and active match DTOs round-trip JSON', () {
+    final now = DateTime.utc(2026, 12, 25, 10);
+    const entry = LeaderboardEntryDto(
+      rank: 1,
+      accountId: 'acc-1',
+      handle: 'CaptainOne',
+      avatarSeed: 12,
+      mmr: 1240,
+      wins: 8,
+      losses: 2,
+    );
+    expect(LeaderboardEntryDto.fromJson(entry.toJson()), equals(entry));
+
+    const req = GetLeaderboardRequest(mode: .ranked, limit: 10);
+    expect(GetLeaderboardRequest.fromJson(req.toJson()), equals(req));
+    expect(
+      GetLeaderboardRequest.fromJson(const {'mode': 'casual'}).limit,
+      equals(25),
+    );
+
+    final board = LeaderboardResponse(mode: .ranked, entries: const [entry]);
+    final decodedBoard = LeaderboardResponse.fromJson(board.toJson());
+    expect(decodedBoard.mode, equals(QueueMode.ranked));
+    expect(decodedBoard.entries, equals(const [entry]));
+
+    final live = LiveMatchSummaryDto(
+      matchId: 'm-live',
+      mode: 'ranked',
+      p1Handle: 'Alice',
+      p2Handle: 'Bob',
+      actionCount: 7,
+      startedAt: now,
+    );
+    final decodedLiveList = LiveMatchListResponse.fromJson(
+      LiveMatchListResponse(matches: [live]).toJson(),
+    );
+    expect(decodedLiveList.matches, equals([live]));
+
+    final active = ActiveMatchSummaryDto(
+      matchId: 'm-active',
+      seat: .p2,
+      mode: 'room',
+      opponentHandle: 'Alice',
+      startedAt: now,
+    );
+    expect(
+      ActiveMatchResponse.fromJson(ActiveMatchResponse(match: active).toJson())
+          .match,
+      equals(active),
+    );
+    expect(
+      ActiveMatchResponse.fromJson(const ActiveMatchResponse().toJson()).match,
+      isNull,
+    );
+  });
 }

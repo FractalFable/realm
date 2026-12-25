@@ -126,6 +126,41 @@ WHERE account_id = ANY(@ids:_text::uuid[])'''),
     return {for (final row in rows) row[0]! as String: row[1]! as String};
   }
 
+  /// Lists top players ordered by rating for [mode], wins, and account ID.
+  ///
+  /// [limit] is clamped to `1..100`.
+  Future<List<LeaderboardEntryDto>> listLeaderboard(
+    QueueMode mode, {
+    int limit = 25,
+  }) async {
+    final clamped = limit.clamp(1, 100);
+    final sql = switch (mode) {
+      .ranked => Sql.named('''
+SELECT account_id::text, handle, avatar_seed, mmr_ranked, wins, losses
+FROM player_profiles
+ORDER BY mmr_ranked DESC, wins DESC, account_id ASC
+LIMIT @limit'''),
+      .casual => Sql.named('''
+SELECT account_id::text, handle, avatar_seed, mmr_casual, wins, losses
+FROM player_profiles
+ORDER BY mmr_casual DESC, wins DESC, account_id ASC
+LIMIT @limit'''),
+    };
+    final rows = await _pool.execute(sql, parameters: {'limit': clamped});
+    return [
+      for (var i = 0; i < rows.length; i++)
+        LeaderboardEntryDto(
+          rank: i + 1,
+          accountId: rows[i][0]! as String,
+          handle: rows[i][1]! as String,
+          avatarSeed: rows[i][2]! as int,
+          mmr: rows[i][3]! as int,
+          wins: rows[i][4]! as int,
+          losses: rows[i][5]! as int,
+        ),
+    ];
+  }
+
   /// Records a completed match outcome and applies Elo rating deltas for
   /// `casual` and `ranked` modes.
   Future<void> recordMatchOutcome({
