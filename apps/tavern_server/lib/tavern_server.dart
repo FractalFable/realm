@@ -13,6 +13,8 @@ import 'src/calls/endpoints/table_call_endpoints.dart';
 import 'src/calls/services/table_call_service.dart';
 import 'src/cash_reports/endpoints/cash_report_endpoints.dart';
 import 'src/cash_reports/services/cash_report_service.dart';
+import 'src/checklists/endpoints/checklist_endpoints.dart';
+import 'src/checklists/services/checklist_service.dart';
 import 'src/events/endpoints/event_endpoints.dart';
 import 'src/events/services/event_service.dart';
 import 'src/fiscal/endpoints/fiscal_endpoints.dart';
@@ -78,6 +80,8 @@ export 'src/calls/repositories/table_call_repository.dart';
 export 'src/calls/services/table_call_service.dart';
 export 'src/cash_reports/repositories/cash_report_repository.dart';
 export 'src/cash_reports/services/cash_report_service.dart';
+export 'src/checklists/repositories/checklist_repository.dart';
+export 'src/checklists/services/checklist_service.dart';
 export 'src/db/tavern_database.dart';
 export 'src/events/repositories/event_repository.dart';
 export 'src/events/services/event_service.dart';
@@ -156,6 +160,7 @@ export 'src/weather/weather_provider.dart';
 /// and staff take payments for their [bills] and move them to other tables.
 /// With [takeaway], guests also order without a table, if [capabilities] has it
 /// turned on.
+/// They tick off what they have to do in the [checklists].
 /// At the end of a shift they count what they took in [cashReports].
 /// With online ordering, guests can also send [calls] to the staff, and make
 /// [onlinePayments] once the venue has a key for that.
@@ -191,6 +196,7 @@ RelicApp createTavernServerApp({
   CashReportService? cashReports,
   ShiftService? shifts,
   RecipeService? recipes,
+  ChecklistService? checklists,
   EventService? events,
   TriviaService? trivia,
   IntegrationService? integrations,
@@ -301,6 +307,9 @@ RelicApp createTavernServerApp({
         }
         if (recipes != null) {
           registerRecipeEndpoints(app, recipes, staff.auth);
+        }
+        if (checklists != null) {
+          registerChecklistEndpoints(app, checklists, staff.auth);
         }
         if (events != null && capabilities.eventsEnabled) {
           registerEventEndpoints(
