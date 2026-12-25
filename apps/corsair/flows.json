@@ -41,6 +41,23 @@
         "--expect",
         "Solo Bot"
       ]
+    },
+    {
+      "name": "action_log_and_mobile_layout",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_toggle_opponent_board",
+        "--tap",
+        "corsair_hand_sheet_toggle",
+        "--tap",
+        "corsair_combat_log",
+        "--expect",
+        "Action Log",
+        "--tap",
+        "corsair_log_filter_mine"
+      ]
     }
   ]
 }

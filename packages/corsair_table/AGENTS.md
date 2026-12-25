@@ -7,7 +7,7 @@
   - `TableMode`, `TableState`, `TableIdle`, `TableConnecting`, `TableActive`, `TableError`, `ProjectedGameStateMetrics`
   - `TableCubit`
   - `GameTableScreen`, `BoardCardTile`, `CardBackTile`, `cardColorAccent`, `cardKeywordLabel`
-  - `showCardInspectorDialog`, `showCombatLogSheet`, `showTrashViewerDialog`, `showReplaceCharacterDialog`, `confirmConcedeDialog`
+  - `showCardInspectorDialog`, `showActionLogSheet`, `ActionLogSheet`, `ActionLogFilter`, `showCombatLogSheet`, `showTrashViewerDialog`, `showReplaceCharacterDialog`, `confirmConcedeDialog`
 - **Commands**: `dart format packages/corsair_table`, `dart analyze --fatal-infos packages/corsair_table`, `(cd packages/corsair_table && flutter test --reporter=failures-only)`.
 - **Invariants**:
   - Zero copyrighted or trademarked franchise names, card codes, images, or resource names; always display `catalog.manifest.resourceLabel` (defaulting to `Energy`).
