@@ -2,6 +2,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../deck_share_code.dart';
 import '../repositories/deck_repository.dart';
 import 'deck_builder_state.dart';
 
@@ -43,7 +44,12 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   /// Switches the active draft to [deck] and validates it against [catalog].
   void selectDeck(SavedDeckDto deck) {
     if (state case final DeckBuilderReady ready) {
-      final issues = _validate(deck.name, deck.leaderId, deck.mainDeck);
+      final issues = _validate(
+        deck.name,
+        deck.leaderId,
+        deck.mainDeck,
+        formatId: ready.selectedFormatId,
+      );
       emit(
         ready.copyWith(
           activeDeckId: () => deck.id,
@@ -63,7 +69,12 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   void createNewDeck(CardColor starterColor) {
     if (state case final DeckBuilderReady ready) {
       final draft = _newDraftForColor(starterColor);
-      final issues = _validate(draft.name, draft.leaderId, draft.mainDeck);
+      final issues = _validate(
+        draft.name,
+        draft.leaderId,
+        draft.mainDeck,
+        formatId: ready.selectedFormatId,
+      );
       emit(
         ready.copyWith(
           activeDeckId: () => null,
@@ -99,7 +110,12 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         );
         return;
       }
-      final issues = _validate(ready.draftName, card.id, ready.entries);
+      final issues = _validate(
+        ready.draftName,
+        card.id,
+        ready.entries,
+        formatId: ready.selectedFormatId,
+      );
       emit(
         ready.copyWith(
           leaderId: card.id,
@@ -156,7 +172,10 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         return;
       }
 
-      final maxAllowed = catalog.maxCopiesFor(card.baseCardId);
+      final maxAllowed = catalog.maxCopiesFor(
+        card.baseCardId,
+        format: ready.selectedFormat(catalog),
+      );
       if (maxAllowed == 0) {
         emit(
           ready.copyWith(
@@ -189,7 +208,12 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         nextEntries.add(DeckEntry(cardId: card.id, count: 1));
       }
 
-      final issues = _validate(ready.draftName, ready.leaderId, nextEntries);
+      final issues = _validate(
+        ready.draftName,
+        ready.leaderId,
+        nextEntries,
+        formatId: ready.selectedFormatId,
+      );
       emit(
         ready.copyWith(
           entries: nextEntries,
@@ -221,7 +245,12 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
           count: existing.count - 1,
         );
       }
-      final issues = _validate(ready.draftName, ready.leaderId, nextEntries);
+      final issues = _validate(
+        ready.draftName,
+        ready.leaderId,
+        nextEntries,
+        formatId: ready.selectedFormatId,
+      );
       emit(
         ready.copyWith(
           entries: nextEntries,
@@ -252,15 +281,93 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     }
   }
 
-  /// Parses standard `<count>x<cardId>` text decklist [text] via
-  /// [parseDeckListText], updating the active draft when a Leader is found.
+  /// Selects a [GameFormat] by [formatId] (`null` for all packs) and
+  /// re-validates the active draft.
+  void setFormat(String? formatId) {
+    if (state case final DeckBuilderReady ready) {
+      final resolved = formatId == null ? null : catalog.formatById(formatId);
+      if (formatId != null && resolved == null) {
+        emit(
+          ready.copyWith(statusMessage: () => 'Unknown format "$formatId".'),
+        );
+        return;
+      }
+      if (ready.selectedFormatId == resolved?.id) {
+        return;
+      }
+      final issues = _validate(
+        ready.draftName,
+        ready.leaderId,
+        ready.entries,
+        formatId: resolved?.id,
+      );
+      emit(
+        ready.copyWith(
+          selectedFormatId: () => resolved?.id,
+          validationIssues: issues,
+          statusMessage: () => null,
+        ),
+      );
+    }
+  }
+
+  /// Parses `<count>x<cardId>` text or a versioned `CSR1.` share code,
+  /// updating the active draft when a Leader is found.
   DeckParseResult importFromText(String text) {
-    final currentName = switch (state) {
+    final current = state;
+    final currentName = switch (current) {
       DeckBuilderReady(:final draftName) when draftName.trim().isNotEmpty =>
         draftName,
       _ => 'Imported Deck',
     };
-    final result = parseDeckListText(text, catalog: catalog, name: currentName);
+    final formatId = current is DeckBuilderReady
+        ? current.selectedFormatId
+        : null;
+
+    var resolvedText = text;
+    if (looksLikeDeckShareCode(text)) {
+      try {
+        resolvedText = decodeDeckShareCode(text);
+      } on FormatException catch (error) {
+        final issue = DeckValidationIssue(
+          code: .syntaxError,
+          message: error.message,
+        );
+        if (current is DeckBuilderReady) {
+          emit(current.copyWith(statusMessage: () => error.message));
+        }
+        return DeckParseResult(issues: [issue]);
+      }
+    }
+
+    final parsedResult = parseDeckListText(
+      resolvedText,
+      catalog: catalog,
+      name: currentName,
+    );
+    final result = parsedResult.deck != null && formatId != null
+        ? DeckParseResult(
+            deck: parsedResult.deck,
+            issues: [
+              for (final issue in parsedResult.issues)
+                if (issue.code == .syntaxError ||
+                    issue.code == .nonPositiveCount ||
+                    issue.code == .multipleLeaders ||
+                    (issue.code == .unknownCard &&
+                        issue.cardId != parsedResult.deck!.leaderId &&
+                        !parsedResult.deck!.mainDeck.any(
+                          (e) => e.cardId == issue.cardId,
+                        )))
+                  issue,
+              ...validateDeck(
+                parsedResult.deck!,
+                catalog,
+                format: catalog.formatById(formatId),
+              ),
+            ],
+          )
+        : parsedResult;
+
     if (state case final DeckBuilderReady ready) {
       if (result.deck case final parsed?) {
         final message = result.isValid
@@ -289,6 +396,12 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   /// [formatDeckListText].
   String exportToText() => switch (state) {
     final DeckBuilderReady ready => formatDeckListText(ready.toDeckList()),
+    _ => '',
+  };
+
+  /// Encodes the active draft as a versioned `CSR1.` share code.
+  String exportShareCode() => switch (state) {
+    final DeckBuilderReady ready => encodeDeckShareCode(ready.toDeckList()),
     _ => '',
   };
 
@@ -330,7 +443,12 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         } else {
           updatedDecks.add(saved);
         }
-        final issues = _validate(saved.name, saved.leaderId, saved.mainDeck);
+        final issues = _validate(
+          saved.name,
+          saved.leaderId,
+          saved.mainDeck,
+          formatId: latest.selectedFormatId,
+        );
         emit(
           latest.copyWith(
             decks: updatedDecks,
@@ -371,6 +489,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
           statusMessage: 'Discarded unsaved draft.',
           searchQuery: current.searchQuery,
           typeFilter: current.typeFilter,
+          selectedFormatId: current.selectedFormatId,
         ),
       );
       return true;
@@ -396,6 +515,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
             statusMessage: 'Deleted "${current.draftName}".',
             searchQuery: latest.searchQuery,
             typeFilter: latest.typeFilter,
+            selectedFormatId: latest.selectedFormatId,
           ),
         );
         return true;
@@ -418,6 +538,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     String? statusMessage,
     String searchQuery = '',
     CardType? typeFilter,
+    String? selectedFormatId,
   }) {
     if (decks.isNotEmpty) {
       var selected = decks.first;
@@ -433,6 +554,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         selected.name,
         selected.leaderId,
         selected.mainDeck,
+        formatId: selectedFormatId,
       );
       return DeckBuilderReady(
         decks: decks,
@@ -443,6 +565,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         validationIssues: issues,
         searchQuery: searchQuery,
         typeFilter: typeFilter,
+        selectedFormatId: selectedFormatId,
         statusMessage: statusMessage,
       );
     }
@@ -452,6 +575,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       fallback.name,
       fallback.leaderId,
       fallback.mainDeck,
+      formatId: selectedFormatId,
     );
     return DeckBuilderReady(
       decks: const [],
@@ -461,6 +585,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       validationIssues: issues,
       searchQuery: searchQuery,
       typeFilter: typeFilter,
+      selectedFormatId: selectedFormatId,
       statusMessage: statusMessage,
     );
   }
@@ -496,10 +621,12 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   List<DeckValidationIssue> _validate(
     String name,
     String leaderId,
-    List<DeckEntry> entries,
-  ) => validateDeck(
+    List<DeckEntry> entries, {
+    String? formatId,
+  }) => validateDeck(
     DeckList(name: name, leaderId: leaderId, mainDeck: entries),
     catalog,
+    format: formatId == null ? null : catalog.formatById(formatId),
   );
 }
 

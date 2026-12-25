@@ -41,6 +41,7 @@ final class DeckBuilderReady extends DeckBuilderState {
     this.activeDeckId,
     this.searchQuery = '',
     this.typeFilter,
+    this.selectedFormatId,
     this.isSaving = false,
     this.statusMessage,
   }) : decks = List.unmodifiable(decks),
@@ -72,11 +73,18 @@ final class DeckBuilderReady extends DeckBuilderState {
   /// Optional non-leader card type filter over the card pool.
   final CardType? typeFilter;
 
+  /// Selected [GameFormat.id] for legality checks, or `null` for all packs.
+  final String? selectedFormatId;
+
   /// Whether a save or delete request is currently in flight.
   final bool isSaving;
 
   /// Optional one-shot feedback message (e.g. copy limit reached, saved).
   final String? statusMessage;
+
+  /// Resolves the active [GameFormat] from [catalog], or `null` for all packs.
+  GameFormat? selectedFormat(CardCatalog catalog) =>
+      selectedFormatId == null ? null : catalog.formatById(selectedFormatId!);
 
   /// Total number of cards currently in [entries].
   int get totalMainDeckCards =>
@@ -172,6 +180,7 @@ final class DeckBuilderReady extends DeckBuilderState {
     List<DeckValidationIssue>? validationIssues,
     String? searchQuery,
     CardType? Function()? typeFilter,
+    String? Function()? selectedFormatId,
     bool? isSaving,
     String? Function()? statusMessage,
   }) => DeckBuilderReady(
@@ -183,6 +192,9 @@ final class DeckBuilderReady extends DeckBuilderState {
     validationIssues: validationIssues ?? this.validationIssues,
     searchQuery: searchQuery ?? this.searchQuery,
     typeFilter: typeFilter != null ? typeFilter() : this.typeFilter,
+    selectedFormatId: selectedFormatId != null
+        ? selectedFormatId()
+        : this.selectedFormatId,
     isSaving: isSaving ?? this.isSaving,
     statusMessage: statusMessage != null ? statusMessage() : this.statusMessage,
   );
@@ -196,6 +208,7 @@ final class DeckBuilderReady extends DeckBuilderState {
           other.leaderId == leaderId &&
           other.searchQuery == searchQuery &&
           other.typeFilter == typeFilter &&
+          other.selectedFormatId == selectedFormatId &&
           other.isSaving == isSaving &&
           other.statusMessage == statusMessage &&
           _savedDeckListEquals(other.decks, decks) &&
@@ -209,6 +222,7 @@ final class DeckBuilderReady extends DeckBuilderState {
     leaderId,
     searchQuery,
     typeFilter,
+    selectedFormatId,
     isSaving,
     statusMessage,
     Object.hashAll(

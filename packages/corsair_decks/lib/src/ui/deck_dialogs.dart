@@ -99,24 +99,30 @@ Future<String?> showLeaderPickerDialog(
 }
 
 /// Opens the Import / Export Text decklist dialog using `<count>x<cardId>`
-/// lines (e.g. `1xEX01-001\n4xEX01-002`).
+/// lines (e.g. `1xEX01-001\n4xEX01-002`) or versioned `CSR1.` share codes.
 Future<void> showImportExportDialog(
   BuildContext context, {
   required String initialText,
   required DeckParseResult Function(String text) onImport,
+  String? initialShareCode,
 }) => showDialog<void>(
   context: context,
-  builder: (context) =>
-      _ImportExportDialog(initialText: initialText, onImport: onImport),
+  builder: (context) => _ImportExportDialog(
+    initialText: initialText,
+    initialShareCode: initialShareCode,
+    onImport: onImport,
+  ),
 );
 
 class _ImportExportDialog extends StatefulWidget {
   const _ImportExportDialog({
     required this.initialText,
     required this.onImport,
+    this.initialShareCode,
   });
 
   final String initialText;
+  final String? initialShareCode;
   final DeckParseResult Function(String text) onImport;
 
   @override
@@ -127,27 +133,31 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.initialText,
   );
+  late final TextEditingController _shareCodeController = TextEditingController(
+    text: widget.initialShareCode ?? '',
+  );
   List<DeckValidationIssue> _issues = const [];
   String? _copiedNotice;
 
   @override
   void dispose() {
     _controller.dispose();
+    _shareCodeController.dispose();
     super.dispose();
   }
 
-  Future<void> _copyToClipboard() async {
-    await Clipboard.setData(ClipboardData(text: _controller.text));
+  Future<void> _copyToClipboard(String value, String notice) async {
+    await Clipboard.setData(ClipboardData(text: value));
     if (!mounted) {
       return;
     }
     setState(() {
-      _copiedNotice = 'Copied decklist to clipboard.';
+      _copiedNotice = notice;
     });
   }
 
-  void _handleImport() {
-    final result = widget.onImport(_controller.text);
+  void _handleImport(String rawInput) {
+    final result = widget.onImport(rawInput);
     if (result.deck != null && result.issues.isEmpty) {
       Navigator.of(context).pop();
       return;
@@ -174,9 +184,48 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
           crossAxisAlignment: .stretch,
           spacing: 12,
           children: [
+            if (widget.initialShareCode != null) ...[
+              Semantics(
+                identifier: 'corsair_decks_share_code_field',
+                child: TextField(
+                  key: const ValueKey('corsair_decks_share_code_field'),
+                  controller: _shareCodeController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Share Code (CSR1)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Semantics(
+                    identifier: 'corsair_decks_copy_code_button',
+                    child: OutlinedButton(
+                      key: const ValueKey('corsair_decks_copy_code_button'),
+                      onPressed: () => _copyToClipboard(
+                        _shareCodeController.text,
+                        'Copied share code to clipboard.',
+                      ),
+                      child: const Text('Copy Code'),
+                    ),
+                  ),
+                  Semantics(
+                    identifier: 'corsair_decks_import_code_button',
+                    child: FilledButton.tonal(
+                      key: const ValueKey('corsair_decks_import_code_button'),
+                      onPressed: () => _handleImport(_shareCodeController.text),
+                      child: const Text('Import Code'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             Text(
               'Format: one card per line as <count>x<cardId> '
-              '(e.g. 1xEX01-001 and 4xEX01-002).',
+              '(e.g. 1xEX01-001 and 4xEX01-002), or a CSR1. share code.',
               style: textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -234,7 +283,10 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
           identifier: 'corsair_decks_copy_text_button',
           child: TextButton(
             key: const ValueKey('corsair_decks_copy_text_button'),
-            onPressed: _copyToClipboard,
+            onPressed: () => _copyToClipboard(
+              _controller.text,
+              'Copied decklist to clipboard.',
+            ),
             child: const Text('Copy Text'),
           ),
         ),
@@ -250,7 +302,7 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
           identifier: 'corsair_decks_apply_import_button',
           child: FilledButton(
             key: const ValueKey('corsair_decks_apply_import_button'),
-            onPressed: _handleImport,
+            onPressed: () => _handleImport(_controller.text),
             child: const Text('Import'),
           ),
         ),
