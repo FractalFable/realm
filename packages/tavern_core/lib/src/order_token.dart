@@ -2,7 +2,8 @@ import 'package:meta/meta.dart';
 
 import 'random_code.dart';
 
-/// The secret that shows a guest their own order, and nothing else.
+/// The secret that shows a guest their own order, or their own reservation, and
+/// nothing else.
 ///
 /// The guest's app makes it before it sends the order. If the answer gets lost,
 /// it sends the same order with the same token again, and the server knows that
