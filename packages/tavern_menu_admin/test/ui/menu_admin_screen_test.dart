@@ -134,7 +134,64 @@ void main() {
     await tap(tester, 'edit');
     await tap(tester, 'save_button');
     expect(_key('save_dialog'), findsNothing);
-    expect(repository.menu, before); // Also the German name.
+    expect(repository.menu, before); // Also the French name.
+  });
+
+  testWidgets('an item gets texts in more languages', (tester) async {
+    await pump(tester);
+    await tap(tester, 'item_menu_lemonade');
+    await tap(tester, 'edit');
+    // The menu has German already, on another item.
+    expect(find.text('Name in German'), findsOneWidget);
+    expect(_key('add_de'), findsNothing);
+    expect(_key('name_it_field'), findsNothing);
+    await tap(tester, 'add_it');
+    await tap(tester, 'add_hr');
+    expect(_key('add_it'), findsNothing);
+    await type(tester, 'name_it', 'Limonata');
+    await type(tester, 'name_hr', 'x' * 121);
+    await type(tester, 'description_it', 'Fresca');
+    await tap(tester, 'save_button');
+    expect(_key('save_dialog'), findsOneWidget); // One name is too long.
+    await type(tester, 'name_hr', '');
+    await tap(tester, 'save_button');
+    expect(_key('save_dialog'), findsNothing);
+    expect(
+      items().last.name,
+      LocalizedText(const {'en': 'Lemonade', 'it': 'Limonata'}),
+    );
+    expect(items().last.description, LocalizedText(const {'it': 'Fresca'}));
+  });
+
+  testWidgets('a category and its options get them too', (tester) async {
+    repository.menu = milkMenu;
+    await pump(tester);
+    await tap(tester, 'category_menu_food');
+    await tap(tester, 'edit');
+    await tap(tester, 'add_hr');
+    await type(tester, 'name_hr', 'Hrana');
+    await tap(tester, 'save_button');
+    expect(
+      repository.menu.categories.last.name,
+      LocalizedText(const {'en': 'Food', 'hr': 'Hrana'}),
+    );
+    await tap(tester, 'group_menu_milk');
+    await tap(tester, 'edit');
+    await tap(tester, 'add_it');
+    await type(tester, 'name_it', 'Latte');
+    await type(tester, 'option_0_name_it', 'Latte di mucca');
+    await type(tester, 'option_1_name_hr', 'Zobeno mlijeko');
+    await tap(tester, 'save_button');
+    final group = repository.menu.optionGroups.single;
+    expect(group.name, LocalizedText(const {'en': 'Milk', 'it': 'Latte'}));
+    expect(group.options.map((option) => option.name), [
+      LocalizedText(const {
+        'en': "Cow's milk",
+        'it': 'Latte di mucca',
+        'fr': 'Lait',
+      }),
+      LocalizedText(const {'en': 'Oat milk', 'hr': 'Zobeno mlijeko'}),
+    ]);
   });
 
   testWidgets('keeps the currency of the menu, also an old one', (
@@ -314,7 +371,7 @@ void main() {
     await tap(tester, 'save_button');
     expect(
       find.text('Enter a name in at least one language.'),
-      findsNWidgets(6),
+      findsNWidgets(9), // Three names, also in German, as on the menu.
     );
     expect(find.text('Enter a price such as 4.55.'), findsOneWidget);
 
@@ -467,6 +524,8 @@ void main() {
     await tap(tester, 'item_menu_lager');
     await tap(tester, 'edit');
     expect(find.text('3,80'), findsOneWidget);
+    expect(find.text('Ime v nemščini'), findsOneWidget);
+    expect(find.text('Dodaj italijanščino'), findsOneWidget);
   });
 
   for (final (brightness, seed, size) in const [

@@ -8,7 +8,7 @@ Admins bring in a menu from Excel, LibreOffice, Google Sheets, or any program th
 
 ## Columns
 
-One row per item. The first row names the columns, in any order. `en` can be any language code, such as `sl` or `pt-BR`, with one column per language.
+One row per item. The first row names the columns, in any order. `en` can be any language code, such as `sl` or `pt-BR`, with one column per language. The download has columns for the languages of the guest app: `en`, `sl`, `de`, `it`, and `hr`. Leave those you do not need empty: guests then see English, or another language that the text has.
 
 | Column | Needed | Holds |
 | :--- | :--- | :--- |
@@ -21,7 +21,7 @@ One row per item. The first row names the columns, in any order. `en` can be any
 | `currency` | Only on an empty menu | Such as `EUR`. All prices share one |
 | `id` | No | Which item this is. The download fills it in; leave it empty for new items |
 
-Allergens: `gluten`, `crustaceans`, `eggs`, `fish`, `peanuts`, `soybeans`, `milk`, `nuts`, `celery`, `mustard`, `sesame`, `sulphites`, `lupin`, `molluscs`, or their Slovenian names as in the app.
+Allergens: `gluten`, `crustaceans`, `eggs`, `fish`, `peanuts`, `soybeans`, `milk`, `nuts`, `celery`, `mustard`, `sesame`, `sulphites`, `lupin`, `molluscs`, or their names as in the guest app, in any of its languages.
 
 ```csv
 category_en,category_sl,station,name_en,name_sl,price,currency,allergens

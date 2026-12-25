@@ -32,10 +32,7 @@ enum MenuAdminStrings {
         'switch instead.',
     deleteCategoryQuestion: 'The empty category disappears from the menu.',
     notEmpty: 'Delete the items in this category first, or edit them to move them to another one.',
-    nameEn: 'Name in English',
-    nameSl: 'Name in Slovenian',
-    descriptionEn: 'Description in English (optional)',
-    descriptionSl: 'Description in Slovenian (optional)',
+    moreLanguages: 'More languages for guests. Where a text is missing, they see it in English, or in another language that it has.',
     category: 'Category',
     station: 'Made by',
     bar: 'Bar',
@@ -129,10 +126,7 @@ enum MenuAdminStrings {
         'uporabite stikalo.',
     deleteCategoryQuestion: 'Prazna kategorija bo izginila z menija.',
     notEmpty: 'Najprej izbrišite izdelke v tej kategoriji ali jih z urejanjem prestavite v drugo.',
-    nameEn: 'Ime v angleščini',
-    nameSl: 'Ime v slovenščini',
-    descriptionEn: 'Opis v angleščini (neobvezno)',
-    descriptionSl: 'Opis v slovenščini (neobvezno)',
+    moreLanguages: 'Več jezikov za goste. Kjer besedilo manjka, ga vidijo v angleščini ali v drugem jeziku, v katerem obstaja.',
     category: 'Kategorija',
     station: 'Pripravi',
     bar: 'Točilnica',
@@ -225,10 +219,7 @@ enum MenuAdminStrings {
     required this.deleteQuestion,
     required this.deleteCategoryQuestion,
     required this.notEmpty,
-    required this.nameEn,
-    required this.nameSl,
-    required this.descriptionEn,
-    required this.descriptionSl,
+    required this.moreLanguages,
     required this.category,
     required this.station,
     required this.bar,
@@ -303,10 +294,7 @@ enum MenuAdminStrings {
   final String deleteQuestion;
   final String deleteCategoryQuestion;
   final String notEmpty;
-  final String nameEn;
-  final String nameSl;
-  final String descriptionEn;
-  final String descriptionSl;
+  final String moreLanguages;
   final String category;
 
   /// Asks who makes the items of a category.
@@ -368,6 +356,41 @@ enum MenuAdminStrings {
           .locale
           .languageCode] ??
       en;
+
+  /// Label of the name in [language].
+  String nameIn(GuestLanguage language) => switch (this) {
+    en => 'Name in ${_english(language)}',
+    sl => 'Ime v ${_slovenian(language)}i',
+  };
+
+  /// Label of the description in [language].
+  String descriptionIn(GuestLanguage language) => switch (this) {
+    en => 'Description in ${_english(language)} (optional)',
+    sl => 'Opis v ${_slovenian(language)}i (neobvezno)',
+  };
+
+  /// Label of the button that shows the fields for [language].
+  String addLanguage(GuestLanguage language) => switch (this) {
+    en => 'Add ${_english(language)}',
+    sl => 'Dodaj ${_slovenian(language)}o',
+  };
+
+  static String _english(GuestLanguage language) => switch (language) {
+    .en => 'English',
+    .sl => 'Slovenian',
+    .de => 'German',
+    .it => 'Italian',
+    .hr => 'Croatian',
+  };
+
+  /// Without its ending.
+  static String _slovenian(GuestLanguage language) => switch (language) {
+    .en => 'angleščin',
+    .sl => 'slovenščin',
+    .de => 'nemščin',
+    .it => 'italijanščin',
+    .hr => 'hrvaščin',
+  };
 
   /// Formats [money] the way this language writes it.
   String formatPrice(Money money) => NumberFormat.simpleCurrency(

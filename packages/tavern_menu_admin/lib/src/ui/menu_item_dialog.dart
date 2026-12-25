@@ -54,6 +54,7 @@ class _ItemDialog extends StatefulWidget {
 }
 
 class _ItemDialogState extends State<_ItemDialog> {
+  late final _languages = languagesOf(widget.menu);
   late final _name = TextEditors(widget.item?.name);
   late final _description = TextEditors(widget.item?.description);
   late final _price = TextEditingController();
@@ -102,7 +103,12 @@ class _ItemDialogState extends State<_ItemDialog> {
       title: widget.item == null ? strings.addItem : strings.editItem,
       send: _send,
       fields: [
-        ...nameFields(strings, _name),
+        ...nameFields(strings, _name, languages: _languages),
+        if (_languages.length < GuestLanguage.values.length)
+          MoreLanguages(
+            shown: _languages,
+            onAdd: (language) => setState(() => _languages.add(language)),
+          ),
         _currency.priceField(
           strings,
           id: 'price',
@@ -113,18 +119,15 @@ class _ItemDialogState extends State<_ItemDialog> {
         AllergenChoice(chosen: _allergens),
         if (widget.hasOptions && widget.menu.optionGroups.isNotEmpty)
           _groupChoice(context, strings),
-        for (final (language, label) in [
-          ('en', strings.descriptionEn),
-          ('sl', strings.descriptionSl),
-        ])
+        for (final language in GuestLanguage.values.where(_languages.contains))
           MenuTextField(
-            id: 'description_$language',
-            label: label,
+            id: 'description_${language.name}',
+            label: strings.descriptionIn(language),
             controller: _description.byLanguage[language]!,
             maxLines: 4,
             validator: (text) =>
                 text.trim().isEmpty ||
-                    isMenuDescription(LocalizedText({language: text}))
+                    isMenuDescription(LocalizedText({language.name: text}))
                 ? null
                 : strings.invalidDescription,
           ),

@@ -21,7 +21,7 @@ Future<void> editOptionGroup(
     context: context,
     barrierDismissible: false, // A stray tap would lose what is typed.
     builder: (_) => _GroupDialog(
-      currencyCode: menu.currencyCode,
+      menu: menu,
       group: group,
       send: (request) => cubit.change((menu) => menu.saveOptionGroup(request)),
     ),
@@ -42,12 +42,12 @@ class _OptionEditors(final MenuOptionDto? option, String price) {
 
 class _GroupDialog extends StatefulWidget {
   const _GroupDialog({
-    required this.currencyCode,
+    required this.menu,
     required this.group,
     required this.send,
   });
 
-  final String? currencyCode;
+  final MenuDto menu;
   final OptionGroupDto? group;
   final Future<ApiResult<void>> Function(SaveOptionGroupRequest request) send;
 
@@ -56,8 +56,9 @@ class _GroupDialog extends StatefulWidget {
 }
 
 class _GroupDialogState extends State<_GroupDialog> {
+  late final _languages = languagesOf(widget.menu);
   late final _name = TextEditors(widget.group?.name);
-  late final _currency = CurrencyEditor(widget.currencyCode);
+  late final _currency = CurrencyEditor(widget.menu.currencyCode);
   late int _min = widget.group?.min ?? 1;
   late int _max = widget.group?.max ?? 1;
 
@@ -131,7 +132,12 @@ class _GroupDialogState extends State<_GroupDialog> {
       title: widget.group == null ? strings.addGroup : strings.editGroup,
       send: _send,
       fields: [
-        ...nameFields(strings, _name),
+        ...nameFields(strings, _name, languages: _languages),
+        if (_languages.length < GuestLanguage.values.length)
+          MoreLanguages(
+            shown: _languages,
+            onAdd: (language) => setState(() => _languages.add(language)),
+          ),
         _count(
           id: 'min',
           label: strings.atLeast,
@@ -236,7 +242,12 @@ class _GroupDialogState extends State<_GroupDialog> {
                   ),
               ],
             ),
-            ...nameFields(strings, option.name, prefix: 'option_${index}_'),
+            ...nameFields(
+              strings,
+              option.name,
+              languages: _languages,
+              prefix: 'option_${index}_',
+            ),
             _currency.priceField(
               strings,
               id: 'option_${index}_price',

@@ -8,6 +8,7 @@ final lager = MenuItemDto(
     'en': 'House lager',
     'sl': 'Hišno pivo',
     'de': 'Hausbier',
+    'fr': 'Bière maison',
   }),
   description: LocalizedText(const {'en': 'Crisp'}),
   price: Money(minorUnits: 380, currencyCode: 'EUR'),
@@ -38,7 +39,7 @@ final sampleMenu = MenuDto(
 
 final cow = MenuOptionDto(
   id: 'cow',
-  name: LocalizedText(const {'en': "Cow's milk", 'de': 'Kuhmilch'}),
+  name: LocalizedText(const {'en': "Cow's milk", 'fr': 'Lait'}),
   price: Money(minorUnits: 0, currencyCode: 'EUR'),
   allergens: const {.milk},
 );
