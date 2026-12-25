@@ -18,6 +18,16 @@ String? tableCodeIn(Uri address) => switch (address.pathSegments) {
   _ => null,
 };
 
+/// Whether [address] is the big screen for a quiz, `/quiz`.
+bool isQuizBoard(Uri address) => switch (address.pathSegments) {
+  ['quiz', ...] => true,
+  _ => false,
+};
+
+/// The language in [address], such as `/quiz?lang=sl` for a television whose
+/// own language is another one, or `null`.
+String? languageIn(Uri address) => address.queryParameters['lang'];
+
 /// Root Flutter web shell for Tavern guests, who order from a table QR link or
 /// to take away.
 class TavernGuestApp extends StatefulWidget {
@@ -35,6 +45,8 @@ class TavernGuestApp extends StatefulWidget {
     required this.openPaymentPage,
     required this.tableCode,
     super.key,
+    this.showsQuizBoard = false,
+    this.languageCode,
     this.themeMode = .system,
   });
 
@@ -72,6 +84,12 @@ class TavernGuestApp extends StatefulWidget {
   /// offers that, and else only look at the menu.
   final String? tableCode;
 
+  /// Whether this is a big screen that shows only the quiz.
+  final bool showsQuizBoard;
+
+  /// The language to start with, or `null` for the one of the browser.
+  final String? languageCode;
+
   /// Theme brightness mode used by [MaterialApp].
   final ThemeMode themeMode;
 
@@ -81,7 +99,8 @@ class TavernGuestApp extends StatefulWidget {
 
 class _TavernGuestAppState extends State<TavernGuestApp> {
   late MenuLanguage _language = MenuLanguage.fromCode(
-    widget.savedLanguage.read() ??
+    widget.languageCode ??
+        widget.savedLanguage.read() ??
         WidgetsBinding.instance.platformDispatcher.locale.languageCode,
   );
 
@@ -92,6 +111,15 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
   @override
   Widget build(BuildContext context) {
     final VenueBootstrap(:branding, :capabilities) = widget.bootstrap;
+    if (widget.showsQuizBoard && capabilities.triviaEnabled) {
+      return BlocProvider(
+        create: (_) => TriviaCubit(widget.triviaRepository, code: null),
+        child: _frame(
+          branding,
+          TriviaBoard(venueName: branding.name, languageCode: _language.name),
+        ),
+      );
+    }
     final canOrder =
         capabilities.onlineOrderingEnabled &&
         (widget.tableCode != null || capabilities.takeawayEnabled);
@@ -143,15 +171,20 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
     );
   }
 
+  Widget _frame(VenueBranding branding, Widget home) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    title: branding.name,
+    theme: buildRealmTheme(branding),
+    darkTheme: buildRealmTheme(branding, brightness: .dark),
+    themeMode: widget.themeMode,
+    home: home,
+  );
+
   Widget _app(VenueBranding branding, {required bool canOrder}) {
     final languageCode = _language.name;
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: branding.name,
-      theme: buildRealmTheme(branding),
-      darkTheme: buildRealmTheme(branding, brightness: .dark),
-      themeMode: widget.themeMode,
-      home: Scaffold(
+    return _frame(
+      branding,
+      Scaffold(
         key: const ValueKey('tavern_guest_scaffold'),
         appBar: AppBar(
           title: VenueTitle(branding: branding),

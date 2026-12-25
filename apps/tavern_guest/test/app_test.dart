@@ -39,6 +39,8 @@ void main() {
     bool payments = false,
     bool events = false,
     bool trivia = false,
+    bool isBoard = false,
+    String? language,
     OrderTokenStore? tokens,
     SavedText? savedCart,
     SavedText? savedLanguage,
@@ -104,6 +106,8 @@ void main() {
         savedLanguage: savedLanguage ?? .inMemory(),
         openPaymentPage: pages.add,
         tableCode: tableCode,
+        showsQuizBoard: isBoard,
+        languageCode: language,
         bootstrap: VenueBootstrap(
           branding: VenueBranding(name: name, primaryColorArgb: color),
           capabilities: VenueCapabilities(
@@ -250,6 +254,21 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('tavern_trivia_page')), findsOneWidget);
+  });
+
+  testWidgets('a big screen shows only the quiz', (tester) async {
+    final board = find.byKey(const ValueKey('tavern_trivia_board'));
+    final menu = find.byKey(const ValueKey('tavern_guest_scaffold'));
+    await pump(tester, trivia: true, isBoard: true);
+    expect((board.evaluate().length, menu.evaluate().length), (1, 0));
+    await pump(tester, trivia: true, isBoard: true, language: 'sl');
+    expect(find.textContaining('Skenirajte'), findsOneWidget);
+    expect(languageIn(Uri.parse('https://example.com/quiz?lang=sl')), 'sl');
+    expect(languageIn(Uri.parse('https://example.com/quiz')), isNull);
+    await pump(tester, isBoard: true);
+    expect((board.evaluate().length, menu.evaluate().length), (0, 1));
+    expect(isQuizBoard(Uri.parse('https://example.com/quiz')), isTrue);
+    expect(isQuizBoard(Uri.parse('https://example.com/t/quiz')), isFalse);
   });
 
   testWidgets('shows the menu and switches language', (tester) async {

@@ -30,6 +30,8 @@ void main() {
         savedLanguage: openSavedText('language'),
         openPaymentPage: openPaymentPage,
         tableCode: tableCodeIn(Uri.base),
+        showsQuizBoard: isQuizBoard(Uri.base),
+        languageCode: languageIn(Uri.base),
       ),
     ),
   );

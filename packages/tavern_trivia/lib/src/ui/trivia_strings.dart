@@ -65,6 +65,21 @@ enum TriviaStrings {
   String get finalScores => _pick('Final scores', 'Končni rezultati');
   String get winner => _pick('Your table has won!', 'Vaša miza je zmagala!');
 
+  String get soon => _pick('The quiz starts soon.', 'Kviz se začne kmalu.');
+  String get scanToPlay => _pick(
+    'Scan the code on your table and play along!',
+    'Skenirajte kodo na mizi in igrajte z nami!',
+  );
+
+  /// Says how many tables have answered.
+  String answeredBy(int answered, int teams) => _pick(
+    'Answered: $answered of $teams tables',
+    'Odgovorilo: $answered od $teams miz',
+  );
+
+  /// Says how many tables chose an answer.
+  String chosenBy(int picks) => _pick('Tables: $picks', 'Mize: $picks');
+
   /// Writes [seconds].
   String seconds(int seconds) => '$seconds s';
 

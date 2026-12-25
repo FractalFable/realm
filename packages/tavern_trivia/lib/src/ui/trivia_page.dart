@@ -77,7 +77,9 @@ class _TriviaPageState extends State<TriviaPage> {
         title: Text(strings.quiz),
       ),
       body: SafeArea(
-        child: Center(
+        // At the top, so that nothing moves when the answer is shown.
+        child: Align(
+          alignment: .topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             // Not a lazy list, or the countdown starts again when it scrolls
