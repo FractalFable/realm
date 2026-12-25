@@ -42,10 +42,10 @@ class Problems(unittest.TestCase):
         self.check(body + "Lesson: none, a one-off typo")
 
     def test_size(self):
-        big = classify({"docs/a.md": 501})
+        big = classify({"docs/a.md": 1201})
         self.check("", "split the PR", report=big)
         self.check("Too big because: generated table", report=big)
-        self.check("", report=classify({"docs/a.md": 500}))
+        self.check("", report=classify({"docs/a.md": 1200}))
         self.check("", report=classify({"docs/a.md": 1, "packages/x/test/a_test.dart": 900}))
 
     def test_sensitive_lines_and_evals(self):

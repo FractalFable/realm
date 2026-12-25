@@ -21,7 +21,7 @@ Agents own the delivery loop ([AI Efficiency & Autonomy](AI_EFFICIENCY.md) §5).
    ./scripts/ship.py --title "<type>: <summary>" --body /tmp/pr.md
    ```
    [`ship.py`](../scripts/ship.py) rebases on `develop`, runs `check.sh` and the PR gate, pushes, opens or updates the PR, and enables CI-gated auto-merge. For a stack of PRs, or a session that may push to only one branch (`--branch`), see its header.
-4. **Report** the PR URL; fix and push again if CI fails (counts toward the 2-attempt circuit breaker).
+4. **Report** the PR URL; fix and push again if CI fails (max 2 attempts, [AI Efficiency](AI_EFFICIENCY.md) §3).
 
 ### One-time repository setup (operator)
 CI-gated auto-merge needs, under GitHub **Settings**: *General → Allow auto-merge*, and a branch protection rule (or ruleset) on `develop` requiring the `check` status check from [`.github/workflows/check.yml`](../.github/workflows/check.yml). Without the required check, `--auto` either fails or merges immediately with no CI gate.

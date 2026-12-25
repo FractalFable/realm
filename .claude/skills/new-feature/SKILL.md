@@ -1,18 +1,18 @@
 ---
 name: new-feature
-description: "Builds a user-facing feature in any Realm app, from DTOs to a working screen, as small PRs. Use when asked to add a feature, screen, or flow to Tavern, Grimoire, or a new app, or to port one from the plan."
+description: "Builds a user-facing feature in any Realm app, from DTOs to a working screen, as two or three PRs. Use when asked to add a feature, screen, or flow to Tavern, Grimoire, or a new app, or to port one from the plan."
 ---
 
 # New feature
 
 ## 1. Plan the PRs first
 
-Write down what the user will be able to do, then split it so each PR passes on its own and stays under 500 lines plus tests:
+Write down what the user will be able to do, then plan two or three PRs, each under 1,200 lines plus tests and complete in itself:
 
-1. **Contract**: DTOs and `Endpoint`s in `packages/<app>_protocol`
-2. **Database**, only if data must persist: the `db-change` skill
-3. **Server**: the `new-endpoint` skill
-4. **Client**: `packages/<app>_<feature>` and its route in the app
+1. **Server side**, in one PR: DTOs and `Endpoint`s in `packages/<app>_protocol`, the database if data must persist (the `db-change` skill), and the server (the `new-endpoint` skill)
+2. **Client**, one PR per app: `packages/<app>_<feature>`, its route in the app, and its flow
+
+Build in that order, with a commit per step. Split further only if a PR would be too big.
 
 If a shared piece is missing (for example `realm_client`), build it as its own PR first. Don't hide a stand-in for it inside the feature. Read only these parts of `docs/ARCHITECTURE.md`: §4 for allowed dependencies, §7 for state and routing, and for Tavern, §12.
 

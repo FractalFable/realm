@@ -39,4 +39,4 @@ Then `grep` `docs/` for the old version numbers and fix statements that are no l
 
 ## 4. Verify and deliver
 
-If a package is marked `ADVISORY`, have `security-auditor` check it first. Run `./scripts/check.sh --quiet`, then `critic` on `sonnet` (Tier 3; Tier 4 rules apply if a crypto, auth, or payment package changed), then open one PR as in `docs/GIT_WORKFLOW.md`. The circuit breaker in `docs/AI_EFFICIENCY.md` applies: after 2 failed fixes, stop and report which item failed, and offer a PR without it.
+If a package is marked `ADVISORY`, have `security-auditor` check it first. Run `./scripts/check.sh --quiet`, then `critic` on `sonnet` (Tier 3; Tier 4 rules apply if a crypto, auth, or payment package changed), then open one PR as in `docs/GIT_WORKFLOW.md`. The circuit breaker in `docs/AI_EFFICIENCY.md` applies: after 2 failed fixes of a check, or when rule 4 of `docs/REVIEW_POLICY.md` says to stop, stop and report which item failed, and offer a PR without it.
