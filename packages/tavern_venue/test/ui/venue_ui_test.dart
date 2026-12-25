@@ -340,6 +340,47 @@ void main() {
     expect(find.text('Second Venue'), findsOneWidget);
   });
 
+  testWidgets('looks again when somebody comes back after a while', (
+    tester,
+  ) async {
+    var now = DateTime.utc(2026, 12, 25, 18);
+    ApiResult<VenueBootstrap> named(String name) => Ok(
+      VenueBootstrap(
+        branding: VenueBranding(name: name, primaryColorArgb: 0xFF1B5E20),
+      ),
+    );
+    await tester.pumpWidget(
+      VenueGate(
+        clock: () => now,
+        repository: FakeVenueRepository(
+          bootstraps: [
+            for (final name in ['First', 'Second']) Future.value(named(name)),
+          ],
+        ),
+        builder: (_, bootstrap) =>
+            MaterialApp(home: Text(bootstrap.branding.name)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> comeBack({required Duration after}) async {
+      <AppLifecycleState>[
+        .inactive,
+        .hidden,
+      ].forEach(tester.binding.handleAppLifecycleStateChanged);
+      now = now.add(after);
+      <AppLifecycleState>[
+        .inactive,
+        .resumed,
+      ].forEach(tester.binding.handleAppLifecycleStateChanged);
+      await tester.pumpAndSettle();
+    }
+
+    await comeBack(after: const Duration(seconds: 20));
+    expect(find.text('First'), findsOneWidget);
+    await comeBack(after: const Duration(minutes: 5));
+    expect(find.text('Second'), findsOneWidget);
+  });
+
   testWidgets('meets accessibility guidelines', (tester) async {
     final semantics = tester.ensureSemantics();
     addTearDown(() => tester.binding.setSurfaceSize(null));

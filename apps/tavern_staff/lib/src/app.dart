@@ -12,6 +12,7 @@ import 'package:tavern_cash_reports/tavern_cash_reports.dart';
 import 'package:tavern_checklists/tavern_checklists.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
+import 'package:tavern_features_admin/tavern_features_admin.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
 import 'package:tavern_health/tavern_health.dart';
 import 'package:tavern_hours_admin/tavern_hours_admin.dart';
@@ -61,6 +62,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.integrationRepository,
     required this.healthRepository,
     required this.brandingRepository,
+    required this.featureRepository,
     required this.hoursRepository,
     required this.logoPicker,
     required this.onBrandingChanged,
@@ -134,14 +136,17 @@ class TavernStaffApp extends StatefulWidget {
   /// Changes the venue's branding.
   final BrandingRepository brandingRepository;
 
+  /// Turns parts of the app on and off, and says when somebody has.
+  final FeatureRepository featureRepository;
+
   /// Reads and changes the opening hours.
   final HoursAdminRepository hoursRepository;
 
   /// Finds a logo on this device.
   final LogoPicker logoPicker;
 
-  /// Called after an admin has changed the branding, so that [bootstrap] can
-  /// follow.
+  /// Called after an admin has changed the branding or the features, so that
+  /// [bootstrap] can follow.
   final VoidCallback onBrandingChanged;
 
   /// Shows bills, takes payments for them, and moves them.
@@ -285,6 +290,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.integrationRepository),
         RepositoryProvider.value(value: widget.healthRepository),
         RepositoryProvider.value(value: widget.brandingRepository),
+        RepositoryProvider.value(value: widget.featureRepository),
         RepositoryProvider.value(value: widget.hoursRepository),
         RepositoryProvider.value(value: widget.logoPicker),
         RepositoryProvider.value(value: widget.billRepository),

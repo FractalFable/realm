@@ -25,6 +25,8 @@ class ShiftSchedule extends StatelessWidget {
     final sessions = context.read<SessionCubit>();
     void onRefused() => unawaited(sessions.refresh());
     return MultiBlocProvider(
+      // An admin can turn the forecast on or off at any time.
+      key: ValueKey(hasWeather),
       providers: [
         BlocProvider(
           create: (context) {

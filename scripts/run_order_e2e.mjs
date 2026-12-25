@@ -12,7 +12,7 @@
 // a delivery, and lets guests choose a size and extras, somebody without a table
 // orders to take away, and the admin imports the menu from a spreadsheet and
 // looks at how the server is doing, and gives the venue another name, color and
-// logo, which the next guest sees. In between, a guest asks for a song. Real apps,
+// logo, which the next guest sees, and turns events off and on again. In between, a guest asks for a song. Real apps,
 // real server, an empty Postgres that is gone afterwards, and something that plays
 // Besteron and the language model.
 //
@@ -832,6 +832,31 @@ async function changeHours(browser, guestUrl, staff) {
   await guest.page.screenshot({ path: join(outDir, 'hours_guest.png') });
 }
 
+/** An admin turns events off and on again, and guests who come then see that. */
+async function switchFeatures(browser, guestUrl, staff) {
+  const { page } = staff;
+  await staff.tap('tavern_staff_settings_back');
+  await staff.tap('tavern_staff_features');
+  await staff.sees('Ordering at the table');
+  // Not from the page, where a 404 would count as a problem.
+  const events = () => page.request.get(new URL('/api/v1/events', page.url()).href).then((r) => r.status());
+  for (const isOn of [false, true]) {
+    await staff.tap('tavern_features_admin_events_switch');
+    for (let waits = 0; (await events()) !== (isOn ? 200 : 404); waits++) {
+      if (waits === 40) throw new Error(`staff: events are not ${isOn ? 'on' : 'off'}`);
+      await page.waitForTimeout(250);
+    }
+    // Without opening the app again, and with this page still there.
+    await page.locator('[flt-semantics-identifier="tavern_staff_nav_events"]').waitFor({ state: isOn ? 'attached' : 'detached', timeout: 10000 });
+    await page.screenshot({ path: join(outDir, `features_events_${isOn ? 'on' : 'off'}.png`) });
+    const guest = await open(browser, `guest with events ${isOn ? 'on' : 'off'}`, guestUrl, { width: 390, height: 844 });
+    await guest.sees('House lager');
+    const buttons = await guest.page.locator('[flt-semantics-identifier="tavern_events_button"]').count();
+    if (buttons !== (isOn ? 1 : 0)) throw new Error(`guest: ${buttons} buttons for events`);
+    await guest.page.close();
+  }
+}
+
 /** Somebody without a table orders, and collects it once it is ready. `number` is that of the order. */
 async function takeAway(browser, guestUrl, staff, number) {
   const guest = await open(browser, 'takeaway', guestUrl, { width: 390, height: 844 });
@@ -1335,6 +1360,7 @@ try {
   await staff.page.screenshot({ path: join(outDir, 'health.png') });
   await changeBranding(browser, guestUrl, staff);
   await changeHours(browser, guestUrl, staff);
+  await switchFeatures(browser, guestUrl, staff);
   await staff.tap('tavern_staff_settings_back');
 
   // On a phone, the sections that do not fit are behind a button.

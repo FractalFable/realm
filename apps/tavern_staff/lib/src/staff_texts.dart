@@ -36,10 +36,9 @@ const slovenianTexts = {
   'Bar display': 'Zaslon za šank',
   'Kitchen display': 'Zaslon za kuhinjo',
   'Fiscal receipts that need you': 'Davčni računi, ki čakajo na vas',
-  'Online Ordering': 'Spletno naročanje',
-  'AI assistant': 'Pomočnik AI',
-  'Enabled': 'Vklopljeno',
-  'Off': 'Izklopljeno',
+  'Features': 'Funkcije',
+  'Ordering, takeaway, events, quiz and more':
+      'Naročanje, prevzem, dogodki, kviz in drugo',
   'Branding': 'Podoba lokala',
   'Name, colors and logo of the venue': 'Ime, barve in logotip lokala',
   'Opening hours': 'Delovni čas',

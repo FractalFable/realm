@@ -13,10 +13,18 @@ import 'venue_strings.dart';
 /// Until then it shows a neutral screen, never another venue's name or colors.
 class VenueGate extends StatelessWidget {
   /// Creates a gate in front of the app that [builder] makes.
-  const VenueGate({required this.repository, required this.builder, super.key});
+  const VenueGate({
+    required this.repository,
+    required this.builder,
+    super.key,
+    this.clock = DateTime.now,
+  });
 
   /// Where the branding comes from.
   final VenueRepository repository;
+
+  /// Tells the time.
+  final DateTime Function() clock;
 
   /// Builds the whole app, including its [MaterialApp].
   final Widget Function(BuildContext context, VenueBootstrap bootstrap) builder;
@@ -34,7 +42,11 @@ class VenueGate extends StatelessWidget {
           WidgetsBinding.instance.platformDispatcher.locale.languageCode,
         );
         return switch (state) {
-          VenueReady(:final bootstrap) => builder(context, bootstrap),
+          VenueReady(:final bootstrap) => _OnReturn(
+            clock: clock,
+            onReturn: () => unawaited(context.read<VenueCubit>().refresh()),
+            child: builder(context, bootstrap),
+          ),
           VenueLoading() => _NeutralApp(
             child: CircularProgressIndicator(semanticsLabel: strings.loading),
           ),
@@ -59,6 +71,56 @@ class VenueGate extends StatelessWidget {
       },
     ),
   );
+}
+
+/// Notices when somebody comes back to the app, such as a guest who takes the
+/// phone out again to order another round. The venue may offer something else by
+/// then.
+class _OnReturn extends StatefulWidget {
+  const _OnReturn({
+    required this.clock,
+    required this.onReturn,
+    required this.child,
+  });
+
+  final DateTime Function() clock;
+  final VoidCallback onReturn;
+  final Widget child;
+
+  @override
+  State<_OnReturn> createState() => _OnReturnState();
+}
+
+class _OnReturnState extends State<_OnReturn> {
+  /// Not for every glance at another window.
+  static const _atMostEvery = Duration(minutes: 1);
+
+  late DateTime _last;
+  late final AppLifecycleListener _listener;
+
+  @override
+  void initState() {
+    super.initState();
+    _last = widget.clock();
+    _listener = AppLifecycleListener(onResume: _resumed);
+  }
+
+  void _resumed() {
+    final now = widget.clock();
+    if (now.difference(_last) >= _atMostEvery) {
+      _last = now;
+      widget.onReturn();
+    }
+  }
+
+  @override
+  void dispose() {
+    _listener.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _NeutralApp extends StatelessWidget {
