@@ -34,8 +34,8 @@ class const MenuCsvRow({
 ///
 /// Each row is an item. The first row names the columns, in any order:
 ///
-/// - `category_en`, `name_en`: at least one language of each. The first one
-///   that is filled in says which category or item it is.
+/// - `category_en`, `name_en`: at least one language of each. The first one that
+///   the menu has too says which category or item it is.
 /// - `price`, such as `3.80` or `3,80`.
 /// - `allergens`: the names of [Allergen] or their labels, separated by commas,
 ///   or `none`. An empty cell is an error, so that nobody forgets them.

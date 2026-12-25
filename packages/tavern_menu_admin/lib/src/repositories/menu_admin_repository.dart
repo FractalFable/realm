@@ -38,6 +38,9 @@ abstract interface class MenuAdminRepository {
 
   /// Deletes a group of options, and takes it off every item.
   Future<ApiResult<void>> deleteOptionGroup(String id);
+
+  /// Says what a menu from a spreadsheet would change, or imports it.
+  Future<ApiResult<MenuImportResult>> importMenu(MenuImportRequest request);
 }
 
 /// Talks to the Tavern server.
@@ -91,6 +94,10 @@ final class ApiMenuAdminRepository implements MenuAdminRepository {
   @override
   Future<ApiResult<void>> deleteOptionGroup(String id) =>
       _api.call(endpoints.deleteOptionGroup, MenuEntryIdRequest(id));
+
+  @override
+  Future<ApiResult<MenuImportResult>> importMenu(MenuImportRequest request) =>
+      _api.call(endpoints.importMenu, request);
 }
 
 /// Keeps the menu in memory. For tests and previews.
@@ -105,6 +112,13 @@ final class FakeMenuAdminRepository implements MenuAdminRepository {
 
   /// The errors for the next calls, whatever they are.
   final List<ApiError> errors = [];
+
+  /// What a file would change. It is up to the server to read the file, so this
+  /// does not change [menu].
+  MenuImportResult importResult = const MenuImportResult();
+
+  /// The imports that were asked for.
+  final List<MenuImportRequest> imports = [];
 
   /// Answers wait for this, if it is set.
   Future<void>? delay;
@@ -144,6 +158,18 @@ final class FakeMenuAdminRepository implements MenuAdminRepository {
 
   @override
   Future<ApiResult<MenuDto>> fetch() => _answer(() => Ok(menu));
+
+  @override
+  Future<ApiResult<MenuImportResult>> importMenu(MenuImportRequest request) {
+    imports.add(request);
+    return _answer(
+      () => Ok(
+        request.accepted == importResult
+            ? importResult.copyWith(isDone: true)
+            : importResult,
+      ),
+    );
+  }
 
   @override
   Future<ApiResult<void>> setAvailability(SetAvailabilityRequest request) =>
