@@ -51,6 +51,7 @@ export 'src/takeaway.dart';
 export 'src/takeaway_endpoints.dart';
 export 'src/tickets.dart';
 export 'src/tickets_endpoints.dart';
+export 'src/till_statistics.dart';
 export 'src/trivia.dart';
 export 'src/trivia_endpoints.dart';
 export 'src/trivia_questions.dart';
