@@ -76,6 +76,7 @@ void main() {
           'itemOptionsEnabled': false,
           'takeawayEnabled': false,
           'songRequestsEnabled': false,
+          'reservationsEnabled': false,
           'venueCodeEnabled': false,
           'weatherEnabled': false,
           'triviaEnabled': false,
