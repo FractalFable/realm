@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs Tavern from deploy/tavern as its README says, orders something in a
-# real browser, and restores a backup. Needs Docker, Node with Playwright, and
-# ports 80 and 443. Everything it creates is gone afterwards.
+# real browser, and restores a backup, also on a new server. Needs Docker, Node
+# with Playwright, and ports 80 and 443. Everything it creates is gone afterwards.
 #
 #   ./scripts/test_deploy.sh [--no-build]
 set -euo pipefail
@@ -16,6 +16,7 @@ done
 export COMPOSE_PROJECT_NAME=tavern_test
 export DOMAIN=localhost
 local_ports="$(mktemp --suffix=.yaml)"
+kept="$(mktemp --directory)"
 # As the README says for a machine without IPv6.
 [[ -e /proc/sys/net/ipv6 ]] || export IPV6=false
 
@@ -30,7 +31,7 @@ clean_up() {
   docker compose down --volumes --timeout 5 > /dev/null 2>&1 || true
   # Docker made the backup folder, so it belongs to root.
   docker run --rm --volume "$PWD:/here" postgres:16-alpine rm -rf /here/backups || true
-  rm -rf .env secrets branding import "$local_ports"
+  rm -rf .env secrets branding import "$local_ports" "$kept"
 }
 trap clean_up EXIT
 trap 'echo "DEPLOY_FAILED: line $LINENO" >&2' ERR
@@ -95,8 +96,8 @@ PY
 # Back up, lose the orders, and get them back.
 query() { docker compose exec -T postgres psql -U postgres -d tavern -XAtc "$1"; }
 restore() { docker compose run --rm -T backup restore "$@"; }
-# Without the time of the last backup, which the backup service may note meanwhile.
-data() { docker compose exec -T postgres pg_dump -U postgres --data-only --exclude-table-data=last_backup --restrict-key=x tavern; }
+# Without the times of the last backup and restore, which differ.
+data() { docker compose exec -T postgres pg_dump -U postgres --data-only --exclude-table-data='last_*' --restrict-key=x "$@" tavern; }
 before="$(data | sha256sum)"
 docker compose exec -T backup sh /backup.sh now
 [[ "$(query "SELECT made_at > now() - interval '5 minutes' FROM last_backup")" == t ]] || fail "the server does not know of the backup"
@@ -110,5 +111,40 @@ restore "$file"
 restore "$file" --discard # A restored database can be restored again.
 after="$(data | sha256sum)"
 [[ "$before" == "$after" ]] || fail "the restored data differs"
-docker compose up --detach --no-build --wait --wait-timeout 60 tavern_server
-echo "DEPLOY_OK: installed, ordered, and restored a backup"
+docker compose up --detach --no-build --wait --wait-timeout 60
+
+# Lose the whole server, but not the copies that the README asks for. One sale
+# was still on its way to the till, and one needed an admin.
+receipts() { query "SELECT string_agg(status || ' ' || coalesce(problem, '-'), ', ' ORDER BY bill_id) FROM fiscal_receipts"; }
+query "WITH b AS (INSERT INTO bills (currency_code, closed_at) VALUES ('EUR', now()), ('EUR', now()) RETURNING id)
+  INSERT INTO fiscal_receipts (bill_id, status, problem, next_attempt_at)
+  SELECT id, CASE n WHEN 1 THEN 'queued' ELSE 'stopped' END, CASE n WHEN 2 THEN 'articles' END, now() + interval '1 day'
+  FROM (SELECT id, row_number() OVER () n FROM b) numbered" > /dev/null
+before="$(data --exclude-table-data=fiscal_receipts | sha256sum)"
+[[ "$(query 'SELECT count(*) FROM integration_credentials')" != 0 ]] || fail "there is no API key to restore"
+[[ "$(query 'SELECT count(*) FROM photos')" != 0 ]] || fail "there is no photo to restore"
+docker compose exec -T backup sh /backup.sh now
+file="$(docker compose exec -T backup sh -c 'ls -t /backups/tavern-*.dump | head -1')"
+file="${file##*/}"
+docker compose cp "backup:/backups/$file" "$kept/$file" 2> /dev/null
+install -m 600 secrets/realm_master_key "$kept/realm_master_key"
+docker compose down --volumes --timeout 5 2> /dev/null
+docker run --rm --volume "$PWD:/here" postgres:16-alpine rm -rf /here/backups
+rm -r secrets
+./init.sh "$kept/realm_master_key"
+mkdir backups
+cp "$kept/$file" backups/
+touch -d '40 days ago' "backups/$file" # As a copy may be that keeps its time.
+restore "$file"
+after="$(data --exclude-table-data=fiscal_receipts | sha256sum)"
+[[ "$before" == "$after" ]] || fail "the data on the new server differs"
+[[ "$(query 'SELECT count(*) FROM last_restore')" == 1 ]] || fail "the server does not know of the restore"
+docker compose up --detach --no-build --wait --wait-timeout 120
+[[ "$(receipts)" == "stopped unclear, stopped unclear" ]] || fail "sales may go to the till twice: $(receipts)"
+if docker compose logs tavern_server | grep "cannot be read"; then fail "the API keys do not open"; fi
+sleep 2 # It deletes old backups just after the first new one.
+[[ -e "backups/$file" ]] || fail "the new server deleted the backup that it was restored from"
+status="$(curl -sk -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H 'Sec-Fetch-Site: same-origin' \
+  --data '{"email":"ana@example.com","password":"kava ob petih"}' https://localhost/api/v1/auth/sign-in)"
+[[ "$status" == 200 ]] || fail "staff cannot sign in on the new server: $status"
+echo "DEPLOY_OK: installed, ordered, and restored a backup, also on a new server"

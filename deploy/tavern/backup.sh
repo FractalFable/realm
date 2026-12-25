@@ -56,9 +56,13 @@ case "${1:-}" in
     esac
     # Looks at the files and not at the clock, so a restart skips no backup.
     while true; do
-      # Old backups go only after a new one, so a broken database keeps them.
+      # Old backups go only after a new one, so a broken database keeps them. The
+      # newest ones stay at any age: a new and still empty server, or one that was
+      # off for a month, must not delete what it can be restored from.
       if ! is_recent 1430 && now; then
-        find . -maxdepth 1 -name '*.dump' -mmin "+$((BACKUP_KEEP_DAYS * 1440))" -delete
+        ls -t | grep '\.dump$' | tail -n "+$((BACKUP_KEEP_DAYS + 1))" | while IFS= read -r old; do
+          find "./$old" -mmin "+$((BACKUP_KEEP_DAYS * 1440))" -delete
+        done
         find . -maxdepth 1 -name '.*.partial' -mmin +1440 -delete
       fi
       tell
@@ -82,12 +86,31 @@ case "${1:-}" in
     sql=".restore-$$.partial"
     trap 'rm -f "$sql"' EXIT
     { echo 'DROP OWNED BY CURRENT_USER;'; pg_restore --no-owner --file=- "$file"; } > "$sql" || exit 1
+    # The till may have got these sales after the backup was made. Sending them
+    # again would make a second fiscal receipt, so staff have to look there first.
+    # The server does the same with bills that are open now, once it knows of this.
+    cat >> "$sql" << 'SQL'
+DO $$ BEGIN
+  IF to_regclass('public.fiscal_receipts') IS NOT NULL THEN
+    UPDATE public.fiscal_receipts
+    SET status = 'stopped', problem = 'unclear', problem_detail = NULL
+    WHERE status IN ('queued', 'sending', 'stopped');
+  END IF;
+END $$;
+-- As in migration 0036, which a backup can be older than.
+CREATE TABLE IF NOT EXISTS public.last_restore (
+  only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),
+  restored_at timestamptz NOT NULL
+);
+DELETE FROM public.last_restore;
+INSERT INTO public.last_restore (restored_at) VALUES (now());
+SQL
     if [ "${3:-}" != --discard ] && ! save "before-restore-$(date -u +%Y-%m-%dT%H%M%SZ).dump"; then
       echo "Nothing was changed. To restore without saving what is there now, add --discard." >&2
       exit 1
     fi
     psql -X --quiet --single-transaction -v ON_ERROR_STOP=1 --file="$sql" > /dev/null
-    echo "Restored $file. Start the server again: docker compose start tavern_server"
+    echo "Restored $file. Now start the server: docker compose up --detach --wait"
     ;;
 
   *) sed -n '2,8p' "$0" >&2; exit 1 ;;

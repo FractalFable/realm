@@ -133,7 +133,9 @@ FROM order_lines WHERE order_id = @order:uuid'''),
 /// open until its orders are served.
 ///
 /// If the venue's till makes the receipts, this also queues one. The payment
-/// service makes none, so that goes for money from online too.
+/// service makes none, so that goes for money from online too. The till may have
+/// a bill already that was open in a restored backup, so staff have to look there
+/// before that one is sent.
 Future<void> closeIfSettled(TxSession tx, String billId) async {
   final (:total, :paid, :isWaiting) = await balanceOf(tx, billId);
   // More is paid than due only if an older server cancelled a paid order.
@@ -145,10 +147,17 @@ Future<void> closeIfSettled(TxSession tx, String billId) async {
     Sql.named('''
 WITH closed AS (
   UPDATE bills SET closed_at = greatest(now(), opened_at)
-  WHERE id = @bill:uuid AND closed_at IS NULL RETURNING id
+  WHERE id = @bill:uuid AND closed_at IS NULL
+  RETURNING id, EXISTS (
+    SELECT FROM last_restore WHERE restored_at >= opened_at
+      -- Staff may have moved an old order to a new bill.
+      OR restored_at >= (SELECT min(placed_at) FROM orders WHERE bill_id = bills.id)
+  ) AS is_restored
 )
-INSERT INTO fiscal_receipts (bill_id)
-SELECT closed.id FROM closed, fiscal_settings WHERE is_on AND @isPaid'''),
+INSERT INTO fiscal_receipts (bill_id, status, problem)
+SELECT id, CASE WHEN is_restored THEN 'stopped' ELSE 'queued' END,
+  CASE WHEN is_restored THEN 'unclear' END
+FROM closed, fiscal_settings WHERE is_on AND @isPaid'''),
     parameters: {'bill': billId, 'isPaid': paid > 0},
   );
 }

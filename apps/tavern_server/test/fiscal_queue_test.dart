@@ -86,6 +86,46 @@ void main() {
     await pay(bill, bill.due.minorUnits - 1);
     expect(await queued(), ['${bill.id} queued']);
 
+    // The till may have this one from before the backup was restored.
+    final restored = await open();
+    await pool.execute('INSERT INTO last_restore (restored_at) VALUES (now())');
+    await pay(restored, restored.due.minorUnits);
+    expect(await queued(), ['${bill.id} queued', '${restored.id} stopped']);
+    final receipts = await venue.waiter.call(getFiscalReceipts, _none);
+    expect(
+      receipts.valueOrNull!.receipts
+          .singleWhere((receipt) => receipt.billId == restored.id)
+          .problem,
+      FiscalProblem.unclear,
+    );
+
+    // Nor does moving such an order to a new bill make it new.
+    final moved = await open();
+    await pool.execute('UPDATE last_restore SET restored_at = now()');
+    await venue.boss.call(
+      saveTable,
+      const SaveTableRequest(id: null, name: '2', zone: null),
+    );
+    final other = (await venue.boss.call(
+      getTables,
+      _none,
+    )).valueOrNull!.tables.singleWhere((table) => table.name == '2');
+    final move = await venue.waiter.call(
+      moveOrder,
+      MoveToTableRequest(moved.orders.single.id, tableId: other.id),
+    );
+    expect(move.isOk, isTrue);
+    final target = (await venue.waiter.call(
+      getOpenBills,
+      _none,
+    )).valueOrNull!.bills.single;
+    await pay(target, target.due.minorUnits);
+    expect((await queued()).last, '${target.id} stopped');
+
+    final later = await open();
+    await pay(later, later.due.minorUnits);
+    expect((await queued()).last, '${later.id} queued');
+
     // A cancelled order also closes a bill, but nobody paid.
     final free = await open();
     final cancelled = await venue.waiter.call(
@@ -93,7 +133,7 @@ void main() {
       SetOrderStatusRequest(free.orders.single.id, status: .cancelled),
     );
     expect(cancelled.isOk, isTrue);
-    expect(await queued(), hasLength(1));
+    expect(await queued(), hasLength(4));
   });
 
   test('bills from before get no receipt', () async {
