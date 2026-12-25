@@ -1,4 +1,5 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Filter mode for entries displayed in [ActionLogSheet].
@@ -16,13 +17,30 @@ Future<void> showActionLogSheet(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (_) => FractionallySizedBox(
-    heightFactor: 0.72,
-    child: ActionLogSheet(
-      entries: entries,
-      p1Handle: p1Handle,
-      p2Handle: p2Handle,
-      viewerSeat: viewerSeat,
+  builder: (sheetContext) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.keyL): () {
+        final focusContext = FocusManager.instance.primaryFocus?.context;
+        if (focusContext != null &&
+            (focusContext.widget is EditableText ||
+                focusContext.findAncestorWidgetOfExactType<EditableText>() !=
+                    null)) {
+          return;
+        }
+        Navigator.of(sheetContext).pop();
+      },
+    },
+    child: Focus(
+      autofocus: true,
+      child: FractionallySizedBox(
+        heightFactor: 0.72,
+        child: ActionLogSheet(
+          entries: entries,
+          p1Handle: p1Handle,
+          p2Handle: p2Handle,
+          viewerSeat: viewerSeat,
+        ),
+      ),
     ),
   ),
 );

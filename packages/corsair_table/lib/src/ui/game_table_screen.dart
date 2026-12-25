@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -67,6 +68,7 @@ Widget _draggableCard({
   required Widget child,
   int? effectivePower,
   int? effectiveCost,
+  Set<CardKeyword> grantedKeywords = const {},
 }) => Draggable<TableDragPayload>(
   data: data,
   feedback: Material(
@@ -79,6 +81,7 @@ Widget _draggableCard({
         instance: instance,
         effectivePower: effectivePower,
         effectiveCost: effectiveCost,
+        grantedKeywords: grantedKeywords,
         compact: compact,
         selected: true,
       ),
@@ -92,6 +95,7 @@ Widget _draggableCard({
       instance: instance,
       effectivePower: effectivePower,
       effectiveCost: effectiveCost,
+      grantedKeywords: grantedKeywords,
       compact: compact,
     ),
   ),
@@ -234,6 +238,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   int? _lastPromptSequence;
   bool _opponentCollapsed = false;
   bool _handSheetExpanded = false;
+  bool _actionLogOpen = false;
 
   @override
   void didUpdateWidget(covariant _ActivePlaymat oldWidget) {
@@ -247,10 +252,27 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   @override
   Widget build(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.space): _onSpaceShortcut,
+        const SingleActivator(LogicalKeyboardKey.keyE): _onEnergyShortcut,
+        const SingleActivator(LogicalKeyboardKey.keyL): _onActionLogShortcut,
+        const SingleActivator(LogicalKeyboardKey.escape): _onEscapeShortcut,
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+            _onReplayStepShortcut(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+            _onReplayStepShortcut(1),
+        const SingleActivator(LogicalKeyboardKey.keyP):
+            _onReplayPlayPauseShortcut,
+      },
+      child: Focus(autofocus: true, child: _buildScaffold(context)),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     final active = widget.active;
     final catalog = widget.catalog;
     final resourceLabel = catalog.manifest.resourceLabel;
-
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
@@ -267,6 +289,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                   resourceLabel: resourceLabel,
                   compact: isCompact,
                   onBack: widget.onBack,
+                  onToggleActionLog: () => unawaited(_toggleActionLog()),
                 ),
                 if (active.errorBanner case final banner?)
                   _ErrorBanner(
@@ -311,6 +334,15 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                               onToggleMultiTarget: _toggleMultiTarget,
                               onConfirmMultiTargets: _confirmMultiTargets,
                             ),
+                            if (active
+                                .projectedState
+                                .pendingTriggers
+                                .isNotEmpty)
+                              _PendingTriggerQueueTray(
+                                active: active,
+                                catalog: catalog,
+                                compact: isCompact,
+                              ),
                             _BoardZoneSection(
                               active: active,
                               board: active.bottomBoard,
@@ -349,6 +381,67 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         ),
       ),
     );
+  }
+
+  bool _isTextInputFocused() {
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null) return false;
+    return focusContext.widget is EditableText ||
+        focusContext.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  void _onSpaceShortcut() {
+    if (_isTextInputFocused()) return;
+    final active = widget.active;
+    final cubit = context.read<TableCubit>();
+    if (active.isViewerMainPhase) {
+      unawaited(cubit.endTurn());
+    } else if (active.isViewerDefending &&
+        active.projectedState.battle?.step == .counter) {
+      unawaited(cubit.submitAction(const PassCounterStepAction()));
+    }
+  }
+
+  void _onEnergyShortcut() {
+    if (_isTextInputFocused()) return;
+    context.read<TableCubit>().toggleAttachEnergyMode();
+  }
+
+  void _onActionLogShortcut() {
+    if (_isTextInputFocused()) return;
+    unawaited(_toggleActionLog());
+  }
+
+  void _onEscapeShortcut() {
+    if (_isTextInputFocused()) return;
+    context.read<TableCubit>().clearSelection();
+  }
+
+  void _onReplayStepShortcut(int delta) {
+    if (_isTextInputFocused() || widget.active.mode != .replay) return;
+    context.read<TableCubit>().stepReplay(delta);
+  }
+
+  void _onReplayPlayPauseShortcut() {
+    if (_isTextInputFocused() || widget.active.mode != .replay) return;
+    // Auto-play playback wiring arrives in PR 2.
+  }
+
+  Future<void> _toggleActionLog() async {
+    if (_actionLogOpen) return;
+    _actionLogOpen = true;
+    try {
+      final active = widget.active;
+      await showActionLogSheet(
+        context,
+        entries: active.projectedState.log,
+        p1Handle: active.p1Handle,
+        p2Handle: active.p2Handle,
+        viewerSeat: active.projectedState.viewer.seat,
+      );
+    } finally {
+      _actionLogOpen = false;
+    }
   }
 
   void _toggleMultiTarget(String instanceId, int maxTargets) {
@@ -393,12 +486,14 @@ class _TopBar extends StatelessWidget {
     required this.active,
     required this.resourceLabel,
     required this.compact,
+    required this.onToggleActionLog,
     this.onBack,
   });
 
   final TableActive active;
   final String resourceLabel;
   final bool compact;
+  final VoidCallback onToggleActionLog;
   final VoidCallback? onBack;
 
   @override
@@ -475,20 +570,26 @@ class _TopBar extends StatelessWidget {
                 ),
               ),
               Semantics(
+                identifier: 'corsair_shortcuts_help',
+                child: IconButton(
+                  key: const ValueKey('corsair_shortcuts_help'),
+                  tooltip: 'Keyboard shortcuts',
+                  icon: const Icon(Icons.keyboard_outlined),
+                  onPressed: () => unawaited(
+                    showShortcutsHelpDialog(
+                      context,
+                      resourceLabel: resourceLabel,
+                    ),
+                  ),
+                ),
+              ),
+              Semantics(
                 identifier: 'corsair_combat_log',
                 child: IconButton(
                   key: const ValueKey('corsair_combat_log'),
                   tooltip: 'Action Log',
                   icon: const Icon(Icons.receipt_long_outlined),
-                  onPressed: () => unawaited(
-                    showActionLogSheet(
-                      context,
-                      entries: projected.log,
-                      p1Handle: active.p1Handle,
-                      p2Handle: active.p2Handle,
-                      viewerSeat: projected.viewer.seat,
-                    ),
-                  ),
+                  onPressed: onToggleActionLog,
                 ),
               ),
               if (active.isInteractive)
@@ -773,6 +874,7 @@ class _BoardZoneSection extends StatelessWidget {
     final projected = active.projectedState;
     final def = catalog.require(card.cardId);
     final power = projected.effectivePower(board.seat, card, catalog);
+    final grantedKeywords = projected.grantedKeywordsFor(card.instanceId);
     final battle = projected.battle;
     final inBattle =
         battle != null &&
@@ -793,6 +895,7 @@ class _BoardZoneSection extends StatelessWidget {
       resourceLabel: catalog.manifest.resourceLabel,
       instance: card,
       effectivePower: power,
+      grantedKeywords: grantedKeywords,
       compact: compact,
       selected: isSelected,
       highlighted: isHighlighted,
@@ -805,6 +908,7 @@ class _BoardZoneSection extends StatelessWidget {
           resourceLabel: catalog.manifest.resourceLabel,
           instance: card,
           effectivePower: power,
+          grantedKeywords: grantedKeywords,
           canActivateAbilities: canActivate,
           onActivateAbility: canActivate
               ? (abilityId) => unawaited(
@@ -830,6 +934,7 @@ class _BoardZoneSection extends StatelessWidget {
             resourceLabel: catalog.manifest.resourceLabel,
             instance: card,
             effectivePower: power,
+            grantedKeywords: grantedKeywords,
             compact: compact,
             child: tile,
           )
@@ -1293,6 +1398,154 @@ class _CenterBattlefieldBanner extends StatelessWidget {
     );
   }
 }
+
+class _PendingTriggerQueueTray extends StatelessWidget {
+  const _PendingTriggerQueueTray({
+    required this.active,
+    required this.catalog,
+    required this.compact,
+  });
+
+  final TableActive active;
+  final CardCatalog catalog;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final triggers = active.projectedState.pendingTriggers;
+    final labelSmall = theme.textTheme.labelSmall;
+
+    return Semantics(
+      identifier: 'corsair_trigger_queue',
+      container: true,
+      child: DecoratedBox(
+        key: const ValueKey('corsair_trigger_queue'),
+        decoration: BoxDecoration(
+          color: scheme.secondaryContainer.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 8 : 12,
+            vertical: compact ? 6 : 8,
+          ),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: .center,
+            children: [
+              Row(
+                mainAxisSize: .min,
+                spacing: 4,
+                children: [
+                  Icon(
+                    Icons.bolt_outlined,
+                    size: 16,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                  Text(
+                    'Triggers (${triggers.length})',
+                    key: const ValueKey('corsair_trigger_queue_count'),
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: scheme.onSecondaryContainer,
+                      fontWeight: .w700,
+                    ),
+                  ),
+                ],
+              ),
+              for (var i = 0; i < triggers.length; i++)
+                Builder(
+                  builder: (_) {
+                    final t = triggers[i];
+                    final hidden =
+                        t.abilityId == 'hidden' || t.sourceCardId == null;
+                    final fg = hidden
+                        ? scheme.onSurfaceVariant
+                        : scheme.onSurface;
+                    final text = hidden
+                        ? 'Hidden trigger'
+                        : '${catalog[t.sourceCardId!]?.name ?? t.sourceCardId!} · ${_abilityTriggerLabel(t.trigger)}';
+                    return DecoratedBox(
+                      key: ValueKey('corsair_trigger_chip_$i'),
+                      decoration: BoxDecoration(
+                        color: hidden
+                            ? scheme.surfaceContainerHighest
+                            : scheme.surface,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: hidden
+                              ? scheme.outline
+                              : scheme.outlineVariant,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 3,
+                        ),
+                        child: Row(
+                          mainAxisSize: .min,
+                          spacing: 4,
+                          children: [
+                            Text(
+                              '#${i + 1}',
+                              style: labelSmall?.copyWith(
+                                color: scheme.primary,
+                                fontWeight: .w700,
+                              ),
+                            ),
+                            Text(
+                              active.handleOf(t.controller),
+                              style: labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            if (hidden)
+                              Icon(
+                                Icons.visibility_off_outlined,
+                                size: 12,
+                                color: fg,
+                              ),
+                            Flexible(
+                              child: Text(
+                                text,
+                                maxLines: 1,
+                                overflow: .ellipsis,
+                                style: labelSmall?.copyWith(
+                                  color: fg,
+                                  fontWeight: hidden ? .w500 : .w600,
+                                  fontStyle: hidden ? .italic : .normal,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _abilityTriggerLabel(AbilityTrigger trigger) => switch (trigger) {
+  .onPlay => 'On Play',
+  .whenAttacking => 'When Attacking',
+  .onBlock => 'On Block',
+  .onKO => 'On KO',
+  .activateMain => 'Activate Main',
+  .counter => 'Counter',
+  .lifeTrigger => 'Life Trigger',
+  .endOfTurn => 'End of Turn',
+  .yourTurnAura => 'Aura',
+};
 
 class _PromptBanner extends StatelessWidget {
   const _PromptBanner({

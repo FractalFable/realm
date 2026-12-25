@@ -13,10 +13,15 @@ Future<void> showCardInspectorDialog(
   CardInstance? instance,
   int? effectivePower,
   int? effectiveCost,
+  Set<CardKeyword> grantedKeywords = const {},
   bool canActivateAbilities = false,
   void Function(String abilityId)? onActivateAbility,
 }) {
   final activateMainAbilities = definition.abilitiesFor(.activateMain);
+  final uniqueGranted = [
+    for (final keyword in grantedKeywords)
+      if (!definition.keywords.contains(keyword)) keyword,
+  ];
   return showDialog<void>(
     context: context,
     builder: (dialogContext) {
@@ -71,7 +76,7 @@ Future<void> showCardInspectorDialog(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
-              if (definition.keywords.isNotEmpty)
+              if (definition.keywords.isNotEmpty || uniqueGranted.isNotEmpty)
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -80,6 +85,19 @@ Future<void> showCardInspectorDialog(
                       Chip(
                         label: Text(cardKeywordLabel(keyword)),
                         visualDensity: .compact,
+                      ),
+                    for (final keyword in uniqueGranted)
+                      Chip(
+                        key: ValueKey(
+                          'corsair_inspector_granted_${keyword.name}',
+                        ),
+                        label: Text('+${cardKeywordLabel(keyword)}'),
+                        visualDensity: .compact,
+                        backgroundColor: scheme.tertiaryContainer,
+                        labelStyle: TextStyle(
+                          color: scheme.onTertiaryContainer,
+                        ),
+                        side: BorderSide(color: scheme.tertiary),
                       ),
                   ],
                 ),
@@ -257,3 +275,71 @@ Future<bool> confirmConcedeDialog(BuildContext context) async {
   );
   return result ?? false;
 }
+
+/// Opens a compact dialog summarizing desktop keyboard shortcuts for the
+/// playmat.
+Future<void> showShortcutsHelpDialog(
+  BuildContext context, {
+  required String resourceLabel,
+}) => showDialog<void>(
+  context: context,
+  builder: (dialogContext) {
+    final theme = Theme.of(dialogContext);
+    final scheme = theme.colorScheme;
+    final shortcuts = <(String, String)>[
+      ('Space', 'End Turn (Main) / Pass Counter (Defending)'),
+      ('E', 'Toggle Attach +1 $resourceLabel mode'),
+      ('L', 'Toggle Action Log'),
+      ('Esc', 'Cancel selection or attach mode'),
+      ('← / →', 'Step Replay backward / forward'),
+      ('P', 'Play / Pause Replay'),
+    ];
+    return AlertDialog(
+      key: const ValueKey('corsair_shortcuts_dialog'),
+      title: const Text('Keyboard Shortcuts'),
+      content: Column(
+        mainAxisSize: .min,
+        spacing: 8,
+        children: [
+          for (final (keys, desc) in shortcuts)
+            Row(
+              spacing: 12,
+              children: [
+                SizedBox(
+                  width: 64,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        keys,
+                        textAlign: .center,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: .w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(child: Text(desc, style: theme.textTheme.bodySmall)),
+              ],
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('corsair_shortcuts_close'),
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  },
+);
