@@ -78,6 +78,7 @@ class MenuAdminScreen extends StatelessWidget {
                       index: index,
                       category: category,
                       isAdmin: isAdmin,
+                      hasOptions: hasOptions,
                     ),
                   if (hasOptions && (isAdmin || menu.optionGroups.isNotEmpty))
                     OptionGroupsSection(menu: menu, isAdmin: isAdmin),
@@ -155,6 +156,7 @@ class _Category extends StatelessWidget {
     required this.index,
     required this.category,
     required this.isAdmin,
+    required this.hasOptions,
     super.key,
   });
 
@@ -162,6 +164,7 @@ class _Category extends StatelessWidget {
   final int index;
   final MenuCategoryDto category;
   final bool isAdmin;
+  final bool hasOptions;
 
   @override
   Widget build(BuildContext context) {
@@ -206,6 +209,7 @@ class _Category extends StatelessWidget {
             index: index,
             item: item,
             isAdmin: isAdmin,
+            hasOptions: hasOptions,
           ),
       ],
     );
@@ -217,7 +221,12 @@ class _Category extends StatelessWidget {
     final id = category.id;
     switch (action) {
       case .addItem:
-        await editMenuItem(context, menu: menu, categoryId: id);
+        await editMenuItem(
+          context,
+          menu: menu,
+          categoryId: id,
+          hasOptions: hasOptions,
+        );
       case .edit:
         await editMenuCategory(
           context,
@@ -257,6 +266,7 @@ class _Item extends StatelessWidget {
     required this.index,
     required this.item,
     required this.isAdmin,
+    required this.hasOptions,
     super.key,
   });
 
@@ -265,6 +275,7 @@ class _Item extends StatelessWidget {
   final int index;
   final MenuItemDto item;
   final bool isAdmin;
+  final bool hasOptions;
 
   @override
   Widget build(BuildContext context) {
@@ -293,9 +304,22 @@ class _Item extends StatelessWidget {
                   ].join(' · '),
                   style: muted,
                 ),
+                if (menu.groupsOf(item) case final groups
+                    when groups.isNotEmpty)
+                  Text(
+                    [
+                      for (final group in groups)
+                        group.name.resolve(strings.name),
+                    ].join(' · '),
+                    style: muted,
+                  ),
                 Text(
-                  item.isAvailable ? strings.onSale : strings.soldOut,
-                  style: item.isAvailable
+                  switch (item.isAvailable) {
+                    false => strings.soldOut,
+                    _ when menu.canOrder(item) => strings.onSale,
+                    _ => strings.noChoiceLeft,
+                  },
+                  style: menu.canOrder(item)
                       ? muted
                       : muted?.copyWith(color: colorScheme.error),
                 ),
@@ -336,6 +360,7 @@ class _Item extends StatelessWidget {
           menu: menu,
           categoryId: category.id,
           item: item,
+          hasOptions: hasOptions,
         );
       case .up || .down:
         await tell(

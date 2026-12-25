@@ -15,6 +15,7 @@ Future<void> editMenuItem(
   BuildContext context, {
   required MenuDto menu,
   required String categoryId,
+  required bool hasOptions,
   MenuItemDto? item,
 }) {
   final cubit = context.read<MenuAdminCubit>();
@@ -25,6 +26,7 @@ Future<void> editMenuItem(
       menu: menu,
       categoryId: categoryId,
       item: item,
+      hasOptions: hasOptions,
       send: (request) => cubit.change((menu) => menu.saveItem(request)),
     ),
   );
@@ -35,12 +37,16 @@ class _ItemDialog extends StatefulWidget {
     required this.menu,
     required this.categoryId,
     required this.item,
+    required this.hasOptions,
     required this.send,
   });
 
   final MenuDto menu;
   final String categoryId;
   final MenuItemDto? item;
+
+  /// Whether the venue uses choices and extras.
+  final bool hasOptions;
   final Future<ApiResult<void>> Function(SaveMenuItemRequest request) send;
 
   @override
@@ -54,6 +60,9 @@ class _ItemDialogState extends State<_ItemDialog> {
   late final _currency = CurrencyEditor(widget.menu.currencyCode);
   late String _categoryId = widget.categoryId;
   late final Set<Allergen> _allergens = {...?widget.item?.allergens};
+
+  // In the order in which guests see them.
+  late final List<String> _groupIds = [...?widget.item?.optionGroupIds];
   bool _hasPrice = false;
 
   @override
@@ -82,6 +91,7 @@ class _ItemDialogState extends State<_ItemDialog> {
       description: _description.value,
       price: _currency.parse(_price.text)!,
       allergens: _allergens,
+      optionGroupIds: widget.hasOptions ? _groupIds : null,
     ),
   );
 
@@ -101,6 +111,8 @@ class _ItemDialogState extends State<_ItemDialog> {
         ),
         ..._currency.field(strings),
         AllergenChoice(chosen: _allergens),
+        if (widget.hasOptions && widget.menu.optionGroups.isNotEmpty)
+          _groupChoice(context, strings),
         for (final (language, label) in [
           ('en', strings.descriptionEn),
           ('sl', strings.descriptionSl),
@@ -142,4 +154,36 @@ class _ItemDialogState extends State<_ItemDialog> {
       ],
     );
   }
+
+  Widget _groupChoice(BuildContext context, MenuAdminStrings strings) => Column(
+    crossAxisAlignment: .start,
+    spacing: 8,
+    children: [
+      Text(strings.options, style: Theme.of(context).textTheme.titleSmall),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final group in widget.menu.optionGroups)
+            Semantics(
+              identifier: 'tavern_menu_admin_group_${group.id}',
+              child: FilterChip(
+                key: ValueKey('tavern_menu_admin_group_${group.id}'),
+                label: Text(group.name.resolve(strings.name)),
+                selected: _groupIds.contains(group.id),
+                onSelected:
+                    _groupIds.length >= maxOptionGroupsPerItem &&
+                        !_groupIds.contains(group.id)
+                    ? null
+                    : (isSelected) => setState(
+                        () => isSelected
+                            ? _groupIds.add(group.id)
+                            : _groupIds.remove(group.id),
+                      ),
+              ),
+            ),
+        ],
+      ),
+    ],
+  );
 }

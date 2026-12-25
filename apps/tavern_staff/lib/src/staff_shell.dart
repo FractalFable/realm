@@ -218,7 +218,12 @@ class _StaffShellState extends State<StaffShell> {
                           'orders' => const OrderBoardSection(),
                           'floor' => const FloorSection(),
                           'bills' => const BillsScreen(),
-                          'menu' => const MenuEditing(),
+                          'menu' => MenuEditing(
+                            hasOptions: widget
+                                .bootstrap
+                                .capabilities
+                                .itemOptionsEnabled,
+                          ),
                           'shifts' => const ShiftSchedule(),
                           'recipes' => const RecipeSection(),
                           'stock' => const Stock(),

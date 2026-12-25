@@ -1,4 +1,5 @@
-/// Menu editing for Tavern staff: mark items as sold out, and for admins change items and categories.
+/// Menu editing for Tavern staff: mark items and options as sold out, and for
+/// admins change items, categories, and groups of options.
 library;
 
 export 'src/cubit/menu_admin_cubit.dart';

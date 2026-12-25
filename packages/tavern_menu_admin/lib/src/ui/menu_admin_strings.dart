@@ -18,6 +18,7 @@ enum MenuAdminStrings {
     noItems: 'No items yet',
     onSale: 'Available',
     soldOut: 'Sold out',
+    noChoiceLeft: 'Guests cannot order it: too few choices are left',
     actions: 'Change',
     addCategory: 'Add category',
     editCategory: 'Edit category',
@@ -88,6 +89,7 @@ enum MenuAdminStrings {
     noItems: 'Ni še izdelkov',
     onSale: 'Na voljo',
     soldOut: 'Razprodano',
+    noChoiceLeft: 'Gostje ne morejo naročiti: ostalo je premalo možnosti',
     actions: 'Spremeni',
     addCategory: 'Dodaj kategorijo',
     editCategory: 'Uredi kategorijo',
@@ -159,6 +161,7 @@ enum MenuAdminStrings {
     required this.noItems,
     required this.onSale,
     required this.soldOut,
+    required this.noChoiceLeft,
     required this.actions,
     required this.addCategory,
     required this.editCategory,
@@ -218,6 +221,7 @@ enum MenuAdminStrings {
   final String noItems;
   final String onSale;
   final String soldOut;
+  final String noChoiceLeft;
   final String actions;
   final String addCategory;
   final String editCategory;

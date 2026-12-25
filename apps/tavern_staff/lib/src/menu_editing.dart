@@ -8,7 +8,10 @@ import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 /// The menu section, for everyone who is signed in.
 class MenuEditing extends StatelessWidget {
   /// Creates the section. It needs a [MenuAdminRepository] above it.
-  const MenuEditing({super.key});
+  const MenuEditing({required this.hasOptions, super.key});
+
+  /// Whether the venue uses choices and extras.
+  final bool hasOptions;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +28,8 @@ class MenuEditing extends StatelessWidget {
       },
       child: BlocSelector<SessionCubit, SessionState, bool>(
         selector: (state) => state is SignedIn && state.session.role == .admin,
-        builder: (_, isAdmin) => MenuAdminScreen(isAdmin: isAdmin),
+        builder: (_, isAdmin) =>
+            MenuAdminScreen(isAdmin: isAdmin, hasOptions: hasOptions),
       ),
     );
   }
