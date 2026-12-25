@@ -10,6 +10,7 @@ import 'package:tavern_fiscal/tavern_fiscal.dart';
 
 import 'bill_closing.dart';
 import 'cash_up.dart';
+import 'event_publishing.dart';
 import 'fiscal_receipts.dart';
 import 'floor_section.dart';
 import 'menu_editing.dart';
@@ -70,6 +71,13 @@ class _StaffShellState extends State<StaffShell> {
     (key: 'staff', label: 'Staff', icon: Icons.groups_outlined),
     (key: 'statistics', label: 'Statistics', icon: Icons.bar_chart_outlined),
   ];
+
+  /// Only if the venue publishes events.
+  static const _Section _events = (
+    key: 'events',
+    label: 'Events',
+    icon: Icons.celebration_outlined,
+  );
 
   /// Only if the till makes receipts, or has made some.
   static const _Section _receipts = (
@@ -150,6 +158,7 @@ class _StaffShellState extends State<StaffShell> {
       if (widget.bootstrap.capabilities.aiAssistantEnabled) _assistant,
       _settings,
       if (isAdmin) ..._forAdmins,
+      if (isAdmin && widget.bootstrap.capabilities.eventsEnabled) _events,
       // Last, so that the others stay where they are when it appears.
       if (context.watch<FiscalReceiptsCubit>().state
           case FiscalReceiptsReady(:final all)
@@ -222,6 +231,7 @@ class _StaffShellState extends State<StaffShell> {
                           ),
                           'staff' => const StaffAccounts(),
                           'statistics' => const Statistics(),
+                          'events' => const EventPublishing(),
                           'settings' => SettingsSection(
                             capabilities: widget.bootstrap.capabilities,
                             isAdmin: isAdmin,
