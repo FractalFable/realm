@@ -1,4 +1,4 @@
-/// Guest menu: browse, filter by allergen, English and Slovenian.
+/// Guest menu: browse, filter by allergen, in five languages.
 library;
 
 export 'src/cubit/menu_cubit.dart';

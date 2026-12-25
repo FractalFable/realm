@@ -249,7 +249,7 @@ Decided by the operator on 2026-11-22: staff and guest apps first, web only and 
 
 **Tables**: every table has its own QR code linking to `/t/<table-code>`. The code is random (not the table number), so nobody can order to another table by guessing a URL; the admin can regenerate it and print new codes from the staff app.
 
-**Languages**: English and Slovenian (`en`, `sl`) in `realm_l10n`; the guest app follows the browser language and has a switcher. Menu text the venue enters is stored per language (`{"en": ..., "sl": ...}`), with English as the fallback.
+**Languages**: every `GuestLanguage` (`en`, `sl`, `de`, `it`, `hr`) in `realm_l10n`; the guest app follows the browser language and has a switcher. Menu text the venue enters is stored per language (`{"en": ..., "sl": ...}`), with English as the fallback.
 
 ## 13. Follow-Up Work
 

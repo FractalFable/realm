@@ -306,8 +306,10 @@ void main() {
       find.byKey(const ValueKey('tavern_guest_language_button')),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tavern_guest_language_sl')));
+    await tester.pumpAndSettle();
     expect(find.text('Limonada'), findsOneWidget);
-    expect(find.text('English'), findsOneWidget);
+    expect(find.text('English'), findsNothing);
     expect(find.text('Danes odprto 10:00–22:00'), findsOneWidget);
   });
 
@@ -317,6 +319,8 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey('tavern_guest_language_button')),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tavern_guest_language_sl')));
     await tester.pumpAndSettle();
     expect(tester.platformDispatcher.applicationLocale, const Locale('sl'));
     await tester.tap(find.byKey(const ValueKey('tavern_order_add_lemonade')));
@@ -329,6 +333,62 @@ void main() {
     );
     expect(labels.scrimLabel, 'Opusti');
     expect(labels.scrimOnTapHint(labels.bottomSheetLabel), 'Zapri');
+  });
+
+  testWidgets('offers every language, and keeps untranslated texts', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final semantics = tester.ensureSemantics();
+    final saved = SavedText.inMemory();
+    await pump(tester, savedLanguage: saved);
+    for (final (language, hours) in [
+      (GuestLanguage.de, 'Heute geöffnet 10:00–22:00'),
+      (GuestLanguage.it, 'Aperto oggi 10:00–22:00'),
+      (GuestLanguage.hr, 'Danas otvoreno 10:00–22:00'),
+    ]) {
+      await tester.tap(
+        find.byKey(const ValueKey('tavern_guest_language_button')),
+      );
+      await tester.pumpAndSettle();
+      for (final GuestLanguage(:name) in GuestLanguage.values) {
+        expect(
+          find.byKey(ValueKey('tavern_guest_language_$name')).hitTestable(),
+          findsOneWidget,
+        );
+        expect(MenuLanguage.fromCode(name).name, name);
+      }
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await tester.tap(
+        find.byKey(ValueKey('tavern_guest_language_${language.name}')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(hours), findsOneWidget);
+      await tester.tap(find.text(language.ownName));
+      await tester.pumpAndSettle();
+      for (final GuestLanguage(:name, :ownName) in GuestLanguage.values) {
+        final node = tester.getSemantics(
+          find.byKey(ValueKey('tavern_guest_language_$name')),
+        );
+        expect(
+          node,
+          isSemantics(
+            label: ownName,
+            isSelected: name == language.name,
+            hasTapAction: true,
+          ),
+        );
+        expect(node.getSemanticsData().locale, Locale(name));
+      }
+      await tester.tap(find.text(language.ownName).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Lemonade'), findsOneWidget);
+      expect(saved.read(), language.name);
+    }
+    semantics.dispose();
   });
 
   testWidgets("starts in the browser's language", (tester) async {
@@ -409,6 +469,8 @@ void main() {
     final open = find.byKey(const ValueKey('tavern_order_cart_button'));
     final code = find.byKey(const ValueKey('tavern_order_code_field'));
     await load();
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Slovenščina'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(add));

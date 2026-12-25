@@ -12,9 +12,20 @@
       "name": "slovenian_without_gluten",
       "args": [
         "--tap", "tavern_guest_language_button",
+        "--tap", "tavern_guest_language_sl",
         "--tap", "tavern_menu_avoid_gluten",
         "--expect", "Limonada",
         "--absent", "Hišno pivo"
+      ]
+    },
+    {
+      "name": "german_with_untranslated_menu",
+      "args": [
+        "--tap", "tavern_guest_language_button",
+        "--tap", "tavern_guest_language_de",
+        "--expect", "Ausverkauft",
+        "--expect", "Milch",
+        "--expect", "House lager"
       ]
     },
     {

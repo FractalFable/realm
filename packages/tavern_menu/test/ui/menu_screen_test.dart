@@ -80,6 +80,28 @@ void main() {
     expect(find.text('Razprodano'), findsOneWidget);
   });
 
+  testWidgets('has its texts in every language', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final (language, contains, soldOut, price) in [
+      (MenuLanguage.de, 'Enthält: Gluten, Milch', 'Ausverkauft', '3,80'),
+      (MenuLanguage.it, 'Contiene: Glutine, Latte', 'Esaurito', '3,80'),
+      (MenuLanguage.hr, 'Sadrži: Gluten, Mlijeko', 'Rasprodano', '3,80'),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, [Ok(sampleMenu)], language: language);
+      expect(find.text(contains), findsOneWidget);
+      expect(find.text(soldOut), findsOneWidget);
+      expect(find.text('$price\u00A0€'), findsNWidgets(2));
+      // The venue has not translated these.
+      expect(find.text('Lager'), findsOneWidget);
+    }
+    expect(
+      MenuLanguage.values.map((language) => language.name),
+      GuestLanguage.values.map((language) => language.name),
+    );
+  });
+
   testWidgets('hides items with a chosen allergen', (tester) async {
     await pump(tester, [Ok(sampleMenu)]);
     await tester.tap(find.byKey(const ValueKey('tavern_menu_avoid_gluten')));
