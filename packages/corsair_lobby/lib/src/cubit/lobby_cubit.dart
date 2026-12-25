@@ -67,31 +67,36 @@ class LobbyCubit extends Cubit<LobbyState> {
         replaysResult.errorOrNull;
 
     if (prior is LobbyReady) {
-      final nextRooms = rooms ?? prior.rooms;
-      final nextQueue = queue ?? prior.queueStatus;
-      final nextReplays = replays ?? prior.replays;
+      final current = _readyOrNull();
+      if (current == null) {
+        return;
+      }
+      final nextRooms = rooms ?? current.rooms;
+      final nextQueue = queue ?? current.queueStatus;
+      final nextReplays = replays ?? current.replays;
       final isLatestLeaderboard = leaderboardSeq == _leaderboardSeq;
       emit(
-        prior.copyWith(
+        current.copyWith(
           rooms: nextRooms,
           queueStatus: nextQueue,
           replays: nextReplays,
-          liveMatches: liveResult.valueOrNull ?? prior.liveMatches,
+          liveMatches: liveResult.valueOrNull ?? current.liveMatches,
           activeMatch: activeResult.isOk
               ? activeResult.valueOrNull
-              : prior.activeMatch,
+              : current.activeMatch,
           leaderboard: isLatestLeaderboard
-              ? (leaderboardResult.valueOrNull?.entries ?? prior.leaderboard)
-              : prior.leaderboard,
+              ? (leaderboardResult.valueOrNull?.entries ?? current.leaderboard)
+              : current.leaderboard,
           leaderboardMode: isLatestLeaderboard
               ? (leaderboardResult.valueOrNull?.mode ?? mode)
-              : prior.leaderboardMode,
-          leaderboardLoading: !isLatestLeaderboard && prior.leaderboardLoading,
+              : current.leaderboardMode,
+          leaderboardLoading:
+              !isLatestLeaderboard && current.leaderboardLoading,
           errorMessage: firstError?.message,
           activeMatchId: _resolveMatchId(
             queue: nextQueue,
             rooms: nextRooms,
-            fallback: prior.activeMatchId,
+            fallback: current.activeMatchId,
           ),
         ),
       );
@@ -129,11 +134,11 @@ class LobbyCubit extends Cubit<LobbyState> {
   /// Fetches leaderboard standings for [mode], ignoring stale out-of-order
   /// responses.
   Future<void> loadLeaderboard(QueueMode mode) async {
-    _leaderboardMode = mode;
     final ready = _readyOrNull();
     if (ready == null) {
       return;
     }
+    _leaderboardMode = mode;
     final seq = ++_leaderboardSeq;
     final modeChanged = ready.leaderboardMode != mode;
     emit(
