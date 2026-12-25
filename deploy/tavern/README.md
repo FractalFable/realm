@@ -1,6 +1,6 @@
 # Deploying Tavern
 
-One server runs one venue: Caddy (HTTPS and the web apps), `tavern_server`, Postgres 16, and a daily backup. Run every command in this folder, `deploy/tavern`.
+One server runs one venue: Caddy (HTTPS and the web apps), `tavern_server`, Postgres 16, and a daily backup. Run every command in this folder, `deploy/tavern`. What the owner does after that, from the menu to the till, is in the [setup guide](../../docs/apps/TAVERN_SETUP_GUIDE.md).
 
 ## Install
 
@@ -11,7 +11,7 @@ You need a Linux server with Docker 27 or newer, about 4 GB of memory for the bu
 3. `docker compose up --detach --build --wait`. The first build takes several minutes. Caddy gets the HTTPS certificate by itself.
 4. `docker compose logs tavern_server` shows a link that works once, for an hour. Open it to create the admin account. If it has expired, `docker compose restart tavern_server` prints a new one.
 5. Admins set the venue's name, color and logo in the staff app, under Settings, Branding, best after the next step: importing a venue replaces its name, color and opening hours. To bring a logo with the file of the next step instead, put it in `branding/`, run `chmod -R a+rX branding`, and use `https://<DOMAIN>/branding/logo.png` as its `logoUrl`. The security policy blocks pictures from other websites.
-6. Load the venue and its menu from a folder with your own files ([examples](../../apps/tavern_server/example)), or enter the menu in the staff app. The server runs as another user, so it must be able to read the folder (`chmod -R a+rX /path/to/files`):
+6. Load the venue and its menu from a folder with your own `venue.json` and `menu.json` ([examples](../../apps/tavern_server/example) to copy), or enter the menu in the staff app. The server runs as another user, so it must be able to read the folder (`chmod -R a+rX /path/to/files`):
    ```bash
    docker compose run --rm --volume /path/to/files:/import:ro tavern_server import-venue /import/venue.json
    docker compose run --rm --volume /path/to/files:/import:ro tavern_server import-menu /import/menu.json
@@ -19,6 +19,10 @@ You need a Linux server with Docker 27 or newer, about 4 GB of memory for the bu
 7. `docker compose exec backup sh /backup.sh now`, because the first daily backup was made before there was anything in the database.
 
 Guests open `https://<DOMAIN>/`, and staff open `https://<DOMAIN>/staff/`.
+
+## Change a setting
+
+Edit `.env`, then run `docker compose up --detach --wait`. It restarts only what the change affects, and orders and sign-ins stay. A wrong value keeps the server from starting: `docker compose logs --tail 5 tavern_server` says which one.
 
 ## Update
 
