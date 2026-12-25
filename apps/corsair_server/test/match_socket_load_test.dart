@@ -76,6 +76,12 @@ final class _MatchViewer {
       if (msg.decoded case final MatchSnapshotMessage snap) {
         return (msg.json, snap);
       }
+      if (msg.decoded case final MatchActionRejectedMessage rejected) {
+        fail(
+          'Unexpected MatchActionRejectedMessage for ${role.name} in $matchId: '
+          '${rejected.code.name} (${rejected.message})',
+        );
+      }
     }
     fail('No MatchSnapshotMessage for ${role.name} in $matchId.');
   }
@@ -435,6 +441,9 @@ void main() {
     final server = await openCorsairServer(
       postgres,
       disconnectGrace: const Duration(seconds: 5),
+      // Raise the per-peer window cap for fast bot soak traffic; rate limiting
+      // itself is covered by match_ws_hardening_test.dart.
+      maxMessagesPerWindow: 500,
     );
     final (p1, p1Session) = await registerTestPlayer(
       server,
