@@ -8,8 +8,8 @@
 // saves the keys for online payments and the AI assistant, and the guest pays
 // the next bill on the website. At last the admin gets a notification, connects
 // a pretend till, sends a receipt again that it refused, lets the assistant add
-// a delivery, and lets guests choose a size and extras, and somebody without a
-// table orders to take away. Real apps, real server, an empty Postgres that is
+// a delivery, and lets guests choose a size and extras, somebody without a table
+// orders to take away, and the admin imports the menu from a spreadsheet. Real apps, real server, an empty Postgres that is
 // gone afterwards, and something that plays Besteron and the language model.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
@@ -574,6 +574,45 @@ async function stockGinger(staff, optionId) {
   await staff.sees('1 piece');
 }
 
+/** An admin downloads the menu, changes it as a spreadsheet would, and imports it. */
+async function importMenu(staff) {
+  const { page } = staff;
+  const menu = () => page.evaluate(() => fetch('/api/v1/menu').then((r) => r.json()));
+  const before = await menu();
+  await staff.tap('tavern_staff_nav_menu');
+  await staff.tap('tavern_menu_admin_import_button');
+  const download = page.waitForEvent('download', { timeout: 10000 });
+  await staff.tap('tavern_menu_admin_download_button');
+  const text = readFileSync(await (await download).path(), 'utf8');
+  if (!text.includes('\nlemonade,')) throw new Error(`import: the file is ${text}`);
+  const choose = async (content) => {
+    const chooser = page.waitForEvent('filechooser', { timeout: 10000 });
+    await staff.tap('tavern_menu_admin_choose_file_button');
+    await (await chooser).setFiles({ name: 'menu.csv', mimeType: 'text/csv', buffer: Buffer.from(content) });
+  };
+  const columns = text.split('\r\n')[0].replace('\ufeff', '').split(',');
+  const row = (values) => `${columns.map((column) => values[column] ?? '').join(',')}\r\n`;
+  const tea = { category_en: 'Drinks', name_en: 'Iced tea', name_sl: 'Ledeni čaj', price: '3.10' };
+  await choose(text + row(tea));
+  await staff.sees('allergens: this cell is empty');
+  await page.screenshot({ path: join(outDir, 'import_mistake.png') });
+  await choose(text.replace('2.90', '3.00') + row({ ...tea, allergens: 'none' }));
+  await staff.sees('New items: 1');
+  await staff.sees('Changed items: 1');
+  await page.screenshot({ path: join(outDir, 'import_preview.png') });
+  await staff.tap('tavern_menu_admin_import_confirm_button');
+  await staff.sees('Iced tea');
+  await page.screenshot({ path: join(outDir, 'import_done.png') });
+
+  const items = ({ categories }) => categories.flatMap((category) => category.items);
+  const now = items(await menu());
+  const lemonade = (list) => list.find(({ id }) => id === 'lemonade');
+  const old = lemonade(items(before));
+  if (now.length !== items(before).length + 1 || lemonade(now).price.minorUnits !== 300) throw new Error('import: the menu is wrong');
+  // The file says nothing about what guests can choose.
+  if (`${lemonade(now).optionGroupIds}` !== `${old.optionGroupIds}`) throw new Error('import: the options are gone');
+}
+
 /** Somebody without a table orders, and collects it once it is ready. `number` is that of the order. */
 async function takeAway(browser, guestUrl, staff, number) {
   const guest = await open(browser, 'takeaway', guestUrl, { width: 390, height: 844 });
@@ -1045,6 +1084,7 @@ try {
 
   await orderWithOptions(staff, guest, deployed ? 2 : 5);
   if (!deployed) await takeAway(browser, guestUrl, staff, 6);
+  await importMenu(staff);
 
   // On a phone, the sections that do not fit are behind a button.
   // A tooltip that is open while the window changes trips an assertion in Flutter.
