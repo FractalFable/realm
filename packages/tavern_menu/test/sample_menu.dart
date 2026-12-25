@@ -39,3 +39,52 @@ final sampleMenu = MenuDto(
     ),
   ],
 );
+
+MenuOptionDto _option(
+  String en,
+  int cents, [
+  Set<Allergen> allergens = const {},
+]) => MenuOptionDto(
+  id: en,
+  name: LocalizedText({'en': en}),
+  price: Money(minorUnits: cents, currencyCode: 'EUR'),
+  allergens: allergens,
+);
+
+/// A coffee that needs one of two kinds of milk, and can have nuts.
+final coffeeMenu = MenuDto(
+  categories: [
+    MenuCategoryDto(
+      id: 'drinks',
+      name: LocalizedText(const {'en': 'Drinks'}),
+      items: [
+        _item(
+          'coffee',
+          'Coffee',
+          'Kava',
+        ).copyWith(optionGroupIds: const ['milk', 'extras']),
+      ],
+    ),
+  ],
+  optionGroups: [
+    OptionGroupDto(
+      id: 'milk',
+      name: LocalizedText(const {'en': 'Milk'}),
+      min: 1,
+      max: 1,
+      options: [
+        _option('Cow', 0, const {.milk}),
+        _option('Oat', 40, const {.gluten}),
+      ],
+    ),
+    OptionGroupDto(
+      id: 'extras',
+      name: LocalizedText(const {'en': 'Extras'}),
+      min: 0,
+      max: 1,
+      options: [
+        _option('Nuts', 50, const {.nuts}),
+      ],
+    ),
+  ],
+);

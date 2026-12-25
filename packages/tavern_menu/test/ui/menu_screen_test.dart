@@ -49,6 +49,29 @@ void main() {
     expect(find.text('Sold out'), findsOneWidget);
   });
 
+  testWidgets('shows what guests can choose, and sells out with it', (
+    tester,
+  ) async {
+    await pump(tester, [Ok(coffeeMenu)]);
+    expect(find.text('Milk: Cow (Milk), Oat +€0.40 (Gluten)'), findsOneWidget);
+    expect(find.text('Extras: Nuts +€0.50 (Nuts)'), findsOneWidget);
+    expect(find.text('Sold out'), findsNothing);
+
+    final soldOut = coffeeMenu.copyWith(
+      optionGroups: [
+        for (final group in coffeeMenu.optionGroups)
+          group.withOptions([
+            for (final option in group.options)
+              option.withAvailability(isAvailable: false),
+          ]),
+      ],
+    );
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, [Ok(soldOut)]);
+    expect(find.text('Sold out'), findsOneWidget);
+    expect(find.textContaining('Milk:'), findsNothing);
+  });
+
   testWidgets('speaks Slovenian', (tester) async {
     await pump(tester, [Ok(sampleMenu)], language: .sl);
     expect(find.text('Pijače'), findsOneWidget);

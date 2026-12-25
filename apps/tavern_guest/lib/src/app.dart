@@ -136,7 +136,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
               child: MenuScreen(
                 language: _language,
                 itemAction: canOrder
-                    ? (item) => QuantityButtons(
+                    ? (_, item) => QuantityButtons(
                         item: item,
                         languageCode: languageCode,
                       )
