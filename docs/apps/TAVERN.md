@@ -12,6 +12,8 @@
 - `apps/tavern_guest` — Responsive Flutter web app for guests (QR `/t/<table-code>` menu, cart, order placement, order status, optional A2UI menu/pairing discovery).
 - `apps/tavern_server` — Relic 2 API built on `realm_server_kit`, PostgreSQL persistence, WebSocket live updates, Besteron online payments, `eBlagajna` (`posFiscal`) receipts, and BYOK LLM proxy.
 
+- [Menu as a spreadsheet](TAVERN_MENU_SPREADSHEET.md) — the CSV format that admins download and import in the staff app.
+
 ## Inherited Platform Rules
 
 - **Deployment, Hosting, State & Routing**: Follows [Architecture Decisions](../ARCHITECTURE.md) §2–§12 (Relic 2, Postgres 16 + numbered migrations, `realm_protocol`, `flutter_bloc` Cubits, `go_router`, one venue per instance, Caddy reverse proxy).

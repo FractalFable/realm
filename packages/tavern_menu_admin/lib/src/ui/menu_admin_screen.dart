@@ -6,9 +6,13 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/menu_admin_cubit.dart';
+import '../files/no_spreadsheet_files.dart'
+    if (dart.library.js_interop) '../files/browser_spreadsheet_files.dart';
+import '../files/spreadsheet_files.dart';
 import 'menu_admin_controls.dart';
 import 'menu_admin_strings.dart';
 import 'menu_dialogs.dart';
+import 'menu_import_dialog.dart';
 import 'menu_item_dialog.dart';
 import 'option_groups_section.dart';
 
@@ -21,6 +25,7 @@ class MenuAdminScreen extends StatelessWidget {
   const MenuAdminScreen({
     required this.isAdmin,
     this.hasOptions = false,
+    this.files = const BrowserSpreadsheetFiles(),
     super.key,
   });
 
@@ -29,6 +34,9 @@ class MenuAdminScreen extends StatelessWidget {
 
   /// Whether the venue uses choices and extras.
   final bool hasOptions;
+
+  /// Where spreadsheets come from and go to.
+  final SpreadsheetFiles files;
 
   @override
   Widget build(BuildContext context) {
@@ -103,8 +111,8 @@ class MenuAdminScreen extends StatelessWidget {
           style: Theme.of(context).textTheme.headlineSmall,
         ),
       ),
-      Row(
-        mainAxisSize: .min,
+      Wrap(
+        crossAxisAlignment: .center,
         spacing: 8,
         children: [
           Semantics(
@@ -116,7 +124,22 @@ class MenuAdminScreen extends StatelessWidget {
               onPressed: () => _refresh(context),
             ),
           ),
-          if (isAdmin)
+          if (isAdmin) ...[
+            Semantics(
+              identifier: 'tavern_menu_admin_import_button',
+              child: IconButton(
+                key: const ValueKey('tavern_menu_admin_import_button'),
+                tooltip: strings.importTitle,
+                icon: const Icon(Icons.table_view_outlined),
+                onPressed: () => unawaited(
+                  importMenuFile(
+                    context,
+                    cubit: context.read<MenuAdminCubit>(),
+                    files: files,
+                  ),
+                ),
+              ),
+            ),
             Semantics(
               identifier: 'tavern_menu_admin_add_category_button',
               child: FilledButton.icon(
@@ -135,6 +158,7 @@ class MenuAdminScreen extends StatelessWidget {
                 ),
               ),
             ),
+          ],
         ],
       ),
     ],

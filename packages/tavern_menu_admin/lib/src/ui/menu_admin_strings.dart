@@ -14,7 +14,7 @@ enum MenuAdminStrings {
     retry: 'Try again',
     refresh: 'Refresh',
     empty: 'There is nothing on the menu yet.',
-    emptyAdmin: 'There is nothing on the menu yet. Start with a category, such as Drinks.',
+    emptyAdmin: 'There is nothing on the menu yet. Start with a category, such as Drinks, or bring in a spreadsheet.',
     noItems: 'No items yet',
     onSale: 'Available',
     soldOut: 'Sold out',
@@ -111,8 +111,7 @@ enum MenuAdminStrings {
     retry: 'Poskusi znova',
     refresh: 'Osveži',
     empty: 'Na meniju še ni ničesar.',
-    emptyAdmin:
-        'Na meniju še ni ničesar. Začnite s kategorijo, na primer Pijače.',
+    emptyAdmin: 'Na meniju še ni ničesar. Začnite s kategorijo, na primer Pijače, ali uvozite preglednico.',
     noItems: 'Ni še izdelkov',
     onSale: 'Na voljo',
     soldOut: 'Razprodano',
