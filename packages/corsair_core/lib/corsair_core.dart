@@ -5,6 +5,7 @@ library;
 export 'src/ability.dart';
 export 'src/card_catalog.dart';
 export 'src/deck.dart';
+export 'src/ex02_pack.dart';
 export 'src/game_engine.dart';
 export 'src/game_state.dart';
 export 'src/projector.dart';

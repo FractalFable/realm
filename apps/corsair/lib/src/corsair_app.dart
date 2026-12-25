@@ -59,7 +59,7 @@ class CorsairApp extends StatefulWidget {
 
 class _CorsairAppState extends State<CorsairApp> {
   late ThemeMode _themeMode = widget.themeMode;
-  late CardCatalog _activeCatalog = buildStarterCatalog();
+  late CardCatalog _activeCatalog = buildDefaultCorsairCatalog();
   late final CatalogCubit _catalogCubit;
   late final PlayerAuthCubit _authCubit;
   late final LobbyCubit _lobbyCubit;
