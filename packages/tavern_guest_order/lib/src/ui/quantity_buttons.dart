@@ -7,7 +7,8 @@ import '../cubit/table_cubit.dart';
 import 'order_strings.dart';
 
 /// Puts [item] in the cart, and changes how many of it the guest wants. Nothing
-/// can be added until the guest's table is found. Needs a [CartCubit] and a
+/// can be added until the guest's table is found, or a guest without one can
+/// order to take away. Needs a [CartCubit] and a
 /// [TableCubit] above it.
 class QuantityButtons extends StatelessWidget {
   /// Creates the buttons in the language [languageCode].
@@ -25,7 +26,7 @@ class QuantityButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final canOrder = context.watch<TableCubit>().code != null;
+    final canOrder = context.watch<TableCubit>().canOrder;
     final strings = OrderStrings.fromCode(languageCode);
     final name = item.item.name.resolve(languageCode);
     final cubit = context.read<CartCubit>();

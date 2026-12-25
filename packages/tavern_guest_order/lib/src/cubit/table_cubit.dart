@@ -33,6 +33,22 @@ final class TableFound extends TableState {
   int get hashCode => table.hashCode;
 }
 
+/// The guest has no table, and collects what they order.
+final class TableTakeaway extends TableState {
+  /// Creates the state.
+  const TableTakeaway({required this.isOpen});
+
+  /// Whether the venue is open, and takes orders.
+  final bool isOpen;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TableTakeaway && other.isOpen == isOpen;
+
+  @override
+  int get hashCode => Object.hash(TableTakeaway, isOpen);
+}
+
 /// The code belongs to no table, so the card is out of date.
 final class TableUnknown extends TableState {
   /// Creates the state.
@@ -50,16 +66,43 @@ class TableCubit extends Cubit<TableState> {
   /// Creates a cubit for the scanned [code], which can be damaged; call [load].
   TableCubit(this._repository, {required String code})
     : _code = _parse(code),
+      _isTakeaway = false,
+      super(const TableLoading());
+
+  /// Creates a cubit for a guest without a table, who orders to take away once
+  /// [setOpen] has said that the venue is open.
+  TableCubit.takeaway(this._repository)
+    : _code = null,
+      _isTakeaway = true,
       super(const TableLoading());
 
   final GuestOrderRepository _repository;
   final TableCode? _code;
+  final bool _isTakeaway;
 
   /// The code for orders, or `null` if there is no such table.
   TableCode? get code => state is TableFound ? _code : null;
 
-  /// Asks the server for the table.
+  /// Whether the guest can order now.
+  bool get canOrder => switch (state) {
+    TableFound() => true,
+    TableTakeaway(:final isOpen) => isOpen,
+    TableLoading() || TableUnknown() || TableFailure() => false,
+  };
+
+  /// Says whether the venue is open. That matters only without a table, because
+  /// a guest at a table is already there.
+  void setOpen({required bool isOpen}) {
+    if (_isTakeaway) {
+      emit(TableTakeaway(isOpen: isOpen));
+    }
+  }
+
+  /// Asks the server for the table, if there is one to ask for.
   Future<void> load() async {
+    if (_isTakeaway) {
+      return;
+    }
     final code = _code;
     if (code == null) {
       return emit(const TableUnknown());

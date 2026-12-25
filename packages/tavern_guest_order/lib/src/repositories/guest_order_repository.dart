@@ -132,7 +132,10 @@ class FakeGuestOrderRepository implements GuestOrderRepository {
     OrderDto store() => orders[request.token] ??= OrderDto(
       id: 'o${orders.length + 1}',
       number: orders.length + 1,
-      table: table,
+      table: switch (request.pickupName) {
+        final name? => GuestTableDto(name: name, zone: null, isTakeaway: true),
+        null => table,
+      },
       status: .placed,
       placedAt: DateTime.now(),
       lines: [

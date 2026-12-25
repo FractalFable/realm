@@ -208,7 +208,17 @@ class CartCubit extends Cubit<CartState> {
     }
   }
 
+  /// Who collects the order, if the guest has no table. It stays for the next
+  /// order, and changes only while the cart can.
+  String get pickupName => _pickupName;
+  set pickupName(String text) {
+    if (state.canChange) {
+      _pickupName = text;
+    }
+  }
+
   String _note = '';
+  String _pickupName = '';
   PlaceOrderRequest? _sent;
   MenuDto? _menu;
 
@@ -240,17 +250,19 @@ class CartCubit extends Cubit<CartState> {
     }
   }
 
-  /// Orders what is in the cart to the table with this [code]. Returns whether
-  /// the server took it.
-  Future<bool> send(TableCode code) async {
+  /// Orders what is in the cart to the table with this [code], or without one
+  /// for [pickupName] to collect. Returns whether the server took it.
+  Future<bool> send(TableCode? code) async {
     final cart = state.cart;
     final total = cart.total;
-    if (!state.canChange || total == null) {
+    final name = code == null ? normalizePickupName(pickupName) : null;
+    if (!state.canChange || total == null || code == null && name == null) {
       return false;
     }
     return await _send(
       PlaceOrderRequest(
         tableCode: code,
+        pickupName: name,
         token: .random(),
         items: [
           for (final MapEntry(key: item, value: quantity)

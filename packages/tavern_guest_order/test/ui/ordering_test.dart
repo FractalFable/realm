@@ -14,6 +14,7 @@ import '../sample.dart';
 void main() {
   late FakeGuestOrderRepository repository;
   late CartCubit cart;
+  late TableCubit table;
   setUp(() => repository = FakeGuestOrderRepository());
 
   Finder key(String name) => find.byKey(ValueKey('tavern_order_$name'));
@@ -22,6 +23,7 @@ void main() {
     WidgetTester tester, {
     String language = 'en',
     Brightness brightness = .light,
+    bool isTakeaway = false,
   }) async {
     final tokens = OrderTokenStore.inMemory();
     final orders = MyOrdersCubit(repository, tokens);
@@ -31,7 +33,9 @@ void main() {
       onPlaced: orders.add,
       onMenuChanged: () {},
     );
-    final table = TableCubit(repository, code: code.value);
+    table = isTakeaway
+        ? (TableCubit.takeaway(repository)..setOpen(isOpen: true))
+        : TableCubit(repository, code: code.value);
     addTearDown(cart.close);
     addTearDown(orders.close);
     addTearDown(table.close);
@@ -151,6 +155,61 @@ void main() {
     await tap(tester, 'place_button');
     expect(repository.requests.single.items.single.optionIds, {'Oat', 'Shot'});
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('orders to take away', (tester) async {
+    await pump(tester, isTakeaway: true);
+    expect(find.text('Order here, and collect it from us.'), findsOneWidget);
+    expect(key('choose_Coffee'), findsOneWidget);
+    await tap(tester, 'add_Lager');
+    await tap(tester, 'cart_button');
+    final hint = find.textContaining('Please enter a name');
+    expect(hint, findsNothing);
+    await tap(tester, 'place_button');
+    // At the field and at the button, or a long order hides why.
+    expect(hint, findsNWidgets(2));
+    expect(repository.requests, isEmpty);
+    await tester.enterText(key('name_field'), 'x' * (maxPickupNameLength + 1));
+    await tester.pump();
+    expect(hint, findsNWidgets(2));
+    await tester.enterText(key('name_field'), 'Eva');
+    await tester.pumpAndSettle();
+    expect(hint, findsNothing);
+
+    for (final (code, reason, text) in [
+      (ApiErrorCode.conflict, 'busy', 'a lot of takeaway orders'),
+      (ApiErrorCode.forbidden, 'off', 'do not take takeaway orders'),
+    ]) {
+      repository.errors.add(
+        ApiError(code: code, message: 'No.', fieldErrors: {'takeaway': reason}),
+      );
+      await tap(tester, 'place_button');
+      expect(find.textContaining(text), findsOneWidget);
+    }
+    await tap(tester, 'place_button');
+    expect(find.text('Takeaway: Eva'), findsOneWidget);
+    for (final (status, text) in [
+      (OrderStatus.ready, 'Ready to collect'),
+      (OrderStatus.served, 'Collected'),
+    ]) {
+      repository.orders.updateAll((_, order) => order.withStatus(status));
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
+      expect(find.text('Order 1: $text'), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('takes nothing away from a closed venue', (tester) async {
+    await pump(tester, language: 'sl', isTakeaway: true);
+    await tap(tester, 'add_Lager');
+    table.setOpen(isOpen: false);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Zdaj smo zaprti'), findsOneWidget);
+    expect(key('add_Soup'), findsNothing);
+    expect(key('choose_Coffee'), findsNothing);
+    await tap(tester, 'cart_button');
+    expect(tester.widget<FilledButton>(key('place_button')).onPressed, isNull);
   });
 
   testWidgets('names the options of an order', (tester) async {
@@ -278,6 +337,12 @@ void main() {
     }
 
     for (final brightness in Brightness.values) {
+      await pump(tester, brightness: brightness, isTakeaway: true);
+      await tap(tester, 'add_Lager');
+      await tap(tester, 'cart_button');
+      await check();
+      await tap(tester, 'place_button');
+      await check();
       await pump(tester, brightness: brightness);
       await tap(tester, 'choose_Coffee');
       await tap(tester, 'option_Cow');

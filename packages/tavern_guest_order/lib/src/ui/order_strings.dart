@@ -20,6 +20,9 @@ enum OrderStrings {
     note: 'Note for the staff',
     noteHint: 'For example: no ice',
     noteTooLong: 'The note is too long.',
+    pickupName: 'Your name',
+    nameUse: 'We call this name when your order is ready.',
+    badName: 'Please enter a name of up to $maxPickupNameLength characters.',
     total: 'Total',
     place: 'Place order',
     sending: 'Sending your order',
@@ -32,12 +35,17 @@ enum OrderStrings {
         'Please check your order and place it again.',
     tableGone:
         'The code of your table is no longer valid. Please ask our staff.',
+    takeawayBusy: 'We have a lot of takeaway orders right now. Please try again in a few minutes.',
+    takeawayOff: 'We do not take takeaway orders right now.',
     refused: 'We could not take this order. Please ask our staff.',
     myOrders: 'Your orders',
     unknownTable:
         'You cannot order with this code, because it is no longer valid. '
         'Please ask our staff.',
     tableFailed: 'We could not find your table, so you cannot order yet.',
+    takeaway: 'Order here, and collect it from us.',
+    takeawayClosed:
+        'We are closed now. You can order to take away once we are open.',
     retry: 'Try again',
     callWaiter: 'Call the waiter',
     waiterComes: 'The waiter is on the way',
@@ -54,6 +62,7 @@ enum OrderStrings {
     wholeTable:
         'This is the bill for your whole table. You can only pay all of it '
         'here. To split it, please ask our staff.',
+    wholeOrder: 'This is the bill for your newest order. You can also pay when you collect it.',
     due: 'To pay',
     email: 'Email',
     emailUse: 'The payment service needs your address. We do not keep it.',
@@ -65,8 +74,7 @@ enum OrderStrings {
     paymentFailed: 'The payment did not go through.',
     amountChanged: 'The bill has changed. Please check the new amount.',
     somebodyPays:
-        'Somebody else at your table is paying right now. Please wait a '
-        'moment.',
+        'Somebody else is paying this bill right now. Please wait a moment.',
     paidTooOften: 'You have tried several times already. Please wait a minute.',
     paymentAway:
         'Online payment does not work right now. Please try again later, or '
@@ -85,6 +93,9 @@ enum OrderStrings {
     note: 'Opomba za osebje',
     noteHint: 'Na primer: brez ledu',
     noteTooLong: 'Opomba je predolga.',
+    pickupName: 'Vaše ime',
+    nameUse: 'To ime pokličemo, ko je naročilo pripravljeno.',
+    badName: 'Vnesite ime z največ $maxPickupNameLength znaki.',
     total: 'Skupaj',
     place: 'Oddaj naročilo',
     sending: 'Pošiljanje naročila',
@@ -96,12 +107,16 @@ enum OrderStrings {
         'Meni se je spremenil: nekaj je razprodano ali ima novo ceno. '
         'Preverite naročilo in ga oddajte znova.',
     tableGone: 'Koda vaše mize ne velja več. Obrnite se na osebje.',
+    takeawayBusy: 'Trenutno imamo veliko naročil za s seboj. Poskusite znova čez nekaj minut.',
+    takeawayOff: 'Trenutno ne sprejemamo naročil za s seboj.',
     refused: 'Tega naročila nismo mogli sprejeti. Obrnite se na osebje.',
     myOrders: 'Vaša naročila',
     unknownTable:
         'S to kodo ne morete naročiti, ker ne velja več. '
         'Obrnite se na osebje.',
     tableFailed: 'Vaše mize nismo našli, zato še ne morete naročiti.',
+    takeaway: 'Naročite tukaj in prevzemite pri nas.',
+    takeawayClosed: 'Zdaj smo zaprti. Za s seboj lahko naročite, ko odpremo.',
     retry: 'Poskusi znova',
     callWaiter: 'Pokliči natakarja',
     waiterComes: 'Natakar prihaja',
@@ -117,6 +132,8 @@ enum OrderStrings {
     wholeTable:
         'To je račun za celo mizo. Tukaj ga lahko plačate samo v celoti. Če '
         'ga želite razdeliti, se obrnite na osebje.',
+    wholeOrder:
+        'To je račun za vaše zadnje naročilo. Plačate lahko tudi ob prevzemu.',
     due: 'Za plačilo',
     email: 'E-pošta',
     emailUse: 'Naslov potrebuje plačilna storitev. Mi ga ne shranimo.',
@@ -127,8 +144,7 @@ enum OrderStrings {
     paymentPaid: 'Račun je plačan. Hvala!',
     paymentFailed: 'Plačilo ni uspelo.',
     amountChanged: 'Račun se je spremenil. Preverite novi znesek.',
-    somebodyPays:
-        'Nekdo drug pri vaši mizi pravkar plačuje. Počakajte trenutek.',
+    somebodyPays: 'Ta račun pravkar plačuje nekdo drug. Počakajte trenutek.',
     paidTooOften: 'Poskusili ste že večkrat. Počakajte minuto.',
     paymentAway:
         'Spletno plačilo trenutno ne deluje. Poskusite pozneje ali plačajte '
@@ -148,6 +164,9 @@ enum OrderStrings {
     required this.note,
     required this.noteHint,
     required this.noteTooLong,
+    required this.pickupName,
+    required this.nameUse,
+    required this.badName,
     required this.total,
     required this.place,
     required this.sending,
@@ -155,10 +174,14 @@ enum OrderStrings {
     required this.sendAgain,
     required this.menuChanged,
     required this.tableGone,
+    required this.takeawayBusy,
+    required this.takeawayOff,
     required this.refused,
     required this.myOrders,
     required this.unknownTable,
     required this.tableFailed,
+    required this.takeaway,
+    required this.takeawayClosed,
     required this.retry,
     required this.callWaiter,
     required this.waiterComes,
@@ -172,6 +195,7 @@ enum OrderStrings {
     required this.bill,
     required this.noBill,
     required this.wholeTable,
+    required this.wholeOrder,
     required this.due,
     required this.email,
     required this.emailUse,
@@ -221,6 +245,15 @@ enum OrderStrings {
   /// Shown under a note that the server would refuse.
   final String noteTooLong;
 
+  /// Label of the name of a guest who collects the order.
+  final String pickupName;
+
+  /// Says what the name is for.
+  final String nameUse;
+
+  /// Shown under a name that the server would refuse.
+  final String badName;
+
   /// Label before the total.
   final String total;
 
@@ -242,6 +275,12 @@ enum OrderStrings {
   /// Shown when the table got a new code in the meantime.
   final String tableGone;
 
+  /// Shown when too many takeaway orders wait.
+  final String takeawayBusy;
+
+  /// Shown when the venue has stopped taking takeaway orders.
+  final String takeawayOff;
+
   /// Shown when the server refused for any other reason.
   final String refused;
 
@@ -253,6 +292,12 @@ enum OrderStrings {
 
   /// Shown on the menu when the table could not be loaded.
   final String tableFailed;
+
+  /// Shown on the menu to guests without a table.
+  final String takeaway;
+
+  /// Shown there instead while the venue is closed.
+  final String takeawayClosed;
 
   /// Label of the button that looks for the table again.
   final String retry;
@@ -293,6 +338,9 @@ enum OrderStrings {
   /// Says whose bill it is.
   final String wholeTable;
 
+  /// The same for a takeaway order.
+  final String wholeOrder;
+
   /// Label before what is left to pay.
   final String due;
 
@@ -330,9 +378,11 @@ enum OrderStrings {
   static OrderStrings fromCode(String languageCode) =>
       values.asNameMap()[languageCode] ?? en;
 
-  /// Names a table, such as `Table 12, Terrace`.
+  /// Names a table, such as `Table 12, Terrace`, or who collects the order.
   String table(GuestTableDto table) => [
     switch (this) {
+      en when table.isTakeaway => 'Takeaway: ${table.name}',
+      sl when table.isTakeaway => 'Za s seboj: ${table.name}',
       en => 'Table ${table.name}',
       sl => 'Miza ${table.name}',
     },
@@ -345,8 +395,12 @@ enum OrderStrings {
     sl => 'Naročilo $number',
   };
 
-  /// Says where an order stands.
-  String status(OrderStatus status) => switch ((this, status)) {
+  /// Says where [order] stands.
+  String status(OrderDto order) => switch ((this, order.status)) {
+    (en, .ready) when order.table.isTakeaway => 'Ready to collect',
+    (en, .served) when order.table.isTakeaway => 'Collected',
+    (sl, .ready) when order.table.isTakeaway => 'Pripravljeno za prevzem',
+    (sl, .served) when order.table.isTakeaway => 'Prevzeto',
     (en, .placed) => 'Sent',
     (en, .accepted) => 'Being prepared',
     (en, .ready) => 'Ready',
@@ -416,9 +470,11 @@ enum OrderStrings {
   };
 
   /// Says why the server refused an order.
-  String explain(ApiError error) => switch (error.code) {
-    .conflict => menuChanged,
-    .notFound => tableGone,
+  String explain(ApiError error) => switch (error) {
+    ApiError(fieldErrors: {'takeaway': 'busy'}) => takeawayBusy,
+    ApiError(fieldErrors: {'takeaway': _}) => takeawayOff,
+    ApiError(code: .conflict) => menuChanged,
+    ApiError(code: .notFound) => tableGone,
     _ => refused,
   };
 

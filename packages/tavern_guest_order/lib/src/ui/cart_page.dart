@@ -70,11 +70,21 @@ class CartPage extends StatefulWidget {
 class _CartPageState extends State<CartPage> {
   late final CartCubit _cubit = context.read();
   late final _note = TextEditingController(text: _cubit.note);
+  late final _name = TextEditingController(text: _cubit.pickupName);
+  bool _hasTried = false;
 
   @override
   void dispose() {
     _note.dispose();
+    _name.dispose();
     super.dispose();
+  }
+
+  void _place(TableCubit table) {
+    setState(() => _hasTried = true);
+    if (table.code != null || normalizePickupName(_name.text) != null) {
+      unawaited(_finish(_cubit.send(table.code)));
+    }
   }
 
   Future<void> _finish(Future<bool> sending) async {
@@ -118,6 +128,11 @@ class _CartPageState extends State<CartPage> {
   Widget _cart(CartState state, OrderStrings strings) {
     final textTheme = Theme.of(context).textTheme;
     final noteIsShort = isOrderNoteShort(normalizeOrderNote(_note.text) ?? '');
+    final table = context.watch<TableCubit>();
+    final hasBadName =
+        table.state is TableTakeaway &&
+        normalizePickupName(_name.text) == null &&
+        (_hasTried || _name.text.trim().isNotEmpty);
     return Column(
       children: [
         Expanded(
@@ -173,6 +188,30 @@ class _CartPageState extends State<CartPage> {
                       ),
                     ),
                   const SizedBox(height: 8),
+                  if (table.state is TableTakeaway)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Semantics(
+                        identifier: 'tavern_order_name_field',
+                        child: TextField(
+                          key: const ValueKey('tavern_order_name_field'),
+                          controller: _name,
+                          enabled: state.canChange,
+                          textCapitalization: .words,
+                          autofillHints: const [AutofillHints.name],
+                          decoration: InputDecoration(
+                            labelText: strings.pickupName,
+                            helperText: strings.nameUse,
+                            helperMaxLines: 3,
+                            errorText: hasBadName ? strings.badName : null,
+                            errorMaxLines: 3,
+                            border: const OutlineInputBorder(),
+                          ),
+                          onChanged: (text) =>
+                              setState(() => _cubit.pickupName = text),
+                        ),
+                      ),
+                    ),
                   Semantics(
                     identifier: 'tavern_order_note_field',
                     child: TextField(
@@ -196,18 +235,30 @@ class _CartPageState extends State<CartPage> {
             ),
           ),
         ),
-        _BottomBar(child: _send(state, strings, noteIsShort: noteIsShort)),
+        _BottomBar(
+          child: _send(
+            state,
+            strings,
+            table,
+            noteIsShort: noteIsShort,
+            needsName: _hasTried && hasBadName,
+          ),
+        ),
       ],
     );
   }
 
   Widget _send(
     CartState state,
-    OrderStrings strings, {
+    OrderStrings strings,
+    TableCubit table, {
     required bool noteIsShort,
+    required bool needsName,
   }) {
     final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
     final message = switch (state) {
+      // The field may be out of sight, above a long order.
+      _ when needsName => strings.badName,
       CartUnsure() => strings.unsure,
       CartRefused(:final error) => strings.explain(error),
       CartOpen() || CartSending() => null,
@@ -241,28 +292,23 @@ class _CartPageState extends State<CartPage> {
             ),
           )
         else
-          BlocBuilder<TableCubit, TableState>(
-            builder: (context, _) {
-              final code = context.read<TableCubit>().code;
-              return Semantics(
-                identifier: 'tavern_order_place_button',
-                child: FilledButton(
-                  key: const ValueKey('tavern_order_place_button'),
-                  onPressed: state.canChange && noteIsShort && code != null
-                      ? () => unawaited(_finish(_cubit.send(code)))
-                      : null,
-                  child: state is CartSending
-                      ? SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            semanticsLabel: strings.sending,
-                          ),
-                        )
-                      : Text(strings.place),
-                ),
-              );
-            },
+          Semantics(
+            identifier: 'tavern_order_place_button',
+            child: FilledButton(
+              key: const ValueKey('tavern_order_place_button'),
+              onPressed: state.canChange && noteIsShort && table.canOrder
+                  ? () => _place(table)
+                  : null,
+              child: state is CartSending
+                  ? SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        semanticsLabel: strings.sending,
+                      ),
+                    )
+                  : Text(strings.place),
+            ),
           ),
       ],
     );

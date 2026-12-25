@@ -8,7 +8,7 @@ import '../cubit/table_cubit.dart';
 import 'order_strings.dart';
 
 /// Lets a guest pick options for [item], and puts it in the cart like that.
-/// Takes no space until the guest's table is found. Needs a [CartCubit] and a
+/// Takes no space until the guest can order. Needs a [CartCubit] and a
 /// [TableCubit] above the app's navigator.
 class OptionsButton extends StatelessWidget {
   /// Creates the button in the language [languageCode].
@@ -30,7 +30,7 @@ class OptionsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (context.watch<TableCubit>().code == null) {
+    if (!context.watch<TableCubit>().canOrder) {
       return const SizedBox.shrink();
     }
     final strings = OrderStrings.fromCode(languageCode);
