@@ -5,6 +5,7 @@ import 'package:postgres/postgres.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:realm_server_kit/testing.dart';
+import 'package:realm_web_push/realm_web_push.dart' show PushOutcome;
 import 'package:realm_web_push/testing.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
@@ -195,9 +196,11 @@ void main() {
     () async {
       final venue = await open();
       await subscribe(venue.waiter);
-      // Like the server's own, but it does not wait before it tries again.
+      // Like the server's own, but it hardly waits before it tries again.
       final pool = openDatabase(venue.databaseUrl);
       addTearDown(pool.close);
+      const pause = Duration(milliseconds: 50);
+      final outcomes = <(PushOutcome, DateTime)>[];
       final push = PushService(
         PushRepository(pool),
         vault: IntegrationSettings.fromEnvironment({
@@ -206,13 +209,19 @@ void main() {
         venueId: () async => 'v1',
         publicUrl: Uri.parse('https://example.com'),
         http: service.client(),
-        retryAfter: .zero,
+        retryAfter: pause,
+        onOutcome: (outcome, _, sentAt) => outcomes.add((outcome, sentAt)),
       );
       await venue.database.push.key();
       await sql(venue, 'DELETE FROM push_sender_key');
       service.statuses.addAll([503]);
+      final before = DateTime.now();
       await push.notify(.order, _table);
       expect(service.messages, hasLength(2));
+      // Only the last try counts, and from when it went out.
+      final (outcome, sentAt) = outcomes.single;
+      expect(outcome, PushOutcome.sent);
+      expect(sentAt.difference(before), greaterThanOrEqualTo(pause));
       service.statuses.addAll([410]);
       expect(await notified(venue), hasLength(1));
       expect(await notified(venue), isEmpty);

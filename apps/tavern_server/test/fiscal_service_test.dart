@@ -406,7 +406,10 @@ SELECT status, email FROM fiscal_receipts JOIN accounts a ON a.id = account_id''
   test('a new key leaves what is under way alone', () async {
     await open();
     String? key = till.key;
-    final current = EblagajnaTill(() async => key);
+    final current = EblagajnaTill(
+      () async => key,
+      watch: (_) => ServiceWatch(),
+    );
     addTearDown(current.close);
     final before = (await current.current())!;
     key = '${till.key}2';

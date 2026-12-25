@@ -47,6 +47,11 @@ class PushService(
   /// no notifications either.
   required final Uri? _publicUrl,
   final HttpClient? _http,
+
+  /// Told what came out of each notification, which push service it went to, and
+  /// when it went out.
+  final void Function(PushOutcome outcome, String host, DateTime sentAt)?
+  _onOutcome,
   final Duration _retryAfter = const Duration(seconds: 5),
   final DateTime Function() _clock = DateTime.now,
 }) {
@@ -125,11 +130,14 @@ class PushService(
     if (subscription == null) {
       return await _browsers.forget(browser.endpoint);
     }
+    var sentAt = _clock();
     var outcome = await client.send(subscription, text, life: life);
     if (outcome == .unavailable) {
       await Future<void>.delayed(_retryAfter);
+      sentAt = _clock();
       outcome = await client.send(subscription, text, life: life);
     }
+    _onOutcome?.call(outcome, subscription.endpoint.host, sentAt);
     if (outcome == .gone) {
       await _browsers.forget(browser.endpoint);
     } else if (outcome != .sent) {
