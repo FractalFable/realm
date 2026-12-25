@@ -40,6 +40,7 @@ services:
       REALM_MASTER_KEY_FILE: /run/secrets/realm_master_key
       EVENTS: ${EVENTS:-true}
       ONLINE_ORDERING: ${ONLINE_ORDERING:-true}
+      TAKEAWAY: ${TAKEAWAY:-false}
       ITEM_OPTIONS: ${ITEM_OPTIONS:-true}
       WEATHER_LOCATION: ${WEATHER_LOCATION:-}
       PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}
