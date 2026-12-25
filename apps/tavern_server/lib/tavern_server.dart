@@ -43,6 +43,8 @@ import 'src/tables/endpoints/table_endpoints.dart';
 import 'src/tables/services/table_service.dart';
 import 'src/tickets/endpoints/ticket_endpoints.dart';
 import 'src/tickets/services/ticket_service.dart';
+import 'src/trivia/endpoints/trivia_endpoints.dart';
+import 'src/trivia/services/trivia_service.dart';
 import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
 import 'src/venue_code/endpoints/venue_code_endpoints.dart';
@@ -112,6 +114,7 @@ export 'src/tickets/services/ticket_service.dart';
 export 'src/trivia/repositories/trivia_game_repository.dart';
 export 'src/trivia/repositories/trivia_question_repository.dart'
     hide readAnswers, readText;
+export 'src/trivia/services/trivia_service.dart';
 export 'src/venue/repositories/postgres_venue_repository.dart';
 export 'src/venue/repositories/venue_repository.dart';
 export 'src/venue_code/repositories/venue_code_repository.dart';
@@ -137,6 +140,7 @@ export 'src/weather/weather_provider.dart';
 /// Their screens hear about changes through [live], and their phones about new
 /// orders and calls through [push].
 /// Admins publish [events] and photos, if [capabilities] has them turned on.
+/// Tables play against each other in the quiz of [trivia], if that is on too.
 /// Admins see in [statistics] how much the venue sells. Orders take from the
 /// [stock], if the venue counts any. Staff can ask the [assistant] once the
 /// venue has a key for a language model, and see the [weather] that is coming.
@@ -157,6 +161,7 @@ RelicApp createTavernServerApp({
   ShiftService? shifts,
   RecipeService? recipes,
   EventService? events,
+  TriviaService? trivia,
   IntegrationService? integrations,
   FiscalService? fiscal,
   TableCallService? calls,
@@ -247,6 +252,14 @@ RelicApp createTavernServerApp({
             reads: reads(),
             // Each guest who opens a gallery asks for all of its photos.
             photoReads: RateLimiter(maxRequests: 6000, trustProxy: trustProxy),
+          );
+        }
+        if (trivia != null && capabilities.triviaEnabled) {
+          registerTriviaEndpoints(
+            app,
+            trivia,
+            staff.auth,
+            trustProxy: trustProxy,
           );
         }
         if (fiscal != null) {

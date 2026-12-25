@@ -13,6 +13,7 @@ import 'package:tavern_protocol/tavern_protocol.dart'
         stockChangedEvent,
         tableCallsChangedEvent,
         tablesChangedEvent,
+        triviaChangedEvent,
         venueCodeChangedEvent;
 
 import '../assistant/llm/llm_key.dart';
@@ -64,6 +65,7 @@ import '../tickets/repositories/ticket_repository.dart';
 import '../tickets/services/ticket_service.dart';
 import '../trivia/repositories/trivia_game_repository.dart';
 import '../trivia/repositories/trivia_question_repository.dart';
+import '../trivia/services/trivia_service.dart';
 import '../venue/repositories/postgres_venue_repository.dart';
 import '../venue_code/repositories/venue_code_repository.dart';
 import '../venue_code/services/venue_code_service.dart';
@@ -210,6 +212,13 @@ final class TavernDatabase._(
 
   /// The quiz that is on.
   late final TriviaGameRepository triviaGames = TriviaGameRepository(_pool);
+
+  /// Runs the quiz.
+  late final TriviaService trivia = TriviaService(
+    triviaQuestions,
+    triviaGames,
+    onChanged: () => live.publish(triviaChangedEvent),
+  );
 
   /// The venue's API keys for outside services.
   late final IntegrationService integrations = IntegrationService(

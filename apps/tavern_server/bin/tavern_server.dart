@@ -248,6 +248,7 @@ Future<void> _serve() async {
   final isOrderingOn = _readSwitch('ONLINE_ORDERING', ifUnset: true);
   final areOptionsOn = _readSwitch('ITEM_OPTIONS', ifUnset: true);
   final hasEvents = _readSwitch('EVENTS', ifUnset: true);
+  final hasTrivia = _readSwitch('TRIVIA', ifUnset: true);
   // Off by default, because then anybody on the internet can order.
   final hasTakeaway = _readSwitch('TAKEAWAY', ifUnset: false);
   // Off by default, because guests can order only once the code is on display.
@@ -283,6 +284,7 @@ Future<void> _serve() async {
       shifts: database?.shifts,
       recipes: database?.recipes,
       events: database?.eventPublishing,
+      trivia: database?.trivia,
       statistics: database?.statistics,
       stock: database?.stock,
       integrations: database?.integrations,
@@ -305,6 +307,7 @@ Future<void> _serve() async {
       capabilities: VenueCapabilities(
         // On by default. Without a database there is nowhere to keep anything.
         eventsEnabled: database != null && hasEvents,
+        triviaEnabled: database != null && hasTrivia,
         onlineOrderingEnabled: database != null && isOrderingOn,
         itemOptionsEnabled: areOptionsOn,
         takeawayEnabled: database != null && isOrderingOn && hasTakeaway,
