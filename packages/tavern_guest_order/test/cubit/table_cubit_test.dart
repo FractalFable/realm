@@ -16,6 +16,27 @@ void main() {
     expect(cubit.code, code);
   });
 
+  test('a guest without a table orders only while the venue is open', () async {
+    final repository = FakeGuestOrderRepository()..errors.add(offline);
+    final cubit = TableCubit.takeaway(repository);
+    addTearDown(cubit.close);
+    await cubit.load();
+    expect(repository.errors, hasLength(1)); // There is nothing to ask for.
+    expect((cubit.state, cubit.code), (const TableLoading(), null));
+    expect(cubit.canOrder, isFalse); // Nobody knows yet.
+    cubit.setOpen(isOpen: false);
+    expect(cubit.canOrder, isFalse);
+    cubit.setOpen(isOpen: true);
+    expect(cubit.canOrder, isTrue);
+
+    repository.errors.clear();
+    final atTable = TableCubit(repository, code: code.value);
+    addTearDown(atTable.close);
+    await atTable.load();
+    atTable.setOpen(isOpen: false);
+    expect(atTable.canOrder, isTrue);
+  });
+
   test('knows an old and a damaged code', () async {
     final repository = FakeGuestOrderRepository()
       ..errors.add(ApiError(code: .notFound, message: 'Old.'));

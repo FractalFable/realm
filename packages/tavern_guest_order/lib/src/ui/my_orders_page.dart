@@ -31,7 +31,7 @@ class MyOrdersBar extends StatelessWidget {
                 leading: const Icon(Icons.receipt_long),
                 title: Text(
                   '${strings.order(orders.first.number)}: '
-                  '${strings.status(orders.first.status)}',
+                  '${strings.status(orders.first)}',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
@@ -102,7 +102,7 @@ class _OrderCard extends StatelessWidget {
               liveRegion: true,
               child: Text(
                 '${strings.order(order.number)}: '
-                '${strings.status(order.status)}',
+                '${strings.status(order)}',
                 style: textTheme.titleMedium,
               ),
             ),

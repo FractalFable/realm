@@ -7,6 +7,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../sample.dart';
 
@@ -53,6 +54,19 @@ void main() {
     await tester.tap(key(name));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('says that a takeaway bill is for one order', (tester) async {
+    final due = bill(380).due;
+    repository.bill = GuestBillDto(total: due, due: due, isTakeaway: true);
+    for (final (language, text) in [
+      ('en', 'for your newest order'),
+      ('sl', 'za vaše zadnje naročilo'),
+    ]) {
+      await pump(tester, language: language);
+      await tap(tester, 'bill_button');
+      expect(find.textContaining(text), findsOneWidget);
+    }
+  });
 
   testWidgets('pays the bill of the table', (tester) async {
     await pump(tester);

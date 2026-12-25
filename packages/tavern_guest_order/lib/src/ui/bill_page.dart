@@ -60,7 +60,7 @@ class BillBar extends StatelessWidget {
   }
 }
 
-/// The bill of the whole table, and a way to pay it. Needs a [BillCubit] above
+/// The bill of the whole table or the takeaway order, and a way to pay it. Needs a [BillCubit] above
 /// it.
 class BillPage extends StatefulWidget {
   /// Creates the page in the language [languageCode].
@@ -137,7 +137,7 @@ class _BillPageState extends State<BillPage> {
           ),
         ),
       if (state.isDue) ...[
-        Text(strings.wholeTable),
+        Text(bill.isTakeaway ? strings.wholeOrder : strings.wholeTable),
         const SizedBox(height: 16),
         if (bill.due != bill.total)
           Text('${strings.total}: ${strings.price(bill.total)}'),

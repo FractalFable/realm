@@ -53,6 +53,24 @@ void main() {
     expect(cubit.state.cart.quantityOf('0'), 2);
   });
 
+  test('without a table, somebody has to collect the order', () async {
+    cubit.setQuantity(CartItem(lager), 1);
+    expect(await cubit.send(null), isFalse);
+    cubit.pickupName = '  ';
+    expect(await cubit.send(null), isFalse);
+    expect(repository.requests, isEmpty);
+    cubit.pickupName = ' Eva ';
+    expect(await cubit.send(null), isTrue);
+    final PlaceOrderRequest(:tableCode, :pickupName) =
+        repository.requests.single;
+    expect((tableCode, pickupName), (null, 'Eva'));
+    expect(cubit.pickupName, ' Eva '); // Also for the next order.
+
+    cubit.setQuantity(CartItem(lager), 1);
+    expect(await cubit.send(code), isTrue);
+    expect(repository.requests.last.pickupName, isNull);
+  });
+
   test('sends the order and starts a new cart', () async {
     cubit
       ..setQuantity(CartItem(lager), 2)
