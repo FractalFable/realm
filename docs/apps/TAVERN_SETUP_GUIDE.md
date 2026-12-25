@@ -10,17 +10,18 @@ To try Tavern first, install it on your own computer with `DOMAIN=localhost`. Th
 
 Settle on the domain first: it is in the QR code of every table card, so changing it later means printing them all again. Then follow [Install](../../deploy/tavern/README.md#install).
 
-For the opening hours, copy [`example_venue.json`](../../apps/tavern_server/example/example_venue.json), put in your venue's name, color, and hours, and next to the name the `"logoUrl"` from install step 5 if you have a logo. Save it as `venue.json`, and import it with `import-venue` as in install step 6. The app has no page for the hours yet.
+For the opening hours, copy [`example_venue.json`](../../apps/tavern_server/example/example_venue.json), put in your venue's name, color, and hours, save it as `venue.json`, and import it with `import-venue` as in install step 6. The app has no page for the hours yet.
 
 - `"closes": "02:00"` is the next morning, and a weekday that you leave out is closed.
 - `specialDays` win over the week. A day with empty `periods` is closed.
-- To change anything later, edit the same file and import it again. It replaces the name, color, tagline, and `logoUrl` too, so keep them right in the file.
+- To change the hours later, edit the same file and import it again. That also puts back the name, color, and tagline of the file, so first bring them in line with what **Settings → Branding** shows. A logo that you chose there stays.
 
 ## 2. Sign in for the first time
 
 1. Open the link from the server's log (install step 4). It works once, within an hour. Enter your email and a password of at least 12 characters. You are now the admin.
 2. From then on, sign in at `https://<DOMAIN>/staff/`.
 3. Open **Settings → Server health**. **Backup** should show a recent time. If it says that there is none, do the last install step.
+4. Open **Settings → Branding**, check the name and the color, and choose your logo. The preview shows it in light and dark. Others see a change when they open the app again.
 
 On a phone, the sections that do not fit at the bottom are under **More**.
 
@@ -57,6 +58,8 @@ Tavern does not use the keys for email and text messages yet.
 1. Choose what the till calls **Cash** and **Card**, and **Paid online** if guests can pay online. Ask your accountant what to choose for **Paid online**.
 2. Give every item on the menu an article, which decides its tax. **Match by name** finds those that have the same name in the till.
 3. Turn on **Send paid bills to the till**, and save. From then on, every paid bill goes to the tax office. There is no test mode, and a receipt can only be cancelled in the till, so compare the first one with the till. Bills that were paid before are not sent later.
+
+With the key alone, even before step 3, **Statistics → Till** shows everything that the till has sold, also what did not go through Tavern. It starts with the last 31 days, and each new day appears once it is over. Tavern's own sales are part of it, so do not add the two up.
 
 A bill that the till does not accept waits under **Receipts**, which says what to do.
 

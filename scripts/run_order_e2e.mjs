@@ -11,7 +11,8 @@
 // a pretend till, sends a receipt again that it refused, lets the assistant add
 // a delivery, and lets guests choose a size and extras, somebody without a table
 // orders to take away, and the admin imports the menu from a spreadsheet and
-// looks at how the server is doing. In between, a guest asks for a song. Real apps,
+// looks at how the server is doing, and gives the venue another name, color and
+// logo, which the next guest sees. In between, a guest asks for a song. Real apps,
 // real server, an empty Postgres that is gone afterwards, and something that plays
 // Besteron and the language model.
 //
@@ -169,6 +170,10 @@ async function startTill() {
     articles: { results: [{ id: 42, name: 'House lager' }, { id: 43, name: 'Other' }] },
     payment_methods: { results: [{ payment_method_id: 1, name: 'Cash' }, { payment_method_id: 2, name: 'Card' }] },
     orders: { results: [{ id: 'sale-1' }] },
+    // What it sold on every day, without Tavern.
+    article: { results: [{ article_id: 42, article_name: 'House lager', qty: 3, neto: 9.84, bruto: 12 }] },
+    payment: { results: [{ payment_id: 1, payment_name: 'Cash', bruto: 12 }] },
+    time: { results: [{ hour_range: '18 - 19', count: 2, bruto: 12 }] },
   };
   const server = createServer(async (req, res) => {
     let body = '';
@@ -709,6 +714,39 @@ async function importMenu(staff) {
   if (`${lemonade(now).optionGroupIds}` !== `${old.optionGroupIds}`) throw new Error('import: the options are gone');
 }
 
+/** An admin gives the venue another name, color and logo, and a guest who comes later sees them. */
+async function changeBranding(browser, guestUrl, staff) {
+  const { page } = staff;
+  await staff.tap('tavern_staff_settings_back');
+  await staff.tap('tavern_staff_branding');
+  await staff.type('tavern_branding_name_field', 'Second Tavern');
+  await staff.type('tavern_branding_tagline_field', 'Songs and stories');
+  await staff.tap('tavern_branding_color_4');
+  // As many logos are: a drawing that does not say how large it is.
+  const logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><circle cx="40" cy="40" r="40" fill="#1b5e20"/><path d="M25 20h30v45H25z" fill="#ffd54f"/></svg>';
+  const chooser = page.waitForEvent('filechooser', { timeout: 10000 });
+  await staff.tap('tavern_branding_choose_logo_button');
+  await (await chooser).setFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(logo) });
+  let logoPath;
+  for (let waits = 0; !logoPath; waits++) {
+    if (waits === 40) throw new Error('staff: the logo did not arrive');
+    await page.waitForTimeout(250);
+    ({ logoPath } = await page.evaluate(() => fetch('/api/v1/bootstrap').then((r) => r.json())));
+  }
+  await showsPhoto(page, logoPath);
+  await staff.tap('tavern_branding_save_button');
+  await staff.sees('Second Tavern — Staff'); // Without opening the app again.
+  await page.screenshot({ path: join(outDir, 'branding_staff.png') });
+
+  loaded.clear(); // The guest has to get the logo too.
+  const guest = await open(browser, 'later guest', guestUrl, { width: 390, height: 844 });
+  pages.laterGuest = guest.page;
+  await guest.sees('Second Tavern');
+  await guest.sees('Songs and stories');
+  await showsPhoto(guest.page, logoPath);
+  await guest.page.screenshot({ path: join(outDir, 'branding_guest.png') });
+}
+
 /** Somebody without a table orders, and collects it once it is ready. `number` is that of the order. */
 async function takeAway(browser, guestUrl, staff, number) {
   const guest = await open(browser, 'takeaway', guestUrl, { width: 390, height: 844 });
@@ -1148,6 +1186,20 @@ try {
     for (let i = 0; i < 20 && till.sales.length < 3; i++) await staff.page.waitForTimeout(500);
     if (till.sales[2]?.payments[0].payment_id !== 2) throw new Error(`the till got ${JSON.stringify(till.sales)}`);
 
+    // The server has read the till's last month since it got the key. Two days
+    // ago are over in every time zone.
+    await staff.tap('tavern_staff_nav_statistics');
+    await staff.tap('tavern_statistics_from_till');
+    await staff.tap('tavern_statistics_day');
+    await staff.tap('tavern_statistics_previous_button');
+    await staff.tap('tavern_statistics_previous_button');
+    await staff.sees('Only in the till €12.00');
+    await staff.sees('Tavern has read all of these days that are over.');
+    await staff.sees('3 × House lager');
+    await staff.tap('tavern_statistics_month'); // The one of that day.
+    await staff.sees('Sales by day');
+    await staff.page.screenshot({ path: join(outDir, 'till_statistics.png') });
+
     // The assistant only suggests. The stock changes when the admin confirms.
     const model = await startModel();
     await staff.tap('tavern_staff_nav_settings');
@@ -1194,6 +1246,7 @@ try {
     await staff.sees('AI assistant\nWorked');
   }
   await staff.page.screenshot({ path: join(outDir, 'health.png') });
+  await changeBranding(browser, guestUrl, staff);
   await staff.tap('tavern_staff_settings_back');
 
   // On a phone, the sections that do not fit are behind a button.
@@ -1208,7 +1261,7 @@ try {
   await staff.sees('Add table');
   if (problems.length) throw new Error(problems.join('\n'));
 
-  const [online, till] = deployed ? ['', ''] : [', also online', ', the till made receipts, and the assistant added a delivery'];
+  const [online, till] = deployed ? ['', ''] : [', also online', ', the till made receipts and said what it sold, and the assistant added a delivery'];
   console.log(`ORDER_E2E_OK: a guest ordered, called, moved, paid${online}, and chose extras, and the admin counted the cash, planned a shift, wrote a recipe, hosted a quiz, saved API keys, and got notifications${till}`);
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {

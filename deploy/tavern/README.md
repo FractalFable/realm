@@ -10,7 +10,7 @@ You need a Linux server with Docker 27 or newer, about 4 GB of memory for the bu
 2. Set `DOMAIN` in `.env`. The other settings are explained there.
 3. `docker compose up --detach --build --wait`. The first build takes several minutes. Caddy gets the HTTPS certificate by itself.
 4. `docker compose logs tavern_server` shows a link that works once, for an hour. Open it to create the admin account. If it has expired, `docker compose restart tavern_server` prints a new one.
-5. Put the logo in `branding/`, run `chmod -R a+rX branding`, and use `https://<DOMAIN>/branding/logo.png` as the `logoUrl` of the venue. The security policy blocks pictures from other websites.
+5. Admins set the venue's name, color and logo in the staff app, under Settings, Branding, best after the next step: importing a venue replaces its name, color and opening hours. To bring a logo with the file of the next step instead, put it in `branding/`, run `chmod -R a+rX branding`, and use `https://<DOMAIN>/branding/logo.png` as its `logoUrl`. The security policy blocks pictures from other websites.
 6. Load the venue and its menu from a folder with your own `venue.json` and `menu.json` ([examples](../../apps/tavern_server/example) to copy), or enter the menu in the staff app. The server runs as another user, so it must be able to read the folder (`chmod -R a+rX /path/to/files`):
    ```bash
    docker compose run --rm --volume /path/to/files:/import:ro tavern_server import-venue /import/venue.json

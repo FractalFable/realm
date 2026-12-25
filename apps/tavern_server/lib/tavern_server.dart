@@ -41,6 +41,7 @@ import 'src/staff/endpoints/staff_endpoints.dart';
 import 'src/staff/services/staff_service.dart';
 import 'src/statistics/endpoints/statistics_endpoints.dart';
 import 'src/statistics/repositories/statistics_repository.dart';
+import 'src/statistics/services/till_statistics_service.dart';
 import 'src/stock/endpoints/stock_endpoints.dart';
 import 'src/stock/services/stock_service.dart';
 import 'src/tables/endpoints/table_endpoints.dart';
@@ -119,6 +120,8 @@ export 'src/songs/services/song_service.dart';
 export 'src/staff/repositories/staff_repository.dart';
 export 'src/staff/services/staff_service.dart';
 export 'src/statistics/repositories/statistics_repository.dart';
+export 'src/statistics/repositories/till_statistics_repository.dart';
+export 'src/statistics/services/till_statistics_service.dart';
 export 'src/stock/repositories/stock_repository.dart';
 export 'src/stock/services/stock_service.dart';
 export 'src/tables/repositories/table_repository.dart';
@@ -161,9 +164,11 @@ export 'src/weather/weather_provider.dart';
 /// orders and calls through [push].
 /// Admins publish [events] and photos, if [capabilities] has them turned on.
 /// Tables play against each other in the quiz of [trivia], if that is on too.
-/// Admins see in [statistics] how much the venue sells. Orders take from the
-/// [stock], if the venue counts any. Staff can ask the [assistant] once the
-/// venue has a key for a language model, and see the [weather] that is coming.
+/// Admins see in [statistics] how much the venue sells, and in [tillStatistics]
+/// what went through its till, with or without Tavern.
+/// Orders take from the [stock], if the venue counts any. Staff can ask the
+/// [assistant] once the venue has a key for a language model, and see the
+/// [weather] that is coming.
 /// With [venueCode], guests at a table need the code that they can read in the
 /// venue, if [capabilities] has it turned on.
 /// Guests at a table can ask for [songs], if [capabilities] has them turned on.
@@ -189,6 +194,7 @@ RelicApp createTavernServerApp({
   FiscalService? fiscal,
   TableCallService? calls,
   StatisticsRepository? statistics,
+  TillStatisticsService? tillStatistics,
   StockService? stock,
   OnlinePaymentService? onlinePayments,
   AssistantService? assistant,
@@ -315,7 +321,12 @@ RelicApp createTavernServerApp({
           registerIntegrationEndpoints(app, integrations, staff.auth);
         }
         if (statistics != null) {
-          registerStatisticsEndpoints(app, statistics, staff.auth);
+          registerStatisticsEndpoints(
+            app,
+            statistics,
+            tillStatistics,
+            staff.auth,
+          );
         }
         if (assistant != null) {
           registerAssistantEndpoints(app, assistant, staff.auth);

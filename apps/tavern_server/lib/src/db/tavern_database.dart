@@ -65,6 +65,8 @@ import '../songs/services/song_service.dart';
 import '../staff/repositories/staff_repository.dart';
 import '../staff/services/staff_service.dart';
 import '../statistics/repositories/statistics_repository.dart';
+import '../statistics/repositories/till_statistics_repository.dart';
+import '../statistics/services/till_statistics_service.dart';
 import '../stock/repositories/stock_repository.dart';
 import '../stock/services/stock_service.dart';
 import '../tables/repositories/table_repository.dart';
@@ -359,6 +361,13 @@ final class TavernDatabase._(
 
   /// How much the venue sells.
   late final StatisticsRepository statistics = StatisticsRepository(_pool);
+
+  /// What the venue's till sold, with or without Tavern.
+  late final TillStatisticsService tillStatistics = TillStatisticsService(
+    TillStatisticsRepository(_pool),
+    tillId: () async => (await _till.reports())?.tillId,
+    health: () => health.checkService(.till),
+  );
 
   /// What the venue counts, such as kegs and bottles.
   late final StockService stock = StockService(

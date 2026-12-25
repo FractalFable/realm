@@ -49,3 +49,49 @@ CurrencySalesDto sampleSales({
   payments: const {.cash: 50050, .card: 90000},
   refunds: refunds,
 );
+
+/// What the till sold in the same week: more than Tavern knows.
+TillStatisticsDto sampleTill({
+  int days = 7,
+  ServiceProblem? problem,
+  List<DateTime> unreadDays = const [],
+  List<DateTime> incompleteDays = const [],
+}) => TillStatisticsDto(
+  isConnected: true,
+  problem: problem,
+  readAt: DateTime(2026, 12, 30, 4, 5),
+  unreadDays: unreadDays,
+  incompleteDays: incompleteDays,
+  currencies: [
+    TillSalesDto(
+      currencyCode: 'EUR',
+      days: [
+        for (var i = 0; i < days; i++)
+          if (i == 0) _sold(200000, 125) else .none,
+      ],
+      hours: [
+        for (var i = 0; i < 24; i++)
+          if (i == 18) _sold(200000, 125) else .none,
+      ],
+      articles: const [
+        TillArticleSalesDto(
+          articleId: '42',
+          name: 'Beer',
+          thousandths: 400500,
+          amount: 180000,
+        ),
+        TillArticleSalesDto(
+          articleId: '7',
+          name: 'Credit',
+          thousandths: -1000,
+          amount: -500,
+        ),
+      ],
+      payments: const [
+        TillPaymentsDto(name: 'Notes', amount: 150000),
+        TillPaymentsDto(name: 'Voucher', amount: 50000),
+      ],
+      inTavern: _sold(150050, 100),
+    ),
+  ],
+);

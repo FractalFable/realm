@@ -111,6 +111,101 @@ void main() {
     expect(text(tester, 'paid'), '€1,400.50');
   });
 
+  testWidgets('shows the sales of the till, but never adds them up', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(_key('from_till'), findsNothing); // The venue has none.
+    repository.till = sampleTill();
+    await tap(tester, _key('refresh_button'));
+    expect(text(tester, 'sales'), '€1,500.50');
+    await tap(tester, _key('from_till'));
+    expect(_key('sales'), findsNothing);
+    expect(text(tester, 'till_sales'), '€2,000.00');
+    expect(
+      find.text('Through Tavern €1,500.50\nOnly in the till €499.50'),
+      findsOneWidget,
+    );
+    expect(find.text('Notes €1,500.00\nVoucher €500.00'), findsOneWidget);
+    expect(text(tester, 'till_receipts'), '125');
+    expect(text(tester, 'till_average'), '€16.00');
+    expect(text(tester, 'till_days_words'), contains('125 receipts'));
+    expect(text(tester, 'till_hours_words'), contains('18:00–19:00'));
+    expect(find.text('400.5 × Beer'), findsOneWidget);
+    expect(
+      text(tester, 'till_status'),
+      'Tavern has read all of these days that are over.\n'
+      'Last read from the till: Dec 30, 4:05',
+    );
+
+    // It stays with the till in other weeks, also if there is nothing.
+    repository.till = TillStatisticsDto(isConnected: true);
+    await tap(tester, _key('previous_button'));
+    expect(find.textContaining('no sales from the till'), findsOneWidget);
+    repository.tillErrors.add(offline);
+    await tap(tester, _key('previous_button'));
+    expect(find.textContaining('could not be loaded'), findsOneWidget);
+    await tap(tester, _key('from_tavern'));
+    expect(text(tester, 'sales'), '€1,500.50');
+  });
+
+  testWidgets('says what is missing from the till, and why', (tester) async {
+    repository.till = sampleTill(
+      problem: .unavailable,
+      unreadDays: [
+        for (final day in [28, 29, 31]) DateTime.utc(2026, 12, day),
+      ],
+      incompleteDays: [DateTime.utc(2026, 12, 30)],
+    );
+    await pump(tester);
+    await tap(tester, _key('from_till'));
+    expect(
+      text(tester, 'till_status'),
+      'The till cannot be reached.\n'
+      'Not read from the till yet: Dec 28 – Dec 29, Dec 31\n'
+      'The till had nothing or not everything for these days. It was not '
+      'ready, or the venue was closed: Dec 30\n'
+      'Last read from the till: Dec 30, 4:05',
+    );
+    // What is too old for the till is nothing to worry about.
+    repository.till = sampleTill(
+      unreadDays: [
+        for (final day in [27, 28]) DateTime.utc(2026, 11, day),
+      ],
+    );
+    await tap(tester, _key('refresh_button'));
+    expect(
+      text(tester, 'till_status'),
+      'Too old to be read from the till, so not here: Nov 27 – Nov 28\n'
+      'Last read from the till: Dec 30, 4:05',
+    );
+    // Nothing may look fine before the first day was read.
+    repository.till = TillStatisticsDto(isConnected: true);
+    await tap(tester, _key('refresh_button'));
+    expect(
+      text(tester, 'till_status'),
+      'Tavern has not read anything from the till yet.',
+    );
+    // Today is not over, so there is nothing to say about it.
+    repository.till = sampleTill(days: 1);
+    await tap(tester, _key('day'));
+    expect(
+      text(tester, 'till_status'),
+      'Last read from the till: Dec 30, 4:05',
+    );
+    await tap(tester, _key('previous_button'));
+    expect(text(tester, 'till_status'), contains('all of these days'));
+    await tap(tester, _key('now_button'));
+    // Without a key, there are only the sales from before.
+    repository.till = TillStatisticsDto(
+      isConnected: false,
+      currencies: sampleTill().currencies,
+    );
+    await tap(tester, _key('refresh_button'));
+    expect(text(tester, 'till_status'), contains('no key for a till'));
+    expect(text(tester, 'till_sales'), '€2,000.00');
+  });
+
   for (final (brightness, seed, size, textScale) in [
     (Brightness.light, 0xFF6B2D5C, const Size(390, 844), 1.0),
     (Brightness.dark, 0xFF6B2D5C, const Size(1280, 800), 1.0),
@@ -119,6 +214,7 @@ void main() {
   ]) {
     testWidgets('is accessible: $brightness, $seed, $size', (tester) async {
       final semantics = tester.ensureSemantics();
+      repository.till = sampleTill(problem: .key);
       await pump(
         tester,
         brightness: brightness,
@@ -126,7 +222,13 @@ void main() {
         size: size,
         textScale: textScale,
       );
-      for (final part in ['period', 'sales', 'hours_words']) {
+      for (final part in [
+        ...['period', 'sales', 'hours_words'],
+        ...['from_till', 'till_status', 'till_sales', 'till_hours_words'],
+      ]) {
+        if (part == 'from_till') {
+          await tap(tester, _key(part));
+        }
         await tester.ensureVisible(_key(part));
         await tester.pumpAndSettle();
         await expectLater(tester, meetsGuideline(textContrastGuideline));

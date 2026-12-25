@@ -49,19 +49,24 @@ final class StatisticsFailure extends StatisticsState {
 /// The statistics as the server added them up.
 final class StatisticsReady extends StatisticsState {
   /// Creates a ready state for [statistics].
-  const StatisticsReady(super.period, this.statistics);
+  const StatisticsReady(super.period, this.statistics, {this.till});
 
   /// What was sold and paid.
   final SalesStatisticsDto statistics;
+
+  /// What the venue's till sold, also without Tavern, or `null` if that could
+  /// not be fetched.
+  final TillStatisticsDto? till;
 
   @override
   bool operator ==(Object other) =>
       other is StatisticsReady &&
       other.period == period &&
-      other.statistics == statistics;
+      other.statistics == statistics &&
+      other.till == till;
 
   @override
-  int get hashCode => Object.hash(period, statistics);
+  int get hashCode => Object.hash(period, statistics, till);
 }
 
 /// Shows how much the venue sold in one period at a time.
@@ -103,7 +108,11 @@ class StatisticsCubit extends Cubit<StatisticsState> {
     late final Future<ApiError?> thisFetch;
     Future<ApiError?> run() async {
       final period = state.period;
-      final result = await _repository.fetch(period.dayStarts);
+      // Without the till, the rest is still of use.
+      final (result, till) = await (
+        _repository.fetch(period.dayStarts),
+        _repository.fetchTill(period.days.first, period.days.last),
+      ).wait;
       if (result.errorOrNull?.code case .unauthorized || .forbidden) {
         onRefused(); // Also after the person has left this section.
       }
@@ -115,13 +124,20 @@ class StatisticsCubit extends Cubit<StatisticsState> {
       }
       switch (result) {
         case Ok(:final value):
-          emit(StatisticsReady(period, value));
+          final before = switch (state) {
+            // Of this period, because nobody has asked for another one since.
+            StatisticsReady(:final till) => till,
+            _ => null,
+          };
+          emit(
+            StatisticsReady(period, value, till: till.valueOrNull ?? before),
+          );
         case Err(:final error) when state is! StatisticsReady:
           emit(StatisticsFailure(period, error));
         case Err():
           break; // Better the last answer than none.
       }
-      return result.errorOrNull;
+      return result.errorOrNull ?? till.errorOrNull;
     }
 
     return _latestFetch = thisFetch = run();
