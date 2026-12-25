@@ -107,8 +107,20 @@ class _OrderCard extends StatelessWidget {
               ),
             ),
             Text(strings.table(order.table), style: textTheme.bodySmall),
-            for (final line in order.lines)
+            for (final line in order.lines) ...[
               Text('${line.quantity} × ${line.name.resolve(strings.name)}'),
+              if (line.options.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: 24),
+                  child: Text(
+                    [
+                      for (final option in line.options)
+                        option.resolve(strings.name),
+                    ].join(', '),
+                    style: textTheme.bodySmall,
+                  ),
+                ),
+            ],
             if (order.note case final note?)
               Text(note, style: textTheme.bodySmall),
             Text('${strings.total}: ${strings.price(order.total)}'),

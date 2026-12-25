@@ -404,7 +404,12 @@ class _BillViewState extends State<BillView> {
     ),
     for (final (index, line) in order.lines.indexed) ...[
       _row(
-        '${line.quantity} × ${line.name.resolve(strings.name)}',
+        [
+          '${line.quantity} × ${line.name.resolve(strings.name)}',
+          if (line.options.isNotEmpty)
+            [for (final option in line.options) option.resolve(strings.name)]
+                .join(', '),
+        ].join('\n'),
         line.price,
         strings,
       ),

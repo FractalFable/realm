@@ -54,11 +54,22 @@ class OrderCard extends StatelessWidget {
               style: textTheme.bodySmall,
             ),
             const SizedBox(height: 4),
-            for (final line in order.lines)
+            for (final line in order.lines) ...[
               Text(
                 '${line.quantity} × ${line.name.resolve(strings.name)}',
                 style: textTheme.bodyLarge,
               ),
+              if (line.options.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: 24),
+                  child: Text(
+                    [
+                      for (final option in line.options)
+                        option.resolve(strings.name),
+                    ].join(', '),
+                  ),
+                ),
+            ],
             if (order.note case final note?)
               Container(
                 width: .infinity,

@@ -88,6 +88,18 @@ void main() {
     expect(repository.tickets.single.number, 3);
   });
 
+  testWidgets('says how the guest wants it, with a recipe and without', (
+    tester,
+  ) async {
+    repository = FakeTicketRepository([
+      sampleTicket(1, options: sampleOptions),
+      sampleTicket(2, options: sampleOptions, hasRecipe: true),
+    ]);
+    await pump(tester);
+    expect(find.text('+ Extra bread'), findsNWidgets(2));
+    expect(find.text('+ Cream'), findsNWidgets(2));
+  });
+
   testWidgets('says when an order was cancelled, or the server is gone', (
     tester,
   ) async {
