@@ -156,6 +156,43 @@ void main() {
     expect(pages, [Uri.https('example.com', '/pay')]);
   });
 
+  testWidgets('guests reach the whole menu on a phone on its side', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(640, 320)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pump(
+      tester,
+      onlineOrdering: true,
+      payments: true,
+      events: true,
+      tableCode: 'code-of-the-table',
+      orders: FakeGuestOrderRepository()
+        ..bill = GuestBillDto(
+          total: Money(minorUnits: 290, currencyCode: 'EUR'),
+          due: Money(minorUnits: 290, currencyCode: 'EUR'),
+        ),
+      tokens: .inMemory()..add(.random()),
+    );
+    final item = find.byKey(const ValueKey('tavern_menu_item_lemonade'));
+    // Wherever the finger is, everything scrolls together.
+    await tester.dragFrom(const Offset(320, 200), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(item).bottom, lessThan(260));
+    expect(
+      find.byKey(const ValueKey('tavern_order_bill_button')).hitTestable(),
+      findsNothing,
+    );
+    await tester.dragFrom(const Offset(320, 200), const Offset(0, 600));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('tavern_order_bill_button')).hitTestable(),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('shows events only if the venue publishes them', (tester) async {
     final button = find.byKey(const ValueKey('tavern_events_button'));
     await pump(tester);

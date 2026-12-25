@@ -81,74 +81,72 @@ class OrderBoardSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final ring = context.dependOnInheritedWidgetOfExactType<_Ring>()!;
     final muted = context.watch<MutedSounds>();
-    return Column(
-      crossAxisAlignment: .stretch,
-      children: [
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final (station, label, icon) in const [
-              (PrepStation.bar, 'Bar display', Icons.local_bar_outlined),
-              (
-                PrepStation.kitchen,
-                'Kitchen display',
-                Icons.soup_kitchen_outlined,
-              ),
-            ])
-              Semantics(
-                identifier: 'tavern_staff_open_${station.name}',
-                child: OutlinedButton.icon(
-                  key: ValueKey('tavern_staff_open_${station.name}'),
-                  icon: Icon(icon),
-                  label: Text(label),
-                  onPressed: () => context.go(stationPath(station)),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (hasVenueCode) ...[
-          BlocProvider(
-            create: (context) {
-              // Answers can come after the person has left this section.
-              final sessions = context.read<SessionCubit>();
-              return VenueCodeCubit(
-                context.read<VenueCodeRepository>(),
-                onRefused: () => unawaited(sessions.refresh()),
-              )..start();
-            },
-            child: const VenueCodeBar(),
-          ),
-          const SizedBox(height: 8),
-        ],
-        if (hasTakeaway) ...[
-          BlocProvider(
-            create: (context) {
-              // Answers can come after the person has left this section.
-              final sessions = context.read<SessionCubit>();
-              return TakeawayCubit(
-                context.read<OrderBoardRepository>(),
-                onRefused: () => unawaited(sessions.refresh()),
-              )..start();
-            },
-            child: const TakeawayBar(),
-          ),
-          const SizedBox(height: 8),
-        ],
-        Expanded(
-          child: OrderBoardScreen(
-            isSoundOn: !muted.state.contains(_sound),
-            onSoundChanged: (isOn) {
-              muted.set(_sound, isOn: isOn);
-              if (isOn) {
-                ring.onRing(); // So that the waiter knows how it sounds.
-              }
-            },
-          ),
-        ),
-      ],
+    // Answers can come after the person has left this section.
+    final sessions = context.read<SessionCubit>();
+    final board = OrderBoardScreen(
+      header: _header(context),
+      isSoundOn: !muted.state.contains(_sound),
+      onSoundChanged: (isOn) {
+        muted.set(_sound, isOn: isOn);
+        if (isOn) {
+          ring.onRing(); // So that the waiter knows how it sounds.
+        }
+      },
     );
+    // Above the board, whose list drops what is out of sight.
+    return hasVenueCode || hasTakeaway
+        ? MultiBlocProvider(
+            providers: [
+              if (hasVenueCode)
+                BlocProvider(
+                  create: (context) => VenueCodeCubit(
+                    context.read<VenueCodeRepository>(),
+                    onRefused: () => unawaited(sessions.refresh()),
+                  )..start(),
+                ),
+              if (hasTakeaway)
+                BlocProvider(
+                  create: (context) => TakeawayCubit(
+                    context.read<OrderBoardRepository>(),
+                    onRefused: () => unawaited(sessions.refresh()),
+                  )..start(),
+                ),
+            ],
+            child: board,
+          )
+        : board;
   }
+
+  Widget _header(BuildContext context) => Column(
+    crossAxisAlignment: .stretch,
+    children: [
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final (station, label, icon) in const [
+            (PrepStation.bar, 'Bar display', Icons.local_bar_outlined),
+            (
+              PrepStation.kitchen,
+              'Kitchen display',
+              Icons.soup_kitchen_outlined,
+            ),
+          ])
+            Semantics(
+              identifier: 'tavern_staff_open_${station.name}',
+              child: OutlinedButton.icon(
+                key: ValueKey('tavern_staff_open_${station.name}'),
+                icon: Icon(icon),
+                label: Text(label),
+                onPressed: () => context.go(stationPath(station)),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      if (hasVenueCode) ...[const VenueCodeBar(), const SizedBox(height: 8)],
+      if (hasTakeaway) ...[const TakeawayBar(), const SizedBox(height: 8)],
+    ],
+  );
 }
 
 /// The icon of the orders section, with how many new orders and calls wait.

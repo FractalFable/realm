@@ -13,8 +13,12 @@ class TableCallStrip extends StatelessWidget {
     required this.finishing,
     required this.strings,
     required this.onDone,
+    this.isInList = false,
     super.key,
   });
+
+  /// Whether it scrolls with what is around it, and so shows all calls.
+  final bool isInList;
 
   /// The open calls.
   final List<TableCallDto> calls;
@@ -32,32 +36,36 @@ class TableCallStrip extends StatelessWidget {
   final ValueChanged<TableCallDto> onDone;
 
   @override
-  Widget build(BuildContext context) => calls.isEmpty
-      ? const SizedBox.shrink()
-      : ConstrainedBox(
-          // However many call, the orders stay in sight.
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.35,
+  Widget build(BuildContext context) {
+    if (calls.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final cards = Wrap(
+      spacing: 8,
+      children: [
+        for (final call in calls)
+          _CallCard(
+            key: ValueKey('tavern_calls_${call.id}'),
+            call: call,
+            age: now.difference(call.calledAt),
+            onDone: finishing.contains(call.id) ? null : () => onDone(call),
+            strings: strings,
           ),
-          child: SingleChildScrollView(
-            key: const ValueKey('tavern_calls_strip'),
-            child: Wrap(
-              spacing: 8,
-              children: [
-                for (final call in calls)
-                  _CallCard(
-                    key: ValueKey('tavern_calls_${call.id}'),
-                    call: call,
-                    age: now.difference(call.calledAt),
-                    onDone: finishing.contains(call.id)
-                        ? null
-                        : () => onDone(call),
-                    strings: strings,
-                  ),
-              ],
+      ],
+    );
+    return isInList
+        ? cards
+        : ConstrainedBox(
+            // However many call, the orders stay in sight.
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.35,
             ),
-          ),
-        );
+            child: SingleChildScrollView(
+              key: const ValueKey('tavern_calls_strip'),
+              child: cards,
+            ),
+          );
+  }
 }
 
 class _CallCard extends StatelessWidget {
