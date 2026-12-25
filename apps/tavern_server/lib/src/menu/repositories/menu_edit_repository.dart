@@ -4,6 +4,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../../stock/repositories/stock_ledger.dart';
 import 'option_groups.dart';
+import 'postgres_menu_repository.dart';
 
 /// Makes single changes to the menu in Postgres.
 ///
@@ -228,6 +229,96 @@ WHERE id = @id RETURNING id::text''',
     }),
   );
 
+  /// Lets [plan] make a new menu out of the one that there is, while nobody else
+  /// changes it. With `null` it stays as it is. Returns what [plan] says.
+  ///
+  /// Items and categories with the same id as before stay what they are to the
+  /// stock and the recipes. This does not change the groups of options, which
+  /// items have them, or what is sold out.
+  Future<T> replaceWith<T>((MenuDto?, T) Function(MenuDto old) plan) =>
+      _database.runTx((tx) async {
+        await _lock(tx);
+        final (menu, answer) = plan(await PostgresMenuRepository.readMenu(tx));
+        if (menu != null) {
+          await _save(tx, menu);
+        }
+        return answer;
+      });
+
+  static Future<void> _save(TxSession tx, MenuDto menu) async {
+    final currency = menu.currencyCode;
+    if (currency != null && await _useCurrency(tx, currency) != null) {
+      throw StateError('The menu has another currency.');
+    }
+    await tx.execute(
+      Sql.named('''
+INSERT INTO menu_categories (id, position, name, station)
+SELECT * FROM jsonb_to_recordset(@categories:jsonb)
+  AS c (id text, position integer, name jsonb, station text)
+ON CONFLICT (id) DO UPDATE SET position = excluded.position,
+  name = excluded.name, station = excluded.station'''),
+      parameters: {
+        'categories': [
+          for (final (position, category) in menu.categories.indexed)
+            {
+              'id': category.id,
+              'position': position,
+              'name': category.name.toJson(),
+              'station': category.station.name,
+            },
+        ],
+      },
+    );
+    await tx.execute(
+      Sql.named('''
+INSERT INTO menu_items (id, category_id, position, name, description,
+  price_minor_units, currency_code, allergens)
+SELECT * FROM jsonb_to_recordset(@items:jsonb)
+  AS i (id text, category text, position integer, name jsonb,
+    description jsonb, price bigint, currency text, allergens text[])
+ON CONFLICT (id) DO UPDATE SET category_id = excluded.category_id,
+  position = excluded.position, name = excluded.name,
+  description = excluded.description,
+  price_minor_units = excluded.price_minor_units,
+  allergens = excluded.allergens'''),
+      parameters: {
+        'items': [
+          for (final category in menu.categories)
+            for (final (position, item) in category.items.indexed)
+              {
+                'id': item.id,
+                'category': category.id,
+                'position': position,
+                'name': item.name.toJson(),
+                'description': ?item.description?.toJson(),
+                'price': item.price.minorUnits,
+                'currency': item.price.currencyCode,
+                'allergens': [for (final a in item.allergens) a.name],
+              },
+        ],
+      },
+    );
+    await tx.execute(
+      Sql.named('DELETE FROM menu_items WHERE id <> ALL(@ids:_text)'),
+      parameters: {
+        'ids': [
+          for (final category in menu.categories)
+            for (final item in category.items) item.id,
+        ],
+      },
+    );
+    await tx.execute(
+      Sql.named('DELETE FROM menu_categories WHERE id <> ALL(@ids:_text)'),
+      parameters: {
+        'ids': [for (final category in menu.categories) category.id],
+      },
+    );
+  }
+
+  /// Keeps everyone else from changing the menu. Guests can still read it.
+  static Future<void> _lock(TxSession tx) =>
+      tx.execute('LOCK TABLE menu_categories IN SHARE ROW EXCLUSIVE MODE');
+
   /// Makes [code] the currency of the menu, or says why it cannot be.
   static Future<ApiError?> _useCurrency(TxSession tx, String code) async {
     // Until something has a price, any currency will do.
@@ -252,7 +343,7 @@ WHERE id = @id RETURNING id::text''',
   Future<ApiResult<void>> _edit(
     Future<ApiResult<void>> Function(TxSession tx) change,
   ) => _database.runTx((tx) async {
-    await tx.execute('LOCK TABLE menu_categories IN SHARE ROW EXCLUSIVE MODE');
+    await _lock(tx);
     final result = await change(tx);
     if (!result.isOk) {
       await tx.rollback();

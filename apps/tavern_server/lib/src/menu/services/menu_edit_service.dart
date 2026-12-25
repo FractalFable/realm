@@ -3,6 +3,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../repositories/menu_edit_repository.dart';
+import 'menu_import_plan.dart';
 
 /// Checks what staff enter before it goes on the menu.
 class MenuEditService(final MenuEditRepository _menu) {
@@ -95,6 +96,23 @@ class MenuEditService(final MenuEditRepository _menu) {
   /// Deletes a group of options.
   Future<ApiResult<void>> deleteOptionGroup(String id) =>
       _ifId(id, () => _menu.deleteOptionGroup(id));
+
+  /// Says what a menu from a spreadsheet would change, and changes it if that is
+  /// what the admin has accepted.
+  Future<ApiResult<MenuImportResult>> import(MenuImportRequest request) async =>
+      Ok(
+        await _menu.replaceWith((old) {
+          final plan = planMenuImport(
+            old,
+            request.text,
+            isWholeMenu: request.isWholeMenu,
+          );
+          final result = plan.result.copyWith(basis: basisOf(old));
+          return plan.menu != null && result == request.accepted
+              ? (plan.menu, result.copyWith(isDone: true))
+              : (null, result);
+        }),
+      );
 
   /// Whether [id] has a character that Postgres cannot even look for.
   static bool _isImpossible(String id) => id.contains('\u0000');
