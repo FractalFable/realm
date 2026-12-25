@@ -6,3 +6,4 @@ export 'src/photos/no_photo_picker.dart'
     if (dart.library.js_interop) 'src/photos/browser_photo_picker.dart';
 export 'src/photos/photo_picker.dart';
 export 'src/repositories/event_admin_repository.dart';
+export 'src/ui/events_admin_screen.dart' show EventsAdminScreen;
