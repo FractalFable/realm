@@ -11,7 +11,7 @@
 //   --api <url>        Forward /api/ to this running server, as Caddy does in production
 //   --path <path>      Route to open (default /)
 //   --page <path>      Path of the page itself, before the #, as in a QR link (default /)
-//   --all              Shoot phone + desktop in light + dark (default: phone light)
+//   --all              Shoot phone + desktop in light + dark, and a small and a sideways phone (default: phone light)
 //   --list             Print the identifiers on the page
 //   --no-build         Reuse the previous build
 //   --name <folder>    Save screenshots in build/preview/<app>/<folder>
@@ -108,7 +108,10 @@ const url = `http://127.0.0.1:${server.address().port}${opts.page}#${opts.path}`
 const phone = { name: 'phone', width: 390, height: 844 };
 const desktop = { name: 'desktop', width: 1280, height: 800 };
 const shots = opts.all
-  ? [phone, desktop].flatMap((v) => ['light', 'dark'].map((scheme) => ({ ...v, scheme })))
+  ? [phone, desktop].flatMap((v) => ['light', 'dark'].map((scheme) => ({ ...v, scheme }))).concat(
+      { name: 'small', width: 320, height: 568, scheme: 'light' },
+      { name: 'sideways', width: 667, height: 375, scheme: 'light' },
+    )
   : [{ ...phone, scheme: 'light' }];
 const outDir = join(root, 'build/preview', app, opts.name);
 mkdirSync(outDir, { recursive: true });

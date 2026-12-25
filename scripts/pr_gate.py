@@ -8,6 +8,8 @@ Lines it reads from the PR body, each on its own line (a leading "- " is fine):
     Critic: PASS (sonnet, round 1) 0123456789ab
     After review: <what changed since that review>
     Lesson: <where it was recorded, or "none" and why>
+    Cause: <why the first review failed: one or more of CAUSES, with commas>
+    Money cases: <which failures are tested, or "none" and why, after changing code that handles money>
     Too big because: <why it cannot be split>
     Sensitive lines: <"Tier 4", or why the lines that changes.py flagged are harmless>
     Evals: <score lines, after changing `critic` or a skill that has a test case>
@@ -29,6 +31,25 @@ from changes import (
 )
 
 STRENGTH = {"haiku": 1, "sonnet": 2, "opus": 3}
+# `pr_history.py` counts these, so that a mistake that repeats stands out.
+CAUSES = {
+    "late-answer": "an answer that was late, lost, repeated, or out of order",
+    "overwrite": "a save undid somebody else's change, or two ran at once",
+    "money": "an amount, a double payment or receipt, a refund, a restore",
+    "database": "a migration, a lock, or a query",
+    "input": "a value that one side accepts and the other does not",
+    "screen": "clipped, hidden, or out of reach at some size, or for a screen reader",
+    "wording": "a text or document that says something untrue",
+    "clash": "two features that work alone and not together",
+    "missing-test": "the code was right, but nothing proved it",
+    "random-test": "a test that depends on time, order, or the machine",
+    "other": "none of these; say what in the Lesson line",
+}
+MONEY_RE = re.compile(
+    r"(?:apps/\w+_server/(?:lib|migrations)|packages/\w+_core/lib)/.*"
+    r"(?:bill|payment|refund|fiscal|cash|till|order|statistic|money)",
+    re.IGNORECASE,
+)
 CRITIC_RE = re.compile(r"PASS \((haiku|sonnet|opus), round (\d+)\) ([0-9a-f]{12})\Z")
 
 
@@ -43,9 +64,18 @@ def fields(body: str, name: str) -> list[str]:
     return [value for value in found if not value.startswith("<")]
 
 
+def causes(body: str) -> list[str]:
+    """The known causes that the PR names; empty if one of them is unknown."""
+    named = [word.strip(" `.") for word in (field(body, "Cause") or "").split(",")]
+    return named if all(word in CAUSES for word in named) else []
+
+
 def is_tier_4(report: Report, body: str) -> bool:
-    """By path, or because the author says so about flagged content."""
+    """By path, or because the author says so about flagged content or money."""
     said = " ".join(fields(body, "Sensitive lines"))
+    money = field(body, "Money cases")
+    if money and not re.match(r"none\s*,", money, re.IGNORECASE):
+        return True
     return report.tier == 4 or re.search(r"tier\W*4", said, re.IGNORECASE) is not None
 
 
@@ -58,8 +88,13 @@ def needs_evals(paths: list[str]) -> list[str]:
     return sorted(critic | (changed & tested))
 
 
+def money_files(paths: list[str]) -> list[str]:
+    return [p for p in paths if MONEY_RE.match(p)]
+
+
 def problems(
     report: Report, print_id: str, body: str, sensitive: Sequence[str] = (), evals: Sequence[str] = (),
+    money: Sequence[str] = (),
 ) -> list[str]:
     out = []
     if report.too_big and not field(body, "Too big because"):
@@ -71,6 +106,12 @@ def problems(
         out.append(
             f"new lines mention secrets, payments, or tables in {', '.join(sensitive[:5])}: add "
             "`Sensitive lines: Tier 4` (opus review) or `Sensitive lines: <why harmless>`"
+        )
+    if money and not field(body, "Money cases"):
+        out.append(
+            f"{', '.join(money[:3])} handles money: test the failures in the `money-change` skill, "
+            "and add `Money cases: <which ones have a test>` (opus review) or `Money cases: none, <why no "
+            "amount is touched>`"
         )
     scores = fields(body, "Evals")
     for name in evals:
@@ -97,6 +138,8 @@ def problems(
         )
     if int(rounds) > 1 and not field(body, "Lesson"):
         out.append("the first review failed: add a `Lesson:` line (docs/AI_EFFICIENCY.md §4)")
+    if int(rounds) > 1 and not causes(body):
+        out.append(f"the first review failed: add `Cause: <one or more of {', '.join(CAUSES)}>`")
     return out
 
 
@@ -109,6 +152,7 @@ def main() -> int:
     found = files and problems(
         classify(files), fingerprint(base), body,
         sensitive=sensitive_files(base, files), evals=needs_evals(list(files)),
+        money=money_files(list(files)),
     )
     for problem in found:
         print(f"PR_GATE_FAILED: {problem}", file=sys.stderr)

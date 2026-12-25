@@ -24,7 +24,7 @@ Multi-app monorepo for **Realm** (Dart & Flutter shared platform + modular backe
 - **Zero fixed brands or hardcoded `lib/` URLs**: Use neutral placeholders (`Example Venue`, `example.com`); never ship BYOK secrets in clients.
 - **No code generation**: Code generation (`build_runner`, `freezed`, `json_serializable`, `go_router_builder`) is frowned upon; write plain Dart 3.14 primary constructors, sealed classes, and pure-Dart shared DTOs.
 - **Classify first**: Estimate the risk tier (1–4) before you start; `./scripts/changes.py` confirms it from the diff and prints the review, merge, and PR size rules.
-- **Skills**: Use `new-feature`, `new-endpoint`, `db-change`, and `preview` (`.claude/skills/`) for those jobs instead of working out the steps again.
+- **Skills**: Use `new-feature`, `new-endpoint`, `db-change`, `money-change`, and `preview` (`.claude/skills/`) for those jobs instead of working out the steps again.
 - **Updates**: On "run update agent" (or any ask to check for new models, SDKs, or packages), use the `update` skill (`.claude/skills/update/`).
 - **Evals**: after changing `critic` or a job skill, test it with the `evals` skill. The `retro` skill looks for mistakes that repeat across PRs; the owner's scheduled task runs it weekly.
 - **Subagents** (`.claude/agents/`): `critic` (review), `web-researcher`, `security-auditor`, `doc-writer` (`> 3` files or `> 80` lines). Never spawn `agent-improver` on clean runs.

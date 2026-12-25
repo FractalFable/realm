@@ -16,7 +16,7 @@ Agents own the delivery loop ([AI Efficiency & Autonomy](AI_EFFICIENCY.md) §5).
 
 1. **Branch**: `<type>/<short-slug>` from an up-to-date `develop` (`feat/`, `fix/`, `docs/`, `chore/`, `refactor/`, `test/`).
 2. **Verify**: `./scripts/changes.py` for the tier and size, `./scripts/check.sh --quiet --changed` passes, then `critic` returns `PASS` where its tier requires it ([Code Review Policy](REVIEW_POLICY.md)).
-3. **Ship**: commit, write the PR body (summary, **Verification Evidence**, and the `Critic:` / `Lesson:` lines) to a file, then:
+3. **Ship**: commit, write the PR body (summary, **Verification Evidence**, and the lines that [`pr_gate.py`](../scripts/pr_gate.py) reads) to a file, then:
    ```bash
    ./scripts/ship.py --title "<type>: <summary>" --body /tmp/pr.md
    ```
