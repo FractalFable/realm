@@ -95,6 +95,17 @@ SELECT
   return (total: total, paid: paid, isWaiting: isWaiting);
 }
 
+/// How much guests got back for a bill, in minor units of its currency.
+Future<int> refundedOf(TxSession tx, String billId) async {
+  final rows = await tx.execute(
+    Sql.named('''
+SELECT coalesce(-sum(amount_minor_units), 0)::int8
+FROM payment_events WHERE bill_id = @bill:uuid AND kind = 'refund' '''),
+    parameters: {'bill': billId},
+  );
+  return rows.single.single! as int;
+}
+
 /// Whether a bill ever had a payment, also if somebody has undone it. Such a
 /// bill has to stay, because a payment never changes its bill.
 Future<bool> hasPayments(TxSession tx, String billId) async {

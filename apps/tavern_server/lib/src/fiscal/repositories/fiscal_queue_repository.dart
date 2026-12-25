@@ -115,13 +115,21 @@ GROUP BY method ORDER BY method'''),
       final lines = <FiscalLine>[];
       final unknown = <String>{};
       for (final row in await tx.execute(
-        // What cost nothing does not belong on a receipt.
+        // What cost nothing does not belong on a receipt. An order that was
+        // cancelled after a refund does: guests had paid for it, and staff
+        // correct the refund in the till. Refunds are only for closed bills.
         Sql.named('''
 SELECT l.item_id::text, a.article_id, sum(l.quantity)::int4,
   l.unit_price_minor_units
 FROM orders o JOIN order_lines l ON l.order_id = o.id
 LEFT JOIN fiscal_articles a ON a.item_id = l.item_id
-WHERE o.bill_id = @bill:uuid AND o.status <> 'cancelled'
+WHERE o.bill_id = @bill:uuid
+  AND (o.status <> 'cancelled' OR EXISTS (
+    SELECT FROM order_status_changes c
+    JOIN payment_events r ON r.bill_id = o.bill_id AND r.kind = 'refund'
+    WHERE c.order_id = o.id AND c.status = 'cancelled'
+      AND c.changed_at > r.recorded_at
+  ))
   AND l.unit_price_minor_units > 0
 GROUP BY l.item_id, a.article_id, l.unit_price_minor_units
 ORDER BY min(o.number), min(l.position)'''),
