@@ -1,6 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'action_log_sheet.dart';
 import 'card_tile.dart';
 
 /// Opens a dialog inspecting [definition] and optional live [instance] stats,
@@ -130,86 +131,22 @@ Future<void> showCardInspectorDialog(
   );
 }
 
-/// Opens a modal bottom sheet displaying the chronological combat log.
+/// Opens the turn-grouped, filterable action log sheet.
+///
+/// Forwarding alias kept for callers importing [showCombatLogSheet]; prefer
+/// `showActionLogSheet`.
 Future<void> showCombatLogSheet(
   BuildContext context, {
   required List<GameLogEntry> entries,
   required String p1Handle,
   required String p2Handle,
-}) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  builder: (sheetContext) {
-    final theme = Theme.of(sheetContext);
-    final scheme = theme.colorScheme;
-    final reversed = entries.reversed.toList();
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          key: const ValueKey('corsair_combat_log_sheet'),
-          crossAxisAlignment: .stretch,
-          mainAxisSize: .min,
-          children: [
-            Row(
-              children: [
-                Text('Combat Log', style: theme.textTheme.titleMedium),
-                const Spacer(),
-                Text(
-                  '${entries.length} events',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (reversed.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Text('No events recorded yet.', textAlign: .center),
-              )
-            else
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: reversed.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (_, index) {
-                    final entry = reversed[index];
-                    final actorLabel = switch (entry.actor) {
-                      .p1 => p1Handle,
-                      .p2 => p2Handle,
-                      null => 'Match',
-                    };
-                    return ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: CircleAvatar(
-                        radius: 14,
-                        backgroundColor: scheme.secondaryContainer,
-                        foregroundColor: scheme.onSecondaryContainer,
-                        child: Text(
-                          'T${entry.turnNumber}',
-                          style: theme.textTheme.labelSmall,
-                        ),
-                      ),
-                      title: Text(entry.message),
-                      subtitle: Text(
-                        '$actorLabel · #${entry.sequence}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  },
+  PlayerSeat? viewerSeat,
+}) => showActionLogSheet(
+  context,
+  entries: entries,
+  p1Handle: p1Handle,
+  p2Handle: p2Handle,
+  viewerSeat: viewerSeat,
 );
 
 /// Opens a dialog showing cards in a player's Trash pile.

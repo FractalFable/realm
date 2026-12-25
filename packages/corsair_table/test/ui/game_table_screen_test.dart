@@ -99,9 +99,10 @@ void main() {
       await tapKey(tester, 'corsair_inspector_close');
       expect(_key('corsair_card_inspector_dialog'), findsNothing);
 
-      // Open Combat Log sheet.
+      // Open Action Log sheet.
       await tapKey(tester, 'corsair_combat_log');
-      expect(_key('corsair_combat_log_sheet'), findsOneWidget);
+      expect(_key('corsair_action_log_sheet'), findsOneWidget);
+      expect(find.text('Action Log'), findsOneWidget);
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
 
@@ -249,4 +250,49 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'collapses opponent zone and opens bottom hand sheet on compact width',
+    (tester) async {
+      final cubit = TableCubit(catalog: catalog);
+      addTearDown(cubit.close);
+      await cubit.startGoldfish(playerDeck: redDeck);
+
+      await pumpTable(tester, cubit, size: const Size(390, 844));
+      expect(_key('corsair_hand_sheet'), findsNothing);
+      expect(_key('corsair_hand_sheet_toggle'), findsOneWidget);
+      expect(_key('corsair_opponent_collapsed_summary'), findsNothing);
+
+      // Collapse opponent board.
+      await tapKey(tester, 'corsair_toggle_opponent_board');
+      expect(_key('corsair_opponent_collapsed_summary'), findsOneWidget);
+
+      // Expand opponent board again.
+      await tapKey(tester, 'corsair_toggle_opponent_board');
+      expect(_key('corsair_opponent_collapsed_summary'), findsNothing);
+
+      // Answer setup prompts so the opening hand is dealt.
+      if (_key('corsair_go_first').evaluate().isNotEmpty) {
+        await tapKey(tester, 'corsair_go_first');
+      }
+      if (_key('corsair_keep_hand').evaluate().isNotEmpty) {
+        await tapKey(tester, 'corsair_keep_hand');
+      }
+
+      // Open bottom hand sheet and select a card.
+      await tapKey(tester, 'corsair_hand_sheet_toggle');
+      expect(_key('corsair_hand_sheet'), findsOneWidget);
+      final firstHandCard =
+          (cubit.state as TableActive).bottomBoard.visibleHand!.first;
+      await tapKey(tester, 'corsair_hand_${firstHandCard.instanceId}');
+      expect(
+        (cubit.state as TableActive).selectedHandInstanceId,
+        firstHandCard.instanceId,
+      );
+
+      // Close bottom hand sheet.
+      await tapKey(tester, 'corsair_hand_sheet_toggle');
+      expect(_key('corsair_hand_sheet'), findsNothing);
+    },
+  );
 }

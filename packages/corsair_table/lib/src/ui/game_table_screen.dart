@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
+import 'action_log_sheet.dart';
 import 'card_tile.dart';
 import 'table_dialogs.dart';
 
@@ -143,6 +144,8 @@ class _ActivePlaymat extends StatefulWidget {
 class _ActivePlaymatState extends State<_ActivePlaymat> {
   final List<String> _pendingMultiTargets = [];
   int? _lastPromptSequence;
+  bool _opponentCollapsed = false;
+  bool _handSheetExpanded = false;
 
   @override
   void didUpdateWidget(covariant _ActivePlaymat oldWidget) {
@@ -202,6 +205,13 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                               catalog: catalog,
                               compact: isCompact,
                               isBottom: false,
+                              collapsed: isCompact && _opponentCollapsed,
+                              onToggleCollapse: isCompact
+                                  ? () => setState(
+                                      () => _opponentCollapsed =
+                                          !_opponentCollapsed,
+                                    )
+                                  : null,
                               pendingMultiTargets: _pendingMultiTargets,
                               onBoardTap: _handleBoardCardTap,
                             ),
@@ -240,6 +250,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                     active: active,
                     catalog: catalog,
                     compact: isCompact,
+                    handSheetExpanded: _handSheetExpanded,
+                    onToggleHandSheet: () => setState(
+                      () => _handSheetExpanded = !_handSheetExpanded,
+                    ),
                   ),
               ],
             );
@@ -376,14 +390,15 @@ class _TopBar extends StatelessWidget {
                 identifier: 'corsair_combat_log',
                 child: IconButton(
                   key: const ValueKey('corsair_combat_log'),
-                  tooltip: 'Combat Log',
+                  tooltip: 'Action Log',
                   icon: const Icon(Icons.receipt_long_outlined),
                   onPressed: () => unawaited(
-                    showCombatLogSheet(
+                    showActionLogSheet(
                       context,
                       entries: projected.log,
                       p1Handle: active.p1Handle,
                       p2Handle: active.p2Handle,
+                      viewerSeat: projected.viewer.seat,
                     ),
                   ),
                 ),
@@ -510,6 +525,8 @@ class _BoardZoneSection extends StatelessWidget {
     required this.isBottom,
     required this.pendingMultiTargets,
     required this.onBoardTap,
+    this.collapsed = false,
+    this.onToggleCollapse,
   });
 
   final TableActive active;
@@ -518,6 +535,8 @@ class _BoardZoneSection extends StatelessWidget {
   final CardCatalog catalog;
   final bool compact;
   final bool isBottom;
+  final bool collapsed;
+  final VoidCallback? onToggleCollapse;
   final List<String> pendingMultiTargets;
   final ValueChanged<String> onBoardTap;
 
@@ -543,6 +562,8 @@ class _BoardZoneSection extends StatelessWidget {
       isActiveSeat: isActiveSeat,
       showHiddenHand: !isBottom || board.visibleHand == null,
       compact: compact,
+      collapsed: collapsed,
+      onToggleCollapse: onToggleCollapse,
     );
 
     final boardRow = SingleChildScrollView(
@@ -593,7 +614,22 @@ class _BoardZoneSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: .stretch,
           spacing: 8,
-          children: isBottom ? [boardRow, statsStrip] : [statsStrip, boardRow],
+          children: isBottom
+              ? [boardRow, statsStrip]
+              : collapsed
+              ? [
+                  statsStrip,
+                  Text(
+                    'Life: ${board.life.length} · '
+                    'Chars: ${board.characters.length}/$maxCharactersInPlay'
+                    '${board.stage != null ? ' · Stage' : ''}',
+                    key: const ValueKey('corsair_opponent_collapsed_summary'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ]
+              : [statsStrip, boardRow],
         ),
       ),
     );
@@ -695,6 +731,8 @@ class _ZoneStatsRow extends StatelessWidget {
     required this.isActiveSeat,
     required this.showHiddenHand,
     required this.compact,
+    this.collapsed = false,
+    this.onToggleCollapse,
   });
 
   final String handle;
@@ -705,6 +743,8 @@ class _ZoneStatsRow extends StatelessWidget {
   final bool isActiveSeat;
   final bool showHiddenHand;
   final bool compact;
+  final bool collapsed;
+  final VoidCallback? onToggleCollapse;
 
   @override
   Widget build(BuildContext context) {
@@ -742,6 +782,18 @@ class _ZoneStatsRow extends StatelessWidget {
                     style: theme.textTheme.labelMedium,
                   ),
                 ],
+              ),
+            if (onToggleCollapse != null)
+              Semantics(
+                identifier: 'corsair_toggle_opponent_board',
+                child: IconButton(
+                  key: const ValueKey('corsair_toggle_opponent_board'),
+                  tooltip: collapsed
+                      ? 'Expand opponent zone'
+                      : 'Collapse opponent zone',
+                  icon: Icon(collapsed ? Icons.expand_more : Icons.expand_less),
+                  onPressed: onToggleCollapse,
+                ),
               ),
           ],
         ),
@@ -1543,11 +1595,15 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
     required this.active,
     required this.catalog,
     required this.compact,
+    required this.handSheetExpanded,
+    required this.onToggleHandSheet,
   });
 
   final TableActive active;
   final CardCatalog catalog;
   final bool compact;
+  final bool handSheetExpanded;
+  final VoidCallback onToggleHandSheet;
 
   @override
   Widget build(BuildContext context) {
@@ -1566,6 +1622,8 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
     final selectedBoardAbilities = selectedBoardCard == null
         ? const <CardAbility>[]
         : catalog.require(selectedBoardCard.cardId).abilitiesFor(.activateMain);
+    final showHandCards =
+        visibleHand != null && (!compact || handSheetExpanded);
 
     return Material(
       color: scheme.surfaceContainer,
@@ -1585,8 +1643,9 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
             mainAxisSize: .min,
             spacing: 8,
             children: [
-              if (visibleHand != null)
+              if (showHandCards)
                 SizedBox(
+                  key: compact ? const ValueKey('corsair_hand_sheet') : null,
                   height: compact ? 116 : 138,
                   child: visibleHand.isEmpty
                       ? Center(
@@ -1649,6 +1708,33 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
+                      if (compact && visibleHand != null)
+                        Semantics(
+                          identifier: 'corsair_hand_sheet_toggle',
+                          child: handSheetExpanded
+                              ? FilledButton.tonalIcon(
+                                  key: const ValueKey(
+                                    'corsair_hand_sheet_toggle',
+                                  ),
+                                  onPressed: onToggleHandSheet,
+                                  icon: const Icon(Icons.expand_more),
+                                  label: Text(
+                                    'Hide Hand (${visibleHand.length})',
+                                  ),
+                                )
+                              : OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'corsair_hand_sheet_toggle',
+                                  ),
+                                  onPressed: onToggleHandSheet,
+                                  icon: const Icon(Icons.expand_less),
+                                  label: Text(
+                                    isCounterWindow
+                                        ? 'Hand (${visibleHand.length}) · Counter'
+                                        : 'Hand (${visibleHand.length})',
+                                  ),
+                                ),
+                        ),
                       if (selectedHandCard != null && selectedHandDef != null)
                         if (isCounterWindow)
                           Semantics(
