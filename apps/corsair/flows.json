@@ -99,6 +99,34 @@
         "--absent",
         "Opening hand dealt. Keep or Mulligan?"
       ]
+    },
+    {
+      "name": "deck_stats_and_formats",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_tab_deck",
+        "--expect",
+        "Deck Stats",
+        "--expect",
+        "Triggers:",
+        "--expect",
+        "All Packs"
+      ]
+    },
+    {
+      "name": "deck_share_code",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_import_export_button",
+        "--expect",
+        "Share Code (CSR1)",
+        "--expect",
+        "Copy Code"
+      ]
     }
   ]
 }

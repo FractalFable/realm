@@ -9,6 +9,7 @@ import 'cost_curve_chart.dart';
 import 'deck_card_tile.dart';
 import 'deck_color_visuals.dart';
 import 'deck_dialogs.dart';
+import 'deck_stats_panel.dart';
 
 /// Material 3 expanded layout breakpoint width (logical pixels).
 const double deckBuilderExpandedBreakpoint = 840;
@@ -104,6 +105,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
     await showImportExportDialog(
       context,
       initialText: cubit.exportToText(),
+      initialShareCode: cubit.exportShareCode(),
       onImport: cubit.importFromText,
     );
   }
@@ -138,6 +140,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
             crossAxisAlignment: .stretch,
             children: [
               _HeaderBar(
+                catalog: widget.catalog,
                 state: state,
                 onNewDeck: () => _handleNewDeck(context),
                 onImportExport: () => _handleImportExport(context),
@@ -215,6 +218,7 @@ class _FailureView extends StatelessWidget {
 
 class _HeaderBar extends StatelessWidget {
   const _HeaderBar({
+    required this.catalog,
     required this.state,
     required this.onNewDeck,
     required this.onImportExport,
@@ -224,6 +228,7 @@ class _HeaderBar extends StatelessWidget {
     required this.onSelectForOnline,
   });
 
+  final CardCatalog catalog;
   final DeckBuilderReady state;
   final VoidCallback onNewDeck;
   final VoidCallback onImportExport;
@@ -235,6 +240,8 @@ class _HeaderBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<DeckBuilderCubit>();
+    final colorScheme = Theme.of(context).colorScheme;
+    final activeFormat = state.selectedFormat(catalog);
     final savedActive = state.activeSavedDeck;
     final canPlaySolo = onPlaySolo != null && state.isLegal;
     final canSelectOnline =
@@ -253,14 +260,37 @@ class _HeaderBar extends StatelessWidget {
               spacing: 8,
               children: [
                 for (final deck in state.decks)
-                  Semantics(
-                    identifier: 'corsair_decks_deck_chip_${deck.id}',
-                    child: ChoiceChip(
-                      key: ValueKey('corsair_decks_deck_chip_${deck.id}'),
-                      label: Text(deck.name),
-                      selected: state.activeDeckId == deck.id,
-                      onSelected: (_) => cubit.selectDeck(deck),
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final isDeckLegal = validateDeck(
+                        DeckList(
+                          name: deck.name,
+                          leaderId: deck.leaderId,
+                          mainDeck: deck.mainDeck,
+                        ),
+                        catalog,
+                        format: activeFormat,
+                      ).isEmpty;
+                      return Semantics(
+                        identifier: 'corsair_decks_deck_chip_${deck.id}',
+                        child: ChoiceChip(
+                          key: ValueKey('corsair_decks_deck_chip_${deck.id}'),
+                          avatar: Icon(
+                            isDeckLegal
+                                ? Icons.check_circle_outline
+                                : Icons.error_outline,
+                            size: 16,
+                            color: isDeckLegal
+                                ? colorScheme.primary
+                                : colorScheme.error,
+                            semanticLabel: isDeckLegal ? 'Legal' : 'Illegal',
+                          ),
+                          label: Text(deck.name),
+                          selected: state.activeDeckId == deck.id,
+                          onSelected: (_) => cubit.selectDeck(deck),
+                        ),
+                      );
+                    },
                   ),
                 if (state.activeDeckId == null)
                   ChoiceChip(
@@ -272,6 +302,34 @@ class _HeaderBar extends StatelessWidget {
                     ),
                     selected: true,
                     onSelected: (_) {},
+                  ),
+              ],
+            ),
+          ),
+          SingleChildScrollView(
+            key: const ValueKey('corsair_decks_format_picker'),
+            scrollDirection: .horizontal,
+            child: Row(
+              spacing: 8,
+              children: [
+                Semantics(
+                  identifier: 'corsair_decks_format_all',
+                  child: ChoiceChip(
+                    key: const ValueKey('corsair_decks_format_all'),
+                    label: const Text('All Packs'),
+                    selected: state.selectedFormatId == null,
+                    onSelected: (_) => cubit.setFormat(null),
+                  ),
+                ),
+                for (final format in catalog.formats)
+                  Semantics(
+                    identifier: 'corsair_decks_format_${format.id}',
+                    child: ChoiceChip(
+                      key: ValueKey('corsair_decks_format_${format.id}'),
+                      label: Text(format.name),
+                      selected: state.selectedFormatId == format.id,
+                      onSelected: (_) => cubit.setFormat(format.id),
+                    ),
                   ),
               ],
             ),
@@ -402,9 +460,13 @@ class _CompactBody extends StatelessWidget {
               key: ValueKey('corsair_decks_tab_cards'),
               text: 'Card Pool',
             ),
-            Tab(
-              key: const ValueKey('corsair_decks_tab_deck'),
-              text: 'Deck (${state.totalMainDeckCards}/$mainDeckRequiredSize)',
+            Semantics(
+              identifier: 'corsair_decks_tab_deck',
+              child: Tab(
+                key: const ValueKey('corsair_decks_tab_deck'),
+                text:
+                    'Deck (${state.totalMainDeckCards}/$mainDeckRequiredSize)',
+              ),
             ),
           ],
         ),
@@ -595,7 +657,10 @@ class _CardPoolPane extends StatelessWidget {
                       key: ValueKey('corsair_decks_pool_tile_${card.id}'),
                       card: card,
                       count: state.countOf(card.id),
-                      maxCopies: catalog.maxCopiesFor(card.baseCardId),
+                      maxCopies: catalog.maxCopiesFor(
+                        card.baseCardId,
+                        format: state.selectedFormat(catalog),
+                      ),
                       onAdd: () => cubit.addCard(card.id),
                       onRemove: () => cubit.removeCard(card.id),
                     );
@@ -625,6 +690,7 @@ class _DeckPanelPane extends StatelessWidget {
     final cubit = context.read<DeckBuilderCubit>();
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
     final leader = catalog[state.leaderId];
+    final activeFormat = state.selectedFormat(catalog);
     final sortedEntries = List<DeckEntry>.of(state.entries)
       ..sort((a, b) {
         final costA = catalog[a.cardId]?.cost ?? 99;
@@ -658,12 +724,17 @@ class _DeckPanelPane extends StatelessWidget {
           onPickLeader: onPickLeader,
         ),
         const SizedBox(height: 12),
-        _LegalityBanner(state: state),
+        _LegalityBanner(state: state, formatName: activeFormat?.name),
         const SizedBox(height: 12),
         DeckCostCurveChart(
           key: const ValueKey('corsair_decks_cost_curve'),
           costCounts: state.costCurve(catalog),
           totalCards: state.totalMainDeckCards,
+        ),
+        const SizedBox(height: 12),
+        DeckStatsPanel(
+          key: const ValueKey('corsair_decks_stats_panel'),
+          stats: computeDeckStats(state.entries, catalog),
         ),
         const SizedBox(height: 16),
         Semantics(
@@ -777,9 +848,10 @@ class _LeaderCard extends StatelessWidget {
 }
 
 class _LegalityBanner extends StatelessWidget {
-  const _LegalityBanner({required this.state});
+  const _LegalityBanner({required this.state, this.formatName});
 
   final DeckBuilderReady state;
+  final String? formatName;
 
   @override
   Widget build(BuildContext context) {
@@ -791,6 +863,11 @@ class _LegalityBanner extends StatelessWidget {
     final foreground = legal
         ? colorScheme.onPrimaryContainer
         : colorScheme.onErrorContainer;
+    final baseLabel = legal
+        ? '${state.totalMainDeckCards}/$mainDeckRequiredSize Legal'
+        : '${state.totalMainDeckCards}/$mainDeckRequiredSize — '
+              '${state.validationIssues.length} issue(s)';
+    final heading = formatName == null ? baseLabel : '$baseLabel • $formatName';
 
     return Semantics(
       liveRegion: true,
@@ -815,10 +892,7 @@ class _LegalityBanner extends StatelessWidget {
                   ),
                   Expanded(
                     child: Text(
-                      legal
-                          ? '${state.totalMainDeckCards}/$mainDeckRequiredSize Legal'
-                          : '${state.totalMainDeckCards}/$mainDeckRequiredSize — '
-                                '${state.validationIssues.length} issue(s)',
+                      heading,
                       style: textTheme.titleSmall?.copyWith(color: foreground),
                     ),
                   ),
