@@ -247,12 +247,19 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
   Widget _entryRow(BuildContext ctx, GameLogEntry entry) {
     final theme = Theme.of(ctx);
     final scheme = theme.colorScheme;
-    final (icon, kindLabel) = _logTypeMeta(entry.type);
+    final rawKey = (entry.kind != null && entry.kind!.isNotEmpty)
+        ? entry.kind!
+        : entry.type;
+    final (icon, kindLabel) = _logTypeMeta(rawKey);
     final actor = switch (entry.actor) {
       .p1 => widget.p1Handle,
       .p2 => widget.p2Handle,
       null => 'Match',
     };
+    final targetsSuffix = entry.targetInstanceIds.isEmpty
+        ? ''
+        : ' · ${entry.targetInstanceIds.length} target'
+              '${entry.targetInstanceIds.length == 1 ? '' : 's'}';
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
@@ -264,7 +271,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
       ),
       title: Text(entry.message),
       subtitle: Text(
-        '$kindLabel · $actor · #${entry.sequence}',
+        '$kindLabel · $actor · #${entry.sequence}$targetsSuffix',
         style: theme.textTheme.bodySmall?.copyWith(
           color: scheme.onSurfaceVariant,
         ),
@@ -273,21 +280,25 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
   }
 }
 
-/// Maps a log entry `type` (or future structured `kind`) to an icon and label.
-(IconData, String) _logTypeMeta(String type) => switch (type) {
-  'matchStarted' => (Icons.flag_outlined, 'Setup'),
-  'turnStart' || 'phase' => (Icons.schedule_outlined, 'Turn'),
+/// Maps a structured [GameLogEntry.kind] (or legacy `type`) to an icon and
+/// short label. Unknown values fall back to a neutral icon and raw label.
+(IconData, String) _logTypeMeta(String key) => switch (key) {
+  'matchLifecycle' || 'matchStarted' => (Icons.flag_outlined, 'Match'),
+  'turn' || 'turnStart' || 'phase' => (Icons.schedule_outlined, 'Turn'),
   'turnEnd' => (Icons.skip_next_outlined, 'End Turn'),
   'draw' => (Icons.style_outlined, 'Draw'),
   'mulligan' => (Icons.shuffle_outlined, 'Mulligan'),
-  'playCard' => (Icons.add_box_outlined, 'Play'),
-  'energyAttached' => (Icons.bolt_outlined, 'Energy'),
+  'play' || 'playCard' => (Icons.add_box_outlined, 'Play'),
+  'energy' || 'energyAttached' => (Icons.bolt_outlined, 'Energy'),
   'attack' => (Icons.gps_fixed_outlined, 'Attack'),
   'block' => (Icons.shield_outlined, 'Block'),
   'counter' => (Icons.auto_awesome_outlined, 'Counter'),
-  'damage' || 'life' => (Icons.heart_broken_outlined, 'Damage'),
+  'battle' => (Icons.compare_arrows_outlined, 'Battle'),
+  'damage' => (Icons.heart_broken_outlined, 'Damage'),
+  'life' => (Icons.favorite_border_outlined, 'Life'),
   'ko' => (Icons.close_outlined, 'KO'),
   'ability' || 'trigger' => (Icons.flash_on_outlined, 'Ability'),
+  'search' => (Icons.search_outlined, 'Search'),
   'gameOver' => (Icons.emoji_events_outlined, 'Result'),
-  _ => (Icons.receipt_long_outlined, type.isEmpty ? 'Event' : type),
+  _ => (Icons.receipt_long_outlined, key.isEmpty ? 'Event' : key),
 };
