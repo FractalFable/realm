@@ -68,6 +68,16 @@ void main() {
       ..answered = game(.question, mine: mine(answer: 1));
     await next(tester);
     expect(find.text('Question 1 of 2'), findsOneWidget);
+    // Read out as soon as it is there.
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.liveRegion == true &&
+            widget.properties.header == true,
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('The faster'), findsOneWidget);
     await tester.tap(control('answer_1'));
     await tester.pump();
