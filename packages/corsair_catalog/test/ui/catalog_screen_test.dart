@@ -311,6 +311,18 @@ void main() {
 
       await pumpCatalogScreen(tester);
       expect(find.text('Corsair Horizons Starter Set'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('corsair_catalog_custom_pack_banner')),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(const ValueKey('corsair_catalog_reset_button')),
+            )
+            .onPressed,
+        isNull,
+      );
 
       // Open import dialog and submit invalid JSON.
       await tester.tap(
@@ -355,10 +367,34 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Custom Corsair Pack'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('corsair_catalog_custom_pack_banner')),
+        findsOneWidget,
+      );
       expect(find.text('Captain Zephyr'), findsOneWidget);
       expect(find.text('Storm Runner'), findsOneWidget);
-      expect(find.text('Double Attack'), findsOneWidget);
-      expect(find.text('Banish'), findsOneWidget);
+      final stormRunnerCard = find.byKey(
+        const ValueKey('corsair_catalog_card_IM01-002'),
+      );
+      expect(
+        find.descendant(
+          of: stormRunnerCard,
+          matching: find.text('Double Attack'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: stormRunnerCard, matching: find.text('Banish')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('corsair_catalog_keyword_doubleAttack')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('corsair_catalog_keyword_banish')),
+        findsOneWidget,
+      );
 
       // Reset to built-in starter pack.
       await tester.tap(
@@ -366,7 +402,150 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Corsair Horizons Starter Set'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('corsair_catalog_custom_pack_banner')),
+        findsNothing,
+      );
     });
+
+    testWidgets('filters merged default catalog by pack, keyword, and trait', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 960));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final merged = buildDefaultCorsairCatalog();
+      await pumpCatalogScreen(
+        tester,
+        repository: FakeCatalogRepository(
+          initialCatalog: merged,
+          starterCatalog: merged,
+        ),
+      );
+
+      // Built-in merged catalog has reset disabled and no custom banner.
+      expect(
+        find.byKey(const ValueKey('corsair_catalog_custom_pack_banner')),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(const ValueKey('corsair_catalog_reset_button')),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      // Filter by EX02 pack.
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_catalog_pack_$ex02PackId')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('40 of 124 cards'), findsOneWidget);
+
+      // Filter by Evasive keyword.
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_catalog_keyword_evasive')),
+      );
+      await tester.pumpAndSettle();
+      final evasiveEx02Count = merged.manifest.cards
+          .where(
+            (c) =>
+                merged.packIdFor(c.id) == ex02PackId &&
+                c.keywords.contains(CardKeyword.evasive),
+          )
+          .length;
+      expect(
+        find.textContaining('$evasiveEx02Count of 124 cards'),
+        findsOneWidget,
+      );
+
+      // Scroll trait row if needed and tap Crimson Fleet (yields empty with EX02).
+      final crimsonChip = find.byKey(
+        const ValueKey('corsair_catalog_trait_crimson_fleet'),
+      );
+      await tester.ensureVisible(crimsonChip);
+      await tester.tap(crimsonChip);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('corsair_catalog_empty_message')),
+        findsOneWidget,
+      );
+
+      // Clear filters recovers all 124 cards.
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_catalog_clear_filters')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('124 of 124 cards'), findsOneWidget);
+    });
+
+    testWidgets(
+      'disambiguates colliding trait chip keys and enables reset on spoofed ID',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final spoofed = CardCatalog.fromManifest(
+          CardPackManifest(
+            packId: starterPackId,
+            name: 'Spoofed Starter Pack',
+            version: '1.0.0',
+            cards: [
+              CardDefinition(
+                id: 'SP01-001',
+                name: 'Tide Rover',
+                type: .character,
+                colors: const {.blue},
+                cost: 2,
+                power: 3000,
+                traits: const ['Sea Dog', 'Sea-Dog', '!!!'],
+              ),
+            ],
+          ),
+        );
+        await pumpCatalogScreen(
+          tester,
+          repository: FakeCatalogRepository(
+            initialCatalog: spoofed,
+            starterCatalog: buildStarterCatalog(),
+          ),
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const ValueKey('corsair_catalog_custom_pack_banner')),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<OutlinedButton>(
+                find.byKey(const ValueKey('corsair_catalog_reset_button')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_catalog_trait_sea_dog')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_catalog_trait_sea_dog_2')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_catalog_trait_trait_1')),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_catalog_reset_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Corsair Horizons Starter Set'), findsOneWidget);
+      },
+    );
   });
 
   group('Theme, branding seed, responsive width & accessibility matrix', () {
@@ -397,6 +576,49 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
 
         await pumpCatalogScreen(tester, brightness: brightness, seed: seed);
+
+        expect(tester.takeException(), isNull);
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        semantics.dispose();
+      });
+    }
+
+    for (final (label, brightness, seed) in [
+      ('light_teal_merged', Brightness.light, 0xFF00695C),
+      ('dark_indigo_merged', Brightness.dark, 0xFF3949AB),
+    ]) {
+      testWidgets('Multi-pack CatalogScreen meets guidelines ($label)', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        await tester.binding.setSurfaceSize(const Size(1280, 860));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final merged = buildDefaultCorsairCatalog();
+        final cubit = CatalogCubit(
+          FakeCatalogRepository(initialCatalog: merged, starterCatalog: merged),
+        );
+        addTearDown(cubit.close);
+        unawaited(cubit.load());
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildRealmTheme(
+              VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
+              brightness: brightness,
+            ),
+            home: Scaffold(
+              body: BlocProvider.value(
+                value: cubit,
+                child: const CatalogScreen(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
         await expectLater(tester, meetsGuideline(textContrastGuideline));

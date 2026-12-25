@@ -44,64 +44,49 @@ class CatalogCubit extends Cubit<CatalogState> {
   /// Updates the free-text search [query] and recomputes matching cards.
   void setSearchQuery(String query) {
     if (state case final CatalogReady ready) {
-      emit(
-        _buildReady(
-          catalog: ready.catalog,
-          query: query,
-          selectedColor: ready.selectedColor,
-          selectedType: ready.selectedType,
-          selectedCost: ready.selectedCost,
-          importError: ready.importError,
-        ),
-      );
+      emit(_copyWithFilters(ready, query: query));
     }
   }
 
   /// Updates the active [color] filter (`null` clears the color filter).
   void setColorFilter(CardColor? color) {
     if (state case final CatalogReady ready) {
-      emit(
-        _buildReady(
-          catalog: ready.catalog,
-          query: ready.query,
-          selectedColor: color,
-          selectedType: ready.selectedType,
-          selectedCost: ready.selectedCost,
-          importError: ready.importError,
-        ),
-      );
+      emit(_copyWithFilters(ready, selectedColor: () => color));
     }
   }
 
   /// Updates the active card [type] filter (`null` clears the type filter).
   void setTypeFilter(CardType? type) {
     if (state case final CatalogReady ready) {
-      emit(
-        _buildReady(
-          catalog: ready.catalog,
-          query: ready.query,
-          selectedColor: ready.selectedColor,
-          selectedType: type,
-          selectedCost: ready.selectedCost,
-          importError: ready.importError,
-        ),
-      );
+      emit(_copyWithFilters(ready, selectedType: () => type));
     }
   }
 
   /// Updates the active energy [cost] filter (`null` clears the cost filter).
   void setCostFilter(int? cost) {
     if (state case final CatalogReady ready) {
-      emit(
-        _buildReady(
-          catalog: ready.catalog,
-          query: ready.query,
-          selectedColor: ready.selectedColor,
-          selectedType: ready.selectedType,
-          selectedCost: cost,
-          importError: ready.importError,
-        ),
-      );
+      emit(_copyWithFilters(ready, selectedCost: () => cost));
+    }
+  }
+
+  /// Updates the active source [packId] filter (`null` clears it).
+  void setPackFilter(String? packId) {
+    if (state case final CatalogReady ready) {
+      emit(_copyWithFilters(ready, selectedPackId: () => packId));
+    }
+  }
+
+  /// Updates the active printed [keyword] filter (`null` clears it).
+  void setKeywordFilter(CardKeyword? keyword) {
+    if (state case final CatalogReady ready) {
+      emit(_copyWithFilters(ready, selectedKeyword: () => keyword));
+    }
+  }
+
+  /// Updates the active card [trait] filter (`null` clears it).
+  void setTraitFilter(String? trait) {
+    if (state case final CatalogReady ready) {
+      emit(_copyWithFilters(ready, selectedTrait: () => trait));
     }
   }
 
@@ -115,15 +100,7 @@ class CatalogCubit extends Cubit<CatalogState> {
   /// Clears any displayed [CatalogReady.importError].
   void clearImportError() {
     if (state case final CatalogReady ready when ready.importError != null) {
-      emit(
-        _buildReady(
-          catalog: ready.catalog,
-          query: ready.query,
-          selectedColor: ready.selectedColor,
-          selectedType: ready.selectedType,
-          selectedCost: ready.selectedCost,
-        ),
-      );
+      emit(_copyWithFilters(ready, importError: () => null));
     }
   }
 
@@ -163,21 +140,42 @@ class CatalogCubit extends Cubit<CatalogState> {
   void _emitImportError(String message) {
     final current = state;
     if (current is CatalogReady) {
-      emit(
-        _buildReady(
-          catalog: current.catalog,
-          query: current.query,
-          selectedColor: current.selectedColor,
-          selectedType: current.selectedType,
-          selectedCost: current.selectedCost,
-          importError: message,
-        ),
-      );
+      emit(_copyWithFilters(current, importError: () => message));
       return;
     }
     final fallback = _repository.resetToStarterPack();
     emit(_buildReady(catalog: fallback, importError: message));
   }
+
+  CatalogReady _copyWithFilters(
+    CatalogReady ready, {
+    String? query,
+    CardColor? Function()? selectedColor,
+    CardType? Function()? selectedType,
+    int? Function()? selectedCost,
+    String? Function()? selectedPackId,
+    CardKeyword? Function()? selectedKeyword,
+    String? Function()? selectedTrait,
+    String? Function()? importError,
+  }) => _buildReady(
+    catalog: ready.catalog,
+    query: query ?? ready.query,
+    selectedColor: selectedColor != null
+        ? selectedColor()
+        : ready.selectedColor,
+    selectedType: selectedType != null ? selectedType() : ready.selectedType,
+    selectedCost: selectedCost != null ? selectedCost() : ready.selectedCost,
+    selectedPackId: selectedPackId != null
+        ? selectedPackId()
+        : ready.selectedPackId,
+    selectedKeyword: selectedKeyword != null
+        ? selectedKeyword()
+        : ready.selectedKeyword,
+    selectedTrait: selectedTrait != null
+        ? selectedTrait()
+        : ready.selectedTrait,
+    importError: importError != null ? importError() : ready.importError,
+  );
 
   CatalogReady _buildReady({
     required CardCatalog catalog,
@@ -185,19 +183,41 @@ class CatalogCubit extends Cubit<CatalogState> {
     CardColor? selectedColor,
     CardType? selectedType,
     int? selectedCost,
+    String? selectedPackId,
+    CardKeyword? selectedKeyword,
+    String? selectedTrait,
     String? importError,
-  }) => CatalogReady(
-    catalog: catalog,
-    query: query,
-    selectedColor: selectedColor,
-    selectedType: selectedType,
-    selectedCost: selectedCost,
-    filteredCards: catalog.search(
+  }) {
+    final normalizedTrait = selectedTrait?.trim().toLowerCase();
+    final filtered = [
+      for (final card in catalog.search(
+        query: query,
+        color: selectedColor,
+        type: selectedType,
+        cost: selectedCost,
+      ))
+        if ((selectedPackId == null ||
+                catalog.packIdFor(card.id) == selectedPackId) &&
+            (selectedKeyword == null ||
+                card.keywords.contains(selectedKeyword)) &&
+            (normalizedTrait == null ||
+                normalizedTrait.isEmpty ||
+                card.traits.any(
+                  (trait) => trait.trim().toLowerCase() == normalizedTrait,
+                )))
+          card,
+    ];
+    return CatalogReady(
+      catalog: catalog,
       query: query,
-      color: selectedColor,
-      type: selectedType,
-      cost: selectedCost,
-    ),
-    importError: importError,
-  );
+      selectedColor: selectedColor,
+      selectedType: selectedType,
+      selectedCost: selectedCost,
+      selectedPackId: selectedPackId,
+      selectedKeyword: selectedKeyword,
+      selectedTrait: selectedTrait,
+      filteredCards: filtered,
+      importError: importError,
+    );
+  }
 }

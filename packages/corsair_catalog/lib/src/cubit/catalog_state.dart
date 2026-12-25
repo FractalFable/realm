@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:meta/meta.dart';
 
@@ -24,8 +26,16 @@ final class CatalogReady extends CatalogState {
     this.selectedColor,
     this.selectedType,
     this.selectedCost,
+    this.selectedPackId,
+    this.selectedKeyword,
+    this.selectedTrait,
     this.importError,
   }) : filteredCards = List.unmodifiable(filteredCards);
+
+  static final Map<String, String> _builtInPackJson = {
+    starterPackId: jsonEncode(buildStarterPackManifest().toJson()),
+    ex02PackId: jsonEncode(buildEx02PackManifest().toJson()),
+  };
 
   /// Active card catalog.
   final CardCatalog catalog;
@@ -42,6 +52,15 @@ final class CatalogReady extends CatalogState {
   /// Optional active energy cost filter.
   final int? selectedCost;
 
+  /// Optional active source pack ID filter.
+  final String? selectedPackId;
+
+  /// Optional active printed keyword filter.
+  final CardKeyword? selectedKeyword;
+
+  /// Optional active card trait filter.
+  final String? selectedTrait;
+
   /// Unmodifiable list of cards matching the active filters.
   final List<CardDefinition> filteredCards;
 
@@ -53,10 +72,51 @@ final class CatalogReady extends CatalogState {
       query.trim().isNotEmpty ||
       selectedColor != null ||
       selectedType != null ||
-      selectedCost != null;
+      selectedCost != null ||
+      selectedPackId != null ||
+      selectedKeyword != null ||
+      selectedTrait != null;
 
-  /// Whether the active catalog is the built-in starter pack.
+  /// Whether the active catalog is the single built-in starter pack.
   bool get isStarterPack => catalog.manifest.packId == starterPackId;
+
+  /// Whether every pack in [catalog] matches an unmodified built-in Corsair
+  /// pack (`EX01` starter, `EX02` Tidebreak, or their merged default catalog).
+  late final bool isBuiltInCatalog =
+      catalog.packs.isNotEmpty &&
+      catalog.packs.every((pack) {
+        final expected = _builtInPackJson[pack.packId];
+        return expected != null && jsonEncode(pack.toJson()) == expected;
+      });
+
+  /// Distinct source pack IDs present in [catalog], preserving pack order.
+  late final List<String> availablePackIds = List.unmodifiable(
+    {for (final pack in catalog.packs) pack.packId}.toList(),
+  );
+
+  /// Distinct keywords present on cards in [catalog], in enum declaration order.
+  late final List<CardKeyword> availableKeywords = List.unmodifiable([
+    for (final keyword in CardKeyword.values)
+      if (catalog.manifest.cards.any((card) => card.keywords.contains(keyword)))
+        keyword,
+  ]);
+
+  /// Sorted distinct trimmed card traits available in [catalog] (deduplicated
+  /// case-insensitively).
+  late final List<String> availableTraits = List.unmodifiable(_collectTraits());
+
+  List<String> _collectTraits() {
+    final byLower = <String, String>{};
+    final raw = <String>[
+      for (final card in catalog.manifest.cards)
+        for (final trait in card.traits)
+          if (trait.trim().isNotEmpty) trait.trim(),
+    ]..sort();
+    for (final trait in raw) {
+      byLower.putIfAbsent(trait.toLowerCase(), () => trait);
+    }
+    return byLower.values.toList();
+  }
 
   /// Sorted distinct non-null card costs available in [catalog].
   late final List<int> availableCosts = List.unmodifiable(
@@ -76,6 +136,9 @@ final class CatalogReady extends CatalogState {
         other.selectedColor != selectedColor ||
         other.selectedType != selectedType ||
         other.selectedCost != selectedCost ||
+        other.selectedPackId != selectedPackId ||
+        other.selectedKeyword != selectedKeyword ||
+        other.selectedTrait != selectedTrait ||
         other.importError != importError ||
         other.filteredCards.length != filteredCards.length) {
       return false;
@@ -95,6 +158,9 @@ final class CatalogReady extends CatalogState {
     selectedColor,
     selectedType,
     selectedCost,
+    selectedPackId,
+    selectedKeyword,
+    selectedTrait,
     importError,
     Object.hashAll(filteredCards),
   );
