@@ -27,6 +27,7 @@ import 'package:tavern_statistics/tavern_statistics.dart';
 import 'package:tavern_stock/tavern_stock.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
+import 'package:tavern_weather/tavern_weather.dart';
 
 final _venue = VenueBootstrap(
   branding: VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
@@ -82,6 +83,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -129,6 +131,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -180,6 +183,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -222,6 +226,7 @@ void main() {
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
+          weatherRepository: FakeWeatherRepository(),
           recipeRepository: FakeRecipeRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
@@ -273,6 +278,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -311,6 +317,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -386,6 +393,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -438,6 +446,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -504,6 +513,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         cashReportRepository: reports,
         assistantRepository: FakeAssistantRepository(),
@@ -561,6 +571,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: shifts,
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -615,6 +626,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: recipes,
         fiscalRepository: FakeFiscalRepository(isOn: false),
         assistantRepository: FakeAssistantRepository(),
@@ -661,6 +673,7 @@ void main() {
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
+          weatherRepository: FakeWeatherRepository(),
           recipeRepository: FakeRecipeRepository(),
           assistantRepository: assistant,
           integrationRepository: FakeIntegrationRepository(),
@@ -764,6 +777,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: integrations,
@@ -820,6 +834,7 @@ void main() {
           orderRepository: FakeOrderBoardRepository(),
           ticketRepository: FakeTicketRepository(),
           shiftRepository: FakeShiftRepository(),
+          weatherRepository: FakeWeatherRepository(),
           recipeRepository: FakeRecipeRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
@@ -936,6 +951,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -1010,6 +1026,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -1078,6 +1095,7 @@ void main() {
         integrationRepository: FakeIntegrationRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
@@ -1215,6 +1233,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         stockRepository: FakeStockRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -1421,6 +1440,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -1455,6 +1475,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -1505,6 +1526,7 @@ void main() {
           orderRepository: FakeOrderBoardRepository(),
           ticketRepository: FakeTicketRepository(),
           shiftRepository: FakeShiftRepository(),
+          weatherRepository: FakeWeatherRepository(),
           statisticsRepository: FakeStatisticsRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
@@ -1554,6 +1576,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -1605,6 +1628,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         assistantRepository: FakeAssistantRepository(),
         recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -1646,6 +1670,7 @@ void main() {
         orderRepository: FakeOrderBoardRepository(),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         assistantRepository: FakeAssistantRepository(),
         recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -1710,6 +1735,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -1758,6 +1784,7 @@ void main() {
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -1811,6 +1838,68 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('the shifts show the weather, if the venue wants it', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    Future<void> openShifts({required bool hasWeather}) async {
+      await tester.pumpWidget(
+        TavernStaffApp(
+          key: UniqueKey(),
+          bootstrap: _venue.copyWith(
+            capabilities: VenueCapabilities(weatherEnabled: hasWeather),
+          ),
+          authRepository: _signedIn(),
+          staffRepository: FakeStaffRepository(const []),
+          menuRepository: _menu(),
+          tableRepository: FakeTableRepository(const []),
+          orderRepository: FakeOrderBoardRepository(),
+          ticketRepository: FakeTicketRepository(),
+          cashReportRepository: FakeCashReportRepository(),
+          shiftRepository: FakeShiftRepository(),
+          weatherRepository: FakeWeatherRepository([
+            WeatherPeriodDto(
+              startsAt: DateTime(now.year, now.month, now.day, 18),
+              hours: 6,
+              kind: .snow,
+              temperature: -3,
+              precipitation: 0,
+              windSpeed: 2,
+            ),
+          ]),
+          recipeRepository: FakeRecipeRepository(),
+          assistantRepository: FakeAssistantRepository(),
+          integrationRepository: FakeIntegrationRepository(),
+          billRepository: FakeBillRepository(),
+          notificationRepository: FakeNotificationRepository(),
+          pushDevice: FakePushDevice(),
+          statisticsRepository: FakeStatisticsRepository(),
+          fiscalRepository: FakeFiscalRepository(isOn: false),
+          eventRepository: FakeEventAdminRepository(),
+          photoPicker: FakePhotoPicker(),
+          stockRepository: FakeStockRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Shifts'));
+      await tester.pumpAndSettle();
+    }
+
+    await openShifts(hasWeather: true);
+    expect(
+      find.byKey(
+        ValueKey('tavern_weather_day_${now.weekday}'),
+        skipOffstage: false,
+      ),
+      findsOneWidget,
+    );
+    await openShifts(hasWeather: false);
+    expect(find.textContaining('Weather', skipOffstage: false), findsNothing);
+    expect(find.byType(ShiftsScreen), findsOneWidget);
+  });
+
   testWidgets('adapts between compact and expanded viewports and meets a11y', (
     tester,
   ) async {
@@ -1828,6 +1917,7 @@ void main() {
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
+          weatherRepository: FakeWeatherRepository(),
           recipeRepository: FakeRecipeRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),

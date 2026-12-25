@@ -19,6 +19,7 @@ import 'package:tavern_stock/tavern_stock.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
 import 'package:tavern_venue/tavern_venue.dart';
+import 'package:tavern_weather/tavern_weather.dart';
 
 import 'src/app.dart';
 
@@ -39,6 +40,7 @@ void main() {
         orderRepository: ApiOrderBoardRepository(api),
         ticketRepository: ApiTicketRepository(api),
         shiftRepository: ApiShiftRepository(api),
+        weatherRepository: ApiWeatherRepository(api),
         recipeRepository: ApiRecipeRepository(api),
         statisticsRepository: ApiStatisticsRepository(api),
         stockRepository: ApiStockRepository(api),

@@ -79,6 +79,36 @@ void main() {
     expect(find.text('Hours this week'), findsNothing);
   });
 
+  testWidgets('shows what the app adds to a day and to the week', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final cubit = ShiftsCubit(repository, today: today, onRefused: () {});
+    addTearDown(cubit.close);
+    unawaited(cubit.load());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: cubit,
+            child: ShiftsScreen(
+              ownId: 'ana',
+              isAdmin: true,
+              clock: () => today,
+              dayNote: (day, name) => Text('Note ${day.day} for $name'),
+              footer: const Text('Footer'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Note 28 for Monday, Dec 28'), findsOneWidget);
+    expect(find.textContaining('Note '), findsNWidgets(7));
+    expect(find.text('Footer'), findsOneWidget);
+  });
+
   testWidgets('goes to other weeks and back', (tester) async {
     await pump(tester);
     expect(_key('this_week_button'), findsNothing);

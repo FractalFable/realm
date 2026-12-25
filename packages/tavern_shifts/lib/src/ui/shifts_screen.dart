@@ -17,6 +17,8 @@ class ShiftsScreen extends StatelessWidget {
     required this.isAdmin,
     super.key,
     this.clock = DateTime.now,
+    this.dayNote,
+    this.footer,
   });
 
   /// Whose shifts stand out.
@@ -27,6 +29,12 @@ class ShiftsScreen extends StatelessWidget {
 
   /// Tells the time at the venue.
   final DateTime Function() clock;
+
+  /// Builds what the app wants to show next to a day and its name.
+  final Widget Function(DateTime day, String dayName)? dayNote;
+
+  /// What the app wants to show below the week.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +86,7 @@ class ShiftsScreen extends StatelessWidget {
                       ),
                     if (isAdmin && schedule.shifts.isNotEmpty)
                       ..._totals(context, strings, schedule),
+                    ?footer,
                   ],
                 },
               ],
@@ -207,17 +216,25 @@ class ShiftsScreen extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  isToday
-                      ? '${strings.dayName(day)} · ${strings.today}'
-                      : strings.dayName(day),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: isToday ? theme.colorScheme.primary : null,
-                    fontWeight: isToday ? .bold : null,
+              // On a phone, the note goes below the name.
+              child: Wrap(
+                alignment: .spaceBetween,
+                crossAxisAlignment: .center,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      isToday
+                          ? '${strings.dayName(day)} · ${strings.today}'
+                          : strings.dayName(day),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: isToday ? theme.colorScheme.primary : null,
+                        fontWeight: isToday ? .bold : null,
+                      ),
+                    ),
                   ),
-                ),
+                  ?dayNote?.call(day, strings.dayName(day)),
+                ],
               ),
             ),
             if (isAdmin)
