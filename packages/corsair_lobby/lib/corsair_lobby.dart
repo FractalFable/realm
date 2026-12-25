@@ -7,3 +7,4 @@ export 'src/cubit/lobby_state.dart';
 export 'src/repositories/lobby_repository.dart';
 export 'src/ui/create_room_dialog.dart';
 export 'src/ui/lobby_screen.dart';
+export 'src/ui/solo_setup_dialog.dart';

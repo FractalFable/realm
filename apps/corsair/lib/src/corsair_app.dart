@@ -24,7 +24,8 @@ export 'offline_repositories.dart'
         OfflineFallbackDeckRepository,
         OfflineFallbackLobbyRepository,
         defaultCorsairBranding;
-export 'routes.dart' show CorsairNavigation, CorsairRoutes, CorsairTab;
+export 'routes.dart'
+    show CorsairNavigation, CorsairRoutes, CorsairTab, SoloMatchLaunchArgs;
 
 /// Material 3 medium-window breakpoint switching from [NavigationBar] to
 /// [NavigationRail].
@@ -94,6 +95,7 @@ class _CorsairAppState extends State<CorsairApp> {
             path: CorsairRoutes.lobby,
             builder: (context, _) => _LobbyTabView(
               onPlaySolo: _openSoloPlay,
+              onPlaySoloWithSetup: _openSoloPlay,
               onPlayGoldfish: _openGoldfishPlay,
               onOpenMatch: (matchId) =>
                   _router.go(CorsairRoutes.match(matchId)),
@@ -136,14 +138,24 @@ class _CorsairAppState extends State<CorsairApp> {
       ),
       GoRoute(
         path: CorsairRoutes.playSolo,
-        builder: (_, state) => _TableRouteScreen(
-          launch: _SoloLaunch(
-            deck: state.extra is DeckList ? state.extra! as DeckList : null,
-          ),
-          resolveDefaultDeck: _resolveActiveDeck,
-          resolvePlayerHandle: _resolvePlayerHandle,
-          onBack: _exitTable,
-        ),
+        builder: (_, state) {
+          final extra = state.extra;
+          final launch = switch (extra) {
+            final SoloMatchLaunchArgs args => _SoloLaunch(
+              deck: args.playerDeck,
+              opponentDeck: args.opponentDeck,
+              difficulty: args.difficulty,
+            ),
+            final DeckList deck => _SoloLaunch(deck: deck),
+            _ => const _SoloLaunch(),
+          };
+          return _TableRouteScreen(
+            launch: launch,
+            resolveDefaultDeck: _resolveActiveDeck,
+            resolvePlayerHandle: _resolvePlayerHandle,
+            onBack: _exitTable,
+          );
+        },
       ),
       GoRoute(
         path: CorsairRoutes.playGoldfish,
@@ -300,8 +312,19 @@ class _CorsairAppState extends State<CorsairApp> {
     });
   }
 
-  void _openSoloPlay({DeckList? deck}) {
-    _router.go(CorsairRoutes.playSolo, extra: deck ?? _resolveActiveDeck());
+  void _openSoloPlay({
+    DeckList? deck,
+    DeckList? opponentDeck,
+    BotDifficulty difficulty = .standard,
+  }) {
+    _router.go(
+      CorsairRoutes.playSolo,
+      extra: SoloMatchLaunchArgs(
+        playerDeck: deck ?? _resolveActiveDeck(),
+        opponentDeck: opponentDeck,
+        difficulty: difficulty,
+      ),
+    );
   }
 
   void _openGoldfishPlay({DeckList? deck}) {
@@ -495,6 +518,7 @@ class _CorsairShell extends StatelessWidget {
 class _LobbyTabView extends StatelessWidget {
   const _LobbyTabView({
     required this.onPlaySolo,
+    required this.onPlaySoloWithSetup,
     required this.onPlayGoldfish,
     required this.onOpenMatch,
     required this.onOpenReplay,
@@ -503,11 +527,28 @@ class _LobbyTabView extends StatelessWidget {
   });
 
   final VoidCallback onPlaySolo;
+  final void Function({
+    required DeckList opponentDeck,
+    required BotDifficulty difficulty,
+  })
+  onPlaySoloWithSetup;
   final VoidCallback onPlayGoldfish;
   final void Function(String matchId) onOpenMatch;
   final void Function(MatchReplayResponse replay) onOpenReplay;
   final VoidCallback onOpenDeckBuilder;
   final VoidCallback onOpenSignIn;
+
+  Future<void> _openSoloSetup(BuildContext context) async {
+    final catalog = context.read<TableCubit>().catalog;
+    final draft = await showSoloSetupDialog(context, catalog: catalog);
+    if (draft == null || !context.mounted) {
+      return;
+    }
+    onPlaySoloWithSetup(
+      opponentDeck: draft.opponentDeck,
+      difficulty: draft.difficulty,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -545,6 +586,15 @@ class _LobbyTabView extends StatelessWidget {
                         onPressed: onPlaySolo,
                         icon: const Icon(Icons.smart_toy_outlined),
                         label: const Text('Quick Solo Bot'),
+                      ),
+                    ),
+                    Semantics(
+                      identifier: 'corsair_solo_setup_button',
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('corsair_solo_setup_button'),
+                        onPressed: () => unawaited(_openSoloSetup(context)),
+                        icon: const Icon(Icons.tune),
+                        label: const Text('Solo Setup'),
                       ),
                     ),
                     Semantics(
@@ -642,9 +692,15 @@ sealed class _TableLaunch {
 }
 
 final class _SoloLaunch extends _TableLaunch {
-  const _SoloLaunch({this.deck});
+  const _SoloLaunch({
+    this.deck,
+    this.opponentDeck,
+    this.difficulty = .standard,
+  });
 
   final DeckList? deck;
+  final DeckList? opponentDeck;
+  final BotDifficulty difficulty;
 }
 
 final class _GoldfishLaunch extends _TableLaunch {
@@ -701,7 +757,19 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
     previous,
     next,
   )) {
-    (_SoloLaunch(deck: final a), _SoloLaunch(deck: final b)) => a != b,
+    (
+      _SoloLaunch(
+        deck: final a,
+        opponentDeck: final oppA,
+        difficulty: final dA,
+      ),
+      _SoloLaunch(
+        deck: final b,
+        opponentDeck: final oppB,
+        difficulty: final dB,
+      ),
+    ) =>
+      a != b || oppA != oppB || dA != dB,
     (_GoldfishLaunch(deck: final a), _GoldfishLaunch(deck: final b)) => a != b,
     (
       _OnlineMatchLaunch(matchId: final a),
@@ -717,11 +785,16 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
     final table = context.read<TableCubit>();
     final handle = widget.resolvePlayerHandle();
     switch (launch) {
-      case _SoloLaunch(:final deck):
+      case _SoloLaunch(:final deck, :final opponentDeck, :final difficulty):
         unawaited(
           table.startSoloBot(
             playerDeck: deck ?? widget.resolveDefaultDeck(),
+            botDeck: opponentDeck,
+            difficulty: difficulty,
             playerHandle: handle,
+            botHandle: difficulty == .standard
+                ? 'Solo Bot'
+                : 'Solo Bot (${soloDifficultyLabel(difficulty)})',
           ),
         );
       case _GoldfishLaunch(:final deck):
