@@ -3,11 +3,38 @@ import 'card_catalog.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
 
-/// Deterministic heuristic AI opponent for offline solo matches and soak tests.
+/// Difficulty tier controlling [SoloBot] decision quality and search budget.
+enum BotDifficulty {
+  novice,
+  standard,
+  tactical;
+
+  /// Parses a [BotDifficulty] case-insensitively from [name].
+  static BotDifficulty fromName(String name) {
+    final normalized = name.trim().toLowerCase();
+    for (final value in values) {
+      if (value.name == normalized) {
+        return value;
+      }
+    }
+    throw ArgumentError.value(name, 'difficulty', 'Unknown BotDifficulty.');
+  }
+}
+
+/// Deterministic AI opponent for offline solo matches and soak tests.
 ///
 /// Every chosen [GameAction] is selected from [GameEngine.legalActions] so the
 /// bot never emits an illegal move.
-class const SoloBot(final CardCatalog catalog) {
+class const SoloBot(
+  final CardCatalog catalog, {
+  final BotDifficulty difficulty = .standard,
+}) {
+  /// Hard cap on [GameEngine.applyAction] calls per tactical decision.
+  static const int maxLookaheadEvals = 24;
+
+  static const String _redactedCardIdBase = 'SYS-REDACTED-000';
+  static final Expando<(CardCatalog, String)> _searchCatalogCache = Expando();
+
   /// Selects the best legal [GameAction] for [seat] in [state].
   GameAction chooseAction(GameState state, PlayerSeat seat) {
     final legal = GameEngine(catalog).legalActions(state, seat);
@@ -17,6 +44,18 @@ class const SoloBot(final CardCatalog catalog) {
       );
     }
 
+    return switch (difficulty) {
+      .novice => _chooseNoviceAction(state, seat, legal),
+      .standard => _chooseStandardAction(state, seat, legal),
+      .tactical => _chooseTacticalAction(state, seat, legal),
+    };
+  }
+
+  GameAction _chooseStandardAction(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> legal,
+  ) {
     final prompt = state.pendingPrompt;
     if (prompt != null) {
       return _choosePromptAction(state, seat, prompt, legal);
@@ -1749,5 +1788,459 @@ class const SoloBot(final CardCatalog catalog) {
       return false;
     }
     return true;
+  }
+
+  // Novice Tier (Deterministic Simplified Play)
+  int _ni(GameState s, int n) => (s.sequence + s.turnNumber).abs() % n;
+
+  GameAction _chooseNoviceAction(
+    GameState s,
+    PlayerSeat seat,
+    List<GameAction> legal,
+  ) {
+    final seed = s.sequence + s.turnNumber;
+    if (s.pendingPrompt != null) return legal[_ni(s, legal.length)];
+    if (s.battle case final b?) {
+      if (b.step == .block) {
+        final blk = legal
+            .whereType<DeclareBlockerAction>()
+            .where((a) => a.blockerInstanceId != null)
+            .toList();
+        return (blk.isNotEmpty && seed.isEven)
+            ? blk[_ni(s, blk.length)]
+            : (_findDeclineBlock(legal) ?? legal.last);
+      }
+      if (b.step == .counter) {
+        // Deliberately skips counter power/waste optimization.
+        final cnt = legal.whereType<PlayCounterCardAction>().toList();
+        return (cnt.isNotEmpty && seed % 3 == 0)
+            ? cnt[_ni(s, cnt.length)]
+            : (_findPassCounter(legal) ?? legal.last);
+      }
+      return legal.last;
+    }
+    for (final list in [
+      legal.whereType<PlayCardAction>().toList(),
+      if (s.turnNumber > 2) legal.whereType<AttachEnergyAction>().toList(),
+      legal.whereType<DeclareAttackAction>().toList(),
+    ]) {
+      if (list.isNotEmpty) return list[_ni(s, list.length)];
+    }
+    return legal.whereType<EndMainPhaseAction>().firstOrNull ?? legal.last;
+  }
+
+  // Tactical Tier (Zero-Cheating Bounded Lookahead)
+  GameAction _chooseTacticalAction(
+    GameState s,
+    PlayerSeat seat,
+    List<GameAction> legal,
+  ) {
+    final (cat, rid) = _searchCatalogFor(catalog);
+    final ctx = _TacticalCtx(this, GameEngine(cat), rid, seat);
+    final r = ctx.redact(s);
+    if (s.pendingPrompt case final p?) return ctx.prompt(s, r, p, legal);
+    if (s.battle case final b?) return ctx.battle(r, b, legal);
+    return ctx.main(r, legal);
+  }
+
+  (CardCatalog, String) _searchCatalogFor(CardCatalog base) {
+    if (_searchCatalogCache[base] case final hit?) return hit;
+    var n = 0;
+    while (base['$_redactedCardIdBase$n'] != null) {
+      n++;
+    }
+    final id = '$_redactedCardIdBase$n';
+    final hidden = CardDefinition(
+      id: id,
+      name: 'Hidden',
+      type: .character,
+      colors: const {.red},
+      cost: 1,
+      power: 0,
+    );
+    final shadow = CardPackManifest(
+      packId: 'sys-redacted-shadow',
+      name: 'Redacted Shadow',
+      version: '1.0.0',
+      cards: [hidden],
+    );
+    return _searchCatalogCache[base] = (
+      CardCatalog.merge([base.manifest, shadow]),
+      id,
+    );
+  }
+}
+
+class _TacticalCtx {
+  _TacticalCtx(this.bot, this.engine, this.rid, this.seat);
+
+  static const _lifeCurve = [0, 22000, 34000, 43000, 49500, 54500];
+  static const _kwBonus = <CardKeyword, int>{
+    .doubleAttack: 2600,
+    .banish: 2000,
+    .evasive: 1800,
+    .steadfast: 1500,
+  };
+  final SoloBot bot;
+  final GameEngine engine;
+  final String rid;
+  final PlayerSeat seat;
+  int rem = SoloBot.maxLookaheadEvals;
+  CardCatalog get catalog => bot.catalog;
+  bool _take() => rem > 0 && (--rem >= 0);
+
+  GameState redact(GameState s) {
+    CardInstance hide(CardInstance c) =>
+        CardInstance(instanceId: c.instanceId, cardId: rid);
+    PlayerBoardState rb(PlayerBoardState b, bool hideH) => b.copyWith(
+      hand: hideH ? [for (final c in b.hand) hide(c)] : b.hand,
+      life: [
+        for (final c in b.life)
+          if (c.faceUp) c else hide(c),
+      ],
+      deck: [for (final c in b.deck) hide(c)],
+    );
+    return s.copyWith(
+      p1: rb(s.p1, seat != .p1),
+      p2: rb(s.p2, seat != .p2),
+      rngState: 0,
+      log: const [],
+    );
+  }
+
+  GameAction prompt(
+    GameState raw,
+    GameState r,
+    PendingPrompt p,
+    List<GameAction> legal,
+  ) => switch (p) {
+    ChooseTurnOrderPrompt() => bot._chooseTurnOrder(raw, seat, legal),
+    MulliganPrompt() => bot._chooseMulligan(raw, seat, legal),
+    LifeTriggerPrompt(:final lifeCard) => bot._chooseLifeTrigger(
+      r,
+      seat,
+      lifeCard,
+      legal,
+    ),
+    SelectFromRevealedPrompt(:final revealedCards) => bot._chooseRevealedCard(
+      r,
+      seat,
+      revealedCards,
+      legal,
+    ),
+    SelectTargetsPrompt() => _targets(r, p, legal),
+  };
+
+  GameAction _targets(
+    GameState s,
+    SelectTargetsPrompt p,
+    List<GameAction> legal,
+  ) {
+    if (p.pendingEffect is DrawThenTrashEffect) {
+      final hand = {for (final c in s.boardOf(seat).hand) c.instanceId: c};
+      int val(SelectTargetsAction x) => x.targetInstanceIds.fold<int>(
+        0,
+        (sum, id) => sum + (hand[id] == null ? 0 : _handVal(hand[id]!)),
+      );
+      return legal.whereType<SelectTargetsAction>().reduce(
+        (a, b) => val(b) < val(a) ? b : a,
+      );
+    }
+    if (legal.length == 1) return legal.first;
+    final fb = bot._chooseTargets(s, seat, p, legal);
+    return _pick(s, _uniq([fb, ...legal], 8), -1 << 30, battle: false) ?? fb;
+  }
+
+  GameAction battle(GameState s, ActiveBattle b, List<GameAction> legal) {
+    if (b.step == .block) {
+      final dec = bot._findDeclineBlock(legal);
+      return _pick(
+            s,
+            _uniq([?dec, ...legal.whereType<DeclareBlockerAction>()], 12),
+            -1 << 30,
+            battle: true,
+          ) ??
+          dec ??
+          legal.last;
+    }
+    if (b.step != .counter) return legal.last;
+    final pass = bot._findPassCounter(legal);
+    final atk = s.findInPlay(b.attackerInstanceId);
+    final tgt = s.findInPlay(b.targetInstanceId);
+    if (atk == null || tgt == null) return pass ?? legal.last;
+    final need =
+        s.effectivePower(b.attackerSeat, atk.$2, catalog) -
+        s.effectivePower(b.defenderSeat, tgt.$2, catalog) +
+        1;
+    if (need <= 0) return pass ?? legal.last;
+    final hand = {for (final c in s.boardOf(seat).hand) c.instanceId: c};
+    final singles = <(GameAction, int)>[];
+    for (final a in legal.whereType<PlayCounterCardAction>()) {
+      final card = hand[a.handInstanceId];
+      if (card == null) continue;
+      final d = catalog.require(card.cardId);
+      final bonus = d.type == .character
+          ? d.counter
+          : bot._counterEventPowerBonus(d);
+      if (bonus >= need) singles.add((a, -bonus));
+    }
+    if (singles.isEmpty) return bot._chooseCounter(s, seat, b, legal);
+    return _pick(s, [?pass, ..._rank(singles, 7)], -1 << 30, battle: true) ??
+        pass ??
+        legal.last;
+  }
+
+  GameAction main(GameState s, List<GameAction> legal) {
+    final base = _eval(s);
+    final b = s.boardOf(seat);
+    final play = _pick(s, _playCands(s, legal), base, battle: false);
+    if (play != null) return play;
+    final post = bot._chooseBestAbility(s, seat, legal, prePlayOnly: false);
+    if (post != null && _pick(s, [post], base, battle: false) != null) {
+      return post;
+    }
+    if (s.turnNumber > 2 && b.activeEnergy > 0) {
+      final cands = _uniq([
+        ?bot._chooseBestEnergyAttach(s, seat, legal),
+        for (final a in legal.whereType<AttachEnergyAction>())
+          if (a.amount == 1 && s.findInPlay(a.targetInstanceId) != null) a,
+      ], 8);
+      final att = _pick(s, cands, base, battle: false);
+      if (att != null) return att;
+    }
+    // Exclude readiness bonuses so attacking is not penalized for resting.
+    final atk = _pick(
+      s,
+      _attackCands(s, legal),
+      _eval(s, readyBonus: false),
+      battle: true,
+      readyBonus: false,
+    );
+    return atk ??
+        legal.whereType<EndMainPhaseAction>().firstOrNull ??
+        legal.last;
+  }
+
+  List<GameAction> _playCands(GameState s, List<GameAction> legal) {
+    final b = s.boardOf(seat);
+    final opp = s.boardOf(seat.opponent);
+    final hand = {for (final c in b.hand) c.instanceId: c};
+    final oppLP = s.effectivePower(seat.opponent, opp.leader, catalog);
+    final lethal =
+        opp.life.isEmpty &&
+        s.turnNumber > 2 &&
+        [b.leader, ...b.characters].any(
+          (c) =>
+              bot._canAttackThisTurn(s, c) &&
+              s.effectivePower(seat, c, catalog) + b.activeEnergy * 1000 >=
+                  oppLP,
+        );
+    final ranked = <(GameAction, int)>[
+      if (bot._chooseBestAbility(s, seat, legal, prePlayOnly: true)
+          case final p?)
+        (p, 20000),
+      if (bot._chooseBestCardPlay(s, seat, legal) case final best?)
+        (best, 19000),
+    ];
+    for (final a in legal.whereType<PlayCardAction>()) {
+      final c = hand[a.handInstanceId];
+      if (c == null) continue;
+      final d = catalog.require(c.cardId);
+      final op = d.abilitiesFor(.onPlay);
+      if ((d.type == .stage && b.stage != null) ||
+          (d.type == .event &&
+              (op.isEmpty ||
+                  !bot._isAbilityWorthActivating(s, seat, c, op.first))) ||
+          (lethal &&
+              d.type == .character &&
+              !d.hasKeyword(.rush) &&
+              op.isEmpty)) {
+        continue;
+      }
+      ranked.add((a, (d.cost ?? 0) * 1000 + (d.power ?? 0) ~/ 20));
+    }
+    return _rank(ranked, 8);
+  }
+
+  List<GameAction> _attackCands(GameState s, List<GameAction> legal) {
+    final opp = s.boardOf(seat.opponent);
+    final ranked = <(GameAction, int)>[
+      if (bot._chooseBestAttack(s, seat, legal) case final b?) (b, 1000000),
+    ];
+    for (final a in legal.whereType<DeclareAttackAction>()) {
+      final atk = s.findInPlay(a.attackerInstanceId);
+      final tgt = s.findInPlay(a.targetInstanceId);
+      if (atk == null || tgt == null) continue;
+      final atkP = s.effectivePower(seat, atk.$2, catalog);
+      final tgtP = s.effectivePower(seat.opponent, tgt.$2, catalog);
+      if (atkP < tgtP) continue;
+      final isL = tgt.$2.instanceId == opp.leader.instanceId;
+      ranked.add((
+        a,
+        isL ? (opp.life.isEmpty ? 500000 + atkP : 10000 + atkP) : 15000 + tgtP,
+      ));
+    }
+    return _rank(ranked, 8);
+  }
+
+  GameAction? _pick(
+    GameState s,
+    List<GameAction> cands,
+    int floor, {
+    required bool battle,
+    bool readyBonus = true,
+  }) {
+    GameAction? best;
+    var bestScore = floor;
+    for (final a in cands) {
+      if (rem < (battle ? 3 : 1)) break;
+      final after = _sim(s, a, battle: battle);
+      if (after == null) continue;
+      final sc = _eval(after, readyBonus: readyBonus);
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  GameState? _sim(GameState s, GameAction action, {required bool battle}) {
+    if (!_take()) return null;
+    GameState step(GameState st, PlayerSeat w, GameAction a) =>
+        engine.applyAction(st, w, a).valueOrNull ?? st;
+    var cur = engine.applyAction(s, seat, action).valueOrNull;
+    if (cur == null || cur.isGameOver) return cur;
+    if (cur.pendingPrompt case final SelectTargetsPrompt p
+        when p.player == seat && _take()) {
+      final pl = engine.legalActions(cur, seat);
+      if (pl.isNotEmpty) {
+        cur = step(cur, seat, bot._chooseTargets(cur, seat, p, pl));
+      }
+    }
+    if (!battle || cur.isGameOver || cur.battle == null) return cur;
+    final b = cur.battle!;
+    if (b.step == .block && _take()) {
+      final dl = engine.legalActions(cur, b.defenderSeat);
+      final pick = b.defenderSeat == seat
+          ? bot._findDeclineBlock(dl)
+          : bot._chooseBlocker(cur, b.defenderSeat, b, dl);
+      if (pick != null) cur = step(cur, b.defenderSeat, pick);
+    }
+    if (!cur.isGameOver && cur.battle?.step == .counter && _take()) {
+      cur = step(cur, cur.battle!.defenderSeat, const PassCounterStepAction());
+    }
+    return cur;
+  }
+
+  int _eval(GameState s, {bool readyBonus = true}) {
+    if (s.isGameOver) return s.winner == seat ? 1000000 : -1000000;
+    final self = s.boardOf(seat);
+    final opp = s.boardOf(seat.opponent);
+    final selfLP = s.effectivePower(seat, self.leader, catalog);
+    final oppLP = s.effectivePower(seat.opponent, opp.leader, catalog);
+    final minR = opp.characters.where((c) => c.rested).fold<int>(oppLP, (m, c) {
+      final p = s.effectivePower(seat.opponent, c, catalog);
+      return p < m ? p : m;
+    });
+    int unit(PlayerSeat o, CardInstance c, bool isL) {
+      bool kw(CardKeyword k) => s.hasKeyword(c, k, catalog);
+      final d = catalog.require(c.cardId);
+      final p = s.effectivePower(o, c, catalog);
+      final lp = o == seat ? oppLP : selfLP;
+      final mr = o == seat ? minR : selfLP;
+      var v = isL ? 0 : 2000 + s.effectiveCost(c, catalog) * 450 + p ~/ 2;
+      if (!isL) {
+        if (c.rested) v -= 350;
+        if (kw(.blocker)) {
+          final life = s.boardOf(o).life.length;
+          v += (life <= 3 ? 2800 : 1700) + (c.rested ? 0 : 700);
+        }
+        for (final e in _kwBonus.entries) {
+          if (kw(e.key)) v += e.value;
+        }
+        if (kw(.rush) && c.turnPlayed == s.turnNumber && !c.rested) v += 1400;
+      }
+      final ready =
+          readyBonus && o == s.activePlayer && !c.rested && s.turnNumber > 2;
+      if (ready && (isL || c.turnPlayed < s.turnNumber || kw(.rush))) {
+        v +=
+            (isL ? 1000 : 600) +
+            (p >= lp
+                ? (isL ? 2600 : 2200) + (p >= lp + 2000 ? 1300 : 0)
+                : (p >= mr ? 1500 : 0));
+        if (d.abilities.any(
+          (a) => a.energyRequired > 0 && c.attachedEnergy >= a.energyRequired,
+        )) {
+          v += 3200;
+        }
+      }
+      return v;
+    }
+
+    var score =
+        _lifeVal(self.life.length) -
+        _lifeVal(opp.life.length) +
+        self.hand.fold<int>(0, (t, c) => t + _handVal(c)) -
+        opp.hand.length * 2800 +
+        unit(seat, self.leader, true) -
+        unit(opp.seat, opp.leader, true) +
+        ((self.stage != null ? 1 : 0) - (opp.stage != null ? 1 : 0)) * 1800 +
+        ((self.totalEnergy - self.energyDeck) -
+                (opp.totalEnergy - opp.energyDeck)) *
+            900;
+    var ready = bot._canAttackThisTurn(s, self.leader) ? 1 : 0;
+    for (final c in self.characters) {
+      score += unit(seat, c, false);
+      if (bot._canAttackThisTurn(s, c)) ready++;
+    }
+    var oppBlk = 0;
+    for (final c in opp.characters) {
+      score -= unit(opp.seat, c, false);
+      if (!c.rested && s.hasKeyword(c, .blocker, catalog)) oppBlk++;
+    }
+    if (ready > 0 && oppBlk == 0 && opp.characters.isNotEmpty) score += 400;
+    if (self.life.length <= 3 && self.activeEnergy > 0 && opp.life.isNotEmpty) {
+      for (final c in self.hand) {
+        if (c.cardId == rid) continue;
+        final d = catalog.require(c.cardId);
+        if (d.type == .event &&
+            bot._counterEventPowerBonus(d) > 0 &&
+            s.effectiveCost(c, catalog) <= self.activeEnergy) {
+          score += 900;
+          break;
+        }
+      }
+    }
+    if (s.pendingPrompt is SelectFromRevealedPrompt &&
+        s.pendingPrompt!.player == seat) {
+      score += 2200;
+    }
+    if (opp.life.isEmpty && ready > oppBlk) score += 18000;
+    if (self.life.isEmpty && oppBlk == 0) score -= 6000;
+    if (self.deck.length <= 3) score -= (4 - self.deck.length) * 15000;
+    return score;
+  }
+
+  int _lifeVal(int life) => life <= 0
+      ? 0
+      : (life < _lifeCurve.length
+            ? _lifeCurve[life]
+            : 54500 + (life - 5) * 4000);
+  int _handVal(CardInstance c) => c.cardId == rid
+      ? 2800
+      : 2400 +
+            (catalog.require(c.cardId).counter >= 2000
+                ? 1400
+                : (catalog.require(c.cardId).counter >= 1000 ? 700 : 0));
+  List<GameAction> _rank(List<(GameAction, int)> r, int lim) => _uniq([
+    for (final e in r..sort((a, b) => b.$2.compareTo(a.$2))) e.$1,
+  ], lim);
+  List<GameAction> _uniq(List<GameAction> xs, int lim) {
+    final out = <GameAction>[];
+    for (final x in xs) {
+      if (!out.contains(x) && (out..add(x)).length >= lim) break;
+    }
+    return out;
   }
 }
