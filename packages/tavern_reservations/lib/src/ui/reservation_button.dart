@@ -19,6 +19,7 @@ class ReservationButton extends StatelessWidget {
     required this.repository,
     required this.tokens,
     required this.languageCode,
+    this.takesNew = true,
     this.onOpen,
     super.key,
   });
@@ -31,6 +32,10 @@ class ReservationButton extends StatelessWidget {
 
   /// Language of the texts, such as `sl`.
   final String languageCode;
+
+  /// Whether guests can ask for a table now. Otherwise they only see, and can
+  /// cancel, what they have.
+  final bool takesNew;
 
   /// Says when the page opens and when it is closed again. A new start of the app
   /// in between would lose what the guest has typed.
@@ -48,7 +53,7 @@ class ReservationButton extends StatelessWidget {
         label: Text(switch (mine.state.next?.status) {
           .requested => strings.waitingShort,
           .accepted => strings.acceptedShort,
-          _ => strings.open,
+          _ => takesNew ? strings.open : strings.title,
         }),
         onPressed: () async {
           unawaited(mine.refresh());
@@ -72,10 +77,15 @@ class ReservationButton extends StatelessWidget {
                       unawaited(mine.refresh()); // It may have arrived.
                     },
                   );
-                  unawaited(cubit.load());
+                  if (takesNew) {
+                    unawaited(cubit.load());
+                  }
                   return cubit;
                 },
-                child: ReservationPage(languageCode: languageCode),
+                child: ReservationPage(
+                  languageCode: languageCode,
+                  takesNew: takesNew,
+                ),
               ),
             ),
           );

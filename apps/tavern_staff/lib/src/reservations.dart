@@ -9,30 +9,26 @@ import 'package:tavern_reservations_admin/tavern_reservations_admin.dart';
 /// section and for the floor view. It needs a [StaffReservationRepository]
 /// above it.
 class ReservationKeeper extends StatelessWidget {
-  /// Creates the listener around [child], which does nothing unless [isOn].
-  const ReservationKeeper({required this.isOn, required this.child, super.key});
-
-  /// Whether guests can ask for a table.
-  final bool isOn;
+  /// Creates the listener around [child]. It listens also while guests cannot
+  /// reserve, because those from before that still come.
+  const ReservationKeeper({required this.child, super.key});
 
   /// What can show a [StaffReservationsScreen].
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => isOn
-      ? BlocProvider(
-          lazy: false,
-          create: (context) {
-            // Answers can come after the person has signed out.
-            final sessions = context.read<SessionCubit>();
-            return StaffReservationsCubit(
-              context.read<StaffReservationRepository>(),
-              onRefused: () => unawaited(sessions.refresh()),
-            )..start();
-          },
-          child: child,
-        )
-      : child;
+  Widget build(BuildContext context) => BlocProvider(
+    lazy: false,
+    create: (context) {
+      // Answers can come after the person has signed out.
+      final sessions = context.read<SessionCubit>();
+      return StaffReservationsCubit(
+        context.read<StaffReservationRepository>(),
+        onRefused: () => unawaited(sessions.refresh()),
+      )..start();
+    },
+    child: child,
+  );
 }
 
 /// The icon of the reservations section, with how many guests wait for an

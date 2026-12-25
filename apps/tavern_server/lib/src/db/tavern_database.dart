@@ -252,7 +252,8 @@ final class TavernDatabase._(
 
   /// The clock on the venue's wall, wherever [features] say that it is.
   VenueClock clockOf(FeatureService features) =>
-      // Whatever needs the right time is off as long as nobody has said.
+      // Whatever is new and needs the right time is off as long as nobody has
+      // said.
       VenueClock(_pool, timeZone: () => features.now.timeZone ?? 'UTC');
 
   /// Lets guests ask for a table while the venue is open, by the clock of its
@@ -260,10 +261,16 @@ final class TavernDatabase._(
   Future<ReservationService> reservations(
     String timeZone, {
     DateTime Function() clock = DateTime.now,
-  }) async => ReservationService(
+  }) async => reservationsBy(
+    await VenueClock.open(_pool, timeZone: timeZone, clock: clock),
+  );
+
+  /// Like [reservations], by a [clock] that can follow the venue to another time
+  /// zone.
+  ReservationService reservationsBy(VenueClock clock) => ReservationService(
     ReservationRepository(_pool),
     venue,
-    await VenueClock.open(_pool, timeZone: timeZone, clock: clock),
+    clock,
     onChanged: () => live.publish(reservationsChangedEvent),
   );
 

@@ -8,24 +8,18 @@ import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_reservations_admin/tavern_reservations_admin.dart';
 
 /// The floor section, for everyone who is signed in. It shows what the bills
-/// and the order board know, so it needs a [BillsCubit] and an
-/// [OrderBoardCubit] above it, and a [StaffReservationsCubit] if guests can
-/// reserve.
+/// and the order board know, and who comes soon, so it needs a [BillsCubit], an
+/// [OrderBoardCubit] and a [StaffReservationsCubit] above it.
 class FloorSection extends StatelessWidget {
   /// Creates the section.
-  const FloorSection({required this.hasReservations, super.key});
-
-  /// Whether guests can ask for a table.
-  final bool hasReservations;
+  const FloorSection({super.key});
 
   @override
   Widget build(BuildContext context) {
     final bills = context.watch<BillsCubit>();
     final board = context.watch<OrderBoardCubit>();
-    final reservations = hasReservations
-        ? context.watch<StaffReservationsCubit>()
-        : null;
-    final ready = switch (reservations?.state) {
+    final reservations = context.watch<StaffReservationsCubit>();
+    final ready = switch (reservations.state) {
       final StaffReservationsReady ready => ready,
       _ => null,
     };
@@ -39,7 +33,7 @@ class FloorSection extends StatelessWidget {
           // Without the others there is nothing to be out of date yet.
           (bills.state.open != null &&
               board.state.calls != null &&
-              (reservations?.state is StaffReservationsFailure ||
+              (reservations.state is StaffReservationsFailure ||
                   (ready?.isOutdated ?? false))),
       expected: ready == null
           ? null
@@ -48,7 +42,7 @@ class FloorSection extends StatelessWidget {
       onRetry: () {
         unawaited(bills.refresh());
         unawaited(board.refresh());
-        unawaited(reservations?.refresh());
+        unawaited(reservations.refresh());
       },
       onOpenBill: (bill) => unawaited(openBill(context, bill)),
       onFinishCall: (call) async => await board.finish(call) == null,

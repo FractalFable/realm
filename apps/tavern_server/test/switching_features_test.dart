@@ -59,10 +59,7 @@ void main() {
         [getTriviaGame.path, getTriviaQuestions.path],
       ),
       (_all.copyWith(songRequestsEnabled: false), [getSongRequests.path]),
-      (
-        _all.copyWith(reservationsEnabled: false),
-        [getReservationTimes.path, getReservations.path],
-      ),
+      (_all.copyWith(reservationsEnabled: false), [getReservationTimes.path]),
       (_all.copyWith(venueCodeEnabled: false), [getVenueCode.path]),
       (_all.copyWith(takeawayEnabled: false), [getTakeaway.path]),
       (_all.copyWith(onlineOrderingEnabled: false), [getTakeaway.path]),
@@ -77,6 +74,51 @@ void main() {
       expect((await seen()).toJson(), _all.toJson());
     }
   });
+
+  test(
+    'reservations that are there go on while no new ones can come',
+    () async {
+      final day = (await venue.guest.call(
+        getReservationTimes,
+        _none,
+      )).valueOrNull!.days.last;
+      RequestReservationRequest wish() => RequestReservationRequest(
+        token: .random(),
+        at: day.date.add(Duration(minutes: day.times.first)),
+        guests: 4,
+        name: 'Ana Example',
+        phone: '+15550100123',
+      );
+      final first = wish();
+      await venue.guest.call(requestReservation, first);
+      now = _all.copyWith(reservationsEnabled: false);
+      final refused = await venue.guest.call(requestReservation, wish());
+      expect(refused.errorOrNull?.code, ApiErrorCode.notFound);
+      // The first one is there, whether or not its answer has arrived.
+      expect((await venue.guest.call(requestReservation, first)).isOk, isTrue);
+
+      final seen = await venue.waiter.call(getReservations, _none);
+      final one = seen.valueOrNull!.reservations.single;
+      final answered = await venue.waiter.call(
+        answerReservation,
+        AnswerReservationRequest(id: one.id, status: .accepted, tableId: null),
+      );
+      expect(answered.isOk, isTrue);
+      final mine = await venue.guest.call(
+        getMyReservations,
+        MyReservationsRequest([first.token]),
+      );
+      expect(
+        mine.valueOrNull!.reservations.single.status,
+        ReservationStatus.accepted,
+      );
+      final cancelled = await venue.guest.call(
+        cancelReservation,
+        CancelReservationRequest(first.token),
+      );
+      expect(cancelled.isOk, isTrue);
+    },
+  );
 
   test('guests do not learn more while something is off', () async {
     now = const VenueCapabilities();

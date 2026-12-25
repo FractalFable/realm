@@ -481,10 +481,14 @@ void main() {
         final section = find.byIcon(Icons.event_seat_outlined);
         final more = find.byIcon(Icons.more_horiz);
         if (!isOn) {
+          // Who has a table still comes.
           await tester.tap(more);
           await tester.pumpAndSettle();
+          expect(section, findsOneWidget);
+          reservations.reservations.clear();
+          reservations.announce(reservationsChangedEvent);
+          await tester.pumpAndSettle();
           expect(section, findsNothing);
-          expect(reservations.isListening, isFalse);
           continue;
         }
         reservations.arrive(

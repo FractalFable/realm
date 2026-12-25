@@ -733,9 +733,29 @@ void main() {
       status: .accepted,
     );
     ReservationTokenStore tokens() => .inMemory()..add(token);
-    await pump(tester, tables: tables, reservationTokens: tokens());
+    await pump(tester, tables: tables);
     expect(find.byKey(button), findsNothing);
     expect(tables.fetches, 0);
+
+    // Who has one keeps it, but cannot ask for another.
+    await pump(tester, tables: tables, reservationTokens: tokens());
+    await tester.tap(find.byKey(button));
+    await tester.pumpAndSettle();
+    expect(find.text('Fri 19 June, 19:00 · 2 people'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(find.text('Reserve another table'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    // Staff change their mind.
+    tables.answer(token, .declined);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text('Reservations'), findsOneWidget);
+    await tester.tap(find.byKey(button));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('we have no table'), findsOneWidget);
+    tables.answer(token, .accepted);
+    expect(find.textContaining('cannot reserve a table'), findsOneWidget);
 
     await pump(
       tester,

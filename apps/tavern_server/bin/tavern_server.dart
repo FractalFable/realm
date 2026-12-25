@@ -280,6 +280,16 @@ String _decidedHint(Set<TavernFeature> features) {
       'this server no longer count for them: ${names.join(', ')}.';
 }
 
+/// Deletes the guests' names and phone numbers when nobody needs them any more.
+Future<void> _forgetGuests(ReservationService? reservations) async {
+  try {
+    await reservations?.forgetOld();
+  } on Object catch (e) {
+    // The database may be back in a minute.
+    stderr.writeln('Could not delete old reservations: ${e.runtimeType}');
+  }
+}
+
 const _weatherHint =
     'There is no forecast: admins have chosen MET Norway in the staff app, which '
     'needs PUBLIC_URL, because it wants to know who asks.';
@@ -365,6 +375,10 @@ Future<void> _serve() async {
         ),
       },
     );
+    // Also while they are off: what guests reserved before that has to go too.
+    final reservations = features == null
+        ? null
+        : database?.reservationsBy(database.clockOf(features));
     final app = createTavernServerApp(
       venue: database?.venue ?? InMemoryVenueRepository(venue),
       menu:
@@ -403,6 +417,7 @@ Future<void> _serve() async {
           ? null
           : database?.takeawayBy(database.clockOf(features)),
       songs: database?.songs,
+      reservations: reservations,
       features: features,
       // Without a database there is nowhere to keep anything.
       capabilities: () =>
@@ -415,6 +430,7 @@ Future<void> _serve() async {
     // Now, so that the operator can remove an older master key after this.
     await database?.push.key();
     final setupToken = await database?.auth.newSetupToken();
+    await _forgetGuests(reservations);
     database?.fiscalWorker.start();
     database?.tillSalesWorker.start();
     await _serveUntilStopped(
@@ -423,7 +439,10 @@ Future<void> _serve() async {
       port,
       everyMinute: () async {
         await features?.catchUp();
-        await onlinePayments?.checkUnpaid();
+        await [
+          ?onlinePayments?.checkUnpaid(),
+          _forgetGuests(reservations),
+        ].wait;
       },
       hints: [
         if (needsVenue) _venueHint,

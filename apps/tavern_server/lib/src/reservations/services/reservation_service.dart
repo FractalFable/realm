@@ -25,10 +25,12 @@ class ReservationService(
     ),
   );
 
-  /// Asks for a table. Sending the same token again changes nothing.
+  /// Asks for a table. Sending the same token again changes nothing. If the venue
+  /// [takesNew] ones no longer, only those that are there are answered.
   Future<ApiResult<MyReservationDto>> request(
-    RequestReservationRequest request,
-  ) async {
+    RequestReservationRequest request, {
+    bool takesNew = true,
+  }) async {
     final venue = await _venue.load();
     final now = await _clock.now();
     final at = request.at;
@@ -37,15 +39,17 @@ class ReservationService(
         (minutes) => day.date.add(Duration(minutes: minutes)) == at,
       ),
     );
-    return _announced(
-      request.token,
-      await _reservations.add(
-        request,
-        tokenHash: hashSecretToken(request.token.value),
-        now: now,
-        refusal: canCome ? null : _notThen,
-      ),
+    final result = await _reservations.add(
+      request,
+      tokenHash: hashSecretToken(request.token.value),
+      now: now,
+      refusal: switch (canCome) {
+        _ when !takesNew => reservationsTurnedOff,
+        false => _notThen,
+        true => null,
+      },
     );
+    return _announced(request.token, result);
   }
 
   /// What became of a guest's reservations.
@@ -108,6 +112,12 @@ class ReservationService(
     status: reservation.status,
   );
 }
+
+/// Says that the venue takes no reservations now.
+final reservationsTurnedOff = ApiError(
+  code: .notFound,
+  message: 'This venue has turned this off.',
+);
 
 final _notThen = ApiError(
   code: .conflict,
