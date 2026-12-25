@@ -6,6 +6,7 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_events/src/ui/events_strings.dart';
 import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -191,6 +192,39 @@ void main() {
     expect(find.text('Danes, 20:00–01:00'), findsOneWidget);
     expect(find.text('Sobota 2. januar, 20:00'), findsOneWidget);
     expect(find.text('Dogodek band'), findsOneWidget);
+  });
+
+  testWidgets('has its texts and dates in every language', (tester) async {
+    for (final (language, title, today, saturday) in [
+      (GuestLanguage.en, 'Events and photos', 'Today', 'Saturday 2 January'),
+      (GuestLanguage.sl, 'Dogodki in fotografije', 'Danes', 'Sobota 2. januar'),
+      (
+        GuestLanguage.de,
+        'Veranstaltungen und Fotos',
+        'Heute',
+        'Samstag, 2. Januar',
+      ),
+      (GuestLanguage.it, 'Eventi e foto', 'Oggi', 'Sabato 2 gennaio'),
+      (
+        GuestLanguage.hr,
+        'Događanja i fotografije',
+        'Danas',
+        'Subota, 2. siječnja',
+      ),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await pump(
+        tester,
+        FakeEventRepository(Ok(_all)),
+        languageCode: language.name,
+        size: const Size(320, 568),
+      );
+      await tap(tester, 'button');
+      expect(find.text(title), findsOneWidget);
+      expect(find.text('$today, 20:00–01:00'), findsOneWidget);
+      expect(find.text('$saturday, 20:00'), findsOneWidget);
+    }
+    expect(EventsStrings.values, hasLength(GuestLanguage.values.length));
   });
 
   for (final (brightness, seed, size) in const [
