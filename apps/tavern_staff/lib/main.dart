@@ -9,6 +9,7 @@ import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_branding/tavern_branding.dart';
 import 'package:tavern_cash_reports/tavern_cash_reports.dart';
+import 'package:tavern_checklists/tavern_checklists.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
 import 'package:tavern_health/tavern_health.dart';
@@ -50,6 +51,7 @@ void main() {
         shiftRepository: ApiShiftRepository(api),
         weatherRepository: ApiWeatherRepository(api),
         recipeRepository: ApiRecipeRepository(api),
+        checklistRepository: ApiChecklistRepository(api),
         statisticsRepository: ApiStatisticsRepository(api),
         stockRepository: ApiStockRepository(api),
         songRequestRepository: ApiSongRequestRepository(api),

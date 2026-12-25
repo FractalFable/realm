@@ -9,6 +9,7 @@ import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_branding/tavern_branding.dart';
 import 'package:tavern_cash_reports/tavern_cash_reports.dart';
+import 'package:tavern_checklists/tavern_checklists.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
@@ -102,6 +103,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -148,6 +150,7 @@ void main() {
           shiftRepository: FakeShiftRepository(),
           weatherRepository: FakeWeatherRepository(),
           recipeRepository: FakeRecipeRepository(),
+          checklistRepository: FakeChecklistRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
@@ -215,6 +218,7 @@ void main() {
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
           recipeRepository: FakeRecipeRepository(),
+          checklistRepository: FakeChecklistRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
@@ -263,6 +267,7 @@ void main() {
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
           recipeRepository: FakeRecipeRepository(),
+          checklistRepository: FakeChecklistRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
@@ -304,7 +309,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final badge = find.byKey(const ValueKey('tavern_staff_waiting_songs'));
+      final badge = find.byKey(const ValueKey('tavern_staff_waiting_more'));
       expect(
         find.descendant(of: badge, matching: find.text('1')),
         findsOneWidget,
@@ -347,6 +352,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -407,6 +413,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -454,6 +461,7 @@ void main() {
           shiftRepository: FakeShiftRepository(),
           weatherRepository: FakeWeatherRepository(),
           recipeRepository: FakeRecipeRepository(),
+          checklistRepository: FakeChecklistRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
@@ -514,6 +522,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -561,6 +570,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -645,6 +655,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -706,6 +717,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -785,6 +797,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         cashReportRepository: reports,
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -851,6 +864,7 @@ void main() {
         shiftRepository: shifts,
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -877,6 +891,86 @@ void main() {
     await tap(key('save_button'));
     expect(shifts.shifts.single.accountId, 'a1');
     expect(find.text('Ana (you)'), findsOneWidget);
+  });
+
+  testWidgets('a badge says how many checklists wait', (tester) async {
+    final songs = FakeSongRequestRepository();
+    // Open all day, so that it is due whenever the test runs.
+    final checklists = FakeChecklistRepository(
+      checklists: [
+        ChecklistDto(
+          id: 'a',
+          name: 'Opening',
+          tasks: const ['Lights'],
+          schedule: ChecklistSchedule(
+            days: Weekday.values.toSet(),
+            hours: .parse(opens: '00:00', closes: '00:00'),
+            everyMinutes: null,
+          ),
+          changedAt: DateTime(2026),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue.copyWith(
+          capabilities: const VenueCapabilities(songRequestsEnabled: true),
+        ),
+        authRepository: _signedIn(),
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
+        shiftRepository: FakeShiftRepository(),
+        recipeRepository: FakeRecipeRepository(),
+        checklistRepository: checklists,
+        assistantRepository: FakeAssistantRepository(),
+        integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
+        brandingRepository: FakeBrandingRepository(_venue.branding),
+        logoPicker: FakeLogoPicker(),
+        onBrandingChanged: () {},
+        billRepository: FakeBillRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
+        fiscalRepository: FakeFiscalRepository(isOn: false),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
+        stockRepository: FakeStockRepository(),
+        venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: songs,
+        weatherRepository: FakeWeatherRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final more = find.byKey(const ValueKey('tavern_staff_waiting_more'));
+    Finder count(String text) =>
+        find.descendant(of: more, matching: find.text(text));
+    expect(count('1'), findsOneWidget);
+    songs.arrive(
+      SongRequestDto(
+        id: 'a',
+        song: SongDto(title: 'Example Song'),
+        status: .waiting,
+        table: const GuestTableDto(name: '12', zone: null),
+        requestedAt: DateTime(2026, 6, 17, 20, 15),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(count('2'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.more_horiz));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Checklists'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lights'));
+    await tester.pumpAndSettle();
+    expect(checklists.ticks.single.task, 'Lights');
+    expect(count('1'), findsOneWidget);
   });
 
   testWidgets('everyone reads the recipes, and admins write them', (
@@ -914,6 +1008,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: recipes,
+        checklistRepository: FakeChecklistRepository(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
@@ -965,6 +1060,7 @@ void main() {
           shiftRepository: FakeShiftRepository(),
           weatherRepository: FakeWeatherRepository(),
           recipeRepository: FakeRecipeRepository(),
+          checklistRepository: FakeChecklistRepository(),
           assistantRepository: assistant,
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
@@ -1081,6 +1177,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: integrations,
         healthRepository: _health(),
@@ -1147,6 +1244,7 @@ void main() {
           shiftRepository: FakeShiftRepository(),
           weatherRepository: FakeWeatherRepository(),
           recipeRepository: FakeRecipeRepository(),
+          checklistRepository: FakeChecklistRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
@@ -1272,6 +1370,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -1373,6 +1472,7 @@ void main() {
           shiftRepository: FakeShiftRepository(),
           weatherRepository: FakeWeatherRepository(),
           recipeRepository: FakeRecipeRepository(),
+          checklistRepository: FakeChecklistRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           billRepository: FakeBillRepository(),
@@ -1451,6 +1551,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -1532,6 +1633,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
@@ -1678,6 +1780,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -1889,6 +1992,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -1932,6 +2036,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -1978,6 +2083,7 @@ void main() {
           key: ValueKey(isAdmin),
           fiscalRepository: FakeFiscalRepository(isOn: false),
           recipeRepository: FakeRecipeRepository(),
+          checklistRepository: FakeChecklistRepository(),
           cashReportRepository: FakeCashReportRepository(),
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
@@ -2049,6 +2155,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -2112,6 +2219,7 @@ void main() {
         weatherRepository: FakeWeatherRepository(),
         assistantRepository: FakeAssistantRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
@@ -2172,6 +2280,7 @@ void main() {
         weatherRepository: FakeWeatherRepository(),
         assistantRepository: FakeAssistantRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
@@ -2222,6 +2331,7 @@ void main() {
         weatherRepository: FakeWeatherRepository(),
         assistantRepository: FakeAssistantRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
         brandingRepository: FakeBrandingRepository(_venue.branding),
@@ -2295,6 +2405,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -2352,6 +2463,7 @@ void main() {
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
         recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
         healthRepository: _health(),
@@ -2442,6 +2554,7 @@ void main() {
             ),
           ]),
           recipeRepository: FakeRecipeRepository(),
+          checklistRepository: FakeChecklistRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
@@ -2501,6 +2614,7 @@ void main() {
           shiftRepository: FakeShiftRepository(),
           weatherRepository: FakeWeatherRepository(),
           recipeRepository: FakeRecipeRepository(),
+          checklistRepository: FakeChecklistRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
           healthRepository: _health(),
