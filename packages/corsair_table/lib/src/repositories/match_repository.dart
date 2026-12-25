@@ -10,6 +10,9 @@ abstract interface class MatchSessionRepository {
   /// Broadcast stream of server messages received on the active match session.
   Stream<MatchServerMessage> get messages;
 
+  /// Broadcast stream emitted when the active connection drops unexpectedly.
+  Stream<void> get disconnects;
+
   /// Connects to the authoritative match session for [matchId].
   Future<void> connect(String matchId);
 
@@ -32,13 +35,20 @@ class WebSocketMatchRepository implements MatchSessionRepository {
   final Future<WebSocket> Function(Uri url) _connectSocket;
   final StreamController<MatchServerMessage> _controller =
       StreamController<MatchServerMessage>.broadcast();
+  final StreamController<void> _disconnectController =
+      StreamController<void>.broadcast();
 
   WebSocket? _socket;
   StreamSubscription<WebSocketEvent>? _events;
+  int _sessionId = 0;
+  bool _disconnectNotified = true;
   bool _disposed = false;
 
   @override
   Stream<MatchServerMessage> get messages => _controller.stream;
+
+  @override
+  Stream<void> get disconnects => _disconnectController.stream;
 
   /// Resolves the WebSocket [Uri] for [matchId] from the endpoint config.
   Uri socketUriFor(String matchId) {
@@ -52,22 +62,22 @@ class WebSocketMatchRepository implements MatchSessionRepository {
       throw StateError('WebSocketMatchRepository has already been disposed.');
     }
     await disconnect();
+    final sessionId = ++_sessionId;
     final socket = await _connectSocket(socketUriFor(matchId));
-    if (_disposed) {
+    if (_disposed || sessionId != _sessionId) {
       await _safeClose(socket);
       return;
     }
     _socket = socket;
+    _disconnectNotified = false;
     _events = socket.events.listen(
-      _onEvent,
+      (event) => _onEvent(sessionId, event),
       onError: (Object error, StackTrace stackTrace) {
-        if (!_controller.isClosed) {
+        if (sessionId == _sessionId && !_controller.isClosed) {
           _controller.addError(error, stackTrace);
         }
       },
-      onDone: () {
-        _socket = null;
-      },
+      onDone: () => _notifyDisconnect(sessionId),
     );
   }
 
@@ -82,6 +92,8 @@ class WebSocketMatchRepository implements MatchSessionRepository {
 
   @override
   Future<void> disconnect() async {
+    _sessionId++;
+    _disconnectNotified = true;
     await _events?.cancel();
     _events = null;
     final socket = _socket;
@@ -91,16 +103,22 @@ class WebSocketMatchRepository implements MatchSessionRepository {
     }
   }
 
-  /// Disconnects and permanently closes the message stream.
+  /// Disconnects and permanently closes the message and disconnect streams.
   Future<void> dispose() async {
     _disposed = true;
     await disconnect();
     if (!_controller.isClosed) {
       await _controller.close();
     }
+    if (!_disconnectController.isClosed) {
+      await _disconnectController.close();
+    }
   }
 
-  void _onEvent(WebSocketEvent event) {
+  void _onEvent(int sessionId, WebSocketEvent event) {
+    if (sessionId != _sessionId) {
+      return;
+    }
     switch (event) {
       case TextDataReceived(:final text):
         final message = _decodeMessage(text);
@@ -108,9 +126,23 @@ class WebSocketMatchRepository implements MatchSessionRepository {
           _controller.add(message);
         }
       case CloseReceived():
-        _socket = null;
+        _notifyDisconnect(sessionId);
       case BinaryDataReceived():
         break;
+    }
+  }
+
+  void _notifyDisconnect(int sessionId) {
+    if (sessionId != _sessionId) {
+      return;
+    }
+    _socket = null;
+    if (_disposed || _disconnectNotified) {
+      return;
+    }
+    _disconnectNotified = true;
+    if (!_disconnectController.isClosed) {
+      _disconnectController.add(null);
     }
   }
 
@@ -155,6 +187,8 @@ class FakeMatchSessionRepository implements MatchSessionRepository {
 
   final StreamController<MatchServerMessage> _controller =
       StreamController<MatchServerMessage>.broadcast();
+  final StreamController<void> _disconnectController =
+      StreamController<void>.broadcast();
 
   /// History of match IDs passed to [connect].
   final List<String> connectedMatchIds = [];
@@ -175,6 +209,9 @@ class FakeMatchSessionRepository implements MatchSessionRepository {
 
   @override
   Stream<MatchServerMessage> get messages => _controller.stream;
+
+  @override
+  Stream<void> get disconnects => _disconnectController.stream;
 
   @override
   Future<void> connect(String matchId) async {
@@ -215,11 +252,22 @@ class FakeMatchSessionRepository implements MatchSessionRepository {
     }
   }
 
-  /// Closes the underlying stream controller.
+  /// Simulates an unexpected WebSocket drop.
+  void emitDisconnect() {
+    _connected = false;
+    if (!_disconnectController.isClosed) {
+      _disconnectController.add(null);
+    }
+  }
+
+  /// Closes the underlying stream controllers.
   Future<void> dispose() async {
     _connected = false;
     if (!_controller.isClosed) {
       await _controller.close();
+    }
+    if (!_disconnectController.isClosed) {
+      await _disconnectController.close();
     }
   }
 }
