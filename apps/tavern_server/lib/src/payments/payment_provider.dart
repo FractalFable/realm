@@ -50,9 +50,15 @@ typedef ProviderPayment = ({
 });
 
 /// Why the service did not do what it was asked to. [reason] is for the
-/// server's log, and never has a key or something about the guest in it.
+/// server's log and for admins, and never has a key or something about the guest
+/// in it.
 @immutable
-class const PaymentProviderException(final String reason) implements Exception {
+class const PaymentProviderException(
+  final String reason, {
+
+  /// What this says about the service, or `null` if it was not even asked.
+  final ServiceProblem? problem = .failed,
+}) implements Exception {
   @override
   String toString() => 'PaymentProviderException: $reason';
 }

@@ -164,7 +164,10 @@ class Besteron._(
   static int _toBesteron(Money money) => switch (money.decimalDigits) {
     2 => money.minorUnits,
     0 => money.minorUnits * 100,
-    _ => throw const PaymentProviderException('Unsupported currency.'),
+    _ => throw const PaymentProviderException(
+      'Unsupported currency.',
+      problem: null,
+    ),
   };
 
   static Money _fromBesteron(int amount, String currency) {
@@ -270,18 +273,28 @@ class Besteron._(
       }
       return (response.statusCode, json);
     } on http.ClientException {
-      throw PaymentProviderException('${service.name} cannot be reached.');
+      throw _unreachable('${service.name} cannot be reached.');
     } on IOException {
       // Such as a certificate that is not valid, which http passes on as it is.
-      throw PaymentProviderException('${service.name} cannot be reached.');
+      throw _unreachable('${service.name} cannot be reached.');
     } on TimeoutException {
-      throw PaymentProviderException('${service.name} did not answer in time.');
+      throw _unreachable('${service.name} did not answer in time.');
     }
   }
 
   /// Without what the service said, which can quote the request.
   static PaymentProviderException _refused(_Service service, int status) =>
-      PaymentProviderException('${service.name} answered with $status.');
+      PaymentProviderException(
+        '${service.name} answered with $status.',
+        problem: switch (status) {
+          401 || 403 => .key,
+          408 || 429 || >= 500 => .unavailable,
+          _ => .failed,
+        },
+      );
+
+  static PaymentProviderException _unreachable(String reason) =>
+      PaymentProviderException(reason, problem: .unavailable);
 }
 
 class _Service(final String name, final String clientId, final String secret) {
