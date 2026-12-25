@@ -549,8 +549,8 @@ async function orderWithOptions(staff, guest, number) {
   await staff.sees('0 pieces');
   await staff.page.screenshot({ path: join(outDir, 'options_stock.png') });
   const menu = await staff.page.evaluate(() => fetch('/api/v1/menu').then((r) => r.json()));
-  const soldOut = [...menu.optionGroups.flatMap(({ options }) => options), ...menu.categories.flatMap(({ items }) => items)]
-    .filter(({ id, isAvailable }) => !isAvailable && [extras[0].id, extras[1].id, 'lemonade'].includes(id));
+  const lemonade = menu.categories.flatMap(({ items }) => items).find(({ id }) => id === 'lemonade');
+  const soldOut = [lemonade, ...menu.optionGroups.flatMap(({ options }) => options)].filter(({ isAvailable }) => !isAvailable);
   if (soldOut.length !== 1 || soldOut[0].id !== extras[1].id) throw new Error(`staff: sold out is ${JSON.stringify(soldOut)}`);
 }
 
