@@ -540,6 +540,13 @@ void main() {
         expect(find.text('1540 MMR'), findsOneWidget);
         expect(find.text('12W–4L'), findsOneWidget);
 
+        final callsBeforeNoOp = repo.getLeaderboardCalls;
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_lobby_leaderboard_ranked')),
+        );
+        await tester.pumpAndSettle();
+        expect(repo.getLeaderboardCalls, callsBeforeNoOp);
+
         await tester.tap(
           find.descendant(
             of: find.byKey(const ValueKey('corsair_lobby_leaderboard_mode')),

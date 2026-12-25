@@ -37,9 +37,12 @@ class TableCubit extends Cubit<TableState> {
 
   final CardCatalog _catalog;
   final GameEngine _engine;
-  final SoloBot _bot;
+  SoloBot _bot;
   final MatchSessionRepository? _onlineRepository;
   final Future<void> Function(Duration delay) _reconnectDelay;
+
+  /// Difficulty tier of the active [SoloBot] instance.
+  BotDifficulty get botDifficulty => _bot.difficulty;
 
   /// Base interval per replay step at `1x` auto-play speed.
   final Duration replayStepInterval;
@@ -115,12 +118,14 @@ class TableCubit extends Cubit<TableState> {
   Future<void> startSoloBot({
     required DeckList playerDeck,
     DeckList? botDeck,
+    BotDifficulty difficulty = .standard,
     int seed = 42,
     String playerHandle = 'You',
     String botHandle = 'Solo Bot',
   }) async {
     _stopSessionTimers();
     await _disconnectOnline();
+    _bot = SoloBot(_catalog, difficulty: difficulty);
     final resolvedBotDeck = botDeck ?? _defaultOpponentDeck(playerDeck);
     _startLocalMatch(
       mode: .soloBot,

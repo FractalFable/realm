@@ -260,24 +260,28 @@ class LeaderboardSection extends StatelessWidget {
                   ),
               ],
             ),
-            Semantics(
-              identifier: 'corsair_lobby_leaderboard_mode',
-              child: SegmentedButton<QueueMode>(
-                key: const ValueKey('corsair_lobby_leaderboard_mode'),
-                segments: const [
-                  ButtonSegment<QueueMode>(
-                    value: .casual,
-                    label: Text('Casual'),
+            Wrap(
+              key: const ValueKey('corsair_lobby_leaderboard_mode'),
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final candidate in QueueMode.values)
+                  Semantics(
+                    identifier: 'corsair_lobby_leaderboard_${candidate.name}',
+                    child: ChoiceChip(
+                      key: ValueKey(
+                        'corsair_lobby_leaderboard_${candidate.name}',
+                      ),
+                      label: Text(candidate == .casual ? 'Casual' : 'Ranked'),
+                      selected: mode == candidate,
+                      onSelected: (_) {
+                        if (mode != candidate) {
+                          onSelectMode(candidate);
+                        }
+                      },
+                    ),
                   ),
-                  ButtonSegment<QueueMode>(
-                    value: .ranked,
-                    label: Text('Ranked'),
-                  ),
-                ],
-                selected: {mode},
-                onSelectionChanged: (selection) =>
-                    onSelectMode(selection.first),
-              ),
+              ],
             ),
             if (loading && entries.isEmpty)
               const Padding(

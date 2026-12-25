@@ -237,6 +237,36 @@ void main() {
       expect(active.projectedState.winner, PlayerSeat.p2);
       expect(active.projectedState.endReason, EndReason.concede);
     });
+
+    test('configures BotDifficulty per solo match and resets to standard by default', () async {
+      final cubit = TableCubit(catalog: catalog);
+      addTearDown(cubit.close);
+
+      expect(cubit.botDifficulty, BotDifficulty.standard);
+
+      await cubit.startSoloBot(
+        playerDeck: redDeck,
+        botDeck: blueDeck,
+        difficulty: .tactical,
+        seed: 9,
+      );
+      expect(cubit.botDifficulty, BotDifficulty.tactical);
+
+      await cubit.startSoloBot(
+        playerDeck: redDeck,
+        botDeck: blueDeck,
+        difficulty: .novice,
+        seed: 10,
+      );
+      expect(cubit.botDifficulty, BotDifficulty.novice);
+
+      await cubit.startSoloBot(
+        playerDeck: redDeck,
+        botDeck: blueDeck,
+        seed: 11,
+      );
+      expect(cubit.botDifficulty, BotDifficulty.standard);
+    });
   });
 
   group('TableCubit goldfish mode', () {

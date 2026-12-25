@@ -117,6 +117,14 @@ enum CorsairTab {
   }
 }
 
+/// Optional launch configuration passed to [CorsairRoutes.playSolo].
+@immutable
+final class const SoloMatchLaunchArgs({
+  final DeckList? playerDeck,
+  final DeckList? opponentDeck,
+  final BotDifficulty difficulty = .standard,
+});
+
 /// Typed navigation helpers over `go_router` for Corsair routes.
 extension CorsairNavigation on BuildContext {
   /// Navigates to the Lobby tab.
@@ -128,9 +136,20 @@ extension CorsairNavigation on BuildContext {
   /// Navigates to the Catalog tab.
   void goCorsairCatalog() => go(CorsairRoutes.catalog);
 
-  /// Navigates to the Solo Bot playmat, optionally launching with [deck].
-  void goCorsairPlaySolo({DeckList? deck}) =>
-      go(CorsairRoutes.playSolo, extra: deck);
+  /// Navigates to the Solo Bot playmat, optionally configuring decks and
+  /// [difficulty].
+  void goCorsairPlaySolo({
+    DeckList? deck,
+    DeckList? opponentDeck,
+    BotDifficulty difficulty = .standard,
+  }) => go(
+    CorsairRoutes.playSolo,
+    extra: SoloMatchLaunchArgs(
+      playerDeck: deck,
+      opponentDeck: opponentDeck,
+      difficulty: difficulty,
+    ),
+  );
 
   /// Navigates to the Goldfish playmat, optionally launching with [deck].
   void goCorsairPlayGoldfish({DeckList? deck}) =>

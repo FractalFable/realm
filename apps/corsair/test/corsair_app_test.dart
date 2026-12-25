@@ -375,5 +375,75 @@ void main() {
       expect(failingLobby.getMyActiveMatchCalls, 1);
       expect(failingLobby.getLeaderboardCalls, 1);
     });
+
+    testWidgets(
+      'Solo Setup launches Tactical bot with EX02 deck while Quick Solo stays instant',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          CorsairApp(
+            dependencies: _testDependencies(
+              catalogRepository: FakeCatalogRepository(
+                initialCatalog: buildDefaultCorsairCatalog(),
+              ),
+            ),
+            themeMode: .light,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Quick Solo Bot launches straight to the playmat without a dialog.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_quick_solo_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('corsair_solo_setup_dialog')),
+          findsNothing,
+        );
+        final tableAfterQuick = tester
+            .element(find.byType(GameTableScreen))
+            .read<TableCubit>();
+        expect(tableAfterQuick.botDifficulty, BotDifficulty.standard);
+        expect(find.text('Solo Bot'), findsWidgets);
+
+        // Return to Lobby and open Solo Setup dialog.
+        await tester.tap(find.byKey(const ValueKey('corsair_back')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_solo_setup_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('corsair_solo_setup_dialog')),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_solo_setup_difficulty_tactical')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Tidebreak Wayfarers (EX02-001)').last);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_solo_setup_start_button')),
+        );
+        await tester.pumpAndSettle();
+
+        final tableAfterSetup = tester
+            .element(find.byType(GameTableScreen))
+            .read<TableCubit>();
+        expect(tableAfterSetup.botDifficulty, BotDifficulty.tactical);
+        expect(find.text('Solo Bot (Tactical)'), findsOneWidget);
+        expect(tableAfterSetup.localReplayRecord?.p2Deck.leaderId, 'EX02-001');
+      },
+    );
   });
 }
