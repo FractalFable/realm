@@ -14,6 +14,20 @@ void main() {
     expect(limiter.allowKey('a'), isTrue);
   });
 
+  test('says whether there is room without counting', () {
+    var now = DateTime.utc(2030);
+    final limiter = RateLimiter(maxRequests: 1, clock: () => now);
+    expect(
+      [for (var i = 0; i < 3; i++) limiter.hasRoom('a')],
+      [true, true, true],
+    );
+    limiter.allowKey('a');
+    expect(limiter.hasRoom('a'), isFalse);
+    expect(limiter.hasRoom('b'), isTrue);
+    now = now.add(const Duration(minutes: 1));
+    expect(limiter.hasRoom('a'), isTrue);
+  });
+
   test('does not lock clients out when the clock is set back', () {
     var now = DateTime.utc(2030);
     final limiter = RateLimiter(maxRequests: 1, clock: () => now);

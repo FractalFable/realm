@@ -293,6 +293,7 @@ RelicApp createTavernServerApp({
             staff.auth,
             canPlace: capabilities.onlineOrderingEnabled,
             canTakeAway: capabilities.takeawayEnabled,
+            needVenueCode: capabilities.venueCodeEnabled,
             hasOptions: capabilities.itemOptionsEnabled,
             reads: reads(),
             trustProxy: trustProxy,

@@ -6,11 +6,11 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 class VenueCodeRepository(final Pool<void> _database) {
   /// The code now. The first time, it makes one.
   Future<VenueCodeDto> load() async =>
-      await _read(_database) ?? await _save(.random(), keepOld: true);
+      await read(_database) ?? await _save(.random(), keepOld: true);
 
   /// Replaces the code with a new one.
   Future<VenueCodeDto> renew() async {
-    final old = await _read(_database);
+    final old = await read(_database);
     return await _save(.random(other: old?.code), keepOld: false);
   }
 
@@ -29,7 +29,8 @@ RETURNING code, changed_at'''),
     return _dto(rows.single);
   }
 
-  static Future<VenueCodeDto?> _read(Session session) async {
+  /// The code now, or `null` if nobody has asked for one yet.
+  static Future<VenueCodeDto?> read(Session session) async {
     final rows = await session.execute(
       'SELECT code, changed_at FROM venue_code',
     );

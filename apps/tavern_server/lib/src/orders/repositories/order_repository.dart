@@ -10,6 +10,7 @@ import '../../bills/repositories/bill_ledger.dart';
 import '../../db/uuid.dart';
 import '../../menu/repositories/option_groups.dart';
 import '../../stock/repositories/stock_ledger.dart';
+import '../../venue_code/repositories/venue_code_repository.dart';
 
 /// An item as it is on the menu now, with how many of it a guest wants.
 typedef OrderedItem = ({
@@ -36,11 +37,16 @@ class OrderRepository(final Pool<void> _database) {
   /// [check] sees the items as the menu has them now, without those that are
   /// gone or that guests cannot have with these options, and says what is wrong.
   /// Without [hasOptions], items have no choices and extras.
+  ///
+  /// [checkVenueCode] sees the venue's code, if there is one yet, and says
+  /// whether the guest may order with theirs. It is not asked about an order
+  /// that is there already, or if `null`.
   Future<ApiResult<({OrderDto order, bool isNew})>> place(
     PlaceOrderRequest request, {
     required Uint8List tokenHash,
     required String? note,
     required bool hasOptions,
+    required ApiError? Function(VenueCode? now)? checkVenueCode,
     required ApiError? Function(List<OrderedItem> items) check,
   }) => _database.runTx((tx) async {
     // The same order sent twice at once waits here, whatever its table is.
@@ -70,6 +76,12 @@ WHERE code = @code FOR NO KEY UPDATE'''),
     }
     if (tables != null && tables.isEmpty) {
       return Err(_noTable);
+    }
+    if (checkVenueCode != null) {
+      final now = await VenueCodeRepository.read(tx);
+      if (checkVenueCode(now?.code) case final error?) {
+        return Err(error);
+      }
     }
     final (tableId, name, zone) = switch (tables?.single) {
       null => (null, request.pickupName!, null),

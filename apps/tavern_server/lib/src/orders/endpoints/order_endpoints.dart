@@ -2,12 +2,14 @@ import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart' show RelicApp;
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../services/order_service.dart';
 
 /// Registers the routes for orders. Guests place them if [canPlace], also
-/// without a table if [canTakeAway], with choices and extras if the venue
+/// without a table if [canTakeAway], with the venue's code if they
+/// [needVenueCode] at a table, with choices and extras if the venue
 /// [hasOptions], and look at their own. Everyone who works here sees them all
 /// and moves them on.
 void registerOrderEndpoints(
@@ -16,6 +18,7 @@ void registerOrderEndpoints(
   AuthService auth, {
   required bool canPlace,
   required bool canTakeAway,
+  required bool needVenueCode,
   required bool hasOptions,
   required RateLimiter reads,
   required bool trustProxy,
@@ -26,6 +29,14 @@ void registerOrderEndpoints(
   final perTable = RateLimiter(maxRequests: 20);
   // For takeaway, there is no code that somebody would need first.
   final takeaway = RateLimiter(maxRequests: 10, trustProxy: trustProxy);
+  // The venue's code is short, so nobody may try many. Only wrong ones count, and
+  // for each address on its own, or somebody far away could keep a table from
+  // ordering.
+  final wrongCodes = RateLimiter(
+    maxRequests: 10,
+    window: const Duration(minutes: 10),
+    trustProxy: trustProxy,
+  );
   final anyone = SessionAuthenticator.anyone(auth);
   if (canPlace) {
     app.handle(placeOrder, (request, body) async {
@@ -37,7 +48,18 @@ void registerOrderEndpoints(
           ? takeaway.allow(request)
           : perTable.allowKey(code.value);
       return isAllowed
-          ? await orders.place(body, hasOptions: hasOptions)
+          ? await orders.place(
+              body,
+              hasOptions: hasOptions,
+              checkVenueCode: needVenueCode && code != null
+                  ? (now) => _checkVenueCode(
+                      body.venueCode,
+                      now,
+                      wrongCodes,
+                      '${code.value} ${wrongCodes.clientKey(request)}',
+                    )
+                  : null,
+            )
           : Err(_tooMany);
     }, limiter: perAddress);
   }
@@ -64,6 +86,42 @@ void registerOrderEndpoints(
     );
 }
 
+/// Says why a guest at a table cannot order with the code they have [given],
+/// while the right one is [now]. Counts the wrong ones for [key].
+ApiError? _checkVenueCode(
+  VenueCode? given,
+  VenueCode? now,
+  RateLimiter wrongCodes,
+  String key,
+) {
+  if (given == null) {
+    return _noVenueCode;
+  }
+  if (!wrongCodes.hasRoom(key)) {
+    return _tooManyCodes; // Also for the right one, or guessing would go on.
+  }
+  if (given == now) {
+    return null;
+  }
+  wrongCodes.allowKey(key);
+  return _wrongVenueCode;
+}
+
+final _noVenueCode = ApiError(
+  code: .forbidden,
+  message: 'To order, enter the code that is on display in the venue.',
+  fieldErrors: const {'venueCode': 'missing'},
+);
+final _wrongVenueCode = ApiError(
+  code: .forbidden,
+  message: 'This is not the code of the venue, or not any more.',
+  fieldErrors: const {'venueCode': 'wrong'},
+);
+final _tooManyCodes = ApiError(
+  code: .forbidden,
+  message: 'Too many wrong codes. Try again in ten minutes.',
+  fieldErrors: const {'venueCode': 'blocked'},
+);
 final _noTakeaway = ApiError(
   code: .forbidden,
   message: 'This venue takes no orders without a table.',
