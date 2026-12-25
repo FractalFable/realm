@@ -23,6 +23,7 @@ import 'package:tavern_stock/tavern_stock.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
 import 'package:tavern_venue/tavern_venue.dart';
+import 'package:tavern_weather/tavern_weather.dart';
 
 import 'assistant.dart';
 import 'muted_sounds.dart';
@@ -41,6 +42,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.orderRepository,
     required this.ticketRepository,
     required this.shiftRepository,
+    required this.weatherRepository,
     required this.recipeRepository,
     required this.statisticsRepository,
     required this.stockRepository,
@@ -80,6 +82,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Reads and changes the shift schedule.
   final ShiftRepository shiftRepository;
+
+  /// Reads the weather forecast, if the venue wants one.
+  final WeatherRepository weatherRepository;
 
   /// Reads and changes the recipes.
   final RecipeRepository recipeRepository;
@@ -207,6 +212,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.orderRepository),
         RepositoryProvider.value(value: widget.ticketRepository),
         RepositoryProvider.value(value: widget.shiftRepository),
+        RepositoryProvider.value(value: widget.weatherRepository),
         RepositoryProvider.value(value: widget.recipeRepository),
         RepositoryProvider.value(value: widget.statisticsRepository),
         RepositoryProvider.value(value: widget.stockRepository),

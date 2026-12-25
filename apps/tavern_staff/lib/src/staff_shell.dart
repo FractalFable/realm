@@ -224,7 +224,10 @@ class _StaffShellState extends State<StaffShell> {
                                 .capabilities
                                 .itemOptionsEnabled,
                           ),
-                          'shifts' => const ShiftSchedule(),
+                          'shifts' => ShiftSchedule(
+                            hasWeather:
+                                widget.bootstrap.capabilities.weatherEnabled,
+                          ),
                           'recipes' => const RecipeSection(),
                           'stock' => const Stock(),
                           'assistant' => AssistantScreen(isAdmin: isAdmin),

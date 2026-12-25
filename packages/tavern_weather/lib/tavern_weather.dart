@@ -3,4 +3,6 @@ library;
 
 export 'src/cubit/weather_cubit.dart';
 export 'src/repositories/weather_repository.dart';
+export 'src/ui/weather_day_button.dart';
+export 'src/ui/weather_footer.dart';
 export 'src/weather_day.dart';
