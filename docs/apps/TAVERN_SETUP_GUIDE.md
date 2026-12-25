@@ -1,6 +1,6 @@
 # Tavern: Setup Guide for Owners
 
-From nothing to guests ordering at their tables. Sections 1 and 5 happen on the server and need somebody who is at ease with a terminal, as do the first sign-in link and the backups. Most of the rest happens in the staff app, in a browser.
+From nothing to guests ordering at their tables. Section 1 happens on the server and needs somebody who is at ease with a terminal, as do the first sign-in link and the backups. The rest happens in the staff app, in a browser.
 
 Have these ready: a server and a domain ([what they need](../../deploy/tavern/README.md#install)), your menu with prices and **allergens**, your opening hours, and the list of your tables. Keys for payments, the till, and the AI assistant can wait, but until the till is connected, Tavern makes no fiscal receipts: make them in your till as you do now.
 
@@ -62,20 +62,22 @@ A bill that the till does not accept waits under **Receipts**, which says what t
 
 ## 5. Turn features on or off
 
-These are settings in `.env` on the server. To apply a change, or if the server does not start after one, follow [Change a setting](../../deploy/tavern/README.md#change-a-setting). Then have everyone open the app again.
+Open **Settings → Features**. A change counts at once, but pages that are already open may need a moment, or have to be opened again.
 
-| Setting | At first | What it does, and what to do first |
+| Feature | At first | What it does, and what to do first |
 | :--- | :--- | :--- |
-| `ONLINE_ORDERING` | on | Guests order and call the staff from their table, at any hour. With `false`, they only read the menu |
-| `TAKEAWAY` | off | Anybody with the address can order and collect, but only while you are open. Needs `ONLINE_ORDERING`, `TIME_ZONE`, such as `Europe/Ljubljana`, and the opening hours: without any hours, you count as always open. Staff can **Pause** it above the orders |
-| `VENUE_CODE` | off | Guests at a table type four characters, so that nobody orders from home. As soon as it is on, write the code from **Orders** on a board, or nobody can order |
-| `SONG_REQUESTS` | off | Guests at a table ask for songs, which staff see under **Songs**. Somebody has to play them |
-| `WEATHER_LOCATION` | off | Staff see the forecast next to their shifts. Enter latitude and longitude, such as `51.4779,-0.0015`. In Slovenia, `WEATHER_SOURCE=arso` works too |
-| `ITEM_OPTIONS` | on | Choices and extras on the menu |
-| `EVENTS` | on | Admins publish events and photos under **Events**, next to the guests' menu |
-| `TRIVIA` | on | Staff host a pub quiz under **Quiz**, once an admin has written questions. It can also run on a television |
+| **Ordering at the table** | on | Guests order and call the staff from their table, at any hour. Without it, they only read the menu |
+| **Takeaway** | off | Anybody with the address can order and collect, but only while you are open. Enter your opening hours first: without any, you count as always open. It asks for your time zone, such as `Europe/Ljubljana`, and needs ordering at the table. Staff can **Pause** it above the orders |
+| **Venue code** | off | Guests at a table type four characters, so that nobody orders from home. As soon as it is on, write the code from **Orders** on a board, or nobody can order |
+| **Song requests** | off | Guests at a table ask for songs, which staff see under **Songs**. Somebody has to play them |
+| **Choices and extras** | on | Items on the menu can have choices and paid extras |
+| **Events and photos** | on | Admins publish events and photos under **Events**, next to the guests' menu |
+| **Quiz** | on | Staff host a pub quiz under **Quiz**, once an admin has written questions. It can also run on a television |
+| **Weather forecast** | off | Staff see the forecast next to their shifts. It asks for the latitude and longitude of your venue, such as `51.4779, -0.0015`, and for who makes the forecast |
 
-**Stock**, **Recipes**, **Shifts**, **Checklists**, **Cash up**, and, for admins, **Statistics** are always there. They need no setting, and you can start with them whenever you like.
+The same features are in `.env` on the server, which you can leave as it is. It counts only for features that no admin has changed in the app.
+
+**Stock**, **Recipes**, **Shifts**, **Checklists**, **Cash up**, and, for admins, **Statistics** are always there. You can start with them whenever you like.
 
 ## 6. Before you open
 
