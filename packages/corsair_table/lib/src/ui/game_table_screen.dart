@@ -532,6 +532,118 @@ class _TopBar extends StatelessWidget {
         ? active.opponentReconnectDeadlineMs
         : null;
 
+    final backBtn = onBack == null
+        ? null
+        : IconButton(
+            key: const ValueKey('corsair_back'),
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: onBack,
+          );
+    final badges = Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      crossAxisAlignment: .center,
+      children: [
+        _HeaderBadge(
+          label: 'Turn ${projected.turnNumber}',
+          background: scheme.primaryContainer,
+          foreground: scheme.onPrimaryContainer,
+        ),
+        _HeaderBadge(
+          label: phaseLabel,
+          background: scheme.tertiaryContainer,
+          foreground: scheme.onTertiaryContainer,
+        ),
+        if (offlineDeadline != null)
+          _OpponentOfflineChip(
+            deadlineMs: offlineDeadline,
+            nowMs: nowMs,
+            background: statusColor,
+            foreground: statusForeground,
+          )
+        else
+          _HeaderBadge(
+            label: statusLabel,
+            background: statusColor,
+            foreground: statusForeground,
+          ),
+        Text(
+          compact
+              ? 'Active: $activeHandle'
+              : '${active.p1Handle} vs ${active.p2Handle} · '
+                    'Active: $activeHandle',
+          style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurface),
+        ),
+      ],
+    );
+    final actions = <Widget>[
+      if (isOnline && projected.viewer.seat != null)
+        Semantics(
+          identifier: 'corsair_emote_picker_button',
+          child: PopupMenuButton<MatchEmote>(
+            key: const ValueKey('corsair_emote_picker_button'),
+            tooltip: 'Send emote',
+            enabled: !active.reconnecting,
+            icon: const Icon(Icons.sentiment_satisfied_outlined),
+            onSelected: (emote) =>
+                unawaited(context.read<TableCubit>().sendEmote(emote)),
+            itemBuilder: (_) => [
+              for (final emote in MatchEmote.values)
+                PopupMenuItem<MatchEmote>(
+                  key: ValueKey('corsair_emote_option_${emote.name}'),
+                  value: emote,
+                  child: Text(_emoteLabel(emote)),
+                ),
+            ],
+          ),
+        ),
+      if (isOnline)
+        Semantics(
+          identifier: 'corsair_mute_emotes_button',
+          child: IconButton(
+            key: const ValueKey('corsair_mute_emotes_button'),
+            tooltip: active.emotesMuted ? 'Unmute emotes' : 'Mute emotes',
+            icon: Icon(
+              active.emotesMuted
+                  ? Icons.comments_disabled_outlined
+                  : Icons.chat_bubble_outline,
+            ),
+            onPressed: context.read<TableCubit>().toggleMuteEmotes,
+          ),
+        ),
+      Semantics(
+        identifier: 'corsair_shortcuts_help',
+        child: IconButton(
+          key: const ValueKey('corsair_shortcuts_help'),
+          tooltip: 'Keyboard shortcuts',
+          icon: const Icon(Icons.keyboard_outlined),
+          onPressed: () => unawaited(
+            showShortcutsHelpDialog(context, resourceLabel: resourceLabel),
+          ),
+        ),
+      ),
+      Semantics(
+        identifier: 'corsair_combat_log',
+        child: IconButton(
+          key: const ValueKey('corsair_combat_log'),
+          tooltip: 'Action Log',
+          icon: const Icon(Icons.receipt_long_outlined),
+          onPressed: onToggleActionLog,
+        ),
+      ),
+      if (active.isInteractive)
+        Semantics(
+          identifier: 'corsair_concede',
+          child: IconButton(
+            key: const ValueKey('corsair_concede'),
+            tooltip: 'Concede',
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: () => _onConcede(context),
+          ),
+        ),
+    ];
+
     return Material(
       color: scheme.surfaceContainer,
       child: DecoratedBox(
@@ -543,127 +655,27 @@ class _TopBar extends StatelessWidget {
             horizontal: compact ? 8 : 16,
             vertical: 6,
           ),
-          child: Row(
-            children: [
-              if (onBack != null)
-                IconButton(
-                  key: const ValueKey('corsair_back'),
-                  tooltip: 'Back',
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: onBack,
-                ),
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: .center,
+          child: compact
+              ? Column(
+                  crossAxisAlignment: .stretch,
+                  spacing: 2,
                   children: [
-                    _HeaderBadge(
-                      label: 'Turn ${projected.turnNumber}',
-                      background: scheme.primaryContainer,
-                      foreground: scheme.onPrimaryContainer,
+                    Row(
+                      children: [
+                        ?backBtn,
+                        Expanded(child: badges),
+                      ],
                     ),
-                    _HeaderBadge(
-                      label: phaseLabel,
-                      background: scheme.tertiaryContainer,
-                      foreground: scheme.onTertiaryContainer,
-                    ),
-                    if (offlineDeadline != null)
-                      _OpponentOfflineChip(
-                        deadlineMs: offlineDeadline,
-                        nowMs: nowMs,
-                        background: statusColor,
-                        foreground: statusForeground,
-                      )
-                    else
-                      _HeaderBadge(
-                        label: statusLabel,
-                        background: statusColor,
-                        foreground: statusForeground,
-                      ),
-                    Text(
-                      compact
-                          ? 'Active: $activeHandle'
-                          : '${active.p1Handle} vs ${active.p2Handle} · '
-                                'Active: $activeHandle',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: scheme.onSurface,
-                      ),
-                    ),
+                    Row(mainAxisAlignment: .end, children: actions),
+                  ],
+                )
+              : Row(
+                  children: [
+                    ?backBtn,
+                    Expanded(child: badges),
+                    ...actions,
                   ],
                 ),
-              ),
-              if (isOnline && projected.viewer.seat != null)
-                Semantics(
-                  identifier: 'corsair_emote_picker_button',
-                  child: PopupMenuButton<MatchEmote>(
-                    key: const ValueKey('corsair_emote_picker_button'),
-                    tooltip: 'Send emote',
-                    enabled: !active.reconnecting,
-                    icon: const Icon(Icons.sentiment_satisfied_outlined),
-                    onSelected: (emote) =>
-                        unawaited(context.read<TableCubit>().sendEmote(emote)),
-                    itemBuilder: (_) => [
-                      for (final emote in MatchEmote.values)
-                        PopupMenuItem<MatchEmote>(
-                          key: ValueKey('corsair_emote_option_${emote.name}'),
-                          value: emote,
-                          child: Text(_emoteLabel(emote)),
-                        ),
-                    ],
-                  ),
-                ),
-              if (isOnline)
-                Semantics(
-                  identifier: 'corsair_mute_emotes_button',
-                  child: IconButton(
-                    key: const ValueKey('corsair_mute_emotes_button'),
-                    tooltip: active.emotesMuted
-                        ? 'Unmute emotes'
-                        : 'Mute emotes',
-                    icon: Icon(
-                      active.emotesMuted
-                          ? Icons.comments_disabled_outlined
-                          : Icons.chat_bubble_outline,
-                    ),
-                    onPressed: context.read<TableCubit>().toggleMuteEmotes,
-                  ),
-                ),
-              Semantics(
-                identifier: 'corsair_shortcuts_help',
-                child: IconButton(
-                  key: const ValueKey('corsair_shortcuts_help'),
-                  tooltip: 'Keyboard shortcuts',
-                  icon: const Icon(Icons.keyboard_outlined),
-                  onPressed: () => unawaited(
-                    showShortcutsHelpDialog(
-                      context,
-                      resourceLabel: resourceLabel,
-                    ),
-                  ),
-                ),
-              ),
-              Semantics(
-                identifier: 'corsair_combat_log',
-                child: IconButton(
-                  key: const ValueKey('corsair_combat_log'),
-                  tooltip: 'Action Log',
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  onPressed: onToggleActionLog,
-                ),
-              ),
-              if (active.isInteractive)
-                Semantics(
-                  identifier: 'corsair_concede',
-                  child: IconButton(
-                    key: const ValueKey('corsair_concede'),
-                    tooltip: 'Concede',
-                    icon: const Icon(Icons.flag_outlined),
-                    onPressed: () => _onConcede(context),
-                  ),
-                ),
-            ],
-          ),
         ),
       ),
     );
@@ -1093,20 +1105,12 @@ class _BoardZoneSection extends StatelessWidget {
           child: IgnorePointer(
             child: Align(
               alignment: .topCenter,
-              child: AnimatedSwitcher(
+              child: AnimatedOpacity(
+                opacity: seatEmote == null ? 0 : 1,
                 duration: dur,
                 child: seatEmote == null
                     ? const SizedBox.shrink()
-                    : KeyedSubtree(
-                        key: ValueKey(
-                          '${board.seat.name}_${seatEmote.emote.name}_'
-                          '${seatEmote.sentAtMs}',
-                        ),
-                        child: _EmotePill(
-                          seat: board.seat,
-                          emote: seatEmote.emote,
-                        ),
-                      ),
+                    : _EmotePill(seat: board.seat, emote: seatEmote.emote),
               ),
             ),
           ),

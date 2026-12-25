@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -6,6 +8,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+
+class _GatedSendRepository extends FakeMatchSessionRepository {
+  Completer<void>? sendGate;
+
+  @override
+  Future<void> send(MatchClientMessage message) async {
+    final gate = sendGate;
+    sendGate = null;
+    if (gate != null) {
+      await gate.future;
+    }
+    await super.send(message);
+  }
+}
 
 void main() {
   late CardCatalog catalog;
@@ -50,9 +66,14 @@ void main() {
 
   group('TableCubit preset emotes', () {
     test('sends emotes only when seated online and not reconnecting', () async {
-      final repo = FakeMatchSessionRepository();
+      final repo = _GatedSendRepository();
       addTearDown(repo.dispose);
-      final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+      final backoffGate = Completer<void>();
+      final cubit = TableCubit(
+        catalog: catalog,
+        onlineRepository: repo,
+        reconnectDelay: (_) => backoffGate.future,
+      );
       addTearDown(cubit.close);
 
       await cubit.joinOnlineMatch(matchId: 'online-em');
@@ -91,6 +112,45 @@ void main() {
         (cubit.state as TableActive).errorBanner,
         contains('Emote rate limited'),
       );
+
+      // Reconnecting blocks outgoing emotes.
+      repo
+        ..sendError = null
+        ..emitDisconnect();
+      await pumpEventQueue();
+      expect((cubit.state as TableActive).reconnecting, isTrue);
+      await cubit.sendEmote(.gg);
+      expect(repo.sentMessages, hasLength(1));
+
+      // Late send failure from match A does not leak onto match B.
+      await cubit.joinOnlineMatch(matchId: 'online-em-a');
+      backoffGate.complete();
+      repo.emit(
+        MatchSnapshotMessage(
+          state: p1Snapshot,
+          p1Handle: 'Captain',
+          p2Handle: 'Rival',
+        ),
+      );
+      await pumpEventQueue();
+      final sendGate = Completer<void>();
+      repo
+        ..sendGate = sendGate
+        ..sendError = Exception('Stale match A error');
+      final staleSend = cubit.sendEmote(.gg);
+      await cubit.joinOnlineMatch(matchId: 'online-em-b');
+      repo.emit(
+        MatchSnapshotMessage(
+          state: p1Snapshot,
+          p1Handle: 'Captain',
+          p2Handle: 'Rival',
+        ),
+      );
+      await pumpEventQueue();
+      sendGate.complete();
+      await staleSend;
+      await pumpEventQueue();
+      expect((cubit.state as TableActive).errorBanner, isNull);
 
       await cubit.startSoloBot(playerDeck: buildStarterDeck(.red), seed: 2);
       await cubit.sendEmote(.gg);
@@ -281,6 +341,22 @@ void main() {
             );
             expect(find.text('Thinking…'), findsOneWidget);
 
+            // Rapid consecutive emotes yield a single pill without duplicate keys.
+            repo.emit(
+              const MatchEmoteMessage(
+                seat: .p2,
+                emote: .nicePlay,
+                sentAtMs: 5500,
+              ),
+            );
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 50));
+            expect(
+              find.byKey(const ValueKey('corsair_emote_pill_p2')),
+              findsOneWidget,
+            );
+            expect(find.text('Nice play!'), findsOneWidget);
+
             await tester.pump(const Duration(seconds: 3));
             await tester.pump(const Duration(milliseconds: 250));
             expect(
@@ -326,5 +402,64 @@ void main() {
         },
       );
     }
+
+    testWidgets('disables emote picker while reconnecting and fits 390x844', (
+      tester,
+    ) async {
+      final repo = FakeMatchSessionRepository();
+      addTearDown(repo.dispose);
+      final backoffGate = Completer<void>();
+      final cubit = TableCubit(
+        catalog: catalog,
+        onlineRepository: repo,
+        reconnectDelay: (_) => backoffGate.future,
+      );
+      addTearDown(cubit.close);
+
+      await cubit.joinOnlineMatch(matchId: 'online-em-compact');
+      repo.emit(
+        MatchSnapshotMessage(
+          state: p1Snapshot,
+          p1Handle: 'Captain',
+          p2Handle: 'Rival',
+        ),
+      );
+      await Future<void>.microtask(() {});
+
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildRealmTheme(
+            VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
+          ),
+          home: BlocProvider.value(
+            value: cubit,
+            child: GameTableScreen(onBack: () {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('corsair_back')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('corsair_emote_picker_button')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('corsair_mute_emotes_button')),
+        findsOneWidget,
+      );
+
+      repo.emitDisconnect();
+      await tester.pump();
+      await tester.pump();
+      final picker = tester.widget<PopupMenuButton<MatchEmote>>(
+        find.byKey(const ValueKey('corsair_emote_picker_button')),
+      );
+      expect(picker.enabled, isFalse);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

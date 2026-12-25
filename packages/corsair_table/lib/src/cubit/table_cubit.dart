@@ -670,12 +670,14 @@ class TableCubit extends Cubit<TableState> {
         current.reconnecting) {
       return;
     }
+    final generation = _reconnectGeneration;
     try {
       await repository.send(SendEmoteMessage(emote: emote));
       // Repository implementations may throw platform-specific transport errors.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
       if (!isClosed &&
+          generation == _reconnectGeneration &&
           state is TableActive &&
           (state as TableActive).mode == .online) {
         emit(
