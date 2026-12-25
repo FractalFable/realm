@@ -261,6 +261,12 @@ final class TavernDatabase._(
   late final IntegrationService integrations = IntegrationService(
     _integrationSettings,
     _integrationKeys,
+    // So that the admin does not have to wait for the sales of a new till.
+    onSaved: (provider) {
+      if (provider == .posFiscal) {
+        tillSalesWorker.runSoon();
+      }
+    },
   );
   late final _integrationKeys = IntegrationRepository(_pool);
 

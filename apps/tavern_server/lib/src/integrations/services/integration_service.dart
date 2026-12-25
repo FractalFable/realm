@@ -9,8 +9,11 @@ import '../repositories/integration_repository.dart';
 /// Keeps the venue's API keys for outside services. Only this decrypts them.
 class IntegrationService(
   final IntegrationSettings _settings,
-  final IntegrationRepository _keys,
-) {
+  final IntegrationRepository _keys, {
+
+  /// Told when an admin has saved a key for a provider.
+  final void Function(IntegrationProvider provider)? _onSaved,
+}) {
   String? _venueId;
 
   /// What admins may know about each provider's key.
@@ -89,6 +92,7 @@ class IntegrationService(
       hint: _hint(key),
       accountId: accountId,
     );
+    _onSaved?.call(provider);
     return const Ok(null);
   }
 

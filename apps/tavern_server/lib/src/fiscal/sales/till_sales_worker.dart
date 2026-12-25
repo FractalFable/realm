@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:tavern_core/tavern_core.dart';
+
 import '../pos_fiscal_provider.dart';
 import 'till_reports.dart';
 import 'till_sales_repository.dart';
@@ -20,9 +22,10 @@ class TillSalesWorker(
   Timer? _timer;
   Future<void>? _running;
   bool _isStopped = false;
+  bool _hasToRunAgain = false;
 
   /// How far back it reads. Statistics show up to a month.
-  static const daysBack = 31;
+  static const daysBack = tillDaysBack;
 
   /// For how long an empty day is read again. The till may not have been ready,
   /// but venues are also closed on some days.
@@ -36,6 +39,16 @@ class TillSalesWorker(
     }
   }
 
+  /// Looks for missing days now, or once the current round is over, because that
+  /// one may still have an old key. Does nothing before [start].
+  void runSoon() {
+    if (_timer == null || _isStopped) {
+      return;
+    }
+    _hasToRunAgain = _running != null;
+    _run();
+  }
+
   void _run() => _running ??= _runSafely().whenComplete(() => _running = null);
 
   /// Stops after the current day.
@@ -46,13 +59,16 @@ class TillSalesWorker(
   }
 
   Future<void> _runSafely() async {
-    try {
-      await runOnce();
-      // The next round has to come, whatever went wrong in this one.
-      // ignore: avoid_catches_without_on_clauses
-    } catch (e) {
-      _onError?.call(e);
-    }
+    do {
+      _hasToRunAgain = false;
+      try {
+        await runOnce();
+        // The next round has to come, whatever went wrong in this one.
+        // ignore: avoid_catches_without_on_clauses
+      } catch (e) {
+        _onError?.call(e);
+      }
+    } while (_hasToRunAgain && !_isStopped);
   }
 
   /// Reads every day that is missing. What fails is tried again in the next
