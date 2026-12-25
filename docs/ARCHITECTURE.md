@@ -57,7 +57,7 @@ Caddy must fall back to each app's `index.html` for unknown paths under its pref
 
 Everything runs on one origin, so apps use the same-origin fallback in `ClientEndpointConfig` and need no `config.json`. The operator supplies only a domain; `init.sh` creates the database passwords and `REALM_MASTER_KEY` ([Config & Secrets](CONFIG_AND_SECRETS.md) §3).
 
-**Content security policy**: the [Caddyfile](../deploy/tavern/Caddyfile) lets pages load and reach only their own origin, and `run_order_e2e.mjs` runs the apps under it. An app that needs something from outside gets it through its server. So characters that neither the app nor Flutter's Roboto contains (such as emoji) show as boxes instead of loading a font from Google, and a venue's logo has to be in `branding/` on its server.
+**Content security policy**: the [Caddyfile](../deploy/tavern/Caddyfile) lets pages load and reach only their own origin, and `run_order_e2e.mjs` runs the apps under it. An app that needs something from outside gets it through its server. So characters that neither the app nor Flutter's Roboto contains (such as emoji) show as boxes instead of loading a font from Google, and a venue's logo has to be on its server: uploaded in the staff app, or in `branding/`.
 
 **Shared origin means shared browser storage.** Prefix every storage key with the app name (`tavern_staff.`, `tavern_guest.`). Staff session tokens live in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie scoped to `Path=/api/` and set by the server, never in `localStorage`, so nothing the guest app runs can read them.
 

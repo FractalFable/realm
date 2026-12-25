@@ -30,10 +30,17 @@ import 'trivia_hosting.dart';
 /// The frame around every section of the staff app.
 class StaffShell extends StatefulWidget {
   /// Creates a shell for the venue in [bootstrap].
-  const StaffShell({required this.bootstrap, super.key});
+  const StaffShell({
+    required this.bootstrap,
+    required this.onBrandingChanged,
+    super.key,
+  });
 
   /// Branding and what the venue offers.
   final VenueBootstrap bootstrap;
+
+  /// Called after an admin has changed the branding.
+  final VoidCallback onBrandingChanged;
 
   @override
   State<StaffShell> createState() => _StaffShellState();
@@ -306,6 +313,7 @@ class _StaffShellState extends State<StaffShell> {
                           'settings' => SettingsSection(
                             capabilities: widget.bootstrap.capabilities,
                             isAdmin: isAdmin,
+                            onBrandingChanged: widget.onBrandingChanged,
                           ),
                           _ => Text(
                             active.label,

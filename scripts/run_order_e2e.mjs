@@ -11,7 +11,8 @@
 // a pretend till, sends a receipt again that it refused, lets the assistant add
 // a delivery, and lets guests choose a size and extras, somebody without a table
 // orders to take away, and the admin imports the menu from a spreadsheet and
-// looks at how the server is doing. In between, a guest asks for a song. Real apps,
+// looks at how the server is doing, and gives the venue another name, color and
+// logo, which the next guest sees. In between, a guest asks for a song. Real apps,
 // real server, an empty Postgres that is gone afterwards, and something that plays
 // Besteron and the language model.
 //
@@ -713,6 +714,39 @@ async function importMenu(staff) {
   if (`${lemonade(now).optionGroupIds}` !== `${old.optionGroupIds}`) throw new Error('import: the options are gone');
 }
 
+/** An admin gives the venue another name, color and logo, and a guest who comes later sees them. */
+async function changeBranding(browser, guestUrl, staff) {
+  const { page } = staff;
+  await staff.tap('tavern_staff_settings_back');
+  await staff.tap('tavern_staff_branding');
+  await staff.type('tavern_branding_name_field', 'Second Tavern');
+  await staff.type('tavern_branding_tagline_field', 'Songs and stories');
+  await staff.tap('tavern_branding_color_4');
+  // As many logos are: a drawing that does not say how large it is.
+  const logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><circle cx="40" cy="40" r="40" fill="#1b5e20"/><path d="M25 20h30v45H25z" fill="#ffd54f"/></svg>';
+  const chooser = page.waitForEvent('filechooser', { timeout: 10000 });
+  await staff.tap('tavern_branding_choose_logo_button');
+  await (await chooser).setFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(logo) });
+  let logoPath;
+  for (let waits = 0; !logoPath; waits++) {
+    if (waits === 40) throw new Error('staff: the logo did not arrive');
+    await page.waitForTimeout(250);
+    ({ logoPath } = await page.evaluate(() => fetch('/api/v1/bootstrap').then((r) => r.json())));
+  }
+  await showsPhoto(page, logoPath);
+  await staff.tap('tavern_branding_save_button');
+  await staff.sees('Second Tavern — Staff'); // Without opening the app again.
+  await page.screenshot({ path: join(outDir, 'branding_staff.png') });
+
+  loaded.clear(); // The guest has to get the logo too.
+  const guest = await open(browser, 'later guest', guestUrl, { width: 390, height: 844 });
+  pages.laterGuest = guest.page;
+  await guest.sees('Second Tavern');
+  await guest.sees('Songs and stories');
+  await showsPhoto(guest.page, logoPath);
+  await guest.page.screenshot({ path: join(outDir, 'branding_guest.png') });
+}
+
 /** Somebody without a table orders, and collects it once it is ready. `number` is that of the order. */
 async function takeAway(browser, guestUrl, staff, number) {
   const guest = await open(browser, 'takeaway', guestUrl, { width: 390, height: 844 });
@@ -1212,6 +1246,7 @@ try {
     await staff.sees('AI assistant\nWorked');
   }
   await staff.page.screenshot({ path: join(outDir, 'health.png') });
+  await changeBranding(browser, guestUrl, staff);
   await staff.tap('tavern_staff_settings_back');
 
   // On a phone, the sections that do not fit are behind a button.
