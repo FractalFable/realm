@@ -25,8 +25,9 @@ PaymentOrder _order({
   notificationUrl: Uri.parse('https://example.com/notify'),
 );
 
-Matcher _fails(String reason) => throwsA(
+Matcher _fails(String reason, [ServiceProblem? problem = .failed]) => throwsA(
   isA<PaymentProviderException>()
+      .having((e) => e.problem, 'problem', problem)
       .having((e) => e.reason, 'reason', contains(reason))
       .having((e) => '$e', 'text', isNot(contains('secret'))),
 );
@@ -204,7 +205,10 @@ void main() {
     answers['/api/v1/payment-intents/$_transaction'] = [
       http.Response('<html>secret</html>', 429),
     ];
-    await expectLater(besteron().check(_transaction), _fails('429'));
+    await expectLater(
+      besteron().check(_transaction),
+      _fails('429', .unavailable),
+    );
   });
 
   test('counts in hundredths also without decimals', () async {
@@ -237,12 +241,12 @@ void main() {
     await service.check(_transaction); // With a new token.
     expect(tokens(), 3);
     answers[path] = [json(null, 401)];
-    await expectLater(service.check(_transaction), _fails('401'));
+    await expectLater(service.check(_transaction), _fails('401', .key));
   });
 
   test('says when the key is wrong or nobody answers', () async {
     answers['token'] = [json(null, 401)];
-    await expectLater(besteron().check(_transaction), _fails('401'));
+    await expectLater(besteron().check(_transaction), _fails('401', .key));
     for (final error in [
       http.ClientException('secret'),
       const HandshakeException('secret'),
@@ -253,8 +257,15 @@ void main() {
       )!;
       await expectLater(
         broken.check(_transaction),
-        _fails('cannot be reached'),
+        _fails('cannot be reached', .unavailable),
       );
     }
+  });
+  test('a currency that it cannot take says nothing about Besteron', () async {
+    await expectLater(
+      besteron().open(_order(currency: 'KWD')),
+      _fails('currency', null),
+    );
+    expect(requests.where((r) => !r.url.path.endsWith('token')), isEmpty);
   });
 }
