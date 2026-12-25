@@ -34,6 +34,7 @@ class BoardCardTile extends StatelessWidget {
     this.instance,
     this.effectivePower,
     this.effectiveCost,
+    this.grantedKeywords = const {},
     this.compact = false,
     this.selected = false,
     this.highlighted = false,
@@ -57,6 +58,12 @@ class BoardCardTile extends StatelessWidget {
 
   /// Effective play cost when in hand (defaults to base printed cost).
   final int? effectiveCost;
+
+  /// Temporary keywords dynamically granted by active modifiers.
+  ///
+  /// Keywords already printed on [definition] are not duplicated as granted
+  /// badges.
+  final Set<CardKeyword> grantedKeywords;
 
   /// Whether to use compact dimensions for narrow viewports.
   final bool compact;
@@ -84,6 +91,12 @@ class BoardCardTile extends StatelessWidget {
     final attachedEnergy = instance?.attachedEnergy ?? 0;
     final power = effectivePower ?? definition.power;
     final cost = effectiveCost ?? definition.cost;
+    final uniqueGranted = [
+      for (final keyword in grantedKeywords)
+        if (!definition.keywords.contains(keyword)) keyword,
+    ];
+    final hasPrintedAndGranted =
+        definition.keywords.isNotEmpty && uniqueGranted.isNotEmpty;
     final width = compact ? 92.0 : 114.0;
     final height = compact ? 114.0 : 136.0;
 
@@ -110,6 +123,8 @@ class BoardCardTile extends StatelessWidget {
       if (cost != null) 'cost $cost',
       if (power != null) 'power $power',
       if (attachedEnergy > 0) '+$attachedEnergy $resourceLabel',
+      for (final keyword in uniqueGranted)
+        'granted ${cardKeywordLabel(keyword)}',
       if (rested) 'rested',
     ];
 
@@ -181,7 +196,7 @@ class BoardCardTile extends StatelessWidget {
                           const SizedBox(height: 3),
                           Text(
                             definition.name,
-                            maxLines: 2,
+                            maxLines: hasPrintedAndGranted ? 1 : 2,
                             overflow: .ellipsis,
                             style:
                                 (compact
@@ -219,6 +234,55 @@ class BoardCardTile extends StatelessWidget {
                                     : scheme.primary,
                                 fontWeight: .w600,
                                 fontSize: compact ? 9 : 10,
+                              ),
+                            ),
+                          ],
+                          if (uniqueGranted.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            SingleChildScrollView(
+                              scrollDirection: .horizontal,
+                              child: Row(
+                                spacing: 3,
+                                children: [
+                                  for (final keyword in uniqueGranted)
+                                    DecoratedBox(
+                                      key: ValueKey(
+                                        'corsair_granted_keyword_'
+                                        '${keyword.name}',
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: selected
+                                            ? scheme.surface.withValues(
+                                                alpha: 0.92,
+                                              )
+                                            : scheme.tertiaryContainer,
+                                        borderRadius: BorderRadius.circular(4),
+                                        border: Border.all(
+                                          color: scheme.tertiary,
+                                        ),
+                                      ),
+                                      child: Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: compact ? 3 : 4,
+                                          vertical: 0.5,
+                                        ),
+                                        child: Text(
+                                          '+${cardKeywordLabel(keyword)}',
+                                          maxLines: 1,
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: selected
+                                                    ? scheme.onSurface
+                                                    : scheme
+                                                          .onTertiaryContainer,
+                                                fontWeight: .w700,
+                                                fontSize: compact ? 8 : 9,
+                                                height: 1.1,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ],

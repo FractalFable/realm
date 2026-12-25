@@ -353,6 +353,28 @@ class TableCubit extends Cubit<TableState> {
     );
   }
 
+  /// Clears any active hand selection, attacker selection, or attach-Energy
+  /// mode.
+  void clearSelection() {
+    final current = state;
+    if (current is! TableActive || !current.isInteractive) {
+      return;
+    }
+    if (current.selectedHandInstanceId == null &&
+        current.selectedAttackerInstanceId == null &&
+        !current.attachingEnergy) {
+      return;
+    }
+    emit(
+      current.copyWith(
+        clearSelectedHand: true,
+        clearSelectedAttacker: true,
+        attachingEnergy: false,
+        clearErrorBanner: true,
+      ),
+    );
+  }
+
   /// Handles tapping a board card [instanceId] based on current selection mode:
   /// - Resolves a single-target [SelectTargetsPrompt] if eligible,
   /// - Declares a Blocker during the defender's Block Step,

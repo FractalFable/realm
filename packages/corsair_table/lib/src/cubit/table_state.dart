@@ -210,6 +210,13 @@ extension ProjectedGameStateMetrics on ProjectedGameState {
     return cost < 0 ? 0 : cost;
   }
 
+  /// Returns unique temporary [CardKeyword]s currently granted to
+  /// [cardInstanceId].
+  Set<CardKeyword> grantedKeywordsFor(String cardInstanceId) => {
+    for (final mod in keywordModifiers)
+      if (mod.targetInstanceId == cardInstanceId) mod.keyword,
+  };
+
   /// Finds a card instance currently in play (Leader, Character, or Stage).
   (PlayerSeat, CardInstance)? findInPlay(String instanceId) {
     for (final board in [p1, p2]) {
