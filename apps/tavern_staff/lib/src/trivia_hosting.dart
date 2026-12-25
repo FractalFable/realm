@@ -38,7 +38,11 @@ class TriviaHosting extends StatelessWidget {
           },
         ),
       ],
-      child: TriviaHostScreen(canEditQuestions: isAdmin),
+      child: TriviaHostScreen(
+        canEditQuestions: isAdmin,
+        // The guest app shows it, at the same origin.
+        board: Uri.base.resolve('/quiz'),
+      ),
     );
   }
 }

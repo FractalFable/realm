@@ -168,6 +168,12 @@ enum TriviaHostStrings {
     'Kviz že poteka ali pa je vprašanj premalo.',
   );
 
+  /// Says where the big [board] is.
+  String onTelevision(Uri board) => _pick(
+    'To show it on a television, open $board there.',
+    'Za prikaz na televiziji tam odprite $board.',
+  );
+
   /// Writes [seconds].
   String seconds(int seconds) => '$seconds s';
 

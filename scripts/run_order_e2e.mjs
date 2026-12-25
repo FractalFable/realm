@@ -4,8 +4,9 @@
 // staff have just changed, the staff see it at once and the keg has less in it,
 // the guest sees how it goes, asks for the bill, moves to another table, and
 // pays. Then the admin counts the cash, plans a shift, writes a recipe, looks
-// at the statistics, publishes an event and photos that the guest looks at, and
-// saves the keys for online payments and the AI assistant, and the guest pays
+// at the statistics, publishes an event and photos that the guest looks at,
+// hosts a quiz that the guest plays, and saves the keys for online payments and
+// the AI assistant, and the guest pays
 // the next bill on the website. At last the admin gets a notification, connects
 // a pretend till, sends a receipt again that it refused, lets the assistant add
 // a delivery, and lets guests choose a size and extras, somebody without a table
@@ -486,6 +487,78 @@ async function enterVenueCode(guest, staff) {
 }
 
 /**
+ * An admin writes two questions and hosts a quiz. A table plays it on a phone,
+ * and everyone sees it on a big screen, which must not give anything away.
+ */
+async function playQuiz(browser, staff, guest, guestUrl) {
+  const shot = (who, name) => who.page.screenshot({ path: join(outDir, `quiz_${name}.png`) });
+  await staff.tap('tavern_staff_nav_quiz');
+  await staff.sees('A quiz needs questions first');
+  await staff.tap('tavern_trivia_host_questions_button');
+  for (const [en, sl, answers] of [
+    ['How many legs does a spider have?', 'Koliko nog ima pajek?', [['Six', 'Šest'], ['Eight', 'Osem'], ['Ten', 'Deset']]],
+    ['What do bees make?', 'Kaj delajo čebele?', [['Milk', 'Mleko'], ['Honey', 'Med']]],
+  ]) {
+    await staff.tap('tavern_trivia_host_add_button');
+    await staff.type('tavern_trivia_host_question_en_field', en);
+    await staff.type('tavern_trivia_host_question_sl_field', sl);
+    for (const [index, [inEnglish, inSlovenian]] of answers.entries()) {
+      await staff.type(`tavern_trivia_host_answer_${index}_en_field`, inEnglish);
+      await staff.type(`tavern_trivia_host_answer_${index}_sl_field`, inSlovenian);
+    }
+    await staff.tap('tavern_trivia_host_correct_1');
+    await shot(staff, 'form');
+    await staff.tap('tavern_trivia_host_save_button');
+    await staff.sees(en);
+  }
+  await shot(staff, 'questions');
+  await staff.tap('tavern_trivia_host_back_button');
+  await staff.sees('Number of questions');
+  await shot(staff, 'start');
+  await staff.tap('tavern_trivia_host_open_button');
+  await staff.sees('No table has joined yet');
+
+  const board = await open(browser, 'board', `${guestUrl}/quiz?lang=en`, { width: 1920, height: 1080 });
+  await board.sees('Scan the code on your table');
+  await guest.sees('A quiz is on', 20000);
+  await shot(guest, 'guest_button');
+  await guest.tap('tavern_trivia_button');
+  await guest.sees('Your table is in!');
+  await board.sees('Tables playing: 1');
+  await staff.sees('Tables: 1');
+  await Promise.all([shot(staff, 'lobby'), shot(guest, 'guest_lobby'), shot(board, 'board_lobby')]);
+
+  for (const [number, button] of [[1, 'Next question'], [2, 'Show who has won']]) {
+    await staff.tap('tavern_trivia_host_advance_button');
+    await guest.sees(`Question ${number} of 2`);
+    await shot(guest, `guest_question_${number}`);
+    await guest.tap(`tavern_trivia_answer_${number === 1 ? 1 : 0}`); // Right, then wrong.
+    await guest.sees('Your table has answered');
+    await staff.sees('Answered: 1 of 1 tables');
+    await board.sees('Answered: 1 of 1 tables');
+    await Promise.all([shot(staff, `question_${number}`), shot(board, `board_question_${number}`)]);
+    const hints = await board.page.evaluate(() =>
+      fetch('/api/v1/trivia/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+        .then((r) => r.json())
+        .then(({ game }) => [game.question.correct, ...game.question.picks, ...game.scores]),
+    );
+    if (hints.some((hint) => hint != null)) throw new Error(`the quiz tells guests ${JSON.stringify(hints)}`);
+    await staff.tap('tavern_trivia_host_advance_button');
+    await guest.sees(number === 1 ? 'Right! +' : 'Not this time.');
+    await board.sees('Right answer');
+    await staff.sees(button);
+    await Promise.all([shot(staff, `answer_${number}`), shot(guest, `guest_answer_${number}`), shot(board, `board_answer_${number}`)]);
+  }
+  await staff.tap('tavern_trivia_host_advance_button');
+  await guest.sees('Your table has won!');
+  await board.sees('Final scores');
+  await staff.sees('The last quiz');
+  await Promise.all([shot(staff, 'winners'), shot(guest, 'guest_winners'), shot(board, 'board_winners')]);
+  await board.page.context().close();
+  await guest.tap('tavern_trivia_back_button');
+}
+
+/**
  * An admin lets guests choose a size and extras for the lemonade. A guest picks
  * some, and staff see which. `number` is that of the order.
  */
@@ -910,6 +983,8 @@ try {
   await guest.tap('tavern_events_close_button');
   await guest.tap('tavern_events_back_button');
 
+  await playQuiz(browser, staff, guest, guestUrl);
+
   await staff.tap('tavern_staff_nav_settings');
   await staff.tap('tavern_staff_api_keys');
   await staff.type('tavern_auth_password_field', 'kava ob petih');
@@ -1110,7 +1185,7 @@ try {
   if (problems.length) throw new Error(problems.join('\n'));
 
   const [online, till] = deployed ? ['', ''] : [', also online', ', the till made receipts, and the assistant added a delivery'];
-  console.log(`ORDER_E2E_OK: a guest ordered, called, moved, paid${online}, and chose extras, and the admin counted the cash, planned a shift, wrote a recipe, saved API keys, and got notifications${till}`);
+  console.log(`ORDER_E2E_OK: a guest ordered, called, moved, paid${online}, and chose extras, and the admin counted the cash, planned a shift, wrote a recipe, hosted a quiz, saved API keys, and got notifications${till}`);
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {
     await page.screenshot({ path: join(outDir, `failed_${who}.png`) }).catch(() => {});
