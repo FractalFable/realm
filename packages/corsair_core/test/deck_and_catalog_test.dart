@@ -633,6 +633,251 @@ ${[for (var i = 2; i <= 13; i++) '4xTST-${i.toString().padLeft(3, '0')}'].join('
     });
   });
 
+  group('GameFormat & CardCatalog.merge', () {
+    CardPackManifest packBManifest({
+      Uri? imageBaseUrl,
+      String cardId = 'EXB-001',
+      List<GameFormat> formats = const [],
+      Set<String> bannedBaseIds = const {},
+      Map<String, int> restrictedBaseIds = const {},
+    }) => CardPackManifest(
+      packId: 'pack-b',
+      name: 'Expansion B',
+      version: '1.0.0',
+      imageBaseUrl: imageBaseUrl,
+      bannedBaseIds: bannedBaseIds,
+      restrictedBaseIds: restrictedBaseIds,
+      formats: formats,
+      cards: [
+        CardDefinition(
+          id: 'EXB-L01',
+          name: 'Expansion Captain',
+          type: .leader,
+          colors: const {.red},
+          power: 5000,
+          life: 5,
+        ),
+        CardDefinition(
+          id: cardId,
+          name: 'Expansion Deckhand',
+          type: .character,
+          colors: const {.red},
+          cost: 2,
+          power: 3000,
+          counter: 1000,
+          imagePath: 'chars/exb_001.png',
+        ),
+      ],
+    );
+
+    test('GameFormat round-trips JSON and rejects invalid args', () {
+      final format = GameFormat(
+        id: 'block-1',
+        name: 'Block 1',
+        packIds: const {'test-pack'},
+        bannedBaseIds: const {'tst-ban_p1'},
+        restrictedBaseIds: const {'tst-001_p1': 2},
+      );
+      final manifest = CardPackManifest(
+        packId: 'fmt-pack',
+        name: 'Format Pack',
+        version: '1.0.0',
+        cards: _buildTestManifest().cards,
+        formats: [format],
+      );
+      final decoded = CardPackManifest.fromJson(manifest.toJson());
+      expect(decoded.formats, hasLength(1));
+      final df = decoded.formats.single;
+      expect(df.id, 'block-1');
+      expect(df.name, 'Block 1');
+      expect(df.packIds, {'test-pack'});
+      expect(df.bannedBaseIds, {'TST-BAN'});
+      expect(df.restrictedBaseIds, {'TST-001': 2});
+      expect(df.allowsPack('test-pack'), isTrue);
+      expect(df.allowsPack('pack-b'), isFalse);
+
+      expect(() => GameFormat(id: ' ', name: 'Bad'), throwsArgumentError);
+      expect(
+        () => GameFormat(id: 'a', name: 'Bad', restrictedBaseIds: {'X-1': -1}),
+        throwsArgumentError,
+      );
+      expect(
+        () => GameFormat.fromJson({
+          'id': 'bad',
+          'name': 'Bad',
+          'restrictedBaseIds': {'X-1': -1},
+        }),
+        throwsArgumentError,
+      );
+      expect(
+        () => GameFormat.fromJson({
+          'id': 'bad',
+          'name': 'Bad',
+          'restrictedBaseIds': {'X-1': 'two'},
+        }),
+        throwsArgumentError,
+      );
+    });
+
+    test('merge combines packs, tracks packId, and isolates imageBaseUrl', () {
+      final packA = _buildTestManifest(
+        imageBaseUrl: Uri.parse('https://a.example.com/cards'),
+        restrictedBaseIds: const {'TST-RES1': 2},
+      );
+      final packB = packBManifest(
+        restrictedBaseIds: const {'TST-RES1': 1},
+        bannedBaseIds: const {'TST-014'},
+        formats: [
+          GameFormat(
+            id: 'standard',
+            name: 'Standard',
+            packIds: const {'test-pack', 'pack-b'},
+          ),
+        ],
+      );
+      final merged = CardCatalog.merge([packA, packB]);
+      expect(merged.packs, hasLength(2));
+      expect(merged.packIdFor('TST-L01'), 'test-pack');
+      expect(merged.packIdFor('exb-001'), 'pack-b');
+      expect(merged.packIdFor('MISSING'), isNull);
+      expect(merged.formatById('standard')?.name, 'Standard');
+      expect(merged.maxCopiesFor('TST-RES1'), 1);
+      expect(merged.maxCopiesFor('TST-014'), 0);
+      expect(
+        merged.imageUriFor(merged.require('TST-L01')),
+        Uri.parse('https://a.example.com/cards/leaders/tst_l01.png'),
+      );
+      // Pack B has no imageBaseUrl so it must not inherit Pack A's base URL.
+      expect(merged.imageUriFor(merged.require('EXB-001')), isNull);
+    });
+
+    test('merge merges formats sharing an id using strictest limits', () {
+      final packA = CardPackManifest(
+        packId: 'pack-a',
+        name: 'Pack A',
+        version: '1.0.0',
+        cards: [_buildTestManifest().cards.first],
+        formats: [
+          GameFormat(
+            id: 'shared',
+            name: 'Shared',
+            packIds: const {'pack-a'},
+            bannedBaseIds: const {'TST-002'},
+            restrictedBaseIds: const {'TST-001': 3},
+          ),
+        ],
+      );
+      final packB = packBManifest(
+        formats: [
+          GameFormat(
+            id: 'shared',
+            name: 'Shared Duplicate',
+            packIds: const {'pack-b'},
+            bannedBaseIds: const {'TST-003'},
+            restrictedBaseIds: const {'TST-001': 1},
+          ),
+        ],
+      );
+      final merged = CardCatalog.merge([packA, packB]);
+      final shared = merged.formatById('shared')!;
+      expect(shared.packIds, {'pack-a', 'pack-b'});
+      expect(shared.bannedBaseIds, {'TST-002', 'TST-003'});
+      expect(shared.restrictedBaseIds, {'TST-001': 1});
+    });
+
+    test('merge rejects empty list and duplicate card IDs', () {
+      expect(() => CardCatalog.merge(const []), throwsArgumentError);
+      expect(
+        () => CardCatalog.merge([
+          _buildTestManifest(),
+          packBManifest(cardId: 'TST-001'),
+        ]),
+        throwsArgumentError,
+      );
+      final dupSingle = CardPackManifest(
+        packId: 'dup',
+        name: 'Dup',
+        version: '1.0.0',
+        cards: [
+          _buildTestManifest().cards.first,
+          _buildTestManifest().cards.first,
+        ],
+      );
+      expect(() => CardCatalog.merge([dupSingle]), throwsArgumentError);
+    });
+
+    test('validateDeck enforces format packs, bans, and restrictions', () {
+      final merged = CardCatalog.merge([_buildTestManifest(), packBManifest()]);
+      final parsed = parseDeckListText(_validRedDeckText(), catalog: merged);
+      expect(parsed.isValid, isTrue);
+
+      final packBOnly = GameFormat(
+        id: 'pack-b-only',
+        name: 'Pack B Only',
+        packIds: const {'pack-b'},
+      );
+      final notInFormat = validateDeck(parsed.deck!, merged, format: packBOnly);
+      expect(
+        notInFormat.any(
+          (i) => i.code == .cardNotInFormat && i.cardId == 'TST-L01',
+        ),
+        isTrue,
+      );
+      expect(
+        notInFormat.any(
+          (i) => i.code == .cardNotInFormat && i.cardId == 'TST-001',
+        ),
+        isTrue,
+      );
+
+      final restricted = GameFormat(
+        id: 'tight',
+        name: 'Tight',
+        bannedBaseIds: const {'TST-002'},
+        restrictedBaseIds: const {'TST-001': 2},
+      );
+      // Deck has 2x TST-001 + 2x TST-001_p1 = 4 copies, and 4x TST-002.
+      final issues = validateDeck(parsed.deck!, merged, format: restricted);
+      expect(
+        issues.any((i) => i.code == .bannedCard && i.cardId == 'TST-002'),
+        isTrue,
+      );
+      expect(
+        issues.any(
+          (i) => i.code == .restrictedExceeded && i.cardId == 'TST-001',
+        ),
+        isTrue,
+      );
+      // Default format (null) keeps deck legal.
+      expect(validateDeck(parsed.deck!, merged), isEmpty);
+
+      // Stricter catalog cap (1) beats looser format cap (2).
+      final looserFormat = GameFormat(
+        id: 'looser',
+        name: 'Looser',
+        restrictedBaseIds: const {'TST-RES1': 2},
+      );
+      final strictCatDeck = DeckList(
+        name: 'OverCap',
+        leaderId: 'TST-L01',
+        mainDeck: [
+          const DeckEntry(cardId: 'TST-RES1', count: 3),
+          for (var i = 2; i <= 12; i++)
+            DeckEntry(cardId: 'TST-${i.toString().padLeft(3, '0')}', count: 4),
+          const DeckEntry(cardId: 'TST-013', count: 3),
+        ],
+      );
+      final capIssues = validateDeck(
+        strictCatDeck,
+        merged,
+        format: looserFormat,
+      );
+      final resIssue = capIssues.singleWhere((i) => i.cardId == 'TST-RES1');
+      expect(resIssue.code, DeckIssueCode.copyLimitExceeded);
+      expect(resIssue.message, contains('max 1'));
+    });
+  });
+
   group('SeededRng', () {
     test('produces identical sequences for the same seed', () {
       var a = SeededRng(42);
