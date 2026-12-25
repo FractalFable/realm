@@ -27,6 +27,10 @@ final class CorsairDatabase._(
   final CardCatalog _catalog,
   final String _packVersion,
   final Duration _disconnectGrace,
+  final Duration _emoteCooldown,
+  final int _maxInboundBytes,
+  final int _maxMessagesPerWindow,
+  final Duration _rateLimitWindow,
   final PasswordHasher _hasher,
   final DateTime Function() _clock,
 ) {
@@ -42,6 +46,10 @@ final class CorsairDatabase._(
     CardCatalog? catalog,
     String packVersion = starterPackVersion,
     Duration disconnectGrace = const Duration(seconds: 90),
+    Duration emoteCooldown = const Duration(seconds: 2),
+    int maxInboundBytes = 16 * 1024,
+    int maxMessagesPerWindow = 60,
+    Duration rateLimitWindow = const Duration(seconds: 5),
     PasswordHasher hasher = const PasswordHasher(),
     DateTime Function() clock = DateTime.now,
   }) async {
@@ -80,6 +88,10 @@ final class CorsairDatabase._(
       catalog ?? buildDefaultCorsairCatalog(),
       packVersion,
       disconnectGrace,
+      emoteCooldown,
+      maxInboundBytes,
+      maxMessagesPerWindow,
+      rateLimitWindow,
       hasher,
       clock,
     );
@@ -168,6 +180,10 @@ final class CorsairDatabase._(
   late final MatchSocketHub matchSockets = MatchSocketHub(
     matches,
     disconnectGrace: _disconnectGrace,
+    emoteCooldown: _emoteCooldown,
+    maxInboundBytes: _maxInboundBytes,
+    maxMessagesPerWindow: _maxMessagesPerWindow,
+    rateLimitWindow: _rateLimitWindow,
     clock: _clock,
   );
 

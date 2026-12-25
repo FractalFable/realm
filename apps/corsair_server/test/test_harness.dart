@@ -104,6 +104,11 @@ Future<RunningCorsairServer> openCorsairServer(
   String? cardPackUrl,
   String resourceLabel = 'Energy',
   Duration disconnectGrace = const Duration(seconds: 90),
+  Duration emoteCooldown = const Duration(seconds: 2),
+  int maxInboundBytes = 16 * 1024,
+  int maxMessagesPerWindow = 60,
+  Duration rateLimitWindow = const Duration(seconds: 5),
+  DateTime Function() clock = DateTime.now,
 }) async {
   final databaseUrl = postgres.url(await postgres.createDatabase());
   final config = CorsairServerConfig(
@@ -118,6 +123,11 @@ Future<RunningCorsairServer> openCorsairServer(
     defaultMigrations: Directory('migrations'),
     defaultAuthMigrations: Directory('../../packages/realm_auth/migrations'),
     disconnectGrace: disconnectGrace,
+    emoteCooldown: emoteCooldown,
+    maxInboundBytes: maxInboundBytes,
+    maxMessagesPerWindow: maxMessagesPerWindow,
+    rateLimitWindow: rateLimitWindow,
+    clock: clock,
   ))!;
 
   final app = createCorsairServerApp(

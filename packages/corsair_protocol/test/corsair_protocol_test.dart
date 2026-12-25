@@ -163,4 +163,26 @@ void main() {
       isNull,
     );
   });
+
+  test('MatchEmote client and server messages round-trip JSON strictly', () {
+    for (final emote in MatchEmote.values) {
+      expect(MatchEmote.fromName(emote.name), equals(emote));
+      final client = SendEmoteMessage(emote: emote);
+      final decodedClient =
+          MatchClientMessage.fromJson(client.toJson()) as SendEmoteMessage;
+      expect(decodedClient.emote, equals(emote));
+
+      final server = MatchEmoteMessage(
+        seat: .p1,
+        emote: emote,
+        sentAtMs: 123456789,
+      );
+      final decodedServer =
+          MatchServerMessage.fromJson(server.toJson()) as MatchEmoteMessage;
+      expect(decodedServer.seat, equals(PlayerSeat.p1));
+      expect(decodedServer.emote, equals(emote));
+      expect(decodedServer.sentAtMs, equals(123456789));
+    }
+    expect(() => MatchEmote.fromName('unknown'), throwsArgumentError);
+  });
 }

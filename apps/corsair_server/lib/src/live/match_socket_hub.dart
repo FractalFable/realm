@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection' show Queue;
 import 'dart:convert';
 import 'dart:io' show stderr;
 
@@ -9,7 +10,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart' hide Result;
 import 'package:web_socket/web_socket.dart'
-    show TextDataReceived, WebSocketEvent;
+    show BinaryDataReceived, TextDataReceived, WebSocketEvent;
 
 import '../matches/match_service.dart';
 
@@ -18,6 +19,10 @@ import '../matches/match_service.dart';
 class MatchSocketHub(
   final MatchService _matches, {
   final Duration disconnectGrace = const Duration(seconds: 90),
+  final Duration emoteCooldown = const Duration(seconds: 2),
+  final int maxInboundBytes = 16 * 1024,
+  final int maxMessagesPerWindow = 60,
+  final Duration rateLimitWindow = const Duration(seconds: 5),
   final DateTime Function() clock = DateTime.now,
 }) {
   final Map<String, _MatchRoom> _rooms = {};
@@ -128,7 +133,38 @@ class MatchSocketHub(
     _ConnectedPeer peer,
     WebSocketEvent event,
   ) async {
+    if (event is! TextDataReceived && event is! BinaryDataReceived) {
+      return;
+    }
+    final now = clock().toUtc();
+    if (!peer.allowMessage(now, maxMessagesPerWindow, rateLimitWindow)) {
+      if (!peer.rateLimitNotified) {
+        peer.rateLimitNotified = true;
+        _send(
+          peer,
+          MatchActionRejectedMessage(
+            code: .invalidPromptResponse,
+            message: 'Rate limit exceeded. Slow down.',
+            currentSequence: match.state.sequence,
+          ),
+        );
+      }
+      return;
+    }
+    peer.rateLimitNotified = false;
+
     if (event is! TextDataReceived) {
+      return;
+    }
+    if (_exceedsMaxUtf8Bytes(event.text, maxInboundBytes)) {
+      _send(
+        peer,
+        MatchActionRejectedMessage(
+          code: .invalidPromptResponse,
+          message: 'Message exceeds maximum allowed size.',
+          currentSequence: match.state.sequence,
+        ),
+      );
       return;
     }
     final MatchClientMessage message;
@@ -168,6 +204,19 @@ class MatchSocketHub(
       case RequestResyncMessage():
         final latest = await _matches.loadMatch(match.meta.id) ?? match;
         _send(peer, _snapshotFor(latest, room, peer.viewer));
+      case SendEmoteMessage(:final emote):
+        final seat = peer.viewer.seat;
+        if (seat == null || !room.allowEmote(seat, now, emoteCooldown)) {
+          return;
+        }
+        _broadcast(
+          room,
+          MatchEmoteMessage(
+            seat: seat,
+            emote: emote,
+            sentAtMs: now.millisecondsSinceEpoch,
+          ),
+        );
       case SubmitMatchActionMessage(:final expectedSequence, :final action):
         if (peer.viewer == .spectator) {
           _send(
@@ -316,16 +365,48 @@ final class _ConnectedPeer {
   final String accountId;
   final ViewerRole viewer;
   final RelicWebSocket socket;
+  final Queue<DateTime> _messageTimes = Queue<DateTime>();
+  bool rateLimitNotified = false;
+
+  bool allowMessage(DateTime now, int maxMessages, Duration window) {
+    if (maxMessages <= 0) {
+      return false;
+    }
+    if (_messageTimes.isNotEmpty && now.isBefore(_messageTimes.last)) {
+      _messageTimes.clear();
+    }
+    final cutoff = now.subtract(window);
+    while (_messageTimes.isNotEmpty && !_messageTimes.first.isAfter(cutoff)) {
+      _messageTimes.removeFirst();
+    }
+    if (_messageTimes.length >= maxMessages) {
+      return false;
+    }
+    _messageTimes.addLast(now);
+    return true;
+  }
 }
 
 final class _MatchRoom {
   final Set<_ConnectedPeer> peers = {};
   final Map<PlayerSeat, Timer> _graceTimers = {};
+  final Map<PlayerSeat, DateTime> _lastEmoteBySeat = {};
 
   bool isSeatConnected(PlayerSeat seat) =>
       peers.any((peer) => peer.viewer.seat == seat);
 
   bool get isEmpty => peers.isEmpty && _graceTimers.isEmpty;
+
+  bool allowEmote(PlayerSeat seat, DateTime now, Duration cooldown) {
+    final last = _lastEmoteBySeat[seat];
+    if (last != null &&
+        !now.isBefore(last) &&
+        now.difference(last) < cooldown) {
+      return false;
+    }
+    _lastEmoteBySeat[seat] = now;
+    return true;
+  }
 
   void startGraceTimer(
     PlayerSeat seat,
@@ -346,4 +427,32 @@ final class _MatchRoom {
     }
     _graceTimers.clear();
   }
+}
+
+bool _exceedsMaxUtf8Bytes(String text, int maxBytes) {
+  if (maxBytes < 0 || text.length > maxBytes) {
+    return true;
+  }
+  var bytes = 0;
+  for (var i = 0; i < text.length; i++) {
+    final unit = text.codeUnitAt(i);
+    if (unit <= 0x7F) {
+      bytes += 1;
+    } else if (unit <= 0x7FF) {
+      bytes += 2;
+    } else if (unit >= 0xD800 &&
+        unit <= 0xDBFF &&
+        i + 1 < text.length &&
+        text.codeUnitAt(i + 1) >= 0xDC00 &&
+        text.codeUnitAt(i + 1) <= 0xDFFF) {
+      bytes += 4;
+      i++;
+    } else {
+      bytes += 3;
+    }
+    if (bytes > maxBytes) {
+      return true;
+    }
+  }
+  return false;
 }

@@ -115,6 +115,20 @@ class const MatchReplayResponse({
   };
 }
 
+/// Preset non-toxic chat emotes allowed in live matches.
+enum MatchEmote {
+  gg,
+  nicePlay,
+  wellPlayed,
+  thinking,
+  oops;
+
+  /// Parses a [MatchEmote] from its wire [name].
+  static MatchEmote fromName(String name) =>
+      values.asNameMap()[name] ??
+      (throw ArgumentError.value(name, 'emote', 'Unknown MatchEmote.'));
+}
+
 /// Client-to-server WebSocket message on `/api/v1/matches/<matchId>/ws`.
 @immutable
 sealed class MatchClientMessage {
@@ -131,6 +145,9 @@ sealed class MatchClientMessage {
         ),
         'resync' => const RequestResyncMessage(),
         'ping' => const PingMatchMessage(),
+        'emote' => SendEmoteMessage(
+          emote: MatchEmote.fromName(json['emote']! as String),
+        ),
         final other => throw ArgumentError.value(
           other,
           'type',
@@ -170,6 +187,14 @@ final class const PingMatchMessage() extends MatchClientMessage {
   Map<String, Object?> toJson() => {'type': 'ping'};
 }
 
+/// Sends a preset emote from a seated player.
+@immutable
+final class const SendEmoteMessage({required final MatchEmote emote})
+    extends MatchClientMessage {
+  @override
+  Map<String, Object?> toJson() => {'type': 'emote', 'emote': emote.name};
+}
+
 /// Server-to-client WebSocket message on `/api/v1/matches/<matchId>/ws`.
 @immutable
 sealed class MatchServerMessage {
@@ -196,6 +221,11 @@ sealed class MatchServerMessage {
           seat: PlayerSeat.fromName(json['seat']! as String),
           connected: json['connected']! as bool,
           reconnectDeadlineMs: json['reconnectDeadlineMs'] as int?,
+        ),
+        'emote' => MatchEmoteMessage(
+          seat: PlayerSeat.fromName(json['seat']! as String),
+          emote: MatchEmote.fromName(json['emote']! as String),
+          sentAtMs: json['sentAtMs']! as int,
         ),
         'pong' => const MatchPongMessage(),
         final other => throw ArgumentError.value(
@@ -258,6 +288,22 @@ final class const MatchPresenceMessage({
     'seat': seat.name,
     'connected': connected,
     if (reconnectDeadlineMs != null) 'reconnectDeadlineMs': reconnectDeadlineMs,
+  };
+}
+
+/// Broadcast of a preset emote sent by a seated player.
+@immutable
+final class const MatchEmoteMessage({
+  required final PlayerSeat seat,
+  required final MatchEmote emote,
+  required final int sentAtMs,
+}) extends MatchServerMessage {
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'emote',
+    'seat': seat.name,
+    'emote': emote.name,
+    'sentAtMs': sentAtMs,
   };
 }
 

@@ -718,6 +718,8 @@ class TableCubit extends Cubit<TableState> {
         }
       case MatchPongMessage():
         break;
+      case MatchEmoteMessage():
+        break;
     }
   }
 
