@@ -11,11 +11,14 @@ TicketDto sampleTicket(
   String? note,
   bool hasRecipe = false,
   List<LocalizedText> options = const [],
+  String? pickupName,
 }) => TicketDto(
   orderId: 'o$number',
   number: number,
   station: station,
-  table: GuestTableDto(name: '$number', zone: 'Terrace'),
+  table: pickupName == null
+      ? GuestTableDto(name: '$number', zone: 'Terrace')
+      : GuestTableDto(name: pickupName, zone: null, isTakeaway: true),
   placedAt: noon.subtract(Duration(minutes: minutesAgo)),
   lines: [
     TicketLineDto(

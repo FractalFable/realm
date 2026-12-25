@@ -104,11 +104,13 @@ enum TicketsStrings {
     .kitchen => kitchen,
   };
 
-  /// Names a table, such as `Table 12, Terrace`.
+  /// Names a table, such as `Table 12, Terrace`, or who collects an order.
   String table(GuestTableDto table) => [
     switch (this) {
-      en => 'Table ${table.name}',
-      sl => 'Miza ${table.name}',
+      en =>
+        table.isTakeaway ? 'Takeaway: ${table.name}' : 'Table ${table.name}',
+      sl =>
+        table.isTakeaway ? 'Za s seboj: ${table.name}' : 'Miza ${table.name}',
     },
     ?table.zone,
   ].join(', ');

@@ -347,11 +347,13 @@ enum BillsStrings {
   /// Names a table, such as `Table 12, Terrace`.
   String table(BillTableDto table) => guestTable(table.table);
 
-  /// Names a table as it was called at some time.
+  /// Names a table as it was called at some time, or who collects an order.
   String guestTable(GuestTableDto table) => [
     switch (this) {
-      en => 'Table ${table.name}',
-      sl => 'Miza ${table.name}',
+      en =>
+        table.isTakeaway ? 'Takeaway: ${table.name}' : 'Table ${table.name}',
+      sl =>
+        table.isTakeaway ? 'Za s seboj: ${table.name}' : 'Miza ${table.name}',
     },
     ?table.zone,
   ].join(', ');

@@ -66,6 +66,12 @@ void main() {
     ]);
   });
 
+  testWidgets('says who collects an order', (tester) async {
+    repository = FakeTicketRepository([sampleTicket(4, pickupName: 'Eva')]);
+    await pump(tester);
+    expect(find.text('Takeaway: Eva'), findsOneWidget);
+  });
+
   testWidgets('shows the longest wait first, until all is made', (
     tester,
   ) async {

@@ -25,6 +25,7 @@ enum BoardStrings {
     accept: 'Accept',
     markReady: 'Ready',
     serve: 'Served',
+    handOver: 'Collected',
     more: 'More',
     cancelOrder: 'Cancel order',
     cancelQuestion:
@@ -59,6 +60,7 @@ enum BoardStrings {
     accept: 'Sprejmi',
     markReady: 'Pripravljeno',
     serve: 'Postreženo',
+    handOver: 'Prevzeto',
     more: 'Več',
     cancelOrder: 'Prekliči naročilo',
     cancelQuestion:
@@ -92,6 +94,7 @@ enum BoardStrings {
     required this.accept,
     required this.markReady,
     required this.serve,
+    required this.handOver,
     required this.more,
     required this.cancelOrder,
     required this.cancelQuestion,
@@ -127,6 +130,9 @@ enum BoardStrings {
   final String accept;
   final String markReady;
   final String serve;
+
+  /// The same for an order that a guest collects.
+  final String handOver;
   final String more;
   final String cancelOrder;
   final String cancelQuestion;
@@ -153,11 +159,13 @@ enum BoardStrings {
           .languageCode] ??
       en;
 
-  /// Names a table, such as `Table 12, Terrace`.
+  /// Names a table, such as `Table 12, Terrace`, or who collects an order.
   String table(GuestTableDto table) => [
     switch (this) {
-      en => 'Table ${table.name}',
-      sl => 'Miza ${table.name}',
+      en =>
+        table.isTakeaway ? 'Takeaway: ${table.name}' : 'Table ${table.name}',
+      sl =>
+        table.isTakeaway ? 'Za s seboj: ${table.name}' : 'Miza ${table.name}',
     },
     ?table.zone,
   ].join(', ');
