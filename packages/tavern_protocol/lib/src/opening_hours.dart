@@ -158,6 +158,29 @@ class const OpeningHoursDto._({
   List<OpeningPeriod> periodsOn(DateTime date) =>
       specialDayOn(date)?.periods ?? weekly[Weekday.of(date)] ?? const [];
 
+  /// Whether the venue is open at [time] on its own clock, or `null` if it has
+  /// said nothing about that day.
+  bool? isOpenAt(DateTime time) {
+    if (weekly.isEmpty && specialDayOn(time) == null && !_runsLate(time)) {
+      return null;
+    }
+    final minute = time.hour * 60 + time.minute;
+    return _runsLate(time) ||
+        periodsOn(time).any(
+          (period) =>
+              period.opensAt <= minute &&
+              minute < period.opensAt + period.length,
+        );
+  }
+
+  /// Whether a period that began the day before still runs at [time].
+  bool _runsLate(DateTime time) =>
+      periodsOn(DateTime.utc(time.year, time.month, time.day - 1)).any(
+        (period) =>
+            period.opensAt + period.length >
+            OpeningPeriod.minutesPerDay + time.hour * 60 + time.minute,
+      );
+
   /// Serializes these hours to JSON, without closed weekdays.
   Map<String, Object?> toJson() => {
     'weekly': {
