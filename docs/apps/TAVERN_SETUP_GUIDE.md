@@ -10,18 +10,15 @@ To try Tavern first, install it on your own computer with `DOMAIN=localhost`. Th
 
 Settle on the domain first: it is in the QR code of every table card, so changing it later means printing them all again. Then follow [Install](../../deploy/tavern/README.md#install).
 
-For the opening hours, copy [`example_venue.json`](../../apps/tavern_server/example/example_venue.json), put in your venue's name, color, and hours, save it as `venue.json`, and import it with `import-venue` as in install step 6. The app has no page for the hours yet.
-
-- `"closes": "02:00"` is the next morning, and a weekday that you leave out is closed.
-- `specialDays` win over the week. A day with empty `periods` is closed.
-- To change the hours later, edit the same file and import it again. That also puts back the name, color, and tagline of the file, so first bring them in line with what **Settings → Branding** shows. A logo that you chose there stays, unless the file has a `logoUrl`, so take that line out first.
+In install step 6, you can leave out both imports: the next two sections add the same things in the staff app. If you do load a `venue.json`, do it only now. It replaces the name, color, tagline, and all opening hours, so importing it again later would undo what you changed in the app.
 
 ## 2. Sign in for the first time
 
 1. Open the link from the server's log (install step 4). It works once, within an hour. Enter your email and a password of at least 12 characters. You are now the admin.
 2. From then on, sign in at `https://<DOMAIN>/staff/`.
 3. Open **Settings → Server health**. **Backup** should show a recent time. If it says that there is none, do the last install step.
-4. Open **Settings → Branding**, check the name and the color, and choose your logo. The preview shows it in light and dark. Others see a change when they open the app again.
+4. Open **Settings → Branding**, enter the venue's name, pick its color, and choose your logo. The preview shows it in light and dark. Others see a change when they open the app again.
+5. Open **Settings → Opening hours**, and tap each day of the normal week to set its hours. A day can have several, and **Same hours on** copies them to other days. Closing at `02:00` means the next morning, and days that you leave out count as closed. Use **Add special day** for holidays, for one day or several in a row. Guests see changes when they open or reload the menu.
 
 On a phone, the sections that do not fit at the bottom are under **More**.
 
