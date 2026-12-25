@@ -8,6 +8,7 @@ import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_trivia/tavern_trivia.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
 /// The code of the table in [address], such as `/t/<code>` from a QR card, or
@@ -26,6 +27,7 @@ class TavernGuestApp extends StatefulWidget {
     required this.venueRepository,
     required this.menuRepository,
     required this.eventRepository,
+    required this.triviaRepository,
     required this.orderRepository,
     required this.orderTokens,
     required this.openPaymentPage,
@@ -45,6 +47,9 @@ class TavernGuestApp extends StatefulWidget {
 
   /// Where events and photos come from, if the venue has any.
   final EventRepository eventRepository;
+
+  /// Where the quiz comes from, if the venue has one now and then.
+  final TriviaRepository triviaRepository;
 
   /// Where orders go, if the venue takes them.
   final GuestOrderRepository orderRepository;
@@ -70,6 +75,10 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
   late MenuLanguage _language = MenuLanguage.fromCode(
     WidgetsBinding.instance.platformDispatcher.locale.languageCode,
   );
+
+  /// Tables play, so a guest needs the code of one.
+  bool get _canPlay =>
+      widget.tableCode != null && widget.bootstrap.capabilities.triviaEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -101,6 +110,12 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
               unawaited(cubit.load());
               return cubit;
             },
+          ),
+        if (_canPlay)
+          BlocProvider(
+            create: (_) =>
+                TriviaCubit(widget.triviaRepository, code: widget.tableCode)
+                  ..start(),
           ),
       ],
       child: canOrder
@@ -159,6 +174,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                               EventsButton(languageCode: languageCode),
                           ],
                         ),
+                        if (_canPlay) TriviaButton(languageCode: languageCode),
                         if (canOrder) ...[
                           TableNotice(languageCode: languageCode),
                           TableCallButtons(languageCode: languageCode),
