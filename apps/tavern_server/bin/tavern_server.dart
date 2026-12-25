@@ -315,6 +315,7 @@ Future<void> _serve() async {
       cashReports: database?.cashReports,
       shifts: database?.shifts,
       recipes: database?.recipes,
+      checklists: database?.checklists,
       branding: database?.branding,
       openingHours: database?.openingHours,
       events: database?.eventPublishing,

@@ -65,6 +65,7 @@ Future<OpenVenue> openVenue(
     cashReports: database.cashReports,
     shifts: database.shifts,
     recipes: database.recipes,
+    checklists: database.checklists,
     events: database.eventPublishing,
     trivia: database.trivia,
     statistics: database.statistics,

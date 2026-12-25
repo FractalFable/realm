@@ -8,6 +8,7 @@ import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:tavern_protocol/tavern_protocol.dart'
     show
         billsChangedEvent,
+        checklistsChangedEvent,
         fiscalChangedEvent,
         ordersChangedEvent,
         songsChangedEvent,
@@ -30,6 +31,8 @@ import '../calls/repositories/table_call_repository.dart';
 import '../calls/services/table_call_service.dart';
 import '../cash_reports/repositories/cash_report_repository.dart';
 import '../cash_reports/services/cash_report_service.dart';
+import '../checklists/repositories/checklist_repository.dart';
+import '../checklists/services/checklist_service.dart';
 import '../events/repositories/event_repository.dart';
 import '../events/services/event_service.dart';
 import '../fiscal/eblagajna/eblagajna_till.dart';
@@ -246,6 +249,12 @@ final class TavernDatabase._(
 
   /// How staff make things.
   late final RecipeService recipes = RecipeService(RecipeRepository(_pool));
+
+  /// What staff have to do again and again.
+  late final ChecklistService checklists = ChecklistService(
+    ChecklistRepository(_pool),
+    onChanged: () => live.publish(checklistsChangedEvent),
+  );
 
   /// The venue's events and photo galleries.
   late final EventRepository events = EventRepository(_pool);
