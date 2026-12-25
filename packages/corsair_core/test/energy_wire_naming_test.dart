@@ -308,6 +308,15 @@ void main() {
         const SearchTopDeckEffect(lookCount: 3, filter: filter),
         const TrashTopLifeEffect(targetOwner: .opponent, count: 1),
         const RecoverLifeFromDeckEffect(1),
+        const KoAllEffect(target: filter),
+        const GrantKeywordEffect(
+          target: filter,
+          keyword: .evasive,
+          duration: .thisTurn,
+        ),
+        const ReturnFromTrashEffect(target: filter),
+        const PlayFromTrashEffect(maxCost: 3),
+        const DrawThenTrashEffect(drawCount: 2, trashCount: 1),
       ];
       for (final effect in allEffects) {
         expectNoDonToken('EffectStep(${effect.runtimeType})', effect.toJson());

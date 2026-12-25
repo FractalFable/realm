@@ -68,6 +68,8 @@ String formatCardKeywordLabel(CardKeyword keyword) => switch (keyword) {
   .blocker => 'Blocker',
   .doubleAttack => 'Double Attack',
   .banish => 'Banish',
+  .evasive => 'Evasive',
+  .steadfast => 'Steadfast',
 };
 
 /// Human-readable display label for a [CardAttribute].

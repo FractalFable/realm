@@ -47,7 +47,9 @@ enum CardKeyword {
   rush,
   blocker,
   doubleAttack,
-  banish;
+  banish,
+  evasive,
+  steadfast;
 
   /// Parses a [CardKeyword] from [name].
   static CardKeyword fromName(String name) {

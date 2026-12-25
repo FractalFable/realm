@@ -43,6 +43,8 @@ String cardKeywordLabel(CardKeyword keyword) => switch (keyword) {
   .blocker => 'Blocker',
   .doubleAttack => 'Double Attack',
   .banish => 'Banish',
+  .evasive => 'Evasive',
+  .steadfast => 'Steadfast',
 };
 
 /// Small decorative dot representing one [CardColor].

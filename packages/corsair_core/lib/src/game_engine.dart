@@ -500,9 +500,15 @@ class const GameEngine(final CardCatalog catalog) {
           [
             if (minTargets == 0)
               SelectTargetsAction(targetInstanceIds: const []),
-            if (maxTargets >= 1)
+            if (minTargets <= 1 && maxTargets >= 1)
               for (final id in candidateInstanceIds)
                 SelectTargetsAction(targetInstanceIds: [id]),
+            if (minTargets > 1 && candidateInstanceIds.length >= minTargets)
+              ..._targetCombinations(
+                candidateInstanceIds,
+                minTargets,
+                limit: 12,
+              ).map((ids) => SelectTargetsAction(targetInstanceIds: ids)),
           ],
       };
     }
@@ -514,7 +520,7 @@ class const GameEngine(final CardCatalog catalog) {
       }
       final defenderBoard = state.boardOf(actor);
       if (battle.step == .block) {
-        final blockers = _eligibleBlockers(defenderBoard, battle);
+        final blockers = _eligibleBlockers(state, defenderBoard, battle);
         return [
           for (final blocker in blockers)
             DeclareBlockerAction(blockerInstanceId: blocker.instanceId),
@@ -628,8 +634,8 @@ class const GameEngine(final CardCatalog catalog) {
         if (char.rested) {
           continue;
         }
-        final def = catalog.require(char.cardId);
-        if (char.turnPlayed == state.turnNumber && !def.hasKeyword(.rush)) {
+        if (char.turnPlayed == state.turnNumber &&
+            !state.hasKeyword(char, .rush, catalog)) {
           continue;
         }
         for (final targetId in targets) {
@@ -983,6 +989,10 @@ class const GameEngine(final CardCatalog catalog) {
       for (final m in state.costModifiers)
         if (!(m.duration == .untilStartOfNextTurn && m.sourceSeat == active)) m,
     ];
+    final nextKeywordMods = [
+      for (final m in state.keywordModifiers)
+        if (!(m.duration == .untilStartOfNextTurn && m.sourceSeat == active)) m,
+    ];
 
     var next = state
         .withBoard(
@@ -1001,6 +1011,7 @@ class const GameEngine(final CardCatalog catalog) {
           phase: .refresh,
           powerModifiers: nextPowerMods,
           costModifiers: nextCostMods,
+          keywordModifiers: nextKeywordMods,
         );
 
     // 2. Draw Phase (skipped by first player on Turn 1)
@@ -1061,6 +1072,10 @@ class const GameEngine(final CardCatalog catalog) {
       ],
       costModifiers: [
         for (final m in state.costModifiers)
+          if (m.duration != .thisTurn && m.duration != .thisBattle) m,
+      ],
+      keywordModifiers: [
+        for (final m in state.keywordModifiers)
           if (m.duration != .thisTurn && m.duration != .thisBattle) m,
       ],
     );
@@ -1427,7 +1442,7 @@ class const GameEngine(final CardCatalog catalog) {
     final attackerDef = catalog.require(attacker.cardId);
     if (attackerDef.type == .character &&
         attacker.turnPlayed == state.turnNumber &&
-        !attackerDef.hasKeyword(.rush)) {
+        !state.hasKeyword(attacker, .rush, catalog)) {
       return const EngineErr(
         RuleError(
           code: .cannotAttackNow,
@@ -1524,7 +1539,7 @@ class const GameEngine(final CardCatalog catalog) {
       return _cleanupBattle(state);
     }
     final defenderBoard = state.boardOf(battle.defenderSeat);
-    final blockers = _eligibleBlockers(defenderBoard, battle);
+    final blockers = _eligibleBlockers(state, defenderBoard, battle);
     if (blockers.isEmpty) {
       return state.copyWith(battle: battle.copyWith(step: .counter));
     }
@@ -1532,15 +1547,22 @@ class const GameEngine(final CardCatalog catalog) {
   }
 
   List<CardInstance> _eligibleBlockers(
+    GameState state,
     PlayerBoardState defenderBoard,
     ActiveBattle battle,
-  ) => [
-    for (final char in defenderBoard.characters)
-      if (!char.rested &&
-          char.instanceId != battle.targetInstanceId &&
-          catalog.require(char.cardId).hasKeyword(.blocker))
-        char,
-  ];
+  ) {
+    final attacker = state.findInPlay(battle.attackerInstanceId)?.$2;
+    if (attacker != null && state.hasKeyword(attacker, .evasive, catalog)) {
+      return const [];
+    }
+    return [
+      for (final char in defenderBoard.characters)
+        if (!char.rested &&
+            char.instanceId != battle.targetInstanceId &&
+            state.hasKeyword(char, .blocker, catalog))
+          char,
+    ];
+  }
 
   EngineResult<GameState> _applyBattleAction(
     GameState state,
@@ -1572,7 +1594,7 @@ class const GameEngine(final CardCatalog catalog) {
         return EngineOk(next.copyWith(battle: battle.copyWith(step: .counter)));
       }
       final defenderBoard = next.boardOf(actor);
-      final eligible = _eligibleBlockers(defenderBoard, battle);
+      final eligible = _eligibleBlockers(next, defenderBoard, battle);
       CardInstance? blocker;
       for (final candidate in eligible) {
         if (candidate.instanceId == blockerId) {
@@ -1811,8 +1833,9 @@ class const GameEngine(final CardCatalog catalog) {
       );
     }
 
-    final attackerDef = catalog.require(attacker.cardId);
-    final requestedHits = attackerDef.hasKeyword(.doubleAttack) ? 2 : 1;
+    final requestedHits = state.hasKeyword(attacker, .doubleAttack, catalog)
+        ? 2
+        : 1;
     final hits = requestedHits > defenderBoard.life.length
         ? defenderBoard.life.length
         : requestedHits;
@@ -1842,7 +1865,7 @@ class const GameEngine(final CardCatalog catalog) {
     final attackerFound = state.findInPlay(battle.attackerInstanceId);
     final hasBanish =
         attackerFound != null &&
-        catalog.require(attackerFound.$2.cardId).hasKeyword(.banish);
+        state.hasKeyword(attackerFound.$2, .banish, catalog);
 
     var next = state
         .withBoard(
@@ -1923,6 +1946,10 @@ class const GameEngine(final CardCatalog catalog) {
     ],
     costModifiers: [
       for (final m in state.costModifiers)
+        if (m.duration != .thisBattle) m,
+    ],
+    keywordModifiers: [
+      for (final m in state.keywordModifiers)
         if (m.duration != .thisBattle) m,
     ],
   );
@@ -2150,19 +2177,110 @@ class const GameEngine(final CardCatalog catalog) {
                 ),
               );
           return next;
-        case ModifyPowerEffect(:final target, :final maxTargets):
-        case ModifyCostEffect(:final target, :final maxTargets):
-        case KoTargetEffect(:final target, :final maxTargets):
-        case BounceToHandEffect(:final target, :final maxTargets):
-        case BottomDeckEffect(:final target, :final maxTargets):
-        case RestTargetEffect(:final target, :final maxTargets):
-        case SetActiveEffect(:final target, :final maxTargets):
-          final candidates = _findTargets(
+        case KoAllEffect(:final target):
+          final targets = _findTargets(
             next,
             controller,
             target,
             sourceInstanceId: sourceInstanceId,
           );
+          next = _koCharactersBatch(next, targets, byEffect: true);
+        case PlayFromTrashEffect(
+          :final maxCost,
+          :final requiredTrait,
+          :final requiredColor,
+        ):
+          final b = next.boardOf(controller);
+          if (b.characters.length >= maxCharactersInPlay) {
+            continue;
+          }
+          final filter = TargetFilter(
+            owner: .self,
+            zone: .trash,
+            cardTypes: const {.character},
+            maxCost: maxCost,
+            requiredTrait: requiredTrait,
+            requiredColor: requiredColor,
+          );
+          final candidates = _findTargets(
+            next,
+            controller,
+            filter,
+            sourceInstanceId: sourceInstanceId,
+          );
+          if (candidates.isEmpty) {
+            continue;
+          }
+          if (candidates.length == 1) {
+            next = _applyTargetedEffect(
+              next,
+              controller: controller,
+              effect: step,
+              targetIds: candidates,
+            );
+            continue;
+          }
+          return next.copyWith(
+            pendingPrompt: SelectTargetsPrompt(
+              player: controller,
+              sourceInstanceId: sourceInstanceId,
+              abilityId: abilityId,
+              candidateInstanceIds: candidates,
+              minTargets: 0,
+              maxTargets: 1,
+              pendingEffect: step,
+              remainingEffects: remaining,
+              continuation: continuation,
+            ),
+          );
+        case DrawThenTrashEffect(:final drawCount, :final trashCount):
+          next = _drawCards(next, controller, drawCount);
+          if (next.isGameOver) {
+            return next;
+          }
+          final hand = next.boardOf(controller).hand;
+          final actualTrash = trashCount > hand.length
+              ? hand.length
+              : trashCount;
+          if (actualTrash <= 0) {
+            continue;
+          }
+          return next.copyWith(
+            pendingPrompt: SelectTargetsPrompt(
+              player: controller,
+              sourceInstanceId: sourceInstanceId,
+              abilityId: abilityId,
+              candidateInstanceIds: [for (final c in hand) c.instanceId],
+              minTargets: actualTrash,
+              maxTargets: actualTrash,
+              pendingEffect: step,
+              remainingEffects: remaining,
+              continuation: continuation,
+            ),
+          );
+        case ModifyPowerEffect(:final target, :final maxTargets):
+        case ModifyCostEffect(:final target, :final maxTargets):
+        case GrantKeywordEffect(:final target, :final maxTargets):
+        case ReturnFromTrashEffect(:final target, :final maxTargets):
+        case KoTargetEffect(:final target, :final maxTargets):
+        case BounceToHandEffect(:final target, :final maxTargets):
+        case BottomDeckEffect(:final target, :final maxTargets):
+        case RestTargetEffect(:final target, :final maxTargets):
+        case SetActiveEffect(:final target, :final maxTargets):
+          var candidates = _findTargets(
+            next,
+            controller,
+            target,
+            sourceInstanceId: sourceInstanceId,
+          );
+          if (step is KoTargetEffect) {
+            candidates = [
+              for (final id in candidates)
+                if (next.findInPlay(id) case (_, final card)
+                    when !next.hasKeyword(card, .steadfast, catalog))
+                  id,
+            ];
+          }
           if (candidates.isEmpty) {
             continue;
           }
@@ -2338,7 +2456,16 @@ class const GameEngine(final CardCatalog catalog) {
     required List<String> targetIds,
   }) {
     if (effect is KoTargetEffect) {
-      return _koCharactersBatch(state, targetIds);
+      return _koCharactersBatch(state, targetIds, byEffect: true);
+    }
+    if (effect is ReturnFromTrashEffect) {
+      return _returnCardsFromTrashToHand(state, targetIds);
+    }
+    if (effect is PlayFromTrashEffect) {
+      return _playCharactersFromTrash(state, controller, targetIds);
+    }
+    if (effect is DrawThenTrashEffect) {
+      return _trashCardsFromHand(state, controller, targetIds);
     }
     var next = state;
     for (final targetId in targetIds) {
@@ -2372,7 +2499,23 @@ class const GameEngine(final CardCatalog catalog) {
               ),
             ],
           );
+        case GrantKeywordEffect(:final keyword, :final duration):
+          next = next.copyWith(
+            keywordModifiers: [
+              ...next.keywordModifiers,
+              KeywordModifier(
+                targetInstanceId: targetId,
+                keyword: keyword,
+                duration: duration,
+                sourceSeat: controller,
+              ),
+            ],
+          );
         case KoTargetEffect():
+        case KoAllEffect():
+        case ReturnFromTrashEffect():
+        case PlayFromTrashEffect():
+        case DrawThenTrashEffect():
           break;
         case BounceToHandEffect():
           next = _moveCharacterToZone(
@@ -2426,6 +2569,127 @@ class const GameEngine(final CardCatalog catalog) {
       }
     }
     return next;
+  }
+
+  GameState _returnCardsFromTrashToHand(
+    GameState state,
+    List<String> targetIds,
+  ) {
+    var next = state;
+    for (final id in targetIds) {
+      for (final seat in PlayerSeat.values) {
+        final b = next.boardOf(seat);
+        final idx = b.trash.indexWhere((c) => c.instanceId == id);
+        if (idx == -1) {
+          continue;
+        }
+        final trash = List<CardInstance>.of(b.trash);
+        final card = trash.removeAt(idx);
+        next = next.withBoard(
+          seat,
+          b.copyWith(trash: trash, hand: [...b.hand, card]),
+        );
+        break;
+      }
+    }
+    return next;
+  }
+
+  GameState _playCharactersFromTrash(
+    GameState state,
+    PlayerSeat controller,
+    List<String> targetIds,
+  ) {
+    var next = state;
+    for (final id in targetIds) {
+      final b = next.boardOf(controller);
+      if (b.characters.length >= maxCharactersInPlay) {
+        break;
+      }
+      final idx = b.trash.indexWhere((c) => c.instanceId == id);
+      if (idx == -1) {
+        continue;
+      }
+      final trash = List<CardInstance>.of(b.trash);
+      final card = trash.removeAt(idx);
+      final played = card.copyWith(
+        turnPlayed: next.turnNumber,
+        rested: false,
+        attachedEnergy: 0,
+        usedOncePerTurnAbilityIds: const {},
+      );
+      next = next.withBoard(
+        controller,
+        b.copyWith(trash: trash, characters: [...b.characters, played]),
+      );
+      next = _appendLog(
+        next,
+        actor: controller,
+        type: 'cardPlayed',
+        kind: 'play',
+        sourceInstanceId: played.instanceId,
+        message:
+            '${controller.name.toUpperCase()} played ${catalog.require(played.cardId).name} from Trash.',
+      );
+      next = _enqueueTriggers(
+        next,
+        _collectCardTriggers(next, controller, played, .onPlay),
+      );
+    }
+    return next;
+  }
+
+  GameState _trashCardsFromHand(
+    GameState state,
+    PlayerSeat controller,
+    List<String> targetIds,
+  ) {
+    final ids = targetIds.toSet();
+    final b = state.boardOf(controller);
+    final kept = <CardInstance>[];
+    final trashed = <CardInstance>[];
+    for (final c in b.hand) {
+      if (ids.contains(c.instanceId)) {
+        trashed.add(c);
+      } else {
+        kept.add(c);
+      }
+    }
+    if (trashed.isEmpty) {
+      return state;
+    }
+    return state.withBoard(
+      controller,
+      b.copyWith(hand: kept, trash: [...b.trash, ...trashed]),
+    );
+  }
+
+  List<List<String>> _targetCombinations(
+    List<String> items,
+    int k, {
+    required int limit,
+  }) {
+    final out = <List<String>>[];
+    void walk(int start, List<String> current) {
+      if (out.length >= limit) {
+        return;
+      }
+      if (current.length == k) {
+        out.add(List.unmodifiable(current));
+        return;
+      }
+      for (var i = start; i <= items.length - (k - current.length); i++) {
+        current.add(items[i]);
+        walk(i + 1, current);
+        current.removeLast();
+        if (out.length >= limit) {
+          return;
+        }
+      }
+    }
+
+    walk(0, []);
+    return out;
   }
 
   // ---------------------------------------------------------------------------
@@ -2636,7 +2900,11 @@ class const GameEngine(final CardCatalog catalog) {
 
   /// K.O.s multiple characters simultaneously, queuing their `onKO` triggers
   /// ordered by turn player first, then original board position.
-  GameState _koCharactersBatch(GameState state, List<String> targetIds) {
+  GameState _koCharactersBatch(
+    GameState state,
+    List<String> targetIds, {
+    bool byEffect = false,
+  }) {
     final victims = <(PlayerSeat seat, int pos, CardInstance card)>[];
     final seen = <String>{};
     for (final id in targetIds) {
@@ -2650,6 +2918,9 @@ class const GameEngine(final CardCatalog catalog) {
       final (seat, card) = found;
       final def = catalog.require(card.cardId);
       if (def.type != .character) {
+        continue;
+      }
+      if (byEffect && state.hasKeyword(card, .steadfast, catalog)) {
         continue;
       }
       victims.add((seat, _boardPosition(state, seat, id), card));
@@ -2689,8 +2960,11 @@ class const GameEngine(final CardCatalog catalog) {
     PlayerSeat owner,
     String characterInstanceId, {
     bool drainTriggers = true,
+    bool byEffect = false,
   }) {
-    final next = _koCharactersBatch(state, [characterInstanceId]);
+    final next = _koCharactersBatch(state, [
+      characterInstanceId,
+    ], byEffect: byEffect);
     return drainTriggers ? _drainPendingTriggers(next) : next;
   }
 

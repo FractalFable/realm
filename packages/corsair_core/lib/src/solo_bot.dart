@@ -180,8 +180,11 @@ class const SoloBot(final CardCatalog catalog) {
           def.hasKeyword(.banish)) {
         score += 1200;
       }
-      if (def.hasKeyword(.blocker)) {
+      if (def.hasKeyword(.blocker) || def.hasKeyword(.steadfast)) {
         score += 900;
+      }
+      if (def.hasKeyword(.evasive)) {
+        score += 1000;
       }
       if (def.abilitiesFor(.onPlay).isNotEmpty) {
         score += 800;
@@ -210,6 +213,14 @@ class const SoloBot(final CardCatalog catalog) {
     SelectTargetsPrompt prompt,
     List<GameAction> legal,
   ) {
+    final effect = prompt.pendingEffect;
+    if (effect is DrawThenTrashEffect) {
+      return _chooseHandTrash(state, seat, legal);
+    }
+    if (effect is ReturnFromTrashEffect || effect is PlayFromTrashEffect) {
+      return _chooseTrashTarget(state, seat, legal);
+    }
+
     final singleTargets = <SelectTargetsAction>[
       for (final action in legal)
         if (action is SelectTargetsAction &&
@@ -221,14 +232,18 @@ class const SoloBot(final CardCatalog catalog) {
       return emptySelection ?? legal.first;
     }
 
-    final effect = prompt.pendingEffect;
     final isHarmful = switch (effect) {
       KoTargetEffect() ||
+      KoAllEffect() ||
       BounceToHandEffect() ||
       BottomDeckEffect() ||
       RestTargetEffect() => true,
       ModifyPowerEffect(:final delta) => delta < 0,
       ModifyCostEffect(:final delta) => delta < 0,
+      GrantKeywordEffect() ||
+      ReturnFromTrashEffect() ||
+      PlayFromTrashEffect() ||
+      DrawThenTrashEffect() ||
       SetActiveEffect() ||
       AttachRestedEnergyEffect() ||
       DrawCardsEffect() ||
@@ -286,6 +301,70 @@ class const SoloBot(final CardCatalog catalog) {
     return emptySelection ?? singleTargets.first;
   }
 
+  GameAction _chooseHandTrash(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> legal,
+  ) {
+    final handById = {
+      for (final c in state.boardOf(seat).hand) c.instanceId: c,
+    };
+    GameAction? best;
+    var lowestValue = 1 << 30;
+    for (final action in legal) {
+      if (action is! SelectTargetsAction) {
+        continue;
+      }
+      var total = 0;
+      for (final id in action.targetInstanceIds) {
+        final card = handById[id];
+        if (card == null) {
+          continue;
+        }
+        final def = catalog.require(card.cardId);
+        total += (def.cost ?? 0) * 1000 + def.counter + (def.power ?? 0) ~/ 10;
+      }
+      if (total < lowestValue) {
+        lowestValue = total;
+        best = action;
+      }
+    }
+    return best ?? legal.first;
+  }
+
+  GameAction _chooseTrashTarget(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> legal,
+  ) {
+    final trashById = {
+      for (final c in state.boardOf(seat).trash) c.instanceId: c,
+    };
+    GameAction? best;
+    var bestScore = -1;
+    for (final action in legal) {
+      if (action is! SelectTargetsAction ||
+          action.targetInstanceIds.length != 1) {
+        continue;
+      }
+      final card = trashById[action.targetInstanceIds.first];
+      if (card == null) {
+        continue;
+      }
+      final def = catalog.require(card.cardId);
+      final score =
+          (def.cost ?? 0) * 1200 +
+          (def.power ?? 0) ~/ 10 +
+          def.counter +
+          (def.hasKeyword(.evasive) || def.hasKeyword(.steadfast) ? 1000 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = action;
+      }
+    }
+    return best ?? _findEmptyTargetSelection(legal) ?? legal.first;
+  }
+
   SelectTargetsAction? _findEmptyTargetSelection(List<GameAction> legal) {
     for (final action in legal) {
       if (action is SelectTargetsAction && action.targetInstanceIds.isEmpty) {
@@ -301,20 +380,27 @@ class const SoloBot(final CardCatalog catalog) {
     CardInstance card,
     EffectStep effect,
   ) {
-    final def = catalog.require(card.cardId);
     final power = state.effectivePower(owner, card, catalog);
     final cost = state.effectiveCost(card, catalog);
     var score = power + cost * 1200;
-    if (def.hasKeyword(.blocker)) {
+    if (state.hasKeyword(card, .blocker, catalog)) {
       score += 3500;
     }
-    if (def.hasKeyword(.doubleAttack)) {
+    if (state.hasKeyword(card, .doubleAttack, catalog)) {
       score += 4000;
     }
-    if (def.hasKeyword(.banish)) {
+    if (state.hasKeyword(card, .banish, catalog)) {
       score += 3000;
     }
-    if (def.hasKeyword(.rush)) {
+    if (state.hasKeyword(card, .evasive, catalog)) {
+      score += 2800;
+    }
+    if (state.hasKeyword(card, .steadfast, catalog)) {
+      score += effect is KoTargetEffect || effect is KoAllEffect
+          ? -50000
+          : 1800;
+    }
+    if (state.hasKeyword(card, .rush, catalog)) {
       score += 1500;
     }
     if (effect is RestTargetEffect) {
@@ -945,6 +1031,7 @@ class const SoloBot(final CardCatalog catalog) {
         final hasRemoval = ability.effects.any(
           (e) =>
               e is KoTargetEffect ||
+              e is KoAllEffect ||
               e is BounceToHandEffect ||
               e is BottomDeckEffect,
         );
@@ -988,6 +1075,10 @@ class const SoloBot(final CardCatalog catalog) {
                 board.deck.length <= step.count + 2) {
               dangerousDeckOut = true;
             }
+            if (step is DrawThenTrashEffect &&
+                board.deck.length <= step.drawCount + 2) {
+              dangerousDeckOut = true;
+            }
             if (step is RecoverLifeFromDeckEffect &&
                 board.deck.length <= step.count + 2) {
               dangerousDeckOut = true;
@@ -1016,6 +1107,12 @@ class const SoloBot(final CardCatalog catalog) {
         if (def.hasKeyword(.doubleAttack) || def.hasKeyword(.banish)) {
           score += 1400;
         }
+        if (def.hasKeyword(.evasive)) {
+          score += 1100;
+        }
+        if (def.hasKeyword(.steadfast)) {
+          score += 900;
+        }
         if (def.hasKeyword(.blocker)) {
           score += board.life.length <= 3 ? 1600 : 700;
         }
@@ -1039,6 +1136,79 @@ class const SoloBot(final CardCatalog catalog) {
                 )) {
                   score += 3600;
                 }
+              case KoAllEffect(:final target):
+                final oppHits = opp.characters
+                    .where(
+                      (c) =>
+                          !state.hasKeyword(c, .steadfast, catalog) &&
+                          _matchesFilter(
+                            state,
+                            seat.opponent,
+                            c,
+                            target,
+                            sourceInstanceId: card.instanceId,
+                          ),
+                    )
+                    .length;
+                final selfHits = target.owner == .opponent
+                    ? 0
+                    : board.characters
+                          .where(
+                            (c) =>
+                                !state.hasKeyword(c, .steadfast, catalog) &&
+                                _matchesFilter(
+                                  state,
+                                  seat,
+                                  c,
+                                  target,
+                                  sourceInstanceId: card.instanceId,
+                                ),
+                          )
+                          .length;
+                if (oppHits > selfHits) {
+                  score += (oppHits - selfHits) * 2800;
+                }
+              case GrantKeywordEffect(:final target):
+                if (_hasMatchingTarget(
+                  state,
+                  seat,
+                  target,
+                  sourceInstanceId: card.instanceId,
+                )) {
+                  score += 1200;
+                }
+              case ReturnFromTrashEffect(:final target):
+                if (_hasMatchingTarget(
+                  state,
+                  seat,
+                  target,
+                  sourceInstanceId: card.instanceId,
+                )) {
+                  score += 1400;
+                }
+              case PlayFromTrashEffect(
+                :final maxCost,
+                :final requiredTrait,
+                :final requiredColor,
+              ):
+                if (board.characters.length < maxCharactersInPlay &&
+                    _hasMatchingTarget(
+                      state,
+                      seat,
+                      TargetFilter(
+                        owner: .self,
+                        zone: .trash,
+                        cardTypes: const {.character},
+                        maxCost: maxCost,
+                        requiredTrait: requiredTrait,
+                        requiredColor: requiredColor,
+                      ),
+                      sourceInstanceId: card.instanceId,
+                    )) {
+                  score += 2600;
+                }
+              case DrawThenTrashEffect():
+                score += 1000;
               case AddEnergyEffect():
                 if (board.energyDeck > 0) {
                   score += 2600;
@@ -1172,11 +1342,14 @@ class const SoloBot(final CardCatalog catalog) {
         // Push into the +1000/+2000 breakpoint above opponent Leader.
         score += 2500;
       }
-      if (def.hasKeyword(.doubleAttack)) {
+      if (state.hasKeyword(card, .doubleAttack, catalog)) {
         score += 2000;
       }
-      if (def.hasKeyword(.banish)) {
+      if (state.hasKeyword(card, .banish, catalog)) {
         score += 1500;
+      }
+      if (state.hasKeyword(card, .evasive, catalog)) {
+        score += 800;
       }
       // Spread surplus Energy across attackers rather than stacking infinitely.
       score -= card.attachedEnergy * 300;
@@ -1221,7 +1394,6 @@ class const SoloBot(final CardCatalog catalog) {
       }
 
       final attackerDef = catalog.require(attacker.cardId);
-      final targetDef = catalog.require(target.cardId);
       final targetIsLeader = target.instanceId == opp.leader.instanceId;
 
       int score;
@@ -1231,11 +1403,14 @@ class const SoloBot(final CardCatalog catalog) {
           score = 100000 + attackerPower;
         } else {
           score = 15000 + (attackerPower - targetPower) ~/ 2;
-          if (attackerDef.hasKeyword(.doubleAttack)) {
+          if (state.hasKeyword(attacker, .doubleAttack, catalog)) {
             score += 5000;
           }
-          if (attackerDef.hasKeyword(.banish)) {
+          if (state.hasKeyword(attacker, .banish, catalog)) {
             score += 4000;
+          }
+          if (state.hasKeyword(attacker, .evasive, catalog)) {
+            score += 2500;
           }
           if (attackerDef.abilitiesFor(.whenAttacking).isNotEmpty) {
             score += 3500;
@@ -1250,12 +1425,15 @@ class const SoloBot(final CardCatalog catalog) {
         // Attacking a rested opponent Character.
         final targetCost = state.effectiveCost(target, catalog);
         score = 18000 + targetPower + targetCost * 1200;
-        if (targetDef.hasKeyword(.blocker)) {
+        if (state.hasKeyword(target, .blocker, catalog)) {
           score += 4500;
         }
-        if (targetDef.hasKeyword(.doubleAttack) ||
-            targetDef.hasKeyword(.banish)) {
+        if (state.hasKeyword(target, .doubleAttack, catalog) ||
+            state.hasKeyword(target, .banish, catalog)) {
           score += 4000;
+        }
+        if (state.hasKeyword(target, .evasive, catalog)) {
+          score += 2500;
         }
         // Use the smallest attacker that cleanly beats the rested target.
         score -= (attackerPower - targetPower) ~/ 2;
@@ -1282,7 +1460,8 @@ class const SoloBot(final CardCatalog catalog) {
       return true;
     }
     return def.type == .character &&
-        (card.turnPlayed < state.turnNumber || def.hasKeyword(.rush));
+        (card.turnPlayed < state.turnNumber ||
+            state.hasKeyword(card, .rush, catalog));
   }
 
   bool _hasActiveAttacker(GameState state, PlayerSeat seat) {
@@ -1316,6 +1495,11 @@ class const SoloBot(final CardCatalog catalog) {
             return false;
           }
           anyBeneficial = true;
+        case DrawThenTrashEffect(:final drawCount):
+          if (board.deck.length <= drawCount + 2) {
+            return false;
+          }
+          anyBeneficial = true;
         case RecoverLifeFromDeckEffect(:final count):
           if (board.deck.length <= count + 2) {
             return false;
@@ -1331,6 +1515,69 @@ class const SoloBot(final CardCatalog catalog) {
           }
         case SearchTopDeckEffect():
           if (board.deck.length > 3) {
+            anyBeneficial = true;
+          }
+        case KoAllEffect(:final target):
+          final oppHits = opp.characters
+              .where(
+                (c) =>
+                    !state.hasKeyword(c, .steadfast, catalog) &&
+                    _matchesFilter(
+                      state,
+                      seat.opponent,
+                      c,
+                      target,
+                      sourceInstanceId: sourceInstanceId,
+                    ),
+              )
+              .length;
+          final selfHits = target.owner == .opponent
+              ? 0
+              : board.characters
+                    .where(
+                      (c) =>
+                          !state.hasKeyword(c, .steadfast, catalog) &&
+                          _matchesFilter(
+                            state,
+                            seat,
+                            c,
+                            target,
+                            sourceInstanceId: sourceInstanceId,
+                          ),
+                    )
+                    .length;
+          if (oppHits > selfHits) {
+            anyBeneficial = true;
+          }
+        case GrantKeywordEffect(:final target) ||
+            ReturnFromTrashEffect(:final target):
+          if (_hasMatchingTarget(
+            state,
+            seat,
+            target,
+            sourceInstanceId: sourceInstanceId,
+          )) {
+            anyBeneficial = true;
+          }
+        case PlayFromTrashEffect(
+          :final maxCost,
+          :final requiredTrait,
+          :final requiredColor,
+        ):
+          if (board.characters.length < maxCharactersInPlay &&
+              _hasMatchingTarget(
+                state,
+                seat,
+                TargetFilter(
+                  owner: .self,
+                  zone: .trash,
+                  cardTypes: const {.character},
+                  maxCost: maxCost,
+                  requiredTrait: requiredTrait,
+                  requiredColor: requiredColor,
+                ),
+                sourceInstanceId: sourceInstanceId,
+              )) {
             anyBeneficial = true;
           }
         case KoTargetEffect(:final target) ||
