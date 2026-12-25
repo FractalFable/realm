@@ -1,8 +1,12 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:meta/meta.dart';
 
 /// Play mode active on the game table.
 enum TableMode { soloBot, goldfish, online, replay }
+
+/// Transient preset emote displayed above a player seat.
+typedef ActiveEmote = ({PlayerSeat seat, MatchEmote emote, int sentAtMs});
 
 /// UI state emitted by `TableCubit`.
 @immutable
@@ -42,6 +46,8 @@ final class const TableActive({
   final bool opponentConnected = true,
   final bool reconnecting = false,
   final int? opponentReconnectDeadlineMs,
+  final ActiveEmote? activeEmote,
+  final bool emotesMuted = false,
   final String? selectedHandInstanceId,
   final String? selectedAttackerInstanceId,
   final bool attachingEnergy = false,
@@ -106,6 +112,9 @@ final class const TableActive({
     bool? reconnecting,
     int? opponentReconnectDeadlineMs,
     bool clearOpponentReconnectDeadline = false,
+    ActiveEmote? activeEmote,
+    bool clearActiveEmote = false,
+    bool? emotesMuted,
     String? selectedHandInstanceId,
     bool clearSelectedHand = false,
     String? selectedAttackerInstanceId,
@@ -129,6 +138,8 @@ final class const TableActive({
     opponentReconnectDeadlineMs: clearOpponentReconnectDeadline
         ? null
         : (opponentReconnectDeadlineMs ?? this.opponentReconnectDeadlineMs),
+    activeEmote: clearActiveEmote ? null : (activeEmote ?? this.activeEmote),
+    emotesMuted: emotesMuted ?? this.emotesMuted,
     selectedHandInstanceId: clearSelectedHand
         ? null
         : (selectedHandInstanceId ?? this.selectedHandInstanceId),
@@ -156,6 +167,8 @@ final class const TableActive({
           other.opponentConnected == opponentConnected &&
           other.reconnecting == reconnecting &&
           other.opponentReconnectDeadlineMs == opponentReconnectDeadlineMs &&
+          other.activeEmote == activeEmote &&
+          other.emotesMuted == emotesMuted &&
           other.selectedHandInstanceId == selectedHandInstanceId &&
           other.selectedAttackerInstanceId == selectedAttackerInstanceId &&
           other.attachingEnergy == attachingEnergy &&
@@ -176,6 +189,8 @@ final class const TableActive({
     opponentConnected,
     reconnecting,
     opponentReconnectDeadlineMs,
+    activeEmote,
+    emotesMuted,
     selectedHandInstanceId,
     selectedAttackerInstanceId,
     attachingEnergy,

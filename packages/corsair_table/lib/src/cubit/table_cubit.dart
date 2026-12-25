@@ -28,6 +28,7 @@ class TableCubit extends Cubit<TableState> {
     required CardCatalog catalog,
     this._onlineRepository,
     this.replayStepInterval = const Duration(milliseconds: 900),
+    this.emoteDisplayDuration = const Duration(seconds: 3),
     Future<void> Function(Duration delay)? reconnectDelay,
   }) : _catalog = catalog,
        _engine = GameEngine(catalog),
@@ -44,9 +45,13 @@ class TableCubit extends Cubit<TableState> {
   /// Base interval per replay step at `1x` auto-play speed.
   final Duration replayStepInterval;
 
+  /// Duration a received preset emote pill stays visible before clearing.
+  final Duration emoteDisplayDuration;
+
   StreamSubscription<MatchServerMessage>? _onlineSubscription;
   StreamSubscription<void>? _disconnectSubscription;
   Timer? _replayTimer;
+  Timer? _emoteTimer;
   GameState? _localState;
   GameState? _replayGameState;
   DeckList? _localP1Deck;
@@ -63,6 +68,7 @@ class TableCubit extends Cubit<TableState> {
   bool _p2Connected = true;
   int? _p1ReconnectDeadlineMs;
   int? _p2ReconnectDeadlineMs;
+  bool _emotesMuted = false;
 
   /// Active card catalog used to render cards and resolve rules.
   CardCatalog get catalog => _catalog;
@@ -169,6 +175,7 @@ class TableCubit extends Cubit<TableState> {
     _activeMatchId = matchId;
     _p1Connected = _p2Connected = true;
     _p1ReconnectDeadlineMs = _p2ReconnectDeadlineMs = null;
+    _emotesMuted = false;
     emit(TableConnecting(matchId: matchId));
     _onlineSubscription = repository.messages.listen(
       _handleServerMessage,
@@ -652,6 +659,48 @@ class TableCubit extends Cubit<TableState> {
   /// Concedes the active match.
   Future<void> concede() => submitAction(const ConcedeAction());
 
+  /// Sends a preset [emote] for a seated online player.
+  Future<void> sendEmote(MatchEmote emote) async {
+    final current = state;
+    final repository = _onlineRepository;
+    if (repository == null ||
+        current is! TableActive ||
+        current.mode != .online ||
+        current.projectedState.viewer.seat == null ||
+        current.reconnecting) {
+      return;
+    }
+    try {
+      await repository.send(SendEmoteMessage(emote: emote));
+      // Repository implementations may throw platform-specific transport errors.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      if (!isClosed &&
+          state is TableActive &&
+          (state as TableActive).mode == .online) {
+        emit(
+          (state as TableActive).copyWith(
+            errorBanner: 'Failed to send emote: $error',
+          ),
+        );
+      }
+    }
+  }
+
+  /// Toggles whether incoming preset emotes are muted on the playmat.
+  void toggleMuteEmotes() {
+    final current = state;
+    if (current is! TableActive) return;
+    _emotesMuted = !current.emotesMuted;
+    if (_emotesMuted) _stopEmoteTimer();
+    emit(
+      current.copyWith(
+        emotesMuted: _emotesMuted,
+        clearActiveEmote: _emotesMuted,
+      ),
+    );
+  }
+
   /// Dismisses any visible transient error banner.
   void clearErrorBanner() {
     final current = state;
@@ -852,6 +901,11 @@ class TableCubit extends Cubit<TableState> {
         _p2Connected = p2Connected;
         if (p1Connected) _p1ReconnectDeadlineMs = null;
         if (p2Connected) _p2ReconnectDeadlineMs = null;
+        final prev = state;
+        final emote =
+            !_emotesMuted && prev is TableActive && prev.mode == .online
+            ? prev.activeEmote
+            : null;
         emit(
           TableActive(
             mode: .online,
@@ -863,6 +917,8 @@ class TableCubit extends Cubit<TableState> {
             opponentReconnectDeadlineMs: _opponentReconnectDeadlineFor(
               projected.viewer,
             ),
+            activeEmote: emote,
+            emotesMuted: _emotesMuted,
             legalHints: TableLegalHints.fromProjectedState(projected, _catalog),
           ),
         );
@@ -907,8 +963,23 @@ class TableCubit extends Cubit<TableState> {
         }
       case MatchPongMessage():
         break;
-      case MatchEmoteMessage():
-        break;
+      case MatchEmoteMessage(:final seat, :final emote, :final sentAtMs):
+        final current = state;
+        if (current is! TableActive || current.emotesMuted) break;
+        _stopEmoteTimer();
+        emit(
+          current.copyWith(
+            activeEmote: (seat: seat, emote: emote, sentAtMs: sentAtMs),
+          ),
+        );
+        _emoteTimer = Timer(emoteDisplayDuration, () {
+          _emoteTimer = null;
+          if (!isClosed &&
+              state is TableActive &&
+              (state as TableActive).activeEmote != null) {
+            emit((state as TableActive).copyWith(clearActiveEmote: true));
+          }
+        });
     }
   }
 
@@ -991,6 +1062,7 @@ class TableCubit extends Cubit<TableState> {
 
   void _stopSessionTimers() {
     _cancelReconnect();
+    _stopEmoteTimer();
     _stopReplayTimer();
   }
 
@@ -999,6 +1071,11 @@ class TableCubit extends Cubit<TableState> {
     _reconnecting = _initialConnectSucceeded = false;
     _activeMatchId = null;
     _p1ReconnectDeadlineMs = _p2ReconnectDeadlineMs = null;
+  }
+
+  void _stopEmoteTimer() {
+    _emoteTimer?.cancel();
+    _emoteTimer = null;
   }
 
   void _stopReplayTimer() {
