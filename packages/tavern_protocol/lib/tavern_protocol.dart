@@ -26,6 +26,7 @@ export 'src/menu_options.dart';
 export 'src/online_payments.dart';
 export 'src/online_payments_endpoints.dart';
 export 'src/opening_hours.dart';
+export 'src/opening_hours_editing.dart';
 export 'src/orders.dart';
 export 'src/orders_endpoints.dart';
 export 'src/paid_bills.dart';

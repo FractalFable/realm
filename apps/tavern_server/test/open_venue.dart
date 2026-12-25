@@ -54,6 +54,7 @@ Future<OpenVenue> openVenue(
   final app = createTavernServerApp(
     venue: database.venue,
     branding: database.branding,
+    openingHours: database.openingHours,
     menu: database.menu,
     staff: database.staff,
     menuEditing: database.menuEditing,

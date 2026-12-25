@@ -1,9 +1,11 @@
+import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart' show RelicApp;
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../repositories/venue_repository.dart';
+import '../services/opening_hours_service.dart';
 
 /// Registers the public venue routes. The branding is in the bootstrap route,
 /// which `createRealmApp` adds.
@@ -17,4 +19,26 @@ void registerVenueEndpoints(
     (_, _) async => Ok((await venue.load()).openingHours),
     limiter: limiter,
   );
+}
+
+/// Registers the routes with which admins change the opening hours.
+void registerOpeningHoursEndpoints(
+  RelicApp app,
+  OpeningHoursService hours,
+  AuthService auth,
+) {
+  final admin = SessionAuthenticator.admin(auth);
+  Future<ApiResult<EmptyPayload>> done(Future<ApiResult<void>> change) async =>
+      (await change).map((_) => const EmptyPayload());
+  app
+    ..handleAs(
+      saveWeeklyHours,
+      admin,
+      (_, _, body) => done(hours.saveWeek(body)),
+    )
+    ..handleAs(
+      changeSpecialDays,
+      admin,
+      (_, _, body) => done(hours.changeSpecialDays(body)),
+    );
 }

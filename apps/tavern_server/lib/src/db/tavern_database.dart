@@ -80,6 +80,7 @@ import '../trivia/repositories/trivia_question_repository.dart';
 import '../trivia/services/trivia_service.dart';
 import '../venue/repositories/postgres_venue_repository.dart';
 import '../venue/services/branding_service.dart';
+import '../venue/services/opening_hours_service.dart';
 import '../venue_code/repositories/venue_code_repository.dart';
 import '../venue_code/services/venue_code_service.dart';
 
@@ -149,6 +150,9 @@ final class TavernDatabase._(
 
   /// Changes the venue's name, color and logo.
   late final BrandingService branding = BrandingService(venue);
+
+  /// Changes when the venue is open.
+  late final OpeningHoursService openingHours = OpeningHoursService(venue);
 
   /// Signs staff in and out.
   late final AuthService auth = AuthService(
