@@ -8,6 +8,7 @@ import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
 import 'package:tavern_songs_admin/tavern_songs_admin.dart';
+import 'package:tavern_venue/tavern_venue.dart';
 
 import 'bill_closing.dart';
 import 'cash_up.dart';
@@ -209,10 +210,13 @@ class _StaffShellState extends State<StaffShell> {
         final isLow =
             constraints.maxHeight < 480 && constraints.maxWidth >= 600;
         final hasRail = isLow || constraints.maxWidth >= 1024;
-        final title = Text(
-          '${widget.bootstrap.branding.name} — Staff',
-          key: const ValueKey('tavern_staff_title'),
-          overflow: .ellipsis,
+        final title = BesideVenueLogo(
+          branding: widget.bootstrap.branding,
+          child: Text(
+            '${widget.bootstrap.branding.name} — Staff',
+            key: const ValueKey('tavern_staff_title'),
+            overflow: .ellipsis,
+          ),
         );
         return Scaffold(
           key: const ValueKey('tavern_staff_scaffold'),

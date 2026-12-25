@@ -160,20 +160,24 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
     routes: [
       GoRoute(
         path: '/',
-        builder: (_, _) => AuthGate(
-          heading: VenueTitle(branding: widget.bootstrap.branding),
-          child: StaffShell(bootstrap: widget.bootstrap),
+        builder: (_, _) => _withVenue(
+          (bootstrap) => AuthGate(
+            heading: VenueTitle(branding: bootstrap.branding),
+            child: StaffShell(bootstrap: bootstrap),
+          ),
         ),
       ),
       // Addresses of their own, so that a tablet can always open its display.
       for (final station in PrepStation.values)
         GoRoute(
           path: stationPath(station),
-          builder: (_, _) => AuthGate(
-            heading: VenueTitle(branding: widget.bootstrap.branding),
-            child: StationDisplay(
-              venueName: widget.bootstrap.branding.name,
-              station: station,
+          builder: (_, _) => _withVenue(
+            (bootstrap) => AuthGate(
+              heading: VenueTitle(branding: bootstrap.branding),
+              child: StationDisplay(
+                venueName: bootstrap.branding.name,
+                station: station,
+              ),
             ),
           ),
         ),
@@ -196,6 +200,11 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
       ),
     ],
   );
+
+  /// Builds a page that follows changes to the venue. The router builds pages
+  /// only when the address changes.
+  static Widget _withVenue(Widget Function(VenueBootstrap bootstrap) build) =>
+      Builder(builder: (context) => build(context.watch<VenueBootstrap>()));
 
   @override
   void dispose() {
@@ -229,6 +238,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
     final branding = widget.bootstrap.branding;
     return MultiRepositoryProvider(
       providers: [
+        RepositoryProvider.value(value: widget.bootstrap),
         RepositoryProvider.value(value: widget.authRepository),
         RepositoryProvider.value(value: widget.staffRepository),
         RepositoryProvider.value(value: widget.menuRepository),

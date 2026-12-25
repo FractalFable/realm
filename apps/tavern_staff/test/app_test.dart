@@ -128,6 +128,64 @@ void main() {
     expect(staff.session, isNull);
   });
 
+  testWidgets('an open app follows changes to the branding', (tester) async {
+    final auth = _signedIn();
+    Future<void> pump(VenueBranding branding) async {
+      await tester.pumpWidget(
+        TavernStaffApp(
+          bootstrap: VenueBootstrap(branding: branding),
+          authRepository: auth,
+          staffRepository: FakeStaffRepository(const []),
+          menuRepository: _menu(),
+          tableRepository: FakeTableRepository(const []),
+          orderRepository: FakeOrderBoardRepository(),
+          ticketRepository: FakeTicketRepository(),
+          cashReportRepository: FakeCashReportRepository(),
+          shiftRepository: FakeShiftRepository(),
+          weatherRepository: FakeWeatherRepository(),
+          recipeRepository: FakeRecipeRepository(),
+          assistantRepository: FakeAssistantRepository(),
+          integrationRepository: FakeIntegrationRepository(),
+          healthRepository: _health(),
+          billRepository: FakeBillRepository(),
+          notificationRepository: FakeNotificationRepository(),
+          pushDevice: FakePushDevice(),
+          statisticsRepository: FakeStatisticsRepository(),
+          eventRepository: FakeEventAdminRepository(),
+          photoPicker: FakePhotoPicker(),
+          triviaHostRepository: FakeTriviaHostRepository(),
+          triviaQuestionRepository: FakeTriviaQuestionRepository(),
+          fiscalRepository: FakeFiscalRepository(isOn: false),
+          stockRepository: FakeStockRepository(),
+          venueCodeRepository: FakeVenueCodeRepository(),
+          songRequestRepository: FakeSongRequestRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    const logo = ValueKey('tavern_venue_logo');
+    await pump(_venue.branding);
+    await tester.tap(find.text('Bills'));
+    await tester.pumpAndSettle();
+    final before = Theme.of(tester.element(find.byType(AppBar))).colorScheme;
+    expect(find.byKey(logo), findsNothing);
+
+    await pump(
+      VenueBranding(
+        name: 'Second Venue',
+        primaryColorArgb: 0xFF1B5E20,
+        logoUrl: Uri.parse('https://example.com/logo.png'),
+      ),
+    );
+    expect(find.text('Second Venue — Staff'), findsOneWidget);
+    expect(find.byKey(logo), findsOneWidget);
+    final after = Theme.of(tester.element(find.byType(AppBar))).colorScheme;
+    expect(after.primary, isNot(before.primary));
+    // Still where they were.
+    expect(find.byType(BillsScreen), findsOneWidget);
+  });
+
   testWidgets('staff see the code for guests and takeaway among the orders', (
     tester,
   ) async {

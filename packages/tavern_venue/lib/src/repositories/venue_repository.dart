@@ -5,7 +5,8 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 /// Where the apps get the venue's details.
 abstract interface class VenueRepository {
-  /// Fetches the branding and what the venue offers.
+  /// Fetches the branding and what the venue offers. An uploaded logo is at the
+  /// address in the branding.
   Future<ApiResult<VenueBootstrap>> fetchBootstrap();
 
   /// Fetches when the venue is open.
@@ -20,8 +21,14 @@ final class ApiVenueRepository implements VenueRepository {
   final ApiClient _api;
 
   @override
-  Future<ApiResult<VenueBootstrap>> fetchBootstrap() =>
-      _api.call(getVenueBootstrap, const EmptyPayload());
+  Future<ApiResult<VenueBootstrap>> fetchBootstrap() async {
+    final result = await _api.call(getVenueBootstrap, const EmptyPayload());
+    return result.map(
+      (bootstrap) => bootstrap.copyWith(
+        branding: bootstrap.brandingAt(_api.config.endpoint),
+      ),
+    );
+  }
 
   @override
   Future<ApiResult<OpeningHoursDto>> fetchOpeningHours() =>

@@ -51,6 +51,35 @@ void main() {
     expect: () => [const VenueLoading(), VenueReady(second)],
   );
 
+  blocTest<VenueCubit, VenueState>(
+    'refreshes without a pause, and keeps the venue if that fails',
+    build: () => VenueCubit(
+      FakeVenueRepository(
+        bootstraps: [
+          Future.value(Ok(first)),
+          Future.value(Err(offline)),
+          Future.value(Ok(second)),
+        ],
+      ),
+    ),
+    act: (cubit) async {
+      await cubit.load();
+      await cubit.refresh();
+      expect(cubit.state, VenueReady(first));
+      await cubit.refresh();
+    },
+    expect: () => [const VenueLoading(), VenueReady(first), VenueReady(second)],
+  );
+
+  blocTest<VenueCubit, VenueState>(
+    'a refresh that fails before there is a venue says so',
+    build: () => VenueCubit(
+      FakeVenueRepository(bootstraps: [Future.value(Err(offline))]),
+    ),
+    act: (cubit) => cubit.refresh(),
+    expect: () => [VenueFailure(offline)],
+  );
+
   for (final (name, result, expected)
       in <(String, ApiResult<OpeningHoursDto>, OpeningHoursState)>[
         ('loads the hours', Ok(hours), OpeningHoursReady(hours)),
@@ -94,7 +123,7 @@ void main() {
       openingHours: [open.future],
     );
     final cubits = (VenueCubit(repository), OpeningHoursCubit(repository));
-    final loads = [cubits.$1.load(), cubits.$2.load()];
+    final loads = [cubits.$1.load(), cubits.$1.refresh(), cubits.$2.load()];
     await cubits.$1.close();
     await cubits.$2.close();
     venue.complete(Ok(first));
