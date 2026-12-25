@@ -77,6 +77,7 @@ Future<OpenVenue> openVenue(
     venueCode: database.venueCode,
     takeaway: await database.takeaway('Europe/London', clock: clock),
     songs: database.songs,
+    health: database.health,
     capabilities: VenueCapabilities(
       onlineOrderingEnabled: onlineOrdering,
       itemOptionsEnabled: itemOptions,

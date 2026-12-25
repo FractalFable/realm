@@ -1,34 +1,46 @@
 import 'package:realm_core/realm_core.dart';
 
+import '../../health/service_watch.dart';
 import '../pos_fiscal_provider.dart';
 import '../sales/till_reports.dart';
 import 'eblagajna_client.dart';
 import 'eblagajna_provider.dart';
 import 'eblagajna_reports.dart';
 
+typedef _OpenTill = ({String key, EblagajnaClient client, ServiceWatch watch});
+
 /// The venue's eBlagajna, with whatever key there is just now.
 class EblagajnaTill(
   /// The saved key, or `null` if there is none.
-  final Future<String?> Function() _key,
-) {
-  ({String key, EblagajnaClient client})? _open;
+  final Future<String?> Function() _key, {
+
+  /// Gives what notes how the calls with a key go.
+  required final ServiceWatch Function(String key) _watch,
+}) {
+  _OpenTill? _open;
 
   /// The till, or `null` without a key that can be one.
   Future<PosFiscalProvider?> current() async => switch (await _client()) {
     null => null,
-    final client => EblagajnaProvider(client),
+    (:final client, :final watch, key: _) => WatchedTill(
+      EblagajnaProvider(client),
+      watch,
+    ),
   };
 
   /// The till's sales reports, or `null` without a key that can be one.
   Future<TillReports?> reports() async => switch (await _client()) {
     null => null,
-    final client => EblagajnaReports(client),
+    (:final client, :final watch, key: _) => WatchedTillReports(
+      EblagajnaReports(client),
+      watch,
+    ),
   };
 
-  Future<EblagajnaClient?> _client() async {
+  Future<_OpenTill?> _client() async {
     final key = await _key();
-    if (_open case (key: final known, :final client) when known == key) {
-      return client;
+    if (_open case final open? when open.key == key) {
+      return open;
     }
     // Without closing the old one, because the worker may be about to use it.
     // It keeps no connections.
@@ -37,9 +49,11 @@ class EblagajnaTill(
     if (account == null) {
       return null;
     }
-    final client = EblagajnaClient(account);
-    _open = (key: key!, client: client);
-    return client;
+    return _open = (
+      key: key!,
+      client: EblagajnaClient(account),
+      watch: _watch(key),
+    );
   }
 
   /// Reads the key `eblagajna:<server>:<business>:<client>:<secret>`, a

@@ -39,6 +39,9 @@ import '../fiscal/sales/till_sales_repository.dart';
 import '../fiscal/sales/till_sales_worker.dart';
 import '../fiscal/services/fiscal_service.dart';
 import '../fiscal/services/fiscal_worker.dart';
+import '../health/repositories/server_health_repository.dart';
+import '../health/service_watch.dart';
+import '../health/services/server_health_service.dart';
 import '../integrations/integration_settings.dart';
 import '../integrations/repositories/integration_repository.dart';
 import '../integrations/services/integration_service.dart';
@@ -48,6 +51,7 @@ import '../menu/services/menu_edit_service.dart';
 import '../orders/repositories/order_repository.dart';
 import '../orders/services/order_service.dart';
 import '../payments/besteron.dart';
+import '../payments/payment_provider.dart';
 import '../payments/repositories/online_payment_repository.dart';
 import '../payments/services/online_payment_service.dart';
 import '../push/repositories/push_repository.dart';
@@ -267,10 +271,40 @@ final class TavernDatabase._(
     venueId: _integrationKeys.venueId,
     publicUrl: _publicUrl,
     http: _http,
+    onOutcome: (outcome, host, sentAt) =>
+        health.watch(.notifications).note(switch (outcome) {
+          // Browsers go, which is not the push service's fault.
+          .sent || .gone => null,
+          .unavailable => (problem: .unavailable, detail: host),
+          .refused => (problem: .failed, detail: host),
+        }, askedAt: sentAt),
+  );
+
+  /// Whether the server and what it depends on are working. The server has
+  /// started when somebody first asks for this.
+  late final ServerHealthService health = ServerHealthService(
+    ServerHealthRepository(_pool),
+    integrations,
+    keyed: {
+      .payments: (
+        provider: .payments,
+        isKey: (key) => Besteron.tryParse(key, client: _client) != null,
+      ),
+      .till: (
+        provider: .posFiscal,
+        isKey: (key) => EblagajnaTill.accountIn(key) != null,
+      ),
+      .assistant: (
+        provider: .aiLlm,
+        isKey: (key) => openLlm(key, client: _client) != null,
+      ),
+    },
+    canNotify: () async => (await push.key()).publicKey != null,
   );
 
   late final EblagajnaTill _till = EblagajnaTill(
     () => integrations.keyFor(.posFiscal),
+    watch: (key) => health.watch(.till, key: key),
   );
 
   late final _tillSales = TillSalesRepository(_pool);
@@ -325,7 +359,10 @@ final class TavernDatabase._(
   /// Answers questions of staff.
   late final AssistantService assistant = AssistantService(
     loadKey: () => integrations.keyFor(.aiLlm),
-    open: (key) => openLlm(key, client: _client),
+    open: (key) => switch (openLlm(key, client: _client)) {
+      null => null,
+      final llm => WatchedLlm(llm, health.watch(.assistant, key: key)),
+    },
     lookups: AssistantLookups(
       menu: menu.load,
       stock: stock.load,
@@ -344,12 +381,21 @@ final class TavernDatabase._(
       OnlinePaymentService(
         OnlinePaymentRepository(_pool),
         loadKey: () => integrations.keyFor(.payments),
-        open: (key) =>
-            Besteron.tryParse(key, client: _client, standIn: besteronStandIn),
+        open: (key) => paymentProvider(key, standIn: besteronStandIn),
         venueName: () async => (await venue.load()).branding.name,
         publicUrl: _publicUrl,
         onChanged: () => live.publish(billsChangedEvent),
       );
+
+  /// The payment service that [key] is for, or `null` if there is none.
+  PaymentProvider? paymentProvider(String key, {Uri? standIn}) =>
+      switch (Besteron.tryParse(key, client: _client, standIn: standIn)) {
+        null => null,
+        final besteron => WatchedPayments(
+          besteron,
+          health.watch(.payments, key: key),
+        ),
+      };
 
   /// Calls outside services.
   final http.Client _client = http.Client();

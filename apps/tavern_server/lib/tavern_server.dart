@@ -17,6 +17,8 @@ import 'src/events/endpoints/event_endpoints.dart';
 import 'src/events/services/event_service.dart';
 import 'src/fiscal/endpoints/fiscal_endpoints.dart';
 import 'src/fiscal/services/fiscal_service.dart';
+import 'src/health/endpoints/server_health_endpoints.dart';
+import 'src/health/services/server_health_service.dart';
 import 'src/integrations/endpoints/integration_endpoints.dart';
 import 'src/integrations/services/integration_service.dart';
 import 'src/menu/endpoints/menu_edit_endpoints.dart';
@@ -89,6 +91,9 @@ export 'src/fiscal/sales/till_sales_repository.dart';
 export 'src/fiscal/sales/till_sales_worker.dart';
 export 'src/fiscal/services/fiscal_service.dart';
 export 'src/fiscal/services/fiscal_worker.dart';
+export 'src/health/repositories/server_health_repository.dart';
+export 'src/health/service_watch.dart';
+export 'src/health/services/server_health_service.dart';
 export 'src/integrations/integration_settings.dart';
 export 'src/integrations/services/integration_service.dart';
 export 'src/menu/repositories/menu_edit_repository.dart';
@@ -157,6 +162,7 @@ export 'src/weather/weather_provider.dart';
 /// With [venueCode], guests at a table need the code that they can read in the
 /// venue, if [capabilities] has it turned on.
 /// Guests at a table can ask for [songs], if [capabilities] has them turned on.
+/// Admins see in [health] whether all of this is working.
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
@@ -186,6 +192,7 @@ RelicApp createTavernServerApp({
   VenueCodeService? venueCode,
   TakeawayService? takeaway,
   SongService? songs,
+  ServerHealthService? health,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
 }) {
@@ -321,6 +328,9 @@ RelicApp createTavernServerApp({
             staff.auth,
             reads: reads(),
           );
+        }
+        if (health != null) {
+          registerServerHealthEndpoints(app, health, staff.auth);
         }
         if (live != null) {
           app.serveLive(

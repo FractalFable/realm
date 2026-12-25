@@ -276,6 +276,8 @@ Future<void> _serve() async {
   }
   final weatherClient = http.Client();
   try {
+    // From now on it counts how long the server has been running.
+    final health = database?.health;
     final needsVenue =
         await database?.venue.load() == InMemoryVenueRepository.placeholder;
     final onlinePayments = database?.onlinePayments(
@@ -309,15 +311,19 @@ Future<void> _serve() async {
       calls: database?.calls,
       onlinePayments: onlinePayments,
       assistant: database?.assistant,
-      weather: weatherPlace == null
+      // Only staff see it, and there are none without a database.
+      weather: weatherPlace == null || health == null
           ? null
           : WeatherService(
-              MetNorway(
-                weatherClient,
-                place: weatherPlace,
-                publicUrl: publicUrl!,
+              health.watchWeather(
+                MetNorway(
+                  weatherClient,
+                  place: weatherPlace,
+                  publicUrl: publicUrl!,
+                ),
               ),
             ),
+      health: health,
       live: database?.live,
       push: database?.push,
       venueCode: database?.venueCode,
