@@ -195,6 +195,29 @@ UPDATE order_lines SET options = '[
     );
   });
 
+  test('keeps the name of a guest who collects an order', () async {
+    await order();
+    final OpenBillsDto(bills: [bill]) = await venue.database.bills.open();
+    const maja = GuestTableDto(name: 'Maja', zone: null, isTakeaway: true);
+    final json = bill.toJson()
+      ..['table'] = BillTableDto(id: bill.id, table: maja).toJson();
+    lookups = AssistantLookups(
+      menu: venue.database.menu.load,
+      stock: venue.database.stock.load,
+      recipes: venue.database.recipes.load,
+      bills: () async =>
+          OpenBillsDto(bills: [BillDto.fromJson(json)], tables: const []),
+      calls: () async => TableCallListDto(const []),
+      sales: venue.database.statistics.sales,
+    );
+    final answer = await text('look_up_open_tables');
+    expect(answer, isNot(contains('Maja')));
+    final [line] = decode(answer);
+    expect(line['takeaway'], isTrue);
+    expect(line, isNot(contains('table')));
+    expect(line['orders'], [containsPair('number', bill.orders.single.number)]);
+  });
+
   test('says what is paid, given back, and being paid online', () async {
     final (item, token) = await order();
     final pool = Pool<void>.withUrl(venue.databaseUrl);

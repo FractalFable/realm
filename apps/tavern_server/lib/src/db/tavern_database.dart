@@ -150,7 +150,9 @@ final class TavernDatabase._(
   late final OrderService orders = OrderService(
     OrderRepository(_pool),
     onChanged: () => live.publish(ordersChangedEvent),
-    onPlaced: (order) => unawaited(push.notify(.order, order.table)),
+    onPlaced: (order) => unawaited(
+      push.notify(order.table.isTakeaway ? .takeaway : .order, order.table),
+    ),
   );
 
   /// What the bar and the kitchen have to make.

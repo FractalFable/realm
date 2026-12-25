@@ -16,6 +16,9 @@ enum StaffNotice {
   /// A guest has ordered.
   order,
 
+  /// A guest has ordered something to take away.
+  takeaway,
+
   /// A guest wants somebody to come.
   waiter,
 
@@ -28,7 +31,8 @@ typedef _Sender = ({SenderKey key, WebPushClient client});
 /// Notifies the staff's phones and tablets, also while the app is closed.
 ///
 /// Whoever holds a locked phone can read a notification. So it says only what
-/// happened and at which table: never what was ordered, a price, or a name.
+/// happened and at which table: never what was ordered, a price, or a name. For
+/// takeaway, there is only a name, so it says nothing but that.
 class PushService(
   final PushRepository _browsers, {
 
@@ -91,8 +95,7 @@ class PushService(
         }
         final text = jsonEncode({
           'notice': notice.name,
-          'table': table.name,
-          'zone': table.zone,
+          if (!table.isTakeaway) ...{'table': table.name, 'zone': table.zone},
         });
         final sending = <Future<void>>[];
         for (final browser in browsers) {
