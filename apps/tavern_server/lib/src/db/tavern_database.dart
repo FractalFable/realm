@@ -86,6 +86,7 @@ import '../venue/services/branding_service.dart';
 import '../venue/services/opening_hours_service.dart';
 import '../venue_code/repositories/venue_code_repository.dart';
 import '../venue_code/services/venue_code_service.dart';
+import 'venue_clock.dart';
 
 /// Tavern's Postgres database, with every migration applied.
 final class TavernDatabase._(
@@ -203,20 +204,12 @@ final class TavernDatabase._(
   Future<TakeawayService> takeaway(
     String timeZone, {
     DateTime Function() clock = DateTime.now,
-  }) async {
-    final repository = TakeawayRepository(_pool, timeZone: timeZone);
-    if (!await repository.knowsTimeZone()) {
-      throw StateError(
-        'TIME_ZONE must be a name such as Europe/London, not "$timeZone".',
-      );
-    }
-    return TakeawayService(
-      repository,
-      venue,
-      onChanged: () => live.publish(takeawayChangedEvent),
-      clock: clock,
-    );
-  }
+  }) async => TakeawayService(
+    TakeawayRepository(_pool),
+    venue,
+    await VenueClock.open(_pool, timeZone: timeZone, clock: clock),
+    onChanged: () => live.publish(takeawayChangedEvent),
+  );
 
   /// What the bar and the kitchen have to make.
   late final TicketService tickets = TicketService(
