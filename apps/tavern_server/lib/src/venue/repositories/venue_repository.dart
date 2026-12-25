@@ -11,6 +11,10 @@ import '../../config/json_file.dart';
 class Venue({
   required final VenueBranding branding,
   OpeningHoursDto? openingHours,
+
+  /// The id of the logo that an admin uploaded, or `null` if there is none. It
+  /// wins over the address in [branding].
+  final String? logoId,
 }) {
   /// When the venue is open. Empty if the operator has not said.
   final OpeningHoursDto openingHours = openingHours ?? OpeningHoursDto();
@@ -19,13 +23,14 @@ class Venue({
   bool operator ==(Object other) =>
       other is Venue &&
       other.branding == branding &&
-      other.openingHours == openingHours;
+      other.openingHours == openingHours &&
+      other.logoId == logoId;
 
   @override
-  int get hashCode => Object.hash(branding, openingHours);
+  int get hashCode => Object.hash(branding, openingHours, logoId);
 
   @override
-  String toString() => 'Venue($branding, $openingHours)';
+  String toString() => 'Venue($branding, $openingHours, $logoId)';
 }
 
 /// Where the server reads the venue's details from.

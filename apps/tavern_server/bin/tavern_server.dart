@@ -223,8 +223,8 @@ WeatherProvider? _readWeather(http.Client client, {required Uri? publicUrl}) {
 }
 
 const _venueHint =
-    'No venue details yet, so guests see a placeholder. Add them with '
-    '`tavern_server import-venue <file>`.';
+    'No venue details yet, so guests see a placeholder. Admins can add them in '
+    'the staff app, or import them with `tavern_server import-venue <file>`.';
 
 String _unreadableHint(List<IntegrationProvider> providers) =>
     'The saved API keys for ${providers.map((p) => p.name).join(', ')} cannot be '
@@ -291,7 +291,8 @@ Future<void> _serve() async {
     // From now on it counts how long the server has been running.
     final health = database?.health;
     final needsVenue =
-        await database?.venue.load() == InMemoryVenueRepository.placeholder;
+        (await database?.venue.load())?.branding ==
+        InMemoryVenueRepository.placeholder.branding;
     final onlinePayments = database?.onlinePayments(
       besteronStandIn: besteronStandIn,
     );
@@ -314,6 +315,7 @@ Future<void> _serve() async {
       cashReports: database?.cashReports,
       shifts: database?.shifts,
       recipes: database?.recipes,
+      branding: database?.branding,
       events: database?.eventPublishing,
       trivia: database?.trivia,
       statistics: database?.statistics,

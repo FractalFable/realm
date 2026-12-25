@@ -52,6 +52,8 @@ Future<OpenVenue> openVenue(
   await database.menu.replace(readMenuFile(File('example/menu.json')));
   final onlinePayments = database.onlinePayments(besteronStandIn: besteron);
   final app = createTavernServerApp(
+    venue: database.venue,
+    branding: database.branding,
     menu: database.menu,
     staff: database.staff,
     menuEditing: database.menuEditing,

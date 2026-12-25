@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:postgres/postgres.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../db/uuid.dart';
 import 'venue_repository.dart';
 
 /// Keeps the venue's details in Postgres.
@@ -10,24 +13,29 @@ final class PostgresVenueRepository(final Pool<void> _database)
   @override
   Future<Venue> load() async {
     // One statement, so details that are being replaced are never half read.
-    final rows = await _database.execute('''
-SELECT name, primary_color_argb, tagline, logo_url,
+    final rows = await _database.execute(
+      '''
+SELECT name, primary_color_argb, tagline, logo_url, venue_logo.id AS logo_id,
   (SELECT jsonb_agg(p) FROM opening_periods p) AS weekly,
   (SELECT jsonb_agg(jsonb_build_object(
       'day', d.day, 'note', d.note,
       'periods', (SELECT jsonb_agg(p) FROM special_periods p WHERE p.day = d.day)
     )) FROM special_days d) AS special_days
-FROM venue''');
-    if (rows.isEmpty) {
-      return InMemoryVenueRepository.placeholder;
-    }
+FROM (VALUES (1)) AS one LEFT JOIN venue ON true LEFT JOIN venue_logo ON true''',
+    );
     final columns = rows.single.toColumnMap();
+    final logoId = columns['logo_id'] as String?;
+    if (columns['name'] == null) {
+      final Venue(:branding) = InMemoryVenueRepository.placeholder;
+      return Venue(branding: branding, logoId: logoId);
+    }
     final weekly = <Weekday, List<OpeningPeriod>>{};
     for (final row in _rows(columns['weekly'])) {
       final day = Weekday.values[(row['weekday']! as int) - 1];
       (weekly[day] ??= []).add(_period(row));
     }
     return Venue(
+      logoId: logoId,
       branding: VenueBranding(
         name: columns['name']! as String,
         primaryColorArgb: columns['primary_color_argb']! as int,
@@ -56,7 +64,53 @@ FROM venue''');
     );
   }
 
-  /// Replaces all details with [venue], or changes nothing if that fails.
+  /// Changes the name, the color and the tagline, and nothing else.
+  Future<void> saveBranding({
+    required String name,
+    required int primaryColorArgb,
+    required String? tagline,
+  }) => _database.execute(
+    Sql.named('''
+INSERT INTO venue (name, primary_color_argb, tagline)
+VALUES (@name, @color:int8, @tagline)
+ON CONFLICT (only_row) DO UPDATE SET name = excluded.name,
+  primary_color_argb = excluded.primary_color_argb,
+  tagline = excluded.tagline'''),
+    parameters: {'name': name, 'color': primaryColorArgb, 'tagline': tagline},
+  );
+
+  /// Gives the venue the logo in [file], instead of any that it had.
+  Future<void> setLogo(Uint8List file) => _database.runTx((tx) async {
+    // First, as an import does, so that neither waits for the other.
+    await tx.execute('UPDATE venue SET logo_url = NULL');
+    await tx.execute(
+      Sql.named('''
+INSERT INTO venue_logo (id, file) VALUES (gen_random_uuid(), @file:bytea)
+ON CONFLICT (only_row) DO UPDATE SET id = excluded.id, file = excluded.file'''),
+      parameters: {'file': file},
+    );
+  });
+
+  /// Leaves the venue without a logo.
+  Future<void> deleteLogo() => _database.runTx((tx) async {
+    await tx.execute('UPDATE venue SET logo_url = NULL');
+    await tx.execute('DELETE FROM venue_logo');
+  });
+
+  /// The logo with this [id], or `null` if the venue does not have it.
+  Future<Uint8List?> logoFile(String id) async {
+    if (!isUuid(id)) {
+      return null;
+    }
+    final rows = await _database.execute(
+      Sql.named('SELECT file FROM venue_logo WHERE id = @id:uuid'),
+      parameters: {'id': id},
+    );
+    return rows.firstOrNull?.first as Uint8List?;
+  }
+
+  /// Replaces all details with [venue], or changes nothing if that fails. An
+  /// uploaded logo stays, unless [venue] says where another one is.
   Future<void> replace(Venue venue) => _database.runTx((tx) async {
     // Guests can still read the old details while a second import waits here.
     await tx.execute('LOCK TABLE venue IN SHARE ROW EXCLUSIVE MODE');
@@ -75,6 +129,9 @@ VALUES (@name, @color:int8, @tagline, @logoUrl)'''),
         'logoUrl': branding.logoUrl?.toString(),
       },
     );
+    if (branding.logoUrl != null) {
+      await tx.execute('DELETE FROM venue_logo');
+    }
     for (final MapEntry(key: day, value: periods)
         in openingHours.weekly.entries) {
       for (final period in periods) {
