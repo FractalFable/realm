@@ -20,6 +20,7 @@ void main() {
   Future<void> pump(
     WidgetTester tester, {
     bool isAdmin = true,
+    bool hasOptions = true,
     Brightness brightness = .light,
     int seed = 0xFF6B2D5C,
     Size size = const Size(390, 844),
@@ -38,7 +39,7 @@ void main() {
         home: Scaffold(
           body: BlocProvider.value(
             value: cubit,
-            child: MenuAdminScreen(isAdmin: isAdmin),
+            child: MenuAdminScreen(isAdmin: isAdmin, hasOptions: hasOptions),
           ),
         ),
       ),
@@ -53,8 +54,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> type(WidgetTester tester, String field, String text) =>
-      tester.enterText(_key('${field}_field'), text);
+  Future<void> type(WidgetTester tester, String field, String text) async {
+    await tester.enterText(_key('${field}_field'), text);
+    await tester.pumpAndSettle(); // Scrolls to the field.
+  }
 
   List<MenuItemDto> items([int category = 0]) =>
       repository.menu.categories[category].items;
@@ -279,6 +282,132 @@ void main() {
     expect(items().single.price, Money(minorUnits: 900, currencyCode: 'JPY'));
   });
 
+  testWidgets('all staff can mark an option as sold out', (tester) async {
+    repository.menu = milkMenu;
+    await pump(tester, isAdmin: false);
+    expect(find.text('Pick 1'), findsOneWidget);
+    expect(find.text('free · Milk'), findsOneWidget);
+    expect(find.text('+€0.50'), findsOneWidget);
+    expect(_key('add_group_button'), findsNothing);
+    expect(_key('group_menu_milk'), findsNothing);
+    await tap(tester, 'available_oat');
+    expect(repository.menu.optionGroups.single.options.last.isAvailable, false);
+    expect(find.text('+€0.50 · Sold out'), findsOneWidget);
+  });
+
+  testWidgets('a venue without options sees nothing about them', (
+    tester,
+  ) async {
+    repository.menu = milkMenu;
+    await pump(tester, hasOptions: false);
+    expect(find.text('House lager'), findsOneWidget);
+    expect(find.text('Choices and extras'), findsNothing);
+    expect(find.text('Oat milk'), findsNothing);
+  });
+
+  testWidgets('adds a group of options, once the form is right', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tap(tester, 'add_group_button');
+    await type(tester, 'option_0_price', 'x');
+    await tap(tester, 'save_button');
+    expect(
+      find.text('Enter a name in at least one language.'),
+      findsNWidgets(6),
+    );
+    expect(find.text('Enter a price such as 4.55.'), findsOneWidget);
+
+    await type(tester, 'name_en', 'Extras');
+    await type(tester, 'option_0_name_en', 'Cheese');
+    await type(tester, 'option_0_price', '1.20');
+    await tap(tester, 'option_0_allergen_milk');
+    await type(tester, 'option_1_name_en', 'Bacon');
+    await tap(tester, 'add_option_button');
+    await type(tester, 'option_2_name_sl', 'Čebula');
+    await tap(tester, 'max_field');
+    await tester.tap(find.text('3').last);
+    await tester.pumpAndSettle();
+    await tap(tester, 'min_field');
+    await tester.tap(find.text('0').last);
+    await tester.pumpAndSettle();
+    await tap(tester, 'option_1_up_button');
+    repository.errors.add(offline);
+    await tap(tester, 'save_button');
+    expect(_key('error'), findsOneWidget);
+    await tap(tester, 'save_button');
+    expect(_key('save_dialog'), findsNothing);
+
+    final group = repository.menu.optionGroups.single;
+    expect((group.min, group.max), (0, 3));
+    expect(
+      [for (final option in group.options) option.name.resolve('en')],
+      ['Bacon', 'Cheese', 'Čebula'],
+    );
+    expect(
+      [for (final option in group.options) option.price.minorUnits],
+      [0, 120, 0],
+    );
+    expect(group.options[1].allergens, {Allergen.milk});
+    expect(find.text('Optional, up to 3'), findsOneWidget);
+  });
+
+  testWidgets('no group asks for more than it has', (tester) async {
+    repository.menu = milkMenu;
+    await pump(tester);
+    await tap(tester, 'group_menu_milk');
+    await tap(tester, 'edit');
+    await tap(tester, 'min_field');
+    await tester.tap(find.text('2').last);
+    await tester.pumpAndSettle();
+    await tap(tester, 'save_button');
+    expect(find.textContaining('at least as many as above'), findsOneWidget);
+    await tap(tester, 'option_0_remove_button');
+    expect(_key('option_0_remove_button'), findsNothing);
+    await tap(tester, 'save_button');
+    final group = repository.menu.optionGroups.single;
+    expect((group.min, group.max), (1, 1));
+    expect(group.options, [oat]);
+  });
+
+  testWidgets('saving an unchanged group changes nothing', (tester) async {
+    repository.menu = milkMenu.withOptionAvailability(
+      'oat',
+      isAvailable: false,
+    );
+    final before = repository.menu;
+    await pump(tester);
+    await tap(tester, 'group_menu_milk');
+    await tap(tester, 'edit');
+    await tap(tester, 'save_button');
+    expect(_key('save_dialog'), findsNothing);
+    expect(repository.menu, before);
+  });
+
+  testWidgets('deletes a group', (tester) async {
+    repository.menu = milkMenu;
+    await pump(tester);
+    await tap(tester, 'group_menu_milk');
+    await tap(tester, 'delete');
+    await tap(tester, 'confirm_button');
+    expect(repository.menu, sampleMenu);
+  });
+
+  testWidgets('a menu that starts with options can be in any currency', (
+    tester,
+  ) async {
+    repository.menu = MenuDto(categories: const []);
+    await pump(tester);
+    await tap(tester, 'add_group_button');
+    await type(tester, 'name_en', 'Size');
+    await type(tester, 'option_0_name_en', 'Small');
+    await type(tester, 'option_1_name_en', 'Large');
+    await type(tester, 'option_1_price', '200');
+    await type(tester, 'currency', 'jpy');
+    await tap(tester, 'save_button');
+    expect(repository.menu.currencyCode, 'JPY');
+  });
+
   testWidgets('can retry, and says when a refresh fails', (tester) async {
     repository.errors.add(offline);
     await pump(tester);
@@ -293,8 +422,10 @@ void main() {
   testWidgets('speaks Slovenian', (tester) async {
     tester.platformDispatcher.localeTestValue = const Locale('sl');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    repository.menu = milkMenu;
     await pump(tester);
     expect(find.text('Hišno pivo'), findsOneWidget);
+    expect(find.text('Izbira: 1'), findsOneWidget);
     await tap(tester, 'item_menu_lager');
     await tap(tester, 'edit');
     expect(find.text('3,80'), findsOneWidget);
@@ -314,6 +445,7 @@ void main() {
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       }
 
+      repository.menu = milkMenu;
       await pump(tester, brightness: brightness, seed: seed, size: size);
       await check();
       await tap(tester, 'item_menu_lemonade');
@@ -325,6 +457,13 @@ void main() {
       await tap(tester, 'cancel_button');
       await tap(tester, 'item_menu_lemonade');
       await tap(tester, 'delete');
+      await check();
+      await tap(tester, 'cancel_button');
+      await tap(tester, 'group_menu_milk');
+      await tap(tester, 'edit');
+      await check();
+      await type(tester, 'option_1_price', '');
+      await tap(tester, 'save_button'); // Shows an error.
       await check();
       semantics.dispose();
     });

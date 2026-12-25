@@ -10,6 +10,7 @@ import 'menu_admin_controls.dart';
 import 'menu_admin_strings.dart';
 import 'menu_dialogs.dart';
 import 'menu_item_dialog.dart';
+import 'option_groups_section.dart';
 
 /// The menu for staff. Everyone can mark items as sold out, and admins can
 /// change the rest.
@@ -17,10 +18,17 @@ import 'menu_item_dialog.dart';
 /// Needs a [MenuAdminCubit] above it.
 class MenuAdminScreen extends StatelessWidget {
   /// Creates the screen for an admin, or for someone else.
-  const MenuAdminScreen({required this.isAdmin, super.key});
+  const MenuAdminScreen({
+    required this.isAdmin,
+    this.hasOptions = false,
+    super.key,
+  });
 
   /// Whether to show what only admins can do. The server checks it too.
   final bool isAdmin;
+
+  /// Whether the venue uses choices and extras.
+  final bool hasOptions;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +79,8 @@ class MenuAdminScreen extends StatelessWidget {
                       category: category,
                       isAdmin: isAdmin,
                     ),
+                  if (hasOptions && (isAdmin || menu.optionGroups.isNotEmpty))
+                    OptionGroupsSection(menu: menu, isAdmin: isAdmin),
                 ],
               ),
             ),
