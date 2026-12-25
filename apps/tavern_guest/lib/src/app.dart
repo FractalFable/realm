@@ -399,7 +399,8 @@ class _Ordering extends StatelessWidget {
   );
 }
 
-/// Switches to the other language, named in that language.
+/// Shows the language, and offers the others. Each is named in itself, so that
+/// guests find theirs in a language that they cannot read.
 class _LanguageButton extends StatelessWidget {
   const _LanguageButton({required this.language, required this.onChanged});
 
@@ -408,16 +409,39 @@ class _LanguageButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (other, label) = switch (language) {
-      .en => (MenuLanguage.sl, 'Slovenščina'),
-      .sl => (MenuLanguage.en, 'English'),
-    };
-    return Semantics(
-      identifier: 'tavern_guest_language_button',
-      child: TextButton(
-        key: const ValueKey('tavern_guest_language_button'),
-        onPressed: () => onChanged(other),
-        child: Text(label),
+    final ownName = GuestLanguage.values.byName(language.name).ownName;
+    return MenuAnchor(
+      menuChildren: [
+        for (final GuestLanguage(:name, :ownName) in GuestLanguage.values)
+          Semantics(
+            // Or a screen reader reads it as if it were in the present one.
+            localeForSubtree: Locale(name),
+            container: true,
+            child: MergeSemantics(
+              child: Semantics(
+                identifier: 'tavern_guest_language_$name',
+                selected: name == language.name,
+                child: MenuItemButton(
+                  key: ValueKey('tavern_guest_language_$name'),
+                  leadingIcon: Icon(name == language.name ? Icons.check : null),
+                  onPressed: () => onChanged(MenuLanguage.fromCode(name)),
+                  child: Text(ownName),
+                ),
+              ),
+            ),
+          ),
+      ],
+      builder: (context, menu, _) => Semantics(
+        identifier: 'tavern_guest_language_button',
+        child: TextButton.icon(
+          key: const ValueKey('tavern_guest_language_button'),
+          icon: const Icon(Icons.language),
+          label: Text(
+            ownName,
+            semanticsLabel: '${language.language}: $ownName',
+          ),
+          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+        ),
       ),
     );
   }

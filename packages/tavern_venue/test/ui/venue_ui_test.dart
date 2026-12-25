@@ -9,6 +9,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_venue/src/ui/venue_strings.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
 const _hoursButton = ValueKey('tavern_venue_hours_button');
@@ -152,6 +153,30 @@ void main() {
     expect(find.text('Petek'), findsOneWidget);
     expect(find.text('25. 12. 2026'), findsOneWidget);
     expect(find.text('Božič'), findsOneWidget);
+  });
+
+  testWidgets('has its texts and dates in every language', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final (language, closed, friday, date) in [
+      (GuestLanguage.en, 'Closed today', 'Friday', 'Dec 25, 2026'),
+      (GuestLanguage.sl, 'Danes zaprto', 'Petek', '25. 12. 2026'),
+      (GuestLanguage.de, 'Heute geschlossen', 'Freitag', '25.12.2026'),
+      (GuestLanguage.it, 'Oggi chiuso', 'Venerdì', '25/12/2026'),
+      (GuestLanguage.hr, 'Danas zatvoreno', 'Petak', '25. 12. 2026.'),
+    ]) {
+      await pumpHours(
+        tester,
+        language: language.name,
+        now: DateTime(2026, 12, 25, 23),
+      );
+      expect(find.text(closed), findsOneWidget);
+      await tester.tap(find.byKey(_hoursButton));
+      await tester.pumpAndSettle();
+      expect(find.text(friday), findsOneWidget);
+      expect(find.text(date), findsOneWidget);
+    }
+    expect(VenueStrings.values, hasLength(GuestLanguage.values.length));
   });
 
   testWidgets('follows the clock past midnight and closing time', (

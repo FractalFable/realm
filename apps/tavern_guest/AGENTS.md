@@ -8,5 +8,6 @@
 - **Songs**: with a scanned code and the capability `songRequestsEnabled`, also if guests cannot order.
 - **Events and photos**: only with the capability `eventsEnabled`, which needs a server with a database.
 - **Pub quiz**: only with a scanned code and the capability `triviaEnabled`, also if the venue takes no orders; the button appears once staff open a quiz. `/quiz` is the big screen for a television, without a code, and `/quiz?lang=sl` that in Slovenian.
+- **Languages**: those of `GuestLanguage`. It starts in the one the guest chose last, else that of the browser, else English. A text that the venue has not translated shows in English, or in another language it has. Texts of the app must not fall back: add each new one in every language.
 - **Invariants**: Thin shell only (features live in `tavern_<feature>` packages); calls the server on its own origin; web-compatible; zero hardcoded venue brands or `http(s)://` URLs in `lib/`; `ValueKey` + `Semantics` on controls.
 - **Tier**: Tier 2–3 (`apps/tavern_guest/**`).

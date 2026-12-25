@@ -36,6 +36,57 @@ enum VenueStrings {
       ...['Ponedeljek', 'Torek', 'Sreda', 'Četrtek'],
       ...['Petek', 'Sobota', 'Nedelja'],
     ],
+  ),
+  de(
+    loading: 'Wird geladen',
+    failed: 'Der Server ist nicht erreichbar.',
+    retry: 'Noch einmal versuchen',
+    title: 'Öffnungszeiten',
+    specialDays: 'Besondere Tage',
+    today: 'Heute geöffnet',
+    openUntil: 'Geöffnet bis',
+    closedToday: 'Heute geschlossen',
+    closed: 'Geschlossen',
+    allDay: '24 Stunden',
+    done: 'Schließen',
+    weekdays: [
+      ...['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag'],
+      ...['Freitag', 'Samstag', 'Sonntag'],
+    ],
+  ),
+  it(
+    loading: 'Caricamento',
+    failed: 'Il server non è raggiungibile.',
+    retry: 'Riprova',
+    title: 'Orari di apertura',
+    specialDays: 'Giorni speciali',
+    today: 'Aperto oggi',
+    openUntil: 'Aperto fino alle',
+    closedToday: 'Oggi chiuso',
+    closed: 'Chiuso',
+    allDay: '24 ore',
+    done: 'Chiudi',
+    weekdays: [
+      ...['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì'],
+      ...['Venerdì', 'Sabato', 'Domenica'],
+    ],
+  ),
+  hr(
+    loading: 'Učitavanje',
+    failed: 'Poslužitelj nije dostupan.',
+    retry: 'Pokušaj ponovno',
+    title: 'Radno vrijeme',
+    specialDays: 'Posebni dani',
+    today: 'Danas otvoreno',
+    openUntil: 'Otvoreno do',
+    closedToday: 'Danas zatvoreno',
+    closed: 'Zatvoreno',
+    allDay: '24 sata',
+    done: 'Zatvori',
+    weekdays: [
+      ...['Ponedjeljak', 'Utorak', 'Srijeda', 'Četvrtak'],
+      ...['Petak', 'Subota', 'Nedjelja'],
+    ],
   );
 
   const VenueStrings({
@@ -100,6 +151,9 @@ enum VenueStrings {
   String date(DateTime date) => switch (this) {
     .en => const DefaultMaterialLocalizations().formatShortDate(date),
     .sl => '${date.day}. ${date.month}. ${date.year}',
+    .de => '${date.day}.${date.month}.${date.year}',
+    .it => '${date.day}/${date.month}/${date.year}',
+    .hr => '${date.day}. ${date.month}. ${date.year}.',
   };
 
   /// Writes [periods] of one day, such as `10:00–14:00, 17:00–02:00`.

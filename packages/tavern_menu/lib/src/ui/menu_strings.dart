@@ -3,10 +3,11 @@ import 'dart:math';
 import 'package:intl/intl.dart';
 import 'package:tavern_core/tavern_core.dart';
 
-/// Languages the guest menu is available in. Its texts move to `realm_l10n`
-/// once that package exists.
+/// The texts of the guest menu in every [GuestLanguage]. They move to
+/// `realm_l10n` once that package exists.
 enum MenuLanguage {
   en(
+    language: 'Language',
     avoid: 'Hide items with',
     contains: 'Contains',
     soldOut: 'Sold out',
@@ -18,6 +19,7 @@ enum MenuLanguage {
     askStaff: 'Allergies? Please also tell our staff.',
   ),
   sl(
+    language: 'Jezik',
     avoid: 'Skrij izdelke, ki vsebujejo',
     contains: 'Vsebuje',
     soldOut: 'Razprodano',
@@ -27,9 +29,48 @@ enum MenuLanguage {
     retry: 'Poskusi znova',
     loading: 'Nalaganje menija',
     askStaff: 'Imate alergijo? Povejte tudi osebju.',
+  ),
+  de(
+    language: 'Sprache',
+    avoid: 'Ausblenden, was Folgendes enthält',
+    contains: 'Enthält',
+    soldOut: 'Ausverkauft',
+    empty: 'Die Karte ist gerade leer.',
+    allHidden: 'Alles auf der Karte enthält etwas, das Sie ausblenden.',
+    failed: 'Wir konnten die Karte nicht laden.',
+    retry: 'Noch einmal versuchen',
+    loading: 'Karte wird geladen',
+    askStaff: 'Allergien? Bitte sagen Sie es auch unserem Personal.',
+  ),
+  it(
+    language: 'Lingua',
+    avoid: 'Nascondi i prodotti con',
+    contains: 'Contiene',
+    soldOut: 'Esaurito',
+    empty: 'Al momento il menù è vuoto.',
+    allHidden:
+        'Tutto quello che c’è nel menù contiene qualcosa che hai scelto di '
+        'nascondere.',
+    failed: 'Non siamo riusciti a caricare il menù.',
+    retry: 'Riprova',
+    loading: 'Caricamento del menù',
+    askStaff: 'Allergie? Dillo anche al nostro personale.',
+  ),
+  hr(
+    language: 'Jezik',
+    avoid: 'Sakrij stavke koje sadrže',
+    contains: 'Sadrži',
+    soldOut: 'Rasprodano',
+    empty: 'Jelovnik je trenutačno prazan.',
+    allHidden: 'Sve na jelovniku sadrži nešto što ste odlučili sakriti.',
+    failed: 'Jelovnik nije bilo moguće učitati.',
+    retry: 'Pokušaj ponovno',
+    loading: 'Učitavanje jelovnika',
+    askStaff: 'Imate alergiju? Recite to i osoblju.',
   );
 
   const MenuLanguage({
+    required this.language,
     required this.avoid,
     required this.contains,
     required this.soldOut,
@@ -40,6 +81,9 @@ enum MenuLanguage {
     required this.loading,
     required this.askStaff,
   });
+
+  /// Read aloud before the name of the language.
+  final String language;
 
   /// Title of the allergen filter.
   final String avoid;
