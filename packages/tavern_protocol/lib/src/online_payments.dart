@@ -5,7 +5,8 @@ import 'package:tavern_core/tavern_core.dart';
 import 'json_fields.dart';
 import 'orders.dart';
 
-/// What the guests at a table still have to pay together.
+/// What the guests at a table still have to pay together, or one guest for a
+/// takeaway order.
 @immutable
 class const GuestBillDto({
   required final Money total,
@@ -15,6 +16,9 @@ class const GuestBillDto({
 
   /// How the last payment on the website is doing, or `null` without any.
   final OnlinePaymentStatus? onlinePayment,
+
+  /// Whether it is for a takeaway order, and so not for a table.
+  final bool isTakeaway = false,
 }) {
   /// Decodes a [GuestBillDto] from JSON.
   factory GuestBillDto.fromJson(Map<String, Object?> json) => GuestBillDto(
@@ -24,6 +28,7 @@ class const GuestBillDto({
       null => null,
       final name => OnlinePaymentStatus.fromName(name),
     },
+    isTakeaway: field<bool?>(json, 'isTakeaway') ?? false,
   );
 
   /// Serializes this bill to JSON.
@@ -31,6 +36,7 @@ class const GuestBillDto({
     'total': total.toJson(),
     'due': due.toJson(),
     'onlinePayment': ?onlinePayment?.name,
+    if (isTakeaway) 'isTakeaway': true,
   };
 
   @override
@@ -38,10 +44,11 @@ class const GuestBillDto({
       other is GuestBillDto &&
       other.total == total &&
       other.due == due &&
-      other.onlinePayment == onlinePayment;
+      other.onlinePayment == onlinePayment &&
+      other.isTakeaway == isTakeaway;
 
   @override
-  int get hashCode => Object.hash(total, due, onlinePayment);
+  int get hashCode => Object.hash(total, due, onlinePayment, isTakeaway);
 
   @override
   String toString() => 'GuestBillDto(due $due, ${onlinePayment?.name})';

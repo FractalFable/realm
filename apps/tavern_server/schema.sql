@@ -272,10 +272,14 @@ CREATE TABLE bills (
   currency_code text NOT NULL CHECK (currency_code ~ '^[A-Z]{3}$'),
   opened_at timestamptz NOT NULL DEFAULT now(),
   closed_at timestamptz CHECK (closed_at >= opened_at),
+  -- A takeaway order has a bill of its own, which never has a table. The name
+  -- of the guest who collects it is in orders.table_name.
+  is_takeaway boolean NOT NULL DEFAULT false,
   -- So a table with an open bill cannot be deleted.
   CONSTRAINT bills_open_table CHECK (
-    table_id IS NOT NULL OR closed_at IS NOT NULL
-  )
+    table_id IS NOT NULL OR closed_at IS NOT NULL OR is_takeaway
+  ),
+  CONSTRAINT bills_takeaway_table CHECK (NOT is_takeaway OR table_id IS NULL)
 );
 
 CREATE INDEX bills_table_id_idx ON bills (table_id);

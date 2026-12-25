@@ -6,9 +6,11 @@ import 'orders.dart';
 import 'table_spot_json.dart';
 import 'tables.dart';
 
-/// A table as every staff member sees it: without its code.
+/// A table as every staff member sees it: without its code. A takeaway bill has
+/// none, so there this is who collects the order.
 @immutable
 class const BillTableDto({
+  /// For a takeaway bill, the id of the bill.
   required final String id,
   required final GuestTableDto table,
 
@@ -247,7 +249,7 @@ class OpenBillsDto({
         : listField(json, 'moneyBack', MoneyBackDto.fromJson),
   );
 
-  /// In the order of [tables].
+  /// In the order of [tables], and then the takeaway ones, oldest first.
   final List<BillDto> bills = List.unmodifiable(bills);
 
   /// Every table of the venue: by zone, starting with none, then by name.

@@ -7,8 +7,9 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../../bills/repositories/bill_ledger.dart';
 
-/// A payment that a guest has just started, and the code of their table.
-typedef NewOnlinePayment = ({String id, TableCode tableCode});
+/// A payment that a guest has just started, and the code of their table, or
+/// `null` for a takeaway order.
+typedef NewOnlinePayment = ({String id, TableCode? tableCode});
 
 /// A payment to ask the payment service about.
 typedef UnpaidOnlinePayment = ({String id, String transactionId, Money amount});
@@ -54,6 +55,7 @@ ORDER BY @isDone AND status = 'paid' DESC, started_at DESC, id LIMIT 1'''),
           GuestBillDto(
             total: money(total),
             due: money(mine.isOpen ? max(0, total - paid) : 0),
+            isTakeaway: mine.isTakeaway,
             onlinePayment: last.isEmpty
                 ? null
                 : .fromName(last.single.single! as String),
@@ -113,9 +115,11 @@ WHERE bill_id = @bill:uuid AND status = 'pending' AND order_id IN
       Sql.named('''
 INSERT INTO online_payments
   (bill_id, order_id, table_name, table_zone, amount_minor_units, expires_at)
-SELECT b.id, @order:uuid, t.name, t.zone, @amount:int8,
+SELECT b.id, o.id, coalesce(t.name, o.table_name), t.zone, @amount:int8,
   now() + @seconds:int4 * interval '1 second'
-FROM bills b JOIN venue_tables t ON t.id = b.table_id WHERE b.id = @bill:uuid
+FROM bills b JOIN orders o ON o.id = @order:uuid
+  LEFT JOIN venue_tables t ON t.id = b.table_id
+WHERE b.id = @bill:uuid
 RETURNING id::text, (SELECT code FROM venue_tables t JOIN bills b
   ON b.table_id = t.id WHERE b.id = @bill:uuid)'''),
       parameters: {
@@ -125,8 +129,11 @@ RETURNING id::text, (SELECT code FROM venue_tables t JOIN bills b
         'seconds': validFor.inSeconds,
       },
     );
-    final [id as String, code as String] = rows.single;
-    return Ok((id: id, tableCode: TableCode(value: code)));
+    final [id as String, code as String?] = rows.single;
+    return Ok((
+      id: id,
+      tableCode: code == null ? null : TableCode(value: code),
+    ));
   });
 
   /// Remembers what the payment service calls a new payment.
@@ -258,7 +265,8 @@ WHERE id = @id:uuid'''),
   static Future<_Mine?> _find(TxSession tx, List<List<int>> tokenHashes) async {
     final rows = await tx.execute(
       Sql.named('''
-SELECT o.id::text, b.id::text, b.currency_code, b.closed_at IS NULL
+SELECT o.id::text, b.id::text, b.currency_code, b.closed_at IS NULL,
+  b.is_takeaway
 FROM orders o JOIN bills b ON b.id = o.bill_id
 WHERE o.token_hash = ANY(@hashes:_bytea) AND o.status <> 'cancelled'
   AND (b.closed_at IS NULL OR b.closed_at > now() - interval '3 hours')
@@ -272,11 +280,18 @@ ORDER BY b.closed_at IS NULL DESC, o.number DESC LIMIT 1'''),
             billId: rows.single[1]! as String,
             currency: rows.single[2]! as String,
             isOpen: rows.single[3]! as bool,
+            isTakeaway: rows.single[4]! as bool,
           );
   }
 }
 
-typedef _Mine = ({String orderId, String billId, String currency, bool isOpen});
+typedef _Mine = ({
+  String orderId,
+  String billId,
+  String currency,
+  bool isOpen,
+  bool isTakeaway,
+});
 
 final _otherAmount = ApiError(
   code: .conflict,

@@ -68,16 +68,38 @@ FROM payment_events WHERE id = @id:int8'''),
     // As for guests who order: first the table, then its bill.
     final tables = await tx.execute(
       Sql.named('''
-SELECT closed_at IS NULL, t.id::text
+SELECT closed_at IS NULL, t.id::text, b.is_takeaway
 FROM bills b LEFT JOIN venue_tables t ON t.id = b.table_id
 WHERE b.id = @bill:uuid'''),
       parameters: parameters,
     );
-    final [isOpen as bool, tableId as String?] = tables.single;
+    final [isOpen as bool, tableId as String?, isTakeaway as bool] =
+        tables.single;
     if (isOpen) {
       await lockBill(tx, billId);
       return null;
     }
+    // A takeaway bill has no table that could be gone or taken.
+    if (!isTakeaway) {
+      final refusal = await _claimTable(tx, tableId);
+      if (refusal != null) {
+        return refusal;
+      }
+    }
+    await lockBill(tx, billId);
+    if (!await _dropReceipt(tx, billId)) {
+      return _refused('receipt', 'pending');
+    }
+    await tx.execute(
+      Sql.named('UPDATE bills SET closed_at = NULL WHERE id = @bill:uuid'),
+      parameters: parameters,
+    );
+    return null;
+  }
+
+  /// Locks the table of a closed bill. Returns why that cannot have its bill
+  /// back, or `null`.
+  static Future<ApiError?> _claimTable(TxSession tx, String? tableId) async {
     final locked = await tx.execute(
       Sql.named(
         'SELECT 1 FROM venue_tables WHERE id = @table:uuid FOR NO KEY UPDATE',
@@ -93,18 +115,7 @@ WHERE b.id = @bill:uuid'''),
       ),
       parameters: {'table': tableId},
     );
-    if (others.isNotEmpty) {
-      return _refused('table', 'taken');
-    }
-    await lockBill(tx, billId);
-    if (!await _dropReceipt(tx, billId)) {
-      return _refused('receipt', 'pending');
-    }
-    await tx.execute(
-      Sql.named('UPDATE bills SET closed_at = NULL WHERE id = @bill:uuid'),
-      parameters: parameters,
-    );
-    return null;
+    return others.isEmpty ? null : _refused('table', 'taken');
   }
 
   /// Makes room for the receipt that a bill gets when it closes again. If there
