@@ -19,7 +19,7 @@ Future<(int, MenuDto)> _getMenu(
 }) async {
   final app = createTavernServerApp(
     menu: menu,
-    capabilities: VenueCapabilities(itemOptionsEnabled: hasOptions),
+    capabilities: () => VenueCapabilities(itemOptionsEnabled: hasOptions),
   );
   final server = await app.serve(
     address: InternetAddress.loopbackIPv4,

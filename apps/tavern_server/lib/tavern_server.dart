@@ -17,6 +17,7 @@ import 'src/checklists/endpoints/checklist_endpoints.dart';
 import 'src/checklists/services/checklist_service.dart';
 import 'src/events/endpoints/event_endpoints.dart';
 import 'src/events/services/event_service.dart';
+import 'src/features/only_while.dart';
 import 'src/fiscal/endpoints/fiscal_endpoints.dart';
 import 'src/fiscal/services/fiscal_service.dart';
 import 'src/health/endpoints/server_health_endpoints.dart';
@@ -182,7 +183,8 @@ export 'src/weather/weather_provider.dart';
 /// venue, if [capabilities] has it turned on.
 /// Guests at a table can ask for [songs], if [capabilities] has them turned on.
 /// Admins see in [health] whether all of this is working.
-/// [capabilities] says which optional features are on. Set [trustProxy] when a
+/// [capabilities] says which optional features are on now. The answer can change
+/// while the server runs: what is off then answers with 404. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
   VenueRepository? venue,
@@ -209,35 +211,41 @@ RelicApp createTavernServerApp({
   StockService? stock,
   OnlinePaymentService? onlinePayments,
   AssistantService? assistant,
-  WeatherService? weather,
+  WeatherService? Function()? weather,
   LiveHub? live,
   PushService? push,
   VenueCodeService? venueCode,
   TakeawayService? takeaway,
   SongService? songs,
   ServerHealthService? health,
-  VenueCapabilities capabilities = const VenueCapabilities(),
+  VenueCapabilities Function() capabilities = VenueCapabilities.new,
   bool trustProxy = false,
 }) {
   final venues = venue ?? InMemoryVenueRepository();
   // Guests on the venue's Wi-Fi share one address, so leave room for all.
   RateLimiter reads() => RateLimiter(maxRequests: 600, trustProxy: trustProxy);
-  final payOnline = capabilities.onlineOrderingEnabled ? onlinePayments : null;
-  final collecting =
-      capabilities.onlineOrderingEnabled && capabilities.takeawayEnabled
-      ? takeaway
-      : null;
-  final venueCodeGate = capabilities.venueCodeEnabled
-      ? VenueCodeGate(trustProxy: trustProxy)
-      : null;
+  bool canOrder() => capabilities().onlineOrderingEnabled;
+  bool hasOptions() => capabilities().itemOptionsEnabled;
+  TakeawayService? collecting() =>
+      canOrder() && capabilities().takeawayEnabled ? takeaway : null;
+  // One for as long as the server runs, so that turning the code off and on
+  // forgives nobody.
+  final codeGate = VenueCodeGate(trustProxy: trustProxy);
+  VenueCodeGate? venueCodeGate() =>
+      capabilities().venueCodeEnabled ? codeGate : null;
   final askable = staff == null ? null : assistant;
-  Future<VenueCapabilities> currentCapabilities() async =>
-      capabilities.copyWith(
-        paymentsEnabled: await payOnline?.isAvailable(),
-        aiAssistantEnabled: await askable?.isAvailable(),
-        weatherEnabled: staff != null && weather != null,
-        takeawayEnabled: staff != null && collecting != null,
-      );
+  Future<VenueCapabilities> currentCapabilities() async {
+    final canPayOnline = await onlinePayments?.isAvailable();
+    final canAsk = await askable?.isAvailable();
+    // Last, so that all of it is from the same moment.
+    return capabilities().copyWith(
+      paymentsEnabled: canOrder() ? canPayOnline : null,
+      aiAssistantEnabled: canAsk,
+      weatherEnabled: staff != null && weather?.call() != null,
+      takeawayEnabled: staff != null && collecting() != null,
+    );
+  }
+
   return createRealmApp(
     RealmServerSpec(
       serviceName: 'tavern_server',
@@ -268,13 +276,14 @@ RelicApp createTavernServerApp({
       registerMenuEndpoints(
         app,
         menu ?? InMemoryMenuRepository(),
-        hasOptions: capabilities.itemOptionsEnabled,
+        hasOptions: hasOptions,
         limiter: reads(),
       );
-      if (payOnline != null) {
+      if (onlinePayments != null) {
         registerOnlinePaymentEndpoints(
           app,
-          payOnline,
+          onlinePayments,
+          canStart: canOrder,
           reads: reads(),
           trustProxy: trustProxy,
         );
@@ -298,7 +307,7 @@ RelicApp createTavernServerApp({
             app,
             menuEditing,
             staff.auth,
-            hasOptions: capabilities.itemOptionsEnabled,
+            hasOptions: hasOptions,
           );
         }
         if (tables != null) {
@@ -313,7 +322,14 @@ RelicApp createTavernServerApp({
         if (checklists != null) {
           registerChecklistEndpoints(app, checklists, staff.auth);
         }
-        if (events != null && capabilities.eventsEnabled) {
+        if (events != null) {
+          for (final path in const [
+            '/api/v1/events',
+            '/api/v1/galleries',
+            '/api/v1/photos',
+          ]) {
+            app.onlyWhile(() => capabilities().eventsEnabled, path);
+          }
           registerEventEndpoints(
             app,
             events,
@@ -323,7 +339,8 @@ RelicApp createTavernServerApp({
             photoReads: RateLimiter(maxRequests: 6000, trustProxy: trustProxy),
           );
         }
-        if (trivia != null && capabilities.triviaEnabled) {
+        if (trivia != null) {
+          app.onlyWhile(() => capabilities().triviaEnabled, '/api/v1/trivia');
           registerTriviaEndpoints(
             app,
             trivia,
@@ -354,10 +371,18 @@ RelicApp createTavernServerApp({
         if (stock != null) {
           registerStockEndpoints(app, stock, staff.auth);
         }
-        if (venueCode != null && capabilities.venueCodeEnabled) {
+        if (venueCode != null) {
+          app.onlyWhile(
+            () => capabilities().venueCodeEnabled,
+            getVenueCode.path,
+          );
           registerVenueCodeEndpoints(app, venueCode, staff.auth);
         }
-        if (songs != null && capabilities.songRequestsEnabled) {
+        if (songs != null) {
+          app.onlyWhile(
+            () => capabilities().songRequestsEnabled,
+            requestSong.path,
+          );
           registerSongEndpoints(
             app,
             songs,
@@ -367,13 +392,9 @@ RelicApp createTavernServerApp({
             trustProxy: trustProxy,
           );
         }
-        if (collecting != null) {
-          registerTakeawayEndpoints(
-            app,
-            collecting,
-            staff.auth,
-            reads: reads(),
-          );
+        if (takeaway != null) {
+          app.onlyWhile(() => collecting() != null, getTakeaway.path);
+          registerTakeawayEndpoints(app, takeaway, staff.auth, reads: reads());
         }
         if (health != null) {
           registerServerHealthEndpoints(app, health, staff.auth);
@@ -402,10 +423,10 @@ RelicApp createTavernServerApp({
             app,
             orders,
             staff.auth,
-            canPlace: capabilities.onlineOrderingEnabled,
+            canPlace: canOrder,
             takeaway: collecting,
             venueCodeGate: venueCodeGate,
-            hasOptions: capabilities.itemOptionsEnabled,
+            hasOptions: hasOptions,
             reads: reads(),
             trustProxy: trustProxy,
           );
@@ -415,7 +436,7 @@ RelicApp createTavernServerApp({
             app,
             calls,
             staff.auth,
-            canCall: capabilities.onlineOrderingEnabled,
+            canCall: canOrder,
             reads: reads(),
             trustProxy: trustProxy,
           );

@@ -40,6 +40,8 @@ Future<OpenVenue> openVenue(
   HttpClient? http,
   Uri? besteron,
   WeatherService? weather,
+  WeatherService? Function()? forecasting,
+  VenueCapabilities Function()? capabilities,
 }) async {
   final databaseUrl = postgres.url(await postgres.createDatabase());
   final database = (await TavernDatabase.open(
@@ -76,22 +78,24 @@ Future<OpenVenue> openVenue(
     calls: database.calls,
     onlinePayments: onlinePayments,
     assistant: database.assistant,
-    weather: weather,
+    weather: forecasting ?? () => weather,
     live: database.live,
     push: database.push,
     venueCode: database.venueCode,
     takeaway: await database.takeaway('Europe/London', clock: clock),
     songs: database.songs,
     health: database.health,
-    capabilities: VenueCapabilities(
-      onlineOrderingEnabled: onlineOrdering,
-      itemOptionsEnabled: itemOptions,
-      eventsEnabled: hasEvents,
-      triviaEnabled: hasTrivia,
-      takeawayEnabled: takeaway,
-      venueCodeEnabled: venueCode,
-      songRequestsEnabled: songRequests,
-    ),
+    capabilities:
+        capabilities ??
+        () => VenueCapabilities(
+          onlineOrderingEnabled: onlineOrdering,
+          itemOptionsEnabled: itemOptions,
+          eventsEnabled: hasEvents,
+          triviaEnabled: hasTrivia,
+          takeawayEnabled: takeaway,
+          venueCodeEnabled: venueCode,
+          songRequestsEnabled: songRequests,
+        ),
   );
   final server = await app.serve(
     address: InternetAddress.loopbackIPv4,

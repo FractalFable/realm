@@ -12,6 +12,10 @@ import '../services/online_payment_service.dart';
 void registerOnlinePaymentEndpoints(
   RelicApp app,
   OnlinePaymentService payments, {
+
+  /// Whether guests can pay online now. A payment that has begun goes on also
+  /// when they no longer can.
+  required bool Function() canStart,
   required RateLimiter reads,
   required bool trustProxy,
 }) {
@@ -30,7 +34,7 @@ void registerOnlinePaymentEndpoints(
     )
     ..handle(
       startOnlinePayment,
-      (_, body) => payments.start(body),
+      (_, body) => canStart() ? payments.start(body) : Err(_off),
       limiter: perAddress,
       maxBodyBytes: 4 * 1024,
     )
@@ -58,6 +62,11 @@ void registerOnlinePaymentEndpoints(
       }
     });
 }
+
+final _off = ApiError(
+  code: .notFound,
+  message: 'Guests cannot pay online here.',
+);
 
 final _transactionId = RegExp(r'^[A-Za-z0-9-]{1,100}$');
 

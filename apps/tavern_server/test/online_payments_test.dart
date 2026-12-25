@@ -26,6 +26,7 @@ void main() {
   late TableDto table;
   late Money price;
   late OrderToken token;
+  var canOrder = true;
   setUp(() async {
     besteron = await FakeBesteron.start();
     addTearDown(besteron.close);
@@ -34,10 +35,13 @@ void main() {
       environment: {'REALM_MASTER_KEY': base64Encode(.generate(32, (i) => i))},
       publicUrl: Uri.parse('https://example.com'),
       besteron: besteron.address,
+      capabilities: () => VenueCapabilities(onlineOrderingEnabled: canOrder),
     );
     pool = openDatabase(venue.databaseUrl);
     addTearDown(pool.close);
   });
+
+  tearDown(() => canOrder = true);
 
   Future<bool> isOn() async => (await venue.guest.call(
     getVenueBootstrap,
@@ -119,6 +123,21 @@ void main() {
     );
     expect(await isOn(), isFalse);
   });
+
+  test(
+    'a payment that has begun goes on when ordering is turned off',
+    () async {
+      await order();
+      expect((await start()).isOk, isTrue);
+      canOrder = false;
+      expect(await isOn(), isFalse);
+      expect((await start()).errorOrNull?.code, ApiErrorCode.notFound);
+      besteron.statuses['transaction-1'] = 'Completed';
+      expect(await notify('?transactionId=transaction-1'), 200);
+      expect((await open()).bills, isEmpty);
+      expect((await bill())!.onlinePayment, OnlinePaymentStatus.paid);
+    },
+  );
 
   test('a notification makes the server ask, and closes the bill', () async {
     await order();

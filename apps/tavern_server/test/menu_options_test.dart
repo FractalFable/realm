@@ -225,9 +225,11 @@ void main() {
     expectOk(await plain.boss.call(saveMenuItem, _lager(groups: const [])));
     final kept = await plain.database.menu.load();
     expect(kept.categories.first.items.first.optionGroupIds, [group.id]);
-    await expectLater(
-      plain.boss.call(saveOptionGroup, _group([_option('Ice')])),
-      throwsFormatException, // No such route, so the answer is not JSON.
+    final refused = await plain.boss.call(
+      saveOptionGroup,
+      _group([_option('Ice')]),
     );
+    expect(refused.errorOrNull?.code, ApiErrorCode.notFound);
+    expect(await plain.database.menu.load(), kept);
   });
 }
