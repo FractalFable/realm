@@ -131,6 +131,11 @@ ON CONFLICT (token_hash, account_id) DO UPDATE
     bool asAdmin = false,
     bool inBackground = false,
   }) async {
+    // What a screen asks by itself changes nothing, so it only reads. A write
+    // each time would make all that one screen asks at once wait for each other.
+    final isRead = inBackground && !asAdmin;
+    const columns =
+        'u.id::text, u.email, u.role, u.idle_minutes, u.is_elevated';
     final rows = await _database.execute(
       Sql.named('''
 WITH settings AS (
@@ -146,17 +151,17 @@ WITH settings AS (
     AND s.expires_at > @now:timestamptz
     AND s.last_used_at > @now:timestamptz - make_interval(mins => idle_minutes)
 )
+${isRead ? 'SELECT $columns FROM usable u' : '''
 UPDATE sessions s SET last_used_at = CASE WHEN @inBackground:boolean
     THEN s.last_used_at ELSE @now:timestamptz END,
   elevated_last_used_at = CASE WHEN @asAdmin:boolean AND u.is_elevated
     THEN @now:timestamptz ELSE s.elevated_last_used_at END
 FROM usable u WHERE s.id_hash = u.id_hash
-RETURNING u.id::text, u.email, u.role, u.idle_minutes, u.is_elevated'''),
+RETURNING $columns'''}'''),
       parameters: {
         'id': idHash,
         'now': now,
-        'asAdmin': asAdmin,
-        'inBackground': inBackground,
+        if (!isRead) ...{'asAdmin': asAdmin, 'inBackground': inBackground},
       },
     );
     return switch (rows.firstOrNull) {

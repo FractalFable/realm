@@ -189,6 +189,28 @@ void main() {
     expect(await ask(30), isNull);
   });
 
+  test('what the app asks by itself waits for nothing else', () async {
+    await begin(await addAccount(database(), role: 'admin'), 1);
+    await sql(
+      "UPDATE sessions SET elevated_at = '2030-01-01Z', "
+      "elevated_last_used_at = '2030-01-01Z'",
+    );
+    final used = (await use(1, Duration.zero))!;
+    expect(used.isElevated, isTrue);
+    await database().runTx((tx) async {
+      await tx.execute('SELECT 1 FROM sessions FOR UPDATE');
+      final asked = use(1, const Duration(minutes: 1), inBackground: true);
+      // It says the same as an action of the person.
+      expect(await asked.timeout(const Duration(seconds: 5)), used);
+    });
+  });
+
+  test('what the app asks by itself ends with the account', () async {
+    await begin(await addAccount(database()), 1);
+    await sql('UPDATE accounts SET disabled_at = now()');
+    expect(await use(1, Duration.zero, inBackground: true), isNull);
+  });
+
   test('a browser is known to those who used it, for 180 days', () async {
     final ana = await addAccount(database());
     final bor = await addAccount(database(), email: 'bor@example.com');
