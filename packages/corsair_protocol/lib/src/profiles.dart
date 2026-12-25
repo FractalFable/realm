@@ -1,6 +1,8 @@
 import 'package:meta/meta.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
+import 'rooms.dart';
+
 /// Self-registration payload when the server allows open player signup.
 @immutable
 class const RegisterPlayerRequest({
@@ -102,6 +104,118 @@ class const UpdateProfileRequest({
   Map<String, Object?> toJson() => {'handle': handle, 'avatarSeed': avatarSeed};
 }
 
+/// Single ranked or casual leaderboard row.
+@immutable
+class const LeaderboardEntryDto({
+  required final int rank,
+  required final String accountId,
+  required final String handle,
+  required final int avatarSeed,
+  required final int mmr,
+  required final int wins,
+  required final int losses,
+}) {
+  /// Decodes a [LeaderboardEntryDto] from JSON.
+  factory LeaderboardEntryDto.fromJson(Map<String, Object?> json) =>
+      LeaderboardEntryDto(
+        rank: json['rank']! as int,
+        accountId: json['accountId']! as String,
+        handle: json['handle']! as String,
+        avatarSeed: json['avatarSeed']! as int,
+        mmr: json['mmr']! as int,
+        wins: json['wins']! as int,
+        losses: json['losses']! as int,
+      );
+
+  /// Encodes this leaderboard row to JSON.
+  Map<String, Object?> toJson() => {
+    'rank': rank,
+    'accountId': accountId,
+    'handle': handle,
+    'avatarSeed': avatarSeed,
+    'mmr': mmr,
+    'wins': wins,
+    'losses': losses,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LeaderboardEntryDto &&
+          other.rank == rank &&
+          other.accountId == accountId &&
+          other.handle == handle &&
+          other.avatarSeed == avatarSeed &&
+          other.mmr == mmr &&
+          other.wins == wins &&
+          other.losses == losses);
+
+  @override
+  int get hashCode =>
+      Object.hash(rank, accountId, handle, avatarSeed, mmr, wins, losses);
+}
+
+/// Request for a page of the casual or ranked leaderboard.
+@immutable
+class const GetLeaderboardRequest({
+  required final QueueMode mode,
+  final int limit = 25,
+}) {
+  /// Decodes a [GetLeaderboardRequest] from JSON.
+  factory GetLeaderboardRequest.fromJson(Map<String, Object?> json) =>
+      GetLeaderboardRequest(
+        mode: QueueMode.fromName(json['mode']! as String),
+        limit: (json['limit'] as int?) ?? 25,
+      );
+
+  /// Encodes this request to JSON.
+  Map<String, Object?> toJson() => {'mode': mode.name, 'limit': limit};
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is GetLeaderboardRequest &&
+          other.mode == mode &&
+          other.limit == limit);
+
+  @override
+  int get hashCode => Object.hash(mode, limit);
+}
+
+/// Leaderboard entries ordered by rating descending.
+@immutable
+class LeaderboardResponse {
+  /// Creates a [LeaderboardResponse].
+  LeaderboardResponse({
+    required this.mode,
+    required List<LeaderboardEntryDto> entries,
+  }) : entries = List.unmodifiable(entries);
+
+  /// Decodes a [LeaderboardResponse] from JSON.
+  factory LeaderboardResponse.fromJson(Map<String, Object?> json) =>
+      LeaderboardResponse(
+        mode: QueueMode.fromName(json['mode']! as String),
+        entries: [
+          for (final raw in json['entries']! as List<Object?>)
+            LeaderboardEntryDto.fromJson(
+              Map<String, Object?>.from(raw! as Map),
+            ),
+        ],
+      );
+
+  /// Rating ladder category returned by this response.
+  final QueueMode mode;
+
+  /// Ordered leaderboard rows starting at rank 1.
+  final List<LeaderboardEntryDto> entries;
+
+  /// Encodes this response to JSON.
+  Map<String, Object?> toJson() => {
+    'mode': mode.name,
+    'entries': [for (final e in entries) e.toJson()],
+  };
+}
+
 /// Registers a new player account when `registrationMode == open`.
 const registerPlayer = Endpoint<RegisterPlayerRequest, SessionDto>.post(
   '/api/v1/players/register',
@@ -130,8 +244,21 @@ const updateMyProfile = Endpoint<UpdateProfileRequest, PlayerProfileDto>.put(
   encodeResponse: _encodeProfile,
 );
 
+/// Fetches the top players ordered by rating for the requested [QueueMode].
+const getLeaderboard =
+    Endpoint<GetLeaderboardRequest, LeaderboardResponse>.post(
+      '/api/v1/leaderboard',
+      decodeRequest: GetLeaderboardRequest.fromJson,
+      encodeRequest: _encodeGetLeaderboard,
+      decodeResponse: LeaderboardResponse.fromJson,
+      encodeResponse: _encodeLeaderboard,
+    );
+
 Map<String, Object?> _encodeEmpty(EmptyPayload v) => v.toJson();
 Map<String, Object?> _encodeRegister(RegisterPlayerRequest v) => v.toJson();
 Map<String, Object?> _encodeSession(SessionDto v) => v.toJson();
 Map<String, Object?> _encodeProfile(PlayerProfileDto v) => v.toJson();
 Map<String, Object?> _encodeUpdateProfile(UpdateProfileRequest v) => v.toJson();
+Map<String, Object?> _encodeGetLeaderboard(GetLeaderboardRequest v) =>
+    v.toJson();
+Map<String, Object?> _encodeLeaderboard(LeaderboardResponse v) => v.toJson();

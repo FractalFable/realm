@@ -298,6 +298,78 @@ LIMIT @limit'''),
         ),
     ];
   }
+
+  /// Lists active matches that allow spectators, newest first.
+  ///
+  /// [limit] is clamped to `1..100`.
+  Future<List<LiveMatchSummaryDto>> listLiveMatches({int limit = 25}) async {
+    final clamped = limit.clamp(1, 100);
+    final rows = await _pool.execute(
+      Sql.named('''
+SELECT m.id::text,
+  m.mode,
+  coalesce(p1.handle, 'Player 1'),
+  coalesce(p2.handle, 'Player 2'),
+  (SELECT count(*)::int FROM match_actions a WHERE a.match_id = m.id),
+  m.started_at
+FROM matches m
+LEFT JOIN player_profiles p1 ON p1.account_id = m.p1_account_id
+LEFT JOIN player_profiles p2 ON p2.account_id = m.p2_account_id
+WHERE m.status = 'active' AND m.allow_spectators = true
+ORDER BY m.started_at DESC, m.id ASC
+LIMIT @limit'''),
+      parameters: {'limit': clamped},
+    );
+    return [
+      for (final row in rows)
+        LiveMatchSummaryDto(
+          matchId: row[0]! as String,
+          mode: row[1]! as String,
+          p1Handle: row[2]! as String,
+          p2Handle: row[3]! as String,
+          actionCount: row[4]! as int,
+          startedAt: (row[5]! as DateTime).toUtc(),
+        ),
+    ];
+  }
+
+  /// Returns the most recent active match for [accountId], or `null` if none.
+  Future<ActiveMatchSummaryDto?> findActiveMatchForAccount(
+    String accountId,
+  ) async {
+    if (!isUuid(accountId)) {
+      return null;
+    }
+    final rows = await _pool.execute(
+      Sql.named('''
+SELECT m.id::text,
+  m.mode,
+  m.p1_account_id::text,
+  coalesce(p1.handle, 'Player 1'),
+  coalesce(p2.handle, 'Player 2'),
+  m.started_at
+FROM matches m
+LEFT JOIN player_profiles p1 ON p1.account_id = m.p1_account_id
+LEFT JOIN player_profiles p2 ON p2.account_id = m.p2_account_id
+WHERE m.status = 'active'
+  AND (m.p1_account_id = @accountId:uuid OR m.p2_account_id = @accountId:uuid)
+ORDER BY m.started_at DESC, m.id ASC
+LIMIT 1'''),
+      parameters: {'accountId': accountId},
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    final row = rows.single;
+    final isP1 = (row[2]! as String) == accountId;
+    return ActiveMatchSummaryDto(
+      matchId: row[0]! as String,
+      seat: isP1 ? .p1 : .p2,
+      mode: row[1]! as String,
+      opponentHandle: (isP1 ? row[4] : row[3])! as String,
+      startedAt: (row[5]! as DateTime).toUtc(),
+    );
+  }
 }
 
 MatchRow _matchFromRow(ResultRow row) => MatchRow(

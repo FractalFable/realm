@@ -327,6 +327,18 @@ class MatchService(
     });
   }
 
+  /// Lists active matches open to spectators.
+  Future<LiveMatchListResponse> listLiveMatches({int limit = 25}) async =>
+      LiveMatchListResponse(
+        matches: await _repository.listLiveMatches(limit: limit),
+      );
+
+  /// Returns the signed-in player's most recent active match, if any.
+  Future<ActiveMatchResponse> getMyActiveMatch(String accountId) async =>
+      ActiveMatchResponse(
+        match: await _repository.findActiveMatchForAccount(accountId),
+      );
+
   /// Lists completed replays for [accountId].
   Future<ReplayListResponse> listReplays(String accountId) async =>
       ReplayListResponse(
