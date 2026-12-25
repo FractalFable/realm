@@ -151,8 +151,8 @@ class MenuAdminCubit extends Cubit<MenuAdminState> {
   });
 
   /// Makes a change with [send], and then fetches the menu.
-  Future<ApiResult<void>> change(
-    Future<ApiResult<void>> Function(MenuAdminRepository repository) send,
+  Future<ApiResult<T>> change<T>(
+    Future<ApiResult<T>> Function(MenuAdminRepository repository) send,
   ) async {
     final result = await send(repository);
     if (result.errorOrNull?.code case .unauthorized || .forbidden) {

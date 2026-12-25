@@ -1,6 +1,7 @@
 import 'package:realm_protocol/realm_protocol.dart';
 
 import 'menu_editing.dart';
+import 'menu_import.dart';
 
 /// `POST /api/v1/menu/items/availability`: marks an item as sold out, or as
 /// available again. Everyone who is signed in can do this.
@@ -98,6 +99,21 @@ const deleteOptionGroup = Endpoint<MenuEntryIdRequest, EmptyPayload>.post(
   decodeResponse: EmptyPayload.fromJson,
   encodeResponse: _encodeEmpty,
 );
+
+/// `POST /api/v1/menu/import`: looks at a menu from a spreadsheet, and imports
+/// it once an admin has accepted what that does. The answer says if it did.
+const importMenu = Endpoint<MenuImportRequest, MenuImportResult>.post(
+  '/api/v1/menu/import',
+  decodeRequest: MenuImportRequest.fromJson,
+  encodeRequest: _encodeImport,
+  decodeResponse: MenuImportResult.fromJson,
+  encodeResponse: _encodeImportResult,
+);
+
+Map<String, Object?> _encodeImport(MenuImportRequest value) => value.toJson();
+
+Map<String, Object?> _encodeImportResult(MenuImportResult value) =>
+    value.toJson();
 
 Map<String, Object?> _encodeGroup(SaveOptionGroupRequest value) =>
     value.toJson();

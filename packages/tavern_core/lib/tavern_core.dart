@@ -21,6 +21,7 @@ export 'src/option_rules.dart';
 export 'src/order_rules.dart';
 export 'src/order_token.dart';
 export 'src/prep_station.dart';
+export 'src/random_code.dart';
 export 'src/recipe_rules.dart';
 export 'src/server_health.dart';
 export 'src/shift_rules.dart';

@@ -66,6 +66,33 @@ enum MenuAdminStrings {
         'Sell something with another rate as an item of its own.',
     save: 'Save',
     cancel: 'Cancel',
+    importTitle: 'Menu as a spreadsheet',
+    importHint:
+        'Download the menu, change it in Excel or another spreadsheet app, '
+        'save it as CSV, and choose that file here. Each row is an item. '
+        'Write none if it has no allergens.',
+    download: 'Download',
+    chooseFile: 'Choose file',
+    wholeMenu: 'The file is the whole menu',
+    wholeMenuHint:
+        'What is not in the file leaves the menu. Otherwise, the file only '
+        'adds and changes items.',
+    import: 'Import',
+    imported: 'The menu is imported.',
+    newItems: 'New items',
+    changedItems: 'Changed items',
+    removedItems: 'Items that leave the menu',
+    changedCategories: 'Categories with another name or station',
+    removedCategories: 'Categories that leave the menu',
+    fileOrder: 'The menu gets the order of the file.',
+    nothingNew: 'The menu is already like this file.',
+    correctFirst: 'Correct this in the file, and choose it again:',
+    menuChanged:
+        'The menu has changed meanwhile, and nothing is imported yet. Check '
+        'this again.',
+    notCsv:
+        'This file cannot be read, or it is too large. Save the spreadsheet '
+        'as CSV with UTF-8.',
     oneName: 'Enter a name in at least one language.',
     invalidName: 'Enter up to $maxMenuNameLength characters.',
     invalidDescription: 'Enter up to $maxMenuDescriptionLength characters.',
@@ -138,6 +165,32 @@ enum MenuAdminStrings {
         'Kar ima drugo stopnjo, prodajajte kot samostojen izdelek.',
     save: 'Shrani',
     cancel: 'Prekliči',
+    importTitle: 'Meni kot preglednica',
+    importHint:
+        'Prenesite meni, ga spremenite v Excelu ali drugi preglednici, '
+        'shranite kot CSV in tukaj izberite to datoteko. Vsaka vrstica je '
+        'en izdelek. Če nima alergenov, napišite none.',
+    download: 'Prenesi',
+    chooseFile: 'Izberi datoteko',
+    wholeMenu: 'Datoteka je celoten meni',
+    wholeMenuHint:
+        'Česar ni v datoteki, izgine z menija. Sicer datoteka samo dodaja '
+        'in spreminja izdelke.',
+    import: 'Uvozi',
+    imported: 'Meni je uvožen.',
+    newItems: 'Novi izdelki',
+    changedItems: 'Spremenjeni izdelki',
+    removedItems: 'Izdelki, ki izginejo z menija',
+    changedCategories: 'Kategorije z drugim imenom ali pripravo',
+    removedCategories: 'Kategorije, ki izginejo z menija',
+    fileOrder: 'Meni dobi vrstni red iz datoteke.',
+    nothingNew: 'Meni je že enak tej datoteki.',
+    correctFirst: 'Popravite to v datoteki in jo znova izberite:',
+    menuChanged:
+        'Meni se je medtem spremenil in nič še ni uvoženo. Znova preverite.',
+    notCsv:
+        'Te datoteke ni mogoče prebrati ali pa je prevelika. Preglednico '
+        'shranite kot CSV z UTF-8.',
     oneName: 'Vnesite ime v vsaj enem jeziku.',
     invalidName: 'Vnesite največ $maxMenuNameLength znakov.',
     invalidDescription: 'Vnesite največ $maxMenuDescriptionLength znakov.',
@@ -201,6 +254,24 @@ enum MenuAdminStrings {
     required this.taxHint,
     required this.save,
     required this.cancel,
+    required this.importTitle,
+    required this.importHint,
+    required this.download,
+    required this.chooseFile,
+    required this.wholeMenu,
+    required this.wholeMenuHint,
+    required this.import,
+    required this.imported,
+    required this.newItems,
+    required this.changedItems,
+    required this.removedItems,
+    required this.changedCategories,
+    required this.removedCategories,
+    required this.fileOrder,
+    required this.nothingNew,
+    required this.correctFirst,
+    required this.menuChanged,
+    required this.notCsv,
     required this.oneName,
     required this.invalidName,
     required this.invalidDescription,
@@ -263,6 +334,24 @@ enum MenuAdminStrings {
   final String taxHint;
   final String save;
   final String cancel;
+  final String importTitle;
+  final String importHint;
+  final String download;
+  final String chooseFile;
+  final String wholeMenu;
+  final String wholeMenuHint;
+  final String import;
+  final String imported;
+  final String newItems;
+  final String changedItems;
+  final String removedItems;
+  final String changedCategories;
+  final String removedCategories;
+  final String fileOrder;
+  final String nothingNew;
+  final String correctFirst;
+  final String menuChanged;
+  final String notCsv;
   final String oneName;
   final String invalidName;
   final String invalidDescription;
@@ -303,6 +392,48 @@ enum MenuAdminStrings {
     (en, final min, final max) => 'Pick $min to $max',
     (sl, final min, final max) => 'Izbira: $min do $max',
   };
+
+  /// What is wrong with a file, and where.
+  String explainProblem(MenuImportProblem problem) {
+    final what = switch ((this, problem.kind)) {
+      (en, .unreadable) => 'a quotation mark is never closed',
+      (sl, .unreadable) => 'narekovaj ni zaključen',
+      (en, .noRows) => 'there are no items below the first row',
+      (sl, .noRows) => 'pod prvo vrstico ni izdelkov',
+      (en, .tooManyRows) => 'at most $maxMenuCsvRows items fit in one file',
+      (sl, .tooManyRows) =>
+        'v eni datoteki je lahko največ $maxMenuCsvRows izdelkov',
+      (en, .missingColumn) => 'this column is missing',
+      (sl, .missingColumn) => 'ta stolpec manjka',
+      (en, .unknownColumn) =>
+        'this column is not known or there twice, so delete or rename it',
+      (sl, .unknownColumn) =>
+        'stolpec ni znan ali je podvojen, zato ga izbrišite ali preimenujte',
+      (en, .extraCell) => 'there are more cells than columns with a name',
+      (sl, .extraCell) => 'celic je več kot stolpcev z imenom',
+      (en, .empty) => 'this cell is empty',
+      (sl, .empty) => 'ta celica je prazna',
+      (en, .invalid) => 'this does not fit here',
+      (sl, .invalid) => 'to ne sodi sem',
+      (en, .otherCurrency) => 'the menu has prices in another currency',
+      (sl, .otherCurrency) => 'meni ima cene v drugi valuti',
+      (en, .conflict) => 'another row says something else about this category',
+      (sl, .conflict) => 'druga vrstica o tej kategoriji pove nekaj drugega',
+      (en, .duplicate) => 'another row is about the same item',
+      (sl, .duplicate) => 'druga vrstica govori o istem izdelku',
+      (en, .ambiguous) =>
+        'the menu has several items with this name, so add the id column',
+      (sl, .ambiguous) =>
+        'na meniju je več izdelkov s tem imenom, zato dodajte stolpec id',
+    };
+    final where = [
+      if (problem.row case final row?) '${this == en ? 'Row' : 'Vrstica'} $row',
+      ?problem.column,
+    ].join(', ');
+    return where.isEmpty
+        ? '${what[0].toUpperCase()}${what.substring(1)}.'
+        : '$where: $what.';
+  }
 
   /// What to tell staff about [error].
   String explain(ApiError error) => switch (error.code) {

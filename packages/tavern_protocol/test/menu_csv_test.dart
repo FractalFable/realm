@@ -232,4 +232,46 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test('a request and its answer survive a JSON round trip', () {
+    final result = MenuImportResult(
+      added: 1,
+      changed: 2,
+      removed: [
+        LocalizedText({'en': 'Tea'}),
+      ],
+      changedCategories: 3,
+      removedCategories: [
+        LocalizedText({'en': 'Teas'}),
+      ],
+      hasChanges: true,
+      problems: const [MenuImportProblem(.noRows)],
+      basis: 'abc',
+    );
+    for (final sent in [
+      result,
+      result.copyWith(isDone: true),
+      const MenuImportResult(),
+    ]) {
+      final json = jsonDecode(jsonEncode(sent)) as Map<String, Object?>;
+      expect(MenuImportResult.fromJson(json), sent);
+    }
+    expect(result.copyWith(basis: 'other'), isNot(result));
+    for (final accepted in [null, result]) {
+      final sent = MenuImportRequest(
+        text: 'a',
+        isWholeMenu: true,
+        accepted: accepted,
+      );
+      final json = jsonDecode(jsonEncode(sent)) as Map<String, Object?>;
+      final received = MenuImportRequest.fromJson(json);
+      expect(received.text, 'a');
+      expect(received.isWholeMenu, isTrue);
+      expect(received.accepted, accepted);
+    }
+    expect(
+      () => MenuImportRequest.fromJson(const {'text': 'a'}),
+      throwsArgumentError,
+    );
+  });
 }
