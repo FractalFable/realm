@@ -20,7 +20,7 @@
 // that is already running (see test_deploy.sh), and leaves out paying online. Saves screenshots in build/preview/order_e2e.
 import { execFileSync, spawn } from 'node:child_process';
 import { createECDH, randomBytes } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { createRequire } from 'node:module';
 import { createServer as createNetServer } from 'node:net';
@@ -85,11 +85,18 @@ async function startTavern(databaseUrl, besteron) {
     PUBLIC_URL: publicUrl,
     BESTERON_STAND_IN: besteron,
     TAKEAWAY: 'true',
+    TIME_ZONE: 'Europe/London',
     VENUE_CODE: 'true',
   };
   const options = { cwd: serverDir, env, stdio: ['ignore', 'pipe', 'inherit'] };
   execFileSync(exe, ['import-menu', 'example/menu.json'], options);
-  execFileSync(exe, ['import-venue', 'example/example_venue.json'], options);
+  // Always open, or takeaway would only work at some times of the day.
+  const venue = JSON.parse(readFileSync(join(serverDir, 'example/example_venue.json'), 'utf8'));
+  const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  venue.openingHours = { weekly: Object.fromEntries(days.map((day) => [day, [{ opens: '00:00', closes: '00:00' }]])) };
+  const venueFile = join(root, 'build/venue_e2e.json');
+  writeFileSync(venueFile, JSON.stringify(venue));
+  execFileSync(exe, ['import-venue', venueFile], options);
   const server = spawn(exe, [], options);
   cleanUp.push(() => server.kill());
   let log = '';

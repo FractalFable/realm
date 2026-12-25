@@ -177,6 +177,20 @@ Uri? _readStandIn() {
   throw StateError('BESTERON_STAND_IN is only for tests on 127.0.0.1.');
 }
 
+/// Where the venue's clock is, or `null` if there is no takeaway. Otherwise guests
+/// could order while the venue is closed.
+String? _readTakeawayTimeZone() {
+  // Off by default, because then anybody on the internet can order.
+  if (!_readSwitch('TAKEAWAY', ifUnset: false)) {
+    return null;
+  }
+  return _setting('TIME_ZONE') ??
+      (throw StateError(
+        'TAKEAWAY needs TIME_ZONE too, such as Europe/London, so that guests '
+        'cannot order while the venue is closed.',
+      ));
+}
+
 /// Where to ask for the weather, or `null` if the venue does not want it.
 WeatherPlace? _readWeatherPlace({required Uri? publicUrl}) {
   final text = _setting('WEATHER_LOCATION');
@@ -219,9 +233,10 @@ String _setupHint(String token, Uri? publicUrl) {
 }
 
 Future<void> _serve() async {
-  // Check every setting before the database is migrated. Only listening on the
-  // address can still fail after that. This is accepted: migrations only add
-  // things, so an older server keeps working and the next start carries on.
+  // Check every setting before the database is migrated. Only the name of the
+  // time zone and listening on the address can still fail after that. This is
+  // accepted: migrations only add things, so an older server keeps working and
+  // the next start carries on.
   final menuFile = _setting('TAVERN_MENU_FILE');
   final venueFile = _setting('TAVERN_VENUE_FILE');
   if (readSecret(Platform.environment, 'DATABASE_URL') != null) {
@@ -249,10 +264,9 @@ Future<void> _serve() async {
   final areOptionsOn = _readSwitch('ITEM_OPTIONS', ifUnset: true);
   final hasEvents = _readSwitch('EVENTS', ifUnset: true);
   final hasTrivia = _readSwitch('TRIVIA', ifUnset: true);
-  // Off by default, because then anybody on the internet can order.
-  final hasTakeaway = _readSwitch('TAKEAWAY', ifUnset: false);
   // Off by default, because guests can order only once the code is on display.
   final hasVenueCode = _readSwitch('VENUE_CODE', ifUnset: false);
+  final takeawayTimeZone = _readTakeawayTimeZone();
 
   final weatherPlace = _readWeatherPlace(publicUrl: publicUrl);
 
@@ -267,6 +281,9 @@ Future<void> _serve() async {
     final onlinePayments = database?.onlinePayments(
       besteronStandIn: besteronStandIn,
     );
+    final takeaway = takeawayTimeZone == null
+        ? null
+        : await database?.takeaway(takeawayTimeZone);
     final app = createTavernServerApp(
       venue: database?.venue ?? InMemoryVenueRepository(venue),
       menu:
@@ -304,14 +321,15 @@ Future<void> _serve() async {
       live: database?.live,
       push: database?.push,
       venueCode: database?.venueCode,
+      takeaway: takeaway,
       capabilities: VenueCapabilities(
         // On by default. Without a database there is nowhere to keep anything.
         eventsEnabled: database != null && hasEvents,
         triviaEnabled: database != null && hasTrivia,
         onlineOrderingEnabled: database != null && isOrderingOn,
         itemOptionsEnabled: areOptionsOn,
-        takeawayEnabled: database != null && isOrderingOn && hasTakeaway,
         venueCodeEnabled: database != null && isOrderingOn && hasVenueCode,
+        takeawayEnabled: isOrderingOn && takeaway != null,
       ),
       trustProxy: _setting('TRUST_PROXY') == 'true',
     );

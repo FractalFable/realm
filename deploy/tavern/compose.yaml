@@ -42,6 +42,7 @@ services:
       TRIVIA: ${TRIVIA:-true}
       ONLINE_ORDERING: ${ONLINE_ORDERING:-true}
       TAKEAWAY: ${TAKEAWAY:-false}
+      TIME_ZONE: ${TIME_ZONE:-}
       VENUE_CODE: ${VENUE_CODE:-false}
       ITEM_OPTIONS: ${ITEM_OPTIONS:-true}
       WEATHER_LOCATION: ${WEATHER_LOCATION:-}

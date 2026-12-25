@@ -430,6 +430,21 @@ void main() {
       }
     });
 
+    test('stops if takeaway has no time zone, or a wrong one', () async {
+      final env = {
+        'DATABASE_URL': postgres.url(await postgres.createDatabase()),
+        'TAKEAWAY': 'true',
+      };
+      for (final (zone, reason) in [
+        ('', 'TAKEAWAY needs TIME_ZONE'),
+        ('Nowhere', 'TIME_ZONE must be'),
+      ]) {
+        final (code, output) = await run([], {...env, 'TIME_ZONE': zone});
+        expect(code, 1);
+        expect(output, contains(reason));
+      }
+    });
+
     test('stops when its port is taken, also with an open database', () async {
       final taken = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(taken.close);
