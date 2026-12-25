@@ -26,6 +26,10 @@ typedef OrderedItem = ({
 
 /// Stores orders and the bills they belong to in Postgres.
 class OrderRepository(final Pool<void> _database) {
+  /// How many takeaway orders can wait for staff to look at them. Anybody on
+  /// the internet can send one, and more than this is no good for a kitchen.
+  static const maxWaitingTakeaway = 20;
+
   /// Stores an order, unless there is one with this token already: then that
   /// one is the answer, and not new.
   ///
@@ -45,12 +49,15 @@ class OrderRepository(final Pool<void> _database) {
       parameters: {'key': ByteData.sublistView(tokenHash).getInt64(0)},
     );
     // One order at a time for each table, so that it gets one open bill.
-    final tables = await tx.execute(
-      Sql.named('''
+    final tableCode = request.tableCode;
+    final tables = tableCode == null
+        ? null
+        : await tx.execute(
+            Sql.named('''
 SELECT id::text, name::text, zone::text FROM venue_tables
 WHERE code = @code FOR NO KEY UPDATE'''),
-      parameters: {'code': request.tableCode?.value},
-    );
+            parameters: {'code': tableCode.value},
+          );
     // Also if the code has changed since the first try.
     final known = await _read(tx, 'token_hash = @hash:bytea', {
       'hash': tokenHash,
@@ -58,18 +65,25 @@ WHERE code = @code FOR NO KEY UPDATE'''),
     if (known.isNotEmpty) {
       return Ok((order: known.single, isNew: false));
     }
-    if (tables.isEmpty) {
+    if (tables == null && !await _hasRoomForTakeaway(tx)) {
+      return Err(_tooManyWaiting);
+    }
+    if (tables != null && tables.isEmpty) {
       return Err(_noTable);
     }
-    final [tableId as String, tableName as String, tableZone as String?] =
-        tables.single;
+    final (tableId, name, zone) = switch (tables?.single) {
+      null => (null, request.pickupName!, null),
+      final row => (row[0]! as String, row[1]! as String, row[2] as String?),
+    };
 
     final items = await _items(tx, request.items, hasOptions: hasOptions);
     if (check(items) case final error?) {
       return Err(error);
     }
     final currency = items.first.price.currencyCode;
-    final billId = await openBillOf(tx, tableId, currency: currency);
+    final billId = tableId == null
+        ? await openTakeawayBill(tx, currency: currency)
+        : await openBillOf(tx, tableId, currency: currency);
     if (billId == null) {
       return Err(_otherCurrency);
     }
@@ -81,8 +95,8 @@ VALUES (@bill:uuid, @name:text, @zone:text, @hash:bytea, @note:text)
 RETURNING id::text'''),
       parameters: {
         'bill': billId,
-        'name': tableName,
-        'zone': tableZone,
+        'name': name,
+        'zone': zone,
         'hash': tokenHash,
         'note': note,
       },
@@ -123,6 +137,16 @@ FROM unnest(@ids:_text, @names:_text, @quantities:_int4, @prices:_int8,
     final placed = await _read(tx, 'id = @id:uuid', {'id': orderId});
     return Ok((order: placed.single, isNew: true));
   });
+
+  static Future<bool> _hasRoomForTakeaway(TxSession tx) async {
+    // One at a time, or many at once would all find room.
+    await tx.execute('SELECT pg_advisory_xact_lock(7236002)');
+    final rows = await tx.execute('''
+SELECT count(*)::int4 FROM orders o JOIN bills b ON b.id = o.bill_id
+WHERE b.is_takeaway AND o.status = 'placed'
+  AND o.status NOT IN ('served', 'cancelled') -- For the index.''');
+    return rows.single.single! as int < maxWaitingTakeaway;
+  }
 
   /// The items of [wanted] that are on the menu and can have these options, in
   /// the same order.
@@ -340,6 +364,11 @@ LocalizedText _text(Object? json) =>
 final _noTable = ApiError(
   code: .notFound,
   message: 'This code does not belong to a table any more.',
+);
+final _tooManyWaiting = ApiError(
+  code: .conflict,
+  message: 'Too many takeaway orders are waiting. Try again in a few minutes.',
+  fieldErrors: const {'takeaway': 'busy'},
 );
 final _notFound = ApiError(code: .notFound, message: 'No such order.');
 final _tooLate = ApiError(

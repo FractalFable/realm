@@ -90,11 +90,19 @@ void main() {
     for (var tries = 0; tries < 2; tries++) {
       expect((await venue.guest.call(placeOrder, order)).isOk, isTrue);
     }
+    final takeaway = PlaceOrderRequest(
+      pickupName: 'Eva',
+      token: .random(),
+      items: order.items,
+      note: null,
+      expectedTotal: item.price,
+    );
+    expect((await venue.guest.call(placeOrder, takeaway)).isOk, isTrue);
     for (final kind in [...TableCallKind.values, TableCallKind.bill]) {
       final request = CallStaffRequest(tableCode: code, kind: kind);
       expect((await venue.guest.call(callStaff, request)).isOk, isTrue);
     }
-    await until(() => service.messages.length >= 3);
+    await until(() => service.messages.length >= 4);
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(
       [for (final (endpoint: _, :body) in service.messages) phone.decrypt(body)]
@@ -102,6 +110,7 @@ void main() {
       unorderedEquals([
         for (final notice in ['order', 'waiter', 'bill'])
           {'notice': notice, 'table': '12', 'zone': 'Terrace'},
+        {'notice': 'takeaway'},
       ]),
     );
   });

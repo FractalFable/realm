@@ -30,6 +30,7 @@ Future<OpenVenue> openVenue(
   bool onlineOrdering = true,
   bool itemOptions = true,
   bool hasEvents = true,
+  bool takeaway = true,
   Map<String, String> environment = const {},
   Uri? publicUrl,
   HttpClient? http,
@@ -70,6 +71,7 @@ Future<OpenVenue> openVenue(
       onlineOrderingEnabled: onlineOrdering,
       itemOptionsEnabled: itemOptions,
       eventsEnabled: hasEvents,
+      takeawayEnabled: takeaway,
     ),
   );
   final server = await app.serve(

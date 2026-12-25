@@ -115,6 +115,7 @@ export 'src/venue/repositories/venue_repository.dart';
 /// [recipes], and the API keys in [integrations].
 /// Guests can place [orders] if [capabilities] has online ordering turned on,
 /// and staff take payments for their [bills] and move them to other tables.
+/// With takeaway, guests also order without a table.
 /// At the end of a shift they count what they took in [cashReports].
 /// With online ordering, guests can also send [calls] to the staff, and make
 /// [onlinePayments] once the venue has a key for that.
@@ -271,6 +272,7 @@ RelicApp createTavernServerApp({
             orders,
             staff.auth,
             canPlace: capabilities.onlineOrderingEnabled,
+            canTakeAway: capabilities.takeawayEnabled,
             hasOptions: capabilities.itemOptionsEnabled,
             reads: reads(),
             trustProxy: trustProxy,
