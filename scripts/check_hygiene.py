@@ -19,6 +19,7 @@ LEGACY_GENUI_RE = re.compile(r"^\s*genui\s*:", re.MULTILINE)
 MATERIAL_ICONS_RE = re.compile(
     r"^\s+uses-material-design:\s*true\s*$", re.MULTILINE
 )
+ELAPSED_LIMIT_RE = re.compile(r"\bexpect\([^;]*?\.elapsed\w*[^;]*?\blessThan")
 URL_RE = re.compile(r"https?://", re.IGNORECASE)
 PACKAGE_IMPORT_RE = re.compile(
     r"""^\s*(?:import|export)\s+['"]package:([A-Za-z0-9_]+)/""",
@@ -267,6 +268,19 @@ def check_dart_lib_urls(errors: list[str]) -> None:
                         )
 
 
+def check_test_clocks(errors: list[str]) -> None:
+    """A limit on elapsed time measures the machine, so it fails at random in CI."""
+    for base in ("packages", "apps"):
+        for test in sorted((ROOT / base).glob("*/test/**/*_test.dart")):
+            text = test.read_text(encoding="utf-8")
+            for match in ELAPSED_LIMIT_RE.finditer(text):
+                line_no = text.count("\n", 0, match.start()) + 1
+                errors.append(
+                    f"{test.relative_to(ROOT)}:{line_no}: upper limit on elapsed time "
+                    "(give the test a generous `timeout:` instead)"
+                )
+
+
 def main() -> int:
     errors: list[str] = []
     check_markdown_files(errors)
@@ -275,6 +289,7 @@ def main() -> int:
     check_flutter_apps(errors)
     check_import_direction(errors)
     check_dart_lib_urls(errors)
+    check_test_clocks(errors)
     if errors:
         for err in errors:
             print(err, file=sys.stderr)

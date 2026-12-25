@@ -16,6 +16,10 @@ Build in that order, with a commit per step. Split further only if a PR would be
 
 If a shared piece is missing (for example `realm_client`), build it as its own PR first. Don't hide a stand-in for it inside the feature. Read only these parts of `docs/ARCHITECTURE.md`: §4 for allowed dependencies, §7 for state and routing, and for Tavern, §12.
 
+If it moves, records, or reports money, load the `money-change` skill now, not after the review.
+
+List the existing features that this one meets: those that change the same data, share its screen, or use the same switch. For each, note what has to stay true. Section 3 tests that.
+
 ## 2. Client package
 
 ```bash
@@ -31,6 +35,14 @@ flutter pub get
 
 Rows of a list that can change need `key: ValueKey(<id>)` on the row widget itself, or an open menu acts on another row. A dialog with a form gets `barrierDismissible: false`, or a stray tap loses what was typed. A refusal (401 or 403) is reported to the app also after the Cubit has closed.
 
+Most first reviews that failed here failed on one of these. Settle them while you write the Cubit, not after:
+
+- **Answers come late, twice, out of order, or never.** One fetch runs at a time. An answer is dropped if it belongs to an earlier table, account, or request, and a final state cancels timers and requests in flight. A request without an answer may still have arrived, so ask the server before you say that it failed.
+- **Two people edit the same thing.** A save sends what it saw before, and the loser is told.
+- **"Failed", "empty", and "not set" are three states**, each with its own text. A refusal while busy says so.
+- **The input rule is the server's own function**, so the form never accepts what the server refuses.
+- **Errors appear where the person is looking**, also at the end of a long form and for a screen reader.
+
 Export only the screen, Cubit, and repository types. Features never import each other. The app wires the providers and the route, and holds no logic. Start loading with `unawaited(cubit.load())`; a cascade (`..load()`) fails the `discarded_futures` lint.
 
 `packages/grimoire_notes` shows the package shape, but keep files smaller than its screen.
@@ -38,8 +50,9 @@ Export only the screen, Cubit, and repository types. Features never import each 
 ## 3. Prove it
 
 - Cubit tests with `bloc_test` and the fake: every state change, including failure and retry (first time in a package: `dart pub -C packages/<name> add dev:bloc_test`)
-- Widget test: light and dark, 2 branding seeds, phone and desktop sizes, and the four accessibility guidelines (`docs/TESTING_AND_DEBUGGING.md` §2)
-- The `preview` skill: drive the main flow in the real app and look at the screenshot
+- Widget test: light and dark, 2 branding seeds, phone and desktop sizes, a small phone (320 wide) and one held sideways with double text size in the longest language, and the four accessibility guidelines (`docs/TESTING_AND_DEBUGGING.md` §2)
+- The `preview` skill: drive the main flow in the real app and look at the screenshot. Then open the new screen with `--all` and look at `small` and `sideways` too: can you reach everything? `--all` repeats every step at each size, so stop before the step that saves something
+- **Together with the others**: turn every feature on, and use this one next to those you listed in section 1. For Tavern, extend `scripts/run_order_e2e.mjs` where they meet. Load the page again halfway, and don't let the script repeat a step that a user would not
 - A flow in `apps/<app>/flows.json`, so CI repeats that proof on every PR
 
-Then deliver as in `docs/AI_EFFICIENCY.md` §2 and §5.
+Then deliver as in `docs/AI_EFFICIENCY.md` §2 and §5, and finish the piece with §4, "What went wrong".

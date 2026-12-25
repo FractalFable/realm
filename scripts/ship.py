@@ -3,7 +3,7 @@
 
     ./scripts/ship.py --title "feat: add x" --body /tmp/pr.md [--branch <remote>] [--no-merge]
 
-Rebases on develop, runs check.sh and pr_gate.py, pushes, opens or updates the PR,
+Rebases on develop, checks that no open PR takes the same migration number, runs check.sh and pr_gate.py, pushes, opens or updates the PR,
 and enables auto-merge. Stops at the first problem; safe to run again.
 
 Stacked work: keep one commit per PR, each on its own local branch on top of the
@@ -26,6 +26,7 @@ from changes import ROOT, changed_files, classify, merge_base
 from pr_gate import is_tier_4
 
 TITLE_RE = re.compile(r"(feat|fix|chore|docs|refactor|test|perf|ci)(\([\w-]+\))?!?: \S")
+MIGRATION_RE = re.compile(r"(.*/migrations/\d{4})_[^/]*\.sql\Z")
 REMOTE_RE = re.compile(r"[/:]([\w.-]+)/([\w.-]+?)(?:\.git)?/?\Z")
 
 
@@ -81,6 +82,44 @@ def replaceable_tip(pulls: str, owner: str, branch: str) -> str:
     return tip
 
 
+def migration_clashes(mine: list[str], own: int | None, open_prs: dict[int, list[str]]) -> list[str]:
+    """New migrations whose number another open PR takes too. `open_prs` maps PRs to added files.
+
+    If this PR already took it on GitHub as well, the one that opened first keeps it.
+
+    Each branch passes its own tests, but `develop` would not start with both.
+    """
+    def number_of(path: str) -> str | None:
+        match = MIGRATION_RE.match(path)
+        return match and match[1]
+
+    numbers = {number_of(path) for path in mine} - {None}
+    taken = {number_of(path) for path in open_prs.get(own, [])}
+    return [
+        f"PR {pr} already adds {path}"
+        for pr, paths in sorted(open_prs.items()) if pr != own
+        for path in paths if number_of(path) in numbers and (pr < (own or pr + 1) or number_of(path) not in taken)
+    ]
+
+
+def check_migrations(pulls: str, own: int | None) -> None:
+    added = git("diff", "--name-only", "--no-renames", "--diff-filter=A", "origin/develop", "HEAD").splitlines()
+    if not any(MIGRATION_RE.match(path) for path in added):
+        return
+    open_prs = {
+        pr["number"]: [
+            f["filename"] for f in api(f"{pulls}/{pr['number']}/files?per_page=100") if f["status"] == "added"
+        ]
+        for pr in api(f"{pulls}?state=open&base=develop&per_page=100")
+        if pr["number"] == own or not pr["draft"]
+    }
+    if clashes := migration_clashes(added, own, open_prs):
+        stop(
+            "\n".join(clashes)
+            + "\nWait until it merges, then give yours the next free number and ship again"
+        )
+
+
 def required_checks(repo: str) -> set[str]:
     return {
         check["context"]
@@ -132,6 +171,7 @@ def main() -> int:
     files = changed_files(merge_base())
     if not files:
         stop("nothing to ship: develop already has these changes")
+    check_migrations(pulls, open_prs[0]["number"] if open_prs else None)
     run("flutter", "pub", "get")
     if git("status", "--porcelain"):
         stop("`flutter pub get` changed files; commit them")

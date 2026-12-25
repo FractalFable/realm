@@ -10,13 +10,14 @@ description: "Runs a Realm app or server for real, drives it, and takes screensh
 ```bash
 node scripts/preview_app.mjs <app> --list                       # build, screenshot, print identifiers
 node scripts/preview_app.mjs <app> --no-build --tap <id> --type <id>=<text> --expect '<text>'
-node scripts/preview_app.mjs <app> --no-build --all             # phone + desktop, light + dark
+node scripts/preview_app.mjs <app> --no-build --all             # phone + desktop in light + dark, small and sideways phone
 ```
 
 - `<app>` is a folder in `apps/` with `web/index.html`. A build takes about 30 seconds. Drop `--no-build` after any Dart change, or you will test the old code.
 - `--tap` and `--type` find controls by their `Semantics(identifier: ...)`. If a control is missing from `--list`, add the identifier to the widget instead of clicking coordinates.
-- `PREVIEW_OK` means every step worked with no console errors, exceptions, or layout overflows. It does not judge looks: Read the one or two PNGs in `build/preview/<app>/` that show the change, and check icons, clipping, and contrast. Don't read all four by default, because images cost tokens.
+- `PREVIEW_OK` means every step worked with no console errors, exceptions, or layout overflows. It does not judge looks: Read the one or two PNGs in `build/preview/<app>/` that show the change, and check icons, clipping, and contrast. Don't read all six by default, because images cost tokens.
 
+- `--all` repeats `--tap` and `--type` at each size against the same server, so leave out steps that save something.
 - If the app needs its server, start it as below and add `--api http://localhost:8099`.
 
 ## Flows that CI repeats

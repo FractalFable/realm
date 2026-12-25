@@ -3,7 +3,7 @@
 import unittest
 
 from changes import classify
-from pr_gate import needs_evals, problems
+from pr_gate import CAUSES, causes, money_files, needs_evals, problems
 
 ID = "0123456789ab"
 OTHER = "ba9876543210"
@@ -38,8 +38,38 @@ class Problems(unittest.TestCase):
 
     def test_failed_first_review_needs_a_lesson(self):
         body = f"Critic: PASS (sonnet, round 2) {ID}\n"
-        self.check(body, "Lesson:")
-        self.check(body + "Lesson: none, a one-off typo")
+        self.check(body, "Lesson:", "Cause:")
+        self.check(body + "Lesson: none, a one-off typo", "Cause:")
+        self.check(body + "Lesson: none\nCause: bad luck", "Cause:")
+        self.check(body + "Lesson: none\nCause: late-answer, oops", "Cause:")
+        self.check(body + "Lesson: none, a one-off typo\n- Cause: `late-answer`, money")
+
+    def test_causes(self):
+        self.assertEqual(causes("Cause: money, screen."), ["money", "screen"])
+        self.assertEqual(causes("No such line"), [])
+        self.assertEqual(causes("Cause: <why>"), [])
+        self.assertTrue(all(cause == cause.lower() and "," not in cause for cause in CAUSES))
+
+    def test_money(self):
+        server = "apps/tavern_server/lib/src"
+        yes = [
+            f"{server}/bills/services/bill_service.dart", f"{server}/payments/besteron.dart",
+            f"{server}/cash_reports/endpoints/a.dart", "apps/tavern_server/migrations/0099_refunds.sql",
+            f"{server}/orders/services/order_service.dart",
+            f"{server}/statistics/repositories/statistics_repository.dart",
+            "packages/tavern_core/lib/src/money.dart", "packages/tavern_core/lib/src/bill_rules.dart",
+        ]
+        no = [
+            "apps/tavern_server/test/bills_test.dart", f"{server}/menu/services/menu.dart",
+            "packages/tavern_bills/lib/src/ui/bill.dart",
+        ]
+        self.assertEqual(money_files([*yes, *no]), yes)
+        body = f"Critic: PASS (sonnet, round 1) {ID}\n"
+        self.check(body, "money-change", money=yes)
+        self.check(body + "Money cases: Repeat: bills_test.dart", "needs opus", money=yes)
+        self.check(body.replace("sonnet", "opus") + "Money cases: Repeat: bills_test.dart", money=yes)
+        self.check(body + "Money cases: none, only a note on the order", money=yes)
+        self.check(body + "Money cases: None of these can happen", "needs opus", money=yes)
 
     def test_size(self):
         big = classify({"docs/a.md": 1201})

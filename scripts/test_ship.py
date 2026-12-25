@@ -12,6 +12,28 @@ import ship
 IDENTITY = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
 
 
+class MigrationClashes(unittest.TestCase):
+    mine = ["apps/a/migrations/0007_x.sql", "apps/a/lib/a.dart"]
+
+    def clashes(self, own, others):
+        return ship.migration_clashes(self.mine, own, others)
+
+    def test_same_number_in_the_same_folder(self):
+        others = {
+            4: ["apps/a/migrations/0007_y.sql", "apps/a/lib/b.dart"],
+            5: ["apps/b/migrations/0007_x.sql", "apps/a/migrations/0008_z.sql"],
+        }
+        self.assertEqual(self.clashes(None, others), ["PR 4 already adds apps/a/migrations/0007_y.sql"])
+
+    def test_the_pr_that_opened_first_keeps_it(self):
+        both = {n: ["apps/a/migrations/0007_y.sql"] for n in (3, 4)}
+        self.assertEqual(self.clashes(3, both), [])
+        self.assertEqual(len(self.clashes(4, both)), 1)
+
+    def test_an_older_pr_that_adds_the_number_later_has_to_wait(self):
+        self.assertEqual(len(self.clashes(3, {3: ["apps/a/lib/a.dart"], 4: ["apps/a/migrations/0007_y.sql"]})), 1)
+
+
 class WithRemote(unittest.TestCase):
     """A bare remote, this clone (`me`), and another agent's clone (`other`)."""
 

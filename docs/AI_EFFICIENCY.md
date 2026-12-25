@@ -43,7 +43,13 @@ Skip entirely on clean first-pass runs. After a `critic` FAIL, a failed CI run, 
 2. The skill or package `AGENTS.md` that covers that job.
 3. `## Learned Constraints` in [`CLAUDE.md`](../CLAUDE.md), only if it applies to most tasks, because every session loads it.
 
-Each rule is `<= 3` lines. Replace or delete rules that no longer hold. The PR body states the outcome: `Lesson: <where it was recorded>` or `Lesson: none, <why it can't recur>`.
+Each rule is `<= 3` lines. Replace or delete rules that no longer hold. The PR body states the outcome: `Lesson: <where it was recorded>` or `Lesson: none, <why it can't recur>`. If the first review failed, it also has `Cause: <word>`, from the list in [`pr_gate.py`](../scripts/pr_gate.py). "It has a test now" keeps this one bug away, not the next one of its kind, so it is no reason for `none` when the cause has come up before.
+
+**What went wrong**: when the last PR of a piece of work has merged and any of its PRs failed a review or CI, or needed a fix afterwards:
+
+1. Run `./scripts/pr_history.py --days 30`, then again with `--details <cause>` for the causes of your own PRs. For a failed CI run or a later fix, use `--details fixes` and the closest cause.
+2. If another PR made the same mistake, this is the second time: record it now in the first place above that fits, as one small PR. A rule that already exists and didn't help becomes a check.
+3. End the report to the owner with one line: `What went wrong: <what>, now prevented by <what>`, or that it was a one-off.
 
 Once a week, a scheduled task in the owner's Claude account runs the [`retro`](../.claude/skills/retro/SKILL.md) skill. It looks across PRs for causes that repeat, stops at once if nothing went wrong, and merges its PR like any other.
 
@@ -54,7 +60,7 @@ Changes to agent prompts, routing, or review policy go through [`agent-improver`
 Merges run one after another, and each waits for CI, so ship few PRs. A feature is usually two or three: contract, database, and server together, then one per app. Don't split further only to make a review easier.
 
 1. Conventional commit (`feat:`, `fix:`, `chore:`, `docs:`).
-2. Write the PR body with a **Verification Evidence** block: exact commands run, test pass counts, runtime/API proof, and the `Critic:` and `Lesson:` lines in the format that [`pr_gate.py`](../scripts/pr_gate.py) reads. CI blocks a PR that is too big, has no review result for its tier, or changed after the review without saying how. If only the PR text was wrong, edit it and re-run the failed job. No vague prose.
+2. Write the PR body with a **Verification Evidence** block: exact commands run, test pass counts, runtime/API proof, and the `Critic:`, `Lesson:`, `Cause:`, and `Money cases:` lines in the format that [`pr_gate.py`](../scripts/pr_gate.py) reads. CI blocks a PR that is too big, has no review result for its tier, or changed after the review without saying how. If only the PR text was wrong, edit it and re-run the failed job. No vague prose.
 3. [`ship.py`](../scripts/ship.py) opens it ([Git Workflow](GIT_WORKFLOW.md) step 3): it merges itself once CI passes.
 4. End the final response with a one-line reminder to run `/clear` before an unrelated task.
 
