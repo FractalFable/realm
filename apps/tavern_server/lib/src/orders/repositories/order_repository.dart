@@ -275,7 +275,8 @@ VALUES (@id:uuid, @status, @account:uuid)'''),
       Sql.named('''
 SELECT o.id::text, o.number, o.status, o.note::text, o.placed_at,
   o.table_name::text, o.table_zone::text, b.currency_code,
-  l.name, l.quantity, l.unit_price_minor_units, b.id::text, l.options
+  l.name, l.quantity, l.unit_price_minor_units, b.id::text, l.options,
+  b.is_takeaway
 FROM (SELECT * FROM orders WHERE $where) o
 JOIN bills b ON b.id = o.bill_id
 JOIN order_lines l ON l.order_id = o.id
@@ -314,6 +315,7 @@ ORDER BY o.number, l.position'''),
       table: GuestTableDto(
         name: first[5]! as String,
         zone: first[6] as String?,
+        isTakeaway: first[13]! as bool,
       ),
       lines: lines,
       total: money(
