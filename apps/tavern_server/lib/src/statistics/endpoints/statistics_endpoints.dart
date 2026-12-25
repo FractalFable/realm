@@ -5,14 +5,26 @@ import 'package:relic/relic.dart' show RelicApp;
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../repositories/statistics_repository.dart';
+import '../services/till_statistics_service.dart';
 
-/// Registers the route for the sales statistics, which only admins see.
+/// Registers the routes for the sales statistics, which only admins see.
 void registerStatisticsEndpoints(
   RelicApp app,
   StatisticsRepository statistics,
+  TillStatisticsService? till,
   AuthService auth,
-) => app.handleAs(
-  getSalesStatistics,
-  SessionAuthenticator.admin(auth),
-  (_, _, body) async => Ok(await statistics.sales(body)),
-);
+) {
+  final admin = SessionAuthenticator.admin(auth);
+  app.handleAs(
+    getSalesStatistics,
+    admin,
+    (_, _, body) async => Ok(await statistics.sales(body)),
+  );
+  if (till != null) {
+    app.handleAs(
+      getTillStatistics,
+      admin,
+      (_, _, body) async => Ok(await till.sales(body)),
+    );
+  }
+}

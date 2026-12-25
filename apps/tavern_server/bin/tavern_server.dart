@@ -319,6 +319,7 @@ Future<void> _serve() async {
       events: database?.eventPublishing,
       trivia: database?.trivia,
       statistics: database?.statistics,
+      tillStatistics: database?.tillStatistics,
       stock: database?.stock,
       integrations: database?.integrations,
       fiscal: database?.fiscal,

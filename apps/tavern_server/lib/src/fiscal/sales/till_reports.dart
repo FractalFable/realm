@@ -1,5 +1,9 @@
 import 'package:meta/meta.dart';
 
+/// Where the days of the till start at midnight. The only till so far is in
+/// Slovenia.
+const tillTimeZone = 'Europe/Ljubljana';
+
 /// A till that can say what it sold.
 abstract interface class TillReports {
   /// Tells this till from others. It is the same after a new password, and it is

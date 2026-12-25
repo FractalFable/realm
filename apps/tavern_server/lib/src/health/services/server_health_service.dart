@@ -45,10 +45,7 @@ class ServerHealthService(
   /// How everything is doing now.
   Future<ServerHealthDto> check() async {
     final delay = await _database.delay();
-    final keys = {
-      for (final key in (await _integrations.list()).integrations)
-        key.status.provider: key,
-    };
+    final keys = await _savedKeys();
     return ServerHealthDto(
       checkedAt: _clock(),
       startedAt: _startedAt,
@@ -57,22 +54,34 @@ class ServerHealthService(
       lastBackupAt: await _database.lastBackupAt(),
       services: [
         for (final service in OutsideService.values)
-          await switch (service) {
-            .notifications => _canNotify().then(
-              (isOn) => isOn ? _seen(service) : _off(service),
-            ),
-            .weather => Future.value(
-              _hasWeather ? _seen(service) : _off(service),
-            ),
-            .payments || .till || .assistant => _withKey(
-              service,
-              _keyed[service]!,
-              keys[_keyed[service]!.provider]!,
-            ),
-          },
+          await _check(service, keys),
       ],
     );
   }
+
+  /// How only [service] is doing now.
+  Future<ServiceHealthDto> checkService(OutsideService service) async =>
+      await _check(service, await _savedKeys());
+
+  Future<Map<IntegrationProvider, IntegrationDto>> _savedKeys() async => {
+    for (final key in (await _integrations.list()).integrations)
+      key.status.provider: key,
+  };
+
+  Future<ServiceHealthDto> _check(
+    OutsideService service,
+    Map<IntegrationProvider, IntegrationDto> keys,
+  ) => switch (service) {
+    .notifications => _canNotify().then(
+      (isOn) => isOn ? _seen(service) : _off(service),
+    ),
+    .weather => Future.value(_hasWeather ? _seen(service) : _off(service)),
+    .payments || .till || .assistant => _withKey(
+      service,
+      _keyed[service]!,
+      keys[_keyed[service]!.provider]!,
+    ),
+  };
 
   Future<ServiceHealthDto> _withKey(
     OutsideService service,
