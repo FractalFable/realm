@@ -38,6 +38,12 @@ enum ChecklistsStrings {
     invalidRepeat: 'This is longer than the time from start to end.',
     noDays: 'Pick a day.',
     taken: 'There is already a checklist with this name.',
+    history: 'Earlier days',
+    previousDay: 'Day before',
+    nextDayButton: 'Day after',
+    nothingThatDay: 'Nothing is recorded for that day.',
+    notDone: 'Not done',
+    close: 'Close',
     nothingDue: 'Nothing to do right now.',
     done: 'Done',
     later: 'Later',
@@ -78,6 +84,12 @@ enum ChecklistsStrings {
     invalidRepeat: 'To je dlje kot čas od začetka do konca.',
     noDays: 'Izberite dan.',
     taken: 'Seznam s tem imenom že obstaja.',
+    history: 'Prejšnji dnevi',
+    previousDay: 'Dan prej',
+    nextDayButton: 'Dan pozneje',
+    nothingThatDay: 'Za ta dan ni zapisov.',
+    notDone: 'Ni opravljeno',
+    close: 'Zapri',
     nothingDue: 'Trenutno ni ničesar za opraviti.',
     done: 'Opravljeno',
     later: 'Pozneje',
@@ -118,6 +130,12 @@ enum ChecklistsStrings {
     required this.invalidRepeat,
     required this.noDays,
     required this.taken,
+    required this.history,
+    required this.previousDay,
+    required this.nextDayButton,
+    required this.nothingThatDay,
+    required this.notDone,
+    required this.close,
     required this.nothingDue,
     required this.done,
     required this.later,
@@ -157,6 +175,12 @@ enum ChecklistsStrings {
   final String invalidRepeat;
   final String noDays;
   final String taken;
+  final String history;
+  final String previousDay;
+  final String nextDayButton;
+  final String nothingThatDay;
+  final String notDone;
+  final String close;
   final String nothingDue;
   final String done;
   final String later;
@@ -175,6 +199,10 @@ enum ChecklistsStrings {
           .locale
           .languageCode] ??
       en;
+
+  /// Such as `Mon 22. 6.`
+  String date(DateTime day) =>
+      '${days[day.weekday - 1]} ${DateFormat('d. M.').format(day)}';
 
   /// Such as `16:00`, or `Mon 16:00` if [time] is not on the day of [now]. Both
   /// are [wallClock] times.

@@ -5,6 +5,7 @@ import '../cubit/checklists_cubit.dart';
 import '../cubit/checklists_state.dart';
 import '../cubit/current_round.dart';
 import 'checklist_controls.dart';
+import 'checklist_day_view.dart';
 import 'checklist_form.dart';
 import 'checklist_menu.dart';
 import 'checklists_strings.dart';
@@ -39,15 +40,30 @@ class ChecklistsScreen extends StatelessWidget {
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
             ),
-            if (isAdmin && cubit.state is ChecklistsReady)
-              checklistControl(
-                'add_button',
-                (key) => FilledButton.icon(
-                  key: key,
-                  icon: const Icon(Icons.add),
-                  label: Text(strings.add),
-                  onPressed: () => editChecklist(context),
-                ),
+            if (cubit.state is ChecklistsReady)
+              Wrap(
+                spacing: 8,
+                children: [
+                  checklistControl(
+                    'history_button',
+                    (key) => TextButton.icon(
+                      key: key,
+                      icon: const Icon(Icons.history),
+                      label: Text(strings.history),
+                      onPressed: () => showHistory(context),
+                    ),
+                  ),
+                  if (isAdmin)
+                    checklistControl(
+                      'add_button',
+                      (key) => FilledButton.icon(
+                        key: key,
+                        icon: const Icon(Icons.add),
+                        label: Text(strings.add),
+                        onPressed: () => editChecklist(context),
+                      ),
+                    ),
+                ],
               ),
           ],
         ),

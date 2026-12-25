@@ -9,6 +9,9 @@ abstract interface class ChecklistRepository {
   /// Fetches all checklists, and what is done in the rounds that can be open.
   Future<ApiResult<ChecklistsDto>> fetch();
 
+  /// Fetches all checklists, and what was done on [day], as midnight UTC.
+  Future<ApiResult<ChecklistsDto>> fetchDay(DateTime day);
+
   /// Ticks a task off, or takes that back.
   Future<ApiResult<void>> tick(TickTaskRequest request);
 
@@ -33,6 +36,10 @@ final class ApiChecklistRepository implements ChecklistRepository {
   @override
   Future<ApiResult<ChecklistsDto>> fetch() =>
       _api.call(getChecklists, const EmptyPayload());
+
+  @override
+  Future<ApiResult<ChecklistsDto>> fetchDay(DateTime day) =>
+      _api.call(getChecklistDay, ChecklistDayRequest(day));
 
   @override
   Future<ApiResult<void>> tick(TickTaskRequest request) =>
@@ -112,6 +119,17 @@ class FakeChecklistRepository implements ChecklistRepository {
     fetches++;
     return _answer(() => ChecklistsDto(checklists: checklists, ticks: ticks));
   }
+
+  @override
+  Future<ApiResult<ChecklistsDto>> fetchDay(DateTime day) => _answer(
+    () => ChecklistsDto(
+      checklists: checklists,
+      ticks: [
+        for (final tick in ticks)
+          if (tick.day == day) tick,
+      ],
+    ),
+  );
 
   @override
   Future<ApiResult<void>> tick(TickTaskRequest request) => _answer(() {

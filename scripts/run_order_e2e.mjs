@@ -527,6 +527,13 @@ async function tickOff(staff) {
   await staff.tap('tavern_checklists_open_Opening');
   await staff.tap('tavern_checklists_task_Opening_Count the till');
   await staff.sees('1 of 2');
+  await staff.tap('tavern_checklists_history_button');
+  await staff.sees('Nothing is recorded for that day');
+  await staff.tap('tavern_checklists_next_day_button');
+  // Not what is open: the lists were written after these rounds began.
+  await staff.sees('Turn on the lights');
+  await shot('history');
+  await staff.tap('tavern_checklists_close_history_button');
   const { ticks } = await staff.page.evaluate(() => fetch('/api/v1/checklists').then((r) => r.json()));
   const tasks = ticks.map(({ task }) => task).join(', ');
   if (tasks !== 'Wipe the tables, Turn on the lights') throw new Error(`staff: ticked off: ${tasks}`);

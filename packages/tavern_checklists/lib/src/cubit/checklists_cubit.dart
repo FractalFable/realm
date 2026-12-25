@@ -7,6 +7,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../repositories/checklist_repository.dart';
+import 'checklist_day_cubit.dart';
 import 'checklists_state.dart';
 import 'current_round.dart';
 
@@ -181,6 +182,10 @@ class ChecklistsCubit extends Cubit<ChecklistsState> {
     }
     return result;
   }
+
+  /// Looks up earlier days. Whoever calls this closes it.
+  ChecklistDayCubit history() =>
+      ChecklistDayCubit(_repository, onRefused: onRefused, clock: _clock);
 
   /// What is known, with a tick that the server took just before it was gone.
   ChecklistsDto? _withTick(TaskKey key, bool isDone) {
