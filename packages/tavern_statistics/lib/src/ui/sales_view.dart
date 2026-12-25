@@ -3,6 +3,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/sales_period.dart';
+import 'sales_cards.dart';
 import 'sales_chart.dart';
 import 'statistics_strings.dart';
 
@@ -57,7 +58,7 @@ class _SalesViewState extends State<SalesView> {
                   setState(() => _currency = chosen.single),
             ),
           ),
-        _figures(theme, strings, sales),
+        _figures(strings, sales),
         // Guests can pay for an order from before.
         if (!sales.days.any((day) => day.orders > 0))
           Padding(
@@ -98,7 +99,19 @@ class _SalesViewState extends State<SalesView> {
             ],
           ),
         ],
-        if (sales.items.isNotEmpty) _items(theme, strings, sales),
+        if (sales.items.isNotEmpty)
+          BestSellers(
+            currencyCode: sales.currencyCode,
+            items: [
+              for (final item in sales.items)
+                (
+                  id: item.itemId,
+                  name: item.name.resolve(strings.name),
+                  quantity: item.quantity,
+                  amount: item.amount,
+                ),
+            ],
+          ),
         Text(
           strings.explanation,
           style: theme.textTheme.bodySmall?.copyWith(
@@ -110,11 +123,7 @@ class _SalesViewState extends State<SalesView> {
     );
   }
 
-  Widget _figures(
-    ThemeData theme,
-    StatisticsStrings strings,
-    CurrencySalesDto sales,
-  ) {
+  Widget _figures(StatisticsStrings strings, CurrencySalesDto sales) {
     String price(int amount) => strings.price(
       Money(minorUnits: amount, currencyCode: sales.currencyCode),
     );
@@ -145,127 +154,6 @@ class _SalesViewState extends State<SalesView> {
         null,
       ),
     ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final inRow = constraints.maxWidth >= 720 ? 4 : 2;
-        final tiles = [
-          for (final (id, label, value, details) in figures)
-            Expanded(
-              child: Card.filled(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: MergeSemantics(
-                    child: Column(
-                      crossAxisAlignment: .start,
-                      children: [
-                        Text(label, style: theme.textTheme.bodyMedium),
-                        // Smaller rather than cut off.
-                        FittedBox(
-                          fit: .scaleDown,
-                          child: Text(
-                            value,
-                            key: ValueKey('tavern_statistics_$id'),
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: .w600,
-                            ),
-                          ),
-                        ),
-                        if (details != null)
-                          Text(details, style: theme.textTheme.bodySmall),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ];
-        return Column(
-          spacing: 12,
-          children: [
-            for (var i = 0; i < tiles.length; i += inRow)
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: .stretch,
-                  spacing: 12,
-                  children: tiles.sublist(i, i + inRow),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _items(
-    ThemeData theme,
-    StatisticsStrings strings,
-    CurrencySalesDto sales,
-  ) {
-    final most = sales.items.first.amount;
-    return Card.outlined(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: .stretch,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                strings.bestSellers,
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            for (final item in sales.items)
-              MergeSemantics(
-                key: ValueKey('item ${item.itemId}'),
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Column(
-                    crossAxisAlignment: .stretch,
-                    spacing: 4,
-                    children: [
-                      Row(
-                        spacing: 12,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${strings.number(item.quantity)} × '
-                              '${item.name.resolve(strings.name)}',
-                            ),
-                          ),
-                          Text(
-                            strings.price(
-                              Money(
-                                minorUnits: item.amount,
-                                currencyCode: sales.currencyCode,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (item.amount > 0)
-                        FractionallySizedBox(
-                          alignment: .centerLeft,
-                          widthFactor: item.amount / most,
-                          child: Container(
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.primary,
-                              borderRadius: const BorderRadius.horizontal(
-                                right: .circular(4),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+    return SalesFigures(figures);
   }
 }

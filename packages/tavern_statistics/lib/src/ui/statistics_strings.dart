@@ -157,7 +157,7 @@ enum StatisticsStrings {
       en;
 
   /// Names a day, such as `Monday, Dec 28`.
-  String dayName(DateTime day) => '${weekdays[day.weekday - 1]}, ${_date(day)}';
+  String dayName(DateTime day) => '${weekdays[day.weekday - 1]}, ${date(day)}';
 
   /// Names [period], such as `Dec 28 – Jan 3, 2027`.
   String periodName(SalesPeriod period) {
@@ -166,12 +166,13 @@ enum StatisticsStrings {
     final comma = this == en ? ',' : '';
     return switch (period.length) {
       .day => '${dayName(firstDay)}$comma ${firstDay.year}',
-      .week => '${_date(firstDay)} – ${_date(last)}$comma ${last.year}',
+      .week => '${date(firstDay)} – ${date(last)}$comma ${last.year}',
       .month => '${months[firstDay.month - 1]} ${firstDay.year}',
     };
   }
 
-  String _date(DateTime day) => switch (this) {
+  /// Names a date without its year, such as `Dec 28`.
+  String date(DateTime day) => switch (this) {
     en => const DefaultMaterialLocalizations().formatShortMonthDay(day),
     sl => '${day.day}. ${day.month}.',
   };
@@ -191,8 +192,20 @@ enum StatisticsStrings {
       }}',
   };
 
+  /// Counts the till's receipts, such as `12 receipts`.
+  String receiptCount(int count) => switch (this) {
+    en => count == 1 ? '1 receipt' : '${number(count)} receipts',
+    sl =>
+      '${number(count)} ${switch (count % 100) {
+        1 => 'račun',
+        2 => 'računa',
+        3 || 4 => 'računi',
+        _ => 'računov',
+      }}',
+  };
+
   /// Writes [count] the way this language writes it.
-  String number(int count) => NumberFormat.decimalPattern(name).format(count);
+  String number(num count) => NumberFormat.decimalPattern(name).format(count);
 
   /// Formats [money] the way this language writes it.
   String price(Money money) => NumberFormat.simpleCurrency(

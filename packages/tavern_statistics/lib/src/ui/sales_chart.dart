@@ -34,6 +34,7 @@ class SalesChart extends StatefulWidget {
     required this.title,
     required this.currencyCode,
     required this.columns,
+    this.countsReceipts = false,
     super.key,
   });
 
@@ -48,6 +49,9 @@ class SalesChart extends StatefulWidget {
 
   /// From left to right.
   final List<SalesColumn> columns;
+
+  /// Whether the columns count the till's receipts, and not orders.
+  final bool countsReceipts;
 
   @override
   State<SalesChart> createState() => _SalesChartState();
@@ -67,6 +71,10 @@ class _SalesChartState extends State<SalesChart> {
 
   Money _money(int amount) =>
       Money(minorUnits: amount, currencyCode: widget.currencyCode);
+
+  String _count(StatisticsStrings strings, int count) => widget.countsReceipts
+      ? strings.receiptCount(count)
+      : strings.orderCount(count);
 
   @override
   Widget build(BuildContext context) {
@@ -139,7 +147,7 @@ class _SalesChartState extends State<SalesChart> {
           TextSpan(
             text:
                 '  ${_chosen == null ? '${strings.best}: ' : ''}$name · '
-                '${strings.orderCount(sales.orders)}',
+                '${_count(strings, sales.orders)}',
           ),
         ],
       ),
@@ -165,7 +173,7 @@ class _SalesChartState extends State<SalesChart> {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: '${strings.orderCount(sales.orders)}   ',
+                        text: '${_count(strings, sales.orders)}   ',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
