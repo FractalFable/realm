@@ -130,20 +130,6 @@ void main() {
     expect(await open(), [first]);
   });
 
-  test('nobody orders without a table', () async {
-    final result = await place(
-      PlaceOrderRequest(
-        pickupName: 'Eva',
-        token: .random(),
-        items: request().items,
-        note: null,
-        expectedTotal: request().expectedTotal,
-      ),
-    );
-    expectCode(result, .forbidden);
-    expect(await open(), isEmpty);
-  });
-
   test('a renamed table has its new name on the next order', () async {
     final before = (await place(request())).valueOrNull!;
     await venue.boss.call(

@@ -218,6 +218,25 @@ UPDATE order_lines SET options = '[
     expect(line['orders'], [containsPair('number', bill.orders.single.number)]);
   });
 
+  test('keeps the name of a guest whose order is stored', () async {
+    final menu = await venue.guest.call(getMenu, const EmptyPayload());
+    final item = menu.valueOrNull!.categories.first.items.first;
+    final placed = await venue.guest.call(
+      placeOrder,
+      PlaceOrderRequest(
+        pickupName: 'Maja',
+        token: .random(),
+        items: [OrderItemRequest(itemId: item.id, quantity: 1)],
+        expectedTotal: item.price,
+        note: null,
+      ),
+    );
+    expect(placed.isOk, isTrue);
+    final answer = await text('look_up_open_tables');
+    expect(answer, isNot(contains('Maja')));
+    expect(decode(answer).single['takeaway'], isTrue);
+  });
+
   test('says what is paid, given back, and being paid online', () async {
     final (item, token) = await order();
     final pool = Pool<void>.withUrl(venue.databaseUrl);

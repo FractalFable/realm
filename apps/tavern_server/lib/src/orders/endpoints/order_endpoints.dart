@@ -6,13 +6,16 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../services/order_service.dart';
 
-/// Registers the routes for orders. Guests place them if [canPlace], with
-/// choices and extras if the venue [hasOptions], and look at their own. Everyone who works here sees them all and moves them on.
+/// Registers the routes for orders. Guests place them if [canPlace], also
+/// without a table if [canTakeAway], with choices and extras if the venue
+/// [hasOptions], and look at their own. Everyone who works here sees them all
+/// and moves them on.
 void registerOrderEndpoints(
   RelicApp app,
   OrderService orders,
   AuthService auth, {
   required bool canPlace,
+  required bool canTakeAway,
   required bool hasOptions,
   required RateLimiter reads,
   required bool trustProxy,
@@ -21,20 +24,22 @@ void registerOrderEndpoints(
   // limit of its own. It also holds back someone with a photo of the code.
   final perAddress = RateLimiter(maxRequests: 120, trustProxy: trustProxy);
   final perTable = RateLimiter(maxRequests: 20);
+  // For takeaway, there is no code that somebody would need first.
+  final takeaway = RateLimiter(maxRequests: 10, trustProxy: trustProxy);
   final anyone = SessionAuthenticator.anyone(auth);
   if (canPlace) {
-    app.handle(
-      placeOrder,
-      (_, body) async => switch (body.tableCode) {
-        null => Err(_noTakeaway),
-        final code when perTable.allowKey(code.value) => await orders.place(
-          body,
-          hasOptions: hasOptions,
-        ),
-        _ => Err(_tooMany),
-      },
-      limiter: perAddress,
-    );
+    app.handle(placeOrder, (request, body) async {
+      final code = body.tableCode;
+      if (code == null && !canTakeAway) {
+        return Err(_noTakeaway);
+      }
+      final isAllowed = code == null
+          ? takeaway.allow(request)
+          : perTable.allowKey(code.value);
+      return isAllowed
+          ? await orders.place(body, hasOptions: hasOptions)
+          : Err(_tooMany);
+    }, limiter: perAddress);
   }
   app
     ..handle(
@@ -62,9 +67,9 @@ void registerOrderEndpoints(
 final _noTakeaway = ApiError(
   code: .forbidden,
   message: 'This venue takes no orders without a table.',
-  fieldErrors: const {'pickupName': 'off'},
+  fieldErrors: const {'takeaway': 'off'},
 );
 final _tooMany = ApiError(
   code: .rateLimited,
-  message: 'Too many orders from this table. Try again in a minute.',
+  message: 'Too many orders from here. Try again in a minute.',
 );

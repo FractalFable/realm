@@ -63,6 +63,20 @@ VALUES (@table:uuid, @currency:text) RETURNING id::text'''),
   return added.single.first! as String;
 }
 
+/// The id of a new bill for one takeaway order.
+Future<String> openTakeawayBill(
+  TxSession tx, {
+  required String currency,
+}) async {
+  final added = await tx.execute(
+    Sql.named('''
+INSERT INTO bills (is_takeaway, currency_code)
+VALUES (true, @currency:text) RETURNING id::text'''),
+    parameters: {'currency': currency},
+  );
+  return added.single.single! as String;
+}
+
 /// Adds up a locked bill. Cancelled orders cost nothing.
 Future<BillBalance> balanceOf(TxSession tx, String billId) async {
   final rows = await tx.execute(
