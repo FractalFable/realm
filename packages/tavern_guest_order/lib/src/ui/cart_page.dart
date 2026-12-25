@@ -71,20 +71,21 @@ class _CartPageState extends State<CartPage> {
   late final CartCubit _cubit = context.read();
   late final _note = TextEditingController(text: _cubit.note);
   late final _name = TextEditingController(text: _cubit.pickupName);
+  late final _code = TextEditingController(text: _cubit.venueCode);
   bool _hasTried = false;
 
   @override
   void dispose() {
     _note.dispose();
     _name.dispose();
+    _code.dispose();
     super.dispose();
   }
 
   void _place(TableCubit table) {
     setState(() => _hasTried = true);
-    if (table.code != null || normalizePickupName(_name.text) != null) {
-      unawaited(_finish(_cubit.send(table.code)));
-    }
+    // It does nothing while something is missing, and the page says what.
+    unawaited(_finish(_cubit.send(table.code)));
   }
 
   Future<void> _finish(Future<bool> sending) async {
@@ -133,6 +134,9 @@ class _CartPageState extends State<CartPage> {
         table.state is TableTakeaway &&
         normalizePickupName(_name.text) == null &&
         (_hasTried || _name.text.trim().isNotEmpty);
+    final needsCode = table.state is TableFound && _cubit.needsVenueCode;
+    final hasBadCode =
+        needsCode && _hasTried && VenueCode.tryParse(_code.text) == null;
     return Column(
       children: [
         Expanded(
@@ -212,6 +216,31 @@ class _CartPageState extends State<CartPage> {
                         ),
                       ),
                     ),
+                  if (needsCode)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Semantics(
+                        identifier: 'tavern_order_code_field',
+                        child: TextField(
+                          key: const ValueKey('tavern_order_code_field'),
+                          controller: _code,
+                          enabled: state.canChange,
+                          textCapitalization: .characters,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          decoration: InputDecoration(
+                            labelText: strings.venueCode,
+                            helperText: strings.codeUse,
+                            helperMaxLines: 3,
+                            errorText: hasBadCode ? strings.badCode : null,
+                            errorMaxLines: 3,
+                            border: const OutlineInputBorder(),
+                          ),
+                          onChanged: (text) =>
+                              setState(() => _cubit.venueCode = text),
+                        ),
+                      ),
+                    ),
                   Semantics(
                     identifier: 'tavern_order_note_field',
                     child: TextField(
@@ -241,7 +270,11 @@ class _CartPageState extends State<CartPage> {
             strings,
             table,
             noteIsShort: noteIsShort,
-            needsName: _hasTried && hasBadName,
+            missing: _hasTried && hasBadName
+                ? strings.badName
+                : hasBadCode
+                ? strings.badCode
+                : null,
           ),
         ),
       ],
@@ -253,12 +286,12 @@ class _CartPageState extends State<CartPage> {
     OrderStrings strings,
     TableCubit table, {
     required bool noteIsShort,
-    required bool needsName,
+    required String? missing,
   }) {
     final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
     final message = switch (state) {
       // The field may be out of sight, above a long order.
-      _ when needsName => strings.badName,
+      _ when missing != null => missing,
       CartUnsure() => strings.unsure,
       CartRefused(:final error) => strings.explain(error),
       CartOpen() || CartSending() => null,

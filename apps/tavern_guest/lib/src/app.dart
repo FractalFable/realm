@@ -115,6 +115,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                   ? widget.openPaymentPage
                   : null,
               tableCode: widget.tableCode,
+              needsVenueCode: capabilities.venueCodeEnabled,
               clock: widget.clock,
               child: _app(branding, canOrder: true),
             )
@@ -195,6 +196,7 @@ class _Ordering extends StatelessWidget {
     required this.tokens,
     required this.openPaymentPage,
     required this.tableCode,
+    required this.needsVenueCode,
     required this.clock,
     required this.child,
   });
@@ -207,6 +209,9 @@ class _Ordering extends StatelessWidget {
 
   /// Or `null` for a guest who collects the order.
   final String? tableCode;
+
+  /// Whether guests at a table show with a code that they are in the venue.
+  final bool needsVenueCode;
   final DateTime Function() clock;
   final Widget child;
 
@@ -247,6 +252,7 @@ class _Ordering extends StatelessWidget {
           tokens,
           onPlaced: context.read<MyOrdersCubit>().add,
           onMenuChanged: () => unawaited(context.read<MenuCubit>().load()),
+          needsVenueCode: needsVenueCode,
         ),
       ),
     ],
