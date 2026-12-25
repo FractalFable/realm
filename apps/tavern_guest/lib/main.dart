@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
+import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_venue/tavern_venue.dart';
@@ -20,6 +21,7 @@ void main() {
         bootstrap: bootstrap,
         venueRepository: venue,
         menuRepository: ApiMenuRepository(api),
+        eventRepository: ApiEventRepository(api),
         orderRepository: ApiGuestOrderRepository(api),
         orderTokens: openOrderTokenStore(),
         openPaymentPage: openPaymentPage,
