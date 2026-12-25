@@ -139,6 +139,22 @@ void main() {
     expect(repository.isListening, isFalse);
   });
 
+  test('asks again and again while there is no connection', () async {
+    final offLine = ChecklistsCubit(
+      repository,
+      onRefused: () {},
+      pollEvery: const Duration(milliseconds: 5),
+    )..start();
+    addTearDown(() => unawaited(offLine.close()));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(repository.fetches, greaterThan(2));
+    repository.say(const LiveConnected());
+    await pumpEventQueue();
+    final fetches = repository.fetches;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(repository.fetches, fetches);
+  });
+
   test('says when the server refuses this person', () async {
     await cubit.refresh();
     final refused = ApiError(code: .unauthorized, message: 'No.');

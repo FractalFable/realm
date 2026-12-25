@@ -19,6 +19,7 @@ class ChecklistsCubit extends Cubit<ChecklistsState> {
   ChecklistsCubit(
     this._repository, {
     required this.onRefused,
+    this.pollEvery = const Duration(seconds: 30),
     this.lookEvery = const Duration(seconds: 10),
     this._clock = DateTime.now,
   }) : super(const ChecklistsLoading());
@@ -28,12 +29,16 @@ class ChecklistsCubit extends Cubit<ChecklistsState> {
   /// Called when the server refuses this person.
   final void Function() onRefused;
 
+  /// How often it asks while there is no live connection.
+  final Duration pollEvery;
+
   /// How often it looks at the clock.
   final Duration lookEvery;
 
   final DateTime Function() _clock;
   final Map<TaskKey, bool> _sending = {};
   StreamSubscription<LiveSignal>? _signals;
+  Timer? _poll;
   Timer? _look;
   bool _fetchAgain = false;
   Future<ApiError?>? _fetching;
@@ -41,19 +46,30 @@ class ChecklistsCubit extends Cubit<ChecklistsState> {
   /// Fetches the checklists, and follows changes until the cubit closes.
   void start() {
     unawaited(refresh());
+    _setLive(false);
     _look ??= Timer.periodic(lookEvery, (_) => _show());
     _signals ??= _repository.listen().listen((signal) {
       switch (signal) {
         case LiveConnected():
+          _setLive(true);
           unawaited(refresh());
         case LiveLost():
-          break;
+          _setLive(false);
         case LiveReceived(:final event):
           if (event.type == checklistsChangedEvent) {
             unawaited(refresh());
           }
       }
     });
+  }
+
+  void _setLive(bool isLive) {
+    if (isLive) {
+      _poll?.cancel();
+      _poll = null;
+    } else {
+      _poll ??= Timer.periodic(pollEvery, (_) => unawaited(refresh()));
+    }
   }
 
   /// To the minute, so that the state only changes when the screen does.
@@ -186,6 +202,7 @@ class ChecklistsCubit extends Cubit<ChecklistsState> {
 
   @override
   Future<void> close() async {
+    _poll?.cancel();
     _look?.cancel();
     await _signals?.cancel();
     await super.close();
