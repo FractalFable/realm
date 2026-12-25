@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:postgres/postgres.dart' show PgException;
 import 'package:realm_core/realm_core.dart'
     show IntegrationProvider, parseHttpUri;
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart';
-import 'package:tavern_core/tavern_core.dart' show VenueCapabilities;
+import 'package:tavern_core/tavern_core.dart'
+    show VenueCapabilities, WeatherPlace;
 import 'package:tavern_server/tavern_server.dart';
 
 const _usage = '''
@@ -175,6 +177,28 @@ Uri? _readStandIn() {
   throw StateError('BESTERON_STAND_IN is only for tests on 127.0.0.1.');
 }
 
+/// Where to ask for the weather, or `null` if the venue does not want it.
+WeatherPlace? _readWeatherPlace({required Uri? publicUrl}) {
+  final text = _setting('WEATHER_LOCATION');
+  if (text == null) {
+    return null;
+  }
+  final place = WeatherPlace.tryParse(text);
+  if (place == null) {
+    throw StateError(
+      'WEATHER_LOCATION must be a latitude and a longitude in degrees, such as '
+      '51.4779,-0.0015, not "$text".',
+    );
+  }
+  if (publicUrl == null) {
+    throw StateError(
+      'WEATHER_LOCATION needs PUBLIC_URL too, because the weather service '
+      'wants to know who asks.',
+    );
+  }
+  return place;
+}
+
 const _venueHint =
     'No venue details yet, so guests see a placeholder. Add them with '
     '`tavern_server import-venue <file>`.';
@@ -225,10 +249,13 @@ Future<void> _serve() async {
   final areOptionsOn = _readSwitch('ITEM_OPTIONS', ifUnset: true);
   final hasEvents = _readSwitch('EVENTS', ifUnset: true);
 
+  final weatherPlace = _readWeatherPlace(publicUrl: publicUrl);
+
   final database = await _openDatabase(publicUrl: publicUrl);
   if (database == null) {
     stdout.writeln('No DATABASE_URL set: running without a database.');
   }
+  final weatherClient = http.Client();
   try {
     final needsVenue =
         await database?.venue.load() == InMemoryVenueRepository.placeholder;
@@ -259,6 +286,15 @@ Future<void> _serve() async {
       calls: database?.calls,
       onlinePayments: onlinePayments,
       assistant: database?.assistant,
+      weather: weatherPlace == null
+          ? null
+          : WeatherService(
+              MetNorway(
+                weatherClient,
+                place: weatherPlace,
+                publicUrl: publicUrl!,
+              ),
+            ),
       live: database?.live,
       push: database?.push,
       capabilities: VenueCapabilities(
@@ -291,6 +327,7 @@ Future<void> _serve() async {
     // First, so that the till's answer to a sale is not lost.
     await database?.fiscalWorker.stop();
     await database?.tillSalesWorker.stop();
+    weatherClient.close();
     // Open connections would keep the program running after a failed start.
     await database?.close();
   }

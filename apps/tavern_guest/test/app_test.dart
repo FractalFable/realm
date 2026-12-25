@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_guest/src/app.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
@@ -33,6 +34,7 @@ void main() {
     ThemeMode themeMode = .light,
     bool onlineOrdering = false,
     bool payments = false,
+    bool events = false,
     OrderTokenStore? tokens,
     String? tableCode,
     GuestOrderRepository? orders,
@@ -60,6 +62,23 @@ void main() {
         menuRepository: FakeMenuRepository([
           for (final menu in menus ?? [_menu]) Future.value(Ok(menu)),
         ]),
+        eventRepository: FakeEventRepository(
+          Ok(
+            EventsDto(
+              events: [
+                EventDto(
+                  id: 'quiz',
+                  title: LocalizedText(const {'en': 'Quiz', 'sl': 'Kviz'}),
+                  description: null,
+                  time: EventTime(day: DateTime.now(), startsAt: 1439),
+                  photo: null,
+                  isPublished: true,
+                ),
+              ],
+              galleries: const [],
+            ),
+          ),
+        ),
         orderRepository: orders ?? FakeGuestOrderRepository(),
         orderTokens: tokens ?? .inMemory(),
         openPaymentPage: pages.add,
@@ -69,6 +88,7 @@ void main() {
           capabilities: VenueCapabilities(
             onlineOrderingEnabled: onlineOrdering,
             paymentsEnabled: payments,
+            eventsEnabled: events,
           ),
         ),
         themeMode: themeMode,
@@ -130,6 +150,16 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('tavern_order_pay_button')));
     await tester.pumpAndSettle();
     expect(pages, [Uri.https('example.com', '/pay')]);
+  });
+
+  testWidgets('shows events only if the venue publishes them', (tester) async {
+    final button = find.byKey(const ValueKey('tavern_events_button'));
+    await pump(tester);
+    expect(button, findsNothing);
+    await pump(tester, events: true);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('Quiz'), findsOneWidget);
   });
 
   testWidgets('shows the menu and switches language', (tester) async {

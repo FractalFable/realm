@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
@@ -23,6 +24,7 @@ class TavernGuestApp extends StatefulWidget {
     required this.bootstrap,
     required this.venueRepository,
     required this.menuRepository,
+    required this.eventRepository,
     required this.orderRepository,
     required this.orderTokens,
     required this.openPaymentPage,
@@ -39,6 +41,9 @@ class TavernGuestApp extends StatefulWidget {
 
   /// Where the menu comes from.
   final MenuRepository menuRepository;
+
+  /// Where events and photos come from, if the venue has any.
+  final EventRepository eventRepository;
 
   /// Where orders go, if the venue takes them.
   final GuestOrderRepository orderRepository;
@@ -84,6 +89,14 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
             return cubit;
           },
         ),
+        if (capabilities.eventsEnabled)
+          BlocProvider(
+            create: (_) {
+              final cubit = EventsCubit(widget.eventRepository);
+              unawaited(cubit.load());
+              return cubit;
+            },
+          ),
       ],
       child: switch (widget.tableCode) {
         final code? when capabilities.onlineOrderingEnabled => _Ordering(
@@ -124,7 +137,14 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
         ),
         body: Column(
           children: [
-            OpeningHoursButton(languageCode: languageCode),
+            Wrap(
+              alignment: .center,
+              children: [
+                OpeningHoursButton(languageCode: languageCode),
+                if (widget.bootstrap.capabilities.eventsEnabled)
+                  EventsButton(languageCode: languageCode),
+              ],
+            ),
             if (canOrder) ...[
               TableNotice(languageCode: languageCode),
               TableCallButtons(languageCode: languageCode),

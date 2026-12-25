@@ -4,12 +4,12 @@
 // once and the keg has less in it, the guest sees how it goes, asks for the
 // bill, moves to another table, and pays. Then the admin counts the cash, plans
 // a shift, writes a recipe, looks at the statistics, publishes an event and
-// photos, and saves the keys for online payments and the AI assistant, and the
-// guest pays the next bill on the website. At last the admin gets a
-// notification, connects a pretend till, sends a receipt again that it refused,
-// and lets the assistant add a delivery. Real apps, real server, an empty
-// Postgres that is gone afterwards, and something that plays Besteron and the
-// language model.
+// photos that the guest looks at, and saves the keys for online payments and
+// the AI assistant, and the guest pays the next bill on the website. At last the
+// admin gets a notification, connects a pretend till, sends a receipt again that
+// it refused, and lets the assistant add a delivery. Real apps, real server, an
+// empty Postgres that is gone afterwards, and something that plays Besteron and
+// the language model.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -406,7 +406,7 @@ async function showsPhoto(page, path) {
   await page.waitForTimeout(500); // Until it is drawn.
 }
 
-/** Publishes an event with a photo, and a gallery with two. */
+/** Publishes an event with a photo, and a gallery with two. Returns their ids. */
 async function publishEvents(staff) {
   const { page } = staff;
   const choose = async (id) => {
@@ -439,10 +439,11 @@ async function publishEvents(staff) {
   await (await choose('tavern_events_admin_add_photos')).setFiles([photo, { ...photo, name: 'other.jpg' }]);
   await staff.sees('2 / 60');
   const all = await events();
-  const photos = [all.events[0].photo, ...all.galleries[0].photos];
-  for (const { id } of photos) await showsPhoto(page, `/api/v1/photos/${id}/small`);
+  const photos = [all.events[0].photo, ...all.galleries[0].photos].map(({ id }) => id);
+  for (const id of photos) await showsPhoto(page, `/api/v1/photos/${id}/small`);
   await page.screenshot({ path: join(outDir, 'gallery.png') });
   await staff.tap('tavern_events_admin_back_button');
+  return photos;
 }
 
 const outDir = join(root, 'build/preview/order_e2e');
@@ -682,7 +683,23 @@ try {
   await staff.sees('2 × House lager');
   await staff.page.screenshot({ path: join(outDir, 'statistics.png') });
 
-  await publishEvents(staff);
+  const photos = await publishEvents(staff);
+  loaded.clear(); // The staff may have the same addresses as the guests.
+  await guest.page.reload();
+  await guest.start();
+  await guest.tap('tavern_events_button');
+  await guest.sees('Today, 23:59');
+  await guest.sees('Teams of up to six.');
+  await showsPhoto(guest.page, `${guestUrl}/api/v1/photos/${photos[1]}/small`);
+  await guest.page.screenshot({ path: join(outDir, 'guest_events.png') });
+  await guest.tap(`tavern_events_photo_${photos[1]}`);
+  await guest.sees('1 / 2');
+  await guest.tap('tavern_events_next_button');
+  await guest.sees('2 / 2');
+  await showsPhoto(guest.page, `${guestUrl}/api/v1/photos/${photos[2]}`);
+  await guest.page.screenshot({ path: join(outDir, 'guest_photo.png') });
+  await guest.tap('tavern_events_close_button');
+  await guest.tap('tavern_events_back_button');
 
   await staff.tap('tavern_staff_nav_settings');
   await staff.tap('tavern_staff_api_keys');
