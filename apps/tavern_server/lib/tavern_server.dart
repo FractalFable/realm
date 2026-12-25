@@ -39,6 +39,8 @@ import 'src/push/endpoints/push_endpoints.dart';
 import 'src/push/services/push_service.dart';
 import 'src/recipes/endpoints/recipe_endpoints.dart';
 import 'src/recipes/services/recipe_service.dart';
+import 'src/reservations/endpoints/reservation_endpoints.dart';
+import 'src/reservations/services/reservation_service.dart';
 import 'src/shifts/endpoints/shift_endpoints.dart';
 import 'src/shifts/services/shift_service.dart';
 import 'src/songs/endpoints/song_endpoints.dart';
@@ -124,7 +126,9 @@ export 'src/push/repositories/push_repository.dart';
 export 'src/push/services/push_service.dart';
 export 'src/recipes/repositories/recipe_repository.dart';
 export 'src/recipes/services/recipe_service.dart';
+export 'src/reservations/repositories/reservation_repository.dart';
 export 'src/reservations/services/reservation_days.dart';
+export 'src/reservations/services/reservation_service.dart';
 export 'src/shifts/repositories/shift_repository.dart';
 export 'src/shifts/services/shift_service.dart';
 export 'src/songs/repositories/song_repository.dart';
@@ -185,6 +189,8 @@ export 'src/weather/weather_provider.dart';
 /// [weather] that is coming.
 /// With [venueCode], guests at a table need the code that they can read in the
 /// venue, if [capabilities] has it turned on.
+/// Guests anywhere can ask for a table with [reservations], if [capabilities] has
+/// them turned on.
 /// Guests at a table can ask for [songs], if [capabilities] has them turned on.
 /// Admins see in [health] whether all of this is working, and turn parts of it
 /// on and off in [features].
@@ -222,6 +228,7 @@ RelicApp createTavernServerApp({
   VenueCodeService? venueCode,
   TakeawayService? takeaway,
   SongService? songs,
+  ReservationService? reservations,
   ServerHealthService? health,
   FeatureService? features,
   VenueCapabilities Function() capabilities = VenueCapabilities.new,
@@ -240,6 +247,7 @@ RelicApp createTavernServerApp({
   final codeGate = VenueCodeGate(trustProxy: trustProxy);
   VenueCodeGate? venueCodeGate() =>
       capabilities().venueCodeEnabled ? codeGate : null;
+  bool canReserve() => capabilities().reservationsEnabled;
   final askable = staff == null ? null : assistant;
   Future<VenueCapabilities> currentCapabilities() async {
     final canPayOnline = await onlinePayments?.isAvailable();
@@ -250,6 +258,8 @@ RelicApp createTavernServerApp({
       aiAssistantEnabled: canAsk,
       weatherEnabled: staff != null && weather?.call() != null,
       takeawayEnabled: staff != null && collecting() != null,
+      reservationsEnabled:
+          staff != null && reservations != null && canReserve(),
     );
   }
 
@@ -394,6 +404,16 @@ RelicApp createTavernServerApp({
             songs,
             staff.auth,
             venueCodeGate: venueCodeGate,
+            reads: reads(),
+            trustProxy: trustProxy,
+          );
+        }
+        if (reservations != null) {
+          app.onlyWhile(canReserve, requestReservation.path);
+          registerReservationEndpoints(
+            app,
+            reservations,
+            staff.auth,
             reads: reads(),
             trustProxy: trustProxy,
           );

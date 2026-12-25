@@ -15,6 +15,7 @@ import 'package:tavern_protocol/tavern_protocol.dart'
         featuresChangedEvent,
         fiscalChangedEvent,
         ordersChangedEvent,
+        reservationsChangedEvent,
         songsChangedEvent,
         stockChangedEvent,
         tableCallsChangedEvent,
@@ -67,6 +68,8 @@ import '../push/repositories/push_repository.dart';
 import '../push/services/push_service.dart';
 import '../recipes/repositories/recipe_repository.dart';
 import '../recipes/services/recipe_service.dart';
+import '../reservations/repositories/reservation_repository.dart';
+import '../reservations/services/reservation_service.dart';
 import '../shifts/repositories/shift_repository.dart';
 import '../shifts/services/shift_service.dart';
 import '../songs/repositories/song_repository.dart';
@@ -251,6 +254,18 @@ final class TavernDatabase._(
   VenueClock clockOf(FeatureService features) =>
       // Whatever needs the right time is off as long as nobody has said.
       VenueClock(_pool, timeZone: () => features.now.timeZone ?? 'UTC');
+
+  /// Lets guests ask for a table while the venue is open, by the clock of its
+  /// [timeZone], as for [takeaway].
+  Future<ReservationService> reservations(
+    String timeZone, {
+    DateTime Function() clock = DateTime.now,
+  }) async => ReservationService(
+    ReservationRepository(_pool),
+    venue,
+    await VenueClock.open(_pool, timeZone: timeZone, clock: clock),
+    onChanged: () => live.publish(reservationsChangedEvent),
+  );
 
   /// What the bar and the kitchen have to make.
   late final TicketService tickets = TicketService(

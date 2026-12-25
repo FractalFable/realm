@@ -50,3 +50,7 @@ const checklistsChangedEvent = 'checklists.changed';
 /// The type of the event that says that an admin has turned a part of Tavern on
 /// or off. Fetch the bootstrap again.
 const featuresChangedEvent = 'features.changed';
+
+/// The type of the event that says that a guest has asked for a table or
+/// cancelled, or that staff have answered. Fetch the reservations again.
+const reservationsChangedEvent = 'reservations.changed';
