@@ -181,15 +181,18 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
-            TextField(
-              key: const ValueKey('corsair_decks_import_export_field'),
-              controller: _controller,
-              maxLines: 12,
-              minLines: 6,
-              decoration: const InputDecoration(
-                labelText: 'Decklist Text',
-                border: OutlineInputBorder(),
-                alignLabelWithHint: true,
+            Semantics(
+              identifier: 'corsair_decks_import_export_field',
+              child: TextField(
+                key: const ValueKey('corsair_decks_import_export_field'),
+                controller: _controller,
+                maxLines: 12,
+                minLines: 6,
+                decoration: const InputDecoration(
+                  labelText: 'Decklist Text',
+                  border: OutlineInputBorder(),
+                  alignLabelWithHint: true,
+                ),
               ),
             ),
             if (_copiedNotice case final notice?)
@@ -227,20 +230,29 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          key: const ValueKey('corsair_decks_copy_text_button'),
-          onPressed: _copyToClipboard,
-          child: const Text('Copy Text'),
+        Semantics(
+          identifier: 'corsair_decks_copy_text_button',
+          child: TextButton(
+            key: const ValueKey('corsair_decks_copy_text_button'),
+            onPressed: _copyToClipboard,
+            child: const Text('Copy Text'),
+          ),
         ),
-        TextButton(
-          key: const ValueKey('corsair_decks_import_export_close'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
+        Semantics(
+          identifier: 'corsair_decks_import_export_close',
+          child: TextButton(
+            key: const ValueKey('corsair_decks_import_export_close'),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
         ),
-        FilledButton(
-          key: const ValueKey('corsair_decks_apply_import_button'),
-          onPressed: _handleImport,
-          child: const Text('Import'),
+        Semantics(
+          identifier: 'corsair_decks_apply_import_button',
+          child: FilledButton(
+            key: const ValueKey('corsair_decks_apply_import_button'),
+            onPressed: _handleImport,
+            child: const Text('Import'),
+          ),
         ),
       ],
     );

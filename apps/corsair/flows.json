@@ -25,6 +25,21 @@
       ]
     },
     {
+      "name": "import_decklist",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_import_export_button",
+        "--tap",
+        "corsair_decks_apply_import_button",
+        "--expect",
+        "Crimson Fleet Starter",
+        "--absent",
+        "Import / Export Decklist"
+      ]
+    },
+    {
       "name": "browse_catalog",
       "args": [
         "--tap",
@@ -68,6 +83,21 @@
         "corsair_go_first",
         "--expect",
         "Opening Hand"
+      ]
+    },
+    {
+      "name": "solo_bot_mulligan",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_go_first",
+        "--tap",
+        "corsair_mulligan",
+        "--expect",
+        "End Turn",
+        "--absent",
+        "Opening hand dealt. Keep or Mulligan?"
       ]
     }
   ]
