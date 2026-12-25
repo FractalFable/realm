@@ -10,6 +10,10 @@ import 'action_log_sheet.dart';
 import 'card_tile.dart';
 import 'table_dialogs.dart';
 
+TableLegalHints _resolveHints(TableActive active, CardCatalog catalog) =>
+    active.legalHints ??
+    TableLegalHints.fromProjectedState(active.projectedState, catalog);
+
 /// Responsive interactive playmat for solo bot, goldfish, online, and replay
 /// matches.
 ///
@@ -644,15 +648,15 @@ class _BoardZoneSection extends StatelessWidget {
         battle != null &&
         (battle.attackerInstanceId == card.instanceId ||
             battle.targetInstanceId == card.instanceId);
+    final hints = _resolveHints(active, catalog);
     final isSelected =
         active.selectedAttackerInstanceId == card.instanceId ||
         pendingMultiTargets.contains(card.instanceId);
-    final isHighlighted = _isCardHighlighted(card, def);
+    final isHighlighted = _isCardHighlighted(card, hints);
     final canActivate =
         isBottom &&
         active.isViewerMainPhase &&
         def.abilitiesFor(.activateMain).isNotEmpty;
-
     return BoardCardTile(
       key: ValueKey('corsair_card_${card.instanceId}'),
       definition: def,
@@ -685,37 +689,35 @@ class _BoardZoneSection extends StatelessWidget {
     );
   }
 
-  bool _isCardHighlighted(CardInstance card, CardDefinition def) {
-    if (!active.isInteractive) {
-      return false;
-    }
+  bool _isCardHighlighted(CardInstance card, TableLegalHints hints) {
+    if (!active.isInteractive) return false;
     final projected = active.projectedState;
     final viewerSeat = projected.viewer.seat;
-    if (viewerSeat == null) {
-      return false;
-    }
+    if (viewerSeat == null) return false;
     if (projected.pendingPrompt
         case VisiblePrompt(:final SelectTargetsPrompt prompt)
         when prompt.player == viewerSeat) {
-      return prompt.candidateInstanceIds.contains(card.instanceId);
+      return hints.promptTargetIds.contains(card.instanceId);
     }
     final battle = projected.battle;
     if (battle != null &&
         battle.step == .block &&
         battle.defenderSeat == viewerSeat &&
         board.seat == viewerSeat) {
-      return def.type == .character &&
-          def.hasKeyword(.blocker) &&
-          !card.rested &&
-          card.instanceId != battle.targetInstanceId;
+      return hints.blockerIds.contains(card.instanceId);
     }
-    if (active.attachingEnergy &&
-        board.seat == viewerSeat &&
-        def.type != .stage) {
-      return true;
+    if (active.attachingEnergy && board.seat == viewerSeat) {
+      return hints.energyTargetIds.contains(card.instanceId);
     }
-    if (active.selectedAttackerInstanceId != null && board.seat != viewerSeat) {
-      return def.type == .leader || (def.type == .character && card.rested);
+    if (active.selectedAttackerInstanceId case final attackerId?
+        when board.seat != viewerSeat) {
+      return hints.attackTargetsByAttacker[attackerId]?.contains(
+            card.instanceId,
+          ) ??
+          false;
+    }
+    if (active.isViewerMainPhase && board.seat == viewerSeat) {
+      return hints.attackTargetsByAttacker.containsKey(card.instanceId);
     }
     return false;
   }
@@ -1082,11 +1084,10 @@ class _PromptBanner extends StatelessWidget {
           crossAxisAlignment: .stretch,
           spacing: 8,
           children: [
-            Text(
-              'You won the roll! Choose turn order:',
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(color: scheme.onTertiaryContainer),
-              textAlign: .center,
+            const _PromptHeader(
+              title: 'Turn Order',
+              instructions:
+                  'You won the roll. Choose whether to play first or second.',
             ),
             Wrap(
               alignment: .center,
@@ -1125,11 +1126,10 @@ class _PromptBanner extends StatelessWidget {
           crossAxisAlignment: .stretch,
           spacing: 8,
           children: [
-            Text(
-              'Opening hand dealt. Keep or Mulligan?',
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(color: scheme.onTertiaryContainer),
-              textAlign: .center,
+            const _PromptHeader(
+              title: 'Opening Hand',
+              instructions:
+                  'Keep your opening hand or mulligan once for a new draw.',
             ),
             Wrap(
               alignment: .center,
@@ -1179,6 +1179,76 @@ class _PromptBanner extends StatelessWidget {
   }
 }
 
+class _PromptHeader extends StatelessWidget {
+  const _PromptHeader({
+    required this.title,
+    required this.instructions,
+    this.targetCountLabel,
+  });
+
+  final String title;
+  final String instructions;
+  final String? targetCountLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Column(
+      mainAxisSize: .min,
+      spacing: 2,
+      children: [
+        Wrap(
+          alignment: .center,
+          crossAxisAlignment: .center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            Text(
+              title,
+              key: const ValueKey('corsair_prompt_step_title'),
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: scheme.onTertiaryContainer,
+                fontWeight: .w700,
+              ),
+              textAlign: .center,
+            ),
+            if (targetCountLabel case final label?)
+              DecoratedBox(
+                key: const ValueKey('corsair_target_count'),
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  child: Text(
+                    label,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurface,
+                      fontWeight: .w700,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        Text(
+          instructions,
+          key: const ValueKey('corsair_prompt_instructions'),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onTertiaryContainer,
+          ),
+          textAlign: .center,
+        ),
+      ],
+    );
+  }
+}
+
 class _LifeTriggerPromptBody extends StatelessWidget {
   const _LifeTriggerPromptBody({required this.lifeCard, required this.catalog});
 
@@ -1187,26 +1257,18 @@ class _LifeTriggerPromptBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final def = catalog.require(lifeCard.cardId);
     final cubit = context.read<TableCubit>();
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 8,
       children: [
-        Text(
-          'Life [Trigger] — ${def.name}',
-          style: Theme.of(context).textTheme.titleSmall
-              ?.copyWith(color: scheme.onTertiaryContainer, fontWeight: .w700),
-          textAlign: .center,
+        _PromptHeader(
+          title: 'Life [Trigger] — ${def.name}',
+          instructions: def.triggerText.isNotEmpty
+              ? def.triggerText
+              : "Activate this card's trigger effect or add it to your hand.",
         ),
-        if (def.triggerText.isNotEmpty)
-          Text(
-            def.triggerText,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: scheme.onTertiaryContainer),
-            textAlign: .center,
-          ),
         Wrap(
           alignment: .center,
           spacing: 12,
@@ -1262,20 +1324,24 @@ class _SelectTargetsPromptBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final cubit = context.read<TableCubit>();
     final multiSelect = prompt.maxTargets > 1;
-    final canConfirm = pendingMultiTargets.length >= prompt.minTargets;
+    final chosen = pendingMultiTargets.length;
+    final canConfirm = chosen >= prompt.minTargets;
+    final reqLabel = prompt.minTargets == prompt.maxTargets
+        ? '${prompt.minTargets}'
+        : '${prompt.minTargets}–${prompt.maxTargets}';
 
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 8,
       children: [
-        Text(
-          'Select Target (${prompt.minTargets}–${prompt.maxTargets})',
-          style: Theme.of(context).textTheme.titleSmall
-              ?.copyWith(color: scheme.onTertiaryContainer, fontWeight: .w700),
-          textAlign: .center,
+        _PromptHeader(
+          title: 'Target Selection',
+          targetCountLabel: 'Chosen: $chosen / $reqLabel',
+          instructions: multiSelect
+              ? 'Tap highlighted board cards or buttons below, then confirm.'
+              : 'Tap a highlighted board card or choose a target below.',
         ),
         Wrap(
           alignment: .center,
@@ -1304,7 +1370,7 @@ class _SelectTargetsPromptBody extends StatelessWidget {
               FilledButton(
                 key: const ValueKey('corsair_confirm_targets'),
                 onPressed: canConfirm ? onConfirmMultiTargets : null,
-                child: Text('Confirm (${pendingMultiTargets.length})'),
+                child: Text('Confirm ($chosen/$reqLabel)'),
               ),
             if (prompt.minTargets == 0)
               OutlinedButton(
@@ -1369,17 +1435,15 @@ class _SelectRevealedPromptBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final cubit = context.read<TableCubit>();
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 8,
       children: [
-        Text(
-          'Pick an eligible card from Revealed Cards:',
-          style: Theme.of(context).textTheme.titleSmall
-              ?.copyWith(color: scheme.onTertiaryContainer, fontWeight: .w700),
-          textAlign: .center,
+        const _PromptHeader(
+          title: 'Revealed Cards',
+          instructions:
+              'Pick an eligible highlighted card below, or choose Take None.',
         ),
         SingleChildScrollView(
           scrollDirection: .horizontal,
@@ -1664,13 +1728,13 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                             final card = visibleHand[index];
                             final def = catalog.require(card.cardId);
                             final cost = projected.effectiveCost(card, catalog);
+                            final hints = _resolveHints(active, catalog);
+                            final canPlay =
+                                active.isViewerMainPhase &&
+                                hints.playableHandIds.contains(card.instanceId);
                             final canCounter =
                                 isCounterWindow &&
-                                ((def.type == .character && def.counter > 0) ||
-                                    (def.type == .event &&
-                                        def.abilitiesFor(.counter).isNotEmpty &&
-                                        active.bottomBoard.activeEnergy >=
-                                            cost));
+                                hints.counterHandIds.contains(card.instanceId);
                             return BoardCardTile(
                               key: ValueKey('corsair_hand_${card.instanceId}'),
                               definition: def,
@@ -1681,7 +1745,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                               selected:
                                   active.selectedHandInstanceId ==
                                   card.instanceId,
-                              highlighted: canCounter,
+                              highlighted: canCounter || canPlay,
                               onTap: active.isInteractive
                                   ? () => cubit.selectHandCard(card.instanceId)
                                   : null,

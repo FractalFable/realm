@@ -47,6 +47,7 @@ final class const TableActive({
   final int? replayStep,
   final int? replayTotalSteps,
   final ReplayRecord? replayRecord,
+  final TableLegalHints? legalHints,
 }) extends TableState {
   /// Seat rendered at the bottom of the playmat (always the viewer's seat, or
   /// P1 when spectating).
@@ -108,6 +109,7 @@ final class const TableActive({
     int? replayStep,
     int? replayTotalSteps,
     ReplayRecord? replayRecord,
+    TableLegalHints? legalHints,
   }) => TableActive(
     mode: mode ?? this.mode,
     projectedState: projectedState ?? this.projectedState,
@@ -125,6 +127,7 @@ final class const TableActive({
     replayStep: replayStep ?? this.replayStep,
     replayTotalSteps: replayTotalSteps ?? this.replayTotalSteps,
     replayRecord: replayRecord ?? this.replayRecord,
+    legalHints: legalHints ?? this.legalHints,
   );
 
   @override
@@ -142,7 +145,8 @@ final class const TableActive({
           other.errorBanner == errorBanner &&
           other.replayStep == replayStep &&
           other.replayTotalSteps == replayTotalSteps &&
-          other.replayRecord == replayRecord);
+          other.replayRecord == replayRecord &&
+          other.legalHints == legalHints);
 
   @override
   int get hashCode => Object.hash(
@@ -158,6 +162,7 @@ final class const TableActive({
     replayStep,
     replayTotalSteps,
     replayRecord,
+    legalHints,
   );
 }
 
@@ -223,3 +228,200 @@ extension ProjectedGameStateMetrics on ProjectedGameState {
     return null;
   }
 }
+
+/// Precomputed legal action source and target IDs for highlighting and drag
+/// validation on the playmat.
+@immutable
+final class TableLegalHints {
+  /// Creates [TableLegalHints] with unmodifiable sets and maps.
+  TableLegalHints({
+    Set<String> playableHandIds = const {},
+    Set<String> counterHandIds = const {},
+    Set<String> energyTargetIds = const {},
+    Map<String, Set<String>> attackTargetsByAttacker = const {},
+    Set<String> blockerIds = const {},
+    Set<String> promptTargetIds = const {},
+  }) : playableHandIds = Set.unmodifiable(playableHandIds),
+       counterHandIds = Set.unmodifiable(counterHandIds),
+       energyTargetIds = Set.unmodifiable(energyTargetIds),
+       attackTargetsByAttacker = Map.unmodifiable({
+         for (final e in attackTargetsByAttacker.entries)
+           e.key: Set<String>.unmodifiable(e.value),
+       }),
+       blockerIds = Set.unmodifiable(blockerIds),
+       promptTargetIds = Set.unmodifiable(promptTargetIds);
+
+  /// Derives exact legal hints from [GameEngine.legalActions].
+  factory TableLegalHints.fromLegalActions(List<GameAction> actions) {
+    final (play, cnt, nrg, blk, prm) = (
+      <String>{},
+      <String>{},
+      <String>{},
+      <String>{},
+      <String>{},
+    );
+    final atk = <String, Set<String>>{};
+    for (final a in actions) {
+      switch (a) {
+        case PlayCardAction(:final handInstanceId):
+          play.add(handInstanceId);
+        case PlayCounterCardAction(:final handInstanceId):
+          cnt.add(handInstanceId);
+        case AttachEnergyAction(:final targetInstanceId):
+          nrg.add(targetInstanceId);
+        case DeclareAttackAction(
+          :final attackerInstanceId,
+          :final targetInstanceId,
+        ):
+          atk.putIfAbsent(attackerInstanceId, () => {}).add(targetInstanceId);
+        case DeclareBlockerAction(:final blockerInstanceId?):
+          blk.add(blockerInstanceId);
+        case SelectTargetsAction(:final targetInstanceIds):
+          prm.addAll(targetInstanceIds);
+        default:
+          break;
+      }
+    }
+    return TableLegalHints(
+      playableHandIds: play,
+      counterHandIds: cnt,
+      energyTargetIds: nrg,
+      attackTargetsByAttacker: atk,
+      blockerIds: blk,
+      promptTargetIds: prm,
+    );
+  }
+
+  /// Fallback hints derived from [ProjectedGameState] when no local engine
+  /// state is available (e.g. online matches).
+  factory TableLegalHints.fromProjectedState(
+    ProjectedGameState state,
+    CardCatalog catalog,
+  ) {
+    final seat = state.viewer.seat;
+    if (seat == null || state.isGameOver) return const TableLegalHints.empty();
+    if (state.pendingPrompt
+        case VisiblePrompt(prompt: final SelectTargetsPrompt p)
+        when p.player == seat) {
+      return TableLegalHints(promptTargetIds: p.candidateInstanceIds.toSet());
+    }
+    final own = state.boardOf(seat);
+    final opp = state.boardOf(seat.opponent);
+    if (state.battle case final b?) {
+      if (b.defenderSeat != seat) return const TableLegalHints.empty();
+      if (b.step == .block) {
+        return TableLegalHints(
+          blockerIds: {
+            for (final c in own.characters)
+              if (!c.rested &&
+                  c.instanceId != b.targetInstanceId &&
+                  catalog.require(c.cardId).hasKeyword(.blocker))
+                c.instanceId,
+          },
+        );
+      }
+      if (b.step == .counter && own.visibleHand != null) {
+        return TableLegalHints(
+          counterHandIds: {
+            for (final c in own.visibleHand!)
+              if (_canCounter(state, own, c, catalog)) c.instanceId,
+          },
+        );
+      }
+      return const TableLegalHints.empty();
+    }
+    if (state.phase != .main ||
+        state.activePlayer != seat ||
+        state.pendingPrompt != null) {
+      return const TableLegalHints.empty();
+    }
+    final targets = {
+      opp.leader.instanceId,
+      for (final c in opp.characters)
+        if (c.rested) c.instanceId,
+    };
+    final canAtk = !(state.turnNumber == 1 && state.firstPlayer == seat);
+    return TableLegalHints(
+      playableHandIds: {
+        for (final c in own.visibleHand ?? const <CardInstance>[])
+          if (state.effectiveCost(c, catalog) <= own.activeEnergy &&
+              catalog.require(c.cardId).type != .leader)
+            c.instanceId,
+      },
+      energyTargetIds: own.activeEnergy > 0
+          ? {
+              own.leader.instanceId,
+              for (final c in own.characters) c.instanceId,
+            }
+          : const {},
+      attackTargetsByAttacker: {
+        if (canAtk && !own.leader.rested) own.leader.instanceId: targets,
+        if (canAtk)
+          for (final c in own.characters)
+            if (!c.rested &&
+                (c.turnPlayed < state.turnNumber ||
+                    catalog.require(c.cardId).hasKeyword(.rush)))
+              c.instanceId: targets,
+      },
+    );
+  }
+
+  /// Empty legal hints.
+  const TableLegalHints.empty()
+    : playableHandIds = const {},
+      counterHandIds = const {},
+      energyTargetIds = const {},
+      attackTargetsByAttacker = const {},
+      blockerIds = const {},
+      promptTargetIds = const {};
+
+  final Set<String> playableHandIds;
+  final Set<String> counterHandIds;
+  final Set<String> energyTargetIds;
+  final Map<String, Set<String>> attackTargetsByAttacker;
+  final Set<String> blockerIds;
+  final Set<String> promptTargetIds;
+
+  static bool _canCounter(
+    ProjectedGameState s,
+    ProjectedPlayerBoard own,
+    CardInstance c,
+    CardCatalog cat,
+  ) {
+    final d = cat.require(c.cardId);
+    return (d.type == .character && d.counter > 0) ||
+        (d.type == .event &&
+            d.abilitiesFor(.counter).isNotEmpty &&
+            own.activeEnergy >= s.effectiveCost(c, cat));
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TableLegalHints &&
+          _setEq(playableHandIds, other.playableHandIds) &&
+          _setEq(counterHandIds, other.counterHandIds) &&
+          _setEq(energyTargetIds, other.energyTargetIds) &&
+          _setEq(blockerIds, other.blockerIds) &&
+          _setEq(promptTargetIds, other.promptTargetIds) &&
+          attackTargetsByAttacker.length ==
+              other.attackTargetsByAttacker.length &&
+          attackTargetsByAttacker.entries.every(
+            (e) =>
+                other.attackTargetsByAttacker[e.key] != null &&
+                _setEq(e.value, other.attackTargetsByAttacker[e.key]!),
+          ));
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAllUnordered(playableHandIds),
+    Object.hashAllUnordered(counterHandIds),
+    Object.hashAllUnordered(energyTargetIds),
+    Object.hashAllUnordered(blockerIds),
+    Object.hashAllUnordered(promptTargetIds),
+    attackTargetsByAttacker.length,
+  );
+}
+
+bool _setEq(Set<String> a, Set<String> b) =>
+    a.length == b.length && a.containsAll(b);

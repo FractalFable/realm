@@ -58,6 +58,17 @@
         "--tap",
         "corsair_log_filter_mine"
       ]
+    },
+    {
+      "name": "prompt_banner_steps",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_go_first",
+        "--expect",
+        "Opening Hand"
+      ]
     }
   ]
 }

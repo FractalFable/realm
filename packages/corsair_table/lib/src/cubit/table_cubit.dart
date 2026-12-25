@@ -542,12 +542,16 @@ class TableCubit extends Cubit<TableState> {
         _localP2Deck = opponentDeck;
         _localSeed = seed;
         _localState = _advanceAutomatedOpponent(value, mode);
+        final projected = projectGameState(_localState!, .p1);
         emit(
           TableActive(
             mode: mode,
-            projectedState: projectGameState(_localState!, .p1),
+            projectedState: projected,
             p1Handle: p1Handle,
             p2Handle: p2Handle,
+            legalHints: TableLegalHints.fromLegalActions(
+              _engine.legalActions(_localState!, .p1),
+            ),
           ),
         );
       case EngineErr(:final error):
@@ -575,6 +579,9 @@ class TableCubit extends Cubit<TableState> {
             clearSelectedAttacker: true,
             attachingEnergy: false,
             clearErrorBanner: true,
+            legalHints: TableLegalHints.fromLegalActions(
+              _engine.legalActions(next, .p1),
+            ),
           ),
         );
       case EngineErr(:final error):
@@ -678,6 +685,7 @@ class TableCubit extends Cubit<TableState> {
             p1Handle: p1Handle,
             p2Handle: p2Handle,
             opponentConnected: _opponentConnectedFor(projected.viewer),
+            legalHints: TableLegalHints.fromProjectedState(projected, _catalog),
           ),
         );
       case MatchActionRejectedMessage(:final message):
