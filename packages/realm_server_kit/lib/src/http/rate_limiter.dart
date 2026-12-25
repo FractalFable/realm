@@ -30,6 +30,20 @@ class RateLimiter({
 
   /// Counts one request for [key] and returns whether it is within the limit.
   bool allowKey(String key) {
+    _roll();
+    final count = (_counts[key] ?? 0) + 1;
+    _counts[key] = count;
+    return count <= maxRequests;
+  }
+
+  /// Whether [allowKey] would still allow [key]. This counts nothing, so that a
+  /// server can count only what went wrong, such as a mistyped code.
+  bool hasRoom(String key) {
+    _roll();
+    return (_counts[key] ?? 0) < maxRequests;
+  }
+
+  void _roll() {
     final now = clock();
     final end = _windowEnd;
     // The second check ends the window early if the clock was set back.
@@ -37,9 +51,6 @@ class RateLimiter({
       _counts.clear();
       _windowEnd = now.add(window);
     }
-    final count = (_counts[key] ?? 0) + 1;
-    _counts[key] = count;
-    return count <= maxRequests;
   }
 
   /// The address [request] is counted under.
