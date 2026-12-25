@@ -23,6 +23,7 @@ import 'package:tavern_statistics/tavern_statistics.dart';
 import 'package:tavern_stock/tavern_stock.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
+import 'package:tavern_trivia_host/tavern_trivia_host.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 import 'package:tavern_venue_code/tavern_venue_code.dart';
 import 'package:tavern_weather/tavern_weather.dart';
@@ -59,6 +60,8 @@ class TavernStaffApp extends StatefulWidget {
     required this.fiscalRepository,
     required this.eventRepository,
     required this.photoPicker,
+    required this.triviaHostRepository,
+    required this.triviaQuestionRepository,
     super.key,
     this.themeMode = .system,
   });
@@ -131,6 +134,12 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Finds photos on this device.
   final PhotoPicker photoPicker;
+
+  /// Runs the quiz.
+  final TriviaHostRepository triviaHostRepository;
+
+  /// Reads and changes the questions of the quiz.
+  final TriviaQuestionRepository triviaQuestionRepository;
 
   /// Theme brightness mode used by [MaterialApp].
   final ThemeMode themeMode;
@@ -235,6 +244,8 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.fiscalRepository),
         RepositoryProvider.value(value: widget.eventRepository),
         RepositoryProvider.value(value: widget.photoPicker),
+        RepositoryProvider.value(value: widget.triviaHostRepository),
+        RepositoryProvider.value(value: widget.triviaQuestionRepository),
       ],
       child: MultiBlocProvider(
         providers: [

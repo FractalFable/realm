@@ -19,6 +19,7 @@ import 'package:tavern_statistics/tavern_statistics.dart';
 import 'package:tavern_stock/tavern_stock.dart';
 import 'package:tavern_tables/tavern_tables.dart';
 import 'package:tavern_tickets/tavern_tickets.dart';
+import 'package:tavern_trivia_host/tavern_trivia_host.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 import 'package:tavern_venue_code/tavern_venue_code.dart';
 import 'package:tavern_weather/tavern_weather.dart';
@@ -57,6 +58,8 @@ void main() {
         fiscalRepository: ApiFiscalRepository(api),
         eventRepository: ApiEventAdminRepository(api),
         photoPicker: const BrowserPhotoPicker(),
+        triviaHostRepository: ApiTriviaHostRepository(api),
+        triviaQuestionRepository: ApiTriviaQuestionRepository(api),
       ),
     ),
   );
