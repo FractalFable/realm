@@ -46,3 +46,7 @@ const songsChangedEvent = 'songs.changed';
 /// The type of the event that says that staff have ticked something off, or
 /// that admins have changed the checklists. Fetch them again.
 const checklistsChangedEvent = 'checklists.changed';
+
+/// The type of the event that says that an admin has turned a part of Tavern on
+/// or off. Fetch the bootstrap again.
+const featuresChangedEvent = 'features.changed';

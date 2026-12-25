@@ -13,6 +13,8 @@ export 'src/checklists.dart';
 export 'src/checklists_endpoints.dart';
 export 'src/events.dart';
 export 'src/events_endpoints.dart';
+export 'src/features.dart';
+export 'src/features_endpoints.dart';
 export 'src/fiscal.dart';
 export 'src/fiscal_endpoints.dart';
 export 'src/integrations.dart';

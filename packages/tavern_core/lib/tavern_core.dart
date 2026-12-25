@@ -35,6 +35,7 @@ export 'src/table_call.dart';
 export 'src/table_code.dart';
 export 'src/table_rules.dart';
 export 'src/table_spot.dart';
+export 'src/tavern_feature.dart';
 export 'src/trivia_rules.dart';
 export 'src/venue_code.dart';
 export 'src/weather.dart';
