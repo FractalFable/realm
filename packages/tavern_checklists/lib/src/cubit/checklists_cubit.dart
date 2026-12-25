@@ -10,12 +10,13 @@ import '../repositories/checklist_repository.dart';
 import 'checklists_state.dart';
 import 'current_round.dart';
 
-/// Keeps the checklists up to date, by the server and by the clock, and ticks
-/// tasks off.
+/// Keeps the checklists up to date, by the server and by the clock, and changes
+/// them.
 class ChecklistsCubit extends Cubit<ChecklistsState> {
   /// Creates a cubit that knows nothing yet; call [start].
   ///
-  /// It calls [onRefused] when the server no longer accepts this person.
+  /// It calls [onRefused] when the server no longer accepts this person: their
+  /// session has ended, or they are no longer an admin.
   ChecklistsCubit(
     this._repository, {
     required this.onRefused,
@@ -164,6 +165,21 @@ class ChecklistsCubit extends Cubit<ChecklistsState> {
     _sending.remove(key);
     _show(all: isKnown || !result.isOk ? null : _withTick(key, isDone));
     return result.errorOrNull;
+  }
+
+  /// Adds or changes a checklist, for an admin.
+  Future<ApiResult<void>> save(SaveChecklistRequest request) =>
+      _change(_repository.save(request));
+
+  /// Removes a checklist, for an admin.
+  Future<ApiResult<void>> delete(String id) => _change(_repository.delete(id));
+
+  Future<ApiResult<void>> _change(Future<ApiResult<void>> change) async {
+    final result = await change;
+    if (!_reportRefusal(result) && !isClosed) {
+      await refresh();
+    }
+    return result;
   }
 
   /// What is known, with a tick that the server took just before it was gone.

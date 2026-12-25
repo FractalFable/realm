@@ -12,13 +12,21 @@ import 'checklists_strings.dart';
 /// it.
 class RoundCard extends StatelessWidget {
   /// Creates the card of [round], as it is in [ready].
-  const RoundCard({required this.round, required this.ready, super.key});
+  const RoundCard({
+    required this.round,
+    required this.ready,
+    this.menu,
+    super.key,
+  });
 
   /// What to do, and by when.
   final CurrentRound round;
 
   /// Everything that is known.
   final ChecklistsReady ready;
+
+  /// Opens what an admin can do with the checklist.
+  final Widget? menu;
 
   Future<void> _tick(
     BuildContext context,
@@ -53,6 +61,7 @@ class RoundCard extends StatelessWidget {
           // What is done takes no space, but can still be taken back.
           initiallyExpanded: !round.isDone,
           controlAffinity: .leading,
+          trailing: menu,
           shape: const Border(),
           title: Text(name, style: textTheme.titleMedium),
           subtitle: Text(

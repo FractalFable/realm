@@ -32,6 +32,7 @@ void main() {
     Brightness brightness = .light,
     int seed = 0xFF6B2D5C,
     Size size = const Size(390, 1400),
+    bool isAdmin = false,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -51,7 +52,7 @@ void main() {
         home: Scaffold(
           body: BlocProvider.value(
             value: cubit,
-            child: const ChecklistsScreen(),
+            child: ChecklistsScreen(isAdmin: isAdmin),
           ),
         ),
       ),
@@ -158,7 +159,13 @@ void main() {
       testWidgets('is easy to use in $brightness at $size', (tester) async {
         final handle = tester.ensureSemantics();
         repository.ticks.add(done(repository.checklists.first, 'Lights'));
-        await pump(tester, brightness: brightness, seed: seed, size: size);
+        await pump(
+          tester,
+          brightness: brightness,
+          seed: seed,
+          size: size,
+          isAdmin: true,
+        );
         await expectLater(tester, meetsGuideline(textContrastGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

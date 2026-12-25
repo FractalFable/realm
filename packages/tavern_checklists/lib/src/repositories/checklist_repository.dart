@@ -12,6 +12,12 @@ abstract interface class ChecklistRepository {
   /// Ticks a task off, or takes that back.
   Future<ApiResult<void>> tick(TickTaskRequest request);
 
+  /// Adds or changes a checklist.
+  Future<ApiResult<void>> save(SaveChecklistRequest request);
+
+  /// Removes the checklist with this [id], with all that was done.
+  Future<ApiResult<void>> delete(String id);
+
   /// Says when to fetch again. The connection lasts as long as somebody
   /// listens.
   Stream<LiveSignal> listen();
@@ -31,6 +37,14 @@ final class ApiChecklistRepository implements ChecklistRepository {
   @override
   Future<ApiResult<void>> tick(TickTaskRequest request) =>
       _api.call(tickTask, request);
+
+  @override
+  Future<ApiResult<void>> save(SaveChecklistRequest request) =>
+      _api.call(saveChecklist, request);
+
+  @override
+  Future<ApiResult<void>> delete(String id) =>
+      _api.call(deleteChecklist, ChecklistIdRequest(id));
 
   @override
   Stream<LiveSignal> listen() =>
@@ -122,6 +136,23 @@ class FakeChecklistRepository implements ChecklistRepository {
       );
     }
   });
+
+  @override
+  Future<ApiResult<void>> save(SaveChecklistRequest request) => _answer(() {
+    final index = checklists.indexWhere((list) => list.id == request.id);
+    final saved = ChecklistDto(
+      id: request.id ?? 'new ${checklists.length}',
+      name: request.name,
+      tasks: request.tasks,
+      schedule: request.schedule,
+      changedAt: clock(),
+    );
+    index < 0 ? checklists.add(saved) : checklists[index] = saved;
+  });
+
+  @override
+  Future<ApiResult<void>> delete(String id) =>
+      _answer(() => checklists.removeWhere((list) => list.id == id));
 
   @override
   Stream<LiveSignal> listen() => _live.stream;
