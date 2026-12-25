@@ -11,8 +11,9 @@
 // a pretend till, sends a receipt again that it refused, lets the assistant add
 // a delivery, and lets guests choose a size and extras, somebody without a table
 // orders to take away, and the admin imports the menu from a spreadsheet and
-// looks at how the server is doing. Real apps, real server, an empty Postgres that is
-// gone afterwards, and something that plays Besteron and the language model.
+// looks at how the server is doing. In between, a guest asks for a song. Real apps,
+// real server, an empty Postgres that is gone afterwards, and something that plays
+// Besteron and the language model.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -89,6 +90,7 @@ async function startTavern(databaseUrl, besteron) {
     TAKEAWAY: 'true',
     TIME_ZONE: 'Europe/London',
     VENUE_CODE: 'true',
+    SONG_REQUESTS: 'true',
   };
   const options = { cwd: serverDir, env, stdio: ['ignore', 'pipe', 'inherit'] };
   execFileSync(exe, ['import-menu', 'example/menu.json'], options);
@@ -486,6 +488,27 @@ async function enterVenueCode(guest, staff) {
   await guest.page.screenshot({ path: join(outDir, 'venue_code_guest.png') });
 }
 
+/** A guest who looks at the menu asks for a song, and hears that staff played it. */
+async function askForSong(guest, staff) {
+  await guest.tap('tavern_songs_button');
+  await guest.type('tavern_songs_title_field', 'Example Song');
+  await guest.type('tavern_songs_artist_field', 'The Examples');
+  await guest.type('tavern_songs_code_field', await venueCode(staff));
+  await guest.tap('tavern_songs_send_button');
+  await guest.sees('Our staff have your wish.');
+  await guest.sees('Waiting');
+  await guest.page.screenshot({ path: join(outDir, 'song_guest.png') });
+  await staff.tap('tavern_staff_nav_songs');
+  await staff.sees('Example Song');
+  await staff.page.screenshot({ path: join(outDir, 'song_staff.png') });
+  await staff.tap('tavern_songs_played_12_Example Song');
+  await staff.sees('Put back');
+  await staff.page.screenshot({ path: join(outDir, 'song_played.png') });
+  await guest.sees('Played', 35000); // It asks every 30 seconds.
+  await guest.tap('tavern_songs_back_button');
+  await staff.tap('tavern_staff_nav_orders');
+}
+
 /**
  * An admin writes two questions and hosts a quiz. A table plays it on a phone,
  * and everyone sees it on a big screen, which must not give anything away.
@@ -822,6 +845,7 @@ try {
 
   await guest.page.getByRole('button', { name: 'Back' }).click();
   await guest.page.waitForTimeout(500); // Until the menu has slid in.
+  if (!deployed) await askForSong(guest, staff);
   await guest.tap('tavern_order_ask_bill_button');
   await guest.sees('The bill is on the way');
   await guest.page.screenshot({ path: join(outDir, 'guest_called.png') });
