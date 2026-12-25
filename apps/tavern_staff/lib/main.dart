@@ -7,6 +7,7 @@ import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_cash_reports/tavern_cash_reports.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
+import 'package:tavern_health/tavern_health.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
@@ -51,6 +52,7 @@ void main() {
         venueCodeRepository: ApiVenueCodeRepository(api),
         assistantRepository: ApiAssistantRepository(api),
         integrationRepository: ApiIntegrationRepository(api),
+        healthRepository: ApiHealthRepository(api),
         billRepository: ApiBillRepository(api),
         cashReportRepository: ApiCashReportRepository(api),
         notificationRepository: ApiNotificationRepository(api),

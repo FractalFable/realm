@@ -11,6 +11,7 @@ import 'package:tavern_cash_reports/tavern_cash_reports.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
+import 'package:tavern_health/tavern_health.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
@@ -53,6 +54,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.songRequestRepository,
     required this.assistantRepository,
     required this.integrationRepository,
+    required this.healthRepository,
     required this.billRepository,
     required this.cashReportRepository,
     required this.notificationRepository,
@@ -113,6 +115,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Manages the venue's API keys.
   final IntegrationRepository integrationRepository;
+
+  /// Asks the server how it is doing.
+  final HealthRepository healthRepository;
 
   /// Shows bills, takes payments for them, and moves them.
   final BillRepository billRepository;
@@ -239,6 +244,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
         RepositoryProvider.value(value: widget.songRequestRepository),
         RepositoryProvider.value(value: widget.assistantRepository),
         RepositoryProvider.value(value: widget.integrationRepository),
+        RepositoryProvider.value(value: widget.healthRepository),
         RepositoryProvider.value(value: widget.billRepository),
         RepositoryProvider.value(value: widget.cashReportRepository),
         RepositoryProvider.value(value: widget.fiscalRepository),

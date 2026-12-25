@@ -11,6 +11,7 @@ import 'package:tavern_cash_reports/tavern_cash_reports.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
+import 'package:tavern_health/tavern_health.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
@@ -73,6 +74,17 @@ const _boss = StaffMemberDto(
   status: .active,
 );
 
+FakeHealthRepository _health() => FakeHealthRepository(
+  ServerHealthDto(
+    checkedAt: DateTime.utc(2030),
+    startedAt: DateTime.utc(2029, 12),
+    databaseDelay: const Duration(milliseconds: 1),
+    databaseBytes: 1000000,
+    lastBackupAt: DateTime.utc(2029, 12, 31, 20),
+    services: const [],
+  ),
+);
+
 void main() {
   testWidgets('only staff who are signed in see the app', (tester) async {
     final staff = _signedIn();
@@ -91,6 +103,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -139,6 +152,7 @@ void main() {
           recipeRepository: FakeRecipeRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
+          healthRepository: _health(),
           billRepository: FakeBillRepository(),
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
@@ -183,6 +197,7 @@ void main() {
           recipeRepository: FakeRecipeRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
+          healthRepository: _health(),
           billRepository: FakeBillRepository(),
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
@@ -263,6 +278,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         notificationRepository: server,
         pushDevice: FakePushDevice(subscription: FakePushDevice.sample),
@@ -319,6 +335,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         notificationRepository: server,
         pushDevice: FakePushDevice(subscription: FakePushDevice.sample),
@@ -362,6 +379,7 @@ void main() {
           recipeRepository: FakeRecipeRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
+          healthRepository: _health(),
           billRepository: FakeBillRepository(),
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
@@ -418,6 +436,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -461,6 +480,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -541,6 +561,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -598,6 +619,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -674,6 +696,7 @@ void main() {
         cashReportRepository: reports,
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
       ),
     );
@@ -735,6 +758,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
       ),
     );
     await tester.pumpAndSettle();
@@ -795,6 +819,7 @@ void main() {
         fiscalRepository: FakeFiscalRepository(isOn: false),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
       ),
     );
     await tester.pumpAndSettle();
@@ -841,6 +866,7 @@ void main() {
           recipeRepository: FakeRecipeRepository(),
           assistantRepository: assistant,
           integrationRepository: FakeIntegrationRepository(),
+          healthRepository: _health(),
           billRepository: FakeBillRepository(),
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
@@ -953,6 +979,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: integrations,
+        healthRepository: _health(),
       ),
     );
     await tester.pumpAndSettle();
@@ -982,6 +1009,9 @@ void main() {
 
     await tap(key('tavern_staff_settings_back'));
     expect(key('tavern_staff_api_keys'), findsOneWidget);
+    await tester.scrollUntilVisible(key('tavern_staff_health'), 100);
+    await tap(key('tavern_staff_health'));
+    expect(find.text('No known problems.'), findsOneWidget);
   });
 
   testWidgets(
@@ -1012,6 +1042,7 @@ void main() {
           recipeRepository: FakeRecipeRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
+          healthRepository: _health(),
           billRepository: FakeBillRepository(),
           cashReportRepository: FakeCashReportRepository(),
           fiscalRepository: fiscal,
@@ -1131,6 +1162,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -1240,6 +1272,7 @@ void main() {
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
           songRequestRepository: FakeSongRequestRepository(),
+          healthRepository: _health(),
         ),
       );
       for (final size in const [Size(360, 560), Size(932, 430)]) {
@@ -1302,6 +1335,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -1369,6 +1403,7 @@ void main() {
       TavernStaffApp(
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
@@ -1521,6 +1556,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
       ),
     );
     await tester.pumpAndSettle();
@@ -1728,6 +1764,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -1767,6 +1804,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -1829,6 +1867,7 @@ void main() {
           songRequestRepository: FakeSongRequestRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
+          healthRepository: _health(),
           billRepository: FakeBillRepository(),
         ),
       );
@@ -1876,6 +1915,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         statisticsRepository: statistics,
         eventRepository: FakeEventAdminRepository(),
@@ -1934,6 +1974,7 @@ void main() {
         assistantRepository: FakeAssistantRepository(),
         recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
@@ -1990,6 +2031,7 @@ void main() {
         assistantRepository: FakeAssistantRepository(),
         recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: events,
@@ -2036,6 +2078,7 @@ void main() {
         assistantRepository: FakeAssistantRepository(),
         recipeRepository: FakeRecipeRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         statisticsRepository: FakeStatisticsRepository(),
         eventRepository: FakeEventAdminRepository(),
@@ -2106,6 +2149,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: bills,
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -2159,6 +2203,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         assistantRepository: FakeAssistantRepository(),
         integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
         billRepository: FakeBillRepository(),
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
@@ -2245,6 +2290,7 @@ void main() {
           recipeRepository: FakeRecipeRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
+          healthRepository: _health(),
           billRepository: FakeBillRepository(),
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
@@ -2300,6 +2346,7 @@ void main() {
           recipeRepository: FakeRecipeRepository(),
           assistantRepository: FakeAssistantRepository(),
           integrationRepository: FakeIntegrationRepository(),
+          healthRepository: _health(),
           billRepository: FakeBillRepository(),
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),

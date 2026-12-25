@@ -9,7 +9,8 @@
 // the next bill on the website. At last the admin gets a notification, connects
 // a pretend till, sends a receipt again that it refused, lets the assistant add
 // a delivery, and lets guests choose a size and extras, somebody without a table
-// orders to take away, and the admin imports the menu from a spreadsheet. Real apps, real server, an empty Postgres that is
+// orders to take away, and the admin imports the menu from a spreadsheet and
+// looks at how the server is doing. Real apps, real server, an empty Postgres that is
 // gone afterwards, and something that plays Besteron and the language model.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
@@ -1082,6 +1083,19 @@ try {
   await orderWithOptions(staff, guest, deployed ? 2 : 5);
   if (!deployed) await takeAway(browser, guestUrl, staff, 6);
   await importMenu(staff);
+
+  // The server has seen how the calls to the other services went.
+  await staff.tap('tavern_staff_nav_settings');
+  await staff.tap('tavern_staff_health');
+  await staff.sees('Running for');
+  if (!deployed) {
+    await staff.sees('1 thing needs attention.'); // Nobody makes backups here.
+    await staff.sees('There is no backup that the server knows of.');
+    await staff.sees('Online payments\nWorked');
+    await staff.sees('AI assistant\nWorked');
+  }
+  await staff.page.screenshot({ path: join(outDir, 'health.png') });
+  await staff.tap('tavern_staff_settings_back');
 
   // On a phone, the sections that do not fit are behind a button.
   // A tooltip that is open while the window changes trips an assertion in Flutter.
