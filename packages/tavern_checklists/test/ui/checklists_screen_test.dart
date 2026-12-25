@@ -143,6 +143,33 @@ void main() {
     expect(find.text('Nothing to do right now.'), findsOneWidget);
   });
 
+  testWidgets('looks back at who did what', (tester) async {
+    final opening = repository.checklists.first;
+    now = DateTime(2026, 6, 18, 12);
+    repository.ticks.add(done(opening, 'Lights'));
+    await pump(tester, size: const Size(390, 2400));
+    await tap(tester, 'history_button');
+    final history = key('history_dialog');
+    Finder shown(String text) =>
+        find.descendant(of: history, matching: find.text(text));
+    expect(shown('Wed 17. 6.'), findsOneWidget);
+    expect(shown('Ana · 16:05'), findsOneWidget);
+    expect(shown('Not done'), findsWidgets);
+    repository.errors.add(offline);
+    await tap(tester, 'previous_day_button');
+    expect(shown('Tue 16. 6.'), findsOneWidget);
+    await tap(tester, 'retry_day_button');
+    expect(shown('Ana · 16:05'), findsNothing);
+    for (final guideline in [
+      textContrastGuideline,
+      androidTapTargetGuideline,
+    ]) {
+      await expectLater(tester, meetsGuideline(guideline));
+    }
+    await tap(tester, 'close_history_button');
+    expect(history, findsNothing);
+  });
+
   testWidgets('speaks Slovenian', (tester) async {
     tester.platformDispatcher.localeTestValue = const Locale('sl');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
