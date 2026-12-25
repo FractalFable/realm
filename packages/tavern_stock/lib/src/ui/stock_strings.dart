@@ -43,6 +43,9 @@ enum StockStrings {
     cameNow: 'How many came?',
     uses: 'Used by',
     addUse: 'Add an item from the menu',
+    addOptionUse: 'Add a choice or an extra',
+    optionUseHint:
+        'A choice or an extra takes this on top of what its item takes.',
     pieceEach: 'Pieces each',
     litresEach: 'Litres each',
     notOnMenu: 'No longer on the menu',
@@ -52,7 +55,8 @@ enum StockStrings {
     invalidLitres: 'Such as 0.5',
     taken: 'There is already something with this name.',
     changed: 'A colleague was faster. Look at the numbers again.',
-    itemGone: 'One of these items is no longer on the menu. Remove it and save again.',
+    itemGone:
+        'Something here is no longer on the menu. Remove it and save again.',
     gone: 'Somebody has deleted this already.',
     tooMany: 'That is too many.',
     unreachable: 'We could not reach the server. Please try again.',
@@ -97,6 +101,9 @@ enum StockStrings {
     cameNow: 'Koliko jih je prišlo?',
     uses: 'Za kaj se porablja',
     addUse: 'Dodaj z menija',
+    addOptionUse: 'Dodaj izbiro ali dodatek',
+    optionUseHint:
+        'Izbira ali dodatek porabi to poleg tega, kar porabi izdelek sam.',
     pieceEach: 'Kosov na porcijo',
     litresEach: 'Litrov na porcijo',
     notOnMenu: 'Ni več na meniju',
@@ -151,6 +158,8 @@ enum StockStrings {
     required this.cameNow,
     required this.uses,
     required this.addUse,
+    required this.addOptionUse,
+    required this.optionUseHint,
     required this.pieceEach,
     required this.litresEach,
     required this.notOnMenu,
@@ -204,6 +213,8 @@ enum StockStrings {
   final String cameNow;
   final String uses;
   final String addUse;
+  final String addOptionUse;
+  final String optionUseHint;
   final String pieceEach;
   final String litresEach;
   final String notOnMenu;

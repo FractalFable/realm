@@ -249,6 +249,87 @@ void main() {
     expect(repository.items.last.uses.single.itemId, 'small-Wine');
   });
 
+  testWidgets('an admin says what choices and extras use', (tester) async {
+    final menu = repository.menu;
+    MenuOptionDto option(String id, String name) => MenuOptionDto(
+      id: id,
+      name: LocalizedText({'en': name}),
+      price: Money(minorUnits: 0, currencyCode: 'EUR'),
+    );
+    OptionGroupDto group(String id, String name, List<MenuOptionDto> options) =>
+        OptionGroupDto(
+          id: id,
+          name: LocalizedText({'en': name}),
+          min: 0,
+          max: 1,
+          options: options,
+        );
+    final withOptions = MenuDto(
+      categories: [
+        MenuCategoryDto(
+          id: 'beer',
+          name: LocalizedText(const {'en': 'Beer'}),
+          items: [
+            for (final (id, groupId) in [('lager', 'size'), ('ale', 'mug')])
+              MenuItemDto(
+                id: id,
+                name: LocalizedText({'en': id}),
+                price: Money(minorUnits: 300, currencyCode: 'EUR'),
+                optionGroupIds: [groupId],
+              ),
+          ],
+        ),
+      ],
+      optionGroups: [
+        group('size', 'Size', [option('large', 'Large')]),
+        group('mug', 'Size', [option('mug-large', 'Large')]),
+        group('top', 'Top', [option('lemon', 'Lemonade')]),
+      ],
+    );
+    repository.menu = withOptions;
+    await pump(tester, size: const Size(390, 1200));
+    Future<void> edit() async {
+      await tap(tester, 'menu_lager');
+      await tap(tester, 'edit');
+    }
+
+    List<StockOptionUseDto> saved() => repository.items[1].optionUses;
+    const large = StockOptionUseDto(optionId: 'large', amount: 200);
+    const lemon = StockOptionUseDto(optionId: 'lemon', amount: 100);
+
+    await edit();
+    await tap(tester, 'add_option_use');
+    // Two sizes are called the same, so they say for what.
+    expect(find.text('Size: Large (ale)'), findsOneWidget);
+    expect(find.text('Size: Large (lager)'), findsOneWidget);
+    await tester.tap(_key('use_option_large'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_key('amount_option_large'), '0.2');
+    await tap(tester, 'add_option_use');
+    expect(_key('use_option_large'), findsNothing);
+    await tester.tap(find.text('Top: Lemonade'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_key('amount_option_lemon'), '0.1');
+    await tap(tester, 'save_button');
+    expect(saved(), [large, lemon]);
+    expect(repository.items[1].uses, keg('lager').uses);
+
+    // Without any choices on the menu, what they use stays as it is.
+    repository.menu = menu;
+    await edit();
+    expect(_key('add_option_use'), findsNothing);
+    expect(_key('amount_option_large'), findsNothing);
+    await tap(tester, 'save_button');
+    expect(saved(), [large, lemon]);
+
+    repository.menu = withOptions;
+    await edit();
+    expect(find.widgetWithText(TextFormField, '0.2'), findsOneWidget);
+    await tap(tester, 'remove_option_large');
+    await tap(tester, 'save_button');
+    expect(saved(), [lemon]);
+  });
+
   testWidgets('only admins see what they may change', (tester) async {
     await pump(tester, isAdmin: false);
     expect(_key('add_button'), findsNothing);

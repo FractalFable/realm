@@ -22,8 +22,15 @@ Future<void> editStockItem(BuildContext context, StockItemDto? item) {
   );
 }
 
-/// An item on the menu, with how much of it one serving takes.
-typedef _Use = ({String itemId, TextEditingController amount});
+/// Something on the menu that can take from the stock: an item, or a choice or
+/// an extra.
+typedef _User = ({bool isOption, String id});
+
+/// A [_User], with how much it takes each time.
+typedef _Use = ({_User user, TextEditingController amount});
+
+/// The end of the ids of what the form shows about [user].
+String _idOf(_User user) => user.isOption ? 'option_${user.id}' : user.id;
 
 class _ItemDialog extends StatefulWidget {
   const _ItemDialog({required this.cubit, required this.item});
@@ -75,9 +82,14 @@ class _ItemDialogState extends State<_ItemDialog> {
     if (item.containerMl case final containerMl?) {
       _container.text = strings.litres(containerMl);
     }
-    for (final StockUseDto(:itemId, :amount) in item.uses) {
+    for (final (_User user, amount) in [
+      for (final use in item.uses)
+        ((isOption: false, id: use.itemId), use.amount),
+      for (final use in item.optionUses)
+        ((isOption: true, id: use.optionId), use.amount),
+    ]) {
       final text = item.isPoured ? strings.litres(amount) : '$amount';
-      _uses.add((itemId: itemId, amount: TextEditingController(text: text)));
+      _uses.add((user: user, amount: TextEditingController(text: text)));
     }
   }
 
@@ -92,8 +104,15 @@ class _ItemDialogState extends State<_ItemDialog> {
     super.dispose();
   }
 
-  int _amount(String text) =>
-      (_isPoured ? parseLitres(text) : parseCount(text))!;
+  int _amount(_Use use) =>
+      (_isPoured ? parseLitres(use.amount.text) : parseCount(use.amount.text))!;
+
+  /// Whether guests can choose anything. If not, the form leaves the uses of
+  /// options alone: the venue may turn them on again.
+  bool get _hasOptions => switch (_menu) {
+    Ok(:final value) => value.optionGroups.isNotEmpty,
+    _ => false,
+  };
 
   Future<ApiResult<void>> _send() async {
     final result = await widget.cubit.change(
@@ -104,9 +123,20 @@ class _ItemDialogState extends State<_ItemDialog> {
           containerMl: _isPoured ? parseLitres(_container.text) : null,
           lowAt: parseCount(_low.text)!,
           uses: [
-            for (final (:itemId, :amount) in _uses)
-              StockUseDto(itemId: itemId, amount: _amount(amount.text)),
+            for (final use in _uses)
+              if (!use.user.isOption)
+                StockUseDto(itemId: use.user.id, amount: _amount(use)),
           ],
+          optionUses: _hasOptions
+              ? [
+                  for (final use in _uses)
+                    if (use.user.isOption)
+                      StockOptionUseDto(
+                        optionId: use.user.id,
+                        amount: _amount(use),
+                      ),
+                ]
+              : null,
         ),
       ),
     );
@@ -117,9 +147,9 @@ class _ItemDialogState extends State<_ItemDialog> {
     return result;
   }
 
-  void _add(String itemId) => setState(
+  void _add(_User user) => setState(
     () => _uses.add((
-      itemId: itemId,
+      user: user,
       amount: TextEditingController(text: _isPoured ? '' : '1'),
     )),
   );
@@ -223,8 +253,31 @@ class _ItemDialogState extends State<_ItemDialog> {
   ];
 
   Widget _usesOf(StockStrings strings, MenuDto menu) {
-    final names = _names(strings, menu);
-    final used = {for (final use in _uses) use.itemId};
+    final items = _names([
+      for (final category in menu.categories)
+        for (final item in category.items)
+          (
+            user: (isOption: false, id: item.id),
+            name: item.name.resolve(strings.name),
+            place: category.name.resolve(strings.name),
+          ),
+    ]);
+    final options = _names([
+      for (final group in menu.optionGroups)
+        for (final option in group.options)
+          (
+            user: (isOption: true, id: option.id),
+            name:
+                '${group.name.resolve(strings.name)}: '
+                '${option.name.resolve(strings.name)}',
+            place: [
+              for (final category in menu.categories)
+                for (final item in category.items)
+                  if (item.optionGroupIds.contains(group.id))
+                    item.name.resolve(strings.name),
+            ].take(2).join(', '),
+          ),
+    ]);
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 12,
@@ -237,65 +290,74 @@ class _ItemDialogState extends State<_ItemDialog> {
           ),
         ),
         for (final use in _uses)
-          _useRow(strings, use, names[use.itemId] ?? strings.notOnMenu),
-        if (names.keys.any((id) => !used.contains(id)))
-          stockControl(
-            'add_use',
-            (key) => PopupMenuButton<String>(
-              key: key,
-              tooltip: strings.addUse,
-              onSelected: _add,
-              itemBuilder: (_) => [
-                for (final MapEntry(key: id, value: name) in names.entries)
-                  if (!used.contains(id))
-                    PopupMenuItem(
-                      key: ValueKey('tavern_stock_use_$id'),
-                      value: id,
-                      child: Semantics(
-                        identifier: 'tavern_stock_use_$id',
-                        child: Text(name),
-                      ),
-                    ),
-              ],
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.add),
-                title: Text(strings.addUse),
-              ),
-            ),
-          ),
+          if (!use.user.isOption)
+            _useRow(strings, use, items[use.user] ?? strings.notOnMenu),
+        ..._adder('add_use', strings.addUse, items),
+        if (_hasOptions) ...[
+          for (final use in _uses)
+            if (use.user.isOption)
+              _useRow(strings, use, options[use.user] ?? strings.notOnMenu),
+          ..._adder('add_option_use', strings.addOptionUse, options),
+          Text(strings.optionUseHint),
+        ],
       ],
     );
   }
 
-  /// The items on [menu] by id. Two with the same name also say their category.
-  static Map<String, String> _names(StockStrings strings, MenuDto menu) {
-    final all = [
-      for (final category in menu.categories)
-        for (final item in category.items)
-          (
-            id: item.id,
-            name: item.name.resolve(strings.name),
-            category: category.name.resolve(strings.name),
+  /// A button that adds one of those in [names] that are not there yet.
+  List<Widget> _adder(String id, String label, Map<_User, String> names) {
+    final used = {for (final use in _uses) use.user};
+    return [
+      if (names.keys.any((user) => !used.contains(user)))
+        stockControl(
+          id,
+          (key) => PopupMenuButton<_User>(
+            key: key,
+            tooltip: label,
+            onSelected: _add,
+            itemBuilder: (_) => [
+              for (final MapEntry(key: user, value: name) in names.entries)
+                if (!used.contains(user))
+                  PopupMenuItem(
+                    key: ValueKey('tavern_stock_use_${_idOf(user)}'),
+                    value: user,
+                    child: Semantics(
+                      identifier: 'tavern_stock_use_${_idOf(user)}',
+                      child: Text(name),
+                    ),
+                  ),
+            ],
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.add),
+              title: Text(label),
+            ),
           ),
+        ),
     ];
+  }
+
+  /// The names of [all]. Two that have the same one also say their place.
+  static Map<_User, String> _names(
+    List<({_User user, String name, String place})> all,
+  ) {
     final counts = <String, int>{};
-    for (final (id: _, :name, category: _) in all) {
+    for (final (user: _, :name, place: _) in all) {
       counts.update(name, (count) => count + 1, ifAbsent: () => 1);
     }
     return {
-      for (final (:id, :name, :category) in all)
-        id: counts[name]! > 1 ? '$name ($category)' : name,
+      for (final (:user, :name, :place) in all)
+        user: counts[name]! > 1 && place.isNotEmpty ? '$name ($place)' : name,
     };
   }
 
   Widget _useRow(StockStrings strings, _Use use, String name) => Row(
-    key: ValueKey('use ${use.itemId}'),
+    key: ValueKey('use ${_idOf(use.user)}'),
     crossAxisAlignment: .start,
     children: [
       Expanded(
         child: StockNumberField(
-          id: 'amount_${use.itemId}',
+          id: 'amount_${_idOf(use.user)}',
           label: '$name: ${_isPoured ? strings.litresEach : strings.pieceEach}',
           controller: use.amount,
           isLitres: _isPoured,
@@ -303,7 +365,7 @@ class _ItemDialogState extends State<_ItemDialog> {
         ),
       ),
       stockControl(
-        'remove_${use.itemId}',
+        'remove_${_idOf(use.user)}',
         (key) => IconButton(
           key: key,
           tooltip: '${strings.remove}: $name',
