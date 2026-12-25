@@ -5,10 +5,11 @@ import 'package:relic/relic.dart' show RelicApp;
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../takeaway/services/takeaway_service.dart';
 import '../services/order_service.dart';
 
 /// Registers the routes for orders. Guests place them if [canPlace], also
-/// without a table if [canTakeAway], with the venue's code if they
+/// without a table while [takeaway] allows it, with the venue's code if they
 /// [needVenueCode] at a table, with choices and extras if the venue
 /// [hasOptions], and look at their own. Everyone who works here sees them all
 /// and moves them on.
@@ -17,7 +18,7 @@ void registerOrderEndpoints(
   OrderService orders,
   AuthService auth, {
   required bool canPlace,
-  required bool canTakeAway,
+  required TakeawayService? takeaway,
   required bool needVenueCode,
   required bool hasOptions,
   required RateLimiter reads,
@@ -28,7 +29,7 @@ void registerOrderEndpoints(
   final perAddress = RateLimiter(maxRequests: 120, trustProxy: trustProxy);
   final perTable = RateLimiter(maxRequests: 20);
   // For takeaway, there is no code that somebody would need first.
-  final takeaway = RateLimiter(maxRequests: 10, trustProxy: trustProxy);
+  final perCollector = RateLimiter(maxRequests: 10, trustProxy: trustProxy);
   // The venue's code is short, so nobody may try many. Only wrong ones count, and
   // for each address on its own, or somebody far away could keep a table from
   // ordering.
@@ -41,16 +42,17 @@ void registerOrderEndpoints(
   if (canPlace) {
     app.handle(placeOrder, (request, body) async {
       final code = body.tableCode;
-      if (code == null && !canTakeAway) {
+      if (code == null && takeaway == null) {
         return Err(_noTakeaway);
       }
       final isAllowed = code == null
-          ? takeaway.allow(request)
+          ? perCollector.allow(request)
           : perTable.allowKey(code.value);
       return isAllowed
           ? await orders.place(
               body,
               hasOptions: hasOptions,
+              refusal: code == null ? await takeaway!.refusal() : null,
               checkVenueCode: needVenueCode && code != null
                   ? (now) => _checkVenueCode(
                       body.venueCode,

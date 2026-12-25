@@ -41,6 +41,8 @@ import 'src/stock/endpoints/stock_endpoints.dart';
 import 'src/stock/services/stock_service.dart';
 import 'src/tables/endpoints/table_endpoints.dart';
 import 'src/tables/services/table_service.dart';
+import 'src/takeaway/endpoints/takeaway_endpoints.dart';
+import 'src/takeaway/services/takeaway_service.dart';
 import 'src/tickets/endpoints/ticket_endpoints.dart';
 import 'src/tickets/services/ticket_service.dart';
 import 'src/trivia/endpoints/trivia_endpoints.dart';
@@ -132,7 +134,8 @@ export 'src/weather/weather_provider.dart';
 /// [recipes], and the API keys in [integrations].
 /// Guests can place [orders] if [capabilities] has online ordering turned on,
 /// and staff take payments for their [bills] and move them to other tables.
-/// With takeaway, guests also order without a table.
+/// With [takeaway], guests also order without a table, if [capabilities] has it
+/// turned on.
 /// At the end of a shift they count what they took in [cashReports].
 /// With online ordering, guests can also send [calls] to the staff, and make
 /// [onlinePayments] once the venue has a key for that.
@@ -175,6 +178,7 @@ RelicApp createTavernServerApp({
   LiveHub? live,
   PushService? push,
   VenueCodeService? venueCode,
+  TakeawayService? takeaway,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
 }) {
@@ -182,12 +186,17 @@ RelicApp createTavernServerApp({
   // Guests on the venue's Wi-Fi share one address, so leave room for all.
   RateLimiter reads() => RateLimiter(maxRequests: 600, trustProxy: trustProxy);
   final payOnline = capabilities.onlineOrderingEnabled ? onlinePayments : null;
+  final collecting =
+      capabilities.onlineOrderingEnabled && capabilities.takeawayEnabled
+      ? takeaway
+      : null;
   final askable = staff == null ? null : assistant;
   Future<VenueCapabilities> currentCapabilities() async =>
       capabilities.copyWith(
         paymentsEnabled: await payOnline?.isAvailable(),
         aiAssistantEnabled: await askable?.isAvailable(),
         weatherEnabled: staff != null && weather != null,
+        takeawayEnabled: staff != null && collecting != null,
       );
   return createRealmApp(
     RealmServerSpec(
@@ -285,6 +294,14 @@ RelicApp createTavernServerApp({
         if (venueCode != null && capabilities.venueCodeEnabled) {
           registerVenueCodeEndpoints(app, venueCode, staff.auth);
         }
+        if (collecting != null) {
+          registerTakeawayEndpoints(
+            app,
+            collecting,
+            staff.auth,
+            reads: reads(),
+          );
+        }
         if (live != null) {
           app.serveLive(
             liveUpdatesPath,
@@ -310,7 +327,7 @@ RelicApp createTavernServerApp({
             orders,
             staff.auth,
             canPlace: capabilities.onlineOrderingEnabled,
-            canTakeAway: capabilities.takeawayEnabled,
+            takeaway: collecting,
             needVenueCode: capabilities.venueCodeEnabled,
             hasOptions: capabilities.itemOptionsEnabled,
             reads: reads(),

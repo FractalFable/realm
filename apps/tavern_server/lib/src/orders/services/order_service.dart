@@ -21,11 +21,12 @@ class OrderService(
   /// Places an order at the prices that are on the menu now. Without
   /// [hasOptions], items have no choices and extras. If [checkVenueCode] is not
   /// `null`, it gets the venue's code, and says whether the guest gave the right
-  /// one.
+  /// one. An order that is new gets [refusal], if there is one.
   Future<ApiResult<OrderDto>> place(
     PlaceOrderRequest request, {
     required bool hasOptions,
     ApiError? Function(VenueCode? now)? checkVenueCode,
+    ApiError? refusal,
   }) async {
     final note = normalizeOrderNote(request.note ?? '');
     if (note != null && !isOrderNoteShort(note)) {
@@ -43,6 +44,7 @@ class OrderService(
       note: note,
       hasOptions: hasOptions,
       checkVenueCode: checkVenueCode,
+      refusal: refusal,
       check: (items) => _check(request, items),
     );
     if (result case Ok(value: (:final order, isNew: true))) {

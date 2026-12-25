@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:postgres/postgres.dart' hide Endpoint;
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
@@ -159,11 +162,100 @@ SELECT id, 'Max', sha256(id::text::bytea) FROM b''');
     expect(result.errorOrNull?.code, ApiErrorCode.rateLimited);
   });
 
+  group('takes no new orders', () {
+    // Summer time, so the venue's clock is an hour ahead of UTC.
+    late DateTime now;
+    late PlaceOrderRequest early;
+    late OrderDto order;
+    setUp(() async {
+      now = DateTime.utc(2026, 6, 17, 20, 59); // A Wednesday.
+      venue = await openVenue(postgres, clock: () => now);
+      await venue.database.venue.replace(
+        readVenueFile(File('example/example_venue.json')), // Open 10 to 22.
+      );
+      early = request();
+      order = (await place(early)).valueOrNull!;
+    });
+    Future<TakeawayDto?> load() async =>
+        (await venue.guest.call(getTakeaway, _none)).valueOrNull;
+    Future<TakeawayDto?> pause({required bool isPaused}) async =>
+        (await venue.waiter.call(
+          pauseTakeaway,
+          PauseTakeawayRequest(isPaused: isPaused),
+        )).valueOrNull;
+
+    test('while the venue is closed by its own clock', () async {
+      const open = TakeawayDto(isVenueOpen: true, isPaused: false);
+      expect(await load(), open);
+      now = DateTime.utc(2026, 6, 17, 21);
+      expect(
+        await load(),
+        const TakeawayDto(isVenueOpen: false, isPaused: false),
+      );
+      expectConflict(await place(request()), {'takeaway': 'closed'});
+      expect((await place(early)).valueOrNull, order); // It is there already.
+
+      now = DateTime.utc(2026, 12, 16, 21, 59); // Winter time.
+      expect(await load(), open);
+      expect((await place(request())).isOk, isTrue);
+    });
+
+    test('while staff have paused it', () async {
+      final socket = await venue.boss.listen();
+      final types = socket
+          .map((text) => (jsonDecode(text as String) as Map)['type'])
+          .where((type) => type != LiveEvent.heartbeat)
+          .first;
+      const paused = TakeawayDto(isVenueOpen: true, isPaused: true);
+      expect(await pause(isPaused: true), paused);
+      expect(await types, takeawayChangedEvent);
+      await socket.close();
+      expect(await pause(isPaused: true), paused); // A colleague was faster.
+      expect(await load(), paused);
+      expectConflict(await place(request()), {'takeaway': 'paused'});
+      expect((await place(early)).valueOrNull, order);
+
+      for (var i = 0; i < 2; i++) {
+        expect((await pause(isPaused: false))?.canOrder, isTrue);
+      }
+      expect((await place(request())).isOk, isTrue);
+    });
+
+    test('but only staff can pause it', () async {
+      final result = await venue.guest.call(
+        pauseTakeaway,
+        const PauseTakeawayRequest(isPaused: true),
+      );
+      expect(result.errorOrNull?.code, ApiErrorCode.unauthorized);
+      expect((await load())?.canOrder, isTrue);
+    });
+
+    test('but guests at a table can still order', () async {
+      await venue.boss.call(
+        saveTable,
+        const SaveTableRequest(id: null, name: '12', zone: null),
+      );
+      final tables = await venue.boss.call(getTables, _none);
+      await pause(isPaused: true);
+      final result = await place(
+        PlaceOrderRequest(
+          tableCode: tables.valueOrNull!.tables.single.code,
+          token: .random(),
+          items: [OrderItemRequest(itemId: item.id, quantity: 1)],
+          note: null,
+          expectedTotal: item.price,
+        ),
+      );
+      expect(result.isOk, isTrue);
+    });
+  });
+
   test('is only there if the venue wants it', () async {
     final closed = await openVenue(postgres, takeaway: false);
     final result = await closed.guest.call(placeOrder, request());
     expect(result.errorOrNull?.code, ApiErrorCode.forbidden);
     final orders = await closed.waiter.call(getOpenOrders, _none);
     expect(orders.valueOrNull!.orders, isEmpty);
+    expect((await closed.boss.download(getTakeaway.path)).status, 404);
   });
 }

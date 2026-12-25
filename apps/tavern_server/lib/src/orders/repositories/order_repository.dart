@@ -41,12 +41,15 @@ class OrderRepository(final Pool<void> _database) {
   /// [checkVenueCode] sees the venue's code, if there is one yet, and says
   /// whether the guest may order with theirs. It is not asked about an order
   /// that is there already, or if `null`.
+  ///
+  /// If there is a [refusal], it is the answer to every order that is new.
   Future<ApiResult<({OrderDto order, bool isNew})>> place(
     PlaceOrderRequest request, {
     required Uint8List tokenHash,
     required String? note,
     required bool hasOptions,
     required ApiError? Function(VenueCode? now)? checkVenueCode,
+    required ApiError? refusal,
     required ApiError? Function(List<OrderedItem> items) check,
   }) => _database.runTx((tx) async {
     // The same order sent twice at once waits here, whatever its table is.
@@ -70,6 +73,9 @@ WHERE code = @code FOR NO KEY UPDATE'''),
     });
     if (known.isNotEmpty) {
       return Ok((order: known.single, isNew: false));
+    }
+    if (refusal != null) {
+      return Err(refusal);
     }
     if (tables == null && !await _hasRoomForTakeaway(tx)) {
       return Err(_tooManyWaiting);
