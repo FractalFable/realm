@@ -1,6 +1,7 @@
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_protocol/tavern_protocol.dart' as endpoints;
 
 /// Reads and changes the menu. The server lets all staff mark items as sold
 /// out, and only admins do the rest.
@@ -28,6 +29,15 @@ abstract interface class MenuAdminRepository {
 
   /// Deletes an empty category.
   Future<ApiResult<void>> deleteCategory(String id);
+
+  /// Marks an option as sold out or available, for every item that has it.
+  Future<ApiResult<void>> setOptionAvailability(SetAvailabilityRequest request);
+
+  /// Adds or changes a group of options.
+  Future<ApiResult<void>> saveOptionGroup(SaveOptionGroupRequest request);
+
+  /// Deletes a group of options, and takes it off every item.
+  Future<ApiResult<void>> deleteOptionGroup(String id);
 }
 
 /// Talks to the Tavern server.
@@ -68,6 +78,19 @@ final class ApiMenuAdminRepository implements MenuAdminRepository {
   @override
   Future<ApiResult<void>> deleteCategory(String id) =>
       _api.call(deleteMenuCategory, MenuEntryIdRequest(id));
+
+  @override
+  Future<ApiResult<void>> setOptionAvailability(
+    SetAvailabilityRequest request,
+  ) => _api.call(setMenuOptionAvailability, request);
+
+  @override
+  Future<ApiResult<void>> saveOptionGroup(SaveOptionGroupRequest request) =>
+      _api.call(endpoints.saveOptionGroup, request);
+
+  @override
+  Future<ApiResult<void>> deleteOptionGroup(String id) =>
+      _api.call(endpoints.deleteOptionGroup, MenuEntryIdRequest(id));
 }
 
 /// Keeps the menu in memory. For tests and previews.
@@ -147,7 +170,7 @@ final class FakeMenuAdminRepository implements MenuAdminRepository {
       price: request.price,
       allergens: request.allergens,
       isAvailable: old?.isAvailable ?? true,
-      optionGroupIds: old?.optionGroupIds ?? const [],
+      optionGroupIds: request.optionGroupIds ?? old?.optionGroupIds ?? const [],
     );
     return _changeItems((category) {
       final isHere = category.id == request.categoryId;
@@ -210,4 +233,95 @@ final class FakeMenuAdminRepository implements MenuAdminRepository {
   Future<ApiResult<void>> deleteCategory(String id) => _change(
     (categories) => categories..removeWhere((category) => category.id == id),
   );
+
+  @override
+  Future<ApiResult<void>> setOptionAvailability(
+    SetAvailabilityRequest request,
+  ) => _answer(() {
+    menu = menu.withOptionAvailability(
+      request.id,
+      isAvailable: request.isAvailable,
+    );
+    return const Ok(null);
+  });
+
+  @override
+  Future<ApiResult<void>> saveOptionGroup(SaveOptionGroupRequest request) =>
+      _answer(() {
+        final old = menu.optionGroups
+            .where((group) => group.id == request.id)
+            .firstOrNull;
+        final saved = OptionGroupDto(
+          id: request.id ?? 'new-${++_added}',
+          name: request.name,
+          min: request.min,
+          max: request.max,
+          options: [
+            for (final option in request.options)
+              MenuOptionDto(
+                id: option.id ?? 'new-${++_added}',
+                name: option.name,
+                price: option.price,
+                allergens: option.allergens,
+                isAvailable:
+                    old?.options
+                        .where((other) => other.id == option.id)
+                        .firstOrNull
+                        ?.isAvailable ??
+                    true,
+              ),
+          ],
+        );
+        menu = menu.copyWith(
+          optionGroups: [
+            for (final group in menu.optionGroups)
+              if (group.id == saved.id) saved else group,
+            if (old == null) saved,
+          ],
+        );
+        return const Ok(null);
+      });
+
+  @override
+  Future<ApiResult<void>> deleteOptionGroup(String id) => _answer(() {
+    menu = menu.copyWith(
+      categories: [
+        for (final category in menu.categories)
+          category.copyWith(
+            items: [
+              for (final item in category.items)
+                item.copyWith(
+                  optionGroupIds: [
+                    for (final groupId in item.optionGroupIds)
+                      if (groupId != id) groupId,
+                  ],
+                ),
+            ],
+          ),
+      ],
+      optionGroups: [
+        for (final group in menu.optionGroups)
+          if (group.id != id) group,
+      ],
+    );
+    return const Ok(null);
+  });
+}
+
+/// How a sold-out mark changes a menu.
+extension OptionAvailability on MenuDto {
+  /// Copies this menu with the option [id] sold out or not.
+  MenuDto withOptionAvailability(String id, {required bool isAvailable}) =>
+      copyWith(
+        optionGroups: [
+          for (final group in optionGroups)
+            group.withOptions([
+              for (final option in group.options)
+                if (option.id == id)
+                  option.withAvailability(isAvailable: isAvailable)
+                else
+                  option,
+            ]),
+        ],
+      );
 }

@@ -131,6 +131,25 @@ class MenuAdminCubit extends Cubit<MenuAdminState> {
     return result;
   });
 
+  /// Marks an option as sold out or available, like [setAvailability].
+  Future<ApiResult<void>> setOptionAvailability(
+    String id, {
+    required bool isAvailable,
+  }) => change((repository) async {
+    final result = await repository.setOptionAvailability(
+      .new(id, isAvailable: isAvailable),
+    );
+    if ((result, state) case (Ok(), MenuAdminReady(:final menu))
+        when !isClosed) {
+      emit(
+        MenuAdminReady(
+          menu.withOptionAvailability(id, isAvailable: isAvailable),
+        ),
+      );
+    }
+    return result;
+  });
+
   /// Makes a change with [send], and then fetches the menu.
   Future<ApiResult<void>> change(
     Future<ApiResult<void>> Function(MenuAdminRepository repository) send,

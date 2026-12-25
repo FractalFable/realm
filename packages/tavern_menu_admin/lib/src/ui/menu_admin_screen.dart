@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/menu_admin_cubit.dart';
+import 'menu_admin_controls.dart';
 import 'menu_admin_strings.dart';
 import 'menu_dialogs.dart';
 import 'menu_item_dialog.dart';
@@ -134,36 +134,9 @@ class MenuAdminScreen extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final error = await context.read<MenuAdminCubit>().refresh();
     if (error != null) {
-      _say(messenger, strings.explain(error));
+      say(messenger, strings.explain(error));
     }
   }
-}
-
-void _say(ScaffoldMessengerState messenger, String text) => messenger
-  ..clearSnackBars()
-  ..showSnackBar(SnackBar(content: Text(text)));
-
-/// Waits for [change], and says so if it failed. The app itself deals with
-/// errors about the session.
-Future<void> _tell(BuildContext context, Future<ApiResult<void>> change) async {
-  final strings = MenuAdminStrings.of(context);
-  final messenger = ScaffoldMessenger.of(context);
-  if ((await change).errorOrNull case final error?
-      when error.code != .unauthorized && error.code != .forbidden) {
-    _say(messenger, strings.explain(error));
-  }
-}
-
-enum _Action {
-  addItem(Icons.add),
-  edit(Icons.edit_outlined),
-  up(Icons.arrow_upward),
-  down(Icons.arrow_downward),
-  delete(Icons.delete_outlined);
-
-  const _Action(this.icon);
-
-  final IconData icon;
 }
 
 class _Category extends StatelessWidget {
@@ -198,7 +171,7 @@ class _Category extends StatelessWidget {
               ),
             ),
             if (isAdmin)
-              _ActionMenu(
+              ActionMenu(
                 id: 'category_menu_${category.id}',
                 name: name,
                 actions: {
@@ -228,7 +201,7 @@ class _Category extends StatelessWidget {
     );
   }
 
-  Future<void> _act(BuildContext context, _Action action) async {
+  Future<void> _act(BuildContext context, MenuAction action) async {
     final strings = MenuAdminStrings.of(context);
     final cubit = context.read<MenuAdminCubit>();
     final id = category.id;
@@ -246,14 +219,14 @@ class _Category extends StatelessWidget {
           ),
         );
       case .up || .down:
-        await _tell(
+        await tell(
           context,
           cubit.change(
             (menu) => menu.moveCategory(.new(id, isUp: action == .up)),
           ),
         );
       case .delete when category.items.isNotEmpty:
-        _say(ScaffoldMessenger.of(context), strings.notEmpty);
+        say(ScaffoldMessenger.of(context), strings.notEmpty);
       case .delete:
         if (await confirmDelete(
               context,
@@ -261,7 +234,7 @@ class _Category extends StatelessWidget {
               text: strings.deleteCategoryQuestion,
             ) &&
             context.mounted) {
-          await _tell(context, cubit.change((menu) => menu.deleteCategory(id)));
+          await tell(context, cubit.change((menu) => menu.deleteCategory(id)));
         }
     }
   }
@@ -319,13 +292,14 @@ class _Item extends StatelessWidget {
               ],
             ),
           ),
-          _AvailabilitySwitch(
+          AvailabilitySwitch(
             id: item.id,
             label: '${strings.onSale}: $name',
             isAvailable: item.isAvailable,
+            send: context.read<MenuAdminCubit>().setAvailability,
           ),
           if (isAdmin)
-            _ActionMenu(
+            ActionMenu(
               id: 'item_menu_${item.id}',
               name: name,
               actions: {
@@ -341,7 +315,7 @@ class _Item extends StatelessWidget {
     );
   }
 
-  Future<void> _act(BuildContext context, _Action action) async {
+  Future<void> _act(BuildContext context, MenuAction action) async {
     final strings = MenuAdminStrings.of(context);
     final cubit = context.read<MenuAdminCubit>();
     final id = item.id;
@@ -354,7 +328,7 @@ class _Item extends StatelessWidget {
           item: item,
         );
       case .up || .down:
-        await _tell(
+        await tell(
           context,
           cubit.change((menu) => menu.moveItem(.new(id, isUp: action == .up))),
         );
@@ -365,98 +339,8 @@ class _Item extends StatelessWidget {
               text: strings.deleteQuestion,
             ) &&
             context.mounted) {
-          await _tell(context, cubit.change((menu) => menu.deleteItem(id)));
+          await tell(context, cubit.change((menu) => menu.deleteItem(id)));
         }
     }
   }
-}
-
-/// On while the item is on sale. It shows the new position at once, and jumps
-/// back if the server says no.
-class _AvailabilitySwitch extends StatefulWidget {
-  const _AvailabilitySwitch({
-    required this.id,
-    required this.label,
-    required this.isAvailable,
-  });
-
-  final String id;
-  final String label;
-  final bool isAvailable;
-
-  @override
-  State<_AvailabilitySwitch> createState() => _AvailabilitySwitchState();
-}
-
-class _AvailabilitySwitchState extends State<_AvailabilitySwitch> {
-  bool? _wanted;
-
-  Future<void> _set(bool value) async {
-    if (_wanted != null) {
-      return; // One at a time, so that the last answer is about the last tap.
-    }
-    setState(() => _wanted = value);
-    await _tell(
-      context,
-      context.read<MenuAdminCubit>().setAvailability(
-        widget.id,
-        isAvailable: value,
-      ),
-    );
-    if (mounted) {
-      setState(() => _wanted = null);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: 'tavern_menu_admin_available_${widget.id}',
-    label: widget.label,
-    child: Switch(
-      key: ValueKey('tavern_menu_admin_available_${widget.id}'),
-      value: _wanted ?? widget.isAvailable,
-      onChanged: (value) => unawaited(_set(value)),
-    ),
-  );
-}
-
-class _ActionMenu extends StatelessWidget {
-  const _ActionMenu({
-    required this.id,
-    required this.name,
-    required this.actions,
-    required this.onSelected,
-  });
-
-  final String id;
-  final String name;
-  final Map<_Action, String> actions;
-  final ValueChanged<_Action> onSelected;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: 'tavern_menu_admin_$id',
-    child: PopupMenuButton<_Action>(
-      key: ValueKey('tavern_menu_admin_$id'),
-      tooltip: '${MenuAdminStrings.of(context).actions}: $name',
-      onSelected: onSelected,
-      itemBuilder: (_) => [
-        for (final MapEntry(key: action, value: label) in actions.entries)
-          PopupMenuItem(
-            key: ValueKey('tavern_menu_admin_${action.name}'),
-            value: action,
-            child: Semantics(
-              identifier: 'tavern_menu_admin_${action.name}',
-              child: Row(
-                spacing: 12,
-                children: [
-                  Icon(action.icon),
-                  Flexible(child: Text(label)),
-                ],
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
 }
