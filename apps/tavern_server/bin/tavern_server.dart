@@ -8,7 +8,8 @@ import 'package:realm_core/realm_core.dart'
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart';
 import 'package:tavern_core/tavern_core.dart'
-    show VenueCapabilities, WeatherPlace;
+    show TavernFeature, VenueCapabilities, WeatherPlace, WeatherSource;
+import 'package:tavern_protocol/tavern_protocol.dart' show FeaturesDto;
 import 'package:tavern_server/tavern_server.dart';
 
 const _usage = '''
@@ -177,50 +178,111 @@ Uri? _readStandIn() {
   throw StateError('BESTERON_STAND_IN is only for tests on 127.0.0.1.');
 }
 
-/// Where the venue's clock is, or `null` if there is no takeaway. Otherwise guests
-/// could order while the venue is closed.
-String? _readTakeawayTimeZone() {
+/// The variables that turn each optional feature on or off, and whether it is on
+/// without one.
+const _switches = {
+  TavernFeature.onlineOrdering: ('ONLINE_ORDERING', true),
+  TavernFeature.itemOptions: ('ITEM_OPTIONS', true),
+  TavernFeature.events: ('EVENTS', true),
+  TavernFeature.trivia: ('TRIVIA', true),
+  // Off by default, because guests can order only once the code is on display.
+  TavernFeature.venueCode: ('VENUE_CODE', false),
   // Off by default, because then anybody on the internet can order.
-  if (!_readSwitch('TAKEAWAY', ifUnset: false)) {
-    return null;
+  TavernFeature.takeaway: ('TAKEAWAY', false),
+  // Off by default, because somebody has to play the songs.
+  TavernFeature.songRequests: ('SONG_REQUESTS', false),
+};
+
+/// Which optional features the venue starts with, and what is wrong with the
+/// settings for them. Once an admin has decided about one in the staff app, its
+/// settings no longer count, so their problems must not stop the server then.
+({FeaturesDto features, Map<TavernFeature, String> problems}) _readFeatures({
+  required bool hasPublicUrl,
+}) {
+  final problems = <TavernFeature, String>{};
+  T? read<T>(TavernFeature feature, T? Function() setting) {
+    try {
+      return setting();
+      // The settings report a bad value this way.
+      // ignore: avoid_catching_errors
+    } on StateError catch (e) {
+      problems[feature] = e.message;
+      return null;
+    }
   }
-  return _setting('TIME_ZONE') ??
-      (throw StateError(
+
+  final timeZone = _setting('TIME_ZONE');
+  final wanted = {
+    for (final MapEntry(key: feature, value: (name, ifUnset))
+        in _switches.entries)
+      if (read(feature, () => _readSwitch(name, ifUnset: ifUnset)) ?? false)
+        feature,
+  };
+  if (wanted.contains(TavernFeature.takeaway) && timeZone == null) {
+    problems[.takeaway] =
         'TAKEAWAY needs TIME_ZONE too, such as Europe/London, so that guests '
-        'cannot order while the venue is closed.',
-      ));
+        'cannot order while the venue is closed.';
+  }
+  final source = read(
+    .weather,
+    () => _readWeatherSource(hasPublicUrl: hasPublicUrl),
+  );
+  if (_setting('WEATHER_LOCATION') == null) {
+    problems.remove(TavernFeature.weather); // Nobody has asked for it yet.
+  }
+  final place = read(.weather, _readWeatherPlace);
+  return (
+    features: FeaturesDto(
+      wanted: {...wanted, if (place != null) .weather},
+      timeZone: timeZone,
+      weatherPlace: place,
+      weatherSource: source ?? (hasPublicUrl ? .metNorway : .arso),
+      usableWeatherSources: {if (hasPublicUrl) .metNorway, .arso},
+    ),
+    problems: problems,
+  );
 }
 
-/// Whom to ask for the weather, or `null` if the venue does not want it.
-WeatherProvider? _readWeather(http.Client client, {required Uri? publicUrl}) {
+WeatherPlace? _readWeatherPlace() {
   final text = _setting('WEATHER_LOCATION');
-  if (text == null) {
-    return null;
-  }
-  final place = WeatherPlace.tryParse(text);
-  if (place == null) {
-    throw StateError(
-      'WEATHER_LOCATION must be a latitude and a longitude in degrees, such as '
-      '51.4779,-0.0015, not "$text".',
-    );
-  }
-  switch (_setting('WEATHER_SOURCE')) {
-    case 'arso':
-      return Arso(client, place: place);
-    case null || 'met-norway':
-      if (publicUrl == null) {
-        throw StateError(
-          'WEATHER_LOCATION needs PUBLIC_URL too, because MET Norway wants to '
-          'know who asks.',
-        );
-      }
-      return MetNorway(client, place: place, publicUrl: publicUrl);
-    case final source:
-      throw StateError(
-        'WEATHER_SOURCE must be met-norway or arso, not "$source".',
-      );
-  }
+  return text == null
+      ? null
+      : WeatherPlace.tryParse(text) ??
+            (throw StateError(
+              'WEATHER_LOCATION must be a latitude and a longitude in degrees, '
+              'such as 51.4779,-0.0015, not "$text".',
+            ));
 }
+
+WeatherSource _readWeatherSource({required bool hasPublicUrl}) =>
+    switch (_setting('WEATHER_SOURCE')) {
+      null || 'met-norway' when hasPublicUrl => .metNorway,
+      null || 'met-norway' => throw StateError(
+        'WEATHER_LOCATION needs PUBLIC_URL too, because MET Norway wants to '
+        'know who asks.',
+      ),
+      'arso' => .arso,
+      final source => throw StateError(
+        'WEATHER_SOURCE must be met-norway or arso, not "$source".',
+      ),
+    };
+
+String _decidedHint(Set<TavernFeature> features) {
+  final names = [
+    for (final feature in features)
+      ...switch (feature) {
+        .weather => ['WEATHER_LOCATION', 'WEATHER_SOURCE'],
+        .takeaway => ['TAKEAWAY', 'TIME_ZONE'],
+        _ => [?_switches[feature]?.$1],
+      },
+  ];
+  return 'Admins have decided about these in the staff app, so the settings of '
+      'this server no longer count for them: ${names.join(', ')}.';
+}
+
+const _weatherHint =
+    'There is no forecast: admins have chosen MET Norway in the staff app, which '
+    'needs PUBLIC_URL, because it wants to know who asks.';
 
 const _venueHint =
     'No venue details yet, so guests see a placeholder. Admins can add them in '
@@ -242,8 +304,9 @@ String _setupHint(String token, Uri? publicUrl) {
 }
 
 Future<void> _serve() async {
-  // Check every setting before the database is migrated. Only the name of the
-  // time zone and listening on the address can still fail after that. This is
+  // Check every setting before the database is migrated. Only the settings of
+  // the optional features, which admins may have replaced, and listening on the
+  // address can still fail after that. This is
   // accepted: migrations only add things, so an older server keeps working and
   // the next start carries on.
   final menuFile = _setting('TAVERN_MENU_FILE');
@@ -269,22 +332,16 @@ Future<void> _serve() async {
       InternetAddress.loopbackIPv4;
   final venue = venueFile == null ? null : readVenueFile(File(venueFile));
   final besteronStandIn = _readStandIn();
-  final isOrderingOn = _readSwitch('ONLINE_ORDERING', ifUnset: true);
-  final areOptionsOn = _readSwitch('ITEM_OPTIONS', ifUnset: true);
-  final hasEvents = _readSwitch('EVENTS', ifUnset: true);
-  final hasTrivia = _readSwitch('TRIVIA', ifUnset: true);
-  // Off by default, because guests can order only once the code is on display.
-  final hasVenueCode = _readSwitch('VENUE_CODE', ifUnset: false);
-  final takeawayTimeZone = _readTakeawayTimeZone();
-
-  // Off by default, because somebody has to play the songs.
-  final hasSongRequests = _readSwitch('SONG_REQUESTS', ifUnset: false);
-
+  final (features: defaults, :problems) = _readFeatures(
+    hasPublicUrl: publicUrl != null,
+  );
   final weatherClient = http.Client();
-  final weather = _readWeather(weatherClient, publicUrl: publicUrl);
 
   final database = await _openDatabase(publicUrl: publicUrl);
   if (database == null) {
+    if (problems.values.firstOrNull case final problem?) {
+      throw StateError(problem);
+    }
     stdout.writeln('No DATABASE_URL set: running without a database.');
   }
   try {
@@ -296,12 +353,18 @@ Future<void> _serve() async {
     final onlinePayments = database?.onlinePayments(
       besteronStandIn: besteronStandIn,
     );
-    final takeaway = takeawayTimeZone == null
-        ? null
-        : await database?.takeaway(takeawayTimeZone);
-    final forecasting = weather == null || health == null
-        ? null
-        : WeatherService(health.watchWeather(weather));
+    final features = await database?.features(
+      defaults,
+      problems: problems,
+      openWeather: (place, source) => switch (source) {
+        .arso => Arso(weatherClient, place: place),
+        .metNorway => MetNorway(
+          weatherClient,
+          place: place,
+          publicUrl: publicUrl!, // Without it, this source is not usable.
+        ),
+      },
+    );
     final app = createTavernServerApp(
       venue: database?.venue ?? InMemoryVenueRepository(venue),
       menu:
@@ -331,27 +394,20 @@ Future<void> _serve() async {
       calls: database?.calls,
       onlinePayments: onlinePayments,
       assistant: database?.assistant,
-      // Only staff see it, and there are none without a database.
-      weather: forecasting == null ? null : () => forecasting,
+      weather: () => features?.weather,
       health: health,
       live: database?.live,
       push: database?.push,
       venueCode: database?.venueCode,
-      takeaway: takeaway,
+      takeaway: features == null
+          ? null
+          : database?.takeawayBy(database.clockOf(features)),
       songs: database?.songs,
-      capabilities: () => VenueCapabilities(
-        // On by default. Without a database there is nowhere to keep anything.
-        eventsEnabled: database != null && hasEvents,
-        triviaEnabled: database != null && hasTrivia,
-        onlineOrderingEnabled: database != null && isOrderingOn,
-        itemOptionsEnabled: areOptionsOn,
-        venueCodeEnabled:
-            database != null &&
-            (isOrderingOn || hasSongRequests) &&
-            hasVenueCode,
-        takeawayEnabled: isOrderingOn && takeaway != null,
-        songRequestsEnabled: database != null && hasSongRequests,
-      ),
+      features: features,
+      // Without a database there is nowhere to keep anything.
+      capabilities: () =>
+          features?.capabilities ??
+          VenueCapabilities(itemOptionsEnabled: defaults.isOn(.itemOptions)),
       trustProxy: _setting('TRUST_PROXY') == 'true',
     );
     final unreadableKeys =
@@ -365,10 +421,19 @@ Future<void> _serve() async {
       app,
       address,
       port,
-      everyMinute: onlinePayments?.checkUnpaid,
+      everyMinute: () async {
+        await features?.catchUp();
+        await onlinePayments?.checkUnpaid();
+      },
       hints: [
         if (needsVenue) _venueHint,
         if (unreadableKeys.isNotEmpty) _unreadableHint(unreadableKeys),
+        if (features != null && features.decided.isNotEmpty)
+          _decidedHint(features.decided),
+        if (features?.now case final now?
+            when now.wanted.contains(TavernFeature.weather) &&
+                now.needOf(.weather) == .weatherSource)
+          _weatherHint,
         if (setupToken != null) _setupHint(setupToken, publicUrl),
       ],
     );
@@ -387,7 +452,7 @@ Future<void> _serveUntilStopped(
   InternetAddress address,
   int port, {
   required List<String> hints,
-  required Future<void> Function()? everyMinute,
+  required Future<void> Function() everyMinute,
 }) async {
   final server = await app.serve(address: address, port: port);
   stdout.writeln(
@@ -410,14 +475,12 @@ Future<void> _serveUntilStopped(
       }),
   ];
 
-  final timer = everyMinute == null
-      ? null
-      : Timer.periodic(
-          const Duration(minutes: 1),
-          (_) => unawaited(everyMinute()),
-        );
+  final timer = Timer.periodic(
+    const Duration(minutes: 1),
+    (_) => unawaited(everyMinute()),
+  );
   await shutdown.future;
-  timer?.cancel();
+  timer.cancel();
   for (final sub in subs) {
     await sub.cancel();
   }

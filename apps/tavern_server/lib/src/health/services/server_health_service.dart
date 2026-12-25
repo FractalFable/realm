@@ -27,7 +27,9 @@ class ServerHealthService(
 }) {
   final DateTime _startedAt = _clock();
   final Map<(OutsideService, String?), ServiceWatch> _watches = {};
-  bool _hasWeather = false;
+
+  /// Whether the venue has turned the weather on.
+  bool hasWeather = false;
 
   /// Notes how the calls to [service] go, with this [key] if it needs one.
   ServiceWatch watch(OutsideService service, {String? key}) {
@@ -36,9 +38,11 @@ class ServerHealthService(
     return _watches[(service, mark)] ??= ServiceWatch(clock: _clock);
   }
 
-  /// Follows the calls to [weather], which the venue has turned on.
+  /// Follows the calls to [weather], and forgets how those to an earlier one
+  /// went. The venue has turned it on.
   WeatherProvider watchWeather(WeatherProvider weather) {
-    _hasWeather = true;
+    hasWeather = true;
+    _watches.remove((OutsideService.weather, null));
     return WatchedWeather(weather, watch(.weather));
   }
 
@@ -75,7 +79,7 @@ class ServerHealthService(
     .notifications => _canNotify().then(
       (isOn) => isOn ? _seen(service) : _off(service),
     ),
-    .weather => Future.value(_hasWeather ? _seen(service) : _off(service)),
+    .weather => Future.value(hasWeather ? _seen(service) : _off(service)),
     .payments || .till || .assistant => _withKey(
       service,
       _keyed[service]!,
