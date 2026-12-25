@@ -10,7 +10,7 @@ import 'order_strings.dart';
 /// can be added until the guest's table is found, or a guest without one can
 /// order to take away. Needs a [CartCubit] and a
 /// [TableCubit] above it.
-class QuantityButtons extends StatelessWidget {
+class QuantityButtons extends StatefulWidget {
   /// Creates the buttons in the language [languageCode].
   const QuantityButtons({
     required this.item,
@@ -25,7 +25,25 @@ class QuantityButtons extends StatelessWidget {
   final String languageCode;
 
   @override
+  State<QuantityButtons> createState() => _QuantityButtonsState();
+}
+
+class _QuantityButtonsState extends State<QuantityButtons> {
+  /// Of the button that adds one, before and after the first. Without it, people
+  /// who use a keyboard would start again at the top of the page.
+  final _add = FocusNode();
+  final _less = FocusNode();
+
+  @override
+  void dispose() {
+    _add.dispose();
+    _less.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final QuantityButtons(:item, :languageCode) = widget;
     final canOrder = context.watch<TableCubit>().canOrder;
     final strings = OrderStrings.fromCode(languageCode);
     final name = item.item.name.resolve(languageCode);
@@ -37,7 +55,12 @@ class QuantityButtons extends StatelessWidget {
             state.canChange &&
                 (canOrder || by < 0) &&
                 quantity + by <= maxOrderQuantity
-            ? () => cubit.setQuantity(item, quantity + by)
+            ? () {
+                if (quantity + by == 0 && _less.hasFocus) {
+                  _add.requestFocus();
+                }
+                cubit.setQuantity(item, quantity + by);
+              }
             : null;
         if (quantity == 0) {
           if (!canOrder) {
@@ -47,6 +70,7 @@ class QuantityButtons extends StatelessWidget {
             identifier: 'tavern_order_add_${item.id}',
             child: FilledButton.tonalIcon(
               key: ValueKey('tavern_order_add_${item.id}'),
+              focusNode: _add,
               onPressed: state.cart.quantities.length < maxOrderLines
                   ? change(1)
                   : null,
@@ -62,6 +86,7 @@ class QuantityButtons extends StatelessWidget {
               identifier: 'tavern_order_less_${item.id}',
               child: IconButton(
                 key: ValueKey('tavern_order_less_${item.id}'),
+                focusNode: _less,
                 tooltip: strings.less(name),
                 onPressed: change(-1),
                 icon: const Icon(Icons.remove),
@@ -82,6 +107,7 @@ class QuantityButtons extends StatelessWidget {
               identifier: 'tavern_order_more_${item.id}',
               child: IconButton(
                 key: ValueKey('tavern_order_more_${item.id}'),
+                focusNode: _add,
                 tooltip: strings.more(name),
                 onPressed: change(1),
                 icon: const Icon(Icons.add),

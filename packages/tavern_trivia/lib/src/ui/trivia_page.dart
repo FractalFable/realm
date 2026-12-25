@@ -153,6 +153,7 @@ class _TriviaPageState extends State<TriviaPage> {
         Text(strings.progress(game.number, game.count)),
         Semantics(
           header: true,
+          liveRegion: true, // It comes by itself, and time is short.
           child: Text(
             question.text.resolve(strings.name),
             style: texts.headlineSmall,

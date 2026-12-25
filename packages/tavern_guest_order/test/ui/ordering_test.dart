@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -116,6 +117,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(key('mine_button'), findsOneWidget);
     expect(key('cart_button'), findsNothing);
+  });
+
+  testWidgets('keeps the keyboard focus while the buttons change', (
+    tester,
+  ) async {
+    await pump(tester);
+    bool hasFocus(String name) => Focus.of(
+      tester.element(
+        find.descendant(of: key(name), matching: find.byType(Icon)),
+      ),
+    ).hasPrimaryFocus;
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    await press(.tab);
+    expect(hasFocus('add_Lager'), isTrue);
+    await press(.enter);
+    expect(hasFocus('more_Lager'), isTrue);
+    await press(.enter);
+    expect(find.text('2'), findsOneWidget);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await press(.tab);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    await press(.enter);
+    expect(hasFocus('less_Lager'), isTrue);
+    await press(.enter);
+    expect(hasFocus('add_Lager'), isTrue);
   });
 
   testWidgets('an item is added only with what it needs', (tester) async {
