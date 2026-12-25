@@ -277,6 +277,19 @@ void main() {
     expect((await mine([body.token])).single.table.name, '12');
   });
 
+  test('a full pub can order at once from one address', () async {
+    // Every one of them has another code. That these are of no table is enough
+    // to see that the address is not refused.
+    for (var tens = 0; tens < 30; tens++) {
+      final results = await Future.wait([
+        for (var i = 0; i < 10; i++) place(request(code: .random())),
+      ]);
+      for (final result in results) {
+        expectCode(result, .notFound);
+      }
+    }
+  });
+
   test('one table can only send so many orders in a minute', () async {
     final results = [for (var i = 0; i < 21; i++) await place(request())];
     expect(results.take(20).every((result) => result.isOk), isTrue);

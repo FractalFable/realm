@@ -5,6 +5,7 @@ import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart' hide Result;
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../guests/guest_limits.dart';
 import '../services/online_payment_service.dart';
 
 /// Registers the routes for guests who pay online, and the one that the payment
@@ -16,13 +17,23 @@ void registerOnlinePaymentEndpoints(
   /// Whether guests can pay online now. A payment that has begun goes on also
   /// when they no longer can.
   required bool Function() canStart,
-  required RateLimiter reads,
   required bool trustProxy,
 }) {
-  // Guests on the venue's Wi-Fi share one address.
-  final perAddress = RateLimiter(maxRequests: 60, trustProxy: trustProxy);
+  // Guests on the venue's Wi-Fi share one address. One bill has a limit of its
+  // own, and only somebody who has ordered gets as far as the payment service.
+  final perAddress = RateLimiter(
+    maxRequests: paymentsPerAddress,
+    trustProxy: trustProxy,
+  );
   // All of the service's calls come from a few addresses.
-  final notifications = RateLimiter(maxRequests: 600, trustProxy: trustProxy);
+  final notifications = RateLimiter(
+    maxRequests: paymentNoticesPerAddress,
+    trustProxy: trustProxy,
+  );
+  final reads = RateLimiter(
+    maxRequests: billReadsPerAddress,
+    trustProxy: trustProxy,
+  );
   // Guests know the id of their own payment, and every call asks the service.
   final perTransaction = RateLimiter(maxRequests: 10);
   app

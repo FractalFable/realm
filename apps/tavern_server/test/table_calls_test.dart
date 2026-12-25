@@ -121,6 +121,19 @@ void main() {
     expect(await open(), isEmpty);
   });
 
+  test('a full pub can call at once from one address', () async {
+    // Every one of them has another code. That these are of no table is enough
+    // to see that the address is not refused.
+    for (var tens = 0; tens < 30; tens++) {
+      final results = await Future.wait([
+        for (var i = 0; i < 10; i++) call(.waiter, code: .random()),
+      ]);
+      for (final result in results) {
+        expectCode(result, .notFound);
+      }
+    }
+  });
+
   test('one table can only call so often, and others still can', () async {
     final other = await addTable('13');
     final results = [for (var i = 0; i < 11; i++) await call(.waiter)];

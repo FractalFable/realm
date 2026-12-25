@@ -4,6 +4,7 @@ import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart' show RelicApp;
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../guests/guest_limits.dart';
 import '../../venue_code/services/venue_code_gate.dart';
 import '../services/song_service.dart';
 
@@ -20,7 +21,10 @@ void registerSongEndpoints(
 }) {
   // Guests on the venue's Wi-Fi share one address, so a single table has a
   // limit of its own. It also holds back someone with a photo of the code.
-  final perAddress = RateLimiter(maxRequests: 120, trustProxy: trustProxy);
+  final perAddress = RateLimiter(
+    maxRequests: songsPerAddress,
+    trustProxy: trustProxy,
+  );
   final perTable = RateLimiter(maxRequests: 10);
   app
     ..handle(

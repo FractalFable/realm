@@ -147,6 +147,18 @@ void main() {
     ]);
   });
 
+  test('a full pub can ask at once from one address', () async {
+    await open();
+    for (var tens = 0; tens < 20; tens++) {
+      final results = await Future.wait([
+        for (var i = 0; i < 10; i++) ask('Same', at: .random()),
+      ]);
+      for (final result in results) {
+        expectCode(result, .notFound);
+      }
+    }
+  });
+
   test('one table can only ask so often', () async {
     await open();
     final results = [for (var i = 0; i < 11; i++) await ask('Same')];

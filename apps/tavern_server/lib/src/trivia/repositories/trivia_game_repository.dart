@@ -17,14 +17,40 @@ class TriviaGameRepository(final Pool<void> _database) {
 
   /// The quiz as the staff see it: with everything, also if somebody forgot to
   /// end it.
-  Future<TriviaStateDto> loadForStaff() => _load(null, isStaff: true);
+  Future<TriviaStateDto> loadForStaff() async =>
+      _show(await _read(isStaff: true), null, isStaff: true);
 
   /// The quiz as the table with this [code] sees it, or as everyone does.
   /// Nothing in it helps with an answer that is still open.
-  Future<TriviaStateDto> loadForGuests(TableCode? code) =>
-      _load(code, isStaff: false);
+  ///
+  /// In a full pub hundreds of phones ask every second, so those that ask while
+  /// the quiz is being read share one answer from the database.
+  Future<TriviaStateDto> loadForGuests(TableCode? code) async =>
+      _show(await (_reading ??= _readOnce()), code, isStaff: false);
 
-  Future<TriviaStateDto> _load(TableCode? code, {required bool isStaff}) async {
+  /// The quiz that is being read for guests right now.
+  Future<_Quiz?>? _reading;
+
+  Future<_Quiz?> _readOnce() {
+    late final Future<_Quiz?> reading;
+    return reading = _read(isStaff: false).whenComplete(() {
+      if (identical(_reading, reading)) {
+        _reading = null;
+      }
+    });
+  }
+
+  /// Runs [change]. Whoever asks after it must not get what was read before it,
+  /// or a table would not see its own answer.
+  Future<T> _changing<T>(Future<T> Function() change) async {
+    try {
+      return await change();
+    } finally {
+      _reading = null;
+    }
+  }
+
+  Future<_Quiz?> _read({required bool isStaff}) async {
     final games = await _database.execute('''
 SELECT g.id::text, g.phase, g.number,
   (SELECT count(*) FROM trivia_rounds r WHERE r.game_id = g.id)::int4,
@@ -37,20 +63,36 @@ WHERE (g.phase <> 'finished' OR g.phase_at > now() - interval '30 minutes')
 ${isStaff ? '' : "AND g.phase_at > now() - interval '6 hours'"}
 ORDER BY g.phase = 'finished' LIMIT 1''');
     if (games.isEmpty) {
-      return const TriviaStateDto(null);
+      return null;
     }
     final game = games.single;
+    return (
+      game: game,
+      teams: await _teams(game[0]! as String, number: game[2]! as int),
+    );
+  }
+
+  static TriviaStateDto _show(
+    _Quiz? quiz,
+    TableCode? code, {
+    required bool isStaff,
+  }) {
+    if (quiz == null) {
+      return const TriviaStateDto(null);
+    }
+    final (:game, :teams) = quiz;
     final id = game[0]! as String;
     final phase = TriviaPhase.fromName(game[1]! as String);
     final number = game[2]! as int;
     final limit = Duration(seconds: game[4]! as int);
-    final teams = await _teams(id, number: number, code: code);
     final answers = [for (final team in teams) ?team.answer];
     final isAsked = phase == .question || phase == .reveal;
     final showsAnswer = isStaff || phase == .reveal;
     final showsScores = isStaff || phase == .reveal || phase == .finished;
     final options = isAsked ? readAnswers(game[7]) : const <LocalizedText>[];
-    final mine = teams.where((team) => team.isMine).firstOrNull;
+    final mine = code == null
+        ? null
+        : teams.where((team) => team.code == code.value).firstOrNull;
     return TriviaStateDto(
       TriviaGameDto(
         id: id,
@@ -102,18 +144,14 @@ ORDER BY g.phase = 'finished' LIMIT 1''');
 
   /// The tables that play, the best first. Counts no answers after question
   /// [number], because the quiz can have moved on since that was read.
-  Future<List<_Team>> _teams(
-    String gameId, {
-    required int number,
-    required TableCode? code,
-  }) async {
+  Future<List<_Team>> _teams(String gameId, {required int number}) async {
     final rows = await _database.execute(
       Sql.named('''
 SELECT rank() OVER (ORDER BY coalesce(sum(a.points), 0) DESC)::int4,
   t.name::text, t.zone::text, coalesce(sum(a.points), 0)::int4,
   max(a.answer) FILTER (WHERE a.number = @number:int4),
   max(a.points) FILTER (WHERE a.number = @number:int4),
-  t.code = @code:text
+  t.code
 FROM trivia_teams p JOIN venue_tables t ON t.id = p.table_id
 LEFT JOIN trivia_answers a
   ON a.game_id = p.game_id AND a.table_id = p.table_id
@@ -122,7 +160,7 @@ WHERE p.game_id = @id:uuid
 GROUP BY t.id
 ORDER BY 1, t.zone COLLATE natural_order NULLS FIRST,
   t.name COLLATE natural_order, t.id'''),
-      parameters: {'id': gameId, 'number': number, 'code': code?.value},
+      parameters: {'id': gameId, 'number': number},
     );
     return [
       for (final row in rows)
@@ -137,13 +175,16 @@ ORDER BY 1, t.zone COLLATE natural_order NULLS FIRST,
           ),
           answer: row[4] as int?,
           lastPoints: row[5] as int?,
-          isMine: row[6] as bool? ?? false,
+          code: row[6]! as String,
         ),
     ];
   }
 
   /// Opens a quiz with [count] questions, and forgets the last one.
-  Future<ApiResult<void>> start({
+  Future<ApiResult<void>> start({required int count, required int seconds}) =>
+      _changing(() => _start(count: count, seconds: seconds));
+
+  Future<ApiResult<void>> _start({
     required int count,
     required int seconds,
   }) async {
@@ -196,9 +237,10 @@ FROM (
     if (!isUuid(id)) {
       return false;
     }
-    return await _database.runTx((tx) async {
-      final moved = await tx.execute(
-        Sql.named('''
+    return await _changing(
+      () => _database.runTx((tx) async {
+        final moved = await tx.execute(
+          Sql.named('''
 UPDATE trivia_games g SET
   phase = CASE
     WHEN phase = 'question' THEN 'reveal'
@@ -219,22 +261,23 @@ UPDATE trivia_games g SET
 WHERE id = @id:uuid AND phase = @phase:text AND number = @number:int4
   AND phase <> 'finished'
 RETURNING phase, number'''),
-        parameters: {'id': id, 'phase': phase.name, 'number': number},
-      );
-      if (moved.isEmpty) {
-        return false;
-      }
-      if (moved.single.first == TriviaPhase.question.name) {
-        await tx.execute(
-          Sql.named('''
+          parameters: {'id': id, 'phase': phase.name, 'number': number},
+        );
+        if (moved.isEmpty) {
+          return false;
+        }
+        if (moved.single.first == TriviaPhase.question.name) {
+          await tx.execute(
+            Sql.named('''
 UPDATE trivia_questions q SET last_asked_at = now() FROM trivia_rounds r
 WHERE r.game_id = @id:uuid AND r.number = @number:int4
   AND q.id = r.question_id'''),
-          parameters: {'id': id, 'number': moved.single.last},
-        );
-      }
-      return true;
-    });
+            parameters: {'id': id, 'number': moved.single.last},
+          );
+        }
+        return true;
+      }),
+    );
   }
 
   /// Ends the quiz called [id]. Without a question, nobody has won, so nothing
@@ -243,31 +286,34 @@ WHERE r.game_id = @id:uuid AND r.number = @number:int4
     if (!isUuid(id)) {
       return false;
     }
-    return await _database.runTx((tx) async {
-      final deleted = await tx.execute(
-        Sql.named(
-          "DELETE FROM trivia_games WHERE id = @id:uuid AND phase = 'lobby'",
-        ),
-        parameters: {'id': id},
-      );
-      if (deleted.affectedRows > 0) {
-        return true;
-      }
-      final ended = await tx.execute(
-        Sql.named('''
+    return await _changing(
+      () => _database.runTx((tx) async {
+        final deleted = await tx.execute(
+          Sql.named(
+            "DELETE FROM trivia_games WHERE id = @id:uuid AND phase = 'lobby'",
+          ),
+          parameters: {'id': id},
+        );
+        if (deleted.affectedRows > 0) {
+          return true;
+        }
+        final ended = await tx.execute(
+          Sql.named('''
 UPDATE trivia_games SET phase = 'finished', phase_at = clock_timestamp()
 WHERE id = @id:uuid AND phase <> 'finished' '''),
-        parameters: {'id': id},
-      );
-      return ended.affectedRows > 0;
-    });
+          parameters: {'id': id},
+        );
+        return ended.affectedRows > 0;
+      }),
+    );
   }
 
   /// Takes the table with this [code] into the quiz, if one is on. Returns
   /// whether it is new there.
   Future<ApiResult<bool>> join(TableCode code) async {
-    final rows = await _database.execute(
-      Sql.named('''
+    final rows = await _changing(
+      () => _database.execute(
+        Sql.named('''
 WITH found AS (
   SELECT id FROM venue_tables WHERE code = @code:text FOR KEY SHARE
 ), game AS (
@@ -278,7 +324,8 @@ WITH found AS (
   ON CONFLICT DO NOTHING RETURNING 1
 )
 SELECT EXISTS (SELECT 1 FROM added) FROM found'''),
-      parameters: {'code': code.value},
+        parameters: {'code': code.value},
+      ),
     );
     return rows.isEmpty ? Err(_noTable) : Ok(rows.single.single! as bool);
   }
@@ -290,78 +337,80 @@ SELECT EXISTS (SELECT 1 FROM added) FROM found'''),
     if (!isUuid(request.gameId)) {
       return Err(_tooLate);
     }
-    return await _database.runTx((tx) async {
-      // The lock holds the host back, so that nobody sees the right answer
-      // while one is on its way in.
-      final rounds = await tx.execute(
-        Sql.named('''
+    return await _changing(
+      () => _database.runTx((tx) async {
+        // The lock holds the host back, so that nobody sees the right answer
+        // while one is on its way in.
+        final rounds = await tx.execute(
+          Sql.named('''
 SELECT g.seconds,
   (extract(epoch FROM clock_timestamp() - g.phase_at) * 1000)::int8,
   r.correct, jsonb_array_length(r.answers), g.phase
 FROM trivia_games g
 JOIN trivia_rounds r ON r.game_id = g.id AND r.number = g.number
 WHERE g.id = @game:uuid AND g.number = @number:int4 FOR SHARE OF g'''),
-        parameters: {'game': request.gameId, 'number': request.number},
-      );
-      if (rounds.isEmpty) {
-        return Err(_tooLate);
-      }
-      final [seconds, elapsedMs, correct, count, phase] = rounds.single;
-      final key = {
-        'game': request.gameId,
-        'number': request.number,
-        'code': request.tableCode.value,
-      };
-      Future<bool> hasAnswer() async {
-        final rows = await tx.execute(
-          Sql.named('''
+          parameters: {'game': request.gameId, 'number': request.number},
+        );
+        if (rounds.isEmpty) {
+          return Err(_tooLate);
+        }
+        final [seconds, elapsedMs, correct, count, phase] = rounds.single;
+        final key = {
+          'game': request.gameId,
+          'number': request.number,
+          'code': request.tableCode.value,
+        };
+        Future<bool> hasAnswer() async {
+          final rows = await tx.execute(
+            Sql.named('''
 SELECT 1 FROM trivia_answers a JOIN venue_tables t ON t.id = a.table_id
 WHERE a.game_id = @game:uuid AND a.number = @number:int4
   AND t.code = @code:text'''),
-          parameters: key,
-        );
-        return rows.isNotEmpty;
-      }
+            parameters: key,
+          );
+          return rows.isNotEmpty;
+        }
 
-      if (await hasAnswer()) {
-        return const Ok(false); // The first one counts.
-      }
-      final limit = Duration(seconds: seconds! as int);
-      final elapsed = Duration(milliseconds: elapsedMs! as int);
-      if (phase != TriviaPhase.question.name || elapsed > limit + _grace) {
-        return Err(_tooLate);
-      }
-      if (request.answer < 0 || request.answer >= (count! as int)) {
-        return Err(_noAnswer);
-      }
-      await tx.execute(
-        Sql.named('''
+        if (await hasAnswer()) {
+          return const Ok(false); // The first one counts.
+        }
+        final limit = Duration(seconds: seconds! as int);
+        final elapsed = Duration(milliseconds: elapsedMs! as int);
+        if (phase != TriviaPhase.question.name || elapsed > limit + _grace) {
+          return Err(_tooLate);
+        }
+        if (request.answer < 0 || request.answer >= (count! as int)) {
+          return Err(_noAnswer);
+        }
+        await tx.execute(
+          Sql.named('''
 INSERT INTO trivia_teams (game_id, table_id)
 SELECT @game:uuid, id FROM venue_tables WHERE code = @code:text FOR KEY SHARE
 ON CONFLICT DO NOTHING'''),
-        parameters: {'game': request.gameId, 'code': request.tableCode.value},
-      );
-      final added = await tx.execute(
-        Sql.named('''
+          parameters: {'game': request.gameId, 'code': request.tableCode.value},
+        );
+        final added = await tx.execute(
+          Sql.named('''
 INSERT INTO trivia_answers (game_id, number, table_id, answer, points)
 SELECT p.game_id, @number:int4, p.table_id, @answer:int4, @points:int4
 FROM trivia_teams p JOIN venue_tables t ON t.id = p.table_id
 WHERE p.game_id = @game:uuid AND t.code = @code:text FOR KEY SHARE OF p
 ON CONFLICT DO NOTHING'''),
-        parameters: {
-          ...key,
-          'answer': request.answer,
-          'points': request.answer == correct
-              ? triviaPoints(elapsed, limit: limit)
-              : 0,
-        },
-      );
-      if (added.affectedRows > 0) {
-        return const Ok(true);
-      }
-      // Another phone at the table was faster, or the table is gone.
-      return await hasAnswer() ? const Ok(false) : Err(_noTable);
-    });
+          parameters: {
+            ...key,
+            'answer': request.answer,
+            'points': request.answer == correct
+                ? triviaPoints(elapsed, limit: limit)
+                : 0,
+          },
+        );
+        if (added.affectedRows > 0) {
+          return const Ok(true);
+        }
+        // Another phone at the table was faster, or the table is gone.
+        return await hasAnswer() ? const Ok(false) : Err(_noTable);
+      }),
+    );
   }
 }
 
@@ -371,8 +420,13 @@ typedef _Team = ({
   /// Its answer to the question on the screen, and what that is worth.
   int? answer,
   int? lastPoints,
-  bool isMine,
+
+  /// Only to find a guest's own table. Never send it to anyone.
+  String code,
 });
+
+/// The row of the quiz, and the tables that play.
+typedef _Quiz = ({ResultRow game, List<_Team> teams});
 
 final _isOn = ApiError(
   code: .conflict,

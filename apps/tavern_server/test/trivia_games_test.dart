@@ -353,4 +353,52 @@ void main() {
       await games.end(id);
     }
   });
+
+  test('many phones that ask at once each see their own table', () async {
+    await addQuestions(1);
+    await games.start(count: 1, seconds: 20);
+    await games.join(one);
+    await games.join(two);
+    final id = (await games.loadForStaff()).game!.id;
+    await games.advance(id, phase: .lobby, number: 0);
+
+    // The others keep asking, so there is always something being read.
+    var isOver = false;
+    Future<void> keepAsking() async {
+      while (!isOver) {
+        expect((await games.loadForGuests(ten)).game!.mine, isNull);
+      }
+    }
+
+    final others = [for (var i = 0; i < 5; i++) keepAsking()];
+    try {
+      for (final (code, choice) in [(one, 2), (two, 1)]) {
+        final before = (await games.loadForGuests(code)).game!;
+        expect(before.mine!.answer, isNull);
+        final sent = await games.answer(
+          AnswerTriviaRequest(
+            tableCode: code,
+            gameId: id,
+            number: 1,
+            answer: choice,
+          ),
+        );
+        expect(sent.valueOrNull, isTrue);
+        // It is there at once, whatever the others were just waiting for.
+        expect((await games.loadForGuests(code)).game!.mine!.answer, choice);
+      }
+      final [first, second, all] = await Future.wait([
+        games.loadForGuests(one),
+        games.loadForGuests(two),
+        games.loadForGuests(null),
+      ]);
+      expect(first.game!.mine!.answer, 2);
+      expect(second.game!.mine!.answer, 1);
+      expect(all.game!.mine, isNull);
+      expect([first, second, all].map((s) => s.game!.answered), [2, 2, 2]);
+    } finally {
+      isOver = true;
+      await others.wait;
+    }
+  });
 }
