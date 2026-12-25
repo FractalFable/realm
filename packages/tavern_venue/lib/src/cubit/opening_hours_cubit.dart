@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:meta/meta.dart';
 import 'package:realm_protocol/realm_protocol.dart';
@@ -49,15 +51,23 @@ final class OpeningHoursReady extends OpeningHoursState {
   int get hashCode => hours.hashCode;
 }
 
-/// Loads the venue's opening hours.
+/// Loads the venue's opening hours. After a failure, it tries again by itself.
 class OpeningHoursCubit extends Cubit<OpeningHoursState> {
   /// Creates a cubit that has not loaded anything yet; call [load].
-  OpeningHoursCubit(this._repository) : super(const OpeningHoursLoading());
+  OpeningHoursCubit(
+    this._repository, {
+    this.retryAfter = const Duration(seconds: 30),
+  }) : super(const OpeningHoursLoading());
 
   final VenueRepository _repository;
 
-  /// Fetches the hours once.
+  /// How long to wait after a failure.
+  final Duration retryAfter;
+  Timer? _retry;
+
+  /// Fetches the hours.
   Future<void> load() async {
+    _retry?.cancel();
     final result = await _repository.fetchOpeningHours();
     if (isClosed) {
       return;
@@ -65,5 +75,14 @@ class OpeningHoursCubit extends Cubit<OpeningHoursState> {
     emit(
       result.fold(onOk: OpeningHoursReady.new, onErr: OpeningHoursFailure.new),
     );
+    if (!result.isOk) {
+      _retry = Timer(retryAfter, () => unawaited(load()));
+    }
+  }
+
+  @override
+  Future<void> close() {
+    _retry?.cancel();
+    return super.close();
   }
 }

@@ -9,6 +9,9 @@ abstract interface class GuestOrderRepository {
   /// Finds the table of a scanned code.
   Future<ApiResult<GuestTableDto>> findTable(TableCode code);
 
+  /// Asks whether guests can order without a table now.
+  Future<ApiResult<TakeawayDto>> fetchTakeaway();
+
   /// Places an order. Sending the same one again is safe.
   Future<ApiResult<OrderDto>> place(PlaceOrderRequest request);
 
@@ -40,6 +43,10 @@ final class ApiGuestOrderRepository implements GuestOrderRepository {
   @override
   Future<ApiResult<GuestTableDto>> findTable(TableCode code) =>
       _api.call(protocol.findTable, FindTableRequest(code));
+
+  @override
+  Future<ApiResult<TakeawayDto>> fetchTakeaway() =>
+      _api.call(getTakeaway, const EmptyPayload());
 
   @override
   Future<ApiResult<OrderDto>> place(PlaceOrderRequest request) =>
@@ -81,6 +88,9 @@ class FakeGuestOrderRepository implements GuestOrderRepository {
 
   /// The only table, whatever the code is.
   final GuestTableDto table;
+
+  /// Whether guests can order without a table now.
+  TakeawayDto takeaway = const TakeawayDto(isVenueOpen: true, isPaused: false);
 
   /// Every order that came in, by its token.
   final Map<OrderToken, OrderDto> orders = {};
@@ -125,6 +135,9 @@ class FakeGuestOrderRepository implements GuestOrderRepository {
   @override
   Future<ApiResult<GuestTableDto>> findTable(TableCode code) =>
       _answer(() => table);
+
+  @override
+  Future<ApiResult<TakeawayDto>> fetchTakeaway() => _answer(() => takeaway);
 
   @override
   Future<ApiResult<OrderDto>> place(PlaceOrderRequest request) {

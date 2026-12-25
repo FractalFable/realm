@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:meta/meta.dart';
 import 'package:realm_protocol/realm_protocol.dart';
@@ -36,17 +38,17 @@ final class TableFound extends TableState {
 /// The guest has no table, and collects what they order.
 final class TableTakeaway extends TableState {
   /// Creates the state.
-  const TableTakeaway({required this.isOpen});
+  const TableTakeaway(this.takeaway);
 
-  /// Whether the venue is open, and takes orders.
-  final bool isOpen;
+  /// Whether the venue takes such orders now.
+  final TakeawayDto takeaway;
 
   @override
   bool operator ==(Object other) =>
-      other is TableTakeaway && other.isOpen == isOpen;
+      other is TableTakeaway && other.takeaway == takeaway;
 
   @override
-  int get hashCode => Object.hash(TableTakeaway, isOpen);
+  int get hashCode => takeaway.hashCode;
 }
 
 /// The code belongs to no table, so the card is out of date.
@@ -61,24 +63,33 @@ final class TableFailure extends TableState {
   const TableFailure();
 }
 
-/// Finds the table that a guest scanned.
+/// Finds the table that a guest scanned. Without one, it asks every [interval]
+/// whether the guest can order.
 class TableCubit extends Cubit<TableState> {
   /// Creates a cubit for the scanned [code], which can be damaged; call [load].
   TableCubit(this._repository, {required String code})
     : _code = _parse(code),
       _isTakeaway = false,
+      interval = Duration.zero,
       super(const TableLoading());
 
-  /// Creates a cubit for a guest without a table, who orders to take away once
-  /// [setOpen] has said that the venue is open.
-  TableCubit.takeaway(this._repository)
-    : _code = null,
-      _isTakeaway = true,
-      super(const TableLoading());
+  /// Creates a cubit for a guest without a table, who orders to take away;
+  /// call [load].
+  TableCubit.takeaway(
+    this._repository, {
+    this.interval = const Duration(seconds: 30),
+  }) : _code = null,
+       _isTakeaway = true,
+       super(const TableLoading());
 
   final GuestOrderRepository _repository;
   final TableCode? _code;
   final bool _isTakeaway;
+
+  /// How long to wait between two questions about takeaway.
+  final Duration interval;
+  Timer? _next;
+  int _latest = 0;
 
   /// The code for orders, or `null` if there is no such table.
   TableCode? get code => state is TableFound ? _code : null;
@@ -86,22 +97,14 @@ class TableCubit extends Cubit<TableState> {
   /// Whether the guest can order now.
   bool get canOrder => switch (state) {
     TableFound() => true,
-    TableTakeaway(:final isOpen) => isOpen,
+    TableTakeaway(:final takeaway) => takeaway.canOrder,
     TableLoading() || TableUnknown() || TableFailure() => false,
   };
 
-  /// Says whether the venue is open. That matters only without a table, because
-  /// a guest at a table is already there.
-  void setOpen({required bool isOpen}) {
-    if (_isTakeaway) {
-      emit(TableTakeaway(isOpen: isOpen));
-    }
-  }
-
-  /// Asks the server for the table, if there is one to ask for.
+  /// Asks the server for the table, or whether it takes orders without one.
   Future<void> load() async {
     if (_isTakeaway) {
-      return;
+      return await _loadTakeaway();
     }
     final code = _code;
     if (code == null) {
@@ -117,6 +120,30 @@ class TableCubit extends Cubit<TableState> {
       Err(:final error) when error.code == .notFound => const TableUnknown(),
       Err() => const TableFailure(),
     });
+  }
+
+  Future<void> _loadTakeaway() async {
+    _next?.cancel();
+    final request = ++_latest;
+    final result = await _repository.fetchTakeaway();
+    if (isClosed || request != _latest) {
+      return;
+    }
+    switch (result) {
+      case Ok(:final value):
+        emit(TableTakeaway(value));
+      case Err() when state is! TableTakeaway:
+        emit(const TableFailure());
+      case Err():
+        break; // The last answer stays, and the server decides anyway.
+    }
+    _next = Timer(interval, () => unawaited(load()));
+  }
+
+  @override
+  Future<void> close() {
+    _next?.cancel();
+    return super.close();
   }
 
   static TableCode? _parse(String code) {

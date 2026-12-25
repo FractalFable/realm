@@ -4,7 +4,7 @@
 - **Allowed deps**: `flutter_bloc`, `material_ui`, `realm_client`, `realm_core`, `realm_ui`, `tavern_core`, `tavern_events`, `tavern_guest_order`, `tavern_menu`, `tavern_protocol`, `tavern_venue` (zero `dart:io`, zero `grimoire_*`).
 - **Public API**: `lib/src/app.dart` (`TavernGuestApp`, `tableCodeIn`) and `lib/main.dart`.
 - **Commands**: `(cd apps/tavern_guest && flutter test --reporter=failures-only)` and `./scripts/check.sh --quiet`; start `tavern_server` with the example menu, then `node scripts/preview_app.mjs tavern_guest --api http://localhost:8080`.
-- **Ordering and calling the staff**: with a scanned code (`/t/<code>`) and the capability `onlineOrderingEnabled`; preview it with `--page /t/<code>`. With `venueCodeEnabled`, the cart of a guest at a table also asks for the code on display in the venue. Without a code, guests can order to take away if the venue also has `takeawayEnabled`, and is open by the guest's clock.
+- **Ordering and calling the staff**: with a scanned code (`/t/<code>`) and the capability `onlineOrderingEnabled`; preview it with `--page /t/<code>`. With `venueCodeEnabled`, the cart of a guest at a table also asks for the code on display in the venue. Without a code, guests can order to take away if the venue also has `takeawayEnabled`, while the server says that the venue is open and staff have not paused it.
 - **Events and photos**: only with the capability `eventsEnabled`, which needs a server with a database.
 - **Invariants**: Thin shell only (features live in `tavern_<feature>` packages); calls the server on its own origin; web-compatible; zero hardcoded venue brands or `http(s)://` URLs in `lib/`; `ValueKey` + `Semantics` on controls.
 - **Tier**: Tier 2–3 (`apps/tavern_guest/**`).
