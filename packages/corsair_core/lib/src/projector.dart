@@ -278,6 +278,38 @@ final class const WaitingOnOpponentPrompt({
   int get hashCode => player.hashCode;
 }
 
+/// Public-only projection of a queued [PendingTrigger].
+///
+/// Omits [sourceInstanceId] and [sourceCardId] if the trigger source resides
+/// in a hidden zone (hand, deck, or face-down Life).
+@immutable
+class const ProjectedPendingTrigger({
+  required final PlayerSeat controller,
+  required final String abilityId,
+  required final AbilityTrigger trigger,
+  final String? sourceInstanceId,
+  final String? sourceCardId,
+}) {
+  /// Decodes a [ProjectedPendingTrigger] from JSON.
+  factory ProjectedPendingTrigger.fromJson(Map<String, Object?> json) =>
+      ProjectedPendingTrigger(
+        controller: PlayerSeat.fromName(json['controller']! as String),
+        abilityId: json['abilityId']! as String,
+        trigger: AbilityTrigger.fromName(json['trigger']! as String),
+        sourceInstanceId: json['sourceInstanceId'] as String?,
+        sourceCardId: json['sourceCardId'] as String?,
+      );
+
+  /// Encodes this projected trigger to JSON.
+  Map<String, Object?> toJson() => {
+    'controller': controller.name,
+    'abilityId': abilityId,
+    'trigger': trigger.name,
+    if (sourceInstanceId != null) 'sourceInstanceId': sourceInstanceId,
+    if (sourceCardId != null) 'sourceCardId': sourceCardId,
+  };
+}
+
 /// Wire-safe projection of [GameState] tailored to a single [ViewerRole].
 ///
 /// Guarantees that opponent hands, all Main Deck contents, face-down Life
@@ -299,11 +331,13 @@ class ProjectedGameState {
     List<StatModifier> powerModifiers = const [],
     List<StatModifier> costModifiers = const [],
     this.pendingPrompt,
+    List<ProjectedPendingTrigger> pendingTriggers = const [],
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
   }) : powerModifiers = List.unmodifiable(powerModifiers),
        costModifiers = List.unmodifiable(costModifiers),
+       pendingTriggers = List.unmodifiable(pendingTriggers),
        log = List.unmodifiable(log);
 
   /// Decodes a [ProjectedGameState] from JSON.
@@ -332,6 +366,10 @@ class ProjectedGameState {
     pendingPrompt: json['pendingPrompt'] == null
         ? null
         : ProjectedPrompt.fromJson(_castMap(json['pendingPrompt'])),
+    pendingTriggers: [
+      for (final raw in (json['pendingTriggers'] as List<Object?>?) ?? const [])
+        ProjectedPendingTrigger.fromJson(_castMap(raw)),
+    ],
     sequence: json['sequence']! as int,
     winner: json['winner'] == null
         ? null
@@ -382,6 +420,9 @@ class ProjectedGameState {
   /// another seat).
   final ProjectedPrompt? pendingPrompt;
 
+  /// Public-only view of queued triggered abilities.
+  final List<ProjectedPendingTrigger> pendingTriggers;
+
   /// Monotonic action sequence counter.
   final int sequence;
 
@@ -414,6 +455,8 @@ class ProjectedGameState {
     'powerModifiers': [for (final m in powerModifiers) m.toJson()],
     'costModifiers': [for (final m in costModifiers) m.toJson()],
     if (pendingPrompt != null) 'pendingPrompt': pendingPrompt!.toJson(),
+    if (pendingTriggers.isNotEmpty)
+      'pendingTriggers': [for (final t in pendingTriggers) t.toJson()],
     'sequence': sequence,
     if (winner != null) 'winner': winner!.name,
     if (endReason != null) 'endReason': endReason!.name,
@@ -437,11 +480,53 @@ ProjectedGameState projectGameState(GameState state, ViewerRole viewer) =>
       powerModifiers: state.powerModifiers,
       costModifiers: state.costModifiers,
       pendingPrompt: _projectPrompt(state.pendingPrompt, viewer),
+      pendingTriggers: _projectPendingTriggers(state),
       sequence: state.sequence,
       winner: state.winner,
       endReason: state.endReason,
       log: state.log,
     );
+
+List<ProjectedPendingTrigger> _projectPendingTriggers(GameState state) {
+  if (state.pendingTriggers.isEmpty) {
+    return const [];
+  }
+  final publicIds = <String>{};
+  for (final board in [state.p1, state.p2]) {
+    publicIds.add(board.leader.instanceId);
+    for (final c in board.characters) {
+      publicIds.add(c.instanceId);
+    }
+    if (board.stage != null) {
+      publicIds.add(board.stage!.instanceId);
+    }
+    for (final c in board.trash) {
+      publicIds.add(c.instanceId);
+    }
+    for (final c in board.life) {
+      if (c.faceUp) {
+        publicIds.add(c.instanceId);
+      }
+    }
+  }
+  return [
+    for (final t in state.pendingTriggers)
+      if (publicIds.contains(t.sourceInstanceId))
+        ProjectedPendingTrigger(
+          controller: t.controller,
+          abilityId: t.abilityId,
+          trigger: t.trigger,
+          sourceInstanceId: t.sourceInstanceId,
+          sourceCardId: t.sourceCardId,
+        )
+      else
+        ProjectedPendingTrigger(
+          controller: t.controller,
+          abilityId: 'hidden',
+          trigger: t.trigger,
+        ),
+  ];
+}
 
 ProjectedPlayerBoard _projectBoard(PlayerBoardState board, ViewerRole viewer) =>
     ProjectedPlayerBoard(

@@ -92,7 +92,21 @@ enum PromptContinuation {
   proceedToBlockStep,
   proceedToCounterStep,
   continueLeaderDamage,
-  finishEndPhase,
+  finishEndPhase;
+
+  /// Parses a [PromptContinuation] from its wire [name].
+  static PromptContinuation fromName(String name) {
+    for (final value in values) {
+      if (value.name == name) {
+        return value;
+      }
+    }
+    throw ArgumentError.value(
+      name,
+      'continuation',
+      'Unknown PromptContinuation.',
+    );
+  }
 }
 
 /// Concrete physical card instance tracked uniquely within a match.
@@ -524,6 +538,103 @@ class PlayerBoardState {
   );
 }
 
+/// Queued triggered ability waiting to resolve deterministically.
+@immutable
+class PendingTrigger {
+  /// Creates a [PendingTrigger].
+  PendingTrigger({
+    required this.controller,
+    required this.sourceInstanceId,
+    required this.sourceCardId,
+    required this.abilityId,
+    required this.trigger,
+    required List<EffectStep> effects,
+    List<AbilityCost> costs = const [],
+    List<AbilityCondition> conditions = const [],
+    this.energyRequired = 0,
+    this.oncePerTurn = false,
+    this.continuation = .none,
+  }) : effects = List.unmodifiable(effects),
+       costs = List.unmodifiable(costs),
+       conditions = List.unmodifiable(conditions);
+
+  /// Decodes a [PendingTrigger] from JSON.
+  factory PendingTrigger.fromJson(Map<String, Object?> json) => PendingTrigger(
+    controller: PlayerSeat.fromName(json['controller']! as String),
+    sourceInstanceId: json['sourceInstanceId']! as String,
+    sourceCardId: json['sourceCardId']! as String,
+    abilityId: json['abilityId']! as String,
+    trigger: AbilityTrigger.fromName(json['trigger']! as String),
+    effects: [
+      for (final raw in (json['effects'] as List<Object?>?) ?? const [])
+        EffectStep.fromJson((raw! as Map).cast<String, Object?>()),
+    ],
+    costs: [
+      for (final raw in (json['costs'] as List<Object?>?) ?? const [])
+        AbilityCost.fromJson((raw! as Map).cast<String, Object?>()),
+    ],
+    conditions: [
+      for (final raw in (json['conditions'] as List<Object?>?) ?? const [])
+        AbilityCondition.fromJson((raw! as Map).cast<String, Object?>()),
+    ],
+    energyRequired: (json['energyRequired'] as int?) ?? 0,
+    oncePerTurn: (json['oncePerTurn'] as bool?) ?? false,
+    continuation: switch (json['continuation']) {
+      final String s => PromptContinuation.fromName(s),
+      _ => .none,
+    },
+  );
+
+  /// Seat controlling the triggered ability.
+  final PlayerSeat controller;
+
+  /// Card instance that owns the triggered ability.
+  final String sourceInstanceId;
+
+  /// Printing ID of the source card.
+  final String sourceCardId;
+
+  /// Ability identifier on the source card.
+  final String abilityId;
+
+  /// Timing window that queued this trigger.
+  final AbilityTrigger trigger;
+
+  /// Effect steps to execute when this trigger resolves.
+  final List<EffectStep> effects;
+
+  /// Optional costs to pay when this trigger resolves.
+  final List<AbilityCost> costs;
+
+  /// Conditions re-checked when this trigger resolves.
+  final List<AbilityCondition> conditions;
+
+  /// Required attached Energy re-checked when this trigger resolves.
+  final int energyRequired;
+
+  /// Whether this trigger is marked `[Once Per Turn]`.
+  final bool oncePerTurn;
+
+  /// Continuation invoked once this trigger (and any remaining queue) finishes.
+  final PromptContinuation continuation;
+
+  /// Encodes this trigger to JSON for authoritative snapshots.
+  Map<String, Object?> toJson() => {
+    'controller': controller.name,
+    'sourceInstanceId': sourceInstanceId,
+    'sourceCardId': sourceCardId,
+    'abilityId': abilityId,
+    'trigger': trigger.name,
+    'effects': [for (final e in effects) e.toJson()],
+    if (costs.isNotEmpty) 'costs': [for (final c in costs) c.toJson()],
+    if (conditions.isNotEmpty)
+      'conditions': [for (final c in conditions) c.toJson()],
+    if (energyRequired > 0) 'energyRequired': energyRequired,
+    if (oncePerTurn) 'oncePerTurn': true,
+    if (continuation != .none) 'continuation': continuation.name,
+  };
+}
+
 /// Public structured event entry emitted into the match log.
 ///
 /// Events must never expose hidden card IDs (such as cards drawn into hand or
@@ -536,8 +647,11 @@ class const GameLogEntry({
   required final PlayerSeat? actor,
   required final String type,
   required final String message,
+  final String? kind,
+  final String? sourceInstanceId,
+  final List<String> targetInstanceIds = const [],
 }) {
-  /// Decodes a [GameLogEntry] from JSON.
+  /// Decodes a [GameLogEntry] from JSON (lenient for older/newer payloads).
   factory GameLogEntry.fromJson(Map<String, Object?> json) => GameLogEntry(
     sequence: json['sequence']! as int,
     turnNumber: json['turnNumber']! as int,
@@ -547,6 +661,19 @@ class const GameLogEntry({
     },
     type: json['type']! as String,
     message: json['message']! as String,
+    kind: switch (json['kind']) {
+      final String s when s.isNotEmpty => s,
+      _ => null,
+    },
+    sourceInstanceId: switch (json['sourceInstanceId']) {
+      final String s when s.isNotEmpty => s,
+      _ => null,
+    },
+    targetInstanceIds: List.unmodifiable([
+      if (json['targetInstanceIds'] case final List<Object?> raw)
+        for (final item in raw)
+          if (item is String && item.isNotEmpty) item,
+    ]),
   );
 
   /// Encodes this entry to JSON.
@@ -556,6 +683,9 @@ class const GameLogEntry({
     if (actor != null) 'actor': actor!.name,
     'type': type,
     'message': message,
+    if (kind != null) 'kind': kind,
+    if (sourceInstanceId != null) 'sourceInstanceId': sourceInstanceId,
+    if (targetInstanceIds.isNotEmpty) 'targetInstanceIds': targetInstanceIds,
   };
 }
 
@@ -577,11 +707,13 @@ class GameState {
     List<StatModifier> powerModifiers = const [],
     List<StatModifier> costModifiers = const [],
     this.pendingPrompt,
+    List<PendingTrigger> pendingTriggers = const [],
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
   }) : powerModifiers = List.unmodifiable(powerModifiers),
        costModifiers = List.unmodifiable(costModifiers),
+       pendingTriggers = List.unmodifiable(pendingTriggers),
        log = List.unmodifiable(log);
 
   /// Match identifier.
@@ -617,6 +749,9 @@ class GameState {
 
   /// Interactive choice blocking normal phase actions until resolved.
   final PendingPrompt? pendingPrompt;
+
+  /// FIFO queue of triggered abilities awaiting deterministic resolution.
+  final List<PendingTrigger> pendingTriggers;
 
   /// Deterministic 32-bit PRNG state for subsequent shuffles.
   final int rngState;
@@ -701,6 +836,7 @@ class GameState {
     List<StatModifier>? costModifiers,
     PendingPrompt? pendingPrompt,
     bool clearPrompt = false,
+    List<PendingTrigger>? pendingTriggers,
     int? rngState,
     int? sequence,
     PlayerSeat? winner,
@@ -718,6 +854,7 @@ class GameState {
     powerModifiers: powerModifiers ?? this.powerModifiers,
     costModifiers: costModifiers ?? this.costModifiers,
     pendingPrompt: clearPrompt ? null : (pendingPrompt ?? this.pendingPrompt),
+    pendingTriggers: pendingTriggers ?? this.pendingTriggers,
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,
     winner: winner ?? this.winner,
