@@ -63,6 +63,11 @@ enum TriviaHostStrings {
   String get sameAnswer =>
       _pick('This answer is there twice.', 'Ta odgovor se ponovi.');
 
+  String get unusableText => _pick(
+    'Type this again. It has characters that nobody can see.',
+    'Vnesite znova. Besedilo ima znake, ki jih nihče ne vidi.',
+  );
+
   /// The label for a question in [language].
   String question(String language) =>
       '${_pick('Question', 'Vprašanje')} ${_in(language)}';
