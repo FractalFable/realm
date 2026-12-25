@@ -228,6 +228,65 @@ void main() {
         tactical.chooseAction(attackStateA, .p1).toJson(),
         tactical.chooseAction(attackStateB, .p1).toJson(),
       );
+
+      // Verify zero-cheating during .counter step as well.
+      final counterStateA = attackStateA.copyWith(
+        p1: attackStateA.p1.copyWith(
+          hand: [
+            CardInstance(instanceId: 'p1_c1k', cardId: 'EX01-037'),
+            CardInstance(instanceId: 'p1_c2k', cardId: 'EX01-038'),
+          ],
+        ),
+        battle: const ActiveBattle(
+          attackerSeat: .p2,
+          attackerInstanceId: 'p2_atk',
+          defenderSeat: .p1,
+          targetInstanceId: 'p1_leader',
+          step: .counter,
+        ),
+      );
+      final counterStateB = counterStateA.copyWith(p2: attackStateB.p2);
+      expect(
+        tactical.chooseAction(counterStateA, .p1).toJson(),
+        tactical.chooseAction(counterStateB, .p1).toJson(),
+      );
+    });
+
+    test('tactical lookahead handles EX02 DrawThenTrashEffect safely', () {
+      final merged = buildDefaultCorsairCatalog();
+      final mergedEngine = GameEngine(merged);
+      final tactical = SoloBot(merged, difficulty: .tactical);
+      final base = mergedEngine
+          .createMatch(
+            matchId: 'ex02-draw-trash',
+            p1Deck: buildEx02StarterDeck(),
+            p2Deck: buildStarterDeck(.blue),
+            seed: 2026,
+          )
+          .valueOrNull!;
+      final state = base.copyWith(
+        turnNumber: 5,
+        activePlayer: .p1,
+        phase: .main,
+        clearPrompt: true,
+        p1: base.p1.copyWith(
+          leader: CardInstance(instanceId: 'p1_leader', cardId: 'EX02-001'),
+          life: base.p1.life.take(3).toList(),
+          activeEnergy: 0,
+          restedEnergy: 5,
+          energyDeck: 5,
+          hand: [CardInstance(instanceId: 'p1_h0', cardId: 'EX01-002')],
+        ),
+        p2: base.p2.copyWith(
+          characters: const [],
+          life: base.p2.life.take(3).toList(),
+        ),
+      );
+
+      final action = tactical.chooseAction(state, .p1);
+      final res = mergedEngine.applyAction(state, .p1, action);
+      expect(res.isOk, isTrue, reason: '${res.errorOrNull}');
+      expect(action, isA<DeclareAttackAction>());
     });
   });
 
