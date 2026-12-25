@@ -157,6 +157,27 @@
         "--expect",
         "Drawn: 6/50"
       ]
+    },
+    {
+      "name": "solo_replay_playback",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_concede",
+        "--tap",
+        "corsair_concede_confirm",
+        "--tap",
+        "corsair_watch_local_replay",
+        "--expect",
+        "Replay",
+        "--expect",
+        "Step 0 /",
+        "--expect",
+        "1x",
+        "--expect",
+        "Spectator"
+      ]
     }
   ]
 }

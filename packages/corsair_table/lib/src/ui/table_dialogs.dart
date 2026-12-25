@@ -265,10 +265,13 @@ Future<bool> confirmConcedeDialog(BuildContext context) async {
           onPressed: () => Navigator.of(dialogContext).pop(false),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          key: const ValueKey('corsair_concede_confirm'),
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('Concede'),
+        Semantics(
+          identifier: 'corsair_concede_confirm',
+          child: FilledButton(
+            key: const ValueKey('corsair_concede_confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Concede'),
+          ),
         ),
       ],
     ),

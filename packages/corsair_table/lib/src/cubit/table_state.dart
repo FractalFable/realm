@@ -47,6 +47,8 @@ final class const TableActive({
   final int? replayStep,
   final int? replayTotalSteps,
   final ReplayRecord? replayRecord,
+  final bool replayPlaying = false,
+  final int replaySpeed = 1,
   final TableLegalHints? legalHints,
 }) extends TableState {
   /// Seat rendered at the bottom of the playmat (always the viewer's seat, or
@@ -109,6 +111,8 @@ final class const TableActive({
     int? replayStep,
     int? replayTotalSteps,
     ReplayRecord? replayRecord,
+    bool? replayPlaying,
+    int? replaySpeed,
     TableLegalHints? legalHints,
   }) => TableActive(
     mode: mode ?? this.mode,
@@ -127,6 +131,8 @@ final class const TableActive({
     replayStep: replayStep ?? this.replayStep,
     replayTotalSteps: replayTotalSteps ?? this.replayTotalSteps,
     replayRecord: replayRecord ?? this.replayRecord,
+    replayPlaying: replayPlaying ?? this.replayPlaying,
+    replaySpeed: replaySpeed ?? this.replaySpeed,
     legalHints: legalHints ?? this.legalHints,
   );
 
@@ -146,6 +152,8 @@ final class const TableActive({
           other.replayStep == replayStep &&
           other.replayTotalSteps == replayTotalSteps &&
           other.replayRecord == replayRecord &&
+          other.replayPlaying == replayPlaying &&
+          other.replaySpeed == replaySpeed &&
           other.legalHints == legalHints);
 
   @override
@@ -162,6 +170,8 @@ final class const TableActive({
     replayStep,
     replayTotalSteps,
     replayRecord,
+    replayPlaying,
+    replaySpeed,
     legalHints,
   );
 }
