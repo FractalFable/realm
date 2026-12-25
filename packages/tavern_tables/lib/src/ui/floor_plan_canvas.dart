@@ -152,91 +152,95 @@ class _PlanTableState extends State<_PlanTable> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final id = 'tavern_tables_spot_${widget.table.id}';
-    return Semantics(
-      identifier: id,
-      button: true,
-      selected: widget.isSelected,
-      label: widget.table.name,
-      onTap: _select,
-      excludeSemantics: true,
-      child: Focus(
-        onKeyEvent: _onKey,
-        onFocusChange: (hasFocus) {
-          if (hasFocus) {
-            _select();
-          }
-        },
-        child: Builder(
-          builder: (context) => RawGestureDetector(
-            key: ValueKey(id),
-            excludeFromSemantics: true,
-            gestures: {
-              TapGestureRecognizer:
-                  GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
-                    TapGestureRecognizer.new,
-                    (tap) => tap.onTap = () {
-                      Focus.of(context).requestFocus();
-                      _select();
-                    },
-                  ),
-              PanGestureRecognizer:
-                  GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
-                    // Two fingers on a trackpad scroll.
-                    () => PanGestureRecognizer(
-                      supportedDevices: {...PointerDeviceKind.values}
-                        ..remove(PointerDeviceKind.trackpad),
-                    ),
-                    (pan) => pan
-                      ..dragStartBehavior = .down
-                      // Sooner than the page starts to scroll, which would
-                      // otherwise win.
-                      ..gestureSettings = const DeviceGestureSettings(
-                        touchSlop: 4,
-                      )
-                      ..onStart = (_) {
-                        _dragStart = widget.spot;
-                        _dragged = .zero;
+    // In one, so that the keyboard also gets here while a screen reader is on.
+    return MergeSemantics(
+      child: Semantics(
+        identifier: id,
+        button: true,
+        selected: widget.isSelected,
+        label: widget.table.name,
+        onTap: _select,
+        child: Focus(
+          onKeyEvent: _onKey,
+          onFocusChange: (hasFocus) {
+            if (hasFocus) {
+              _select();
+            }
+          },
+          child: Builder(
+            builder: (context) => RawGestureDetector(
+              key: ValueKey(id),
+              excludeFromSemantics: true,
+              gestures: {
+                TapGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                      TapGestureRecognizer.new,
+                      (tap) => tap.onTap = () {
                         Focus.of(context).requestFocus();
                         _select();
-                      }
-                      ..onUpdate = _drag
-                      ..onEnd = (_) {
-                        _dragStart = null;
-                      }
-                      ..onCancel = () {
-                        _dragStart = null;
                       },
-                  ),
-            },
-            child: MouseRegion(
-              cursor: SystemMouseCursors.move,
-              child: Container(
-                margin: const EdgeInsets.all(2),
-                padding: const EdgeInsets.all(2),
-                alignment: .center,
-                decoration: ShapeDecoration(
-                  color: widget.isSelected
-                      ? colors.primary
-                      : colors.secondaryContainer,
-                  shape: switch (widget.spot.shape) {
-                    .rectangle => RoundedRectangleBorder(
-                      borderRadius: .circular(6),
-                      side: BorderSide(color: colors.outline),
                     ),
-                    .round => OvalBorder(
-                      side: BorderSide(color: colors.outline),
+                PanGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
+                      // Two fingers on a trackpad scroll.
+                      () => PanGestureRecognizer(
+                        supportedDevices: {...PointerDeviceKind.values}
+                          ..remove(PointerDeviceKind.trackpad),
+                      ),
+                      (pan) => pan
+                        ..dragStartBehavior = .down
+                        // Sooner than the page starts to scroll, which would
+                        // otherwise win.
+                        ..gestureSettings = const DeviceGestureSettings(
+                          touchSlop: 4,
+                        )
+                        ..onStart = (_) {
+                          _dragStart = widget.spot;
+                          _dragged = .zero;
+                          Focus.of(context).requestFocus();
+                          _select();
+                        }
+                        ..onUpdate = _drag
+                        ..onEnd = (_) {
+                          _dragStart = null;
+                        }
+                        ..onCancel = () {
+                          _dragStart = null;
+                        },
                     ),
-                  },
-                ),
-                child: Text(
-                  widget.table.name,
-                  maxLines: 2,
-                  overflow: .ellipsis,
-                  textAlign: .center,
-                  style: theme.textTheme.labelLarge?.copyWith(
+              },
+              child: MouseRegion(
+                cursor: SystemMouseCursors.move,
+                child: Container(
+                  margin: const EdgeInsets.all(2),
+                  padding: const EdgeInsets.all(2),
+                  alignment: .center,
+                  decoration: ShapeDecoration(
                     color: widget.isSelected
-                        ? colors.onPrimary
-                        : colors.onSecondaryContainer,
+                        ? colors.primary
+                        : colors.secondaryContainer,
+                    shape: switch (widget.spot.shape) {
+                      .rectangle => RoundedRectangleBorder(
+                        borderRadius: .circular(6),
+                        side: BorderSide(color: colors.outline),
+                      ),
+                      .round => OvalBorder(
+                        side: BorderSide(color: colors.outline),
+                      ),
+                    },
+                  ),
+                  child: ExcludeSemantics(
+                    child: Text(
+                      widget.table.name,
+                      maxLines: 2,
+                      overflow: .ellipsis,
+                      textAlign: .center,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: widget.isSelected
+                            ? colors.onPrimary
+                            : colors.onSecondaryContainer,
+                      ),
+                    ),
                   ),
                 ),
               ),

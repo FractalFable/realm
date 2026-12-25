@@ -9,6 +9,7 @@ import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_venue_code/tavern_venue_code.dart';
 
 import 'muted_sounds.dart';
+import 'staff_texts.dart';
 import 'station_display.dart';
 
 /// Listens for orders and calls in every section of the app, so that a new one
@@ -136,7 +137,7 @@ class OrderBoardSection extends StatelessWidget {
               child: OutlinedButton.icon(
                 key: ValueKey('tavern_staff_open_${station.name}'),
                 icon: Icon(icon),
-                label: Text(label),
+                label: Text(context.staffText(label)),
                 onPressed: () => context.go(stationPath(station)),
               ),
             ),

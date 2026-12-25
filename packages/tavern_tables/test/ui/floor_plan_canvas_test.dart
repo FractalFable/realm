@@ -83,6 +83,24 @@ void main() {
     expect(cubit.state.placed[one], const TableSpot(x: 0, y: 0));
   });
 
+  testWidgets('the keyboard reaches a table while a screen reader is on', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester);
+    expect(
+      tester.getSemantics(find.byKey(_table)),
+      isSemantics(
+        label: '1',
+        isButton: true,
+        isFocusable: true,
+        hasFocusAction: true,
+        hasTapAction: true,
+      ),
+    );
+    semantics.dispose();
+  });
+
   testWidgets('the arrow keys move the chosen table', (tester) async {
     await pump(tester);
     await tester.tap(find.byKey(_table));

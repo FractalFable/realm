@@ -235,6 +235,42 @@ void main() {
     expect(last, findsNothing);
   });
 
+  testWidgets('orders stay in reach on a tablet with large text', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    repository.calls = [for (var i = 1; i <= 6; i++) sampleCall(i)];
+    final order = key('next_2');
+    for (final (size, isList) in const [
+      (Size(1024, 768), true),
+      (Size(1800, 1000), false),
+    ]) {
+      await tester.binding.setSurfaceSize(size);
+      await pump(tester);
+      expect(key('list'), isList ? findsOneWidget : findsNothing);
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSemantics(find.text('Orders')),
+        isSemantics(isHeader: true, label: 'Orders'),
+      );
+      if (isList) {
+        await tester.scrollUntilVisible(
+          order,
+          200,
+          scrollable: find.descendant(
+            of: key('list'),
+            matching: find.byType(Scrollable),
+          ),
+        );
+      }
+      await tester.ensureVisible(order);
+      await tester.pumpAndSettle();
+      expect(order.hitTestable(), findsOneWidget);
+    }
+  });
+
   testWidgets('meets accessibility guidelines on phone and desktop', (
     tester,
   ) async {

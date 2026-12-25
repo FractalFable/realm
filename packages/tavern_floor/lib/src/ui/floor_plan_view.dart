@@ -131,30 +131,33 @@ class TableTile extends StatelessWidget {
       .round => OvalBorder(side: side),
     };
     final id = 'tavern_floor_table_${table.id}';
-    return Semantics(
-      identifier: id,
-      button: true,
-      selected: isSelected,
-      label: FloorStrings.of(context).describe(table),
-      onTap: onTap,
-      excludeSemantics: true,
-      // The color is outside, or it would hide the ripple and the focus.
-      child: Material(
-        color: color,
-        shape: border,
-        child: InkWell(
-          key: ValueKey(id),
-          onTap: onTap,
-          customBorder: border,
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Column(
-              mainAxisAlignment: .center,
-              children: [
-                Flexible(child: _name(context, onColor)),
-                if (look.icon case final icon?)
-                  Icon(icon, size: 16, color: onColor),
-              ],
+    // In one, so that the keyboard also gets here while a screen reader is on.
+    return MergeSemantics(
+      child: Semantics(
+        identifier: id,
+        button: true,
+        selected: isSelected,
+        label: FloorStrings.of(context).describe(table),
+        // The color is outside, or it would hide the ripple and the focus.
+        child: Material(
+          color: color,
+          shape: border,
+          child: InkWell(
+            key: ValueKey(id),
+            onTap: onTap,
+            customBorder: border,
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Column(
+                  mainAxisAlignment: .center,
+                  children: [
+                    Flexible(child: _name(context, onColor)),
+                    if (look.icon case final icon?)
+                      Icon(icon, size: 16, color: onColor),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

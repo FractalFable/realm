@@ -24,6 +24,7 @@ import 'settings.dart';
 import 'shift_schedule.dart';
 import 'song_requests.dart';
 import 'staff_accounts.dart';
+import 'staff_texts.dart';
 import 'statistics.dart';
 import 'stock.dart';
 import 'table_editing.dart';
@@ -148,7 +149,10 @@ class _StaffShellState extends State<StaffShell> {
         },
         destinations: [
           for (final section in sections.take(direct))
-            NavigationDestination(icon: _icon(section), label: section.label),
+            NavigationDestination(
+              icon: _icon(section),
+              label: context.staffText(section.label),
+            ),
           if (direct < sections.length)
             NavigationDestination(
               icon: MenuAnchor(
@@ -159,7 +163,7 @@ class _StaffShellState extends State<StaffShell> {
                       key: ValueKey('tavern_staff_more_${section.key}'),
                       leadingIcon: _icon(section),
                       onPressed: () => _select(section),
-                      child: Text(section.label),
+                      child: Text(context.staffText(section.label)),
                     ),
                 ],
                 child: Semantics(
@@ -167,7 +171,7 @@ class _StaffShellState extends State<StaffShell> {
                   child: MoreIcon(hasSongs: sections.contains(_songs)),
                 ),
               ),
-              label: 'More',
+              label: context.staffText('More'),
             ),
         ],
       ),
@@ -222,7 +226,7 @@ class _StaffShellState extends State<StaffShell> {
         final title = BesideVenueLogo(
           branding: widget.bootstrap.branding,
           child: Text(
-            '${widget.bootstrap.branding.name} — Staff',
+            '${widget.bootstrap.branding.name} — ${context.staffText('Staff')}',
             key: const ValueKey('tavern_staff_title'),
             overflow: .ellipsis,
           ),
@@ -271,7 +275,7 @@ class _StaffShellState extends State<StaffShell> {
                           for (final section in sections)
                             NavigationRailDestination(
                               icon: _icon(section),
-                              label: Text(section.label),
+                              label: Text(context.staffText(section.label)),
                             ),
                         ],
                       ),
@@ -319,7 +323,7 @@ class _StaffShellState extends State<StaffShell> {
                             onBrandingChanged: widget.onBrandingChanged,
                           ),
                           _ => Text(
-                            active.label,
+                            context.staffText(active.label),
                             style: Theme.of(context).textTheme.headlineSmall,
                           ),
                         },

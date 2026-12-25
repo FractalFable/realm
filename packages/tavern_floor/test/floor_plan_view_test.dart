@@ -54,6 +54,42 @@ void main() {
     expect(garden.bill?.id, 'b1');
   });
 
+  testWidgets('the keyboard reaches a table while a screen reader is on', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox.square(
+            dimension: 60,
+            child: TableTile(
+              table: FloorTable.all(_open, [_call]).first,
+              isSelected: true,
+              onTap: () => taps++,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getSemantics(_tile('bar')),
+      isSemantics(
+        label: 'Table 1, Bar. Calls the waiter. No open bill',
+        identifier: 'tavern_floor_table_bar',
+        isButton: true,
+        isSelected: true,
+        isFocusable: true,
+        hasFocusAction: true,
+        hasTapAction: true,
+      ),
+    );
+    tester.semantics.tap(find.semantics.byLabel(RegExp('Table 1')));
+    expect(taps, 1);
+    semantics.dispose();
+  });
+
   testWidgets(
     'a small table shows its whole name in large text, and its focus',
     (tester) async {
