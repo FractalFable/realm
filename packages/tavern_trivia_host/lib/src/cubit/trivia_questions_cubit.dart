@@ -73,14 +73,14 @@ class TriviaQuestionsCubit extends Cubit<TriviaQuestionsState> {
       return;
     }
     emit(const TriviaQuestionsLoading());
-    await _refresh();
+    await refresh();
   }
 
   /// Fetches the questions, and keeps showing the last answer meanwhile, also
   /// if that fails. Then it returns the error.
   ///
   /// If called again meanwhile, only the last call counts, and all wait for it.
-  Future<ApiError?> _refresh() {
+  Future<ApiError?> refresh() {
     late final Future<ApiError?> thisFetch;
     Future<ApiError?> run() async {
       final result = await _repository.fetch();
@@ -122,7 +122,7 @@ class TriviaQuestionsCubit extends Cubit<TriviaQuestionsState> {
       return result;
     }
     // Also after an error: the questions may be out of date, and that is why.
-    final error = await _refresh();
+    final error = await refresh();
     if (error != null && result.isOk && !isClosed) {
       emit(TriviaQuestionsFailure(error));
     }
