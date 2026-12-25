@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -531,6 +532,118 @@ class _TopBar extends StatelessWidget {
         ? active.opponentReconnectDeadlineMs
         : null;
 
+    final backBtn = onBack == null
+        ? null
+        : IconButton(
+            key: const ValueKey('corsair_back'),
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: onBack,
+          );
+    final badges = Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      crossAxisAlignment: .center,
+      children: [
+        _HeaderBadge(
+          label: 'Turn ${projected.turnNumber}',
+          background: scheme.primaryContainer,
+          foreground: scheme.onPrimaryContainer,
+        ),
+        _HeaderBadge(
+          label: phaseLabel,
+          background: scheme.tertiaryContainer,
+          foreground: scheme.onTertiaryContainer,
+        ),
+        if (offlineDeadline != null)
+          _OpponentOfflineChip(
+            deadlineMs: offlineDeadline,
+            nowMs: nowMs,
+            background: statusColor,
+            foreground: statusForeground,
+          )
+        else
+          _HeaderBadge(
+            label: statusLabel,
+            background: statusColor,
+            foreground: statusForeground,
+          ),
+        Text(
+          compact
+              ? 'Active: $activeHandle'
+              : '${active.p1Handle} vs ${active.p2Handle} · '
+                    'Active: $activeHandle',
+          style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurface),
+        ),
+      ],
+    );
+    final actions = <Widget>[
+      if (isOnline && projected.viewer.seat != null)
+        Semantics(
+          identifier: 'corsair_emote_picker_button',
+          child: PopupMenuButton<MatchEmote>(
+            key: const ValueKey('corsair_emote_picker_button'),
+            tooltip: 'Send emote',
+            enabled: !active.reconnecting,
+            icon: const Icon(Icons.sentiment_satisfied_outlined),
+            onSelected: (emote) =>
+                unawaited(context.read<TableCubit>().sendEmote(emote)),
+            itemBuilder: (_) => [
+              for (final emote in MatchEmote.values)
+                PopupMenuItem<MatchEmote>(
+                  key: ValueKey('corsair_emote_option_${emote.name}'),
+                  value: emote,
+                  child: Text(_emoteLabel(emote)),
+                ),
+            ],
+          ),
+        ),
+      if (isOnline)
+        Semantics(
+          identifier: 'corsair_mute_emotes_button',
+          child: IconButton(
+            key: const ValueKey('corsair_mute_emotes_button'),
+            tooltip: active.emotesMuted ? 'Unmute emotes' : 'Mute emotes',
+            icon: Icon(
+              active.emotesMuted
+                  ? Icons.comments_disabled_outlined
+                  : Icons.chat_bubble_outline,
+            ),
+            onPressed: context.read<TableCubit>().toggleMuteEmotes,
+          ),
+        ),
+      Semantics(
+        identifier: 'corsair_shortcuts_help',
+        child: IconButton(
+          key: const ValueKey('corsair_shortcuts_help'),
+          tooltip: 'Keyboard shortcuts',
+          icon: const Icon(Icons.keyboard_outlined),
+          onPressed: () => unawaited(
+            showShortcutsHelpDialog(context, resourceLabel: resourceLabel),
+          ),
+        ),
+      ),
+      Semantics(
+        identifier: 'corsair_combat_log',
+        child: IconButton(
+          key: const ValueKey('corsair_combat_log'),
+          tooltip: 'Action Log',
+          icon: const Icon(Icons.receipt_long_outlined),
+          onPressed: onToggleActionLog,
+        ),
+      ),
+      if (active.isInteractive)
+        Semantics(
+          identifier: 'corsair_concede',
+          child: IconButton(
+            key: const ValueKey('corsair_concede'),
+            tooltip: 'Concede',
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: () => _onConcede(context),
+          ),
+        ),
+    ];
+
     return Material(
       color: scheme.surfaceContainer,
       child: DecoratedBox(
@@ -542,91 +655,27 @@ class _TopBar extends StatelessWidget {
             horizontal: compact ? 8 : 16,
             vertical: 6,
           ),
-          child: Row(
-            children: [
-              if (onBack != null)
-                IconButton(
-                  key: const ValueKey('corsair_back'),
-                  tooltip: 'Back',
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: onBack,
-                ),
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: .center,
+          child: compact
+              ? Column(
+                  crossAxisAlignment: .stretch,
+                  spacing: 2,
                   children: [
-                    _HeaderBadge(
-                      label: 'Turn ${projected.turnNumber}',
-                      background: scheme.primaryContainer,
-                      foreground: scheme.onPrimaryContainer,
+                    Row(
+                      children: [
+                        ?backBtn,
+                        Expanded(child: badges),
+                      ],
                     ),
-                    _HeaderBadge(
-                      label: phaseLabel,
-                      background: scheme.tertiaryContainer,
-                      foreground: scheme.onTertiaryContainer,
-                    ),
-                    if (offlineDeadline != null)
-                      _OpponentOfflineChip(
-                        deadlineMs: offlineDeadline,
-                        nowMs: nowMs,
-                        background: statusColor,
-                        foreground: statusForeground,
-                      )
-                    else
-                      _HeaderBadge(
-                        label: statusLabel,
-                        background: statusColor,
-                        foreground: statusForeground,
-                      ),
-                    Text(
-                      compact
-                          ? 'Active: $activeHandle'
-                          : '${active.p1Handle} vs ${active.p2Handle} · '
-                                'Active: $activeHandle',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: scheme.onSurface,
-                      ),
-                    ),
+                    Row(mainAxisAlignment: .end, children: actions),
+                  ],
+                )
+              : Row(
+                  children: [
+                    ?backBtn,
+                    Expanded(child: badges),
+                    ...actions,
                   ],
                 ),
-              ),
-              Semantics(
-                identifier: 'corsair_shortcuts_help',
-                child: IconButton(
-                  key: const ValueKey('corsair_shortcuts_help'),
-                  tooltip: 'Keyboard shortcuts',
-                  icon: const Icon(Icons.keyboard_outlined),
-                  onPressed: () => unawaited(
-                    showShortcutsHelpDialog(
-                      context,
-                      resourceLabel: resourceLabel,
-                    ),
-                  ),
-                ),
-              ),
-              Semantics(
-                identifier: 'corsair_combat_log',
-                child: IconButton(
-                  key: const ValueKey('corsair_combat_log'),
-                  tooltip: 'Action Log',
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  onPressed: onToggleActionLog,
-                ),
-              ),
-              if (active.isInteractive)
-                Semantics(
-                  identifier: 'corsair_concede',
-                  child: IconButton(
-                    key: const ValueKey('corsair_concede'),
-                    tooltip: 'Concede',
-                    icon: const Icon(Icons.flag_outlined),
-                    onPressed: () => _onConcede(context),
-                  ),
-                ),
-            ],
-          ),
         ),
       ),
     );
@@ -791,6 +840,43 @@ class _ReconnectingBanner extends StatelessWidget {
     );
   }
 }
+
+class _EmotePill extends StatelessWidget {
+  const _EmotePill({required this.seat, required this.emote});
+
+  final PlayerSeat seat;
+  final MatchEmote emote;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: Material(
+        key: ValueKey('corsair_emote_pill_${seat.name}'),
+        color: scheme.inverseSurface,
+        elevation: 3,
+        borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          child: Text(
+            _emoteLabel(emote),
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: scheme.onInverseSurface, fontWeight: .w700),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _emoteLabel(MatchEmote emote) => switch (emote) {
+  .gg => 'GG',
+  .nicePlay => 'Nice play!',
+  .wellPlayed => 'Well played!',
+  .thinking => 'Thinking…',
+  .oops => 'Oops!',
+};
 
 class _ErrorBanner extends StatelessWidget {
   const _ErrorBanner({required this.message, required this.onDismiss});
@@ -966,33 +1052,70 @@ class _BoardZoneSection extends StatelessWidget {
         ),
       ),
     );
-    if (!isBottom || !active.isViewerMainPhase) return zoneBox;
-    return DragTarget<TableDragPayload>(
-      key: const ValueKey('corsair_own_board_drop_zone'),
-      onWillAcceptWithDetails: (d) => d.data is HandCardDrag,
-      onAcceptWithDetails: (d) {
-        final payload = d.data;
-        if (payload is HandCardDrag) {
-          unawaited(
-            _playHandCardWithReplace(
-              context,
-              active: active,
-              catalog: catalog,
-              handInstanceId: payload.instanceId,
-              cardType: payload.type,
-            ),
-          );
-        }
-      },
-      builder: (_, candidate, _) => candidate.isEmpty
-          ? zoneBox
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: scheme.tertiary, width: 2.5),
+    if (!isBottom || !active.isViewerMainPhase) {
+      return _withEmoteOverlay(context, zoneBox);
+    }
+    return _withEmoteOverlay(
+      context,
+      DragTarget<TableDragPayload>(
+        key: const ValueKey('corsair_own_board_drop_zone'),
+        onWillAcceptWithDetails: (d) => d.data is HandCardDrag,
+        onAcceptWithDetails: (d) {
+          final payload = d.data;
+          if (payload is HandCardDrag) {
+            unawaited(
+              _playHandCardWithReplace(
+                context,
+                active: active,
+                catalog: catalog,
+                handInstanceId: payload.instanceId,
+                cardType: payload.type,
               ),
-              child: zoneBox,
+            );
+          }
+        },
+        builder: (_, candidate, _) => candidate.isEmpty
+            ? zoneBox
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: scheme.tertiary, width: 2.5),
+                ),
+                child: zoneBox,
+              ),
+      ),
+    );
+  }
+
+  Widget _withEmoteOverlay(BuildContext context, Widget child) {
+    final seatEmote = active.activeEmote?.seat == board.seat
+        ? active.activeEmote
+        : null;
+    final dur = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+    return Stack(
+      clipBehavior: .none,
+      children: [
+        child,
+        Positioned(
+          top: 4,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: Align(
+              alignment: .topCenter,
+              child: AnimatedOpacity(
+                opacity: seatEmote == null ? 0 : 1,
+                duration: dur,
+                child: seatEmote == null
+                    ? const SizedBox.shrink()
+                    : _EmotePill(seat: board.seat, emote: seatEmote.emote),
+              ),
             ),
+          ),
+        ),
+      ],
     );
   }
 
