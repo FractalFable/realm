@@ -518,10 +518,12 @@ async function orderWithOptions(staff, guest, number) {
   await staff.sees('Size · Extras');
   await staff.page.screenshot({ path: join(outDir, 'options_menu.png') });
 
+  const [[, large], extras] = optionGroups.map(({ options }) => options);
+  await stockGinger(staff, extras[1].id);
+
   await guest.page.reload(); // The app loads the menu when it starts.
   await guest.start();
   await guest.tap('tavern_order_choose_lemonade');
-  const [[, large], extras] = optionGroups.map(({ options }) => options);
   for (const { id } of [large, ...extras]) await guest.tap(`tavern_order_option_${id}`);
   await guest.sees('€4.60'); // 2.90 + 1.20 + 0.50
   await guest.page.screenshot({ path: join(outDir, 'options_guest.png') });
@@ -541,6 +543,35 @@ async function orderWithOptions(staff, guest, number) {
   await staff.sees('+ Ginger');
   await staff.page.screenshot({ path: join(outDir, 'options_bar.png') });
   await staff.tap('tavern_staff_back_button');
+
+  // That was the last piece, so the ginger is sold out, and the lemonade is not.
+  await staff.tap('tavern_staff_nav_stock');
+  await staff.sees('0 pieces');
+  await staff.page.screenshot({ path: join(outDir, 'options_stock.png') });
+  const menu = await staff.page.evaluate(() => fetch('/api/v1/menu').then((r) => r.json()));
+  const soldOut = [...menu.optionGroups.flatMap(({ options }) => options), ...menu.categories.flatMap(({ items }) => items)]
+    .filter(({ id, isAvailable }) => !isAvailable && [extras[0].id, extras[1].id, 'lemonade'].includes(id));
+  if (soldOut.length !== 1 || soldOut[0].id !== extras[1].id) throw new Error(`staff: sold out is ${JSON.stringify(soldOut)}`);
+}
+
+/** An admin counts one piece of ginger, which the extra with this `optionId` takes. */
+async function stockGinger(staff, optionId) {
+  await staff.tap('tavern_staff_nav_stock');
+  await staff.tap('tavern_stock_add_button');
+  await staff.type('tavern_stock_name_field', 'Ginger');
+  await staff.tap('tavern_stock_kind_pieces');
+  await staff.type('tavern_stock_low_field', '1');
+  await staff.tap('tavern_stock_add_option_use');
+  await staff.tap(`tavern_stock_use_option_${optionId}`);
+  await staff.page.screenshot({ path: join(outDir, 'options_stock_form.png') });
+  await staff.tap('tavern_stock_save_button');
+  await staff.sees('Ginger');
+  const { items } = await staff.page.evaluate(() => fetch('/api/v1/stock').then((r) => r.json()));
+  const { id } = items.find(({ name }) => name === 'Ginger');
+  await staff.tap(`tavern_stock_count_${id}`);
+  await staff.type('tavern_stock_count_field', '1');
+  await staff.tap('tavern_stock_save_button');
+  await staff.sees('1 piece');
 }
 
 /** Somebody without a table orders, and collects it once it is ready. `number` is that of the order. */

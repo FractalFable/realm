@@ -180,6 +180,7 @@ class FakeStockRepository implements StockRepository {
           level: old?.level ?? const StockLevel(inStock: 0),
           lowAt: request.lowAt,
           uses: request.uses,
+          optionUses: request.optionUses ?? old?.optionUses ?? const [],
         );
         items = [
           for (final item in items)
