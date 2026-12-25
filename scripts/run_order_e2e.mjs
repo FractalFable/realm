@@ -169,6 +169,10 @@ async function startTill() {
     articles: { results: [{ id: 42, name: 'House lager' }, { id: 43, name: 'Other' }] },
     payment_methods: { results: [{ payment_method_id: 1, name: 'Cash' }, { payment_method_id: 2, name: 'Card' }] },
     orders: { results: [{ id: 'sale-1' }] },
+    // What it sold on every day, without Tavern.
+    article: { results: [{ article_id: 42, article_name: 'House lager', qty: 3, neto: 9.84, bruto: 12 }] },
+    payment: { results: [{ payment_id: 1, payment_name: 'Cash', bruto: 12 }] },
+    time: { results: [{ hour_range: '18 - 19', count: 2, bruto: 12 }] },
   };
   const server = createServer(async (req, res) => {
     let body = '';
@@ -1148,6 +1152,20 @@ try {
     for (let i = 0; i < 20 && till.sales.length < 3; i++) await staff.page.waitForTimeout(500);
     if (till.sales[2]?.payments[0].payment_id !== 2) throw new Error(`the till got ${JSON.stringify(till.sales)}`);
 
+    // The server has read the till's last month since it got the key. Two days
+    // ago are over in every time zone.
+    await staff.tap('tavern_staff_nav_statistics');
+    await staff.tap('tavern_statistics_from_till');
+    await staff.tap('tavern_statistics_day');
+    await staff.tap('tavern_statistics_previous_button');
+    await staff.tap('tavern_statistics_previous_button');
+    await staff.sees('Only in the till €12.00');
+    await staff.sees('Tavern has read all of these days that are over.');
+    await staff.sees('3 × House lager');
+    await staff.tap('tavern_statistics_month'); // The one of that day.
+    await staff.sees('Sales by day');
+    await staff.page.screenshot({ path: join(outDir, 'till_statistics.png') });
+
     // The assistant only suggests. The stock changes when the admin confirms.
     const model = await startModel();
     await staff.tap('tavern_staff_nav_settings');
@@ -1208,7 +1226,7 @@ try {
   await staff.sees('Add table');
   if (problems.length) throw new Error(problems.join('\n'));
 
-  const [online, till] = deployed ? ['', ''] : [', also online', ', the till made receipts, and the assistant added a delivery'];
+  const [online, till] = deployed ? ['', ''] : [', also online', ', the till made receipts and said what it sold, and the assistant added a delivery'];
   console.log(`ORDER_E2E_OK: a guest ordered, called, moved, paid${online}, and chose extras, and the admin counted the cash, planned a shift, wrote a recipe, hosted a quiz, saved API keys, and got notifications${till}`);
 } catch (e) {
   for (const [who, page] of Object.entries(pages)) {
