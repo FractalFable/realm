@@ -395,6 +395,44 @@ WHERE kind = 'refund' ORDER BY payment_events.id''');
       );
     });
 
+    test('an order can be cancelled once the money is back', () async {
+      // Besides the two beers for 10.00: one that is kept, and one that is
+      // cancelled before anybody pays.
+      await pool.executeAll('''
+INSERT INTO orders (bill_id, table_name, token_hash)
+  SELECT id, '1', sha256(n::text::bytea) FROM bills, generate_series(2, 3) n;
+INSERT INTO order_lines
+  (order_id, position, item_id, name, quantity, unit_price_minor_units)
+  SELECT o.id, 0, 'beer', '{"en": "Beer"}', 1, 300 FROM orders o
+  WHERE NOT EXISTS (SELECT FROM order_lines WHERE order_id = o.id);''');
+      final [order, kept, early] = (await bill()).orders;
+      Future<ApiResult<EmptyPayload>> cancel([OrderDto? other]) =>
+          venue.waiter.call(
+            setOrderStatus,
+            SetOrderStatusRequest((other ?? order).id, status: .cancelled),
+          );
+      expect((await cancel(early)).isOk, isTrue);
+      await pay(400, .card);
+      await pay(900);
+      final PaidBillDto(id: billId, payments: [card, cash]) =
+          (await paid()).single;
+      expectRefused(await cancel(), {'payments': 'paid'});
+      await refund(card.id, 400);
+      await refund(cash.id, 599);
+      expectRefused(await cancel(), {'payments': 'paid'}); // One cent is left.
+      await refund(cash.id, 1);
+      expect((await cancel()).isOk, isTrue);
+
+      final open = await venue.waiter.call(getOpenOrders, _none);
+      expect([for (final o in open.valueOrNull!.orders) o.id], [kept.id]);
+      expectRefused(await cancel(kept), {'payments': 'paid'});
+      final stays = (await paid()).single;
+      expect((stays.id, stays.total), (billId, _eur(1300)));
+      // The till gets the sale as guests paid it, and staff correct it there.
+      final sale = (await FiscalQueueRepository(pool).sale(billId)).sale!;
+      expect(sale.total, 1300);
+    });
+
     test('without a receipt there is none to correct', () async {
       await pool.execute('UPDATE fiscal_settings SET is_on = false');
       await pay(1000);

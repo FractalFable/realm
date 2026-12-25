@@ -259,10 +259,12 @@ SELECT status, bill_id::text FROM orders WHERE id = @id:uuid FOR UPDATE'''),
         return Err(_tooLate);
       }
       final billId = rows.single[1]! as String;
-      await lockBill(tx, billId);
+      final bill = await lockBill(tx, billId);
       if (status == .cancelled) {
         final (:total, :paid, isWaiting: _) = await balanceOf(tx, billId);
-        if (total - await priceOf(tx, id) < paid) {
+        // Once guests have their money back, there is no reason to make it.
+        final back = bill!.isOpen ? 0 : await refundedOf(tx, billId);
+        if (total - await priceOf(tx, id) < paid - back) {
           return Err(_paid);
         }
       }

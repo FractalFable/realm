@@ -34,7 +34,9 @@ enum BoardStrings {
     total: 'Total',
     now: 'Just now',
     tooLate: 'Someone else has already moved this order on.',
-    paid: 'Guests have already paid for this order, so it cannot be cancelled.',
+    paid:
+        'Guests have already paid for this order. First undo the payment or '
+        'give the money back, under Bills.',
     gone: 'This order is gone.',
     unreachable: 'We could not reach the server. Look at the order again.',
     failed: 'Something went wrong. Try again.',
@@ -80,7 +82,9 @@ enum BoardStrings {
     total: 'Skupaj',
     now: 'Pravkar',
     tooLate: 'To naročilo je že premaknil nekdo drug.',
-    paid: 'Gostje so to naročilo že plačali, zato ga ni mogoče preklicati.',
+    paid:
+        'Gostje so to naročilo že plačali. Najprej razveljavite plačilo ali '
+        'vrnite denar, pod Računi.',
     gone: 'Tega naročila ni več.',
     unreachable: 'Strežnik ni dosegljiv. Znova poglejte naročilo.',
     failed: 'Nekaj je šlo narobe. Poskusite znova.',
