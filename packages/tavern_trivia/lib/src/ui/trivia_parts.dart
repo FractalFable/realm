@@ -92,21 +92,32 @@ class ScoreTable extends StatelessWidget {
           child: Text(title, style: textTheme.titleLarge),
         ),
         const SizedBox(height: 8),
-        for (final score in scores)
-          ListTile(
-            leading: Text('${score.place}.', style: textTheme.titleMedium),
-            title: Text(strings.table(score.table)),
-            trailing: Text(
-              strings.points(score.points),
-              style: textTheme.titleMedium,
-            ),
-            selected: score == mine,
-            selectedColor: colorScheme.onSecondaryContainer,
-            selectedTileColor: colorScheme.secondaryContainer,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
+        // So that the color of a row scrolls with it.
+        Material(
+          type: .transparency,
+          child: Column(
+            children: [
+              for (final score in scores)
+                ListTile(
+                  leading: Text(
+                    '${score.place}.',
+                    style: textTheme.titleMedium,
+                  ),
+                  title: Text(strings.table(score.table)),
+                  trailing: Text(
+                    strings.points(score.points),
+                    style: textTheme.titleMedium,
+                  ),
+                  selected: score == mine,
+                  selectedColor: colorScheme.onSecondaryContainer,
+                  selectedTileColor: colorScheme.secondaryContainer,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+            ],
           ),
+        ),
       ],
     );
   }

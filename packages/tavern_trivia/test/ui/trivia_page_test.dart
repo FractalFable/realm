@@ -83,6 +83,16 @@ void main() {
     await next(tester);
     expect(find.text('Right! +95 points'), findsOneWidget);
     expect(find.text('Your table: place 2, 95 points'), findsOneWidget);
+    // Or the color of the guest's own table stays when the page scrolls.
+    final row = find.widgetWithText(ListTile, 'Table 7');
+    expect(tester.widget<ListTile>(row).selected, isTrue);
+    expect(
+      find.descendant(
+        of: find.byType(SingleChildScrollView),
+        matching: find.ancestor(of: row, matching: find.byType(Material)).first,
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Table 4, Garden'), findsOneWidget);
 
     repository.game = game(.finished, mine: mine(score: after));
