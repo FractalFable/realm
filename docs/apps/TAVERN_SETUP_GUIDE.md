@@ -75,7 +75,7 @@ These are settings in `.env` on the server. To apply a change, or if the server 
 | `EVENTS` | on | Admins publish events and photos under **Events**, next to the guests' menu |
 | `TRIVIA` | on | Staff host a pub quiz under **Quiz**, once an admin has written questions. It can also run on a television |
 
-**Stock**, **Recipes**, **Shifts**, **Cash up**, and, for admins, **Statistics** are always there. They need no setting, and you can start with them whenever you like.
+**Stock**, **Recipes**, **Shifts**, **Checklists**, **Cash up**, and, for admins, **Statistics** are always there. They need no setting, and you can start with them whenever you like.
 
 ## 6. Before you open
 
@@ -85,6 +85,10 @@ These are settings in `.env` on the server. To apply a change, or if the server 
 - [ ] The key for online payments, if there is one, is the real one and not that of a test account.
 - [ ] Every sale gets a fiscal receipt, from Tavern once the till is connected, or made by hand in your till.
 - [ ] **Server health** has no problems, and [the backups are copied to another machine](../../deploy/tavern/README.md#backups).
-- [ ] A copy of `secrets/realm_master_key` is somewhere safe, apart from the backups.
+- [ ] You have your own copies of `secrets/realm_master_key`, `.env`, and the `branding/` folder, because no backup has them. Keep the key apart from the backups.
 
-For updates, restoring a backup, and lost admin passwords, see [Deploying Tavern](../../deploy/tavern/README.md).
+## Later on
+
+- [Update Tavern](../../deploy/tavern/README.md#update), or go back to an older version.
+- Restore a backup [on the same server](../../deploy/tavern/README.md#restore-on-the-same-server) or [on a new one](../../deploy/tavern/README.md#restore-on-a-new-server). Then read [After a restore](../../deploy/tavern/README.md#after-a-restore) before you take money again.
+- [Solve problems](../../deploy/tavern/README.md#problems), such as when every admin is locked out.
