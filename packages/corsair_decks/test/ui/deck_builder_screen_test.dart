@@ -251,4 +251,99 @@ void main() {
       semantics.dispose();
     });
   }
+
+  testWidgets(
+    'clones deck, opens Test Hand dialog, and filters by pack/keyword',
+    (tester) async {
+      final merged = buildDefaultCorsairCatalog();
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final repo = FakeDeckRepository(catalog: merged, clock: () => fixedTime);
+      final cubit = DeckBuilderCubit(repository: repo, catalog: merged);
+      addTearDown(cubit.close);
+      unawaited(cubit.load());
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildRealmTheme(
+            VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF3949AB),
+          ),
+          home: Scaffold(
+            body: BlocProvider.value(
+              value: cubit,
+              child: DeckBuilderScreen(catalog: merged),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // EX02 starter deck chip is available immediately.
+      expect(
+        find.byKey(
+          const ValueKey('corsair_decks_deck_chip_starter-ex02-tidebreak'),
+        ),
+        findsOneWidget,
+      );
+
+      // Select EX02 starter deck and filter card pool by EX02 + Evasive.
+      final ex02DeckChip = find.byKey(
+        const ValueKey('corsair_decks_deck_chip_starter-ex02-tidebreak'),
+      );
+      await tester.ensureVisible(ex02DeckChip);
+      await tester.pumpAndSettle();
+      await tester.tap(ex02DeckChip);
+      await tester.pumpAndSettle();
+      final ex02PackChip = find.byKey(
+        const ValueKey('corsair_decks_pack_$ex02PackId'),
+      );
+      await tester.ensureVisible(ex02PackChip);
+      await tester.pumpAndSettle();
+      await tester.tap(ex02PackChip);
+      await tester.pumpAndSettle();
+      final evasiveChip = find.byKey(
+        const ValueKey('corsair_decks_keyword_evasive'),
+      );
+      await tester.ensureVisible(evasiveChip);
+      await tester.pumpAndSettle();
+      await tester.tap(evasiveChip);
+      await tester.pumpAndSettle();
+      expect(
+        (cubit.state as DeckBuilderReady)
+            .filteredPool(merged)
+            .every(
+              (c) =>
+                  merged.packIdFor(c.id) == ex02PackId &&
+                  c.keywords.contains(CardKeyword.evasive),
+            ),
+        isTrue,
+      );
+
+      // Clone active deck into unsaved copy.
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_decks_clone_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('corsair_decks_unsaved_chip')),
+        findsOneWidget,
+      );
+      expect(
+        (cubit.state as DeckBuilderReady).draftName,
+        'Tidebreak Wayfarers (Copy)',
+      );
+
+      // Launch Opening Hand Simulator dialog.
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_decks_test_hand_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Opening Hand Simulator'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_decks_hand_close_button')),
+      );
+      await tester.pumpAndSettle();
+    },
+  );
 }

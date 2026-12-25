@@ -10,3 +10,4 @@ export 'src/ui/cost_curve_chart.dart';
 export 'src/ui/deck_builder_screen.dart';
 export 'src/ui/deck_card_tile.dart';
 export 'src/ui/deck_stats_panel.dart';
+export 'src/ui/opening_hand_dialog.dart';

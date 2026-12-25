@@ -88,6 +88,32 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     }
   }
 
+  /// Duplicates the active draft into a new unsaved deck named `"<Name> (Copy)"`.
+  void cloneCurrentDeck() {
+    if (state case final DeckBuilderReady ready) {
+      final baseName = ready.draftName.trim().isEmpty
+          ? 'Deck'
+          : ready.draftName.trim();
+      final copyName = '$baseName (Copy)';
+      final entries = List<DeckEntry>.of(ready.entries);
+      final issues = _validate(
+        copyName,
+        ready.leaderId,
+        entries,
+        formatId: ready.selectedFormatId,
+      );
+      emit(
+        ready.copyWith(
+          activeDeckId: () => null,
+          draftName: copyName,
+          entries: entries,
+          validationIssues: issues,
+          statusMessage: () => 'Cloned "$baseName" as an unsaved copy.',
+        ),
+      );
+    }
+  }
+
   /// Changes the active Leader to [leaderId] and re-validates the main deck.
   void setLeader(String leaderId) {
     if (state case final DeckBuilderReady ready) {
@@ -278,6 +304,20 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         return;
       }
       emit(ready.copyWith(typeFilter: () => type, statusMessage: () => null));
+    }
+  }
+
+  /// Updates the card pool source pack filter (`null` shows all packs).
+  void setPackFilter(String? packId) {
+    if (state case final DeckBuilderReady r when r.packFilter != packId) {
+      emit(r.copyWith(packFilter: () => packId, statusMessage: () => null));
+    }
+  }
+
+  /// Updates the card pool keyword filter (`null` shows all cards).
+  void setKeywordFilter(CardKeyword? keyword) {
+    if (state case final DeckBuilderReady r when r.keywordFilter != keyword) {
+      emit(r.copyWith(keywordFilter: () => keyword, statusMessage: () => null));
     }
   }
 
@@ -489,6 +529,8 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
           statusMessage: 'Discarded unsaved draft.',
           searchQuery: current.searchQuery,
           typeFilter: current.typeFilter,
+          packFilter: current.packFilter,
+          keywordFilter: current.keywordFilter,
           selectedFormatId: current.selectedFormatId,
         ),
       );
@@ -515,6 +557,8 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
             statusMessage: 'Deleted "${current.draftName}".',
             searchQuery: latest.searchQuery,
             typeFilter: latest.typeFilter,
+            packFilter: latest.packFilter,
+            keywordFilter: latest.keywordFilter,
             selectedFormatId: latest.selectedFormatId,
           ),
         );
@@ -538,6 +582,8 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     String? statusMessage,
     String searchQuery = '',
     CardType? typeFilter,
+    String? packFilter,
+    CardKeyword? keywordFilter,
     String? selectedFormatId,
   }) {
     if (decks.isNotEmpty) {
@@ -565,6 +611,8 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         validationIssues: issues,
         searchQuery: searchQuery,
         typeFilter: typeFilter,
+        packFilter: packFilter,
+        keywordFilter: keywordFilter,
         selectedFormatId: selectedFormatId,
         statusMessage: statusMessage,
       );
@@ -585,6 +633,8 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       validationIssues: issues,
       searchQuery: searchQuery,
       typeFilter: typeFilter,
+      packFilter: packFilter,
+      keywordFilter: keywordFilter,
       selectedFormatId: selectedFormatId,
       statusMessage: statusMessage,
     );

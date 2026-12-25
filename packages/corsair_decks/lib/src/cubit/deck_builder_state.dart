@@ -41,6 +41,8 @@ final class DeckBuilderReady extends DeckBuilderState {
     this.activeDeckId,
     this.searchQuery = '',
     this.typeFilter,
+    this.packFilter,
+    this.keywordFilter,
     this.selectedFormatId,
     this.isSaving = false,
     this.statusMessage,
@@ -72,6 +74,12 @@ final class DeckBuilderReady extends DeckBuilderState {
 
   /// Optional non-leader card type filter over the card pool.
   final CardType? typeFilter;
+
+  /// Optional source pack ID filter over the card pool.
+  final String? packFilter;
+
+  /// Optional printed keyword filter over the card pool.
+  final CardKeyword? keywordFilter;
 
   /// Selected [GameFormat.id] for legality checks, or `null` for all packs.
   final String? selectedFormatId;
@@ -135,8 +143,18 @@ final class DeckBuilderReady extends DeckBuilderState {
   DeckList toDeckList() =>
       DeckList(name: draftName, leaderId: leaderId, mainDeck: entries);
 
+  /// Returns distinct keywords present on non-leader cards in [catalog].
+  List<CardKeyword> availableKeywords(CardCatalog catalog) => [
+    for (final keyword in CardKeyword.values)
+      if (catalog.manifest.cards.any(
+        (card) => card.type != .leader && card.keywords.contains(keyword),
+      ))
+        keyword,
+  ];
+
   /// Returns main-deck cards from [catalog] filtered to the active Leader's
-  /// colors, [typeFilter], and [searchQuery], sorted by cost then ID.
+  /// colors, [typeFilter], [packFilter], [keywordFilter], and [searchQuery],
+  /// sorted by cost then ID.
   List<CardDefinition> filteredPool(CardCatalog catalog) {
     final leader = catalog[leaderId];
     final q = searchQuery.trim().toLowerCase();
@@ -145,6 +163,8 @@ final class DeckBuilderReady extends DeckBuilderState {
         if (card.type != .leader &&
             (leader == null || card.colors.every(leader.colors.contains)) &&
             (typeFilter == null || card.type == typeFilter) &&
+            (packFilter == null || catalog.packIdFor(card.id) == packFilter) &&
+            (keywordFilter == null || card.keywords.contains(keywordFilter)) &&
             (q.isEmpty ||
                 card.name.toLowerCase().contains(q) ||
                 card.id.toLowerCase().contains(q) ||
@@ -180,6 +200,8 @@ final class DeckBuilderReady extends DeckBuilderState {
     List<DeckValidationIssue>? validationIssues,
     String? searchQuery,
     CardType? Function()? typeFilter,
+    String? Function()? packFilter,
+    CardKeyword? Function()? keywordFilter,
     String? Function()? selectedFormatId,
     bool? isSaving,
     String? Function()? statusMessage,
@@ -192,6 +214,8 @@ final class DeckBuilderReady extends DeckBuilderState {
     validationIssues: validationIssues ?? this.validationIssues,
     searchQuery: searchQuery ?? this.searchQuery,
     typeFilter: typeFilter != null ? typeFilter() : this.typeFilter,
+    packFilter: packFilter != null ? packFilter() : this.packFilter,
+    keywordFilter: keywordFilter != null ? keywordFilter() : this.keywordFilter,
     selectedFormatId: selectedFormatId != null
         ? selectedFormatId()
         : this.selectedFormatId,
@@ -208,6 +232,8 @@ final class DeckBuilderReady extends DeckBuilderState {
           other.leaderId == leaderId &&
           other.searchQuery == searchQuery &&
           other.typeFilter == typeFilter &&
+          other.packFilter == packFilter &&
+          other.keywordFilter == keywordFilter &&
           other.selectedFormatId == selectedFormatId &&
           other.isSaving == isSaving &&
           other.statusMessage == statusMessage &&
@@ -222,6 +248,8 @@ final class DeckBuilderReady extends DeckBuilderState {
     leaderId,
     searchQuery,
     typeFilter,
+    packFilter,
+    keywordFilter,
     selectedFormatId,
     isSaving,
     statusMessage,
