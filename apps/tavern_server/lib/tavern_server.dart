@@ -33,6 +33,8 @@ import 'src/recipes/endpoints/recipe_endpoints.dart';
 import 'src/recipes/services/recipe_service.dart';
 import 'src/shifts/endpoints/shift_endpoints.dart';
 import 'src/shifts/services/shift_service.dart';
+import 'src/songs/endpoints/song_endpoints.dart';
+import 'src/songs/services/song_service.dart';
 import 'src/staff/endpoints/staff_endpoints.dart';
 import 'src/staff/services/staff_service.dart';
 import 'src/statistics/endpoints/statistics_endpoints.dart';
@@ -50,6 +52,7 @@ import 'src/trivia/services/trivia_service.dart';
 import 'src/venue/endpoints/venue_endpoints.dart';
 import 'src/venue/repositories/venue_repository.dart';
 import 'src/venue_code/endpoints/venue_code_endpoints.dart';
+import 'src/venue_code/services/venue_code_gate.dart';
 import 'src/venue_code/services/venue_code_service.dart';
 import 'src/weather/endpoints/weather_endpoints.dart';
 import 'src/weather/services/weather_service.dart';
@@ -104,6 +107,8 @@ export 'src/recipes/repositories/recipe_repository.dart';
 export 'src/recipes/services/recipe_service.dart';
 export 'src/shifts/repositories/shift_repository.dart';
 export 'src/shifts/services/shift_service.dart';
+export 'src/songs/repositories/song_repository.dart';
+export 'src/songs/services/song_service.dart';
 export 'src/staff/repositories/staff_repository.dart';
 export 'src/staff/services/staff_service.dart';
 export 'src/statistics/repositories/statistics_repository.dart';
@@ -151,6 +156,7 @@ export 'src/weather/weather_provider.dart';
 /// venue has a key for a language model, and see the [weather] that is coming.
 /// With [venueCode], guests at a table need the code that they can read in the
 /// venue, if [capabilities] has it turned on.
+/// Guests at a table can ask for [songs], if [capabilities] has them turned on.
 /// [capabilities] says which optional features are on. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
@@ -179,6 +185,7 @@ RelicApp createTavernServerApp({
   PushService? push,
   VenueCodeService? venueCode,
   TakeawayService? takeaway,
+  SongService? songs,
   VenueCapabilities capabilities = const VenueCapabilities(),
   bool trustProxy = false,
 }) {
@@ -189,6 +196,9 @@ RelicApp createTavernServerApp({
   final collecting =
       capabilities.onlineOrderingEnabled && capabilities.takeawayEnabled
       ? takeaway
+      : null;
+  final venueCodeGate = capabilities.venueCodeEnabled
+      ? VenueCodeGate(trustProxy: trustProxy)
       : null;
   final askable = staff == null ? null : assistant;
   Future<VenueCapabilities> currentCapabilities() async =>
@@ -294,6 +304,16 @@ RelicApp createTavernServerApp({
         if (venueCode != null && capabilities.venueCodeEnabled) {
           registerVenueCodeEndpoints(app, venueCode, staff.auth);
         }
+        if (songs != null && capabilities.songRequestsEnabled) {
+          registerSongEndpoints(
+            app,
+            songs,
+            staff.auth,
+            venueCodeGate: venueCodeGate,
+            reads: reads(),
+            trustProxy: trustProxy,
+          );
+        }
         if (collecting != null) {
           registerTakeawayEndpoints(
             app,
@@ -328,7 +348,7 @@ RelicApp createTavernServerApp({
             staff.auth,
             canPlace: capabilities.onlineOrderingEnabled,
             takeaway: collecting,
-            needVenueCode: capabilities.venueCodeEnabled,
+            venueCodeGate: venueCodeGate,
             hasOptions: capabilities.itemOptionsEnabled,
             reads: reads(),
             trustProxy: trustProxy,
