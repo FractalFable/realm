@@ -36,6 +36,8 @@ export 'src/push.dart';
 export 'src/push_endpoints.dart';
 export 'src/recipes.dart';
 export 'src/recipes_endpoints.dart';
+export 'src/reservations.dart';
+export 'src/reservations_endpoints.dart';
 export 'src/server_health.dart';
 export 'src/server_health_endpoints.dart';
 export 'src/shifts.dart';
