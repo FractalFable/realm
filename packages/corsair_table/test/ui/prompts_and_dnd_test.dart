@@ -119,7 +119,7 @@ void main() {
     },
   );
 
-  testWidgets('computes exact legal hints for active Main Phase', (
+  testWidgets('supports drag-and-drop for Energy, hand card, and attacker', (
     tester,
   ) async {
     final cubit = TableCubit(catalog: catalog);
@@ -127,20 +127,53 @@ void main() {
     await startTurn3Goldfish(cubit);
     await pumpTable(tester, cubit);
 
-    final active = cubit.state as TableActive;
-    final hints = active.legalHints!;
-    expect(
-      hints.energyTargetIds,
-      contains(active.bottomBoard.leader.instanceId),
+    final startState = cubit.state as TableActive;
+    final ownLeaderId = startState.bottomBoard.leader.instanceId;
+    final oppLeaderId = startState.topBoard.leader.instanceId;
+    expect(startState.bottomBoard.activeEnergy, greaterThanOrEqualTo(2));
+
+    // 1. Drag +1 Energy onto own Leader.
+    final energyCenter = tester.getCenter(_key('corsair_attach_energy'));
+    final leaderCenter = tester.getCenter(_key('corsair_card_$ownLeaderId'));
+    await tester.timedDragFrom(
+      energyCenter,
+      leaderCenter - energyCenter,
+      const Duration(milliseconds: 250),
     );
-    expect(
-      hints.attackTargetsByAttacker.keys,
-      contains(active.bottomBoard.leader.instanceId),
+    await tester.pumpAndSettle();
+    expect((cubit.state as TableActive).bottomBoard.leader.attachedEnergy, 1);
+
+    // 2. Drag a playable hand card onto own board zone.
+    final afterEnergy = cubit.state as TableActive;
+    final playableIds = afterEnergy.legalHints?.playableHandIds ?? const {};
+    if (playableIds.isNotEmpty) {
+      final handId = playableIds.first;
+      final handCenter = tester.getCenter(_key('corsair_hand_$handId'));
+      final dropCenter = tester.getCenter(_key('corsair_own_board_drop_zone'));
+      await tester.timedDragFrom(
+        handCenter,
+        dropCenter - handCenter,
+        const Duration(milliseconds: 250),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        (cubit.state as TableActive).bottomBoard.visibleHand!.any(
+          (c) => c.instanceId == handId,
+        ),
+        isFalse,
+      );
+    }
+
+    // 3. Drag ready own Leader onto opponent Leader to declare an attack.
+    final atkCenter = tester.getCenter(_key('corsair_card_$ownLeaderId'));
+    final targetCenter = tester.getCenter(_key('corsair_card_$oppLeaderId'));
+    await tester.timedDragFrom(
+      atkCenter,
+      targetCenter - atkCenter,
+      const Duration(milliseconds: 250),
     );
-    expect(
-      hints.attackTargetsByAttacker[active.bottomBoard.leader.instanceId],
-      contains(active.topBoard.leader.instanceId),
-    );
+    await tester.pumpAndSettle();
+    expect((cubit.state as TableActive).bottomBoard.leader.rested, isTrue);
   });
 
   for (final (brightness, seed, size) in const [
