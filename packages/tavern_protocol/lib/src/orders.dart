@@ -78,6 +78,10 @@ class PlaceOrderRequest({
 
   /// Who collects a takeaway order, or `null` for one to a table.
   final String? pickupName,
+
+  /// What the guest read in the venue, or `null` if the app did not ask. Only
+  /// for an order to a table.
+  final VenueCode? venueCode,
 }) {
   this {
     if ((tableCode == null) == (pickupName == null)) {
@@ -88,6 +92,9 @@ class PlaceOrderRequest({
     }
     if (pickupName case final name? when normalizePickupName(name) != name) {
       throw ArgumentError('Expected one short line.', 'pickupName');
+    }
+    if (venueCode != null && tableCode == null) {
+      throw ArgumentError('Only for an order to a table.', 'venueCode');
     }
     if (items.isEmpty || items.length > maxOrderLines) {
       throw ArgumentError.value(items.length, 'items', 'Out of range.');
@@ -108,6 +115,10 @@ class PlaceOrderRequest({
           final code => TableCode.fromJson(code),
         },
         pickupName: field(json, 'pickupName'),
+        venueCode: switch (json['venueCode']) {
+          null => null,
+          final code => VenueCode.fromJson(code),
+        },
         token: OrderToken.fromJson(json['token']),
         items: listField(json, 'items', OrderItemRequest.fromJson),
         note: field(json, 'note'),
@@ -121,6 +132,7 @@ class PlaceOrderRequest({
   Map<String, Object?> toJson() => {
     'tableCode': ?tableCode?.toJson(),
     'pickupName': ?pickupName,
+    'venueCode': ?venueCode?.toJson(),
     'token': token.toJson(),
     'items': [for (final item in items) item.toJson()],
     'note': ?note,

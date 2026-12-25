@@ -7,7 +7,9 @@ import 'orders.dart';
 /// takeaway.
 ///
 /// A `conflict` means that the menu has changed since the guest saw it: fetch it
-/// again and show what is different.
+/// again and show what is different. `forbidden` with `venueCode` in its field
+/// errors means that the guest has to give the venue's code: it is `missing`,
+/// `wrong`, or, after too many wrong ones, `blocked` for some minutes.
 const placeOrder = Endpoint<PlaceOrderRequest, OrderDto>.post(
   '/api/v1/orders',
   requiresAuth: false,
