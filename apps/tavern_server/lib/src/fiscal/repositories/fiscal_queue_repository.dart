@@ -205,7 +205,7 @@ ORDER BY min(o.number), min(l.position)'''),
     final rows = await _update(
       claim,
       from: const {FiscalStatus.sending, FiscalStatus.stopped},
-      "status = 'created', till_id = @till, attempts = 0, "
+      "status = 'created', till_id = @till, accepted_at = now(), attempts = 0, "
       'problem = NULL, problem_detail = NULL, next_attempt_at = now()',
       parameters: {'till': tillId},
     );

@@ -113,6 +113,11 @@ INSERT INTO fiscal_receipts (bill_id) SELECT id FROM bills;''');
       'finished_at IS NOT NULL FROM fiscal_receipts',
     );
     expect(rows.single, ['issued', 'sale-1', 'zoi', 'eor', true]);
+    final accepted = await pool.execute(
+      'SELECT accepted_at BETWEEN queued_at AND finished_at '
+      'FROM fiscal_receipts',
+    );
+    expect(accepted.single, [true]);
     expect(changes, 2);
   });
 
