@@ -138,9 +138,9 @@
         "--tap",
         "corsair_catalog_keyword_evasive",
         "--expect",
-        "Tidebreak Expansion",
-        "--expect",
-        "Evasive"
+        "Skiff Runner",
+        "--absent",
+        "EX01-001"
       ]
     },
     {
@@ -155,7 +155,7 @@
         "--expect",
         "Opening Hand Simulator",
         "--expect",
-        "Total Counter:"
+        "Drawn: 6/50"
       ]
     }
   ]
