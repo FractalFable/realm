@@ -4,6 +4,7 @@ import 'package:realm_client/realm_client.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_protocol/tavern_protocol.dart' as protocol;
 
 /// What staff do with orders, and with guests who call them.
 abstract interface class OrderBoardRepository {
@@ -19,6 +20,12 @@ abstract interface class OrderBoardRepository {
 
   /// Takes a call off the list. Also fine if a colleague was faster.
   Future<ApiResult<void>> finishCall(String id);
+
+  /// Asks whether guests can order without a table now.
+  Future<ApiResult<TakeawayDto>> fetchTakeaway();
+
+  /// Pauses takeaway, or takes orders again.
+  Future<ApiResult<TakeawayDto>> pauseTakeaway({required bool isPaused});
 
   /// Says when to fetch again. The connection lasts as long as somebody
   /// listens.
@@ -49,6 +56,14 @@ final class ApiOrderBoardRepository implements OrderBoardRepository {
       _api.call(finishTableCall, FinishTableCallRequest(id));
 
   @override
+  Future<ApiResult<TakeawayDto>> fetchTakeaway() =>
+      _api.call(getTakeaway, const EmptyPayload());
+
+  @override
+  Future<ApiResult<TakeawayDto>> pauseTakeaway({required bool isPaused}) => _api
+      .call(protocol.pauseTakeaway, PauseTakeawayRequest(isPaused: isPaused));
+
+  @override
   Stream<LiveSignal> listen() =>
       LiveConnection(config: _api.config, path: liveUpdatesPath).signals;
 }
@@ -66,6 +81,12 @@ class FakeOrderBoardRepository implements OrderBoardRepository {
 
   /// The errors for the next requests about orders, whatever they are.
   final List<ApiError> errors = [];
+
+  /// Whether guests can order without a table now.
+  TakeawayDto takeaway = const TakeawayDto(isVenueOpen: true, isPaused: false);
+
+  /// The errors for the next requests about [takeaway].
+  final List<ApiError> takeawayErrors = [];
 
   /// The errors for the next requests about [calls].
   final List<ApiError> callErrors = [];
@@ -96,9 +117,9 @@ class FakeOrderBoardRepository implements OrderBoardRepository {
 
   Future<ApiResult<T>> _answer<T>(
     T Function() run, [
-    List<ApiError>? callErrors,
+    List<ApiError>? otherErrors,
   ]) async {
-    final errors = callErrors ?? this.errors;
+    final errors = otherErrors ?? this.errors;
     final error = errors.isEmpty ? null : errors.removeAt(0);
     final value = error == null ? run() : null;
     await delay;
@@ -135,6 +156,20 @@ class FakeOrderBoardRepository implements OrderBoardRepository {
     ],
     callErrors,
   );
+
+  @override
+  Future<ApiResult<TakeawayDto>> fetchTakeaway() =>
+      _answer(() => takeaway, takeawayErrors);
+
+  @override
+  Future<ApiResult<TakeawayDto>> pauseTakeaway({required bool isPaused}) =>
+      _answer(
+        () => takeaway = TakeawayDto(
+          isVenueOpen: takeaway.isVenueOpen,
+          isPaused: isPaused,
+        ),
+        takeawayErrors,
+      );
 
   @override
   Stream<LiveSignal> listen() => _live.stream;

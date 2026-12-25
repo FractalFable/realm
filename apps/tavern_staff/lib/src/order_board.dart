@@ -62,13 +62,20 @@ class _Ring extends InheritedWidget {
 }
 
 /// The orders section, for everyone who is signed in. It needs an
-/// [OrderListener] and, with [hasVenueCode], a [VenueCodeRepository] above it.
+/// [OrderListener], an [OrderBoardRepository] and, with [hasVenueCode], a [VenueCodeRepository] above it.
 class OrderBoardSection extends StatelessWidget {
   /// Creates the section.
-  const OrderBoardSection({this.hasVenueCode = false, super.key});
+  const OrderBoardSection({
+    this.hasVenueCode = false,
+    this.hasTakeaway = false,
+    super.key,
+  });
 
   /// Whether guests need a code to order at a table, which staff see here.
   final bool hasVenueCode;
+
+  /// Whether guests can also order without a table, which staff can pause here.
+  final bool hasTakeaway;
 
   @override
   Widget build(BuildContext context) {
@@ -111,6 +118,20 @@ class OrderBoardSection extends StatelessWidget {
               )..start();
             },
             child: const VenueCodeBar(),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (hasTakeaway) ...[
+          BlocProvider(
+            create: (context) {
+              // Answers can come after the person has left this section.
+              final sessions = context.read<SessionCubit>();
+              return TakeawayCubit(
+                context.read<OrderBoardRepository>(),
+                onRefused: () => unawaited(sessions.refresh()),
+              )..start();
+            },
+            child: const TakeawayBar(),
           ),
           const SizedBox(height: 8),
         ],

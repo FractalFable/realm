@@ -545,8 +545,7 @@ async function orderWithOptions(staff, guest, number) {
 
 /** Somebody without a table orders, and collects it once it is ready. `number` is that of the order. */
 async function takeAway(browser, guestUrl, staff, number) {
-  // The example venue is open then.
-  const guest = await open(browser, 'takeaway', guestUrl, { width: 390, height: 844 }, new Date(2026, 5, 17, 18));
+  const guest = await open(browser, 'takeaway', guestUrl, { width: 390, height: 844 });
   pages.takeaway = guest.page;
   const shoot = (name) => guest.page.screenshot({ path: join(outDir, `takeaway_${name}.png`) });
   await guest.sees('Order here, and collect it from us.');
@@ -570,6 +569,14 @@ async function takeAway(browser, guestUrl, staff, number) {
   await guest.sees(`Order ${number}: Ready to collect`, 20000); // It asks every 15 seconds.
   await shoot('ready');
   await staff.sees('Collected');
+  await staff.tap('tavern_board_takeaway_button');
+  await staff.sees('Paused. Guests cannot order without a table until you end this.', 5000);
+  await staff.page.screenshot({ path: join(outDir, 'takeaway_paused_staff.png') });
+  await guest.page.getByRole('button', { name: 'Back' }).click();
+  await guest.sees('We do not take takeaway orders right now.', 40000); // It asks every 30 seconds.
+  await shoot('paused');
+  await staff.tap('tavern_board_takeaway_button');
+  await staff.sees('Guests can order without a table.', 5000);
   await staff.page.screenshot({ path: join(outDir, 'takeaway_staff.png') });
   await staff.tap(`tavern_board_next_${number}`);
   await staff.tap('tavern_staff_nav_bills');

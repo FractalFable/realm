@@ -42,6 +42,17 @@ enum BoardStrings {
     asksForBill: 'Asks for the bill',
     done: 'Done',
     callFailed: 'We could not mark this as done. Try again.',
+    takeaway: 'Takeaway',
+    takeawayLoading: 'Checking whether guests can order.',
+    takeawayOpen: 'Guests can order without a table.',
+    takeawayClosed:
+        'The venue is closed, so guests cannot order without a table.',
+    takeawayPaused:
+        'Paused. Guests cannot order without a table until you end this.',
+    takeawayUnknown: 'We cannot reach the server.',
+    pauseTakeaway: 'Pause',
+    resumeTakeaway: 'Take orders again',
+    takeawayNotChanged: 'We could not change this. Try again.',
   ),
   sl(
     title: 'Naročila',
@@ -77,6 +88,15 @@ enum BoardStrings {
     asksForBill: 'Prosi za račun',
     done: 'Urejeno',
     callFailed: 'Tega nismo mogli označiti kot urejeno. Poskusite znova.',
+    takeaway: 'Za s seboj',
+    takeawayLoading: 'Preverjamo, ali gostje lahko naročajo.',
+    takeawayOpen: 'Gostje lahko naročajo brez mize.',
+    takeawayClosed: 'Lokal je zaprt, zato gostje ne morejo naročati brez mize.',
+    takeawayPaused: 'Ustavljeno. Dokler tega ne končate, gostje ne morejo naročati brez mize.',
+    takeawayUnknown: 'Strežnik ni dosegljiv.',
+    pauseTakeaway: 'Začasno ustavi',
+    resumeTakeaway: 'Spet sprejemaj naročila',
+    takeawayNotChanged: 'Tega nismo mogli spremeniti. Poskusite znova.',
   );
 
   const BoardStrings({
@@ -110,6 +130,15 @@ enum BoardStrings {
     required this.asksForBill,
     required this.done,
     required this.callFailed,
+    required this.takeaway,
+    required this.takeawayLoading,
+    required this.takeawayOpen,
+    required this.takeawayClosed,
+    required this.takeawayPaused,
+    required this.takeawayUnknown,
+    required this.pauseTakeaway,
+    required this.resumeTakeaway,
+    required this.takeawayNotChanged,
   });
 
   final String title;
@@ -150,6 +179,15 @@ enum BoardStrings {
   /// On the button that finishes a call.
   final String done;
   final String callFailed;
+  final String takeaway;
+  final String takeawayLoading;
+  final String takeawayOpen;
+  final String takeawayClosed;
+  final String takeawayPaused;
+  final String takeawayUnknown;
+  final String pauseTakeaway;
+  final String resumeTakeaway;
+  final String takeawayNotChanged;
 
   /// The texts in the language of the device, or in English.
   static BoardStrings of(BuildContext context) =>
