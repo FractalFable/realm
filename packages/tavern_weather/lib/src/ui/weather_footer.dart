@@ -22,7 +22,7 @@ class WeatherFooter extends StatelessWidget {
       WeatherLoading() => const SizedBox.shrink(),
       WeatherReady(:final forecast) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Text('${strings.weather}: ${forecast.credit}', style: style),
+        child: Text('${strings.weather} · ${forecast.credit}', style: style),
       ),
       WeatherFailure() => Wrap(
         crossAxisAlignment: .center,
