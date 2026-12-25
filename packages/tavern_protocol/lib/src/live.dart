@@ -38,3 +38,7 @@ const takeawayChangedEvent = 'takeaway.changed';
 /// The type of the event that says that the quiz has moved on, or that a table
 /// has joined or answered. Fetch the quiz again.
 const triviaChangedEvent = 'trivia.changed';
+
+/// The type of the event that says that a guest has asked for a song, or that
+/// staff have decided about one. Fetch the requests again.
+const songsChangedEvent = 'songs.changed';

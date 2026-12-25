@@ -23,6 +23,7 @@ export 'src/order_token.dart';
 export 'src/prep_station.dart';
 export 'src/recipe_rules.dart';
 export 'src/shift_rules.dart';
+export 'src/song_rules.dart';
 export 'src/stock_rules.dart';
 export 'src/table_call.dart';
 export 'src/table_code.dart';
