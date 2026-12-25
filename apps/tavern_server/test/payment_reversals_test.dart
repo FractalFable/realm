@@ -259,7 +259,8 @@ INSERT INTO order_lines
       }
       await pool.execute(
         "UPDATE fiscal_receipts SET status = 'issued', issuer_code = 'zoi', "
-        "office_code = 'eor', finished_at = now()",
+        "office_code = 'eor', finished_at = '2026-06-11', "
+        "accepted_at = '2026-06-10'",
       );
       expect((await undo(payment.id)).isOk, isTrue);
       expect(
@@ -269,6 +270,8 @@ INSERT INTO order_lines
         )).single,
         ['undo', 1000, 'sale-1', 'zoi', 'eor', null],
       );
+      const dated = "SELECT accepted_at = '2026-06-10' FROM fiscal_corrections";
+      expect((await pool.execute(dated)).single, [true]);
       final list = await venue.waiter.call(getFiscalReceipts, _none);
       final todo = list.valueOrNull!.corrections.single;
       expect((todo.kind, todo.amount), (FiscalCorrectionKind.undo, _eur(1000)));
@@ -313,6 +316,8 @@ INSERT INTO order_lines
         "UPDATE fiscal_receipts SET status = 'byHand', finished_at = now()",
       );
       await undo((await paid()).single.payments.single.id);
+      const dated = 'SELECT accepted_at IS NOT NULL FROM fiscal_corrections';
+      expect((await pool.execute(dated)).single, [true]);
       await pay(1000);
       await pool.executeAll('''
 UPDATE fiscal_receipts SET status = 'issued', till_id = 'sale-2',
@@ -683,7 +688,8 @@ INSERT INTO bills (currency_code, closed_at) VALUES ('EUR', now());
 INSERT INTO payment_events (key, bill_id, method, amount_minor_units, account_id)
   SELECT repeat('a', 22), b.id, 'cash', 500, a.id FROM bills b, accounts a;
 INSERT INTO payment_events (key, bill_id, method, amount_minor_units)
-  SELECT repeat('b', 22), id, 'online', 700 FROM bills;''');
+  SELECT repeat('b', 22), id, 'online', 700 FROM bills;
+INSERT INTO fiscal_receipts (bill_id) SELECT id FROM bills;''');
     await migrate(pool, [
       auth,
       MigrationSource.fromDirectory('tavern', Directory('migrations')),
@@ -698,5 +704,9 @@ INSERT INTO payment_events (key, bill_id, method, amount_minor_units)
         ['online', 700, 'payment', null, null],
       ],
     );
+    final receipts = await pool.execute(
+      'SELECT status, accepted_at FROM fiscal_receipts',
+    );
+    expect(receipts.single, ['queued', null]);
   });
 }

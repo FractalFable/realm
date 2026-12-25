@@ -146,11 +146,12 @@ WHERE bill_id = @bill:uuid FOR UPDATE'''),
         await tx.execute(
           Sql.named('''
 INSERT INTO fiscal_corrections
-  (bill_id, kind, amount_minor_units, till_id, issuer_code, office_code)
+  (bill_id, kind, amount_minor_units, till_id, issuer_code, office_code,
+    accepted_at)
 SELECT bill_id, 'undo',
   (SELECT sum(amount_minor_units) FROM payment_events p
    WHERE p.bill_id = r.bill_id AND p.kind <> 'refund'),
-  till_id, issuer_code, office_code
+  till_id, issuer_code, office_code, coalesce(accepted_at, finished_at)
 FROM fiscal_receipts r WHERE bill_id = @bill:uuid'''),
           parameters: parameters,
         );

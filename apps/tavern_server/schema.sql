@@ -587,6 +587,9 @@ CREATE TABLE fiscal_receipts (
   finished_at timestamptz,
   -- Who said that it was done by hand, or had it sent again.
   account_id uuid REFERENCES accounts (id) ON DELETE SET NULL,
+  -- When the till got the sale. A receipt can be finished on a later day. Empty
+  -- for older receipts, and for those that staff made by hand.
+  accepted_at timestamptz,
   CHECK (status <> 'stopped' OR problem IS NOT NULL),
   CHECK (status <> 'created' OR till_id IS NOT NULL),
   CHECK (
@@ -619,6 +622,9 @@ CREATE TABLE fiscal_corrections (
   done_at timestamptz,
   -- Who has corrected it.
   done_by uuid REFERENCES accounts (id) ON DELETE SET NULL,
+  -- From the receipt that was cancelled, or when staff had finished it by hand.
+  -- Empty for refunds, and for what was cancelled before there was this column.
+  accepted_at timestamptz,
   CHECK (done_by IS NULL OR done_at IS NOT NULL)
 );
 
