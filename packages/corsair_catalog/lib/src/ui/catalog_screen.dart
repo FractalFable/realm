@@ -162,7 +162,9 @@ class _CatalogReadyView extends StatelessWidget {
                                 key: const ValueKey(
                                   'corsair_catalog_reset_button',
                                 ),
-                                onPressed: cubit.resetToStarter,
+                                onPressed: state.isBuiltInCatalog
+                                    ? null
+                                    : cubit.resetToStarter,
                                 icon: const Icon(Icons.restart_alt),
                                 label: const Text('Reset to Built-in Pack'),
                               ),
@@ -171,6 +173,43 @@ class _CatalogReadyView extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (!state.isBuiltInCatalog)
+                      Semantics(
+                        identifier: 'corsair_catalog_custom_pack_banner',
+                        child: DecoratedBox(
+                          key: const ValueKey(
+                            'corsair_catalog_custom_pack_banner',
+                          ),
+                          decoration: BoxDecoration(
+                            color: colorScheme.secondaryContainer,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              spacing: 8,
+                              children: [
+                                Icon(
+                                  Icons.inventory_2_outlined,
+                                  color: colorScheme.onSecondaryContainer,
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    'Viewing custom pack (${manifest.packId}). '
+                                    'Reset to restore the built-in catalog.',
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: colorScheme.onSecondaryContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     if (state.importError case final error?)
                       DecoratedBox(
                         key: const ValueKey('corsair_catalog_import_error'),
@@ -338,6 +377,26 @@ class _FilterBar extends StatelessWidget {
       crossAxisAlignment: .start,
       spacing: 8,
       children: [
+        if (state.availablePackIds.length > 1)
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: .center,
+            children: [
+              Text('Pack', style: textTheme.labelLarge),
+              for (final packId in state.availablePackIds)
+                Semantics(
+                  identifier: 'corsair_catalog_pack_$packId',
+                  child: FilterChip(
+                    key: ValueKey('corsair_catalog_pack_$packId'),
+                    label: Text(_packLabel(state.catalog, packId)),
+                    selected: state.selectedPackId == packId,
+                    onSelected: (selected) =>
+                        cubit.setPackFilter(selected ? packId : null),
+                  ),
+                ),
+            ],
+          ),
         Wrap(
           spacing: 8,
           runSpacing: 4,
@@ -396,6 +455,50 @@ class _FilterBar extends StatelessWidget {
                 ),
             ],
           ),
+        if (state.availableKeywords.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: .center,
+            children: [
+              Text('Keyword', style: textTheme.labelLarge),
+              for (final keyword in state.availableKeywords)
+                Semantics(
+                  identifier: 'corsair_catalog_keyword_${keyword.name}',
+                  child: FilterChip(
+                    key: ValueKey('corsair_catalog_keyword_${keyword.name}'),
+                    label: Text(formatCardKeywordLabel(keyword)),
+                    selected: state.selectedKeyword == keyword,
+                    onSelected: (selected) =>
+                        cubit.setKeywordFilter(selected ? keyword : null),
+                  ),
+                ),
+            ],
+          ),
+        if (state.availableTraits.isNotEmpty)
+          SingleChildScrollView(
+            key: const ValueKey('corsair_catalog_trait_scroll'),
+            scrollDirection: .horizontal,
+            child: Row(
+              spacing: 8,
+              children: [
+                Text('Trait', style: textTheme.labelLarge),
+                for (final trait in state.availableTraits)
+                  Semantics(
+                    identifier: 'corsair_catalog_trait_${_traitSlug(trait)}',
+                    child: FilterChip(
+                      key: ValueKey(
+                        'corsair_catalog_trait_${_traitSlug(trait)}',
+                      ),
+                      label: Text(trait),
+                      selected: state.selectedTrait == trait,
+                      onSelected: (selected) =>
+                          cubit.setTraitFilter(selected ? trait : null),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         if (state.hasActiveFilters)
           Semantics(
             identifier: 'corsair_catalog_clear_filters',
@@ -410,6 +513,21 @@ class _FilterBar extends StatelessWidget {
     );
   }
 }
+
+String _packLabel(CardCatalog catalog, String packId) {
+  for (final pack in catalog.packs) {
+    if (pack.packId == packId) {
+      return pack.name;
+    }
+  }
+  return packId;
+}
+
+String _traitSlug(String trait) => trait
+    .trim()
+    .toLowerCase()
+    .replaceAll(RegExp('[^a-z0-9]+'), '_')
+    .replaceAll(RegExp(r'^_+|_+$'), '');
 
 class _ImportPackDialog extends StatefulWidget {
   const _ImportPackDialog();

@@ -346,5 +346,165 @@ void main() {
       slow.complete(starterCatalog);
       await expectLater(pending, completes);
     });
+
+    test('distinguishes isBuiltInCatalog from isStarterPack', () async {
+      final merged = buildDefaultCorsairCatalog();
+      final ex02Only = CardCatalog.fromManifest(buildEx02PackManifest());
+      final custom = await const DefaultCatalogRepository().loadPackFromJson(
+        _sampleCustomPackJson(),
+      );
+      final mixed = CardCatalog.merge([
+        buildStarterPackManifest(),
+        custom.manifest,
+      ]);
+
+      final starterState = CatalogReady(
+        catalog: starterCatalog,
+        filteredCards: starterCatalog.manifest.cards,
+      );
+      final mergedState = CatalogReady(
+        catalog: merged,
+        filteredCards: merged.manifest.cards,
+      );
+      final ex02State = CatalogReady(
+        catalog: ex02Only,
+        filteredCards: ex02Only.manifest.cards,
+      );
+      final customState = CatalogReady(
+        catalog: custom,
+        filteredCards: custom.manifest.cards,
+      );
+      final mixedState = CatalogReady(
+        catalog: mixed,
+        filteredCards: mixed.manifest.cards,
+      );
+
+      expect(starterState.isStarterPack, isTrue);
+      expect(starterState.isBuiltInCatalog, isTrue);
+      expect(mergedState.isStarterPack, isFalse);
+      expect(mergedState.isBuiltInCatalog, isTrue);
+      expect(ex02State.isStarterPack, isFalse);
+      expect(ex02State.isBuiltInCatalog, isTrue);
+      expect(customState.isStarterPack, isFalse);
+      expect(customState.isBuiltInCatalog, isFalse);
+      expect(mixedState.isStarterPack, isFalse);
+      expect(mixedState.isBuiltInCatalog, isFalse);
+      expect(mergedState.availablePackIds, [starterPackId, ex02PackId]);
+      expect(mergedState.availableKeywords, contains(CardKeyword.evasive));
+      expect(mergedState.availableTraits, contains('Crimson Fleet'));
+    });
+
+    blocTest<CatalogCubit, CatalogState>(
+      'filters by pack, keyword, and trait, preserves across errors, and clears',
+      build: () => CatalogCubit(
+        FakeCatalogRepository(initialCatalog: buildDefaultCorsairCatalog()),
+      ),
+      act: (cubit) async {
+        await cubit.load();
+        cubit
+          ..setPackFilter(ex02PackId)
+          ..setKeywordFilter(.evasive)
+          ..setTraitFilter('Wayfarer');
+        await cubit.importPackJson('{"packId":"bad","cards":[]}');
+        cubit
+          ..clearImportError()
+          ..setKeywordFilter(null)
+          ..setTraitFilter(null)
+          ..clearFilters();
+      },
+      expect: () => [
+        const CatalogLoading(),
+        isA<CatalogReady>()
+            .having((s) => s.isBuiltInCatalog, 'built-in', isTrue)
+            .having((s) => s.isStarterPack, 'starter', isFalse)
+            .having((s) => s.filteredCards.length, 'merged count', 124),
+        isA<CatalogReady>()
+            .having((s) => s.selectedPackId, 'packId', ex02PackId)
+            .having((s) => s.filteredCards.length, 'ex02 count', 40)
+            .having(
+              (s) => s.filteredCards.every(
+                (c) => s.catalog.packIdFor(c.id) == ex02PackId,
+              ),
+              'all ex02',
+              isTrue,
+            ),
+        isA<CatalogReady>()
+            .having((s) => s.selectedKeyword, 'keyword', CardKeyword.evasive)
+            .having((s) => s.filteredCards, 'filteredCards', isNotEmpty)
+            .having(
+              (s) => s.filteredCards.every(
+                (c) => c.keywords.contains(CardKeyword.evasive),
+              ),
+              'all evasive',
+              isTrue,
+            ),
+        isA<CatalogReady>()
+            .having((s) => s.selectedTrait, 'trait', 'Wayfarer')
+            .having(
+              (s) => s.filteredCards.every(
+                (c) =>
+                    s.catalog.packIdFor(c.id) == ex02PackId &&
+                    c.keywords.contains(CardKeyword.evasive) &&
+                    c.traits.contains('Wayfarer'),
+              ),
+              'all matching facets',
+              isTrue,
+            ),
+        isA<CatalogReady>()
+            .having((s) => s.selectedPackId, 'preserved pack', ex02PackId)
+            .having(
+              (s) => s.selectedKeyword,
+              'preserved keyword',
+              CardKeyword.evasive,
+            )
+            .having((s) => s.selectedTrait, 'preserved trait', 'Wayfarer')
+            .having((s) => s.importError, 'importError', isNotNull),
+        isA<CatalogReady>()
+            .having((s) => s.selectedPackId, 'still pack', ex02PackId)
+            .having(
+              (s) => s.selectedKeyword,
+              'still keyword',
+              CardKeyword.evasive,
+            )
+            .having((s) => s.selectedTrait, 'still trait', 'Wayfarer')
+            .having((s) => s.importError, 'cleared error', isNull),
+        isA<CatalogReady>()
+            .having((s) => s.selectedKeyword, 'keyword cleared', isNull)
+            .having((s) => s.selectedTrait, 'trait still set', 'Wayfarer'),
+        isA<CatalogReady>()
+            .having((s) => s.selectedTrait, 'trait cleared', isNull)
+            .having((s) => s.filteredCards.length, 'ex02 count', 40),
+        isA<CatalogReady>()
+            .having((s) => s.hasActiveFilters, 'no active filters', isFalse)
+            .having((s) => s.filteredCards.length, 'all merged cards', 124),
+      ],
+    );
+
+    test('CatalogReady equality accounts for pack, keyword, and trait', () {
+      final merged = buildDefaultCorsairCatalog();
+      final base = CatalogReady(
+        catalog: merged,
+        filteredCards: merged.manifest.cards,
+      );
+      final withPack = CatalogReady(
+        catalog: merged,
+        filteredCards: merged.manifest.cards,
+        selectedPackId: ex02PackId,
+      );
+      final withKeyword = CatalogReady(
+        catalog: merged,
+        filteredCards: merged.manifest.cards,
+        selectedKeyword: .evasive,
+      );
+      final withTrait = CatalogReady(
+        catalog: merged,
+        filteredCards: merged.manifest.cards,
+        selectedTrait: 'Crimson Fleet',
+      );
+      expect(base, isNot(equals(withPack)));
+      expect(base, isNot(equals(withKeyword)));
+      expect(base, isNot(equals(withTrait)));
+      expect(withPack.hashCode, isNot(equals(base.hashCode)));
+    });
   });
 }

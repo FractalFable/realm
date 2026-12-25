@@ -24,8 +24,13 @@ final class CatalogReady extends CatalogState {
     this.selectedColor,
     this.selectedType,
     this.selectedCost,
+    this.selectedPackId,
+    this.selectedKeyword,
+    this.selectedTrait,
     this.importError,
   }) : filteredCards = List.unmodifiable(filteredCards);
+
+  static const Set<String> _builtInPackIds = {starterPackId, ex02PackId};
 
   /// Active card catalog.
   final CardCatalog catalog;
@@ -42,6 +47,15 @@ final class CatalogReady extends CatalogState {
   /// Optional active energy cost filter.
   final int? selectedCost;
 
+  /// Optional active source pack ID filter.
+  final String? selectedPackId;
+
+  /// Optional active printed keyword filter.
+  final CardKeyword? selectedKeyword;
+
+  /// Optional active card trait filter.
+  final String? selectedTrait;
+
   /// Unmodifiable list of cards matching the active filters.
   final List<CardDefinition> filteredCards;
 
@@ -53,10 +67,39 @@ final class CatalogReady extends CatalogState {
       query.trim().isNotEmpty ||
       selectedColor != null ||
       selectedType != null ||
-      selectedCost != null;
+      selectedCost != null ||
+      selectedPackId != null ||
+      selectedKeyword != null ||
+      selectedTrait != null;
 
-  /// Whether the active catalog is the built-in starter pack.
+  /// Whether the active catalog is the single built-in starter pack.
   bool get isStarterPack => catalog.manifest.packId == starterPackId;
+
+  /// Whether all packs in [catalog] belong to the built-in Corsair sets
+  /// (`EX01` starter, `EX02` Tidebreak, or their merged default catalog).
+  bool get isBuiltInCatalog =>
+      catalog.packs.isNotEmpty &&
+      catalog.packs.every((pack) => _builtInPackIds.contains(pack.packId));
+
+  /// Distinct source pack IDs present in [catalog], preserving pack order.
+  late final List<String> availablePackIds = List.unmodifiable(
+    {for (final pack in catalog.packs) pack.packId}.toList(),
+  );
+
+  /// Distinct keywords present on cards in [catalog], in enum declaration order.
+  late final List<CardKeyword> availableKeywords = List.unmodifiable([
+    for (final keyword in CardKeyword.values)
+      if (catalog.manifest.cards.any((card) => card.keywords.contains(keyword)))
+        keyword,
+  ]);
+
+  /// Sorted distinct card traits available in [catalog].
+  late final List<String> availableTraits = List.unmodifiable(
+    {
+      for (final card in catalog.manifest.cards)
+        for (final trait in card.traits) trait,
+    }.toList()..sort(),
+  );
 
   /// Sorted distinct non-null card costs available in [catalog].
   late final List<int> availableCosts = List.unmodifiable(
@@ -76,6 +119,9 @@ final class CatalogReady extends CatalogState {
         other.selectedColor != selectedColor ||
         other.selectedType != selectedType ||
         other.selectedCost != selectedCost ||
+        other.selectedPackId != selectedPackId ||
+        other.selectedKeyword != selectedKeyword ||
+        other.selectedTrait != selectedTrait ||
         other.importError != importError ||
         other.filteredCards.length != filteredCards.length) {
       return false;
@@ -95,6 +141,9 @@ final class CatalogReady extends CatalogState {
     selectedColor,
     selectedType,
     selectedCost,
+    selectedPackId,
+    selectedKeyword,
+    selectedTrait,
     importError,
     Object.hashAll(filteredCards),
   );
