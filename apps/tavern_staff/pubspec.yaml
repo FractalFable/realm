@@ -26,6 +26,7 @@ dependencies:
   tavern_checklists: ^0.1.0
   tavern_core: ^0.1.0
   tavern_events_admin: ^0.1.0
+  tavern_features_admin: ^0.1.0
   tavern_fiscal: ^0.1.0
   tavern_floor: ^0.1.0
   tavern_health: ^0.1.0

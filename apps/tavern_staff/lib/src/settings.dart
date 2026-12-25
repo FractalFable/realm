@@ -4,37 +4,34 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_branding/tavern_branding.dart';
-import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_health/tavern_health.dart';
 import 'package:tavern_hours_admin/tavern_hours_admin.dart';
 import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
+import 'feature_switching.dart';
 import 'fiscal_receipts.dart';
 import 'staff_texts.dart';
 
-/// The settings section: notifications on this device, what the venue offers
-/// and, for admins, its branding, its opening hours, its API keys, its till
-/// and how the server is doing.
+/// The settings section: notifications on this device and, for admins, what the
+/// venue offers, its branding, its opening hours, its API keys, its till and how
+/// the server is doing.
 class SettingsSection extends StatefulWidget {
   /// Creates the section. It needs an [IntegrationRepository], a
   /// `FiscalRepository`, a [HealthRepository], a [BrandingRepository], a
-  /// [LogoPicker], a [HoursAdminRepository] and a [NotificationsCubit] above it.
+  /// [LogoPicker], a [HoursAdminRepository], a `FeatureRepository` and a
+  /// [NotificationsCubit] above it.
   const SettingsSection({
-    required this.capabilities,
     required this.isAdmin,
     required this.onBrandingChanged,
     super.key,
   });
 
-  /// What the venue offers.
-  final VenueCapabilities capabilities;
-
   /// Whether to offer what only admins may change.
   final bool isAdmin;
 
-  /// Called after an admin has changed the branding.
+  /// Called after an admin has changed the branding or the features.
   final VoidCallback onBrandingChanged;
 
   @override
@@ -42,14 +39,13 @@ class SettingsSection extends StatefulWidget {
 }
 
 /// What only admins can open here.
-enum _Page { branding, hours, keys, till, health }
+enum _Page { features, branding, hours, keys, till, health }
 
 class _SettingsSectionState extends State<SettingsSection> {
   _Page? _page;
 
   @override
   Widget build(BuildContext context) {
-    final capabilities = widget.capabilities;
     if (_page case final page? when widget.isAdmin) {
       return Column(
         crossAxisAlignment: .start,
@@ -65,6 +61,7 @@ class _SettingsSectionState extends State<SettingsSection> {
           ),
           Expanded(
             child: switch (page) {
+              .features => VenueFeatures(onChanged: widget.onBrandingChanged),
               .branding => VenueLook(onChanged: widget.onBrandingChanged),
               .hours => const VenueHours(),
               .keys => const ApiKeys(),
@@ -83,26 +80,14 @@ class _SettingsSectionState extends State<SettingsSection> {
         ),
         const SizedBox(height: 12),
         const NotificationsCard(),
-        Card.outlined(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: .start,
-              spacing: 8,
-              children: [
-                Text(
-                  '${context.staffText('Online Ordering')}: '
-                  '${context.staffText(capabilities.onlineOrderingEnabled ? 'Enabled' : 'Off')}',
-                ),
-                Text(
-                  '${context.staffText('AI assistant')}: '
-                  '${context.staffText(capabilities.aiAssistantEnabled ? 'Enabled' : 'Off')}',
-                ),
-              ],
-            ),
-          ),
-        ),
         if (widget.isAdmin) ...[
+          _link(
+            .features,
+            id: 'tavern_staff_features',
+            icon: Icons.toggle_on_outlined,
+            title: 'Features',
+            subtitle: 'Ordering, takeaway, events, quiz and more',
+          ),
           _link(
             .branding,
             id: 'tavern_staff_branding',

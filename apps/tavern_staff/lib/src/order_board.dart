@@ -97,6 +97,8 @@ class OrderBoardSection extends StatelessWidget {
     // Above the board, whose list drops what is out of sight.
     return hasVenueCode || hasTakeaway
         ? MultiBlocProvider(
+            // An admin can turn either on or off at any time.
+            key: ValueKey((hasVenueCode, hasTakeaway)),
             providers: [
               if (hasVenueCode)
                 BlocProvider(

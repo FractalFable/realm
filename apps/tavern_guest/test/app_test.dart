@@ -31,6 +31,7 @@ void main() {
   final pages = <Uri>[];
   Future<void> pump(
     WidgetTester tester, {
+    Key? key,
     String name = 'Example Venue',
     int color = 0xFF6B2D5C,
     ThemeMode themeMode = .light,
@@ -52,7 +53,7 @@ void main() {
   }) async {
     await tester.pumpWidget(
       TavernGuestApp(
-        key: UniqueKey(),
+        key: key ?? UniqueKey(),
         venueRepository: FakeVenueRepository(
           openingHours: [
             Future.value(
@@ -150,6 +151,60 @@ void main() {
     expect(find.text('Second Venue'), findsOneWidget);
     expect(scheme(tester).brightness, Brightness.dark);
     expect(scheme(tester).primary, isNot(light.primary));
+  });
+
+  testWidgets('an open menu follows what the venue turns on and off', (
+    tester,
+  ) async {
+    const button = ValueKey('tavern_events_button');
+    for (final isOn in [true, false, true]) {
+      await pump(
+        tester,
+        key: const ValueKey('app'),
+        events: isOn,
+        trivia: !isOn,
+        songRequests: isOn,
+      );
+      expect(find.byKey(button), isOn ? findsOneWidget : findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('a change does not lose an order without an answer', (
+    tester,
+  ) async {
+    final orders = FakeGuestOrderRepository();
+    final cart = SavedText.inMemory();
+    final tokens = OrderTokenStore.inMemory();
+    Future<void> show({required bool events}) => pump(
+      tester,
+      key: const ValueKey('app'),
+      onlineOrdering: true,
+      events: events,
+      tableCode: 'code-of-the-table',
+      orders: orders,
+      savedCart: cart,
+      tokens: tokens,
+    );
+    Future<void> tap(String key) async {
+      await tester.tap(find.byKey(ValueKey('tavern_order_$key')));
+      await tester.pumpAndSettle();
+    }
+
+    const button = ValueKey('tavern_events_button');
+    await show(events: false);
+    await tap('add_lemonade');
+    await tap('cart_button');
+    orders.errors.add(ApiError(code: .networkError, message: 'Offline.'));
+    await tap('place_button');
+    await show(events: true);
+    expect(find.byKey(button, skipOffstage: false), findsNothing);
+    await tap('retry_button');
+    // The same order again, and then the app follows.
+    expect(orders.requests, hasLength(2));
+    expect(orders.requests.last.token, orders.requests.first.token);
+    expect(find.byKey(button, skipOffstage: false), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('offers to pay online only if the venue takes it', (

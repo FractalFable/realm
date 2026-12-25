@@ -15,6 +15,7 @@ import 'bill_closing.dart';
 import 'cash_up.dart';
 import 'checklists.dart';
 import 'event_publishing.dart';
+import 'feature_switching.dart';
 import 'fiscal_receipts.dart';
 import 'floor_section.dart';
 import 'menu_editing.dart';
@@ -42,7 +43,8 @@ class StaffShell extends StatefulWidget {
   /// Branding and what the venue offers.
   final VenueBootstrap bootstrap;
 
-  /// Called after an admin has changed the branding.
+  /// Called after an admin has changed the branding or the features, here or on
+  /// another device.
   final VoidCallback onBrandingChanged;
 
   @override
@@ -52,6 +54,10 @@ class StaffShell extends StatefulWidget {
 class _StaffShellState extends State<StaffShell> {
   String _selected = _forEveryone.first.key;
   final _more = MenuController();
+
+  /// Keeps what is on the screen when song requests are turned on or off, which
+  /// changes what is around it.
+  final _inside = GlobalKey();
 
   /// How many buttons fit at the bottom of a phone.
   static const _maxButtons = 5;
@@ -179,12 +185,18 @@ class _StaffShellState extends State<StaffShell> {
   }
 
   @override
-  Widget build(BuildContext context) => OrderListener(
-    child: BillKeeper(
-      child: FiscalKeeper(
-        child: SongKeeper(
-          isOn: widget.bootstrap.capabilities.songRequestsEnabled,
-          child: ChecklistKeeper(child: Builder(builder: _frame)),
+  Widget build(BuildContext context) => FeatureFollower(
+    onChanged: () => widget.onBrandingChanged(),
+    child: OrderListener(
+      child: BillKeeper(
+        child: FiscalKeeper(
+          child: SongKeeper(
+            isOn: widget.bootstrap.capabilities.songRequestsEnabled,
+            child: ChecklistKeeper(
+              key: _inside,
+              child: Builder(builder: _frame),
+            ),
+          ),
         ),
       ),
     ),
@@ -318,7 +330,6 @@ class _StaffShellState extends State<StaffShell> {
                           'events' => const EventPublishing(),
                           'quiz' => TriviaHosting(isAdmin: isAdmin),
                           'settings' => SettingsSection(
-                            capabilities: widget.bootstrap.capabilities,
                             isAdmin: isAdmin,
                             onBrandingChanged: widget.onBrandingChanged,
                           ),

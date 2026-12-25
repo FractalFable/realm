@@ -111,13 +111,30 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
         WidgetsBinding.instance.platformDispatcher.locale.languageCode,
   );
 
+  /// What the app shows. It follows the venue, but not while an order is on its
+  /// way: a new start would forget what was sent, and whether it arrived.
+  late VenueBootstrap _venue = widget.bootstrap;
+  bool _isOrdering = false;
+
+  @override
+  void didUpdateWidget(TavernGuestApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _follow();
+  }
+
+  void _follow() {
+    if (!_isOrdering) {
+      _venue = widget.bootstrap;
+    }
+  }
+
   /// Tables play, so a guest needs the code of one.
   bool get _canPlay =>
-      widget.tableCode != null && widget.bootstrap.capabilities.triviaEnabled;
+      widget.tableCode != null && _venue.capabilities.triviaEnabled;
 
   @override
   Widget build(BuildContext context) {
-    final VenueBootstrap(:branding, :capabilities) = widget.bootstrap;
+    final VenueBootstrap(:branding, :capabilities) = _venue;
     if (widget.showsQuizBoard && capabilities.triviaEnabled) {
       return BlocProvider(
         create: (_) => TriviaCubit(widget.triviaRepository, code: null),
@@ -132,6 +149,16 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
         (widget.tableCode != null || capabilities.takeawayEnabled);
     // Above the navigator, so that every page of an order finds them.
     return MultiBlocProvider(
+      // Starts again when an admin turns on or off what these are for. The cart is
+      // saved.
+      key: ValueKey((
+        canOrder,
+        _canPlay,
+        _canAskForSongs,
+        capabilities.eventsEnabled,
+        capabilities.paymentsEnabled,
+        capabilities.venueCodeEnabled,
+      )),
       providers: [
         BlocProvider(
           create: (_) {
@@ -184,6 +211,10 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                   : null,
               tableCode: widget.tableCode,
               needsVenueCode: capabilities.venueCodeEnabled,
+              onBusy: ({required isBusy}) => setState(() {
+                _isOrdering = isBusy;
+                _follow();
+              }),
               child: _app(branding, canOrder: true),
             )
           : _app(branding, canOrder: false),
@@ -191,8 +222,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
   }
 
   bool get _canAskForSongs =>
-      widget.bootstrap.capabilities.songRequestsEnabled &&
-      widget.tableCode != null;
+      _venue.capabilities.songRequestsEnabled && widget.tableCode != null;
 
   Widget _frame(VenueBranding branding, Widget home) => MaterialApp(
     debugShowCheckedModeBanner: false,
@@ -249,7 +279,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                             alignment: .center,
                             children: [
                               OpeningHoursButton(languageCode: languageCode),
-                              if (widget.bootstrap.capabilities.eventsEnabled)
+                              if (_venue.capabilities.eventsEnabled)
                                 EventsButton(languageCode: languageCode),
                               if (_canAskForSongs)
                                 SongsButton(languageCode: languageCode),
@@ -261,7 +291,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                             TableNotice(languageCode: languageCode),
                             TableCallButtons(languageCode: languageCode),
                             MyOrdersBar(languageCode: languageCode),
-                            if (widget.bootstrap.capabilities.paymentsEnabled)
+                            if (_venue.capabilities.paymentsEnabled)
                               BillBar(languageCode: languageCode),
                           ],
                         ],
@@ -305,6 +335,7 @@ class _Ordering extends StatelessWidget {
     required this.openPaymentPage,
     required this.tableCode,
     required this.needsVenueCode,
+    required this.onBusy,
     required this.child,
   });
 
@@ -320,6 +351,10 @@ class _Ordering extends StatelessWidget {
 
   /// Whether guests at a table show with a code that they are in the venue.
   final bool needsVenueCode;
+
+  /// Says when an order is on its way, and when the guest knows what became of
+  /// it.
+  final void Function({required bool isBusy}) onBusy;
   final Widget child;
 
   @override
@@ -387,6 +422,10 @@ class _Ordering extends StatelessWidget {
           listener: (context, _) =>
               unawaited(context.read<TableCubit>().load()),
         ),
+        BlocListener<CartCubit, CartState>(
+          listenWhen: (before, now) => _isBusy(before) != _isBusy(now),
+          listener: (_, state) => onBusy(isBusy: _isBusy(state)),
+        ),
         BlocListener<TableCubit, TableState>(
           listener: (context, _) {
             if (context.read<TableCubit>().code case final code?) {
@@ -398,6 +437,12 @@ class _Ordering extends StatelessWidget {
       child: child,
     ),
   );
+
+  static bool _isBusy(CartState state) => switch (state) {
+    CartSending() || CartUnsure() => true,
+    CartRefused() => true, // The guest still has to read why.
+    CartOpen() => false,
+  };
 }
 
 /// Shows the language, and offers the others. Each is named in itself, so that
