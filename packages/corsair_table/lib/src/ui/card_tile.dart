@@ -113,150 +113,159 @@ class BoardCardTile extends StatelessWidget {
       if (rested) 'rested',
     ];
 
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       button: onTap != null,
       label: semanticsParts.join(', '),
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: Material(
-          color: backgroundColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: BorderSide(color: borderColor, width: borderWidth),
-          ),
-          clipBehavior: .antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            onLongPress: onInspect,
-            child: Column(
-              crossAxisAlignment: .stretch,
-              children: [
-                _ColorStrip(
-                  colors: definition.colors,
-                  brightness: theme.brightness,
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.all(compact ? 4 : 6),
-                    child: Column(
-                      crossAxisAlignment: .start,
-                      children: [
-                        Row(
-                          children: [
-                            if (definition.type == .leader)
-                              _StatPill(
-                                label: 'L${definition.life ?? 0}',
-                                background: scheme.secondaryContainer,
-                                foreground: scheme.onSecondaryContainer,
-                              )
-                            else if (cost != null)
-                              _StatPill(
-                                label: '$cost',
-                                background: scheme.secondaryContainer,
-                                foreground: scheme.onSecondaryContainer,
-                              ),
-                            const Spacer(),
-                            if (definition.counter > 0)
-                              _StatPill(
-                                label: '+${definition.counter ~/ 1000}k',
-                                background: scheme.tertiaryContainer,
-                                foreground: scheme.onTertiaryContainer,
-                              )
-                            else if (rested)
-                              _StatPill(
-                                label: 'RST',
-                                background: scheme.surfaceContainerLow,
-                                foreground: scheme.onSurfaceVariant,
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          definition.name,
-                          maxLines: 2,
-                          overflow: .ellipsis,
-                          style:
-                              (compact
-                                      ? theme.textTheme.labelSmall
-                                      : theme.textTheme.labelMedium)
-                                  ?.copyWith(
-                                    color: foregroundColor,
-                                    fontWeight: .w600,
-                                    height: 1.15,
-                                  ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          definition.id,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: selected
-                                ? scheme.onPrimaryContainer
-                                : scheme.onSurfaceVariant,
-                            fontSize: compact ? 9 : 10,
+      child: AnimatedRotation(
+        turns: rested ? 0.25 : 0.0,
+        duration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: Material(
+            color: backgroundColor,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(color: borderColor, width: borderWidth),
+            ),
+            clipBehavior: .antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              onLongPress: onInspect,
+              child: Column(
+                crossAxisAlignment: .stretch,
+                children: [
+                  _ColorStrip(
+                    colors: definition.colors,
+                    brightness: theme.brightness,
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.all(compact ? 4 : 6),
+                      child: Column(
+                        crossAxisAlignment: .start,
+                        children: [
+                          Row(
+                            children: [
+                              if (definition.type == .leader)
+                                _StatPill(
+                                  label: 'L${definition.life ?? 0}',
+                                  background: scheme.secondaryContainer,
+                                  foreground: scheme.onSecondaryContainer,
+                                )
+                              else if (cost != null)
+                                _StatPill(
+                                  label: '$cost',
+                                  background: scheme.secondaryContainer,
+                                  foreground: scheme.onSecondaryContainer,
+                                ),
+                              const Spacer(),
+                              if (definition.counter > 0)
+                                _StatPill(
+                                  label: '+${definition.counter ~/ 1000}k',
+                                  background: scheme.tertiaryContainer,
+                                  foreground: scheme.onTertiaryContainer,
+                                )
+                              else if (rested)
+                                _StatPill(
+                                  label: 'RST',
+                                  background: scheme.surfaceContainerLow,
+                                  foreground: scheme.onSurfaceVariant,
+                                ),
+                            ],
                           ),
-                        ),
-                        if (definition.keywords.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            definition.name,
+                            maxLines: 2,
+                            overflow: .ellipsis,
+                            style:
+                                (compact
+                                        ? theme.textTheme.labelSmall
+                                        : theme.textTheme.labelMedium)
+                                    ?.copyWith(
+                                      color: foregroundColor,
+                                      fontWeight: .w600,
+                                      height: 1.15,
+                                    ),
+                          ),
                           const SizedBox(height: 2),
                           Text(
-                            definition.keywords
-                                .map(cardKeywordLabel)
-                                .join(' · '),
+                            definition.id,
                             maxLines: 1,
                             overflow: .ellipsis,
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: selected
                                   ? scheme.onPrimaryContainer
-                                  : scheme.primary,
-                              fontWeight: .w600,
+                                  : scheme.onSurfaceVariant,
                               fontSize: compact ? 9 : 10,
                             ),
                           ),
-                        ],
-                        const Spacer(),
-                        Row(
-                          children: [
-                            if (power != null)
-                              Flexible(
-                                child: Text(
-                                  '$power',
-                                  maxLines: 1,
-                                  overflow: .ellipsis,
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: foregroundColor,
-                                    fontWeight: .w700,
-                                  ),
-                                ),
-                              )
-                            else
-                              Flexible(
-                                child: Text(
-                                  definition.type.name.toUpperCase(),
-                                  maxLines: 1,
-                                  overflow: .ellipsis,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                    fontSize: 9,
-                                  ),
-                                ),
+                          if (definition.keywords.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              definition.keywords
+                                  .map(cardKeywordLabel)
+                                  .join(' · '),
+                              maxLines: 1,
+                              overflow: .ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: selected
+                                    ? scheme.onPrimaryContainer
+                                    : scheme.primary,
+                                fontWeight: .w600,
+                                fontSize: compact ? 9 : 10,
                               ),
-                            if (attachedEnergy > 0) ...[
-                              const SizedBox(width: 4),
-                              _StatPill(
-                                label: '+$attachedEnergy',
-                                background: scheme.primary,
-                                foreground: scheme.onPrimary,
-                              ),
-                            ],
+                            ),
                           ],
-                        ),
-                      ],
+                          const Spacer(),
+                          Row(
+                            children: [
+                              if (power != null)
+                                Flexible(
+                                  child: Text(
+                                    '$power',
+                                    maxLines: 1,
+                                    overflow: .ellipsis,
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: foregroundColor,
+                                          fontWeight: .w700,
+                                        ),
+                                  ),
+                                )
+                              else
+                                Flexible(
+                                  child: Text(
+                                    definition.type.name.toUpperCase(),
+                                    maxLines: 1,
+                                    overflow: .ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                      fontSize: 9,
+                                    ),
+                                  ),
+                                ),
+                              if (attachedEnergy > 0) ...[
+                                const SizedBox(width: 4),
+                                _StatPill(
+                                  label: '+$attachedEnergy',
+                                  background: scheme.primary,
+                                  foreground: scheme.onPrimary,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

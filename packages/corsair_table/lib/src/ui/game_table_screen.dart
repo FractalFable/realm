@@ -673,15 +673,33 @@ class _BoardZoneSection extends StatelessWidget {
             ),
           ),
           _buildPlayCardTile(context, board.leader),
-          if (board.stage case final stage?)
-            _buildPlayCardTile(context, stage)
-          else
-            _EmptySlot(label: 'Stage', compact: compact),
+          _ZoneSlotSwitcher(
+            child: board.stage != null
+                ? KeyedSubtree(
+                    key: ValueKey('zone_stage_${board.stage!.instanceId}'),
+                    child: _buildPlayCardTile(context, board.stage!),
+                  )
+                : _EmptySlot(
+                    key: const ValueKey('zone_empty_stage'),
+                    label: 'Stage',
+                    compact: compact,
+                  ),
+          ),
           for (var i = 0; i < maxCharactersInPlay; i++)
-            if (i < board.characters.length)
-              _buildPlayCardTile(context, board.characters[i])
-            else
-              _EmptySlot(label: 'Char ${i + 1}', compact: compact),
+            _ZoneSlotSwitcher(
+              child: i < board.characters.length
+                  ? KeyedSubtree(
+                      key: ValueKey(
+                        'zone_char_${board.characters[i].instanceId}',
+                      ),
+                      child: _buildPlayCardTile(context, board.characters[i]),
+                    )
+                  : _EmptySlot(
+                      key: ValueKey('zone_empty_char_$i'),
+                      label: 'Char ${i + 1}',
+                      compact: compact,
+                    ),
+            ),
         ],
       ),
     );
@@ -1004,7 +1022,33 @@ class _ZoneStatsRow extends StatelessWidget {
   }
 }
 
-class _LifeColumn extends StatelessWidget {
+class _ZoneSlotSwitcher extends StatelessWidget {
+  const _ZoneSlotSwitcher({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return AnimatedSwitcher(
+      duration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, anim) => FadeTransition(
+        opacity: anim,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.88, end: 1).animate(anim),
+          child: child,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _LifeColumn extends StatefulWidget {
   const _LifeColumn({
     required this.life,
     required this.catalog,
@@ -1018,18 +1062,61 @@ class _LifeColumn extends StatelessWidget {
   final ValueChanged<CardDefinition> onInspectFaceUp;
 
   @override
+  State<_LifeColumn> createState() => _LifeColumnState();
+}
+
+class _LifeColumnState extends State<_LifeColumn> {
+  Timer? _flashTimer;
+  int _flashDelta = 0; // <0 damage, >0 gain, 0 idle.
+
+  @override
+  void didUpdateWidget(covariant _LifeColumn oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final delta = widget.life.length - oldWidget.life.length;
+    if (delta != 0 && !MediaQuery.disableAnimationsOf(context)) {
+      _flashTimer?.cancel();
+      setState(() => _flashDelta = delta);
+      _flashTimer = Timer(const Duration(milliseconds: 350), () {
+        if (mounted) setState(() => _flashDelta = 0);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _flashTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final height = compact ? 114.0 : 136.0;
-    return DecoratedBox(
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final height = widget.compact ? 114.0 : 136.0;
+    final bg = _flashDelta < 0
+        ? scheme.errorContainer
+        : _flashDelta > 0
+        ? scheme.tertiaryContainer
+        : scheme.surfaceContainer;
+    final borderColor = _flashDelta < 0
+        ? scheme.error
+        : _flashDelta > 0
+        ? scheme.tertiary
+        : scheme.outlineVariant;
+    return AnimatedContainer(
+      key: const ValueKey('corsair_life_column'),
+      duration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
+        color: bg,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: scheme.outlineVariant),
+        border: Border.all(color: borderColor, width: _flashDelta != 0 ? 2 : 1),
       ),
       child: SizedBox(
-        width: compact ? 54 : 64,
+        width: widget.compact ? 54 : 64,
         height: height,
         child: Padding(
           padding: const EdgeInsets.all(4),
@@ -1043,7 +1130,7 @@ class _LifeColumn extends StatelessWidget {
                 ),
               ),
               Text(
-                '${life.length}',
+                '${widget.life.length}',
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: .w700,
                   color: scheme.primary,
@@ -1054,12 +1141,14 @@ class _LifeColumn extends StatelessWidget {
                 runSpacing: 2,
                 alignment: .center,
                 children: [
-                  for (final slot in life.take(5))
+                  for (final slot in widget.life.take(5))
                     if (slot.faceUp &&
                         slot.cardId != null &&
-                        catalog[slot.cardId!] != null)
+                        widget.catalog[slot.cardId!] != null)
                       GestureDetector(
-                        onTap: () => onInspectFaceUp(catalog[slot.cardId!]!),
+                        onTap: () => widget.onInspectFaceUp(
+                          widget.catalog[slot.cardId!]!,
+                        ),
                         child: const CardBackTile(
                           width: 14,
                           height: 18,
@@ -1079,7 +1168,7 @@ class _LifeColumn extends StatelessWidget {
 }
 
 class _EmptySlot extends StatelessWidget {
-  const _EmptySlot({required this.label, required this.compact});
+  const _EmptySlot({required this.label, required this.compact, super.key});
 
   final String label;
   final bool compact;
