@@ -7,10 +7,12 @@ void main() {
       ('51.4779, -0.0015', 51.4779, -0.0015),
       (' -33.856784,151.215297 ', -33.8568, 151.2153),
       ('0,0', 0, 0),
+      ('0.0001,-0.0001', 0.0001, -0.0001),
       ('-90, 180', -90, 180),
     ]) {
       final place = WeatherPlace.tryParse(text)!;
       expect((place.latitude, place.longitude), (latitude, longitude));
+      expect(WeatherPlace.tryParse(place.text), place);
     }
     expect(WeatherPlace.tryParse('1.00001,2'), WeatherPlace.tryParse('1,2'));
     expect(WeatherPlace.tryParse('1,2'), isNot(WeatherPlace.tryParse('2,1')));

@@ -56,6 +56,9 @@ class const WeatherPlace._({
 
   static double _round(double degrees) => (degrees * 10000).round() / 10000;
 
+  /// This place in the way that [tryParse] reads it.
+  String get text => '$latitude, $longitude';
+
   @override
   bool operator ==(Object other) =>
       other is WeatherPlace &&
