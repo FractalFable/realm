@@ -248,7 +248,7 @@ class LeaderboardSection extends StatelessWidget {
                     style: theme.textTheme.titleMedium,
                   ),
                 ),
-                if (loading)
+                if (loading && entries.isNotEmpty)
                   Semantics(
                     label: 'Loading leaderboard',
                     child: const SizedBox(
@@ -334,8 +334,8 @@ class _LeaderboardRow extends StatelessWidget {
         child: Row(
           spacing: 10,
           children: [
-            SizedBox(
-              width: 34,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 34),
               child: Text(
                 '#${entry.rank}',
                 style: theme.textTheme.labelLarge?.copyWith(
@@ -370,9 +370,15 @@ class _LeaderboardRow extends StatelessWidget {
   }
 }
 
-String _formatMatchMode(String mode) => switch (mode.toLowerCase()) {
-  'ranked' => 'Ranked',
-  'casual' => 'Casual',
-  'custom' || 'private' || 'room' => 'Custom',
-  _ => mode.isEmpty ? 'Match' : '${mode[0].toUpperCase()}${mode.substring(1)}',
-};
+String _formatMatchMode(String mode) {
+  final trimmed = mode.trim();
+  return switch (trimmed.toLowerCase()) {
+    'ranked' => 'Ranked',
+    'casual' => 'Casual',
+    'custom' || 'private' || 'room' => 'Custom',
+    _ =>
+      trimmed.isEmpty
+          ? 'Match'
+          : '${trimmed[0].toUpperCase()}${trimmed.substring(1)}',
+  };
+}

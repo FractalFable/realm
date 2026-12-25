@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -561,6 +563,66 @@ void main() {
       },
     );
 
+    testWidgets(
+      'leaderboard loading state shows one spinner and live mode trims blanks',
+      (tester) async {
+        final slowRepo = _PausableLeaderboardRepository()
+          ..setLiveMatches([
+            LiveMatchSummaryDto(
+              matchId: 'match-ws-mode',
+              mode: '   ',
+              p1Handle: 'Helmsman',
+              p2Handle: 'Lookout',
+              actionCount: 1,
+              startedAt: fixedNow,
+            ),
+          ])
+          ..setLeaderboard(.ranked, const [
+            LeaderboardEntryDto(
+              rank: 1000,
+              accountId: 'acct-1000',
+              handle: 'LongHorizonVoyager',
+              avatarSeed: 7,
+              mmr: 990,
+              wins: 1,
+              losses: 9,
+            ),
+          ]);
+        final slowCubit = LobbyCubit(slowRepo);
+        addTearDown(() async {
+          await slowCubit.close();
+          await slowRepo.dispose();
+        });
+        await slowCubit.load();
+        await pumpLobby(tester, cubit: slowCubit, decks: sampleDecks());
+
+        expect(find.text('Match · 1 action'), findsOneWidget);
+        expect(find.text('#1000'), findsOneWidget);
+
+        // Hold the Casual refresh in flight so modeChanged clears entries.
+        final pendingCasual = Completer<ApiResult<LeaderboardResponse>>();
+        slowRepo.nextLeaderboard = pendingCasual;
+        final switching = slowCubit.loadLeaderboard(.casual);
+        expect((slowCubit.state as LobbyReady).leaderboardLoading, isTrue);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(
+          find.byKey(const ValueKey('corsair_lobby_leaderboard_loading')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_lobby_leaderboard_spinner')),
+          findsNothing,
+        );
+        pendingCasual.complete(
+          Ok(LeaderboardResponse(mode: .casual, entries: const [])),
+        );
+        await switching;
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('satisfies Flutter accessibility guidelines', (tester) async {
       repo.activeMatch = ActiveMatchSummaryDto(
         matchId: 'match-a11y-1',
@@ -589,4 +651,21 @@ void main() {
       }
     });
   });
+}
+
+final class _PausableLeaderboardRepository extends FakeLobbyRepository {
+  Completer<ApiResult<LeaderboardResponse>>? nextLeaderboard;
+
+  @override
+  Future<ApiResult<LeaderboardResponse>> getLeaderboard({
+    QueueMode mode = .ranked,
+    int limit = 25,
+  }) {
+    final completer = nextLeaderboard;
+    if (completer != null) {
+      nextLeaderboard = null;
+      return completer.future;
+    }
+    return super.getLeaderboard(mode: mode, limit: limit);
+  }
 }
