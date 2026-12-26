@@ -13,7 +13,7 @@ void main() {
     // The reverse proxy serves this app and the API from one origin.
     config: ClientEndpointConfig.resolve(
       explicitOverride: server.isEmpty ? null : Uri.parse(server),
-      webOrigin: Uri.parse(Uri.base.origin),
+      webOrigin: server.isEmpty ? Uri.parse(Uri.base.origin) : null,
     ),
   );
   runApp(

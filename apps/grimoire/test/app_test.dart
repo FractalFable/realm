@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -17,13 +18,15 @@ Widget app(
   AppBootstrap bootstrap, {
   Brightness? brightness,
   FakeAuthRepository? auth,
+  FakeVaultRepository? vault,
+  MemoryStorage? storage,
   Key? key,
 }) => GrimoireApp(
   key: key,
   bootstrap: bootstrap,
   authRepository: auth ?? FakeAuthRepository(),
-  vaultRepository: FakeVaultRepository(),
-  storage: MemoryStorage(),
+  vaultRepository: vault ?? FakeVaultRepository(),
+  storage: storage ?? MemoryStorage(),
   brightness: brightness,
 );
 
@@ -42,6 +45,71 @@ const ana = SessionDto(
 
 Finder byKey(String key) => find.byKey(ValueKey(key));
 
+Future<void> tap(WidgetTester tester, String key) async {
+  await tester.ensureVisible(byKey(key));
+  await tester.tap(byKey(key));
+  await tester.pumpAndSettle();
+}
+
+/// Signs Ana in, sets up her notes, and opens them.
+Future<void> openNotes(
+  WidgetTester tester,
+  FakeVaultRepository vault,
+  MemoryStorage storage,
+) async {
+  await tester.binding.setSurfaceSize(const Size(1280, 800));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    app(
+      keeper,
+      auth: FakeAuthRepository(session: ana),
+      vault: vault,
+      storage: storage,
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    byKey('grimoire_vault_newPassphrase_field'),
+    'moss-lantern-owl',
+  );
+  await tester.tap(byKey('grimoire_vault_submit_button'));
+  await tester.pump();
+  expect(byKey('grimoire_gate_sign_out'), findsNothing);
+  // The encryption is real, and takes real time.
+  for (
+    var i = 0;
+    i < 100 && byKey('grimoire_vault_written_down').evaluate().isEmpty;
+    i++
+  ) {
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+    );
+  }
+  await tester.pumpAndSettle();
+  expect(byKey('grimoire_gate_sign_out'), findsNothing);
+  await tap(tester, 'grimoire_vault_written_down');
+  await tap(tester, 'grimoire_vault_confirm_button');
+}
+
+/// Gives what is saved outside of the test's clock the time it needs.
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+  }
+  await tester.pumpAndSettle();
+}
+
+Future<void> writeNote(WidgetTester tester) async {
+  await tap(tester, 'grimoire_new_note_button');
+  await tester.enterText(byKey('grimoire_new_note_title'), 'Herbs');
+  await tap(tester, 'grimoire_new_note_submit');
+  await settle(tester);
+}
+
 void main() {
   testWidgets('a server that keeps notes asks who it is, and then for the '
       'passphrase', (tester) async {
@@ -57,6 +125,74 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Choose a passphrase for your notes'), findsOneWidget);
     expect(byKey('grimoire_scaffold'), findsNothing);
+  });
+
+  testWidgets('whoever is next can sign in although the notes are locked', (
+    tester,
+  ) async {
+    await openNotes(tester, FakeVaultRepository(), MemoryStorage());
+    await tap(tester, 'grimoire_lock_button');
+    await settle(tester);
+    expect(find.text('Unlock your notes'), findsOneWidget);
+    await tap(tester, 'grimoire_gate_sign_out');
+    expect(byKey('auth_email_field'), findsOneWidget);
+  });
+
+  testWidgets('asks before text is lost that is stored nowhere', (
+    tester,
+  ) async {
+    final vault = FakeVaultRepository();
+    final storage = MemoryStorage();
+    await openNotes(tester, vault, storage);
+    storage.room = 0;
+    vault.savesFail = true;
+    await writeNote(tester);
+
+    await tester.tap(byKey('grimoire_lock_button'));
+    await settle(tester);
+    expect(find.text('Some text is not saved'), findsOneWidget);
+    await tap(tester, 'grimoire_stay');
+    expect(find.text('Herbs'), findsWidgets);
+
+    await tap(tester, 'grimoire_account_menu');
+    await tester.tap(byKey('grimoire_sign_out'));
+    await settle(tester);
+    expect(find.text('Some text is not saved'), findsOneWidget);
+    expect(find.text('Herbs'), findsWidgets);
+    await tap(tester, 'grimoire_leave_anyway');
+    await settle(tester);
+    expect(byKey('auth_email_field'), findsOneWidget);
+  });
+
+  testWidgets('locks without a question once this device has the text', (
+    tester,
+  ) async {
+    final vault = FakeVaultRepository();
+    await openNotes(tester, vault, MemoryStorage());
+    vault.savesFail = true;
+    await writeNote(tester);
+    await tester.tap(byKey('grimoire_lock_button'));
+    await settle(tester);
+    expect(find.text('Unlock your notes'), findsOneWidget);
+  });
+
+  testWidgets('says that it still saves, and leaves only once', (tester) async {
+    final vault = FakeVaultRepository();
+    await openNotes(tester, vault, MemoryStorage());
+    await writeNote(tester);
+    final answer = Completer<void>();
+    vault.delay = answer.future;
+    await tester.enterText(find.byType(EditableText).last, 'Thyme');
+    await tester.tap(byKey('grimoire_lock_button'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.textContaining('Saving your notes first'), findsOneWidget);
+    await tester.tap(byKey('grimoire_lock_button'));
+    await tester.pump();
+    expect(find.text('Unlock your notes'), findsNothing);
+    answer.complete();
+    await settle(tester);
+    expect(find.text('Unlock your notes'), findsOneWidget);
+    expect(find.textContaining('Saving your notes first'), findsNothing);
   });
 
   testWidgets('the link for the first account opens its form', (tester) async {

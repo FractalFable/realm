@@ -452,10 +452,12 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   Future<void> flush() => _run(_saveAll);
 
   /// The same, and also waits for a delete that is on its way. Use it before the
-  /// vault is locked.
-  Future<void> finish() async {
+  /// vault is locked. Returns whether the server or this device has all text;
+  /// if not, the rest is only on the page.
+  Future<bool> finish() async {
     await flush();
     await _lastDelete;
+    return _changed.isEmpty && _vaultStore.unstoredNoteIds.isEmpty;
   }
 
   /// Only one of these runs at a time. Each ends with [_saveAll], so whoever

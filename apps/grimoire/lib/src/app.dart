@@ -109,12 +109,16 @@ class _GrimoireAppState extends State<GrimoireApp> {
         return vault;
       },
       child: VaultGate(
-        builder: (context, store) => Workspace(
-          store: store,
-          bootstrap: widget.bootstrap,
-          onLock: () => unawaited(context.read<VaultCubit>().lock()),
-          actions: const [AccountMenu()],
-        ),
+        footer: const SignOutButton(),
+        builder: (context, store) {
+          final vault = context.read<VaultCubit>();
+          return Workspace(
+            store: store,
+            bootstrap: widget.bootstrap,
+            onLock: () => unawaited(vault.lock()),
+            actions: const [AccountMenu()],
+          );
+        },
       ),
     ),
   );

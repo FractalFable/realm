@@ -8,6 +8,7 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/grimoire_workspace_cubit.dart';
+import 'leave_notes.dart';
 import 'note_text_fields.dart';
 
 /// Responsive, white-label workspace screen for Grimoire E2EE interactive
@@ -116,8 +117,9 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
                     tooltip: 'Lock vault',
                     icon: const Icon(RealmIcons.lock),
                     onPressed: () async {
-                      await cubit.finish();
-                      onLock();
+                      if (await mayLeaveNotes(context)) {
+                        onLock();
+                      }
                     },
                   ),
                 ),

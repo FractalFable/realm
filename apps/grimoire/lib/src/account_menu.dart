@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:grimoire_notes/grimoire_notes.dart';
 import 'package:grimoire_vault/grimoire_vault.dart';
 import 'package:realm_auth_ui/realm_auth_ui.dart';
@@ -63,9 +62,25 @@ class AccountMenu extends StatelessWidget {
 
   static Future<void> _signOut(BuildContext context) async {
     // The server only takes notes from someone who is signed in.
-    await context.read<GrimoireWorkspaceCubit>().finish();
-    if (context.mounted) {
+    if (await mayLeaveNotes(context) && context.mounted) {
       await signOutHere(context);
     }
   }
+}
+
+/// Signs out while the notes are closed, for whoever is next on this device.
+class SignOutButton extends StatelessWidget {
+  /// Creates a button for below the forms that open the notes.
+  const SignOutButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    identifier: 'grimoire_gate_sign_out',
+    child: RealmButton.quiet(
+      key: const ValueKey('grimoire_gate_sign_out'),
+      icon: const Icon(RealmIcons.signOut),
+      onPressed: () => signOutHere(context),
+      child: const Text('Sign out'),
+    ),
+  );
 }

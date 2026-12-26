@@ -15,10 +15,26 @@ import 'vault_form.dart';
 /// Needs a [VaultCubit] above it.
 class VaultGate extends StatelessWidget {
   /// Creates a gate in front of what [builder] makes of the open vault.
-  const VaultGate({required this.builder, super.key});
+  const VaultGate({required this.builder, super.key, this.footer});
 
   /// Shows the notes of the store.
   final Widget Function(BuildContext context, LocalVaultStore store) builder;
+
+  /// Shown below the forms, such as a button to sign out. It is away while a
+  /// form is being sent and while the recovery key is shown, because the key
+  /// would be lost.
+  final Widget? footer;
+
+  Widget _page(Widget child, {bool isBusy = false}) => RealmPage(
+    child: RealmFormPage(
+      child: Column(
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
+        spacing: 8,
+        children: [child, if (!isBusy) ?footer],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => BlocConsumer<VaultCubit, VaultState>(
@@ -39,31 +55,28 @@ class VaultGate extends StatelessWidget {
       VaultLoading() => const RealmPage(
         child: Center(child: RealmSpinner(semanticsLabel: 'Loading')),
       ),
-      VaultFailure() => const RealmPage(
-        child: RealmFormPage(child: _Failure()),
-      ),
-      VaultMissing(:final isBusy, :final problem) => RealmPage(
-        child: RealmFormPage(
-          child: VaultForm(
-            title: 'Choose a passphrase for your notes',
-            intro:
-                'Your notes are locked with it before they leave this device, so '
-                'the server cannot read them. It is not the password that you '
-                'sign in with, and nobody can reset it for you.',
-            fields: const [.newPassphrase],
-            submitLabel: 'Continue',
-            isBusy: isBusy,
-            problem: problem,
-            onSubmit: (values) => context.read<VaultCubit>().create(
-              values[VaultField.newPassphrase]!,
-            ),
+      VaultFailure() => _page(const _Failure()),
+      VaultMissing(:final isBusy, :final problem) => _page(
+        isBusy: isBusy,
+        VaultForm(
+          title: 'Choose a passphrase for your notes',
+          intro:
+              'Your notes are locked with it before they leave this device, so '
+              'the server cannot read them. It is not the password that you '
+              'sign in with, and nobody can reset it for you.',
+          fields: const [.newPassphrase],
+          submitLabel: 'Continue',
+          isBusy: isBusy,
+          problem: problem,
+          onSubmit: (values) => context.read<VaultCubit>().create(
+            values[VaultField.newPassphrase]!,
           ),
         ),
       ),
       VaultRecoveryKeyShown(:final recoveryKey) => RealmPage(
         child: RealmFormPage(child: _RecoveryKey(recoveryKey)),
       ),
-      VaultLocked() => RealmPage(child: RealmFormPage(child: _Unlock(state))),
+      VaultLocked(:final isBusy) => _page(isBusy: isBusy, _Unlock(state)),
     },
   );
 }
