@@ -20,7 +20,7 @@ class SetupScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AuthStrings.of(context);
     return RealmPage(
-      child: AuthFormPage(
+      child: RealmFormPage(
         child: AuthForm(
           title: strings.setupTitle,
           intro: strings.setupIntro,
@@ -58,7 +58,7 @@ class InviteScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AuthStrings.of(context);
     return RealmPage(
-      child: AuthFormPage(
+      child: RealmFormPage(
         child: AuthForm(
           title: strings.inviteTitle,
           intro: strings.inviteIntro,

@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_auth_ui/realm_auth_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
-import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 
 import '../sample_session.dart';
-import 'pump_staff_app.dart';
+import 'pump_app.dart';
 
 void main() {
   final ended = ApiError(code: .notFound, message: 'This link has ended.');
@@ -20,7 +20,7 @@ void main() {
     final staff = FakeAuthRepository();
     staff.errors['completeSetup'] = [ended];
     var isDone = false;
-    final session = await pumpStaffApp(
+    final session = await pumpApp(
       tester,
       staff,
       home: SetupScreen(token: 'secret', onDone: () => isDone = true),
@@ -50,12 +50,12 @@ void main() {
     // The server knows the email too, which is no good password either.
     staff.errors['acceptInvite'] = [ended, refusal('tooCommon')];
     var isDone = false;
-    await pumpStaffApp(
+    await pumpApp(
       tester,
       staff,
       home: InviteScreen(token: 'secret', onDone: () => isDone = true),
     );
-    expect(byKey('tavern_auth_email_field'), findsNothing);
+    expect(byKey('auth_email_field'), findsNothing);
     await enter(tester, 'newPassword', goodPassword);
     await submit(tester);
     expect(find.textContaining('This link has expired'), findsOneWidget);
@@ -74,7 +74,7 @@ void main() {
       InviteScreen(token: 'secret', onDone: () {}),
     );
     addTearDown(screen.dispose);
-    final session = await pumpStaffApp(
+    final session = await pumpApp(
       tester,
       staff,
       home: ValueListenableBuilder(
@@ -86,7 +86,7 @@ void main() {
     staff
       ..delay = late.future
       ..session = boss;
-    await tester.tap(byKey('tavern_auth_submit_button'));
+    await tester.tap(byKey('auth_submit_button'));
     await tester.pump();
     screen.value = const SizedBox();
     await tester.pump();
@@ -98,7 +98,7 @@ void main() {
   testWidgets('a session that ended is noticed', (tester) async {
     final staff = FakeAuthRepository(session: ana);
     staff.errors['acceptInvite'] = [wrongLogin];
-    final session = await pumpStaffApp(
+    final session = await pumpApp(
       tester,
       staff,
       home: InviteScreen(token: 'secret', onDone: () {}),
@@ -112,7 +112,7 @@ void main() {
   testWidgets('works again if the session ended at once', (tester) async {
     final staff = FakeAuthRepository(session: ana);
     var done = 0;
-    final session = await pumpStaffApp(
+    final session = await pumpApp(
       tester,
       staff,
       home: InviteScreen(token: 'secret', onDone: () => done++),
@@ -131,7 +131,7 @@ void main() {
   ) async {
     tester.platformDispatcher.localeTestValue = const Locale('sl');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
-    await pumpStaffApp(
+    await pumpApp(
       tester,
       FakeAuthRepository(),
       home: SetupScreen(token: 'secret', onDone: () {}),
@@ -153,7 +153,7 @@ void main() {
   ]) {
     testWidgets('is accessible, ${brightness.name} at $size', (tester) async {
       final semantics = tester.ensureSemantics();
-      await pumpStaffApp(
+      await pumpApp(
         tester,
         FakeAuthRepository(),
         home: SetupScreen(token: 'secret', onDone: () {}),

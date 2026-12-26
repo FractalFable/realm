@@ -192,14 +192,14 @@ class _FieldsState extends State<_Fields> {
                   liveRegion: true,
                   child: Text(
                     form.explain(error),
-                    key: const ValueKey('tavern_auth_error'),
+                    key: const ValueKey('auth_error'),
                     style: TextStyle(color: context.colors.danger),
                   ),
                 ),
               Semantics(
-                identifier: 'tavern_auth_submit_button',
+                identifier: 'auth_submit_button',
                 child: RealmButton(
-                  key: const ValueKey('tavern_auth_submit_button'),
+                  key: const ValueKey('auth_submit_button'),
                   onPressed: isBusy ? null : _submit,
                   child: isBusy
                       ? SizedBox.square(
@@ -211,9 +211,9 @@ class _FieldsState extends State<_Fields> {
               ),
               if (form.onCancel case final onCancel?)
                 Semantics(
-                  identifier: 'tavern_auth_cancel_button',
+                  identifier: 'auth_cancel_button',
                   child: RealmButton.quiet(
-                    key: const ValueKey('tavern_auth_cancel_button'),
+                    key: const ValueKey('auth_cancel_button'),
                     onPressed: isBusy ? null : onCancel,
                     child: Text(strings.cancel),
                   ),
@@ -231,7 +231,7 @@ class _FieldsState extends State<_Fields> {
     String? serverError, {
     required bool isEnabled,
   }) {
-    final name = 'tavern_auth_${field.name}_field';
+    final name = 'auth_${field.name}_field';
     final isEmail = field == .email;
     final toggleLabel = _isPasswordVisible
         ? strings.hidePassword
@@ -318,31 +318,4 @@ class _FieldsState extends State<_Fields> {
       },
     };
   }
-}
-
-/// Puts a form in the middle of the screen, also on a phone with its keyboard
-/// open.
-class AuthFormPage extends StatelessWidget {
-  /// Creates a card with [child] in front of a forest.
-  const AuthFormPage({required this.child, super.key});
-
-  /// The form.
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => ForestScene(
-    child: SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: RealmCard(
-              child: Padding(padding: const EdgeInsets.all(20), child: child),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }

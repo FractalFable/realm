@@ -2,39 +2,39 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_auth_ui/realm_auth_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
-import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 
 import '../sample_session.dart';
-import 'pump_staff_app.dart';
+import 'pump_app.dart';
 
 void main() {
   testWidgets('signs out with one tap', (tester) async {
-    await pumpStaffApp(tester, FakeAuthRepository(session: ana));
-    await tap(tester, 'tavern_auth_sign_out_button');
+    await pumpApp(tester, FakeAuthRepository(session: ana));
+    await tap(tester, 'auth_sign_out_button');
     expect(find.text('Orders'), findsNothing);
-    expect(byKey('tavern_auth_email_field'), findsOneWidget);
+    expect(byKey('auth_email_field'), findsOneWidget);
     expect(find.textContaining('You were signed out'), findsNothing);
   });
 
   testWidgets('says so if signing out fails', (tester) async {
     final staff = FakeAuthRepository(session: ana, name: 'Ana');
     staff.errors['signOut'] = [offline];
-    await pumpStaffApp(tester, staff);
-    await tap(tester, 'tavern_auth_sign_out_button');
+    await pumpApp(tester, staff);
+    await tap(tester, 'auth_sign_out_button');
     expect(find.textContaining('You are still signed in'), findsOneWidget);
     expect(find.text('Ana'), findsOneWidget);
     // No longer true once it worked.
-    await tap(tester, 'tavern_auth_sign_out_button');
+    await tap(tester, 'auth_sign_out_button');
     expect(find.textContaining('You are still signed in'), findsNothing);
-    expect(byKey('tavern_auth_email_field'), findsOneWidget);
+    expect(byKey('auth_email_field'), findsOneWidget);
   });
 
   group('changing the password', () {
     const next = 'soba z razgledom';
     Future<void> open(WidgetTester tester, FakeAuthRepository staff) async {
-      await pumpStaffApp(tester, staff);
-      await tap(tester, 'tavern_auth_change_password_button');
+      await pumpApp(tester, staff);
+      await tap(tester, 'auth_change_password_button');
     }
 
     Future<void> change(WidgetTester tester, {String to = next}) async {
@@ -56,7 +56,7 @@ void main() {
       await change(tester);
       expect(find.text('This password is wrong.'), findsOneWidget);
       await change(tester);
-      expect(byKey('tavern_auth_change_password_dialog'), findsNothing);
+      expect(byKey('auth_change_password_dialog'), findsNothing);
       expect(find.text('Your password is changed.'), findsOneWidget);
       expect(find.text('Orders'), findsOneWidget);
       final (_, request) = staff.calls.lastWhere(
@@ -78,8 +78,8 @@ void main() {
       }
       final methods = staff.calls.map((call) => call.$1);
       expect(methods, isNot(contains('changePassword')));
-      await tap(tester, 'tavern_auth_cancel_button');
-      expect(byKey('tavern_auth_change_password_dialog'), findsNothing);
+      await tap(tester, 'auth_cancel_button');
+      expect(byKey('auth_change_password_dialog'), findsNothing);
     });
 
     testWidgets('ends with the session after too many tries', (tester) async {
@@ -88,8 +88,8 @@ void main() {
       await open(tester, staff);
       staff.session = null;
       await change(tester);
-      expect(byKey('tavern_auth_change_password_dialog'), findsNothing);
-      expect(byKey('tavern_auth_email_field'), findsOneWidget);
+      expect(byKey('auth_change_password_dialog'), findsNothing);
+      expect(byKey('auth_email_field'), findsOneWidget);
     });
 
     testWidgets('goes back to signing in if the session ends just then', (
@@ -99,8 +99,8 @@ void main() {
       await open(tester, staff);
       staff.errors['myProfile'] = [wrongLogin];
       await change(tester);
-      expect(byKey('tavern_auth_email_field'), findsOneWidget);
-      expect(byKey('tavern_auth_change_password_dialog'), findsNothing);
+      expect(byKey('auth_email_field'), findsOneWidget);
+      expect(byKey('auth_change_password_dialog'), findsNothing);
     });
 
     testWidgets('cannot be called off while the server works on it', (
@@ -112,12 +112,12 @@ void main() {
       await enter(tester, 'newPassword', next);
       final late = Completer<void>();
       staff.delay = late.future;
-      await tester.tap(byKey('tavern_auth_submit_button'));
+      await tester.tap(byKey('auth_submit_button'));
       await tester.pump();
-      await tester.tap(byKey('tavern_auth_cancel_button'));
+      await tester.tap(byKey('auth_cancel_button'));
       await tester.tapAt(const Offset(5, 5)); // Outside the dialog.
       await tester.pump(const Duration(seconds: 1));
-      expect(byKey('tavern_auth_change_password_dialog'), findsOneWidget);
+      expect(byKey('auth_change_password_dialog'), findsOneWidget);
       late.complete();
       await tester.pumpAndSettle();
       expect(find.text('Your password is changed.'), findsOneWidget);
@@ -128,13 +128,13 @@ void main() {
         tester,
       ) async {
         final semantics = tester.ensureSemantics();
-        await pumpStaffApp(
+        await pumpApp(
           tester,
           FakeAuthRepository(session: ana),
           brightness: brightness,
           size: const Size(320, 568),
         );
-        await tap(tester, 'tavern_auth_change_password_button');
+        await tap(tester, 'auth_change_password_button');
         await expectAccessible(tester);
         semantics.dispose();
       });
@@ -147,7 +147,7 @@ void main() {
           .widget<EditableText>(find.byType(EditableText).first)
           .obscureText;
       expect(isHidden(), isTrue);
-      await tap(tester, 'tavern_auth_password_field_toggle');
+      await tap(tester, 'auth_password_field_toggle');
       expect(isHidden(), isFalse);
       await expectAccessible(tester);
       semantics.dispose();

@@ -1,12 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_auth_ui/realm_auth_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
-import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 
 import '../sample_session.dart';
-import 'pump_staff_app.dart';
+import 'pump_app.dart';
 
 void main() {
   Future<void> signIn(WidgetTester tester, FakeAuthRepository staff) async {
@@ -18,7 +18,7 @@ void main() {
 
   testWidgets('lets staff in after signing in', (tester) async {
     final staff = FakeAuthRepository(name: 'Ana');
-    await pumpStaffApp(tester, staff);
+    await pumpApp(tester, staff);
     expect(find.text('Example Venue'), findsOneWidget);
     expect(find.text('Orders'), findsNothing);
     await signIn(tester, staff);
@@ -31,7 +31,7 @@ void main() {
 
   testWidgets('says what is missing without asking the server', (tester) async {
     final staff = FakeAuthRepository();
-    await pumpStaffApp(tester, staff);
+    await pumpApp(tester, staff);
     await submit(tester);
     expect(
       find.text('Enter a valid email address, without letters such as č or ž.'),
@@ -49,7 +49,7 @@ void main() {
       offline,
       ApiError(code: .notFound, message: 'No route.'),
     ];
-    await pumpStaffApp(tester, staff);
+    await pumpApp(tester, staff);
     for (final text in [
       'The email or the password is wrong.',
       'Too many attempts. Try again in a few minutes.',
@@ -61,7 +61,7 @@ void main() {
     }
     await enter(tester, 'password', 'x');
     await tester.pump();
-    expect(byKey('tavern_auth_error'), findsNothing);
+    expect(byKey('auth_error'), findsNothing);
     await signIn(tester, staff);
     expect(find.text('Orders'), findsOneWidget);
   });
@@ -69,7 +69,7 @@ void main() {
   testWidgets('works again if the browser kept no cookie', (tester) async {
     final staff = FakeAuthRepository();
     staff.errors['myProfile'] = [wrongLogin];
-    await pumpStaffApp(tester, staff);
+    await pumpApp(tester, staff);
     await signIn(tester, staff);
     expect(find.textContaining('You were signed out.'), findsOneWidget);
     await signIn(tester, staff);
@@ -79,9 +79,9 @@ void main() {
   testWidgets('can retry when the server is gone', (tester) async {
     final staff = FakeAuthRepository(session: ana);
     staff.errors['resume'] = [offline];
-    await pumpStaffApp(tester, staff);
+    await pumpApp(tester, staff);
     expect(find.textContaining('could not reach'), findsOneWidget);
-    await tap(tester, 'tavern_auth_retry_button');
+    await tap(tester, 'auth_retry_button');
     expect(find.text('Orders'), findsOneWidget);
   });
 
@@ -90,12 +90,8 @@ void main() {
   ) async {
     var now = DateTime.utc(2030);
     void wait(int minutes) => now = now.add(Duration(minutes: minutes));
-    await pumpStaffApp(
-      tester,
-      FakeAuthRepository(session: ana),
-      clock: () => now,
-    );
-    await tap(tester, 'tavern_auth_change_password_button');
+    await pumpApp(tester, FakeAuthRepository(session: ana), clock: () => now);
+    await tap(tester, 'auth_change_password_button');
     // Touches and keys in the dialog count.
     wait(29);
     await tester.tap(find.text('Change password'));
@@ -103,18 +99,18 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
     wait(29);
     await tester.pump(const Duration(seconds: 15));
-    expect(byKey('tavern_auth_change_password_dialog'), findsOneWidget);
+    expect(byKey('auth_change_password_dialog'), findsOneWidget);
     wait(1);
     await tester.pump(const Duration(seconds: 15));
     await tester.pumpAndSettle();
-    expect(byKey('tavern_auth_change_password_dialog'), findsNothing);
+    expect(byKey('auth_change_password_dialog'), findsNothing);
     expect(find.text('Orders'), findsNothing);
-    expect(byKey('tavern_auth_email_field'), findsOneWidget);
+    expect(byKey('auth_email_field'), findsOneWidget);
   });
 
   testWidgets('starts anew for the next person', (tester) async {
     final staff = FakeAuthRepository(session: ana);
-    final session = await pumpStaffApp(
+    final session = await pumpApp(
       tester,
       staff,
       home: const AuthGate(
@@ -145,7 +141,7 @@ void main() {
   ) async {
     for (final session in [ana, null]) {
       await tester.pumpWidget(const SizedBox());
-      await pumpStaffApp(
+      await pumpApp(
         tester,
         FakeAuthRepository(session: session)
           ..delay = Future.delayed(const Duration(seconds: 1)),
@@ -157,7 +153,7 @@ void main() {
       final isSignedIn = session != null;
       expect(find.text('Order 4'), isSignedIn ? findsOneWidget : findsNothing);
       expect(
-        byKey('tavern_auth_email_field'),
+        byKey('auth_email_field'),
         isSignedIn ? findsNothing : findsOneWidget,
       );
     }
@@ -166,7 +162,7 @@ void main() {
   testWidgets('speaks Slovenian', (tester) async {
     tester.platformDispatcher.localeTestValue = const Locale('sl');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
-    await pumpStaffApp(tester, FakeAuthRepository());
+    await pumpApp(tester, FakeAuthRepository());
     expect(find.text('Prijava'), findsNWidgets(2));
   });
 
@@ -178,7 +174,7 @@ void main() {
     testWidgets('is accessible, ${brightness.name} at $size', (tester) async {
       final semantics = tester.ensureSemantics();
       final staff = FakeAuthRepository(name: 'Ana Marija ' * 7);
-      await pumpStaffApp(
+      await pumpApp(
         tester,
         staff,
         brightness: brightness,

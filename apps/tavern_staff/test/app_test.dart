@@ -144,7 +144,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ana'), findsOneWidget);
     await tester.tap(find.text('Bills'));
-    await tester.tap(find.byKey(const ValueKey('tavern_auth_sign_out_button')));
+    await tester.tap(find.byKey(const ValueKey('auth_sign_out_button')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('tavern_staff_scaffold')), findsNothing);
     expect(find.text('Example Venue'), findsOneWidget);
@@ -632,19 +632,19 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(server.device, FakePushDevice.sample);
-    await tester.tap(find.byKey(const ValueKey('tavern_auth_sign_out_button')));
+    await tester.tap(find.byKey(const ValueKey('auth_sign_out_button')));
     await tester.pumpAndSettle();
     server.device = null; // The server forgets it with the session.
     await tester.enterText(
-      find.byKey(const ValueKey('tavern_auth_email_field')),
+      find.byKey(const ValueKey('auth_email_field')),
       'ana@example.com',
     );
     await tester.enterText(
-      find.byKey(const ValueKey('tavern_auth_password_field')),
+      find.byKey(const ValueKey('auth_password_field')),
       'kava ob petih',
     );
     staff.session = _signedIn().session;
-    await tester.tap(find.byKey(const ValueKey('tavern_auth_submit_button')));
+    await tester.tap(find.byKey(const ValueKey('auth_submit_button')));
     await tester.pumpAndSettle();
     expect(server.device, FakePushDevice.sample);
   });
@@ -701,10 +701,10 @@ void main() {
     expect(server.device, FakePushDevice.sample);
     server.device = null; // The admin's invite has ended the session.
     await tester.enterText(
-      find.byKey(const ValueKey('tavern_auth_newPassword_field')),
+      find.byKey(const ValueKey('auth_newPassword_field')),
       'kava ob petih',
     );
-    await tester.tap(find.byKey(const ValueKey('tavern_auth_submit_button')));
+    await tester.tap(find.byKey(const ValueKey('auth_submit_button')));
     await tester.pumpAndSettle();
     expect(server.device, FakePushDevice.sample);
   });
@@ -760,16 +760,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final email = find.byKey(const ValueKey('tavern_auth_email_field'));
+      final email = find.byKey(const ValueKey('auth_email_field'));
       if (call == 'completeSetup') {
         await tester.enterText(email, 'ana@example.com');
       }
       await tester.enterText(
-        find.byKey(const ValueKey('tavern_auth_newPassword_field')),
+        find.byKey(const ValueKey('auth_newPassword_field')),
         'kava ob petih',
       );
       staff.session = _signedIn().session;
-      await tester.tap(find.byKey(const ValueKey('tavern_auth_submit_button')));
+      await tester.tap(find.byKey(const ValueKey('auth_submit_button')));
       await tester.pumpAndSettle();
       final (method, request) = staff.calls[1]; // After looking for a session.
       expect(method, call);
@@ -891,8 +891,8 @@ void main() {
     await tester.pumpAndSettle();
     await tap(find.text('More'));
     await tap(find.text('Staff'));
-    await tester.enterText(key('tavern_auth_password_field'), 'kava ob petih');
-    await tap(key('tavern_auth_submit_button'));
+    await tester.enterText(key('auth_password_field'), 'kava ob petih');
+    await tap(key('auth_submit_button'));
     expect(find.text('Ana · You · Admin'), findsOneWidget);
 
     await tap(key('tavern_staff_admin_menu_a1'));
@@ -900,7 +900,7 @@ void main() {
     await tester.enterText(key('tavern_staff_admin_name_field'), 'Ana N.');
     auth.name = 'Ana N.';
     await tap(key('tavern_staff_admin_save_button'));
-    final name = tester.widget<Text>(key('tavern_auth_signed_in_name'));
+    final name = tester.widget<Text>(key('auth_signed_in_name'));
     expect(name.data, 'Ana N.');
 
     // The server no longer counts the password.
@@ -914,7 +914,7 @@ void main() {
     );
     await tap(key('tavern_staff_admin_save_button'));
     expect(key('tavern_staff_admin_add_dialog'), findsNothing);
-    expect(key('tavern_auth_password_field'), findsOneWidget);
+    expect(key('auth_password_field'), findsOneWidget);
 
     // Someone else has taken the role away.
     auth.session = auth.session!.copyWith(role: .member);
@@ -1452,9 +1452,9 @@ void main() {
     final session = auth.session;
     await tap(find.text('Sign out'));
     auth.session = session;
-    await tester.enterText(key('tavern_auth_email_field'), 'ana@example.com');
-    await tester.enterText(key('tavern_auth_password_field'), 'kava ob petih');
-    await tap(key('tavern_auth_submit_button'));
+    await tester.enterText(key('auth_email_field'), 'ana@example.com');
+    await tester.enterText(key('auth_password_field'), 'kava ob petih');
+    await tap(key('auth_submit_button'));
     await openAssistant();
     expect(find.text('OK.'), findsNothing);
     await ask();
@@ -1544,8 +1544,8 @@ void main() {
     await tester.ensureVisible(key('tavern_staff_api_keys'));
     await tester.pumpAndSettle();
     await tap(key('tavern_staff_api_keys'));
-    await tester.enterText(key('tavern_auth_password_field'), 'kava ob petih');
-    await tap(key('tavern_auth_submit_button'));
+    await tester.enterText(key('auth_password_field'), 'kava ob petih');
+    await tap(key('auth_submit_button'));
     await tap(key('tavern_integrations_edit_aiLlm'));
     await tester.enterText(key('tavern_integrations_model_field'), 'example');
     await tester.enterText(key('tavern_integrations_api_key_field'), 'new-key');
@@ -1557,7 +1557,7 @@ void main() {
     integrations.errors.add(ApiError(code: .forbidden, message: 'Confirm.'));
     await tap(key('tavern_integrations_delete_aiLlm'));
     await tap(key('tavern_integrations_confirm_button'));
-    expect(key('tavern_auth_password_field'), findsOneWidget);
+    expect(key('auth_password_field'), findsOneWidget);
 
     await tap(key('tavern_staff_settings_back'));
     await tester.scrollUntilVisible(key('tavern_staff_api_keys'), 100);
@@ -1708,7 +1708,7 @@ void main() {
       auth.session = auth.session!.copyWith(isElevated: false);
       await context.read<SessionCubit>().refresh();
       await tester.pumpAndSettle();
-      expect(key('tavern_auth_password_field'), findsOneWidget);
+      expect(key('auth_password_field'), findsOneWidget);
       await tap(key('tavern_staff_settings_back'));
       await tester.scrollUntilVisible(key('tavern_staff_till'), 100);
       expect(key('tavern_staff_till'), findsOneWidget);
@@ -1897,7 +1897,7 @@ void main() {
       final list = find.byKey(const ValueKey('tavern_board_list'));
       expect(tester.getSize(list).height, greaterThan(300));
       expect(
-        find.byKey(const ValueKey('tavern_auth_sign_out_button')).hitTestable(),
+        find.byKey(const ValueKey('auth_sign_out_button')).hitTestable(),
         findsOneWidget,
       );
       final last = find.text('Settings');
@@ -2064,7 +2064,7 @@ void main() {
       find.descendant(of: badge, matching: find.text('3')),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('tavern_auth_sign_out_button')));
+    await tester.tap(find.byKey(const ValueKey('auth_sign_out_button')));
     await tester.pumpAndSettle();
     expect(orders.isListening, isFalse);
   });
@@ -2313,7 +2313,7 @@ void main() {
     auth.session = null;
     tickets.errors.add(ApiError(code: .unauthorized, message: 'Who?'));
     await tap('tavern_tickets_done_1');
-    expect(key('tavern_auth_email_field'), findsOneWidget);
+    expect(key('auth_email_field'), findsOneWidget);
     expect(tickets.isListening, isFalse);
   });
 
@@ -2377,10 +2377,7 @@ void main() {
 
   testWidgets('a display has an address, but only for staff', (tester) async {
     await openAt(tester, '/bar', FakeAuthRepository());
-    expect(
-      find.byKey(const ValueKey('tavern_auth_email_field')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('auth_email_field')), findsOneWidget);
   });
 
   testWidgets('a display rings for its own orders while the sound is on', (
@@ -2436,13 +2433,11 @@ void main() {
       ApiError(code: .notFound, message: 'This link has ended.'),
     ];
     await openAt(tester, '/invite/old', staff);
-    final password = find.byKey(
-      const ValueKey('tavern_auth_newPassword_field'),
-    );
+    final password = find.byKey(const ValueKey('auth_newPassword_field'));
     await tester.enterText(password, 'kava ob petih');
-    await tester.tap(find.byKey(const ValueKey('tavern_auth_submit_button')));
+    await tester.tap(find.byKey(const ValueKey('auth_submit_button')));
     await tester.pumpAndSettle();
-    final error = find.byKey(const ValueKey('tavern_auth_error'));
+    final error = find.byKey(const ValueKey('auth_error'));
     expect(error, findsOneWidget);
     await tester.binding.handlePushRoute('/invite/new');
     await tester.pumpAndSettle();

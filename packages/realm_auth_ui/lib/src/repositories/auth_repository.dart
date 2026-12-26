@@ -1,9 +1,11 @@
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_protocol/realm_protocol.dart' as endpoints;
-import 'package:tavern_protocol/tavern_protocol.dart';
 
-/// Signs staff in and out. The browser keeps the session in a cookie that this
+/// Who is signed in, and their name if the app knows one.
+typedef AuthProfile = ({String accountId, String? name});
+
+/// Signs people in and out. The browser keeps the session in a cookie that this
 /// app cannot read.
 abstract interface class AuthRepository {
   /// Continues the session of this browser. The answer is `null` if nobody is
@@ -14,7 +16,7 @@ abstract interface class AuthRepository {
   Future<ApiResult<SessionDto>> currentSession();
 
   /// Fetches the profile of whoever is signed in.
-  Future<ApiResult<StaffMemberDto>> myProfile();
+  Future<ApiResult<AuthProfile>> myProfile();
 
   /// Signs someone in.
   Future<ApiResult<SessionDto>> signIn(SignInRequest request);
@@ -35,12 +37,17 @@ abstract interface class AuthRepository {
   Future<ApiResult<EmptyPayload>> signOut();
 }
 
-/// Talks to the Tavern server.
+/// Talks to a server that has the accounts of `realm_auth`.
 final class ApiAuthRepository implements AuthRepository {
   /// Creates a repository that calls the server through [_api].
-  const ApiAuthRepository(this._api);
+  ///
+  /// An app whose accounts have names gives [loadProfile].
+  const ApiAuthRepository(this._api, {this.loadProfile});
 
   final ApiClient _api;
+
+  /// Fetches the profile of whoever is signed in.
+  final Future<ApiResult<AuthProfile>> Function()? loadProfile;
 
   @override
   Future<ApiResult<SessionDto?>> resume() async => (await _api.call(
@@ -53,8 +60,12 @@ final class ApiAuthRepository implements AuthRepository {
       _api.call(getSession, const EmptyPayload());
 
   @override
-  Future<ApiResult<StaffMemberDto>> myProfile() =>
-      _api.call(getMyProfile, const EmptyPayload());
+  Future<ApiResult<AuthProfile>> myProfile() async => switch (loadProfile) {
+    final loadProfile? => await loadProfile(),
+    null => (await currentSession()).map(
+      (session) => (accountId: session.accountId, name: null),
+    ),
+  };
 
   @override
   Future<ApiResult<SessionDto>> signIn(SignInRequest request) =>
@@ -133,16 +144,8 @@ final class FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<ApiResult<StaffMemberDto>> myProfile() => _answer(
-    'myProfile',
-    () => StaffMemberDto(
-      accountId: session!.accountId,
-      displayName: name,
-      email: session!.email,
-      role: session!.role,
-      status: .active,
-    ),
-  );
+  Future<ApiResult<AuthProfile>> myProfile() =>
+      _answer('myProfile', () => (accountId: session!.accountId, name: name));
 
   @override
   Future<ApiResult<SessionDto>> signIn(SignInRequest request) =>
