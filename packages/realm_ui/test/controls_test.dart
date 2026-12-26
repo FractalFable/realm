@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+// Contrast, sizes, and labels for all brands are tested in apps/realm_gallery.
 Future<void> pump(WidgetTester tester, Widget child) => tester.pumpWidget(
   RealmApp(
     title: 'Example Venue',
@@ -51,7 +52,10 @@ void main() {
       tester,
       const Column(
         mainAxisSize: .min,
-        children: [RealmButton(onPressed: null, child: Text('Send'))],
+        children: [
+          RealmButton(onPressed: null, child: Text('Send')),
+          RealmChip(selected: true, onSelected: null, child: Text('Milk')),
+        ],
       ),
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -59,6 +63,16 @@ void main() {
     expect(
       tester.getSemantics(find.text('Send')),
       matchesSemantics(label: 'Send', isButton: true, hasEnabledState: true),
+    );
+    expect(
+      tester.getSemantics(find.text('Milk')),
+      matchesSemantics(
+        label: 'Milk',
+        isButton: true,
+        hasEnabledState: true,
+        hasSelectedState: true,
+        isSelected: true,
+      ),
     );
     semantics.dispose();
   });
@@ -151,6 +165,115 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Hello in en'), findsOneWidget);
+  });
+
+  testWidgets('a switch has its name, and works with the keyboard', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    var isOn = false;
+    await pump(
+      tester,
+      StatefulBuilder(
+        builder: (_, setState) => RealmSwitch(
+          label: 'Events',
+          value: isOn,
+          onChanged: (value) => setState(() => isOn = value),
+        ),
+      ),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(isOn, isTrue);
+    expect(
+      tester.getSemantics(find.byType(RealmSwitch)),
+      matchesSemantics(
+        label: 'Events',
+        hasEnabledState: true,
+        isEnabled: true,
+        hasToggledState: true,
+        isToggled: true,
+        isFocusable: true,
+        isFocused: true,
+        hasTapAction: true,
+        hasFocusAction: true,
+      ),
+    );
+    await pump(
+      tester,
+      const RealmSwitch(label: 'Events', value: true, onChanged: null),
+    );
+    expect(
+      tester.getSemantics(find.byType(RealmSwitch)),
+      matchesSemantics(
+        label: 'Events',
+        hasEnabledState: true,
+        hasToggledState: true,
+        isToggled: true,
+      ),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('segments say which one is chosen, also while they are off', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    int? chosen;
+    Future<void> show({required bool isOn}) => pump(
+      tester,
+      RealmSegments<int>(
+        segments: const [
+          RealmSegment(value: 1, child: Text('Day')),
+          RealmSegment(value: 7, child: Text('Week')),
+        ],
+        selected: 7,
+        onSelected: isOn ? (days) => chosen = days : null,
+      ),
+    );
+    await show(isOn: false);
+    await tester.tap(find.text('Day'));
+    expect(chosen, isNull);
+    expect(
+      tester.getSemantics(find.text('Week')),
+      matchesSemantics(
+        label: 'Week',
+        isButton: true,
+        hasEnabledState: true,
+        hasSelectedState: true,
+        isSelected: true,
+      ),
+    );
+    await show(isOn: true);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(chosen, 1);
+    semantics.dispose();
+  });
+
+  testWidgets('a card works with the keyboard, and says it is chosen', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    var presses = 0;
+    await pump(
+      tester,
+      RealmCard(onPressed: () => presses++, child: const Text('Table 4')),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(presses, 1);
+    await pump(tester, const RealmCard(selected: true, child: Text('Table 4')));
+    expect(
+      tester.getSemantics(find.text('Table 4')),
+      matchesSemantics(
+        label: 'Table 4',
+        hasSelectedState: true,
+        isSelected: true,
+      ),
+    );
+    semantics.dispose();
   });
 
   testWidgets('the app follows the device to the dark', (tester) async {

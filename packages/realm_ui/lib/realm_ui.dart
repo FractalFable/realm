@@ -12,5 +12,9 @@ export 'src/theme/realm_texts.dart';
 export 'src/theme/realm_theme.dart';
 export 'src/widgets/app.dart' show RealmApp, RealmPageRoute;
 export 'src/widgets/button.dart' show RealmButton, RealmIconButton;
+export 'src/widgets/card.dart' show RealmCard, RealmDivider;
+export 'src/widgets/chip.dart'
+    show RealmChip, RealmSegment, RealmSegments, RealmTag, RealmTone;
 export 'src/widgets/pressable.dart' show PressTint, RealmPressable;
+export 'src/widgets/toggle.dart' show RealmSwitch;
 export 'src/widgets/tooltip.dart' show RealmTooltip;
