@@ -1,0 +1,1067 @@
+import 'dart:math';
+
+import 'package:meta/meta.dart';
+
+import '../card_catalog.dart';
+import '../deck.dart';
+import '../deck_forge.dart';
+import '../match_terms.dart';
+import '../rng.dart';
+import '../simulation/match_simulation.dart' show simulationSeed;
+import '../solo_bot.dart';
+import 'card_upgrade.dart';
+import 'default_voyage.dart';
+import 'voyage_content.dart';
+import 'voyage_map.dart';
+import 'voyage_run.dart';
+
+/// Lives at the start, and the most that a player can have.
+const int maxVoyageLives = 3;
+
+/// Cards in the first deck.
+const int voyageStartSize = 36;
+
+/// Fewest cards that a deck may shrink to, so that nobody runs out of cards.
+const int minVoyageDeckSize = 30;
+
+/// Most Life that a Leader can have, however many treasures add some, so that
+/// it always fits the deck.
+const int maxVoyageLife = 15;
+
+/// Copies that come with each new card.
+const int copiesPerOffer = 2;
+
+/// Prices at a market.
+abstract final class VoyagePrices {
+  /// A normal card.
+  static const int card = 40;
+
+  /// A card that exists only in voyages.
+  static const int customCard = 75;
+
+  /// A treasure.
+  static const int treasure = 90;
+
+  /// An upgrade of one card.
+  static const int upgrade = 60;
+
+  /// Taking one card out of the deck.
+  static const int removal = 45;
+}
+
+/// A fight, ready to be played.
+@immutable
+class const VoyageFight({
+  /// Differs for each fight and each attempt.
+  required final String id,
+  required final VoyageOpponent opponent,
+
+  /// All cards, with the upgraded ones of both sides.
+  required final CardCatalog catalog,
+  required final DeckList playerDeck,
+  required final DeckList opponentDeck,
+  required final MatchTerms terms,
+  required final BotDifficulty difficulty,
+  required final int seed,
+
+  /// What the opponent has on top of a normal deck.
+  required final List<Treasure> opponentTreasures,
+
+  /// How many different cards of the opponent are upgraded.
+  required final int opponentUpgrades,
+});
+
+/// How strong opponents are at some point of a voyage.
+@immutable
+class const _Strength({
+  required final BotDifficulty difficulty,
+  required final double deck,
+  final int life = 0,
+  final int upgrades = 0,
+  final int treasures = 0,
+  final int customCards = 0,
+});
+
+/// The rules of voyages. Each step takes a run and gives back the next one.
+///
+/// A step that is not possible, such as a second tap on the same reward, gives
+/// back the same run.
+class VoyageEngine {
+  /// Creates a [VoyageEngine] for the cards of [base].
+  ///
+  /// Without [content] it takes that of the first pack that brings some, and
+  /// else the built-in one.
+  factory VoyageEngine(CardCatalog base, {VoyageContent? content}) {
+    final pack = content == null
+        ? base.packs.where((pack) => pack.voyage != null).firstOrNull
+        : null;
+    final given = content ?? pack?.voyage ?? defaultVoyage;
+    final inPack = pack == null
+        ? base.byId.keys.toSet()
+        : {for (final card in pack.cards) card.id};
+    final pool = [
+      for (final id in given.pool.isEmpty ? inPack : given.pool)
+        if (base[id] case final card? when !card.isUnscripted) card,
+    ];
+    final word = base.manifest.resourceLabel;
+    final filled = VoyageContent(
+      pool: {for (final card in pool) card.id},
+      leaders: given.leaders,
+      cards: identical(given, defaultVoyage)
+          ? [for (final card in given.cards) _withWord(card, word)]
+          : given.cards,
+      upgrades: given.upgrades,
+      treasures: [
+        for (final treasure
+            in given.treasures.isEmpty ? defaultTreasures : given.treasures)
+          treasure.withWord(word),
+      ],
+      opponents: given.opponents,
+      encounters: given.encounters.isEmpty
+          ? defaultEncounters
+          : given.encounters,
+    );
+    return VoyageEngine._(
+      base,
+      filled,
+      DeckForge(base, cards: pool),
+      DeckForge(base, cards: filled.cards),
+    );
+  }
+
+  VoyageEngine._(this.base, this.content, this._forge, this._customForge);
+
+  /// The cards as printed, without those that exist only in voyages.
+  final CardCatalog base;
+
+  /// What voyages bring.
+  final VoyageContent content;
+
+  final DeckForge _forge;
+  final DeckForge _customForge;
+
+  late final Map<String, CardDefinition> _customCards = {
+    for (final card in content.cards) card.id: card,
+  };
+
+  late final Map<String, Treasure> _treasures = {
+    for (final treasure in content.treasures) treasure.id: treasure,
+  };
+
+  static CardDefinition _withWord(CardDefinition card, String energy) =>
+      CardDefinition.fromJson({
+        ...card.toJson(),
+        'effectText': card.effectText.replaceAll('Energy', energy),
+      });
+
+  late final List<CardUpgrade> _standardUpgrades = [
+    for (final upgrade in standardUpgrades)
+      upgrade.withWord(base.manifest.resourceLabel),
+  ];
+
+  List<CardUpgrade> _standardUpgradesFor(CardDefinition card) => [
+    for (final upgrade in _standardUpgrades)
+      if (isUpgradeFor(upgrade, card)) upgrade,
+  ];
+
+  /// Leaders that a voyage can start with. There are none if the rules of the
+  /// game deal so many cards that small decks are not enough.
+  late final List<CardDefinition> leaders = [
+    for (final id in content.leaders.isEmpty ? content.pool : content.leaders)
+      if (base[id] case final card?
+          when card.type == .leader &&
+              _forge.cardsFor(card).length >= 12 &&
+              base.rules.dealt(maxVoyageLife) < minVoyageDeckSize)
+        card,
+  ];
+
+  // ---------------------------------------------------------------------------
+  // Looking things up
+  // ---------------------------------------------------------------------------
+
+  /// The card with [id] as printed, also one that exists only in voyages.
+  CardDefinition card(String id) => _customCards[id] ?? base.require(id);
+
+  /// Whether the card with [id] exists only in voyages.
+  bool isCustom(String id) => _customCards.containsKey(id);
+
+  /// The treasure with [id].
+  Treasure treasure(String id) => _treasures[id]!;
+
+  /// The encounter with [id].
+  VoyageEncounter encounter(String id) =>
+      content.encounters.firstWhere((encounter) => encounter.id == id);
+
+  /// The map of the sea where [run] is.
+  VoyageMap mapOf(VoyageRun run) => .of(seed: run.seed, sea: run.sea);
+
+  /// The card with [id] as it is in the deck of [run], or would be if the
+  /// player took it: with its upgrades and what the treasures do to it.
+  CardDefinition cardIn(VoyageRun run, String id) {
+    final printed = card(id);
+    return upgradedCard(printed, [
+      for (final upgradeId in run.upgrades[id] ?? const <String>[])
+        ?_upgrade(id, upgradeId),
+      ..._fromTreasures(printed, [...run.treasures.map(treasure)]),
+    ]);
+  }
+
+  /// The Leader of [run], with what the treasures do to it.
+  CardDefinition leaderIn(VoyageRun run) =>
+      _leaderWith(base.require(run.leaderId), [...run.treasures.map(treasure)]);
+
+  static CardDefinition _leaderWith(
+    CardDefinition leader,
+    List<Treasure> treasures, {
+    int life = 0,
+  }) {
+    final upgrades = [for (final treasure in treasures) ?treasure.leader];
+    final most = maxVoyageLife - upgradedCard(leader, upgrades).life!;
+    final change = min(life, most);
+    return upgradedCard(leader, [
+      ...upgrades,
+      if (change != 0)
+        CardUpgrade(
+          // With a dot, which no treasure can have in its ID.
+          id: change > 0 ? 'life.$change' : 'less.${-change}',
+          name: 'Voyage',
+          text: '${change > 0 ? '+' : ''}$change Life.',
+          life: change,
+        ),
+    ]);
+  }
+
+  static List<CardUpgrade> _fromTreasures(
+    CardDefinition printed,
+    List<Treasure> treasures,
+  ) => [
+    for (final treasure in treasures)
+      if (treasure.cards case final upgrade?
+          when treasure.matcher.matches(printed))
+        upgrade,
+  ];
+
+  CardUpgrade? _upgrade(String cardId, String upgradeId) => [
+    ...?content.upgrades[cardId],
+    ..._standardUpgrades,
+  ].where((upgrade) => upgrade.id == upgradeId).firstOrNull;
+
+  /// Up to three upgrades to choose from for the card with [id], always in
+  /// the same order until it gets one. Empty if it cannot be upgraded any more.
+  List<CardUpgrade> upgradesFor(VoyageRun run, String id) {
+    final has = run.upgrades[id] ?? const <String>[];
+    if (has.length >= maxUpgradesPerCard || !run.deck.containsKey(id)) {
+      return const [];
+    }
+    final own = [
+      for (final upgrade in content.upgrades[id] ?? const <CardUpgrade>[])
+        if (!has.contains(upgrade.id)) upgrade,
+    ];
+    final text = '$id/${has.length}';
+    var hash = 17;
+    for (final unit in text.codeUnits) {
+      hash = (hash * 31 + unit) % 0x7FFFFFFF;
+    }
+    final (others, _) = SeededRng(simulationSeed(run.seed, hash))
+        .shuffle(_standardUpgrades);
+    // Treasures count too: Rush is no help to a card that has it from one.
+    final now = cardIn(run, id);
+    return [
+      ...own,
+      for (final upgrade in others)
+        if (isUpgradeFor(upgrade, now)) upgrade,
+    ].take(3).toList();
+  }
+
+  /// Whether the player can take the card with [id] out of the deck.
+  bool canRemove(VoyageRun run, String id) =>
+      run.deck.containsKey(id) &&
+      run.deckSize - run.deck[id]! >= minVoyageDeckSize;
+
+  /// Whether the player can afford [choice] and, if it costs something, gets
+  /// anything for it.
+  bool canChoose(VoyageRun run, EncounterChoice choice) {
+    if (run.gold + choice.gold < 0 || run.lives + choice.lives < 1) {
+      return false;
+    }
+    return choice.isFree ||
+        !choice.promises ||
+        choice.gold > 0 ||
+        (choice.lives > 0 && run.lives < maxVoyageLives) ||
+        _treasureOffers(run, choice.treasures).isNotEmpty ||
+        _customOffers(run, choice.customCards).isNotEmpty ||
+        _cardOffers(run, choice.cards).isNotEmpty ||
+        (choice.upgrades > 0 &&
+            run.deck.keys.any((id) => upgradesFor(run, id).isNotEmpty));
+  }
+
+  /// The price of the card with [id].
+  int priceOf(String id) =>
+      isCustom(id) ? VoyagePrices.customCard : VoyagePrices.card;
+
+  // ---------------------------------------------------------------------------
+  // The start
+  // ---------------------------------------------------------------------------
+
+  /// Three Leaders to choose from for a voyage with [seed].
+  List<CardDefinition> startLeaders(int seed) =>
+      _pick(leaders, 3, SeededRng(simulationSeed(seed, 1)));
+
+  /// Sets out with one of [startLeaders].
+  VoyageRun start({required int seed, required String leaderId}) => VoyageRun(
+    seed: seed,
+    leaderId: leaderId,
+    deck: {
+      for (final entry
+          in _forge
+              .build(
+                name: 'Start',
+                leader: base.require(leaderId),
+                seed: simulationSeed(seed, 2),
+                size: voyageStartSize,
+                copies: 3,
+                strength: 0.2,
+              )
+              .mainDeck)
+        entry.cardId: entry.count,
+    },
+    lives: maxVoyageLives,
+    gold: 50,
+  );
+
+  /// [run] without what the cards of today no longer have, or `null` if it
+  /// cannot go on with them.
+  VoyageRun? repaired(VoyageRun run) {
+    // Leaders are cards too, but never part of a deck.
+    bool exists(String id) =>
+        (isCustom(id) || base[id] != null) && card(id).type != .leader;
+    if (base[run.leaderId]?.type != .leader ||
+        run.sea < 1 ||
+        run.sea > voyageSeas ||
+        run.row >= VoyageMap.length ||
+        (run.row >= 0 &&
+            (run.column ?? 0) >= mapOf(run).rows[run.row].length)) {
+      return null;
+    }
+    final stop = run.stop;
+    final next = run.copyWith(
+      deck: {
+        for (final MapEntry(:key, :value) in run.deck.entries)
+          if (exists(key)) key: value,
+      },
+      upgrades: {
+        for (final MapEntry(:key, :value) in run.upgrades.entries)
+          if (exists(key))
+            key: [
+              for (final id in value)
+                if (_upgrade(key, id) != null) id,
+            ],
+      },
+      treasures: [...run.treasures.where(_treasures.containsKey)],
+      stop: switch (stop) {
+        AtReward(:final gold, :final cards, :final treasures) => AtReward(
+          gold: gold,
+          cards: [...cards.where(exists)],
+          treasures: [...treasures.where(_treasures.containsKey)],
+        ),
+        AtMarket(:final cards, :final treasures) => AtMarket(
+          cards: [...cards.where(exists)],
+          treasures: [...treasures.where(_treasures.containsKey)],
+          hasUpgrade: stop.hasUpgrade,
+          hasRemoval: stop.hasRemoval,
+        ),
+        BeforeFight() when fightKindOf(run) == null => const OnMap(),
+        AtEncounter(:final id)
+            when !content.encounters.any((other) => other.id == id) =>
+          const OnMap(),
+        _ => stop,
+      },
+    );
+    return next.deckSize < minVoyageDeckSize ? null : next;
+  }
+
+  // ---------------------------------------------------------------------------
+  // On the way
+  // ---------------------------------------------------------------------------
+
+  /// Sails to the place at [column] of the next row.
+  VoyageRun sail(VoyageRun run, int column) {
+    final map = mapOf(run);
+    final row = run.row + 1;
+    if (run.stop is! OnMap ||
+        row >= VoyageMap.length ||
+        !map.nextFrom(row, run.column).contains(column)) {
+      return run;
+    }
+    final there = run.movedTo(
+      sea: run.sea,
+      row: row,
+      column: column,
+      stop: const OnMap(),
+    );
+    return there.copyWith(
+      stop: switch (map.rows[row][column]) {
+        .fight || .elite || .boss => const BeforeFight(),
+        .harbor => const AtHarbor(),
+        .treasure => AtReward(
+          gold: 0,
+          cards: const [],
+          treasures: _treasureOffers(there, 2),
+        ),
+        .market => AtMarket(
+          cards: [..._cardOffers(there, 3), ..._customOffers(there, 1)],
+          treasures: _treasureOffers(there, 2),
+        ),
+        .encounter => AtEncounter(
+          _pick(content.encounters, 1, _rng(there, 3)).single.id,
+        ),
+      },
+    );
+  }
+
+  /// Goes on from anywhere where nothing has to be decided.
+  VoyageRun leave(VoyageRun run) => switch (run.stop) {
+    AtReward() || AtMarket() || AtHarbor() || AfterEncounter() => _onward(run),
+    _ => run,
+  };
+
+  VoyageRun _onward(VoyageRun run) => run.row < VoyageMap.length - 1
+      ? run.copyWith(stop: const OnMap())
+      : run.movedTo(
+          sea: run.sea + 1,
+          row: -1,
+          column: null,
+          stop: const OnMap(),
+        );
+
+  /// Ends the voyage early.
+  VoyageRun giveUp(VoyageRun run) => run.stop is VoyageOver
+      ? run
+      : run.copyWith(stop: const VoyageOver(hasWon: false));
+
+  // ---------------------------------------------------------------------------
+  // Rewards, markets, harbors, encounters
+  // ---------------------------------------------------------------------------
+
+  /// Takes the card with [id] from the reward.
+  VoyageRun takeCard(VoyageRun run, String id) => switch (run.stop) {
+    AtReward(:final gold, :final cards, :final treasures)
+        when cards.contains(id) =>
+      _withCard(run, id).copyWith(
+        stop: AtReward(gold: gold, cards: const [], treasures: treasures),
+      ),
+    _ => run,
+  };
+
+  /// Takes the treasure with [id] from the reward.
+  VoyageRun takeTreasure(VoyageRun run, String id) => switch (run.stop) {
+    AtReward(:final gold, :final cards, :final treasures)
+        when treasures.contains(id) =>
+      _withTreasure(run, id).copyWith(
+        stop: AtReward(gold: gold, cards: cards, treasures: const []),
+      ),
+    _ => run,
+  };
+
+  /// Buys the card with [id].
+  VoyageRun buyCard(VoyageRun run, String id) {
+    final stop = run.stop;
+    if (stop is! AtMarket ||
+        !stop.cards.contains(id) ||
+        run.gold < priceOf(id)) {
+      return run;
+    }
+    return _withCard(run, id).copyWith(
+      gold: run.gold - priceOf(id),
+      stop: AtMarket(
+        cards: [...stop.cards.where((other) => other != id)],
+        treasures: stop.treasures,
+        hasUpgrade: stop.hasUpgrade,
+        hasRemoval: stop.hasRemoval,
+      ),
+    );
+  }
+
+  /// Buys the treasure with [id].
+  VoyageRun buyTreasure(VoyageRun run, String id) {
+    final stop = run.stop;
+    if (stop is! AtMarket ||
+        !stop.treasures.contains(id) ||
+        run.gold < VoyagePrices.treasure) {
+      return run;
+    }
+    final next = _withTreasure(run, id);
+    return next.copyWith(
+      gold: next.gold - VoyagePrices.treasure,
+      stop: AtMarket(
+        cards: stop.cards,
+        treasures: [...stop.treasures.where((other) => other != id)],
+        hasUpgrade: stop.hasUpgrade,
+        hasRemoval: stop.hasRemoval,
+      ),
+    );
+  }
+
+  /// Gives the card with [cardId] one of [upgradesFor] it, at a harbor or for
+  /// gold at a market.
+  VoyageRun upgradeCard(VoyageRun run, String cardId, String upgradeId) {
+    if (!upgradesFor(run, cardId).any((upgrade) => upgrade.id == upgradeId)) {
+      return run;
+    }
+    return _serve(
+      run,
+      price: VoyagePrices.upgrade,
+      isSold: (market) => !market.hasUpgrade,
+      sell: (market) => AtMarket(
+        cards: market.cards,
+        treasures: market.treasures,
+        hasUpgrade: false,
+        hasRemoval: market.hasRemoval,
+      ),
+      change: (run) => _withUpgrade(run, cardId, upgradeId),
+    );
+  }
+
+  /// Takes the card with [cardId] out of the deck, at a harbor or for gold at a
+  /// market.
+  VoyageRun removeCard(VoyageRun run, String cardId) => !canRemove(run, cardId)
+      ? run
+      : _serve(
+          run,
+          price: VoyagePrices.removal,
+          isSold: (market) => !market.hasRemoval,
+          sell: (market) => AtMarket(
+            cards: market.cards,
+            treasures: market.treasures,
+            hasUpgrade: market.hasUpgrade,
+            hasRemoval: false,
+          ),
+          change: (run) => _without(run, cardId),
+        );
+
+  VoyageRun _serve(
+    VoyageRun run, {
+    required int price,
+    required bool Function(AtMarket market) isSold,
+    required AtMarket Function(AtMarket market) sell,
+    required VoyageRun Function(VoyageRun run) change,
+  }) => switch (run.stop) {
+    AtHarbor() => _onward(change(run)),
+    final AtMarket market when !isSold(market) && run.gold >= price => change(
+      run,
+    ).copyWith(gold: run.gold - price, stop: sell(market)),
+    _ => run,
+  };
+
+  /// Wins back a life at a harbor.
+  VoyageRun rest(VoyageRun run) =>
+      run.stop is! AtHarbor || run.lives >= maxVoyageLives
+      ? run
+      : _onward(run.copyWith(lives: run.lives + 1));
+
+  /// Chooses way out number [index] of an encounter.
+  VoyageRun choose(VoyageRun run, int index) {
+    final stop = run.stop;
+    if (stop is! AtEncounter) {
+      return run;
+    }
+    final choices = encounter(stop.id).choices;
+    if (index < 0 ||
+        index >= choices.length ||
+        !canChoose(run, choices[index])) {
+      return run;
+    }
+    final choice = choices[index];
+    final news = <String>[];
+    var next = run;
+    if (choice.gold != 0) {
+      next = next.copyWith(gold: next.gold + choice.gold);
+      news.add(
+        choice.gold > 0
+            ? 'You get ${choice.gold} gold.'
+            : 'You pay ${-choice.gold} gold.',
+      );
+    }
+    if (choice.lives != 0) {
+      final lives = min(maxVoyageLives, next.lives + choice.lives);
+      final change = lives - next.lives;
+      next = next.copyWith(lives: lives);
+      news.add(switch (change) {
+        0 => 'You already have all your lives.',
+        > 0 => 'You win back $change ${change == 1 ? 'life' : 'lives'}.',
+        _ => 'You lose ${-change} ${change == -1 ? 'life' : 'lives'}.',
+      });
+    }
+    // Losses first, so that nobody loses what they have just got.
+    for (final id in _pick(
+      [
+        for (final id in next.deck.keys)
+          if (canRemove(next, id)) id,
+      ],
+      choice.lostCards,
+      _rng(run, 11),
+    )) {
+      if (canRemove(next, id)) {
+        news.add('${cardIn(next, id).name} leaves your deck.');
+        next = _without(next, id);
+      }
+    }
+    for (final id in _treasureOffers(next, choice.treasures)) {
+      next = _withTreasure(next, id);
+      news.add('You find ${treasure(id).name}. ${treasure(id).text}');
+    }
+    for (final id in [
+      ..._customOffers(next, choice.customCards),
+      ..._cardOffers(next, choice.cards),
+    ]) {
+      next = _withCard(next, id);
+      news.add('$copiesPerOffer copies of ${card(id).name} join your deck.');
+    }
+    for (final id in _pick(
+      [
+        for (final id in next.deck.keys)
+          if (upgradesFor(next, id).isNotEmpty) id,
+      ],
+      choice.upgrades,
+      _rng(run, 12),
+    )) {
+      final upgrade = upgradesFor(next, id).first;
+      next = _withUpgrade(next, id, upgrade.id);
+      news.add('${card(id).name} becomes better. ${upgrade.text}');
+    }
+    return news.isEmpty
+        ? _onward(next)
+        : next.copyWith(stop: AfterEncounter(List.unmodifiable(news)));
+  }
+
+  VoyageRun _withCard(VoyageRun run, String id) => run.copyWith(
+    deck: {...run.deck, id: (run.deck[id] ?? 0) + copiesPerOffer},
+  );
+
+  VoyageRun _without(VoyageRun run, String id) => run.copyWith(
+    deck: {...run.deck}..remove(id),
+    upgrades: {...run.upgrades}..remove(id),
+  );
+
+  VoyageRun _withUpgrade(VoyageRun run, String cardId, String upgradeId) =>
+      run.copyWith(
+        upgrades: {
+          ...run.upgrades,
+          cardId: [...?run.upgrades[cardId], upgradeId],
+        },
+      );
+
+  VoyageRun _withTreasure(VoyageRun run, String id) {
+    final found = treasure(id);
+    return run.copyWith(
+      treasures: [...run.treasures, id],
+      gold: run.gold + found.gold,
+      lives: min(maxVoyageLives, run.lives + found.lives),
+    );
+  }
+
+  List<String> _cardOffers(VoyageRun run, int count) => [
+    for (final card in _forge.offers(
+      leader: base.require(run.leaderId),
+      seed: _rng(run, 4).state,
+      count: count,
+    ))
+      card.id,
+  ];
+
+  List<String> _customOffers(VoyageRun run, int count) => [
+    for (final card in _customForge.offers(
+      leader: base.require(run.leaderId),
+      seed: _rng(run, 5).state,
+      count: count,
+    ))
+      card.id,
+  ];
+
+  List<String> _treasureOffers(VoyageRun run, int count, {bool rare = false}) =>
+      _pick(
+        [
+          for (final treasure in content.treasures)
+            if (treasure.isRare == rare && !run.treasures.contains(treasure.id))
+              treasure.id,
+        ],
+        count,
+        _rng(run, rare ? 6 : 7),
+      );
+
+  // ---------------------------------------------------------------------------
+  // Fights
+  // ---------------------------------------------------------------------------
+
+  /// What kind of fight waits where [run] is, or `null` if none does.
+  FightKind? fightKindOf(VoyageRun run) {
+    final column = run.column;
+    if (column == null || run.stop is! BeforeFight) {
+      return null;
+    }
+    return switch (mapOf(run).rows[run.row][column]) {
+      .fight => .fight,
+      .elite => .elite,
+      .boss => .boss,
+      .encounter || .market || .harbor || .treasure => null,
+    };
+  }
+
+  /// The fight that waits where [run] is, or `null` if none does.
+  VoyageFight? fight(VoyageRun run) {
+    final kind = fightKindOf(run);
+    if (kind == null) {
+      return null;
+    }
+    final lost = (run.stop as BeforeFight).lost;
+    final strength = _strengthOf(kind, run);
+    final opponent = _opponentFor(run, kind);
+    final leader = card(opponent.leaderId);
+
+    // As in the player's deck, all copies of a card have the same upgrades.
+    var cards =
+        opponent.deck ??
+        _forge
+            .build(
+              name: opponent.name,
+              leader: leader,
+              seed: _rng(run, 21).state,
+              strength: strength.deck,
+            )
+            .mainDeck;
+    final custom = [
+      for (final card in _customForge.offers(
+        leader: leader,
+        seed: _rng(run, 22).state,
+        count: strength.customCards,
+        except: {for (final entry in cards) entry.cardId},
+      ))
+        card.id,
+    ];
+    final (replaced, _) = _rng(run, 23).shuffle([
+      for (var i = 0; i < cards.length; i++)
+        if (!isCustom(cards[i].cardId)) i,
+    ]);
+    cards = [...cards];
+    for (final (index, id) in custom.indexed) {
+      if (index < replaced.length) {
+        final at = replaced[index];
+        cards[at] = DeckEntry(cardId: id, count: cards[at].count);
+      }
+    }
+    final treasures = [
+      for (final id in opponent.treasures) treasure(id),
+      ..._pick(
+        [
+          for (final treasure in content.treasures)
+            if (treasure.helpsInFights &&
+                !treasure.isRare &&
+                !opponent.treasures.contains(treasure.id))
+              treasure,
+        ],
+        strength.treasures,
+        _rng(run, 24),
+      ),
+    ];
+    final upgraded = {
+      for (final entry in _pick(cards, strength.upgrades, _rng(run, 25)))
+        entry.cardId,
+    };
+
+    final made = <String, CardDefinition>{};
+    final sources = <String, String>{};
+    String add(CardDefinition card, String printedId) {
+      if (base[card.id] == null) {
+        made[card.id] = card;
+        sources[card.id] = printedId;
+      }
+      return card.id;
+    }
+
+    final playerLeader = leaderIn(run);
+    final opponentLeader = _leaderWith(leader, treasures, life: strength.life);
+    final playerDeck = DeckList(
+      name: 'Voyage',
+      leaderId: add(playerLeader, run.leaderId),
+      mainDeck: [
+        for (final MapEntry(:key, :value) in run.deck.entries)
+          DeckEntry(cardId: add(cardIn(run, key), key), count: value),
+      ],
+    );
+    final opponentDeck = DeckList(
+      name: opponent.name,
+      leaderId: add(opponentLeader, leader.id),
+      mainDeck: [
+        for (final (index, entry) in cards.indexed)
+          DeckEntry(
+            cardId: add(
+              _opponentCard(
+                entry.cardId,
+                treasures,
+                isUpgraded: upgraded.contains(entry.cardId),
+                rng: _rng(run, 100 + index),
+              ),
+              entry.cardId,
+            ),
+            count: entry.count,
+          ),
+      ],
+    );
+    final own = [...run.treasures.map(treasure)];
+    return VoyageFight(
+      id: fightIdOf(run)!,
+      opponent: opponent,
+      catalog: _catalogWith(made, sources),
+      playerDeck: playerDeck,
+      opponentDeck: opponentDeck,
+      terms: MatchTerms(
+        freeDecks: true,
+        p1: _headStart(own, playerDeck, playerLeader),
+        p2: _headStart(treasures, opponentDeck, opponentLeader),
+      ),
+      difficulty: strength.difficulty,
+      seed: _rng(run, 200 + lost).state,
+      opponentTreasures: treasures,
+      opponentUpgrades: upgraded.length,
+    );
+  }
+
+  /// The ID of the fight that waits where [run] is, or `null` if none does.
+  String? fightIdOf(VoyageRun run) => switch (run.stop) {
+    BeforeFight(:final lost) when fightKindOf(run) != null =>
+      'voyage_${run.seed}_${run.sea}_${run.row}_${run.column}_$lost',
+    _ => null,
+  };
+
+  /// The run after the fight with [fightId]. [lifeLeft] are the Life cards that
+  /// the player still had. A fight that was counted already changes nothing.
+  VoyageRun finishFight(
+    VoyageRun run, {
+    required String fightId,
+    required bool hasWon,
+    int lifeLeft = 0,
+  }) {
+    final kind = fightKindOf(run);
+    if (kind == null || fightId != fightIdOf(run)) {
+      return run;
+    }
+    if (!hasWon) {
+      final lives = run.lives - 1;
+      return run.copyWith(
+        lives: lives,
+        stop: lives <= 0
+            ? const VoyageOver(hasWon: false)
+            : BeforeFight(lost: (run.stop as BeforeFight).lost + 1),
+      );
+    }
+    final own = [...run.treasures.map(treasure)];
+    final gold =
+        switch (kind) {
+          .fight => 20,
+          .elite => 35,
+          .boss => 60,
+        } +
+        3 * lifeLeft +
+        own.fold<int>(0, (sum, treasure) => sum + treasure.goldPerFight);
+    final next = run.copyWith(wins: run.wins + 1, gold: run.gold + gold);
+    if (kind == .boss && run.sea >= voyageSeas) {
+      return next.copyWith(stop: const VoyageOver(hasWon: true));
+    }
+    final count =
+        3 + own.fold<int>(0, (sum, treasure) => sum + treasure.extraOffers);
+    // The further the voyage, the more often a card from outside turns up.
+    final (roll, _) = _rng(run, 8).nextInt(100);
+    final custom = _customOffers(run, switch (kind) {
+      .fight => roll < 15 * run.sea ? 1 : 0,
+      .elite => 1,
+      .boss => 3,
+    });
+    return next.copyWith(
+      stop: AtReward(
+        gold: gold,
+        cards: [...custom, ..._cardOffers(run, max(0, count - custom.length))],
+        treasures: switch (kind) {
+          .fight => const [],
+          .elite => _treasureOffers(run, 2),
+          .boss => _treasureOffers(run, 3, rare: true),
+        },
+      ),
+    );
+  }
+
+  VoyageOpponent _opponentFor(VoyageRun run, FightKind kind) {
+    final fitting = [
+      for (final opponent in content.opponents)
+        if (opponent.kind == kind &&
+            (opponent.sea == null || opponent.sea == run.sea) &&
+            // Without a deck of its own, there have to be cards for one.
+            (opponent.deck != null ||
+                _forge.cardsFor(card(opponent.leaderId)).isNotEmpty))
+          opponent,
+    ];
+    if (fitting.isNotEmpty) {
+      // In an order that holds for the whole sea, so that nobody comes twice if
+      // there are enough of them.
+      final (order, _) = SeededRng(
+        simulationSeed(run.seed, 5000 + run.sea * 10 + kind.index),
+      ).shuffle(fitting);
+      return order[run.row % order.length];
+    }
+    final leader = _pick(leaders, 1, _rng(run, 20)).single;
+    return VoyageOpponent(
+      id: leader.id.toLowerCase(),
+      name: leader.name,
+      leaderId: leader.id,
+      kind: kind,
+    );
+  }
+
+  CardDefinition _opponentCard(
+    String id,
+    List<Treasure> treasures, {
+    required bool isUpgraded,
+    required SeededRng rng,
+  }) {
+    final printed = card(id);
+    final options = [
+      ...?content.upgrades[id],
+      ..._standardUpgradesFor(printed),
+    ];
+    return upgradedCard(printed, [
+      if (isUpgraded && options.isNotEmpty)
+        options[rng.nextInt(options.length).$1],
+      ..._fromTreasures(printed, treasures),
+    ]);
+  }
+
+  /// What [treasures] give before the first turn to somebody with [deck] and
+  /// [leader].
+  SeatTerms _headStart(
+    List<Treasure> treasures,
+    DeckList deck,
+    CardDefinition leader,
+  ) {
+    final room = deck.mainDeckCount - 1 - base.rules.dealt(leader.life!);
+    return SeatTerms(
+      extraCards: treasures
+          .fold(0, (sum, treasure) => sum + treasure.extraCards)
+          .clamp(0, max(0, min(5, room))),
+      extraEnergy: min(
+        base.rules.maxEnergy,
+        treasures.fold(0, (sum, treasure) => sum + treasure.extraEnergy),
+      ),
+    );
+  }
+
+  static _Strength _strengthOf(FightKind kind, VoyageRun run) => switch ((
+    run.sea,
+    kind,
+  )) {
+    (1, .fight) => _Strength(
+      difficulty: run.row < 3 ? .novice : .standard,
+      deck: 0.4,
+      life: run.row == 0 ? -2 : -1,
+    ),
+    (1, .elite) => const _Strength(difficulty: .standard, deck: 0.6, life: -1),
+    (1, .boss) => const _Strength(
+      difficulty: .standard,
+      deck: 0.7,
+      upgrades: 3,
+    ),
+    (2, .fight) => const _Strength(
+      difficulty: .standard,
+      deck: 0.8,
+      upgrades: 5,
+      treasures: 1,
+      customCards: 1,
+    ),
+    (2, .elite) => const _Strength(
+      difficulty: .tactical,
+      deck: 0.8,
+      upgrades: 6,
+      treasures: 2,
+      customCards: 2,
+    ),
+    (2, .boss) => const _Strength(
+      difficulty: .tactical,
+      deck: 0.9,
+      upgrades: 6,
+      treasures: 1,
+      customCards: 1,
+    ),
+    (_, .fight) => const _Strength(
+      difficulty: .tactical,
+      deck: 0.9,
+      life: 1,
+      upgrades: 9,
+      treasures: 2,
+      customCards: 2,
+    ),
+    (_, .elite) => const _Strength(
+      difficulty: .tactical,
+      deck: 1,
+      life: 1,
+      upgrades: 11,
+      treasures: 3,
+      customCards: 4,
+    ),
+    (_, .boss) => const _Strength(
+      difficulty: .tactical,
+      deck: 1,
+      life: 1,
+      upgrades: 12,
+      treasures: 2,
+      customCards: 4,
+    ),
+  };
+
+  /// [base] and [made], where each card has the pictures of the pack that its
+  /// original is from.
+  CardCatalog _catalogWith(
+    Map<String, CardDefinition> made,
+    Map<String, String> sources,
+  ) {
+    final voyagePack = base.packs
+        .where((pack) => identical(pack.voyage?.cards, content.cards))
+        .firstOrNull;
+    final byPack = <CardPackManifest, List<CardDefinition>>{};
+    for (final card in made.values) {
+      final id = base.packIdFor(sources[card.id]!);
+      final pack =
+          base.packs.where((pack) => pack.packId == id).firstOrNull ??
+          voyagePack ??
+          base.packs.first;
+      byPack.putIfAbsent(pack, () => []).add(card);
+    }
+    return CardCatalog.merge(
+      [
+        ...base.packs,
+        for (final MapEntry(key: pack, value: cards) in byPack.entries)
+          CardPackManifest(
+            packId: '${pack.packId}-voyage',
+            name: pack.name,
+            version: pack.version,
+            imageBaseUrl: pack.imageBaseUrl,
+            cards: cards,
+          ),
+      ],
+      resourceLabel: base.manifest.resourceLabel,
+      rules: base.rules,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Chance
+  // ---------------------------------------------------------------------------
+
+  /// A generator for one [purpose] at the place where [run] is.
+  static SeededRng _rng(VoyageRun run, int purpose) => SeededRng(
+    simulationSeed(
+      run.seed,
+      ((run.sea * 100 + run.row + 1) * 10 + (run.column ?? 0)) * 1000 + purpose,
+    ),
+  );
+
+  static List<T> _pick<T>(List<T> from, int count, SeededRng rng) =>
+      rng.shuffle(from).$1.take(count).toList();
+}
