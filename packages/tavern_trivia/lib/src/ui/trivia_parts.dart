@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -42,10 +42,9 @@ class TimeLeft extends StatelessWidget {
       spacing: 8,
       children: [
         ExcludeSemantics(
-          child: LinearProgressIndicator(
+          child: RealmProgressBar(
             value: left.inMilliseconds / question.limit.inMilliseconds,
-            minHeight: 12,
-            borderRadius: BorderRadius.circular(6),
+            height: 12, // Also seen from far away, on the big screen.
           ),
         ),
         Text(
@@ -54,7 +53,7 @@ class TimeLeft extends StatelessWidget {
               : strings.seconds((left.inMilliseconds / 1000).ceil()),
           key: const ValueKey('tavern_trivia_left'),
           textAlign: .center,
-          style: style ?? Theme.of(context).textTheme.titleMedium,
+          style: style ?? context.texts.name,
         ),
         child(isUp: left == .zero),
       ],
@@ -87,40 +86,22 @@ class ScoreTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final texts = context.texts;
     return Column(
       crossAxisAlignment: .stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text(title, style: textTheme.titleLarge),
-        ),
+        Semantics(header: true, child: Text(title, style: texts.heading)),
         const SizedBox(height: 8),
-        // So that the color of a row scrolls with it.
-        Material(
-          type: .transparency,
-          child: Column(
-            children: [
-              for (final score in scores)
-                ListTile(
-                  leading: Text(
-                    '${score.place}.',
-                    style: textTheme.titleMedium,
-                  ),
-                  title: Text(strings.table(score.table)),
-                  trailing: Text(
-                    strings.points(score.points),
-                    style: textTheme.titleMedium,
-                  ),
-                  selected: score == mine,
-                  selectedColor: colorScheme.onSecondaryContainer,
-                  selectedTileColor: colorScheme.secondaryContainer,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-            ],
-          ),
+        Column(
+          children: [
+            for (final score in scores)
+              RealmTile(
+                leading: Text('${score.place}.', style: texts.name),
+                title: Text(strings.table(score.table)),
+                trailing: Text(strings.points(score.points), style: texts.name),
+                selected: score == mine,
+              ),
+          ],
         ),
       ],
     );

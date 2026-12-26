@@ -1,6 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -25,11 +25,10 @@ void main() {
     await tester.pumpWidget(
       BlocProvider(
         create: (_) => TriviaCubit(repository, code: null),
-        child: MaterialApp(
-          theme: buildRealmTheme(
-            AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-            brightness: brightness,
-          ),
+        child: RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+          brightness: brightness,
           home: TriviaBoard(venueName: 'Example Venue', languageCode: language),
         ),
       ),
@@ -51,9 +50,9 @@ void main() {
     await show(tester, game(.question));
     expect(find.text('Question 1 of 2'), findsOneWidget);
     expect(find.text('Answered: 1 of 3 tables'), findsOneWidget);
-    expect(find.byIcon(Icons.check_circle), findsNothing);
+    expect(find.byIcon(RealmIcons.checkCircleFilled), findsNothing);
     await show(tester, game(.reveal));
-    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(find.byIcon(RealmIcons.checkCircleFilled), findsOneWidget);
     expect(find.text('180 pts'), findsOneWidget);
     await show(tester, game(.finished));
     expect(find.text('Final scores'), findsOneWidget);

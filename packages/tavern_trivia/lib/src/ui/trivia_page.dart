@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/trivia_cubit.dart';
@@ -62,21 +63,21 @@ class _TriviaPageState extends State<TriviaPage> {
       .notSent => strings.notSent,
       .tooLate => strings.tooLate,
     };
-    return Scaffold(
+    return RealmPage(
       key: const ValueKey('tavern_trivia_page'),
-      appBar: AppBar(
+      topBar: RealmTopBar(
         leading: triviaControl(
           'back_button',
-          (key) => IconButton(
+          (key) => RealmIconButton(
             key: key,
             tooltip: strings.back,
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(RealmIcons.arrowLeft),
             onPressed: () => Navigator.maybePop(context),
           ),
         ),
         title: Text(strings.quiz),
       ),
-      body: SafeArea(
+      child: SafeArea(
         // At the top, so that nothing moves when the answer is shown.
         child: Align(
           alignment: .topCenter,
@@ -96,9 +97,7 @@ class _TriviaPageState extends State<TriviaPage> {
                   if (state.quiz == null)
                     if (problem == null)
                       Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: strings.loading,
-                        ),
+                        child: RealmSpinner(semanticsLabel: strings.loading),
                       )
                     else
                       const SizedBox.shrink()
@@ -118,18 +117,14 @@ class _TriviaPageState extends State<TriviaPage> {
     TriviaStrings strings,
     TriviaState state,
   ) {
-    final texts = Theme.of(context).textTheme;
+    final texts = context.texts;
     final game = state.game;
     final score = game?.mine?.score;
     return switch (game) {
       null => [Text(strings.noQuiz, textAlign: .center)],
       TriviaGameDto(phase: .lobby) => [
         if (game.mine != null)
-          Text(
-            strings.youAreIn,
-            textAlign: .center,
-            style: texts.headlineMedium,
-          ),
+          Text(strings.youAreIn, textAlign: .center, style: texts.title),
         Text(strings.teams(game.teams), textAlign: .center),
         Text(strings.lobby, textAlign: .center),
       ],
@@ -140,7 +135,7 @@ class _TriviaPageState extends State<TriviaPage> {
                 ? strings.winner
                 : strings.place(score),
             textAlign: .center,
-            style: texts.headlineMedium,
+            style: texts.title,
           ),
         ScoreTable(
           title: strings.finalScores,
@@ -156,7 +151,7 @@ class _TriviaPageState extends State<TriviaPage> {
           liveRegion: true, // It comes by itself, and time is short.
           child: Text(
             question.text.resolve(strings.name),
-            style: texts.headlineSmall,
+            style: texts.heading,
           ),
         ),
         if (game.phase == .question)
@@ -182,7 +177,7 @@ class _TriviaPageState extends State<TriviaPage> {
 
   List<Widget> _result(
     TriviaStrings strings,
-    TextTheme texts,
+    RealmTexts texts,
     TriviaGameDto game,
     AskedQuestionDto question,
   ) {
@@ -199,7 +194,7 @@ class _TriviaPageState extends State<TriviaPage> {
                 ? strings.right(mine.points ?? 0)
                 : strings.wrong,
             textAlign: .center,
-            style: texts.headlineSmall,
+            style: texts.heading,
           ),
         ),
       _Choices(
@@ -227,16 +222,15 @@ class _Problem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.colors;
     return Semantics(
       liveRegion: true,
-      child: Card(
+      child: RealmCard(
         key: const ValueKey('tavern_trivia_problem'),
-        margin: EdgeInsets.zero,
-        color: colors.errorContainer,
+        color: colors.dangerSoft,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Text(text, style: TextStyle(color: colors.onErrorContainer)),
+          child: Text(text, style: TextStyle(color: colors.onDangerSoft)),
         ),
       ),
     );
@@ -288,38 +282,59 @@ class _Choices extends StatelessWidget {
   );
 
   Widget _choice(BuildContext context, Key key, int index, String text) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.colors;
     final isRight = index == question.correct;
     final isChosen = index == chosen;
     final (background, foreground) = isRight
-        ? (colors.primary, colors.onPrimary)
+        ? (colors.brand, colors.onBrand)
         : isChosen
-        ? (colors.secondaryContainer, colors.onSecondaryContainer)
-        : (colors.surfaceContainerHigh, colors.onSurface);
-    return FilledButton(
+        ? (colors.leafSoft, colors.onLeafSoft)
+        : (colors.raised, colors.ink);
+    return RealmPressable.builder(
       key: key,
-      style: FilledButton.styleFrom(
-        backgroundColor: background,
-        foregroundColor: foreground,
-        // What is chosen, or right, stays readable.
-        disabledBackgroundColor: background,
-        disabledForegroundColor: foreground,
-        minimumSize: const Size.fromHeight(64),
-        padding: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
       onPressed: chosen != null || onChosen == null
           ? null
           : () => onChosen!(index),
-      child: Row(
-        spacing: 12,
-        children: [
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 18))),
-          if (isRight)
-            Icon(Icons.check_circle, semanticLabel: strings.rightAnswer),
-          if (isChosen)
-            Icon(Icons.person_pin, semanticLabel: strings.yourAnswer),
-        ],
+      // What is chosen, or right, stays readable.
+      builder: (context, states) => PressTint(
+        states: states,
+        corners: Leaf.card,
+        color: foreground,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const .all(16),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: Leaf.card,
+            border: Border.all(
+              color: isRight || isChosen ? background : colors.lineStrong,
+            ),
+          ),
+          child: IconTheme.merge(
+            data: IconThemeData(color: foreground),
+            child: Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: Text(
+                    text,
+                    style: context.texts.label.copyWith(
+                      fontSize: 18,
+                      color: foreground,
+                    ),
+                  ),
+                ),
+                if (isRight)
+                  Icon(
+                    RealmIcons.checkCircleFilled,
+                    semanticLabel: strings.rightAnswer,
+                  ),
+                if (isChosen)
+                  Icon(RealmIcons.userFocus, semanticLabel: strings.yourAnswer),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
