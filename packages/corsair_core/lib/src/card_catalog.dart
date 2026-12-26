@@ -321,12 +321,16 @@ class CardDefinition {
       if (!ids.add(ability.id)) {
         refuse('has the same id as another one of that card.');
       }
-      for (final condition in _flatten(ability.conditions)) {
+      for (final condition in _flatten([
+        ...ability.conditions,
+        for (final effect in _allSteps(ability.effects))
+          if (effect is ConditionalEffect) ...effect.conditions,
+      ])) {
         switch (condition) {
           case MatchingCardsCondition(:final filter)
-              when filter.zone == .hand ||
-                  filter.zone == .life ||
-                  filter.zone == .deckTop:
+              when filter.zones.any(
+                (z) => z == .hand || z == .life || z == .deckTop,
+              ):
             refuse('has a condition on cards that players cannot see.');
           case TurnCondition(min: null, max: null) ||
               CountCondition(min: null, max: null) ||
@@ -346,11 +350,28 @@ class CardDefinition {
             break;
         }
       }
+      if (ability.costs.whereType<TrashFromHandCost>().length > 1) {
+        refuse('has two costs that trash cards from hand.');
+      }
+      for (final cost in ability.costs) {
+        if (cost case TrashFromHandCost(filter: final filter?)
+            when filter.zone != .hand ||
+                filter.orZone != null ||
+                filter.owner != .self) {
+          refuse("can only trash cards from its player's own hand.");
+        }
+      }
+      for (final effect in _allSteps(ability.effects)) {
+        if (_effectProblem(abilities, ability, effect) case final problem?) {
+          refuse(problem);
+        }
+      }
       if (ability.trigger == .continuous) {
         if (_continuousProblem(type, ability) case final problem?) {
           refuse('is continuous, so it $problem');
         }
-      } else if (ability.effects.any((e) => _reach(e)?.$1 == .continuous)) {
+      } else if (_allSteps(ability.effects)
+          .any((e) => _reach(e)?.$1 == .continuous)) {
         refuse('needs a duration for its effects.');
       }
     }
@@ -367,6 +388,59 @@ class CardDefinition {
         ) => (duration, target),
         _ => null,
       };
+
+  /// [steps] and those within them.
+  static Iterable<EffectStep> _allSteps(List<EffectStep> steps) => steps.expand(
+    (e) => [
+      e,
+      if (e is ConditionalEffect) ...[
+        ..._allSteps(e.effects),
+        ..._allSteps(e.otherwise),
+      ],
+    ],
+  );
+
+  static String? _effectProblem(
+    List<CardAbility> abilities,
+    CardAbility ability,
+    EffectStep effect,
+  ) {
+    bool only(TargetFilter target, Set<TargetZone> zones) =>
+        target.zones.every(zones.contains);
+    return switch (effect) {
+      TargetedEffect(:final minTargets, :final maxTargets)
+          when minTargets < 0 || maxTargets < 1 || minTargets > maxTargets =>
+        'has an effect with a wrong number of targets.',
+      KoTargetEffect(:final target) ||
+      BounceToHandEffect(:final target) ||
+      BottomDeckEffect(:final target)
+          when target.zones.contains(TargetZone.field) =>
+        'can only do that to Characters; use moveCards for a Stage.',
+      MoveCardsEffect(:final target)
+          when !only(target, const {.hand, .trash, .character, .field}) ||
+              target.zones.contains(TargetZone.hand) && target.owner != .self =>
+        'cannot move cards from that zone.',
+      PlayCardEffect(:final target, :final chosenId)
+          when chosenId != null ||
+              target.owner != .self ||
+              !only(target, const {.hand, .trash}) =>
+        "can play cards only from its player's own hand or trash.",
+      UseAbilityEffect(:final trigger)
+          when trigger == ability.trigger ||
+              trigger == .continuous ||
+              trigger == .lifeTrigger ||
+              !abilities.any((a) => a.trigger == trigger) ||
+              abilities.any(
+                (a) =>
+                    a.trigger == trigger &&
+                    _allSteps(a.effects).any((e) => e is UseAbilityEffect),
+              ) =>
+        'cannot use an ability with that trigger.',
+      ConditionalEffect(:final conditions) when conditions.isEmpty =>
+        'has a condition that is missing.',
+      _ => null,
+    };
+  }
 
   static String? _continuousProblem(CardType type, CardAbility ability) {
     if (ability.costs.isNotEmpty || ability.oncePerTurn || ability.optional) {
@@ -396,9 +470,10 @@ class CardDefinition {
         .leader => !target.onlySelf || type == .leader,
         .character => !target.onlySelf || type == .character,
         .leaderOrCharacter => !target.onlySelf || type != .stage,
+        .field => true,
         .hand || .trash || .life || .deckTop => false,
       };
-      if (!reachable || type == .event) {
+      if (!reachable || target.orZone != null || type == .event) {
         return 'cannot reach these cards.';
       }
     }

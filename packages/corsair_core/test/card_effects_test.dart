@@ -1,0 +1,588 @@
+import 'dart:convert';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:test/test.dart';
+
+/// A card as a pack writes it.
+CardDefinition _card(
+  String id, {
+  String type = 'character',
+  int cost = 2,
+  List<String> traits = const [],
+  List<String> colors = const ['red'],
+  List<Map<String, Object?>> abilities = const [],
+}) => CardDefinition.fromJson({
+  'id': id,
+  'name': id,
+  'type': type,
+  'colors': colors,
+  if (type == 'leader') 'life': 4 else 'cost': cost,
+  if (type != 'event' && type != 'stage') 'power': 4000,
+  'traits': traits,
+  'abilities': abilities,
+});
+
+Map<String, Object?> _ability(
+  List<Map<String, Object?>> effects, {
+  String id = 'a',
+  String trigger = 'onPlay',
+  List<Map<String, Object?>> costs = const [],
+  bool optional = false,
+}) => {
+  'id': id,
+  'trigger': trigger,
+  'costs': costs,
+  'effects': effects,
+  'optional': optional,
+};
+
+Map<String, Object?> _at(
+  String zone, {
+  String owner = 'self',
+  Map<String, Object?> more = const {},
+}) => {'owner': owner, 'zone': zone, ...more};
+
+final _cards = [
+  _card('LEAD', type: 'leader'),
+  _card('PLAIN'),
+  _card('BIG', cost: 7, traits: const ['Deep Harbor']),
+  _card('DOCK', type: 'stage'),
+  _card('TRICK', type: 'event'),
+  _card(
+    'GREETER',
+    abilities: [
+      _ability(const [
+        {'kind': 'draw', 'count': 1},
+      ]),
+    ],
+  ),
+  _card(
+    'TRADER',
+    cost: 0,
+    abilities: [
+      _ability(
+        const [
+          {'kind': 'draw', 'count': 2},
+        ],
+        costs: [
+          {
+            'kind': 'trashFromHand',
+            'count': 1,
+            'filter': _at('hand', more: const {'traitContains': 'Harbor'}),
+          },
+        ],
+        optional: true,
+      ),
+    ],
+  ),
+  _card(
+    'CALLER',
+    cost: 0,
+    abilities: [
+      _ability([
+        {
+          'kind': 'playCard',
+          'target': _at('hand', more: const {'orZone': 'trash', 'maxCost': 7}),
+          'rested': true,
+          'maxTargets': 2,
+        },
+        const {'kind': 'setEnergyActive', 'count': 1},
+      ]),
+    ],
+  ),
+  _card(
+    'SENDER',
+    cost: 0,
+    abilities: [
+      _ability([
+        {
+          'kind': 'moveCards',
+          'target': _at('field', owner: 'opponent'),
+          'to': 'deckBottom',
+        },
+      ]),
+    ],
+  ),
+  _card(
+    'TIDE',
+    type: 'event',
+    cost: 0,
+    abilities: [
+      _ability([
+        {
+          'kind': 'conditional',
+          'conditions': const [
+            {'kind': 'count', 'of': 'life', 'owner': 'self', 'max': 2},
+          ],
+          'effects': const [
+            {'kind': 'draw', 'count': 3},
+          ],
+          'otherwise': const [
+            {'kind': 'draw', 'count': 1},
+          ],
+        },
+      ]),
+      _ability(
+        const [
+          {'kind': 'useAbility', 'trigger': 'onPlay'},
+        ],
+        id: 'b',
+        trigger: 'lifeTrigger',
+      ),
+    ],
+  ),
+];
+
+/// The built-in rules, in which the player may always choose none.
+CardCatalog _catalog({
+  String whenFull = 'replace',
+  bool takeOnlyTarget = false,
+  List<CardDefinition> more = const [],
+}) {
+  final rules = jsonDecode(builtInRulesJson) as Map<String, Object?>;
+  (rules['board']! as Map)['whenFull'] = whenFull;
+  rules['choices'] = {'takeOnlyTarget': takeOnlyTarget};
+  return CardCatalog.fromManifest(
+    CardPackManifest(
+      packId: 'test',
+      name: 'Test',
+      version: '1',
+      cards: [..._cards, ...more],
+    ),
+    rules: GameRules.fromJson(rules),
+  );
+}
+
+CardInstance _one(String cardId, {String? id, int energy = 0}) => CardInstance(
+  instanceId: id ?? cardId.toLowerCase(),
+  cardId: cardId,
+  turnPlayed: 1,
+  attachedEnergy: energy,
+);
+
+PlayerBoardState _board(
+  PlayerSeat seat, {
+  List<CardInstance> characters = const [],
+  List<CardInstance> hand = const [],
+  List<CardInstance> trash = const [],
+  CardInstance? stage,
+  int life = 4,
+}) => PlayerBoardState(
+  seat: seat,
+  leader: CardInstance(instanceId: '${seat.name}_leader', cardId: 'LEAD'),
+  characters: characters,
+  stage: stage,
+  activeEnergy: 2,
+  restedEnergy: 3,
+  energyDeck: 5 - characters.fold(0, (sum, c) => sum + c.attachedEnergy),
+  deck: [for (var i = 0; i < 20; i++) _one('PLAIN', id: '${seat.name}_d$i')],
+  hand: hand,
+  life: [for (var i = 0; i < life; i++) _one('PLAIN', id: '${seat.name}_l$i')],
+  trash: trash,
+);
+
+GameState _state(PlayerBoardState p1, [PlayerBoardState? p2]) => GameState(
+  matchId: 'm',
+  turnNumber: 5,
+  firstPlayer: .p1,
+  activePlayer: .p1,
+  phase: .main,
+  p1: p1,
+  p2: p2 ?? _board(.p2),
+  rngState: 1,
+  sequence: 1,
+);
+
+List<String> _ids(List<CardInstance> cards) => [
+  for (final c in cards) c.instanceId,
+];
+
+/// Plays the only card named [cardId] in hand, then answers with [answers].
+GameState _play(
+  GameState state,
+  String cardId, {
+  CardCatalog? catalog,
+  List<GameAction> answers = const [],
+}) {
+  final engine = GameEngine(catalog ?? _catalog());
+  var next = state;
+  for (final action in [
+    PlayCardAction(handInstanceId: cardId.toLowerCase()),
+    ...answers,
+  ]) {
+    final result = engine.applyAction(next, .p1, action);
+    expect(result.errorOrNull, isNull, reason: '$action');
+    next = result.valueOrNull!;
+  }
+  return next;
+}
+
+SelectTargetsAction _pick(List<String> ids) =>
+    SelectTargetsAction(targetInstanceIds: ids);
+
+const _yes = ConfirmAbilityAction(use: true);
+const _no = ConfirmAbilityAction(use: false);
+
+void main() {
+  test('everything survives a round trip through JSON', () {
+    for (final card in _cards) {
+      expect(
+        CardDefinition.fromJson(
+          jsonDecode(jsonEncode(card.toJson())) as Map<String, Object?>,
+        ).toJson(),
+        card.toJson(),
+      );
+    }
+    expect(GameAction.fromJson(_yes.toJson()), isA<ConfirmAbilityAction>());
+  });
+
+  group('an optional ability with a cost to choose', () {
+    final state = _state(
+      _board(
+        .p1,
+        hand: [
+          _one('TRADER'),
+          _one('BIG'),
+          _one('PLAIN'),
+          _one('BIG', id: 'big2'),
+        ],
+      ),
+    );
+
+    test('asks first, then for the cards that fit', () {
+      var next = _play(state, 'TRADER');
+      expect(next.pendingPrompt, isA<ConfirmAbilityPrompt>());
+      expect(next.p1.trash, isEmpty);
+
+      next = _play(state, 'TRADER', answers: [_yes]);
+      final prompt = next.pendingPrompt! as SelectTargetsPrompt;
+      expect(prompt.candidateInstanceIds, ['big', 'big2']);
+      expect((prompt.minTargets, prompt.maxTargets), (1, 1));
+      expect(next.p1.hand, hasLength(3), reason: 'draws only once it is paid');
+
+      next = _play(
+        state,
+        'TRADER',
+        answers: [
+          _yes,
+          _pick(['big2']),
+        ],
+      );
+      expect(_ids(next.p1.trash), ['big2']);
+      expect(next.p1.hand, hasLength(4));
+      expect(next.pendingPrompt, isNull);
+    });
+
+    test('does nothing after a no', () {
+      final next = _play(state, 'TRADER', answers: [_no]);
+      expect(next.p1.hand, hasLength(3));
+      expect(next.p1.trash, isEmpty);
+      expect(next.pendingPrompt, isNull);
+    });
+
+    test('is not offered when nothing can pay', () {
+      final next = _play(
+        _state(_board(.p1, hand: [_one('TRADER'), _one('PLAIN')])),
+        'TRADER',
+      );
+      expect(next.pendingPrompt, isNull);
+      expect(next.p1.hand, hasLength(1));
+    });
+
+    test('neither prompt tells the opponent anything', () {
+      for (final next in [
+        _play(state, 'TRADER'),
+        _play(state, 'TRADER', answers: [_yes]),
+      ]) {
+        ProjectedPrompt? seenBy(ViewerRole role) => ProjectedGameState.fromJson(
+          jsonDecode(jsonEncode(projectGameState(next, role).toJson()))
+              as Map<String, Object?>,
+        ).pendingPrompt;
+        expect(seenBy(.p1), isA<VisiblePrompt>());
+        expect(seenBy(.p2), isA<WaitingOnOpponentPrompt>());
+        expect(seenBy(.spectator), isA<WaitingOnOpponentPrompt>());
+      }
+    });
+
+    test('the bot answers both', () {
+      final catalog = _catalog();
+      final engine = GameEngine(catalog);
+      for (final difficulty in BotDifficulty.values) {
+        final bot = SoloBot(catalog, difficulty: difficulty);
+        var next = _play(state, 'TRADER');
+        while (next.pendingPrompt != null) {
+          next = engine
+              .applyAction(next, .p1, bot.chooseAction(next, .p1))
+              .valueOrNull!;
+        }
+        // The novice picks at random.
+        if (difficulty != .novice) {
+          expect(next.p1.trash, hasLength(1), reason: difficulty.name);
+        }
+      }
+    });
+  });
+
+  group('playing cards by an effect', () {
+    test('from two zones, with their own abilities afterwards', () {
+      final state = _state(
+        _board(
+          .p1,
+          hand: [_one('CALLER'), _one('GREETER'), _one('TRICK')],
+          trash: [_one('BIG'), _one('DOCK')],
+          stage: _one('DOCK', id: 'old_dock'),
+        ),
+      );
+      final asked =
+          _play(state, 'CALLER').pendingPrompt! as SelectTargetsPrompt;
+      expect(asked.candidateInstanceIds, [
+        'greeter',
+        'big',
+        'dock',
+      ], reason: 'an Event cannot be put into play');
+
+      final next = _play(
+        state,
+        'CALLER',
+        answers: [
+          _pick(['greeter', 'dock']),
+        ],
+      );
+      expect(_ids(next.p1.characters), ['caller', 'greeter']);
+      expect(next.p1.characters.last.rested, isTrue);
+      expect(next.p1.stage!.instanceId, 'dock');
+      expect(_ids(next.p1.trash), ['big', 'old_dock']);
+      expect(_ids(next.p1.hand), ['trick', 'p1_d0']);
+      expect((next.p1.activeEnergy, next.p1.restedEnergy), (3, 2));
+    });
+
+    final full = _state(
+      _board(
+        .p1,
+        characters: [
+          for (var i = 0; i < 3; i++) _one('PLAIN', id: 'c$i'),
+          _one('PLAIN', id: 'c3', energy: 2),
+        ],
+        hand: [_one('CALLER'), _one('BIG'), _one('GREETER')],
+      ),
+    );
+
+    test('makes the player choose who makes room on a full board', () {
+      var next = _play(
+        full,
+        'CALLER',
+        answers: [
+          _pick(['big', 'greeter']),
+        ],
+      );
+      final prompt = next.pendingPrompt! as SelectTargetsPrompt;
+      expect(prompt.candidateInstanceIds, ['c0', 'c1', 'c2', 'c3', 'caller']);
+      expect(prompt.minTargets, 1);
+      next = _play(
+        full,
+        'CALLER',
+        answers: [
+          _pick(['big', 'greeter']),
+          _pick(['c3']),
+          _pick(['c0']),
+        ],
+      );
+      expect(_ids(next.p1.characters), [
+        'c1',
+        'c2',
+        'caller',
+        'big',
+        'greeter',
+      ]);
+      expect(_ids(next.p1.trash), ['c3', 'c0']);
+      expect(next.p1.totalEnergy, full.p1.totalEnergy);
+    });
+
+    test('is not possible on a full board that takes no more', () {
+      final next = _play(full, 'CALLER', catalog: _catalog(whenFull: 'refuse'));
+      expect(next.pendingPrompt, isNull);
+      expect(next.p1.characters, hasLength(5));
+    });
+  });
+
+  group('up to one', () {
+    final state = _state(
+      _board(.p1, hand: [_one('SENDER')]),
+      _board(.p2, characters: [_one('PLAIN', id: 'target', energy: 2)]),
+    );
+
+    test('lets the player choose none, and returns Energy', () {
+      final prompt =
+          _play(state, 'SENDER').pendingPrompt! as SelectTargetsPrompt;
+      expect(prompt.candidateInstanceIds, ['target'], reason: 'no Leader');
+      final kept = _play(state, 'SENDER', answers: [_pick([])]);
+      expect(kept.p2.characters, hasLength(1));
+      final sent = _play(
+        state,
+        'SENDER',
+        answers: [
+          _pick(['target']),
+        ],
+      );
+      expect(sent.p2.deck.last.instanceId, 'target');
+      expect(sent.p2.deck.last.attachedEnergy, 0);
+      expect(sent.p2.totalEnergy, state.p2.totalEnergy);
+    });
+
+    test('takes the only one if the rules say so', () {
+      final next = _play(
+        state,
+        'SENDER',
+        catalog: _catalog(takeOnlyTarget: true),
+      );
+      expect(next.pendingPrompt, isNull);
+      expect(next.p2.characters, isEmpty);
+    });
+  });
+
+  test('a condition inside an ability picks the branch', () {
+    for (final (life, drawn) in [(4, 1), (2, 3)]) {
+      final next = _play(
+        _state(_board(.p1, hand: [_one('TIDE')], life: life)),
+        'TIDE',
+      );
+      expect(next.p1.hand, hasLength(drawn));
+    }
+  });
+
+  test('a life trigger can use the main ability of the same card', () {
+    final engine = GameEngine(_catalog());
+    var next = _state(
+      _board(.p1, characters: [_one('PLAIN', id: 'attacker')]),
+      _board(.p2).copyWith(life: [_one('TIDE')]),
+    );
+    for (final (seat, action) in <(PlayerSeat, GameAction)>[
+      (
+        .p1,
+        const DeclareAttackAction(
+          attackerInstanceId: 'p1_leader',
+          targetInstanceId: 'p2_leader',
+        ),
+      ),
+      (.p2, const PassCounterStepAction()),
+      (.p2, const ResolveLifeTriggerAction(activateTrigger: true)),
+    ]) {
+      next = engine.applyAction(next, seat, action).valueOrNull!;
+    }
+    expect(next.p2.hand, hasLength(3));
+    expect(_ids(next.p2.trash), ['tide']);
+  });
+
+  test('an ability that another one uses asks and is paid like any other', () {
+    final trader = _cards.firstWhere((c) => c.id == 'TRADER').abilities.single;
+    final caller = CardDefinition(
+      id: 'TWICE',
+      name: 'TWICE',
+      type: .character,
+      colors: const {.red},
+      cost: 0,
+      power: 1000,
+      abilities: [
+        const CardAbility(
+          id: 'first',
+          trigger: .onPlay,
+          effects: [UseAbilityEffect(.activateMain)],
+        ),
+        CardAbility(
+          id: 'second',
+          trigger: .activateMain,
+          oncePerTurn: true,
+          optional: true,
+          costs: trader.costs,
+          effects: trader.effects,
+        ),
+      ],
+    );
+    final catalog = _catalog(more: [caller]);
+    final state = _state(
+      _board(.p1, hand: [_one('TWICE'), _one('BIG'), _one('PLAIN')]),
+    );
+    final next = _play(state, 'TWICE', catalog: catalog, answers: [_yes]);
+    expect(_ids(next.p1.trash), ['big']);
+    expect(next.p1.hand, hasLength(3));
+    expect(
+      GameEngine(catalog)
+          .legalActions(next, .p1)
+          .whereType<ActivateAbilityAction>(),
+      isEmpty,
+      reason: 'once per turn',
+    );
+  });
+
+  test('filters by printed values, colors, and part of a trait', () {
+    final catalog = _catalog();
+    final state = _state(_board(.p1, characters: [_one('BIG'), _one('PLAIN')]))
+        .copyWith(
+          costModifiers: [
+            const StatModifier(
+              targetInstanceId: 'big',
+              delta: -6,
+              duration: .thisTurn,
+              sourceSeat: .p1,
+            ),
+          ],
+        );
+    List<String> found(Map<String, Object?> more) => state.findTargets(
+      .p1,
+      TargetFilter.fromJson(_at('field', more: more)),
+      catalog,
+      sourceInstanceId: 'big',
+    );
+    expect(
+      found(const {
+        'maxCost': 1,
+        'cardTypes': ['character'],
+      }),
+      ['big'],
+    );
+    expect(found(const {'maxBaseCost': 6}), ['plain']);
+    expect(found(const {'minBaseCost': 6}), ['big']);
+    expect(found(const {'traitContains': 'Harbor'}), ['big']);
+    expect(found(const {'multicolored': true}), isEmpty);
+    expect(found(const {}), ['p1_leader', 'big', 'plain']);
+    expect(found(const {'orZone': 'character'}), [
+      'p1_leader',
+      'big',
+      'plain',
+    ], reason: 'each card once');
+  });
+
+  test('abilities that the engine cannot play are refused', () {
+    void refused(Map<String, Object?> effect, {String? trigger}) => expect(
+      () => _card(
+        'BAD',
+        abilities: [
+          _ability([effect], trigger: trigger ?? 'onPlay'),
+        ],
+      ),
+      throwsArgumentError,
+      reason: '$effect',
+    );
+    refused({
+      'kind': 'moveCards',
+      'target': _at('hand', owner: 'opponent'),
+      'to': 'trash',
+    });
+    refused({'kind': 'moveCards', 'target': _at('life'), 'to': 'hand'});
+    refused({'kind': 'playCard', 'target': _at('character')});
+    refused({
+      'kind': 'moveCards',
+      'target': _at('trash'),
+      'to': 'hand',
+      'minTargets': 2,
+    });
+    refused({'kind': 'koTarget', 'target': _at('field', owner: 'opponent')});
+    refused(const {'kind': 'useAbility', 'trigger': 'onPlay'});
+    refused(const {'kind': 'useAbility', 'trigger': 'activateMain'});
+    refused(const {
+      'kind': 'conditional',
+      'conditions': <Object?>[],
+      'effects': <Object?>[],
+    });
+  });
+}

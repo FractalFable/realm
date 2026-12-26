@@ -2063,6 +2063,9 @@ class _PromptBanner extends StatelessWidget {
             ),
           ],
         ),
+        ConfirmAbilityPrompt(:final trigger) => _ConfirmAbilityPromptBody(
+          card: catalog.require(trigger.sourceCardId),
+        ),
         LifeTriggerPrompt(:final lifeCard) => _LifeTriggerPromptBody(
           lifeCard: lifeCard,
           catalog: catalog,
@@ -2164,6 +2167,48 @@ class _PromptHeader extends StatelessWidget {
           key: const ValueKey('corsair_prompt_instructions'),
           style: context.texts.small.copyWith(color: colors.onEmberSoft),
           textAlign: .center,
+        ),
+      ],
+    );
+  }
+}
+
+class _ConfirmAbilityPromptBody extends StatelessWidget {
+  const _ConfirmAbilityPromptBody({required this.card});
+
+  final CardDefinition card;
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<TableCubit>();
+    return Column(
+      crossAxisAlignment: .stretch,
+      spacing: 8,
+      children: [
+        _PromptHeader(
+          title: 'Use the ability of ${card.name}?',
+          instructions: card.effectText,
+        ),
+        Wrap(
+          alignment: .center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            RealmButton(
+              key: const ValueKey('corsair_use_ability'),
+              onPressed: () => unawaited(
+                cubit.submitAction(const ConfirmAbilityAction(use: true)),
+              ),
+              child: const Text('Use It'),
+            ),
+            RealmButton.outline(
+              key: const ValueKey('corsair_skip_ability'),
+              onPressed: () => unawaited(
+                cubit.submitAction(const ConfirmAbilityAction(use: false)),
+              ),
+              child: const Text('Skip'),
+            ),
+          ],
         ),
       ],
     );
@@ -2323,10 +2368,18 @@ class _TargetCandidateButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final found = active.projectedState.findInPlay(candidateId);
-    final label = found == null
+    final state = active.projectedState;
+    final card =
+        state.findInPlay(candidateId)?.$2 ??
+        [
+          for (final board in [state.p1, state.p2]) ...[
+            ...?board.visibleHand,
+            ...board.trash,
+          ],
+        ].where((c) => c.instanceId == candidateId).firstOrNull;
+    final label = card == null
         ? candidateId
-        : catalog.require(found.$2.cardId).name;
+        : catalog.require(card.cardId).name;
     return selected
         ? RealmButton(
             key: ValueKey('corsair_target_$candidateId'),

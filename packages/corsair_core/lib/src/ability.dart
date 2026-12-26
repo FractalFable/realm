@@ -53,6 +53,9 @@ enum TargetZone {
   leader,
   character,
   leaderOrCharacter,
+
+  /// Leader, Characters, and Stage.
+  field,
   hand,
   trash,
   life,
@@ -132,6 +135,21 @@ class const TargetFilter({
 
   /// Only cards without rules text of their own.
   final bool withoutEffect = false,
+
+  /// A trait that has this text in it.
+  final String? traitContains,
+
+  /// Printed cost and power, whatever effects change.
+  final int? minBaseCost,
+  final int? maxBaseCost,
+  final int? minBasePower,
+  final int? maxBasePower,
+
+  /// Only cards with more than one color.
+  final bool multicolored = false,
+
+  /// A second zone, such as for "from your hand or trash".
+  final TargetZone? orZone,
 }) {
   /// Decodes a [TargetFilter] from JSON.
   factory TargetFilter.fromJson(Map<String, Object?> json) => TargetFilter(
@@ -169,7 +187,20 @@ class const TargetFilter({
         ? null
         : _optBool(json, 'hasLifeTrigger'),
     withoutEffect: _optBool(json, 'withoutEffect'),
+    traitContains: _optString(json, 'traitContains'),
+    minBaseCost: _optInt(json, 'minBaseCost'),
+    maxBaseCost: _optInt(json, 'maxBaseCost'),
+    minBasePower: _optInt(json, 'minBasePower'),
+    maxBasePower: _optInt(json, 'maxBasePower'),
+    multicolored: _optBool(json, 'multicolored'),
+    orZone: switch (_optString(json, 'orZone')) {
+      final String zone => TargetZone.fromName(zone),
+      null => null,
+    },
   );
+
+  /// All zones in which this filter looks.
+  List<TargetZone> get zones => [zone, ?orZone];
 
   /// Encodes this filter to JSON.
   Map<String, Object?> toJson() => {
@@ -193,6 +224,13 @@ class const TargetFilter({
     if (requiredKeyword != null) 'requiredKeyword': requiredKeyword!.name,
     if (hasLifeTrigger != null) 'hasLifeTrigger': hasLifeTrigger,
     if (withoutEffect) 'withoutEffect': true,
+    if (traitContains != null) 'traitContains': traitContains,
+    if (minBaseCost != null) 'minBaseCost': minBaseCost,
+    if (maxBaseCost != null) 'maxBaseCost': maxBaseCost,
+    if (minBasePower != null) 'minBasePower': minBasePower,
+    if (maxBasePower != null) 'maxBasePower': maxBasePower,
+    if (multicolored) 'multicolored': true,
+    if (orZone != null) 'orZone': orZone!.name,
   };
 }
 
@@ -208,7 +246,13 @@ sealed class AbilityCost {
   )) {
     'restEnergy' || 'restDon' => RestEnergyCost(_reqInt(json, 'amount')),
     'restSelf' => const RestSelfCost(),
-    'trashFromHand' => TrashFromHandCost(_reqInt(json, 'count')),
+    'trashFromHand' => TrashFromHandCost(
+      _reqInt(json, 'count'),
+      filter: switch (json['filter']) {
+        null => null,
+        final filter => TargetFilter.fromJson(_asMap(filter, 'filter')),
+      },
+    ),
     'returnEnergy' || 'donMinus' => ReturnEnergyCost(_reqInt(json, 'amount')),
     'trashSelf' => const TrashSelfCost(),
     'takeLife' => TakeLifeCost(_reqInt(json, 'count')),
@@ -237,11 +281,19 @@ final class const RestSelfCost() extends AbilityCost {
   Map<String, Object?> toJson() => {'kind': 'restSelf'};
 }
 
-/// Trashes [count] cards from the activating player's hand.
+/// Trashes [count] cards from the activating player's hand, which they choose
+/// among those that match [filter], if there is one.
 @immutable
-final class const TrashFromHandCost(final int count) extends AbilityCost {
+final class const TrashFromHandCost(
+  final int count, {
+  final TargetFilter? filter,
+}) extends AbilityCost {
   @override
-  Map<String, Object?> toJson() => {'kind': 'trashFromHand', 'count': count};
+  Map<String, Object?> toJson() => {
+    'kind': 'trashFromHand',
+    'count': count,
+    if (filter != null) 'filter': filter!.toJson(),
+  };
 }
 
 /// Returns [amount] Energy cards from the Cost Area to the Energy Deck.
@@ -279,32 +331,41 @@ sealed class EffectStep {
           delta: _reqInt(json, 'delta'),
           duration: ModifierDuration._of(json),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
+          allTargets: _optBool(json, 'allTargets'),
         ),
         'modifyCost' => ModifyCostEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           delta: _reqInt(json, 'delta'),
           duration: ModifierDuration._of(json),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
+          allTargets: _optBool(json, 'allTargets'),
         ),
         'koTarget' => KoTargetEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
         ),
         'bounceToHand' => BounceToHandEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
         ),
         'bottomDeck' => BottomDeckEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
         ),
         'restTarget' => RestTargetEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
         ),
         'setActive' => SetActiveEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
         ),
         'addEnergy' || 'addDon' => AddEnergyEffect(
           count: _reqInt(json, 'count'),
@@ -331,10 +392,13 @@ sealed class EffectStep {
           keyword: CardKeyword.fromName(_reqString(json, 'keyword')),
           duration: ModifierDuration._of(json),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
+          allTargets: _optBool(json, 'allTargets'),
         ),
         'returnFromTrash' => ReturnFromTrashEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
         ),
         'playFromTrash' => PlayFromTrashEffect(
           maxCost: _reqInt(json, 'maxCost'),
@@ -348,6 +412,38 @@ sealed class EffectStep {
           drawCount: _reqInt(json, 'drawCount'),
           trashCount: _reqInt(json, 'trashCount'),
         ),
+        'moveCards' => MoveCardsEffect(
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+          to: CardDestination.fromName(_reqString(json, 'to')),
+          maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
+          allTargets: _optBool(json, 'allTargets'),
+        ),
+        'playCard' => PlayCardEffect(
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+          rested: _optBool(json, 'rested'),
+          maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
+          chosenId: _optString(json, 'chosenId'),
+        ),
+        'setEnergyActive' => SetEnergyActiveEffect(_reqInt(json, 'count')),
+        'conditional' => ConditionalEffect(
+          conditions: [
+            for (final raw in _reqList(json, 'conditions'))
+              AbilityCondition.fromJson(_asMap(raw, 'conditions')),
+          ],
+          effects: [
+            for (final raw in _reqList(json, 'effects'))
+              EffectStep.fromJson(_asMap(raw, 'effects')),
+          ],
+          otherwise: [
+            for (final raw in _optList(json, 'otherwise'))
+              EffectStep.fromJson(_asMap(raw, 'otherwise')),
+          ],
+        ),
+        'useAbility' => UseAbilityEffect(
+          AbilityTrigger.fromName(_reqString(json, 'trigger')),
+        ),
         final other => throw ArgumentError.value(
           other,
           'kind',
@@ -357,6 +453,123 @@ sealed class EffectStep {
 
   /// Encodes this effect step to JSON.
   Map<String, Object?> toJson();
+}
+
+/// An effect on cards that match [target].
+///
+/// The player chooses from [minTargets] to [maxTargets] of them, or fewer if
+/// there are not enough. With [allTargets], it reaches every one.
+@immutable
+sealed class TargetedEffect extends EffectStep {
+  const TargetedEffect();
+
+  TargetFilter get target;
+  int get maxTargets;
+  int get minTargets;
+  bool get allTargets => false;
+
+  Map<String, Object?> get _reach => {
+    'maxTargets': maxTargets,
+    if (minTargets > 0) 'minTargets': minTargets,
+    if (allTargets) 'allTargets': true,
+  };
+}
+
+/// Where [MoveCardsEffect] puts cards. Each goes to its owner's zone.
+enum CardDestination {
+  hand,
+  trash,
+  deckTop,
+  deckBottom,
+  lifeTop;
+
+  /// Parses a [CardDestination] from its wire [name].
+  static CardDestination fromName(String name) =>
+      values.asNameMap()[name] ??
+      (throw ArgumentError.value(name, 'to', 'Unknown CardDestination.'));
+}
+
+/// Moves cards that match [target] to another zone. Not a K.O.
+@immutable
+final class const MoveCardsEffect({
+  @override required final TargetFilter target,
+  required final CardDestination to,
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+  @override final bool allTargets = false,
+}) extends TargetedEffect {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'moveCards',
+    'target': target.toJson(),
+    'to': to.name,
+    ..._reach,
+  };
+}
+
+/// Plays cards that match [target] from hand or trash without paying for them.
+@immutable
+final class const PlayCardEffect({
+  @override required final TargetFilter target,
+  final bool rested = false,
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+
+  /// Set by the engine once the card is chosen. The player may still have to
+  /// choose which of their Characters makes room for it.
+  final String? chosenId,
+}) extends TargetedEffect {
+  /// This effect, one time for each of the cards that were chosen.
+  List<PlayCardEffect> eachOf(List<String> ids) => [
+    for (final id in ids)
+      PlayCardEffect(target: target, rested: rested, chosenId: id),
+  ];
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'playCard',
+    'target': target.toJson(),
+    if (rested) 'rested': true,
+    ..._reach,
+    if (chosenId != null) 'chosenId': chosenId,
+  };
+}
+
+/// Turns up to [count] rested Energy active.
+@immutable
+final class const SetEnergyActiveEffect(final int count) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'setEnergyActive', 'count': count};
+}
+
+/// Does [effects] if all [conditions] hold at that point, and [otherwise] if
+/// not.
+@immutable
+final class const ConditionalEffect({
+  required final List<AbilityCondition> conditions,
+  required final List<EffectStep> effects,
+  final List<EffectStep> otherwise = const [],
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'conditional',
+    'conditions': [for (final c in conditions) c.toJson()],
+    'effects': [for (final e in effects) e.toJson()],
+    if (otherwise.isNotEmpty)
+      'otherwise': [for (final e in otherwise) e.toJson()],
+  };
+}
+
+/// Uses the abilities with [trigger] of the same card once this one is done,
+/// such as the main effect of an Event whose life trigger says so.
+@immutable
+final class const UseAbilityEffect(final AbilityTrigger trigger)
+    extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'useAbility',
+    'trigger': trigger.name,
+  };
 }
 
 /// Draws [count] cards from the controller's deck.
@@ -369,106 +582,115 @@ final class const DrawCardsEffect(final int count) extends EffectStep {
 /// Modifies power of up to [maxTargets] cards matching [target].
 @immutable
 final class const ModifyPowerEffect({
-  required final TargetFilter target,
+  @override required final TargetFilter target,
   required final int delta,
   required final ModifierDuration duration,
-  final int maxTargets = 1,
-}) extends EffectStep {
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+  @override final bool allTargets = false,
+}) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'modifyPower',
     'target': target.toJson(),
     'delta': delta,
     'duration': duration.name,
-    'maxTargets': maxTargets,
+    ..._reach,
   };
 }
 
 /// Modifies effective cost of up to [maxTargets] cards matching [target].
 @immutable
 final class const ModifyCostEffect({
-  required final TargetFilter target,
+  @override required final TargetFilter target,
   required final int delta,
   required final ModifierDuration duration,
-  final int maxTargets = 1,
-}) extends EffectStep {
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+  @override final bool allTargets = false,
+}) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'modifyCost',
     'target': target.toJson(),
     'delta': delta,
     'duration': duration.name,
-    'maxTargets': maxTargets,
+    ..._reach,
   };
 }
 
 /// K.O.s up to [maxTargets] Characters matching [target].
 @immutable
 final class const KoTargetEffect({
-  required final TargetFilter target,
-  final int maxTargets = 1,
-}) extends EffectStep {
+  @override required final TargetFilter target,
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+}) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'koTarget',
     'target': target.toJson(),
-    'maxTargets': maxTargets,
+    ..._reach,
   };
 }
 
 /// Returns up to [maxTargets] Characters matching [target] to owner's hand.
 @immutable
 final class const BounceToHandEffect({
-  required final TargetFilter target,
-  final int maxTargets = 1,
-}) extends EffectStep {
+  @override required final TargetFilter target,
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+}) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'bounceToHand',
     'target': target.toJson(),
-    'maxTargets': maxTargets,
+    ..._reach,
   };
 }
 
 /// Places up to [maxTargets] Characters matching [target] at bottom of deck.
 @immutable
 final class const BottomDeckEffect({
-  required final TargetFilter target,
-  final int maxTargets = 1,
-}) extends EffectStep {
+  @override required final TargetFilter target,
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+}) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'bottomDeck',
     'target': target.toJson(),
-    'maxTargets': maxTargets,
+    ..._reach,
   };
 }
 
 /// Rests up to [maxTargets] active cards matching [target].
 @immutable
 final class const RestTargetEffect({
-  required final TargetFilter target,
-  final int maxTargets = 1,
-}) extends EffectStep {
+  @override required final TargetFilter target,
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+}) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'restTarget',
     'target': target.toJson(),
-    'maxTargets': maxTargets,
+    ..._reach,
   };
 }
 
 /// Sets up to [maxTargets] rested cards matching [target] to Active.
 @immutable
 final class const SetActiveEffect({
-  required final TargetFilter target,
-  final int maxTargets = 1,
-}) extends EffectStep {
+  @override required final TargetFilter target,
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+}) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'setActive',
     'target': target.toJson(),
-    'maxTargets': maxTargets,
+    ..._reach,
   };
 }
 
@@ -548,32 +770,35 @@ final class const KoAllEffect({required final TargetFilter target})
 /// Grants [keyword] to up to [maxTargets] cards matching [target] for [duration].
 @immutable
 final class const GrantKeywordEffect({
-  required final TargetFilter target,
+  @override required final TargetFilter target,
   required final CardKeyword keyword,
   required final ModifierDuration duration,
-  final int maxTargets = 1,
-}) extends EffectStep {
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+  @override final bool allTargets = false,
+}) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'grantKeyword',
     'target': target.toJson(),
     'keyword': keyword.name,
     'duration': duration.name,
-    'maxTargets': maxTargets,
+    ..._reach,
   };
 }
 
 /// Returns up to [maxTargets] cards matching [target] from Trash to hand.
 @immutable
 final class const ReturnFromTrashEffect({
-  required final TargetFilter target,
-  final int maxTargets = 1,
-}) extends EffectStep {
+  @override required final TargetFilter target,
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+}) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'returnFromTrash',
     'target': target.toJson(),
-    'maxTargets': maxTargets,
+    ..._reach,
   };
 }
 
@@ -618,7 +843,10 @@ enum Countable {
   /// All Energy a player has, attached or not, but not the Energy Deck.
   energy,
   activeEnergy,
-  restedEnergy;
+  restedEnergy,
+
+  /// Energy that is attached to cards.
+  attachedEnergy;
 
   /// Parses a [Countable] from its wire [name].
   static Countable fromName(String name) {
@@ -848,6 +1076,8 @@ class const CardAbility({
   final bool oncePerTurn = false,
   final List<AbilityCost> costs = const [],
   final List<AbilityCondition> conditions = const [],
+
+  /// Whether its player is asked before it resolves by itself.
   final bool optional = false,
 }) {
   /// Decodes a [CardAbility] from JSON.

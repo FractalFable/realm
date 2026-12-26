@@ -14,6 +14,7 @@ How a game goes is data, not code: `corsair_core` runs a JSON file, read by `Gam
 | `energy` | `max` per player, `attachedPower`? that each attached Energy gives, `attachedPowerAlways` flag: also in the opponent's turn |
 | `board` | `characters`: most in play, `whenFull`: `replace` one, or `refuse` the new one |
 | `life` | `amount`? of cards (else the number on the Leader), `lose`: `nextHit` with none left, or `atZero` |
+| `choices`? | `takeOnlyTarget` flag: an effect on up to one card takes the only one that fits without asking; if not, the player may always choose none |
 | `combat` | `firstTurn`? with attacks, counting both players' turns, `targets`: some of `leader`, `restedCharacters`, `activeCharacters`; flags `whenPlayed`: attack in the turn a card is played, `tieHits`: the same power is enough, `weakerAttackerFalls`: a Character that attacks another one falls if it is not stronger |
 
 ## Phases

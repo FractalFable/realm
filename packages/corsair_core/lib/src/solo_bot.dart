@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'ability.dart';
 import 'card_catalog.dart';
 import 'game_engine.dart';
@@ -82,6 +84,7 @@ class const SoloBot(
   ) => switch (prompt) {
     ChooseTurnOrderPrompt() => _chooseTurnOrder(state, seat, legal),
     MulliganPrompt() => _chooseMulligan(state, seat, legal),
+    ConfirmAbilityPrompt(:final trigger) => _chooseToUse(state, seat, trigger),
     LifeTriggerPrompt(:final lifeCard) => _chooseLifeTrigger(
       state,
       seat,
@@ -149,6 +152,66 @@ class const SoloBot(
     return legal.first;
   }
 
+  GameAction _chooseToUse(
+    GameState state,
+    PlayerSeat seat,
+    PendingTrigger trigger,
+  ) => ConfirmAbilityAction(
+    use:
+        _areCostsWorthwhile(state, seat, trigger.costs) &&
+        _isEffectListBeneficial(
+          state,
+          seat,
+          _stepsNow(
+            state,
+            seat,
+            trigger.sourceInstanceId,
+            catalog.require(trigger.sourceCardId),
+            trigger.effects,
+          ),
+          sourceInstanceId: trigger.sourceInstanceId,
+          allowInBattle: state.battle != null,
+        ),
+  );
+
+  /// What [effects] of the card [def] would do now: the branch of each
+  /// condition that holds, and the abilities that they use.
+  List<EffectStep> _stepsNow(
+    GameState state,
+    PlayerSeat seat,
+    String sourceInstanceId,
+    CardDefinition def,
+    List<EffectStep> effects,
+  ) => [
+    for (final step in effects)
+      ...switch (step) {
+        ConditionalEffect(
+          :final conditions,
+          :final effects,
+          :final otherwise,
+        ) =>
+          _stepsNow(
+            state,
+            seat,
+            sourceInstanceId,
+            def,
+            state.conditionsMet(
+                  seat,
+                  conditions,
+                  catalog,
+                  sourceInstanceId: sourceInstanceId,
+                )
+                ? effects
+                : otherwise,
+          ),
+        UseAbilityEffect(:final trigger) => [
+          for (final ability in def.abilitiesFor(trigger))
+            ..._stepsNow(state, seat, sourceInstanceId, def, ability.effects),
+        ],
+        _ => [step],
+      },
+  ];
+
   GameAction _chooseLifeTrigger(
     GameState state,
     PlayerSeat seat,
@@ -162,7 +225,13 @@ class const SoloBot(
         _isEffectListBeneficial(
           state,
           seat,
-          triggers.first.effects,
+          _stepsNow(
+            state,
+            seat,
+            lifeCard.instanceId,
+            def,
+            triggers.first.effects,
+          ),
           sourceInstanceId: lifeCard.instanceId,
           allowInBattle: true,
         );
@@ -254,10 +323,16 @@ class const SoloBot(
     List<GameAction> legal,
   ) {
     final effect = prompt.pendingEffect;
-    if (effect is DrawThenTrashEffect) {
+    if (effect is DrawThenTrashEffect ||
+        effect is MoveCardsEffect &&
+            effect.target.zones.contains(TargetZone.hand) ||
+        effect is PlayCardEffect && effect.chosenId != null) {
       return _chooseHandTrash(state, seat, legal);
     }
-    if (effect is ReturnFromTrashEffect || effect is PlayFromTrashEffect) {
+    if (effect is ReturnFromTrashEffect ||
+        effect is PlayFromTrashEffect ||
+        effect is PlayCardEffect ||
+        effect is MoveCardsEffect && effect.target.zone == .trash) {
       return _chooseTrashTarget(state, seat, legal);
     }
 
@@ -277,6 +352,7 @@ class const SoloBot(
       KoAllEffect() ||
       BounceToHandEffect() ||
       BottomDeckEffect() ||
+      MoveCardsEffect() ||
       RestTargetEffect() => true,
       ModifyPowerEffect(:final delta) => delta < 0,
       ModifyCostEffect(:final delta) => delta < 0,
@@ -290,6 +366,10 @@ class const SoloBot(
       AddEnergyEffect() ||
       SearchTopDeckEffect() ||
       TrashTopLifeEffect() ||
+      PlayCardEffect() ||
+      SetEnergyActiveEffect() ||
+      ConditionalEffect() ||
+      UseAbilityEffect() ||
       RecoverLifeFromDeckEffect() => false,
     };
 
@@ -346,8 +426,10 @@ class const SoloBot(
     PlayerSeat seat,
     List<GameAction> legal,
   ) {
+    final board = state.boardOf(seat);
     final handById = {
-      for (final c in state.boardOf(seat).hand) c.instanceId: c,
+      for (final c in [...board.hand, ...board.characters, ...board.trash])
+        c.instanceId: c,
     };
     GameAction? best;
     var lowestValue = 1 << 30;
@@ -377,8 +459,9 @@ class const SoloBot(
     PlayerSeat seat,
     List<GameAction> legal,
   ) {
+    final board = state.boardOf(seat);
     final trashById = {
-      for (final c in state.boardOf(seat).trash) c.instanceId: c,
+      for (final c in [...board.trash, ...board.hand]) c.instanceId: c,
     };
     GameAction? best;
     var bestScore = -1;
@@ -904,7 +987,14 @@ class const SoloBot(
       }
 
       final hasRestEnergyCost = ability.costs.any((c) => c is RestEnergyCost);
-      final hasCostReduction = ability.effects.any(
+      final steps = _stepsNow(
+        state,
+        seat,
+        action.sourceInstanceId,
+        def,
+        ability.effects,
+      );
+      final hasCostReduction = steps.any(
         (e) => e is ModifyCostEffect && e.delta < 0,
       );
       if (prePlayOnly) {
@@ -932,13 +1022,13 @@ class const SoloBot(
       if (hasCostReduction) {
         score += 2500;
       }
-      if (ability.effects.any((e) => e is SetActiveEffect)) {
+      if (steps.any((e) => e is SetActiveEffect)) {
         score += 3000;
       }
-      if (ability.effects.any((e) => e is RestTargetEffect)) {
+      if (steps.any((e) => e is RestTargetEffect)) {
         score += 2200;
       }
-      if (ability.effects.any((e) => e is ModifyPowerEffect)) {
+      if (steps.any((e) => e is ModifyPowerEffect)) {
         score += 1500;
       }
       if (board.activeEnergy == 0 && !hasRestEnergyCost) {
@@ -982,17 +1072,15 @@ class const SoloBot(
     return false;
   }
 
-  bool _isAbilityWorthActivating(
+  bool _areCostsWorthwhile(
     GameState state,
     PlayerSeat seat,
-    CardInstance source,
-    CardAbility ability,
+    List<AbilityCost> costs,
   ) {
     final board = state.boardOf(seat);
-    final opp = state.boardOf(seat.opponent);
-    final pushingLethal = opp.life.length <= 1;
+    final pushingLethal = state.boardOf(seat.opponent).life.length <= 1;
 
-    for (final cost in ability.costs) {
+    for (final cost in costs) {
       switch (cost) {
         case TakeLifeCost(:final count):
           if (board.life.length - count < 2 && !pushingLethal) {
@@ -1011,15 +1099,29 @@ class const SoloBot(
           break;
       }
     }
-
-    return _isEffectListBeneficial(
-      state,
-      seat,
-      ability.effects,
-      sourceInstanceId: source.instanceId,
-      allowInBattle: false,
-    );
+    return true;
   }
+
+  bool _isAbilityWorthActivating(
+    GameState state,
+    PlayerSeat seat,
+    CardInstance source,
+    CardAbility ability,
+  ) =>
+      _areCostsWorthwhile(state, seat, ability.costs) &&
+      _isEffectListBeneficial(
+        state,
+        seat,
+        _stepsNow(
+          state,
+          seat,
+          source.instanceId,
+          catalog.require(source.cardId),
+          ability.effects,
+        ),
+        sourceInstanceId: source.instanceId,
+        allowInBattle: false,
+      );
 
   PlayCardAction? _chooseBestCardPlay(
     GameState state,
@@ -1065,14 +1167,22 @@ class const SoloBot(
         if (!_isAbilityWorthActivating(state, seat, card, ability)) {
           continue;
         }
-        final hasRemoval = ability.effects.any(
+        final steps = _stepsNow(
+          state,
+          seat,
+          card.instanceId,
+          def,
+          ability.effects,
+        );
+        final hasRemoval = steps.any(
           (e) =>
               e is KoTargetEffect ||
               e is KoAllEffect ||
               e is BounceToHandEffect ||
-              e is BottomDeckEffect,
+              e is BottomDeckEffect ||
+              e is MoveCardsEffect && e.target.owner == .opponent,
         );
-        final hasRest = ability.effects.any((e) => e is RestTargetEffect);
+        final hasRest = steps.any((e) => e is RestTargetEffect);
         final score = hasRemoval
             ? cost * 1000 + 3800
             : hasRest
@@ -1105,10 +1215,17 @@ class const SoloBot(
 
         // Avoid decking out via mandatory draw/life-recover [On Play].
         final onPlay = def.abilitiesFor(.onPlay);
+        final onPlaySteps = _stepsNow(
+          state,
+          seat,
+          card.instanceId,
+          def,
+          onPlay.firstOrNull?.effects ?? const [],
+        );
         if (onPlay.isNotEmpty) {
           var dangerousDeckOut = false;
           var badReturnEnergy = false;
-          for (final step in onPlay.first.effects) {
+          for (final step in onPlaySteps) {
             if (step is DrawCardsEffect &&
                 board.deck.length <= step.count + 2) {
               dangerousDeckOut = true;
@@ -1127,7 +1244,7 @@ class const SoloBot(
               !_isEffectListBeneficial(
                 state,
                 seat,
-                onPlay.first.effects,
+                onPlaySteps,
                 sourceInstanceId: card.instanceId,
                 allowInBattle: false,
               )) {
@@ -1162,7 +1279,7 @@ class const SoloBot(
         }
 
         if (onPlay.isNotEmpty) {
-          for (final step in onPlay.first.effects) {
+          for (final step in onPlaySteps) {
             switch (step) {
               case KoTargetEffect(:final target) ||
                   BounceToHandEffect(:final target) ||
@@ -1272,6 +1389,18 @@ class const SoloBot(
                     )) {
                   score += 1500;
                 }
+              case MoveCardsEffect(:final target) ||
+                  PlayCardEffect(:final target):
+                if (_findsUse(state, seat, step, card.instanceId)) {
+                  score += switch (step) {
+                    PlayCardEffect() => 2600,
+                    _ => target.owner == .opponent ? 3600 : 1400,
+                  };
+                }
+              case SetEnergyActiveEffect(:final count):
+                score += min(count, board.restedEnergy + cost) * 900;
+              case ConditionalEffect() || UseAbilityEffect():
+                break;
               case ModifyCostEffect(:final delta):
                 if (delta < 0 && opp.characters.isNotEmpty) {
                   score += 1200;
@@ -1669,10 +1798,46 @@ class const SoloBot(
           if (board.restedEnergy > 0 && _hasActiveAttacker(state, seat)) {
             anyBeneficial = true;
           }
+        case MoveCardsEffect() || PlayCardEffect():
+          if (_findsUse(state, seat, step, sourceInstanceId)) {
+            anyBeneficial = true;
+          }
+        case SetEnergyActiveEffect():
+          if (board.restedEnergy > 0) {
+            anyBeneficial = true;
+          }
+        case ConditionalEffect() || UseAbilityEffect():
+          break;
       }
     }
     return anyBeneficial;
   }
+
+  /// Whether [effect], which moves or plays cards, finds one and helps [seat].
+  bool _findsUse(
+    GameState state,
+    PlayerSeat seat,
+    EffectStep effect,
+    String sourceInstanceId,
+  ) => switch (effect) {
+    PlayCardEffect(:final target) =>
+      state.boardOf(seat).characters.length < catalog.rules.maxCharacters &&
+          _hasMatchingTarget(
+            state,
+            seat,
+            target,
+            sourceInstanceId: sourceInstanceId,
+          ),
+    MoveCardsEffect(:final target) =>
+      (target.owner == .opponent || target.zone == .trash) &&
+          _hasMatchingTarget(
+            state,
+            seat,
+            target,
+            sourceInstanceId: sourceInstanceId,
+          ),
+    _ => false,
+  };
 
   bool _hasRestedAttackerMatching(
     GameState state,
@@ -1859,6 +2024,7 @@ class _TacticalCtx {
   ) => switch (p) {
     ChooseTurnOrderPrompt() => bot._chooseTurnOrder(raw, seat, legal),
     MulliganPrompt() => bot._chooseMulligan(raw, seat, legal),
+    ConfirmAbilityPrompt(:final trigger) => bot._chooseToUse(r, seat, trigger),
     LifeTriggerPrompt(:final lifeCard) => bot._chooseLifeTrigger(
       r,
       seat,
@@ -1879,7 +2045,9 @@ class _TacticalCtx {
     SelectTargetsPrompt p,
     List<GameAction> legal,
   ) {
-    if (p.pendingEffect is DrawThenTrashEffect) {
+    if (p.pendingEffect
+        case DrawThenTrashEffect() ||
+            MoveCardsEffect(target: TargetFilter(owner: .self, zone: .hand))) {
       final hand = {for (final c in s.boardOf(seat).hand) c.instanceId: c};
       int val(SelectTargetsAction x) => x.targetInstanceIds.fold<int>(
         0,
@@ -2054,13 +2222,28 @@ class _TacticalCtx {
     if (!_take()) return null;
     GameState step(GameState st, PlayerSeat w, GameAction a) =>
         engine.applyAction(st, w, a).valueOrNull ?? st;
-    var cur = engine.applyAction(s, seat, action).valueOrNull;
-    if (cur == null || cur.isGameOver) return cur;
-    if (cur.pendingPrompt case final SelectTargetsPrompt p
-        when p.player == seat && _take()) {
-      final pl = engine.legalActions(cur, seat);
-      if (pl.isNotEmpty) {
-        cur = step(cur, seat, bot._chooseTargets(cur, seat, p, pl));
+    final first = engine.applyAction(s, seat, action).valueOrNull;
+    if (first == null || first.isGameOver) return first;
+    var cur = first;
+    // One choice of targets, and those that come before it: whether to use the
+    // ability, what to pay, and which card to play.
+    var more = true;
+    while (more) {
+      final p = cur.pendingPrompt;
+      if (p?.player != seat) break;
+      switch (p) {
+        case ConfirmAbilityPrompt(:final trigger) when _take():
+          cur = step(cur, seat, bot._chooseToUse(cur, seat, trigger));
+        case SelectTargetsPrompt(:final pendingEffect) when _take():
+          more =
+              pendingEffect is MoveCardsEffect ||
+              pendingEffect is PlayCardEffect;
+          final pl = engine.legalActions(cur, seat);
+          if (pl.isNotEmpty) {
+            cur = step(cur, seat, bot._chooseTargets(cur, seat, p, pl));
+          }
+        case _:
+          more = false;
       }
     }
     if (!battle || cur.isGameOver || cur.battle == null) return cur;
