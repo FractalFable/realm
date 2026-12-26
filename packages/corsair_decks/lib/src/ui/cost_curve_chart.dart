@@ -190,27 +190,27 @@ class DeckCostCurveChart extends StatelessWidget {
           crossAxisAlignment: .stretch,
           spacing: 4,
           children: [
-            Row(
-              spacing: 8,
+            Wrap(
+              alignment: .spaceBetween,
+              crossAxisAlignment: .center,
               children: [
-                Expanded(
-                  child: Text(
-                    'Cost Curve',
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: texts.name,
-                  ),
-                ),
-                if (!summary.isEmpty)
-                  RealmTag(
-                    key: const ValueKey('corsair_decks_cost_curve_profile'),
-                    tone: _profileTone(summary.profile),
-                    child: Text(_profileLabel(summary.profile)),
-                  ),
-                Text(
-                  '$headerTotal $unit',
-                  key: const ValueKey('corsair_decks_cost_curve_total'),
-                  style: texts.small.copyWith(color: colors.inkSoft),
+                Text('Cost Curve', style: texts.name),
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: .center,
+                  children: [
+                    if (!summary.isEmpty)
+                      RealmTag(
+                        key: const ValueKey('corsair_decks_cost_curve_profile'),
+                        tone: _profileTone(summary.profile),
+                        child: Text(_profileLabel(summary.profile)),
+                      ),
+                    Text(
+                      '$headerTotal $unit',
+                      key: const ValueKey('corsair_decks_cost_curve_total'),
+                      style: texts.small.copyWith(color: colors.inkSoft),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -229,7 +229,8 @@ class DeckCostCurveChart extends StatelessWidget {
                 label: chartSemanticsLabel,
                 child: ExcludeSemantics(
                   child: SizedBox(
-                    height: 62,
+                    // The numbers grow with the text, the bars do not.
+                    height: 26 + MediaQuery.textScalerOf(context).scale(36),
                     child: Row(
                       crossAxisAlignment: .end,
                       spacing: 6,

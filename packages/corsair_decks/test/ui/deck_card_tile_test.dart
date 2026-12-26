@@ -1,6 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_decks/src/ui/deck_color_visuals.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
@@ -72,6 +73,7 @@ void main() {
               onAdd: onAdd ?? () {},
               onRemove: onRemove ?? () {},
               keyPrefix: keyPrefix,
+              width: size.width - 32,
             ),
           ),
         ),
@@ -181,7 +183,14 @@ void main() {
 
       expect(find.text('Harbor Vanguard'), findsOneWidget);
       expect(find.text('EX-001 • Character'), findsOneWidget);
-      expect(find.text('Cost 3'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('corsair_decks_pool_cost_EX-001')),
+          matching: find.text('3'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel(RegExp('Cost 3')), findsOneWidget);
       expect(find.text('Power 4000'), findsOneWidget);
       expect(find.text('Counter +1000'), findsOneWidget);
       expect(
@@ -458,6 +467,56 @@ void main() {
         expect(removes, 4);
       },
     );
+
+    testWidgets('shows less on a phone, and opens the rest by keyboard', (
+      tester,
+    ) async {
+      await pumpTile(
+        tester,
+        card: fullCard(),
+        count: 4,
+        maxCopies: 4,
+        size: const Size(390, 844),
+      );
+      expect(find.text('Power 4000'), findsOneWidget);
+      expect(find.text('Vanguard'), findsNothing);
+      for (final button in ['add', 'remove']) {
+        final size = tester.getSize(
+          find.byKey(ValueKey('corsair_decks_pool_${button}_EX-001')),
+        );
+        expect(size.shortestSide, greaterThanOrEqualTo(48));
+      }
+
+      Focus.of(tester.element(find.text('Harbor Vanguard'))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      final details = find.byKey(const ValueKey('corsair_decks_card_details'));
+      for (final text in ['Vanguard', 'Fleet', '[Trigger] Draw 1 card.']) {
+        expect(
+          find.descendant(of: details, matching: find.text(text)),
+          findsOneWidget,
+        );
+      }
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_decks_card_details_close')),
+      );
+      await tester.pumpAndSettle();
+      expect(details, findsNothing);
+    });
+
+    testWidgets('fits a small phone with doubled text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpTile(
+        tester,
+        card: fullCard(colors: const {.red, .blue}),
+        count: 2,
+        maxCopies: 4,
+        size: const Size(320, 568),
+      );
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('propagates custom keyPrefix to all child keys', (
       tester,

@@ -10,6 +10,7 @@ import 'cost_curve_chart.dart';
 import 'deck_card_tile.dart';
 import 'deck_color_visuals.dart';
 import 'deck_dialogs.dart';
+import 'deck_pool_filters.dart';
 import 'deck_stats_panel.dart';
 import 'opening_hand_dialog.dart';
 
@@ -168,6 +169,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                 child: isExpanded
                     ? _ExpandedBody(
                         key: const ValueKey('corsair_decks_expanded_layout'),
+                        width: constraints.maxWidth,
                         catalog: widget.catalog,
                         state: state,
                         nameController: _nameController,
@@ -177,6 +179,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                       )
                     : _CompactBody(
                         key: const ValueKey('corsair_decks_compact_layout'),
+                        width: constraints.maxWidth,
                         catalog: widget.catalog,
                         state: state,
                         nameController: _nameController,
@@ -477,6 +480,7 @@ class _StatusBanner extends StatelessWidget {
 
 class _CompactBody extends StatelessWidget {
   const _CompactBody({
+    required this.width,
     required this.catalog,
     required this.state,
     required this.nameController,
@@ -485,6 +489,7 @@ class _CompactBody extends StatelessWidget {
     super.key,
   });
 
+  final double width;
   final CardCatalog catalog;
   final DeckBuilderReady state;
   final TextEditingController nameController;
@@ -499,6 +504,7 @@ class _CompactBody extends StatelessWidget {
         identifier: 'corsair_decks_tab_cards',
         label: 'Card Pool',
         child: _CardPoolPane(
+          width: width,
           catalog: catalog,
           state: state,
           searchController: searchController,
@@ -521,6 +527,7 @@ class _CompactBody extends StatelessWidget {
 
 class _ExpandedBody extends StatelessWidget {
   const _ExpandedBody({
+    required this.width,
     required this.catalog,
     required this.state,
     required this.nameController,
@@ -529,6 +536,7 @@ class _ExpandedBody extends StatelessWidget {
     super.key,
   });
 
+  final double width;
   final CardCatalog catalog;
   final DeckBuilderReady state;
   final TextEditingController nameController;
@@ -542,6 +550,7 @@ class _ExpandedBody extends StatelessWidget {
       Expanded(
         flex: 3,
         child: _CardPoolPane(
+          width: (width - 1) * 3 / 5,
           catalog: catalog,
           state: state,
           searchController: searchController,
@@ -563,11 +572,13 @@ class _ExpandedBody extends StatelessWidget {
 
 class _CardPoolPane extends StatelessWidget {
   const _CardPoolPane({
+    required this.width,
     required this.catalog,
     required this.state,
     required this.searchController,
   });
 
+  final double width;
   final CardCatalog catalog;
   final DeckBuilderReady state;
   final TextEditingController searchController;
@@ -582,144 +593,98 @@ class _CardPoolPane extends StatelessWidget {
         ? 'All colors'
         : leader.colors.map(cardColorLabel).join(' / ');
 
-    return Column(
-      crossAxisAlignment: .stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Column(
-            crossAxisAlignment: .start,
-            spacing: 8,
-            children: [
-              Wrap(
-                alignment: .spaceBetween,
-                crossAxisAlignment: .center,
-                spacing: 8,
-                runSpacing: 4,
+    final searchField = RealmTextField(
+      key: const ValueKey('corsair_decks_search_field'),
+      controller: searchController,
+      onChanged: cubit.setSearchQuery,
+      label: 'Search cards',
+      hint: 'Name, ID, trait, or effect',
+      prefix: const Icon(RealmIcons.search),
+      suffix: state.searchQuery.isEmpty
+          ? null
+          : RealmIconButton(
+              key: const ValueKey('corsair_decks_clear_search'),
+              tooltip: 'Clear search',
+              onPressed: () {
+                searchController.clear();
+                cubit.setSearchQuery('');
+              },
+              icon: const Icon(RealmIcons.close),
+            ),
+    );
+    final filters = DeckPoolFilterButton(state: state, catalog: catalog);
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+
+    return CustomScrollView(
+      key: const ValueKey('corsair_decks_pool_list'),
+      primary: false,
+      slivers: [
+        // Comes back as soon as people scroll up a little.
+        SliverFloatingHeader(
+          child: ColoredBox(
+            color: colors.ground,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Column(
+                crossAxisAlignment: .stretch,
+                spacing: 4,
                 children: [
-                  Semantics(
-                    header: true,
-                    child: Text('Card Pool', style: texts.name),
-                  ),
-                  Text(
-                    'Leader colors: $colorSummary',
-                    style: texts.small.copyWith(color: colors.inkSoft),
-                  ),
-                ],
-              ),
-              RealmTextField(
-                key: const ValueKey('corsair_decks_search_field'),
-                controller: searchController,
-                onChanged: cubit.setSearchQuery,
-                label: 'Search cards',
-                hint: 'Name, ID, trait, or effect',
-                prefix: const Icon(RealmIcons.search),
-                suffix: state.searchQuery.isEmpty
-                    ? null
-                    : RealmIconButton(
-                        key: const ValueKey('corsair_decks_clear_search'),
-                        tooltip: 'Clear search',
-                        onPressed: () {
-                          searchController.clear();
-                          cubit.setSearchQuery('');
-                        },
-                        icon: const Icon(RealmIcons.close),
-                      ),
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  RealmChip(
-                    key: const ValueKey('corsair_decks_type_all'),
-                    selected: state.typeFilter == null,
-                    onSelected: (_) => cubit.setTypeFilter(null),
-                    child: const Text('All'),
-                  ),
-                  for (final type in const [
-                    CardType.character,
-                    CardType.event,
-                    CardType.stage,
-                  ])
-                    RealmChip(
-                      key: ValueKey('corsair_decks_type_${type.name}'),
-                      selected: state.typeFilter == type,
-                      onSelected: (selected) =>
-                          cubit.setTypeFilter(selected ? type : null),
-                      child: Text(cardTypeLabel(type)),
+                  if (width - 32 < 280 * scale) ...[
+                    searchField,
+                    filters,
+                  ] else
+                    Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(child: searchField),
+                        filters,
+                      ],
                     ),
+                  DeckPoolActiveFilters(state: state, catalog: catalog),
+                  Text(
+                    '${pool.length} ${pool.length == 1 ? 'card' : 'cards'} in '
+                    'your leader’s colors: $colorSummary',
+                    style: texts.tiny,
+                  ),
                 ],
               ),
-              if (catalog.packs.length > 1)
-                _buildPoolChipRow(
-                  scrollKey: 'corsair_decks_pack_filter_scroll',
-                  allId: 'corsair_decks_pack_all',
-                  allLabel: 'All Sets',
-                  selectedValue: state.packFilter,
-                  options: [
-                    for (final pack in catalog.packs)
-                      (
-                        pack.packId,
-                        'corsair_decks_pack_${pack.packId}',
-                        pack.name,
-                      ),
-                  ],
-                  onSelected: cubit.setPackFilter,
-                ),
-              if (state.availableKeywords(catalog) case final keywords
-                  when keywords.isNotEmpty)
-                _buildPoolChipRow(
-                  scrollKey: 'corsair_decks_keyword_filter_scroll',
-                  allId: 'corsair_decks_keyword_all',
-                  allLabel: 'All Keywords',
-                  selectedValue: state.keywordFilter,
-                  options: [
-                    for (final kw in keywords)
-                      (
-                        kw,
-                        'corsair_decks_keyword_${kw.name}',
-                        cardKeywordLabel(kw),
-                      ),
-                  ],
-                  onSelected: cubit.setKeywordFilter,
-                ),
-            ],
+            ),
           ),
         ),
-        Expanded(
-          child: pool.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      'No cards match the active filters.',
-                      style: texts.body.copyWith(color: colors.inkSoft),
-                      textAlign: .center,
-                    ),
+        if (pool.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'No cards match the active filters.',
+                style: texts.body.copyWith(color: colors.inkSoft),
+                textAlign: .center,
+              ),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            sliver: SliverList.separated(
+              itemCount: pool.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final card = pool[index];
+                return DeckCardTile(
+                  key: ValueKey('corsair_decks_pool_tile_${card.id}'),
+                  card: card,
+                  width: width - 32,
+                  count: state.countOf(card.id),
+                  maxCopies: catalog.maxCopiesFor(
+                    card.baseCardId,
+                    format: state.selectedFormat(catalog),
                   ),
-                )
-              : ListView.separated(
-                  key: const ValueKey('corsair_decks_pool_list'),
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  itemCount: pool.length,
-                  separatorBuilder: (context, index) =>
-                      const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final card = pool[index];
-                    return DeckCardTile(
-                      key: ValueKey('corsair_decks_pool_tile_${card.id}'),
-                      card: card,
-                      count: state.countOf(card.id),
-                      maxCopies: catalog.maxCopiesFor(
-                        card.baseCardId,
-                        format: state.selectedFormat(catalog),
-                      ),
-                      onAdd: () => cubit.addCard(card.id),
-                      onRemove: () => cubit.removeCard(card.id),
-                    );
-                  },
-                ),
-        ),
+                  onAdd: () => cubit.addCard(card.id),
+                  onRemove: () => cubit.removeCard(card.id),
+                );
+              },
+            ),
+          ),
       ],
     );
   }
@@ -1030,39 +995,3 @@ class _DeckEntryRow extends StatelessWidget {
     );
   }
 }
-
-Widget _buildPoolChipRow<T>({
-  required String scrollKey,
-  required String allId,
-  required String allLabel,
-  required T? selectedValue,
-  required List<(T, String, String)> options,
-  required void Function(T?) onSelected,
-}) => SingleChildScrollView(
-  key: ValueKey(scrollKey),
-  scrollDirection: .horizontal,
-  child: Row(
-    spacing: 8,
-    children: [
-      Semantics(
-        identifier: allId,
-        child: RealmChip(
-          key: ValueKey(allId),
-          selected: selectedValue == null,
-          onSelected: (_) => onSelected(null),
-          child: Text(allLabel),
-        ),
-      ),
-      for (final (value, id, label) in options)
-        Semantics(
-          identifier: id,
-          child: RealmChip(
-            key: ValueKey(id),
-            selected: selectedValue == value,
-            onSelected: (selected) => onSelected(selected ? value : null),
-            child: Text(label),
-          ),
-        ),
-    ],
-  ),
-);

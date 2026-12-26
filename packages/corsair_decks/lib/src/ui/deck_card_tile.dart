@@ -2,6 +2,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'deck_card_details.dart';
 import 'deck_color_visuals.dart';
 
 const _maxVisibleTraits = 3;
@@ -69,6 +70,7 @@ class DeckCardTile extends StatelessWidget {
     required this.onAdd,
     required this.onRemove,
     super.key,
+    this.width,
     this.keyPrefix = 'corsair_decks_pool',
   });
 
@@ -86,6 +88,10 @@ class DeckCardTile extends StatelessWidget {
 
   /// Callback invoked when the user taps the `-` button.
   final VoidCallback onRemove;
+
+  /// The width of the tile, which decides how much it shows. Without one, that
+  /// of the screen.
+  final double? width;
 
   /// Prefix for child widget [ValueKey]s so pool tiles and deck rows stay
   /// uniquely addressable.
@@ -135,221 +141,271 @@ class DeckCardTile extends StatelessWidget {
       _ => colors.inkSoft,
     };
 
+    List<Widget> tags({required bool isFull}) => [
+      if (status == .banned)
+        _tag('status', 'Banned', tone: .bad)
+      else if (status == .overLimit)
+        _tag('status', 'Over limit', tone: .bad)
+      else if (status == .maxed && isFull)
+        _tag('status', 'Maxed', tone: .good),
+      if (card.power case final power?) _tag('power', 'Power $power'),
+      if (card.counter > 0)
+        _tag('counter', 'Counter +${card.counter}', tone: .good),
+      if (hasTrigger) _tag('trigger_badge', 'Trigger', tone: .attention),
+      for (final keyword in orderedKeywords)
+        _tag(
+          'keyword',
+          cardKeywordLabel(keyword),
+          suffix: '_${keyword.name}',
+          tone: .brand,
+        ),
+      if (isFull) ...[
+        for (final trait in visibleTraits)
+          _tag('trait', trait, suffix: '_$trait'),
+        if (traitOverflow > 0) _tag('traits_more', '+$traitOverflow more'),
+      ],
+    ];
+    void showDetails() => showDeckCardDetails(
+      context,
+      card: card,
+      traits: traits,
+      triggerLine: triggerLine,
+    ).ignore();
+
+    // What the card costs and is called. It opens the rest.
+    final title = MergeSemantics(
+      child: Semantics(
+        identifier: '${keyPrefix}_details_${card.id}',
+        hint: 'Shows all of the card',
+        child: RealmPressable(
+          key: ValueKey('${keyPrefix}_details_${card.id}'),
+          corners: Leaf.small,
+          onPressed: showDetails,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              spacing: 10,
+              children: [
+                _CostBadge(
+                  key: ValueKey('${keyPrefix}_cost_${card.id}'),
+                  cost: card.cost,
+                  colors: orderedColors,
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    mainAxisSize: .min,
+                    children: [
+                      Text(
+                        card.name,
+                        style: texts.name,
+                        maxLines: 2,
+                        overflow: .ellipsis,
+                      ),
+                      Text(
+                        '${card.id} • ${cardTypeLabel(card.type)}',
+                        style: texts.tiny,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    Widget details({required bool isFull}) => GestureDetector(
+      behavior: .opaque,
+      excludeFromSemantics: true,
+      onTap: showDetails,
+      child: MergeSemantics(
+        child: Column(
+          crossAxisAlignment: .stretch,
+          mainAxisSize: .min,
+          spacing: 4,
+          children: [
+            if (tags(isFull: isFull) case final tags when tags.isNotEmpty)
+              Wrap(spacing: 6, runSpacing: 4, children: tags),
+            if (effectText.isNotEmpty)
+              Text(
+                effectText,
+                style: texts.small,
+                maxLines: 2,
+                overflow: .ellipsis,
+              ),
+            if (triggerLine.isNotEmpty && isFull)
+              Text(
+                triggerLine,
+                key: ValueKey('${keyPrefix}_trigger_text_${card.id}'),
+                style: texts.tiny.copyWith(color: colors.ember),
+                maxLines: 1,
+                overflow: .ellipsis,
+              ),
+          ],
+        ),
+      ),
+    );
+    final copies = Row(
+      mainAxisSize: .min,
+      children: [
+        Semantics(
+          identifier: '${keyPrefix}_remove_${card.id}',
+          child: RealmIconButton(
+            key: ValueKey('${keyPrefix}_remove_${card.id}'),
+            tooltip: 'Remove ${card.name}',
+            onPressed: count > 0 ? onRemove : null,
+            icon: const Icon(RealmIcons.minusCircle),
+          ),
+        ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 34),
+          child: Text(
+            '$count/$maxCopies',
+            key: ValueKey('${keyPrefix}_count_${card.id}'),
+            textAlign: .center,
+            style: texts.label.copyWith(color: countColor),
+          ),
+        ),
+        Semantics(
+          identifier: '${keyPrefix}_add_${card.id}',
+          child: RealmIconButton(
+            key: ValueKey('${keyPrefix}_add_${card.id}'),
+            tooltip: 'Add ${card.name}',
+            onPressed: onAdd,
+            icon: const Icon(RealmIcons.plusCircle),
+          ),
+        ),
+      ],
+    );
+    final pips = maxCopies <= 0
+        ? null
+        : ExcludeSemantics(
+            child: _CopyPips(
+              key: ValueKey('${keyPrefix}_pips_${card.id}'),
+              count: count,
+              maxCopies: maxCopies,
+              status: status,
+              colors: colors,
+            ),
+          );
+
+    // Not from a LayoutBuilder: in a list, these can break the semantics.
+    final tileWidth = width ?? MediaQuery.sizeOf(context).width;
+    final textWidth =
+        (tileWidth - 24) / MediaQuery.textScalerOf(context).scale(1);
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: borderColor),
       ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: .stretch,
-          children: [
-            ExcludeSemantics(
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 8, 8),
+            child: switch (textWidth) {
+              // Beside each other, with everything in sight.
+              >= 560 => Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: .stretch,
+                      children: [title, details(isFull: true)],
+                    ),
+                  ),
+                  Column(mainAxisSize: .min, children: [copies, ?pips]),
+                ],
+              ),
+              >= 240 => Column(
+                crossAxisAlignment: .stretch,
+                spacing: 2,
+                children: [
+                  Row(
+                    spacing: 4,
+                    children: [
+                      Expanded(child: title),
+                      copies,
+                    ],
+                  ),
+                  details(isFull: false),
+                ],
+              ),
+              // Large text on a phone.
+              _ => Column(
+                crossAxisAlignment: .stretch,
+                children: [
+                  title,
+                  details(isFull: false),
+                  Align(alignment: .centerRight, child: copies),
+                ],
+              ),
+            },
+          ),
+          Positioned(
+            top: 0,
+            bottom: 0,
+            left: 0,
+            child: ExcludeSemantics(
               child: _ColorAccentStripe(
                 key: ValueKey('${keyPrefix}_accent_${card.id}'),
                 colors: orderedColors,
                 brightness: brightness,
               ),
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    Expanded(
-                      child: MergeSemantics(
-                        child: Column(
-                          crossAxisAlignment: .start,
-                          mainAxisSize: .min,
-                          spacing: 5,
-                          children: [
-                            Row(
-                              spacing: 6,
-                              children: [
-                                for (final color in orderedColors)
-                                  CardColorDot(color: color),
-                                Expanded(
-                                  child: Text(
-                                    card.name,
-                                    style: texts.name,
-                                    maxLines: 1,
-                                    overflow: .ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Text(
-                              '${card.id} • ${cardTypeLabel(card.type)}',
-                              style: texts.tiny.copyWith(color: colors.inkSoft),
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                            ),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: [
-                                if (status == .banned)
-                                  RealmTag(
-                                    key: ValueKey(
-                                      '${keyPrefix}_status_${card.id}',
-                                    ),
-                                    tone: .bad,
-                                    child: const Text('Banned'),
-                                  )
-                                else if (status == .overLimit)
-                                  RealmTag(
-                                    key: ValueKey(
-                                      '${keyPrefix}_status_${card.id}',
-                                    ),
-                                    tone: .bad,
-                                    child: const Text('Over limit'),
-                                  )
-                                else if (status == .maxed)
-                                  RealmTag(
-                                    key: ValueKey(
-                                      '${keyPrefix}_status_${card.id}',
-                                    ),
-                                    tone: .good,
-                                    child: const Text('Maxed'),
-                                  ),
-                                if (card.cost case final cost?)
-                                  RealmTag(
-                                    key: ValueKey(
-                                      '${keyPrefix}_cost_${card.id}',
-                                    ),
-                                    child: Text('Cost $cost'),
-                                  ),
-                                if (card.power case final power?)
-                                  RealmTag(
-                                    key: ValueKey(
-                                      '${keyPrefix}_power_${card.id}',
-                                    ),
-                                    child: Text('Power $power'),
-                                  ),
-                                if (card.counter > 0)
-                                  RealmTag(
-                                    key: ValueKey(
-                                      '${keyPrefix}_counter_${card.id}',
-                                    ),
-                                    tone: .good,
-                                    child: Text('Counter +${card.counter}'),
-                                  ),
-                                if (hasTrigger)
-                                  RealmTag(
-                                    key: ValueKey(
-                                      '${keyPrefix}_trigger_badge_${card.id}',
-                                    ),
-                                    tone: .attention,
-                                    child: const Text('Trigger'),
-                                  ),
-                                for (final keyword in orderedKeywords)
-                                  RealmTag(
-                                    key: ValueKey(
-                                      '${keyPrefix}_keyword_${card.id}_'
-                                      '${keyword.name}',
-                                    ),
-                                    tone: .brand,
-                                    child: Text(cardKeywordLabel(keyword)),
-                                  ),
-                                for (final trait in visibleTraits)
-                                  RealmTag(
-                                    key: ValueKey(
-                                      '${keyPrefix}_trait_${card.id}_$trait',
-                                    ),
-                                    child: Text(trait),
-                                  ),
-                                if (traitOverflow > 0)
-                                  RealmTag(
-                                    key: ValueKey(
-                                      '${keyPrefix}_traits_more_${card.id}',
-                                    ),
-                                    child: Text('+$traitOverflow more'),
-                                  ),
-                              ],
-                            ),
-                            if (effectText.isNotEmpty)
-                              Text(
-                                effectText,
-                                style: texts.small.copyWith(
-                                  color: colors.inkSoft,
-                                ),
-                                maxLines: 2,
-                                overflow: .ellipsis,
-                              ),
-                            if (triggerLine.isNotEmpty)
-                              Text(
-                                triggerLine,
-                                key: ValueKey(
-                                  '${keyPrefix}_trigger_text_${card.id}',
-                                ),
-                                style: texts.tiny.copyWith(color: colors.ember),
-                                maxLines: 1,
-                                overflow: .ellipsis,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Column(
-                      mainAxisSize: .min,
-                      mainAxisAlignment: .center,
-                      spacing: 4,
-                      children: [
-                        Row(
-                          mainAxisSize: .min,
-                          children: [
-                            Semantics(
-                              identifier: '${keyPrefix}_remove_${card.id}',
-                              child: RealmIconButton(
-                                key: ValueKey('${keyPrefix}_remove_${card.id}'),
-                                tooltip: 'Remove ${card.name}',
-                                onPressed: count > 0 ? onRemove : null,
-                                icon: const Icon(RealmIcons.minusCircle),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 34,
-                              child: Text(
-                                '$count/$maxCopies',
-                                key: ValueKey('${keyPrefix}_count_${card.id}'),
-                                textAlign: .center,
-                                style: texts.label.copyWith(color: countColor),
-                              ),
-                            ),
-                            Semantics(
-                              identifier: '${keyPrefix}_add_${card.id}',
-                              child: RealmIconButton(
-                                key: ValueKey('${keyPrefix}_add_${card.id}'),
-                                tooltip: 'Add ${card.name}',
-                                onPressed: onAdd,
-                                icon: const Icon(RealmIcons.plusCircle),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (maxCopies > 0)
-                          ExcludeSemantics(
-                            child: _CopyPips(
-                              key: ValueKey('${keyPrefix}_pips_${card.id}'),
-                              count: count,
-                              maxCopies: maxCopies,
-                              status: status,
-                              colors: colors,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
+
+  Widget _tag(
+    String name,
+    String label, {
+    String suffix = '',
+    RealmTone tone = .calm,
+  }) => RealmTag(
+    key: ValueKey('${keyPrefix}_${name}_${card.id}$suffix'),
+    tone: tone,
+    child: Text(label),
+  );
+}
+
+/// The number that decides when a card can be played, over its colors.
+class _CostBadge extends StatelessWidget {
+  const _CostBadge({required this.cost, required this.colors, super.key});
+
+  final int? cost;
+  final List<CardColor> colors;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minWidth: 38, minHeight: 42),
+    padding: const .symmetric(horizontal: 6, vertical: 3),
+    decoration: BoxDecoration(
+      color: context.colors.sunken,
+      borderRadius: Leaf.small,
+    ),
+    child: Column(
+      mainAxisSize: .min,
+      children: [
+        Text(
+          cost == null ? '–' : '$cost',
+          semanticsLabel: cost == null ? 'No cost' : 'Cost $cost',
+          style: context.texts.figure.copyWith(height: 1.15),
+        ),
+        Row(
+          mainAxisSize: .min,
+          spacing: 3,
+          children: [
+            for (final color in colors) CardColorDot(color: color, size: 8),
+          ],
+        ),
+      ],
+    ),
+  );
 }
 
 class _ColorAccentStripe extends StatelessWidget {
