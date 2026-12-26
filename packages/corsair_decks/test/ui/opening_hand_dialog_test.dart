@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_decks/src/ui/deck_color_visuals.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
@@ -12,6 +13,7 @@ void main() {
   Future<void> pumpDialog(
     WidgetTester tester, {
     required List<DeckEntry> entries,
+    CardCatalog? customCatalog,
     String deckName = 'Tidebreak Wayfarers',
     int initialSeed = 1337,
     Brightness brightness = .light,
@@ -32,7 +34,7 @@ void main() {
                 key: const ValueKey('open_sim'),
                 onPressed: () => showOpeningHandDialog(
                   context,
-                  catalog: catalog,
+                  catalog: customCatalog ?? catalog,
                   entries: entries,
                   deckName: deckName,
                   initialSeed: initialSeed,
@@ -69,9 +71,17 @@ void main() {
         0,
         (sum, id) => sum + (catalog[id]?.counter ?? 0),
       );
+      final expectedTriggers = drawn
+          .where((id) => (catalog[id]?.triggerText.trim() ?? '').isNotEmpty)
+          .length;
+      final expectedNonCounters = drawn
+          .where((id) => catalog[id] != null && catalog[id]!.counter == 0)
+          .length;
       expect(stats.playableAt1, expectedP1);
       expect(stats.playableAt2, expectedP2);
       expect(stats.totalCounter, expectedCounter);
+      expect(stats.triggerCount, expectedTriggers);
+      expect(stats.nonCounterCount, expectedNonCounters);
 
       // Unknown card IDs contribute safely without throwing.
       final unknownStats = computeOpeningHandStats(const [
@@ -80,6 +90,8 @@ void main() {
       expect(unknownStats.playableAt1, 0);
       expect(unknownStats.averageCost, 0);
       expect(unknownStats.totalCounter, 0);
+      expect(unknownStats.triggerCount, 0);
+      expect(unknownStats.nonCounterCount, 0);
     });
   });
 
@@ -103,6 +115,7 @@ void main() {
         find.byKey(const ValueKey('corsair_decks_hand_card_5')),
         findsOneWidget,
       );
+      expect(find.textContaining('Draw #1'), findsOneWidget);
 
       await tester.tap(
         find.byKey(const ValueKey('corsair_decks_hand_mulligan_button')),
@@ -133,6 +146,207 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Opening Hand Simulator'), findsNothing);
     });
+
+    testWidgets('uses catalog manifest resourceLabel in playability tags', (
+      tester,
+    ) async {
+      final customCatalog = CardCatalog.fromManifest(
+        CardPackManifest(
+          packId: 'custom-test',
+          name: 'Custom Test Pack',
+          version: '1.0.0',
+          resourceLabel: 'Aether',
+          cards: catalog.manifest.cards,
+        ),
+      );
+      await pumpDialog(
+        tester,
+        entries: ex02Deck.mainDeck,
+        customCatalog: customCatalog,
+        initialSeed: 777,
+      );
+
+      expect(find.textContaining('1 Aether:'), findsOneWidget);
+      expect(find.textContaining('2 Aether:'), findsOneWidget);
+      expect(find.textContaining('1 Energy:'), findsNothing);
+      expect(find.textContaining('2 Energy:'), findsNothing);
+    });
+
+    testWidgets(
+      'renders tile details, trigger/no-counter stats, and omits +0 counter',
+      (tester) async {
+        final triggerCard = catalog.manifest.cards.firstWhere(
+          (c) => c.triggerText.trim().isNotEmpty,
+        );
+        final noCounterCard = catalog.manifest.cards.firstWhere(
+          (c) => c.counter == 0 && c.type != .leader,
+        );
+        final keywordCard = catalog.manifest.cards.firstWhere(
+          (c) => c.keywords.isNotEmpty && c.type != .leader,
+        );
+        final entries = [
+          DeckEntry(cardId: triggerCard.id, count: 1),
+          DeckEntry(cardId: noCounterCard.id, count: 1),
+          DeckEntry(cardId: keywordCard.id, count: 1),
+          const DeckEntry(cardId: 'EX02-003', count: 3),
+        ];
+        final drawn = shuffleDeckWithSeed(
+          expandMainDeckEntries(entries),
+          777,
+        ).take(5).toList();
+        final expectedStats = computeOpeningHandStats(drawn, catalog);
+
+        await pumpDialog(tester, entries: entries, initialSeed: 777);
+
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('corsair_decks_hand_stat_triggers')),
+            matching: find.text('Triggers: ${expectedStats.triggerCount}'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(
+              const ValueKey('corsair_decks_hand_stat_no_counter'),
+            ),
+            matching: find.text('No Counter: ${expectedStats.nonCounterCount}'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('+0'), findsNothing);
+
+        final firstCard = catalog[drawn.first]!;
+        expect(
+          find.textContaining(cardTypeLabel(firstCard.type)),
+          findsWidgets,
+        );
+        if (firstCard.power case final power?) {
+          expect(find.textContaining('$power'), findsWidgets);
+        }
+        if (drawn.contains(triggerCard.id)) {
+          expect(find.textContaining('Trigger'), findsWidgets);
+        }
+        if (drawn.contains(keywordCard.id)) {
+          expect(
+            find.textContaining(cardKeywordLabel(keywordCard.keywords.first)),
+            findsWidgets,
+          );
+        }
+
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_decks_hand_draw_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Draw #1'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'supports inline card inspection, toggle, close, and mulligan reset',
+      (tester) async {
+        final shuffled = shuffleDeckWithSeed(
+          expandMainDeckEntries(ex02Deck.mainDeck),
+          777,
+        );
+        final firstCard = catalog[shuffled.first]!;
+
+        await pumpDialog(tester, entries: ex02Deck.mainDeck, initialSeed: 777);
+        expect(
+          find.byKey(const ValueKey('corsair_decks_hand_selected_detail')),
+          findsNothing,
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_decks_hand_card_0')),
+        );
+        await tester.pumpAndSettle();
+        final detail = find.byKey(
+          const ValueKey('corsair_decks_hand_selected_detail'),
+        );
+        expect(detail, findsOneWidget);
+        expect(
+          find.descendant(of: detail, matching: find.text(firstCard.name)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: detail,
+            matching: find.textContaining(cardTypeLabel(firstCard.type)),
+          ),
+          findsOneWidget,
+        );
+        if (firstCard.effectText.trim().isNotEmpty) {
+          expect(
+            find.descendant(
+              of: detail,
+              matching: find.text(firstCard.effectText.trim()),
+            ),
+            findsOneWidget,
+          );
+        }
+        if (firstCard.triggerText.trim().isNotEmpty) {
+          expect(
+            find.descendant(
+              of: detail,
+              matching: find.text('Trigger: ${firstCard.triggerText.trim()}'),
+            ),
+            findsOneWidget,
+          );
+        }
+
+        // Close button hides detail panel.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_decks_hand_detail_close')),
+        );
+        await tester.pumpAndSettle();
+        expect(detail, findsNothing);
+
+        // Tapping same card twice toggles detail panel off.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_decks_hand_card_0')),
+        );
+        await tester.pumpAndSettle();
+        expect(detail, findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_decks_hand_card_0')),
+        );
+        await tester.pumpAndSettle();
+        expect(detail, findsNothing);
+
+        // Mulligan clears active selection.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_decks_hand_card_0')),
+        );
+        await tester.pumpAndSettle();
+        expect(detail, findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_decks_hand_mulligan_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(detail, findsNothing);
+
+        // Unknown card ID displays graceful fallback message.
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_decks_hand_close_button')),
+        );
+        await tester.pumpAndSettle();
+        await pumpDialog(
+          tester,
+          entries: const [DeckEntry(cardId: 'MISSING-999', count: 1)],
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_decks_hand_card_0')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'MISSING-999 • Card definition not found in active catalog.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('handles empty deck and small decks (< 5 cards)', (
       tester,
@@ -193,6 +407,8 @@ void main() {
         seed: seed,
         size: size,
       );
+      await tester.tap(find.byKey(const ValueKey('corsair_decks_hand_card_0')));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await expectLater(tester, meetsGuideline(textContrastGuideline));
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

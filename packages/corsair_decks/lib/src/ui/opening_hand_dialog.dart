@@ -17,6 +17,8 @@ final class const OpeningHandStats({
   required final double averageCost,
   required final int totalCounter,
   required final int cardCount,
+  final int triggerCount = 0,
+  final int nonCounterCount = 0,
 });
 
 /// Expands deck [entries] into individual card IDs in deterministic order.
@@ -39,6 +41,8 @@ OpeningHandStats computeOpeningHandStats(
   var costSum = 0;
   var costed = 0;
   var counter = 0;
+  var triggers = 0;
+  var nonCounters = 0;
   for (final id in drawnCardIds) {
     final card = catalog[id];
     if (card == null) continue;
@@ -49,6 +53,8 @@ OpeningHandStats computeOpeningHandStats(
       if (cost <= 2) p2++;
     }
     counter += card.counter;
+    if (card.triggerText.trim().isNotEmpty) triggers++;
+    if (card.counter == 0) nonCounters++;
   }
   return OpeningHandStats(
     playableAt1: p1,
@@ -56,6 +62,8 @@ OpeningHandStats computeOpeningHandStats(
     averageCost: costed == 0 ? 0 : costSum / costed,
     totalCounter: counter,
     cardCount: drawnCardIds.length,
+    triggerCount: triggers,
+    nonCounterCount: nonCounters,
   );
 }
 
@@ -101,6 +109,7 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
   late List<String> _shuffled;
   int _drawnCount = 0;
   int _mulligans = 0;
+  int? _selectedIndex;
 
   @override
   void initState() {
@@ -112,6 +121,7 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
   void _applySeed(int seed, int mulligans) {
     _seed = seed;
     _mulligans = mulligans;
+    _selectedIndex = null;
     _shuffled = shuffleDeckWithSeed(_expanded, seed);
     _drawnCount = math.min(5, _shuffled.length);
   }
@@ -137,6 +147,14 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
     final hasCards = _shuffled.isNotEmpty;
     final canDraw = _drawnCount < _shuffled.length;
     final label = name.isEmpty ? 'Untitled Deck' : name;
+    final rawResourceLabel = widget.catalog.manifest.resourceLabel.trim();
+    final resourceLabel = rawResourceLabel.isEmpty
+        ? 'Energy'
+        : rawResourceLabel;
+    final selectedIndex =
+        _selectedIndex != null && _selectedIndex! < drawn.length
+        ? _selectedIndex
+        : null;
 
     return RealmDialog(
       key: const ValueKey('corsair_decks_hand_dialog'),
@@ -157,16 +175,41 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
               spacing: 8,
               runSpacing: 6,
               children: [
-                for (final (k, t) in [
-                  ('playable_1', '1 Energy: ${s.playableAt1}'),
-                  ('playable_2', '2 Energy: ${s.playableAt2}'),
-                  ('avg_cost', 'Avg Cost: ${s.averageCost.toStringAsFixed(1)}'),
-                  ('counter', 'Total Counter: +${s.totalCounter}'),
+                for (final (k, t, tone) in [
+                  (
+                    'playable_1',
+                    '1 $resourceLabel: ${s.playableAt1}',
+                    RealmTone.calm,
+                  ),
+                  (
+                    'playable_2',
+                    '2 $resourceLabel: ${s.playableAt2}',
+                    RealmTone.calm,
+                  ),
+                  (
+                    'avg_cost',
+                    'Avg Cost: ${s.averageCost.toStringAsFixed(1)}',
+                    RealmTone.calm,
+                  ),
+                  (
+                    'counter',
+                    'Total Counter: +${s.totalCounter}',
+                    RealmTone.calm,
+                  ),
+                  ('triggers', 'Triggers: ${s.triggerCount}', RealmTone.calm),
+                  (
+                    'no_counter',
+                    'No Counter: ${s.nonCounterCount}',
+                    s.nonCounterCount >= 3
+                        ? RealmTone.attention
+                        : RealmTone.calm,
+                  ),
                 ])
                   Semantics(
                     identifier: 'corsair_decks_hand_stat_$k',
                     child: RealmTag(
                       key: ValueKey('corsair_decks_hand_stat_$k'),
+                      tone: tone,
                       child: Text(t),
                     ),
                   ),
@@ -178,15 +221,18 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
                 key: const ValueKey('corsair_decks_hand_empty'),
                 style: tt.body.copyWith(color: cs.inkSoft),
               )
-            else
+            else ...[
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   for (var i = 0; i < drawn.length; i++)
-                    _card(cs, tt, i, drawn[i]),
+                    _card(cs, tt, i, drawn[i], selectedIndex == i),
                 ],
               ),
+              if (selectedIndex != null)
+                _selectedDetail(cs, tt, drawn[selectedIndex]),
+            ],
           ],
         ),
       ),
@@ -221,41 +267,178 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
     );
   }
 
-  Widget _card(RealmColors cs, RealmTexts tt, int i, String id) {
+  Widget _card(
+    RealmColors cs,
+    RealmTexts tt,
+    int i,
+    String id,
+    bool isSelected,
+  ) {
     final c = widget.catalog[id];
-    final cost = c?.cost == null ? 'Cost —' : 'Cost ${c!.cost}';
-    return Container(
-      key: ValueKey('corsair_decks_hand_card_$i'),
-      constraints: const BoxConstraints(minWidth: 136, maxWidth: 162),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: cs.line),
-      ),
-      child: Column(
-        mainAxisSize: .min,
-        crossAxisAlignment: .start,
-        spacing: 2,
-        children: [
-          Row(
-            spacing: 6,
-            children: [
-              if (c != null && c.colors.isNotEmpty)
-                CardColorDot(color: c.colors.first, size: 10),
-              Expanded(
-                child: Text(
-                  c?.name ?? id,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: tt.label,
-                ),
-              ),
-            ],
+    final drawTag = i >= 5 ? ' • Draw #${i - 4}' : '';
+    final meta = c == null
+        ? '$id$drawTag'
+        : '${c.id} • ${cardTypeLabel(c.type)}$drawTag';
+    final statsParts = [
+      if (c?.cost case final cost?) 'Cost $cost' else 'Cost —',
+      if (c?.power case final power?) '$power',
+      if ((c?.counter ?? 0) > 0) '+${c!.counter}',
+    ];
+    final badges = [
+      if (c != null)
+        for (final kw in c.keywords) cardKeywordLabel(kw),
+      if (c != null && c.triggerText.trim().isNotEmpty) 'Trigger',
+    ];
+    return Semantics(
+      identifier: 'corsair_decks_hand_card_$i',
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: isSelected ? cs.raised : cs.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isSelected ? cs.brand : cs.line,
+            width: isSelected ? 2 : 1,
           ),
-          Text(id, style: tt.tiny.copyWith(color: cs.inkSoft)),
-          Text('$cost • +${c?.counter ?? 0}', style: tt.small),
-        ],
+        ),
+        child: RealmPressable(
+          key: ValueKey('corsair_decks_hand_card_$i'),
+          selected: isSelected,
+          corners: BorderRadius.circular(9),
+          onPressed: () =>
+              setState(() => _selectedIndex = isSelected ? null : i),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: 136,
+              maxWidth: 162,
+              minHeight: 48,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                mainAxisSize: .min,
+                crossAxisAlignment: .start,
+                spacing: 2,
+                children: [
+                  Row(
+                    spacing: 4,
+                    children: [
+                      if (c != null)
+                        for (final color in c.colors)
+                          CardColorDot(color: color, size: 10),
+                      if (c != null && c.colors.isNotEmpty)
+                        const SizedBox(width: 2),
+                      Expanded(
+                        child: Text(
+                          c?.name ?? id,
+                          maxLines: 1,
+                          overflow: .ellipsis,
+                          style: tt.label,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    meta,
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: tt.tiny.copyWith(color: cs.inkSoft),
+                  ),
+                  Text(
+                    statsParts.join(' • '),
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: tt.small,
+                  ),
+                  if (badges.isNotEmpty)
+                    Text(
+                      badges.join(' · '),
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: tt.tiny.copyWith(color: cs.brand),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _selectedDetail(RealmColors cs, RealmTexts tt, String id) {
+    final c = widget.catalog[id];
+    final effect = c?.effectText.trim() ?? '';
+    final trigger = c?.triggerText.trim() ?? '';
+    final statParts = [
+      if (c?.cost case final cost?) 'Cost $cost',
+      if (c?.power case final power?) 'Power $power',
+      if ((c?.counter ?? 0) > 0) 'Counter +${c!.counter}',
+      if (c != null)
+        for (final kw in c.keywords) cardKeywordLabel(kw),
+    ];
+
+    return Semantics(
+      identifier: 'corsair_decks_hand_selected_detail',
+      container: true,
+      child: Container(
+        key: const ValueKey('corsair_decks_hand_selected_detail'),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: cs.sunken,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: cs.line),
+        ),
+        child: Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
+          spacing: 6,
+          children: [
+            Row(
+              spacing: 6,
+              children: [
+                if (c != null)
+                  for (final color in c.colors)
+                    CardColorDot(color: color, size: 10),
+                Expanded(child: Text(c?.name ?? id, style: tt.name)),
+                Semantics(
+                  identifier: 'corsair_decks_hand_detail_close',
+                  child: RealmIconButton(
+                    key: const ValueKey('corsair_decks_hand_detail_close'),
+                    tooltip: 'Hide card details',
+                    icon: const Icon(RealmIcons.close),
+                    onPressed: () => setState(() => _selectedIndex = null),
+                  ),
+                ),
+              ],
+            ),
+            if (c == null)
+              Text(
+                '$id • Card definition not found in active catalog.',
+                style: tt.small.copyWith(color: cs.inkSoft),
+              )
+            else ...[
+              Text(
+                '$id • ${cardTypeLabel(c.type)} • '
+                '${c.colors.map(cardColorLabel).join(' / ')}'
+                '${c.traits.isEmpty ? '' : ' • ${c.traits.join(' / ')}'}',
+                style: tt.small.copyWith(color: cs.inkSoft),
+              ),
+              if (statParts.isNotEmpty)
+                Text(statParts.join(' • '), style: tt.small),
+              if (effect.isNotEmpty) Text(effect, style: tt.body),
+              if (trigger.isNotEmpty)
+                Text(
+                  'Trigger: $trigger',
+                  style: tt.small.copyWith(color: cs.brand, fontWeight: .w600),
+                ),
+              if (effect.isEmpty && trigger.isEmpty)
+                Text(
+                  'No effect text.',
+                  style: tt.small.copyWith(color: cs.inkSoft),
+                ),
+            ],
+          ],
+        ),
       ),
     );
   }
