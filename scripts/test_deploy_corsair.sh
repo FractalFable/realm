@@ -78,7 +78,11 @@ grep -q '"OWN-002"' <<< "$cards" || fail "the owner's cards are missing"
 
 # An invite link, as the README says to make one.
 invite="$(docker compose exec -T corsair_server /app/bin/corsair_server invite)"
-grep -Eq '^https://localhost/#/invite/[A-Za-z0-9_-]{43}$' <<< "$invite" || fail "no invite link"
+grep -Eq '^[0-9a-f]{8}  https://localhost/#/invite/[A-Za-z0-9_-]{43}$' <<< "$invite" || fail "no invite link"
+invite_id="$(grep -Eo '^[0-9a-f]{8}  ' <<< "$invite" | tr -d ' ')"
+invites="$(docker compose exec -T corsair_server /app/bin/corsair_server invite list)"
+grep -q "^$invite_id " <<< "$invites" || fail "invite link not listed"
+docker compose exec -T corsair_server /app/bin/corsair_server invite cancel "$invite_id" || fail "invite link not cancelled"
 
 query() { docker compose exec -T postgres psql -U postgres -d corsair -XAtc "$1"; }
 restore() { docker compose run --rm -T backup restore "$@"; }

@@ -7,6 +7,22 @@ import 'package:realm_auth/realm_auth.dart';
 class const NewPlayerInvite({
   required final String code,
   required final DateTime expiresAt,
+}) {
+  /// What [PlayerInviteRepository.list] calls this invite.
+  String get id => [
+    for (final byte in hashSecretToken(code).take(4))
+      byte.toRadixString(16).padLeft(2, '0'),
+  ].join();
+}
+
+/// An invite that can still be used. Its code is not known any more.
+@immutable
+class const PlayerInvite({
+  /// The first 8 hexadecimal digits of the hash of the code. They tell invites
+  /// apart, and are of no use for registering.
+  required final String id,
+  required final DateTime createdAt,
+  required final DateTime expiresAt,
 });
 
 /// Invites that each let one new player register, in Postgres.
@@ -51,6 +67,60 @@ VALUES (@code:bytea, @now:timestamptz, @expires:timestamptz)'''),
     });
     return invites;
   }
+
+  /// The invites that can still be used, oldest first.
+  Future<List<PlayerInvite>> list() async {
+    final rows = await _pool.execute(
+      Sql.named('''
+SELECT $_id, created_at, expires_at FROM player_invites
+WHERE expires_at > @now:timestamptz
+ORDER BY created_at, code_hash'''),
+      parameters: {'now': _clock()},
+    );
+    return [
+      for (final row in rows)
+        PlayerInvite(
+          id: row[0]! as String,
+          createdAt: row[1]! as DateTime,
+          expiresAt: row[2]! as DateTime,
+        ),
+    ];
+  }
+
+  /// Stops one invite from working, by its id, its code, or a link with it.
+  ///
+  /// Returns `false` if there is none that can still be used.
+  Future<bool> cancel(String idOrLink) async {
+    final text = idOrLink.trim();
+    final isId = _idPattern.hasMatch(text);
+    final code = _linkPattern.firstMatch(text)?[1] ?? text;
+    final cancelled = await _pool.execute(
+      Sql.named('''
+DELETE FROM player_invites
+WHERE ${isId ? '$_id = @id:text' : 'code_hash = @code:bytea'}
+  AND expires_at > @now:timestamptz'''),
+      parameters: {
+        if (isId) 'id': text.toLowerCase() else 'code': hashSecretToken(code),
+        'now': _clock(),
+      },
+    );
+    return cancelled.affectedRows > 0;
+  }
+
+  /// Stops every invite from working. Returns how many could still be used.
+  Future<int> cancelAll() async {
+    final cancelled = await _pool.execute(
+      Sql.named(
+        'DELETE FROM player_invites WHERE expires_at > @now:timestamptz',
+      ),
+      parameters: {'now': _clock()},
+    );
+    return cancelled.affectedRows;
+  }
+
+  static const _id = "encode(substring(code_hash FROM 1 FOR 4), 'hex')";
+  static final _idPattern = RegExp(r'^[0-9a-fA-F]{8}$');
+  static final _linkPattern = RegExp('/invite/([A-Za-z0-9_-]+)');
 
   /// Whether [use] would accept [code] now.
   Future<bool> isValid(String code) async {
