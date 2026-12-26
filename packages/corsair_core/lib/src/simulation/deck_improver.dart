@@ -23,7 +23,28 @@ class const ImproverEffort({
 
   /// Pairs of matches in the final check, for each of the two decks.
   final int finalPairs = 300,
-});
+}) {
+  /// Pairs of matches that a swap has played by the end of each stage of a
+  /// round, and how many swaps then go on.
+  List<(int pairs, int survivors)> get stages => [
+    (math.min(12, pairsPerSwap), 4),
+    (math.min(48, pairsPerSwap), 1),
+    (pairsPerSwap, 0),
+  ];
+
+  /// Most matches that one improvement can take. Nearly all of them do.
+  int get maxGames {
+    var pairs = finalPairs * 2;
+    var played = 0;
+    var competing = swapsPerRound;
+    for (final (target, survivors) in stages) {
+      pairs += rounds * (competing + 1) * (target - played);
+      played = target;
+      competing = math.min(competing, survivors);
+    }
+    return pairs * 2;
+  }
+}
 
 /// Where a [DeckImprover] stands.
 @immutable
@@ -128,12 +149,7 @@ class DeckImprover {
       if (trials.isEmpty) {
         break;
       }
-      final full = effort.pairsPerSwap;
-      for (final (pairs, survivors) in [
-        (math.min(12, full), 4),
-        (math.min(48, full), 1),
-        (full, 0),
-      ]) {
+      for (final (pairs, survivors) in effort.stages) {
         for (final trial in [current, ...trials]) {
           while (trial.scores.length < pairs) {
             trial.scores.add(play(trial.cards, trial.scores.length, roundSeed));

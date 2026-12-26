@@ -53,7 +53,8 @@ SimulatedMatch simulateMatch(
         ? ChooseTurnOrderAction(goFirst: seat == .p1)
         : bot.chooseAction(state, seat);
     state = switch (engine.applyAction(state, seat, action)) {
-      EngineOk(:final value) => value,
+      // Nobody reads the log, and it would be copied with every new entry.
+      EngineOk(:final value) => value.copyWith(log: const []),
       EngineErr(:final error) => throw StateError('Bot move refused: $error'),
     };
   }

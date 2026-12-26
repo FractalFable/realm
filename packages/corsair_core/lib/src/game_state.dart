@@ -3,6 +3,20 @@ import 'package:meta/meta.dart';
 import 'ability.dart';
 import 'card_catalog.dart';
 
+/// Lists that [_freeze] made.
+final _frozen = Expando<bool>();
+
+/// A copy of [list] that nobody can change, or [list] itself if it is one.
+/// States share such lists, since most actions leave most of them as they are.
+List<T> _freeze<T>(List<T> list) {
+  if (_frozen[list] ?? false) {
+    return list;
+  }
+  final copy = List<T>.unmodifiable(list);
+  _frozen[copy] = true;
+  return copy;
+}
+
 /// Maximum number of Characters a player may have in play simultaneously.
 const int maxCharactersInPlay = 5;
 
@@ -489,11 +503,11 @@ class PlayerBoardState {
     required List<CardInstance> life,
     required List<CardInstance> trash,
     this.stage,
-  }) : characters = List.unmodifiable(characters),
-       deck = List.unmodifiable(deck),
-       hand = List.unmodifiable(hand),
-       life = List.unmodifiable(life),
-       trash = List.unmodifiable(trash);
+  }) : characters = _freeze(characters),
+       deck = _freeze(deck),
+       hand = _freeze(hand),
+       life = _freeze(life),
+       trash = _freeze(trash);
 
   /// Seat that owns this board.
   final PlayerSeat seat;
@@ -738,11 +752,11 @@ class GameState {
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
-  }) : powerModifiers = List.unmodifiable(powerModifiers),
-       costModifiers = List.unmodifiable(costModifiers),
-       keywordModifiers = List.unmodifiable(keywordModifiers),
-       pendingTriggers = List.unmodifiable(pendingTriggers),
-       log = List.unmodifiable(log);
+  }) : powerModifiers = _freeze(powerModifiers),
+       costModifiers = _freeze(costModifiers),
+       keywordModifiers = _freeze(keywordModifiers),
+       pendingTriggers = _freeze(pendingTriggers),
+       log = _freeze(log);
 
   /// Match identifier.
   final String matchId;
@@ -809,6 +823,9 @@ class GameState {
   bool hasKeyword(CardInstance card, CardKeyword keyword, CardCatalog catalog) {
     if (catalog.require(card.cardId).hasKeyword(keyword)) {
       return true;
+    }
+    if (keywordModifiers.isEmpty) {
+      return false;
     }
     for (final mod in keywordModifiers) {
       if (mod.targetInstanceId == card.instanceId && mod.keyword == keyword) {

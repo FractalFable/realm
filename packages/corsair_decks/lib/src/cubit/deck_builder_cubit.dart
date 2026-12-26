@@ -515,6 +515,31 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     );
   }
 
+  /// Saves [deck] as a new one and leaves the deck that is being edited alone.
+  ///
+  /// Returns what went wrong, or `null` once it is saved.
+  Future<String?> addDeck(DeckList deck) async {
+    final result = await _repository.saveDeck(
+      SaveDeckRequest(
+        name: deck.name,
+        leaderId: deck.leaderId,
+        mainDeck: deck.mainDeck,
+      ),
+    );
+    return result.fold<String?>(
+      onOk: (saved) {
+        if (!isClosed) {
+          if (state case final DeckBuilderReady ready
+              when !ready.decks.any((d) => d.id == saved.id)) {
+            emit(ready.copyWith(decks: [...ready.decks, saved]));
+          }
+        }
+        return null;
+      },
+      onErr: (error) => error.message,
+    );
+  }
+
   /// Deletes the active saved deck (or discards an unsaved draft).
   Future<bool> deleteActiveDeck() async {
     final current = state;
