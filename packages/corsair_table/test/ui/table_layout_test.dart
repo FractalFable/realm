@@ -1,0 +1,355 @@
+import 'dart:io';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+Finder _key(String name) => find.byKey(ValueKey(name));
+
+const _p1Characters = ['a1', 'a2', 'a3', 'a4', 'a5'];
+const _p2Characters = ['b1', 'b2', 'b3', 'b4', 'b5'];
+
+/// The middle of a match: five Characters each, of which some are rested, a
+/// Stage, Energy on cards, and cards in the trash.
+ProjectedGameState midGame(CardCatalog catalog) {
+  final start = projectGameState(
+    GameEngine(catalog)
+        .createMatch(
+          matchId: 'layout',
+          p1Deck: buildStarterDeck(.red),
+          p2Deck: buildStarterDeck(.blue),
+          seed: 23,
+        )
+        .valueOrNull!,
+    .p1,
+  );
+  CardInstance card(String id, int number, {bool rested = false, int on = 0}) =>
+      CardInstance(
+        instanceId: id,
+        cardId: 'EX01-${'$number'.padLeft(3, '0')}',
+        rested: rested,
+        attachedEnergy: on,
+      );
+  ProjectedPlayerBoard board(
+    ProjectedPlayerBoard base,
+    List<CardInstance> characters,
+    List<CardInstance>? hand,
+  ) => ProjectedPlayerBoard(
+    seat: base.seat,
+    leader: CardInstance(
+      instanceId: base.leader.instanceId,
+      cardId: base.leader.cardId,
+      rested: base.seat == .p1,
+      attachedEnergy: 1,
+    ),
+    characters: characters,
+    stage: base.seat == .p1 ? card('stage', 20) : null,
+    activeEnergy: 3,
+    restedEnergy: 2,
+    energyDeck: 2,
+    trash: [card('${base.seat.name}_trash', 4)],
+    deckCount: 31,
+    handCount: hand?.length ?? 4,
+    life: [
+      for (var i = 0; i < 4; i++)
+        ProjectedLifeSlot(instanceId: '${base.seat.name}_l$i', faceUp: false),
+    ],
+    visibleHand: hand,
+  );
+  return ProjectedGameState(
+    matchId: start.matchId,
+    turnNumber: 7,
+    firstPlayer: .p1,
+    activePlayer: .p1,
+    phase: .main,
+    viewer: start.viewer,
+    sequence: start.sequence + 1,
+    p1: board(
+      start.p1,
+      [
+        card('a1', 2),
+        card('a2', 4, rested: true),
+        card('a3', 9, on: 2),
+        card('a4', 11, rested: true),
+        card('a5', 14),
+      ],
+      [card('h1', 4), card('h2', 9), card('h3', 11), card('h4', 14)],
+    ),
+    p2: board(start.p2, [
+      card('b1', 30),
+      card('b2', 31, rested: true),
+      card('b3', 33, rested: true),
+      card('b4', 37),
+      card('b5', 40, rested: true),
+    ], null),
+  );
+}
+
+void main() {
+  final catalog = buildStarterCatalog();
+
+  // The font of tests is twice as wide as ours, so nothing would fit.
+  setUpAll(() async {
+    final loader = FontLoader(RealmTexts.sans);
+    for (final file in Directory('../realm_ui/fonts').listSync()) {
+      if (file is File && file.path.contains('Sans')) {
+        loader.addFont(file.readAsBytes().then(ByteData.sublistView));
+      }
+    }
+    await loader.load();
+  });
+
+  Future<void> pump(
+    WidgetTester tester,
+    Size size, {
+    Brightness brightness = .light,
+    double textScale = 1,
+    CardArtBuilder? cardArtBuilder,
+  }) async {
+    final repo = FakeMatchSessionRepository();
+    addTearDown(repo.dispose);
+    final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+    addTearDown(cubit.close);
+    await cubit.joinOnlineMatch(matchId: 'layout');
+    repo.emit(
+      MatchSnapshotMessage(
+        state: midGame(catalog),
+        p1Handle: 'Alpha',
+        p2Handle: 'Beta',
+      ),
+    );
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(
+          name: 'Example Venue',
+          primaryColorArgb: 0xFF6B2D5C,
+        ),
+        brightness: brightness,
+        home: BlocProvider.value(
+          value: cubit,
+          child: GameTableScreen(onBack: () {}, cardArtBuilder: cardArtBuilder),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  }
+
+  Rect rectOf(WidgetTester tester, String key) => tester.getRect(_key(key));
+
+  /// What people see of a card: turned on its side while it is rested.
+  Rect faceOf(WidgetTester tester, String id) {
+    final face = find.descendant(
+      of: _key('corsair_card_$id'),
+      matching: find.byType(ClipRRect),
+    );
+    return MatrixUtils.transformRect(
+      tester.renderObject(face).getTransformTo(null),
+      Offset.zero & tester.getSize(face),
+    );
+  }
+
+  testWidgets('a phone shows both boards and the hand without scrolling', (
+    tester,
+  ) async {
+    const phone = Size(390, 844);
+    await pump(tester, phone);
+    final hand = rectOf(tester, 'corsair_hand_sheet');
+    final screen = Offset.zero & phone;
+    final places = [
+      for (final id in [..._p1Characters, ..._p2Characters, 'stage'])
+        rectOf(tester, 'corsair_card_$id'),
+      rectOf(tester, 'zone_empty_stage'),
+      rectOf(tester, 'corsair_trash_p1'),
+      rectOf(tester, 'corsair_trash_p2'),
+      for (final life in _key('corsair_life_column').evaluate())
+        tester.getRect(find.byWidget(life.widget)),
+    ];
+    for (final (i, place) in places.indexed) {
+      expect(screen.expandToInclude(place), screen, reason: '$place');
+      expect(place.overlaps(hand), isFalse, reason: '$place');
+      for (final other in places.skip(i + 1)) {
+        expect(place.overlaps(other), isFalse, reason: '$place $other');
+      }
+    }
+  });
+
+  for (final size in const [
+    Size(390, 844),
+    Size(320, 568),
+    Size(667, 375),
+    Size(768, 1024),
+    Size(1280, 800),
+    Size(1920, 1080),
+  ]) {
+    testWidgets('a rested card stays in its place at $size', (tester) async {
+      await pump(tester, size);
+      for (final id in ['a2', 'a4', 'b2', 'b3', 'b5']) {
+        final face = faceOf(tester, id);
+        final place = rectOf(tester, 'corsair_card_$id').inflate(0.01);
+        expect(face.width, greaterThan(face.height));
+        expect(place.expandToInclude(face), place);
+      }
+      final upright = faceOf(tester, 'a1');
+      expect(upright.height, greaterThan(upright.width));
+    });
+  }
+
+  for (final size in const [Size(390, 844), Size(320, 568), Size(1280, 800)]) {
+    testWidgets('everything can be reached with doubled text at $size', (
+      tester,
+    ) async {
+      await pump(tester, size, textScale: 2);
+      for (final key in [
+        'corsair_card_a5',
+        'corsair_card_b5',
+        'corsair_trash_p1',
+        'corsair_trash_p2',
+        'corsair_end_turn',
+      ]) {
+        await tester.ensureVisible(_key(key));
+        await tester.pumpAndSettle();
+        expect(_key(key).hitTestable(), findsOneWidget, reason: key);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a small phone keeps the hand closed until it is asked for', (
+    tester,
+  ) async {
+    await pump(tester, const Size(320, 568));
+    expect(_key('corsair_hand_sheet'), findsNothing);
+    await tester.tap(_key('corsair_hand_sheet_toggle'));
+    await tester.pumpAndSettle();
+    expect(_key('corsair_hand_sheet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Energy can be counted, and is told to screen readers', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester, const Size(390, 844));
+    for (var i = 0; i < 5; i++) {
+      // The first three are active: only those have a bolt.
+      expect(
+        find.descendant(
+          of: _key('corsair_energy_p1_$i'),
+          matching: find.byIcon(RealmIcons.lightning),
+        ),
+        i < 3 ? findsOneWidget : findsNothing,
+      );
+      expect(_key('corsair_energy_p1_$i'), findsOneWidget);
+    }
+    expect(_key('corsair_energy_p1_5'), findsNothing);
+    expect(
+      find.byTooltip(
+        'Energy: 3 active, 2 rested, 3 attached to cards, 2 left in its deck',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Your turn'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('playable cards and legal targets have a sign and a word', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester, const Size(390, 844));
+    String? cueOf(String key) => tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.descendant(
+              of: _key(key),
+              matching: _key('corsair_tile_cue'),
+            ),
+            matching: find.byType(Text),
+          ),
+        )
+        .firstOrNull
+        ?.data;
+    expect(cueOf('corsair_hand_h2'), 'Play');
+    expect(cueOf('corsair_hand_h4'), isNull);
+    expect(cueOf('corsair_card_a1'), 'Ready');
+    expect(cueOf('corsair_card_a2'), isNull);
+    expect(cueOf('corsair_card_b2'), isNull);
+
+    await tester.tap(_key('corsair_card_a1'));
+    await tester.pumpAndSettle();
+    expect(cueOf('corsair_card_a1'), 'Chosen');
+    expect(cueOf('corsair_card_b1'), isNull);
+    expect(cueOf('corsair_card_b2'), 'Target');
+    expect(
+      tester.getSemantics(_key('corsair_card_b2')).label,
+      contains('legal target'),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('shows the artwork of the app, and its own where there is none', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      const Size(1280, 800),
+      cardArtBuilder: (_, card, fallback) => card.id == 'EX01-004'
+          ? const SizedBox.expand(key: ValueKey('art'))
+          : fallback,
+    );
+    Finder inside(String key, Finder what) =>
+        find.descendant(of: _key(key), matching: what);
+    final drawn = find.byType(CardFallbackArt);
+    expect(inside('corsair_card_a2', _key('art')), findsOneWidget);
+    expect(inside('corsair_card_a2', drawn), findsNothing);
+    expect(inside('corsair_card_a1', drawn), findsOneWidget);
+
+    // Dialogs are not below the table, but show the same.
+    await tester.tap(_key('corsair_trash_p1'));
+    await tester.pumpAndSettle();
+    expect(inside('corsair_trash_dialog', _key('art')), findsOneWidget);
+  });
+
+  testWidgets('without artwork from the app, cards draw their own', (
+    tester,
+  ) async {
+    await pump(tester, const Size(390, 844));
+    expect(
+      find.descendant(
+        of: _key('corsair_card_a1'),
+        matching: find.byType(CardFallbackArt),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  for (final (brightness, size) in const [
+    (Brightness.light, Size(390, 844)),
+    (Brightness.dark, Size(1280, 800)),
+  ]) {
+    testWidgets('controls are large and named in ${brightness.name} at $size', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, size, brightness: brightness);
+      // game_table_screen_test.dart checks the contrast: with a real font, the
+      // guideline takes the border beside a thin word for the word.
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      semantics.dispose();
+    });
+  }
+}

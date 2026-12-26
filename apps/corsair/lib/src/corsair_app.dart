@@ -848,5 +848,12 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => GameTableScreen(onBack: widget.onBack);
+  Widget build(BuildContext context) => GameTableScreen(
+    onBack: widget.onBack,
+    cardArtBuilder: (context, card, fallback) => CorsairCardArt(
+      card: card,
+      catalog: context.read<TableCubit>().catalog,
+      fallback: fallback,
+    ),
+  );
 }
