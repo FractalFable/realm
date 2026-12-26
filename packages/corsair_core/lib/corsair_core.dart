@@ -23,3 +23,5 @@ export 'src/simulation/meta_evolution.dart';
 export 'src/simulation/meta_simulator.dart' hide checkMetaDecks, playPair;
 export 'src/solo_bot.dart';
 export 'src/starter_pack.dart';
+export 'src/voyage/card_upgrade.dart';
+export 'src/voyage/voyage_content.dart';
