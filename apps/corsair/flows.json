@@ -167,6 +167,25 @@
       ]
     },
     {
+      "name": "deck_pool_filters",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_filters_button",
+        "--tap",
+        "corsair_decks_type_event",
+        "--tap",
+        "corsair_decks_filters_done",
+        "--expect",
+        "Filters (1)",
+        "--expect",
+        "Flare Volley",
+        "--absent",
+        "Crimson Lookout"
+      ]
+    },
+    {
       "name": "solo_replay_playback",
       "args": [
         "--tap",

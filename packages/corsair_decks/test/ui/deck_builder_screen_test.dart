@@ -157,6 +157,10 @@ void main() {
   ) async {
     await pumpBuilder(tester);
 
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_decks_filters_button')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('corsair_decks_type_event')));
     await tester.pumpAndSettle();
     expect(find.text('Flare Volley'), findsWidgets);
@@ -167,6 +171,9 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('corsair_decks_type_all')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_filters_done')));
+    await tester.pumpAndSettle();
+
     await tester.enterText(
       find.byKey(const ValueKey('corsair_decks_search_field')),
       'Ignis',
@@ -294,7 +301,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // EX02 starter deck chip is available immediately.
+      // EX02 starter deck is on offer immediately.
       expect(
         find.byKey(
           const ValueKey('corsair_decks_deck_chip_starter-ex02-tidebreak'),
@@ -309,6 +316,10 @@ void main() {
       await tester.ensureVisible(ex02DeckChip);
       await tester.pumpAndSettle();
       await tester.tap(ex02DeckChip);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_decks_filters_button')),
+      );
       await tester.pumpAndSettle();
       final ex02PackChip = find.byKey(
         const ValueKey('corsair_decks_pack_$ex02PackId'),
@@ -334,6 +345,11 @@ void main() {
             ),
         isTrue,
       );
+
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_decks_filters_done')),
+      );
+      await tester.pumpAndSettle();
 
       // Clone active deck into unsaved copy.
       await tester.tap(
