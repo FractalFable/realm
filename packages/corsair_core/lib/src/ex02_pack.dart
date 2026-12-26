@@ -35,8 +35,15 @@ CardPackManifest buildEx02PackManifest() => CardPackManifest(
 );
 
 /// Builds the default merged [CardCatalog] combining EX01 starter and EX02.
-CardCatalog buildDefaultCorsairCatalog() =>
-    CardCatalog.merge([buildStarterPackManifest(), buildEx02PackManifest()]);
+///
+/// [customPack] adds the cards of whoever runs the server, and its name for the
+/// resource. Throws [ArgumentError] if it has the ID of a built-in card.
+CardCatalog buildDefaultCorsairCatalog({CardPackManifest? customPack}) =>
+    CardCatalog.merge([
+      buildStarterPackManifest(),
+      buildEx02PackManifest(),
+      ?customPack,
+    ], resourceLabel: customPack?.resourceLabel);
 
 /// Builds a tournament-legal 50-card + 1 Leader EX02 starter [DeckList].
 DeckList buildEx02StarterDeck() => DeckList(

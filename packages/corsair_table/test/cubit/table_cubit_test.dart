@@ -414,6 +414,63 @@ void main() {
       ],
     );
 
+    test('asks for a reload when the server has other cards', () async {
+      final own = CardDefinition(
+        id: 'OWN-001',
+        name: 'Example Leader',
+        type: .leader,
+        colors: const {.red},
+        power: 5000,
+        life: 5,
+      );
+      final serverCatalog = CardCatalog.fromManifest(
+        CardPackManifest(
+          packId: 'server',
+          name: 'Server',
+          version: '1',
+          cards: [...catalog.manifest.cards, own],
+        ),
+      );
+      final created = GameEngine(serverCatalog).createMatch(
+        matchId: 'own',
+        seed: 1,
+        p1Deck: DeckList(
+          name: 'Own',
+          leaderId: own.id,
+          mainDeck: redDeck.mainDeck,
+        ),
+        p2Deck: redDeck,
+      );
+      final snapshot = MatchSnapshotMessage(
+        state: projectGameState(
+          (created as EngineOk<GameState>).value,
+          .spectator,
+        ),
+        p1Handle: 'A',
+        p2Handle: 'B',
+      );
+      for (final (cards, matcher) in [
+        (
+          catalog,
+          isA<TableError>().having(
+            (s) => s.message,
+            'message',
+            contains('Reload the page'),
+          ),
+        ),
+        (serverCatalog, isA<TableActive>()),
+      ]) {
+        final transport = FakeMatchSessionRepository();
+        final cubit = TableCubit(catalog: cards, onlineRepository: transport);
+        await cubit.joinOnlineMatch(matchId: 'own');
+        transport.emit(snapshot);
+        await pumpEventQueue();
+        expect(cubit.state, matcher);
+        await cubit.close();
+        await transport.dispose();
+      }
+    });
+
     blocTest<TableCubit, TableState>(
       'emits TableError when connection fails',
       build: () {

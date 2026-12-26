@@ -4,6 +4,23 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('a custom pack joins the built-in cards and names the resource', () {
+    final custom = CardPackManifest.parse('''
+{"packId": "own", "name": "Own", "version": "1", "resourceLabel": "Mana",
+ "imageBaseUrl": "https://example.com/art/",
+ "cards": [{"id": "OWN-001", "name": "Card", "type": "event",
+   "colors": ["red"], "cost": 1, "imagePath": "1.png"}]}''');
+    final catalog = buildDefaultCorsairCatalog(customPack: custom);
+    expect(catalog.packIdFor('OWN-001'), 'own');
+    expect(catalog.manifest.resourceLabel, 'Mana');
+    expect(
+      catalog.imageUriFor(catalog.require('OWN-001')),
+      Uri.parse('https://example.com/art/1.png'),
+    );
+    expect(validateDeck(buildEx02StarterDeck(), catalog), isEmpty);
+    expect(buildDefaultCorsairCatalog().manifest.resourceLabel, 'Energy');
+  });
+
   final ex02 = buildEx02PackManifest();
   final merged = buildDefaultCorsairCatalog();
 

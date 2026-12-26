@@ -347,6 +347,28 @@ void main() {
       await expectLater(pending, completes);
     });
 
+    test('only a pack that the player imported counts as imported', () async {
+      final server = buildDefaultCorsairCatalog(
+        customPack: CardPackManifest.parse(
+          '{"packId": "own", "name": "Own", "version": "1", "cards": [{"id": '
+          '"OWN-1", "name": "Card", "type": "event", "colors": ["red"], '
+          '"cost": 1}]}',
+        ),
+      );
+      final cubit = CatalogCubit(
+        FakeCatalogRepository(initialCatalog: server, starterCatalog: server),
+      );
+      addTearDown(cubit.close);
+      await cubit.load();
+      expect((cubit.state as CatalogReady).isImported, isFalse);
+      await cubit.importPackJson(
+        jsonEncode(buildEx02PackManifest().toJson()..['packId'] = 'other'),
+      );
+      expect((cubit.state as CatalogReady).isImported, isTrue);
+      cubit.resetToStarter();
+      expect((cubit.state as CatalogReady).isImported, isFalse);
+    });
+
     test('distinguishes isBuiltInCatalog from isStarterPack', () async {
       final merged = buildDefaultCorsairCatalog();
       final ex02Only = CardCatalog.fromManifest(buildEx02PackManifest());
