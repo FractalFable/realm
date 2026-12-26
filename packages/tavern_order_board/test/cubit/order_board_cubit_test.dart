@@ -89,6 +89,30 @@ void main() {
     expect(rings, 2);
     await arrive([1, 2, 3, 4, 5, 6, 7]);
     expect(rings, 3);
+
+    // It goes on ringing after something unexpected.
+    await expectLater(
+      cubit.quietly(() => throw StateError('No.')),
+      throwsStateError,
+    );
+    await arrive([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(rings, 4);
+  });
+
+  test('is quiet about the first load while staff order', () async {
+    repository
+      ..orders = [sampleOrder(1), sampleOrder(2)]
+      ..errors.add(offline);
+    cubit.start();
+    await pumpEventQueue();
+    expect(cubit.state.orders, isNull);
+    await cubit.quietly(() async {
+      await cubit.refresh();
+      return Ok(sampleOrder(3));
+    });
+    expect(cubit.state.orders, hasLength(2));
+    expect(rings, 0);
+    await cubit.close();
   });
 
   testWidgets('asks now and then while there is no connection', (tester) async {

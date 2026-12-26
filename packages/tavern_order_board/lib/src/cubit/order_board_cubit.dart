@@ -183,7 +183,9 @@ class OrderBoardCubit extends Cubit<OrderBoard> {
         moving: state.moving,
       ),
     );
-    _held?.addAll(arrivedOrders.map((order) => order.id));
+    if (oldOrders != null) {
+      _held?.addAll(arrivedOrders.map((order) => order.id));
+    }
     if ((oldOrders != null && _held == null && arrivedOrders.isNotEmpty) ||
         (oldCalls != null && arrivedCalls.isNotEmpty)) {
       onArrival();
@@ -203,8 +205,12 @@ class OrderBoardCubit extends Cubit<OrderBoard> {
       return await take();
     }
     final held = _held = {};
-    final result = await take();
-    _held = null;
+    final ApiResult<OrderDto> result;
+    try {
+      result = await take();
+    } finally {
+      _held = null;
+    }
     if (result.valueOrNull case final order?) {
       _seen.add(order.id);
       held.remove(order.id);

@@ -154,8 +154,10 @@ class OrderEntryCubit(
     if (state.canChange &&
         quantity <= maxOrderQuantity &&
         !(isNew && cart.quantities.length >= maxOrderLines)) {
+      final changed = cart.withQuantity(item, quantity);
+      final menu = state.menu; // Newer than what somebody looks at for a while.
       _emit(
-        cart: cart.withQuantity(item, quantity),
+        cart: menu == null ? changed : changed.withMenu(menu),
         progress: const EntryOpen(),
       );
     }
@@ -203,7 +205,14 @@ class OrderEntryCubit(
     switch (result) {
       case Ok():
         _note = '';
-        emit(OrderEntry(menu: state.menu, cart: Cart()));
+        emit(
+          OrderEntry(
+            menu: state.menu,
+            isLoading: state.isLoading,
+            menuError: state.menuError,
+            cart: Cart(),
+          ),
+        );
       case Err(:final error) when _isDefinite(error, isRetry: isRetry):
         final menu = state.menu;
         _emit(
@@ -225,15 +234,16 @@ class OrderEntryCubit(
   /// Whether the server has said no, and not only failed to say yes.
   ///
   /// It looks for the order before it looks at what is in it, so a no to that
-  /// also holds for an earlier try. A no to the person says nothing about one.
+  /// also holds for an earlier try. Any other no, such as one to the person or
+  /// from something in between, says nothing about that one.
   static bool _isDefinite(ApiError error, {required bool isRetry}) =>
       switch (error.code) {
         .networkError ||
         .serviceUnavailable ||
         .internalError ||
         .rateLimited => false,
-        .unauthorized || .forbidden => !isRetry,
-        _ => true,
+        .conflict || .notFound || .validationFailed => true,
+        _ => !isRetry,
       };
 
   void _checkRefused(ApiError error) {

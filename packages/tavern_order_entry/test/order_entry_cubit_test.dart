@@ -89,6 +89,7 @@ void main() {
       .rateLimited,
       .internalError,
       .unauthorized,
+      .badRequest, // Such as from a proxy that gave up.
     ]) {
       repository.errors.add(ApiError(code: code, message: 'No.'));
       expect(await cubit.retry(), isNull);
@@ -156,13 +157,43 @@ void main() {
     expect((cubit.state.menu, cubit.state.menuError), (sampleMenu, null));
   });
 
-  test('stops at what one order can have', () {
+  test('what somebody still looks at does not bring old prices back', () async {
+    cubit.setQuantity(CartItem(lager), 1);
+    repository.menu = menuOf([item('Lager', 400)]);
+    await cubit.loadMenu();
+    cubit
+      ..setQuantity(CartItem(lager), 2)
+      ..setQuantity(CartItem(soup), 1); // Sold out by now.
+    expect(cubit.state.cart.count, 2);
+    expect(cubit.state.cart.total, eur(800));
+  });
+
+  test('a menu that is on its way stays so when an order is in', () async {
+    cubit.setQuantity(CartItem(lager), 1);
+    final slow = Completer<void>();
+    repository.delay = slow.future;
+    final sending = cubit.send();
+    final late = Completer<void>();
+    repository.delay = late.future;
+    unawaited(cubit.loadMenu());
+    slow.complete();
+    expect(await sending, isNotNull);
+    expect(cubit.state.isLoading, isTrue);
+    late.complete();
+    await pumpEventQueue();
+    expect(cubit.state.isLoading, isFalse);
+  });
+
+  test('stops at what one order can have', () async {
+    final many = [for (var i = 0; i < maxOrderLines; i++) item('$i', 100)];
+    repository.menu = menuOf([lager, ...many]);
+    await cubit.loadMenu();
     cubit
       ..setQuantity(CartItem(lager), maxOrderQuantity)
       ..setQuantity(CartItem(lager), maxOrderQuantity + 1);
     expect(cubit.state.cart.count, maxOrderQuantity);
-    for (var i = 0; i < maxOrderLines; i++) {
-      cubit.setQuantity(CartItem(item('$i', 100)), 1);
+    for (final item in many) {
+      cubit.setQuantity(CartItem(item), 1);
     }
     expect(cubit.state.cart.quantities, hasLength(maxOrderLines));
   });
