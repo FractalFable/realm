@@ -96,6 +96,12 @@ enum BillsStrings {
     tableTaken: 'The table has another open bill by now. Close that first, then try again.',
     tableGone: 'The table is no longer there, so its bill cannot open again. Record a refund instead.',
     lessLeft: 'Less than this is left of the payment. Look at the bill again.',
+    remove: 'Remove',
+    removeAdvice: 'Nobody has to pay for it then. Guests see in their app that it was removed, and you cannot undo this.',
+    removeInMaking:
+        'Tell the bar or the kitchen if somebody may be making it already.',
+    removeLast: 'Nothing else is left of this order, so it will be cancelled.',
+    removePaid: 'The guests have already paid for more than what would stay on this bill, so this cannot be removed. Undo a payment first, or record a refund once the bill is paid.',
     reversalUnclear:
         'We could not reach the server. Look at the bill before you try again.',
   ),
@@ -185,6 +191,11 @@ enum BillsStrings {
     tableTaken: 'Miza ima zdaj drug odprt račun. Najprej zaprite tega in poskusite znova.',
     tableGone: 'Te mize ni več, zato se njen račun ne more znova odpreti. Namesto tega zabeležite vračilo.',
     lessLeft: 'Od plačila je ostalo manj. Znova poglejte račun.',
+    remove: 'Odstrani',
+    removeAdvice: 'Tega potem nihče ne plača. Gostje v svoji aplikaciji vidijo, da je odstranjeno, in tega ne morete razveljaviti.',
+    removeInMaking: 'Povejte v baru ali kuhinji, če to morda že pripravljajo.',
+    removeLast: 'Od tega naročila ne ostane nič drugega, zato bo preklicano.',
+    removePaid: 'Gostje so že plačali več, kot bi ostalo na tem računu, zato tega ni mogoče odstraniti. Najprej razveljavite plačilo ali zabeležite vračilo, ko je račun plačan.',
     reversalUnclear:
         'Strežnik ni dosegljiv. Poglejte račun, preden poskusite znova.',
   );
@@ -256,6 +267,11 @@ enum BillsStrings {
     required this.tableGone,
     required this.lessLeft,
     required this.reversalUnclear,
+    required this.remove,
+    required this.removeAdvice,
+    required this.removeInMaking,
+    required this.removeLast,
+    required this.removePaid,
   });
 
   final String title;
@@ -335,6 +351,11 @@ enum BillsStrings {
   final String tableGone;
   final String lessLeft;
   final String reversalUnclear;
+  final String remove;
+  final String removeAdvice;
+  final String removeInMaking;
+  final String removeLast;
+  final String removePaid;
 
   /// The texts in the language of the device, or in English.
   static BillsStrings of(BuildContext context) =>
@@ -457,6 +478,35 @@ enum BillsStrings {
   String wrongAmount(Money due) => switch (this) {
     en => 'Type an amount up to ${price(due)}.',
     sl => 'Vpišite znesek do ${price(due)}.',
+  };
+
+  /// Names a line of an order, with what the guest picked below it.
+  String line(OrderLineDto line) => [
+    '${line.quantity} × ${line.name.resolve(name)}',
+    if (line.options.isNotEmpty)
+      [for (final option in line.options) option.resolve(name)].join(', '),
+  ].join('\n');
+
+  /// Asks how many of [item] to remove.
+  String removeQuestion(String item) => switch (this) {
+    en => 'Remove $item?',
+    sl => 'Odstranite: $item?',
+  };
+
+  /// Agrees to [removeQuestion], for pieces that cost [price] in all.
+  String removeFor(Money price) => '$remove (${this.price(price)})';
+
+  /// Says that [line] is no longer on its order.
+  String removed(OrderLineDto line) => switch (this) {
+    en => 'Removed: ${this.line(line)}',
+    sl => 'Odstranjeno: ${this.line(line)}',
+  };
+
+  /// What to tell the waiter if something could not be removed.
+  String explainRemoval(ApiError error) => switch (error.fieldErrors) {
+    {'payments': _} => removePaid,
+    {'bill': 'closed'} => gone,
+    _ => error.code == .notFound ? changed : explain(error),
   };
 
   /// Asks whether to record a payment.

@@ -23,11 +23,13 @@ OrderDto sampleOrder(int number, {OrderStatus status = .served}) => OrderDto(
       name: LocalizedText(const {'en': 'House lager', 'sl': 'Hišno pivo'}),
       quantity: 3,
       unitPrice: euros(380),
+      position: 0,
     ),
     OrderLineDto(
       name: LocalizedText(const {'en': 'Soup', 'sl': 'Juha'}),
       quantity: 1,
       unitPrice: euros(450),
+      position: 1,
     ),
   ],
   note: null,

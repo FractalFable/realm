@@ -717,6 +717,18 @@ enum OrderStrings {
     hr => 'Narudžba $number',
   };
 
+  /// Says that staff have taken [line] off its order.
+  String removed(OrderLineDto line) {
+    final what = '${line.quantity} × ${line.name.resolve(name)}';
+    return switch (this) {
+      en => 'Removed: $what',
+      sl => 'Odstranjeno: $what',
+      de => 'Entfernt: $what',
+      it => 'Tolto: $what',
+      hr => 'Uklonjeno: $what',
+    };
+  }
+
   /// Says where [order] stands.
   String status(OrderDto order) => switch ((this, order.status)) {
     (en, .ready) when order.table.isTakeaway => 'Ready to collect',

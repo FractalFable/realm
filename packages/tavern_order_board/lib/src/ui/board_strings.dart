@@ -218,6 +218,15 @@ enum BoardStrings {
     sl => 'Naročilo $number',
   };
 
+  /// Says that staff have taken [line] off its order.
+  String removed(OrderLineDto line) {
+    final what = '${line.quantity} × ${line.name.resolve(name)}';
+    return switch (this) {
+      en => 'Removed: $what',
+      sl => 'Odstranjeno: $what',
+    };
+  }
+
   /// Says which staff member took an order.
   String takenBy(String name) => switch (this) {
     en => 'taken by $name',

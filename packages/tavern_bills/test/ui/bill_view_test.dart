@@ -183,6 +183,136 @@ void main() {
     expect(find.text(BillsStrings.en.gone), findsOneWidget);
   });
 
+  /// How many of each line the orders at the first table have.
+  List<List<int>> counts() => [
+    for (final order in repository.bills.first.orders)
+      [for (final line in order.lines) line.quantity],
+  ];
+  String? notice(WidgetTester tester) =>
+      tester.widget<Text>(key('notice')).data;
+
+  testWidgets('removes some of an item, and says so', (tester) async {
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    await tap(tester, 'remove_1_0');
+    expect(find.text('Remove (€3.80)'), findsOneWidget);
+    await tap(tester, 'remove_count_more');
+    expect(find.text('House lager: 2 of 3'), findsOneWidget);
+    expect(find.textContaining('will be cancelled'), findsNothing);
+    await tap(tester, 'cancel_button');
+    expect(counts().first, [3, 1]);
+
+    await tap(tester, 'remove_1_0');
+    await tap(tester, 'remove_count_more');
+    await tap(tester, 'confirm_button');
+    expect(counts(), [
+      [1, 1],
+      [3, 1],
+    ]);
+    expect(notice(tester), 'Removed: 2 × House lager');
+    expect(tester.widget<Text>(key('due')).data, '€24.20');
+    expect(find.text('1 × House lager'), findsOneWidget);
+    // The notice, and what stays below the order.
+    expect(find.text('Removed: 2 × House lager'), findsNWidgets(2));
+  });
+
+  testWidgets('says that the last item cancels the order', (tester) async {
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_2');
+    await tap(tester, 'remove_3_1');
+    expect(key('remove_count_more'), findsNothing); // There is only one.
+    await tap(tester, 'confirm_button');
+    await tap(tester, 'remove_3_0');
+    await tap(tester, 'remove_count_more');
+    expect(find.textContaining('will be cancelled'), findsNothing);
+    await tap(tester, 'remove_count_more');
+    expect(find.textContaining('will be cancelled'), findsOneWidget);
+    await tap(tester, 'confirm_button');
+    expect(tables(), '1');
+    expect(key('due'), findsNothing);
+    expect(find.text('Removed: 3 × House lager'), findsOneWidget);
+  });
+
+  testWidgets('warns if somebody may be making it', (tester) async {
+    repository.bills = [
+      sampleBill('1', orders: [sampleOrder(1, status: .accepted)]),
+      sampleBill('2', orders: [sampleOrder(2, status: .ready)]),
+    ];
+    await pumpBills(tester, repository);
+    for (final (table, warns) in [('1', true), ('2', false)]) {
+      await tap(tester, 'open_$table');
+      await tap(tester, 'remove_${table}_0');
+      expect(
+        find.textContaining(BillsStrings.en.removeInMaking),
+        warns ? findsOneWidget : findsNothing,
+      );
+      await tap(tester, 'cancel_button');
+      await tap(tester, 'close_button');
+    }
+  });
+
+  testWidgets('says why something could not be removed', (tester) async {
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    for (final (error, text) in [
+      (
+        failure(.conflict, const {'payments': 'paid'}),
+        BillsStrings.en.removePaid,
+      ),
+      (failure(.conflict, const {'bill': 'closed'}), BillsStrings.en.gone),
+      (failure(.conflict, const {'items': 'changed'}), BillsStrings.en.changed),
+      (failure(.notFound), BillsStrings.en.changed),
+      (failure(.networkError), BillsStrings.en.unreachable),
+    ]) {
+      repository.errors.add(error);
+      await tap(tester, 'remove_1_0');
+      await tap(tester, 'confirm_button');
+      expect(notice(tester), text);
+    }
+    expect(counts().first, [3, 1]);
+  });
+
+  testWidgets('removes what the waiter saw, or nothing', (tester) async {
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    await tap(tester, 'remove_1_0');
+    // A colleague corrects the same mistake, while this dialog is open.
+    await repository.removeItem(
+      RemoveOrderItemRequest(orderId: 'o1', position: 0, quantity: 2, seen: 3),
+    );
+    repository.sayChanged();
+    await tester.pumpAndSettle();
+    await tap(tester, 'confirm_button');
+    expect(notice(tester), BillsStrings.en.changed);
+    expect(counts().first, [1, 1]);
+
+    // Its answer gets lost, but the bill says what happened.
+    repository.lostAnswers = 1;
+    await tap(tester, 'remove_1_1');
+    await tap(tester, 'confirm_button');
+    expect(notice(tester), BillsStrings.en.unreachable);
+    expect(counts().first, [1]);
+    expect(find.text('Removed: 1 × Soup'), findsOneWidget);
+  });
+
+  testWidgets('removes nothing while the waiter picks what to pay', (
+    tester,
+  ) async {
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    await tap(tester, 'part_lines');
+    expect(key('remove_1_0'), findsNothing);
+    await tap(tester, 'part_all');
+    expect(key('remove_1_0'), findsOneWidget);
+  });
+
+  testWidgets('asks what to remove everywhere', (tester) async {
+    await checkEverywhere(tester, repository, () async {
+      await tap(tester, 'open_1');
+      await tap(tester, 'remove_1_0');
+    });
+  });
+
   testWidgets('asks for a table everywhere', (tester) async {
     await checkEverywhere(tester, repository, () async {
       await tap(tester, 'open_1');

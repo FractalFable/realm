@@ -34,6 +34,9 @@ class FakeBillRepository implements BillRepository {
   /// The refunds that count, by their key.
   final Map<PaymentKey, RefundPaymentRequest> _refunded = {};
 
+  /// How many somebody has removed of a line that had so many before.
+  final Map<(String orderId, int position, int seen), int> _removed = {};
+
   /// The payments that somebody has undone, by their id.
   final Set<int> _undone = {};
 
@@ -202,6 +205,73 @@ class FakeBillRepository implements BillRepository {
     }
     return null;
   });
+
+  @override
+  Future<ApiResult<void>> removeItem(RemoveOrderItemRequest request) =>
+      _change(() {
+        final RemoveOrderItemRequest(:orderId, :position, :quantity, :seen) =
+            request;
+        ApiError refused(String field, String reason) => ApiError(
+          code: .conflict,
+          message: 'That cannot be removed.',
+          fieldErrors: {field: reason},
+        );
+        final key = (orderId, position, seen);
+        if (_removed[key] case final before?) {
+          return before == quantity ? null : refused('items', 'changed');
+        }
+        final bill = _find((bill) => bill.orders.any((o) => o.id == orderId));
+        final order = bill?.orders.firstWhere((order) => order.id == orderId);
+        final line = order?.lines
+            .where((line) => line.position == position)
+            .firstOrNull;
+        if (bill == null || order == null || line?.quantity != seen) {
+          return refused('items', 'changed');
+        }
+        OrderLineDto part(int quantity) => OrderLineDto(
+          name: line!.name,
+          quantity: quantity,
+          unitPrice: line.unitPrice,
+          options: line.options,
+          position: position,
+        );
+        final price = Money(
+          minorUnits: line!.unitPrice.minorUnits * quantity,
+          currencyCode: line.unitPrice.currencyCode,
+        );
+        if (price.minorUnits > bill.due.minorUnits) {
+          return _paymentsConflict;
+        }
+        _removed[key] = quantity;
+        final lines = [
+          for (final other in order.lines)
+            if (other != line)
+              other
+            else if (quantity < seen)
+              part(seen - quantity),
+        ];
+        final changed = OrderDto(
+          id: order.id,
+          number: order.number,
+          table: order.table,
+          status: order.status,
+          placedAt: order.placedAt,
+          lines: lines,
+          note: order.note,
+          total: order.total - price,
+          takenBy: order.takenBy,
+          removed: [...order.removed, part(quantity)],
+        );
+        _put(
+          bill,
+          orders: [
+            for (final other in bill.orders)
+              // Without its last item, an order is cancelled.
+              if (other != order) other else if (lines.isNotEmpty) changed,
+          ],
+        );
+        return null;
+      });
 
   @override
   Future<ApiResult<void>> finishMoneyBack(String id) => _change(() {
