@@ -97,6 +97,7 @@ void main() {
     Size size = const Size(390, 700),
     double textScale = 1,
     List<ReservationDto>? reservations,
+    Widget Function(BillTableDto table)? tableAction,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -117,6 +118,7 @@ void main() {
               expected: reservations == null
                   ? null
                   : (now: _evening, reservations: reservations),
+              tableAction: tableAction,
               isLive: isLive,
               hasFailed: hasFailed,
               finishing: finishing,
@@ -157,6 +159,21 @@ void main() {
       find.bySemanticsLabel('Table 2, Bar. Calls the waiter. Open bill'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('has room for what the app can do at a table', (tester) async {
+    await pump(
+      tester,
+      size: const Size(320, 480),
+      textScale: 2,
+      bills: [_bill(_two)],
+      tableAction: (table) => Text('Do it at ${table.table.name}'),
+    );
+    expect(find.textContaining('Do it at'), findsNothing);
+    await tap(tester, 'table_t2');
+    await tester.ensureVisible(find.text('Do it at 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Do it at 2').hitTestable(), findsOneWidget);
   });
 
   testWidgets('shows who has reserved a table, and which are taken soon', (

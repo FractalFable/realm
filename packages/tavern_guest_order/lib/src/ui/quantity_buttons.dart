@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/cart_cubit.dart';
 import '../cubit/table_cubit.dart';

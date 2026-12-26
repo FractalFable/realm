@@ -56,6 +56,65 @@ void main() {
     expect(repository.isListening, isFalse);
   });
 
+  test('an order that somebody takes here does not ring', () async {
+    await connect();
+    Future<void> arrive(List<int> numbers) async {
+      repository
+        ..orders = [for (final number in numbers) sampleOrder(number)]
+        ..sayChanged();
+      await pumpEventQueue();
+    }
+
+    // The board hears of it before the answer, or after it.
+    await cubit.quietly(() async {
+      await arrive([1, 2]);
+      return Ok(sampleOrder(2));
+    });
+    await cubit.quietly(() async => Ok(sampleOrder(3)));
+    await arrive([1, 2, 3]);
+    expect(rings, 0);
+
+    // Guests order meanwhile.
+    await cubit.quietly(() async {
+      await arrive([1, 2, 3, 4, 5]);
+      expect(rings, 0);
+      return Ok(sampleOrder(5));
+    });
+    expect(rings, 1);
+    // Without an answer, nobody knows whose it is.
+    await cubit.quietly(() async {
+      await arrive([1, 2, 3, 4, 5, 6]);
+      return Err(offline);
+    });
+    expect(rings, 2);
+    await arrive([1, 2, 3, 4, 5, 6, 7]);
+    expect(rings, 3);
+
+    // It goes on ringing after something unexpected.
+    await expectLater(
+      cubit.quietly(() => throw StateError('No.')),
+      throwsStateError,
+    );
+    await arrive([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(rings, 4);
+  });
+
+  test('is quiet about the first load while staff order', () async {
+    repository
+      ..orders = [sampleOrder(1), sampleOrder(2)]
+      ..errors.add(offline);
+    cubit.start();
+    await pumpEventQueue();
+    expect(cubit.state.orders, isNull);
+    await cubit.quietly(() async {
+      await cubit.refresh();
+      return Ok(sampleOrder(3));
+    });
+    expect(cubit.state.orders, hasLength(2));
+    expect(rings, 0);
+    await cubit.close();
+  });
+
   testWidgets('asks now and then while there is no connection', (tester) async {
     cubit.start();
     await tester.pump();
