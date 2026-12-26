@@ -170,6 +170,11 @@ String cardLabel(LearningPlan plan, CardDefinition card) =>
       '$resource -1 means that you put one back into its deck. You are one '
           'short until you gain it again, so make it count.',
     ),
+    .playForFree => (
+      'Play a card for free',
+      'An effect puts another card into play, and you do not pay for it. Keep '
+          'an expensive one that fits for this moment.',
+    ),
     .activate => (
       'Activate',
       'You decide when to use this in your turn. If there is a price, it '

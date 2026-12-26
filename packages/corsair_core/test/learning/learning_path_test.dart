@@ -45,23 +45,51 @@ void main() {
     // Less power for the opponent, not more for the player.
     expect(ideas('EX01-014'), contains(LearningIdea.weaken));
     expect(ideas('EX01-004'), {LearningIdea.onPlay});
-    final always = CardDefinition.fromJson({
+    CardDefinition plainWith(CardAbility ability) => CardDefinition.fromJson({
       ...catalog.require('EX01-003').toJson(),
-      'abilities': [
-        const CardAbility(
-          id: 'always',
-          trigger: .continuous,
+      'abilities': [ability.toJson()],
+    });
+    final always = plainWith(
+      const CardAbility(
+        id: 'always',
+        trigger: .continuous,
+        effects: [
+          ModifyPowerEffect(
+            target: TargetFilter(owner: .self, zone: .leader),
+            delta: 1000,
+            duration: .continuous,
+          ),
+        ],
+      ),
+    );
+    expect(learningIdeasOf(always), {LearningIdea.alwaysOn});
+    // What an effect leads to counts, too.
+    const nested = CardAbility(
+      id: 'nested',
+      trigger: .onPlay,
+      effects: [
+        ConditionalEffect(
+          conditions: [YourTurnCondition()],
           effects: [
-            ModifyPowerEffect(
-              target: TargetFilter(owner: .self, zone: .leader),
-              delta: 1000,
-              duration: .continuous,
+            PlayCardEffect(
+              target: TargetFilter(owner: .self, zone: .hand),
             ),
           ],
-        ).toJson(),
+          otherwise: [
+            MoveCardsEffect(
+              target: TargetFilter(owner: .self, zone: .trash),
+              to: .hand,
+            ),
+          ],
+        ),
       ],
+    );
+    expect(learningIdeasOf(plainWith(nested)), {
+      LearningIdea.onPlay,
+      LearningIdea.playForFree,
+      LearningIdea.fromTrash,
+      LearningIdea.condition,
     });
-    expect(learningIdeasOf(always), {LearningIdea.alwaysOn});
     expect(learningTopicOf(catalog.require('EX01-003')), LearningTopic.basics);
     expect(learningTopicOf(catalog.require('EX01-073')), LearningTopic.life);
   });

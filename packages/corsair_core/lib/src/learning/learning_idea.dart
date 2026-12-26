@@ -37,6 +37,7 @@ enum LearningIdea {
   weaken(.removal),
   gainEnergy(.energy),
   returnEnergy(.energy),
+  playForFree(.energy),
   activate(.abilities),
   needsEnergy(.abilities),
   alwaysOn(.abilities),
@@ -86,7 +87,7 @@ Set<LearningIdea> learningIdeasOf(CardDefinition card) {
           TakeLifeCost() => .changeLife,
           _ => null,
         },
-      for (final effect in ability.effects) ?_ideaOfEffect(effect),
+      ...ability.effects.expand(_ideasOfEffect),
     ]);
   }
   return {
@@ -111,6 +112,16 @@ LearningIdea _ideaOfKeyword(CardKeyword keyword) => switch (keyword) {
   .steadfast => .steadfast,
 };
 
+/// The ideas of [effect] and of what it can lead to.
+Iterable<LearningIdea> _ideasOfEffect(EffectStep effect) => switch (effect) {
+  ConditionalEffect(:final effects, :final otherwise) => [
+    .condition,
+    ...effects.expand(_ideasOfEffect),
+    ...otherwise.expand(_ideasOfEffect),
+  ],
+  _ => [?_ideaOfEffect(effect)],
+};
+
 /// `null` for effects that explain themselves, such as drawing a card.
 LearningIdea? _ideaOfEffect(EffectStep effect) => switch (effect) {
   SearchTopDeckEffect() => .searchDeck,
@@ -119,7 +130,15 @@ LearningIdea? _ideaOfEffect(EffectStep effect) => switch (effect) {
   BounceToHandEffect() || BottomDeckEffect() => .sendAway,
   ModifyCostEffect() => .weaken,
   ModifyPowerEffect(:final delta) when delta < 0 => .weaken,
-  AddEnergyEffect() || AttachRestedEnergyEffect() => .gainEnergy,
+  AddEnergyEffect() ||
+  AttachRestedEnergyEffect() ||
+  SetEnergyActiveEffect() => .gainEnergy,
+  PlayCardEffect(target: TargetFilter(zone: .trash)) => .fromTrash,
+  PlayCardEffect() => .playForFree,
+  MoveCardsEffect(to: .lifeTop) ||
+  MoveCardsEffect(target: TargetFilter(zone: .life)) => .changeLife,
+  MoveCardsEffect(target: TargetFilter(zone: .trash)) => .fromTrash,
+  MoveCardsEffect(target: TargetFilter(owner: .opponent || .any)) => .sendAway,
   TrashTopLifeEffect() || RecoverLifeFromDeckEffect() => .changeLife,
   GrantKeywordEffect(:final keyword) => _ideaOfKeyword(keyword),
   ReturnFromTrashEffect() || PlayFromTrashEffect() => .fromTrash,
