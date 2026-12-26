@@ -160,7 +160,8 @@ class TableCubit extends Cubit<TableState> {
     _stopSessionTimers();
     await _disconnectOnline();
     _bot = SoloBot(_catalog, difficulty: difficulty);
-    final resolvedBotDeck = botDeck ?? _defaultOpponentDeck(playerDeck);
+    final resolvedBotDeck =
+        botDeck ?? _catalog.opponentDeck(against: playerDeck) ?? playerDeck;
     _startLocalMatch(
       mode: .soloBot,
       matchId: matchId ?? 'solo_$seed',
@@ -839,16 +840,6 @@ class TableCubit extends Cubit<TableState> {
   // ---------------------------------------------------------------------------
   // Local engine & bot / goldfish execution
   // ---------------------------------------------------------------------------
-
-  DeckList _defaultOpponentDeck(DeckList playerDeck) {
-    final preferred = playerDeck.leaderId == buildStarterDeck(.blue).leaderId
-        ? buildStarterDeck(.red)
-        : buildStarterDeck(.blue);
-    if (validateDeck(preferred, _catalog).isEmpty) {
-      return preferred;
-    }
-    return playerDeck;
-  }
 
   void _startLocalMatch({
     required TableMode mode,

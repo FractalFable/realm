@@ -1,116 +1,10 @@
-import 'dart:convert';
-
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:test/test.dart';
 
-/// An invented game that differs from the built-in one wherever it can: two
-/// chances to play cards around a phase only for attacks, a hand limit, no
-/// blocks or counters, attackers that can fall, and no Energy on cards.
-const _duelRules = '''
-{
-  "format": 1,
-  "id": "lanterns",
-  "name": "Lantern Duel",
-  "deck": {"minSize": 20, "maxSize": 24, "copies": 5, "empty": "losesOnDraw"},
-  "setup": {"hand": 4, "extraForSecond": 1},
-  "energy": {"max": 6},
-  "board": {"characters": 3, "whenFull": "refuse"},
-  "life": {"amount": 3, "lose": "atZero"},
-  "combat": {
-    "firstTurn": 2,
-    "targets": ["leader", "restedCharacters", "activeCharacters"],
-    "whenPlayed": true,
-    "weakerAttackerFalls": true
-  },
-  "turn": {
-    "start": "dawn",
-    "phases": {
-      "dawn": {
-        "auto": [
-          {"do": "readyCards"},
-          {"do": "returnEnergy"},
-          {"do": "gainEnergy", "count": 1},
-          {"do": "draw", "count": 2}
-        ],
-        "next": "plans"
-      },
-      "plans": {
-        "name": "Plans",
-        "actions": ["play", "activate"],
-        "next": [
-          {"to": "clash", "when": [{"kind": "turn", "min": 2}]},
-          {"to": "dusk"}
-        ]
-      },
-      "clash": {"name": "Clash", "actions": ["attack"], "next": "regroup"},
-      "regroup": {"actions": ["play"], "next": "dusk"},
-      "dusk": {
-        "auto": [
-          {"do": "trigger", "trigger": "endOfTurn"},
-          {"do": "discardDownTo", "count": 5}
-        ],
-        "next": "finish"
-      }
-    }
-  },
-  "attack": {
-    "start": "strike",
-    "phases": {
-      "strike": {
-        "auto": [
-          {"do": "trigger", "trigger": "whenAttacking"},
-          {"do": "dealDamage"}
-        ],
-        "next": "finish"
-      }
-    }
-  }
-}
-''';
+final _catalog = buildDefaultCorsairCatalog(customPack: lanternPack());
 
-CardDefinition _unit(String id, int cost, int power, {CardColor? color}) =>
-    CardDefinition(
-      id: id,
-      name: id,
-      type: .character,
-      colors: {color ?? .red},
-      cost: cost,
-      power: power,
-    );
-
-final _catalog = CardCatalog.fromManifest(
-  CardPackManifest(
-    packId: 'lanterns',
-    name: 'Lanterns',
-    version: '1',
-    cards: [
-      CardDefinition(
-        id: 'KEEPER',
-        name: 'Keeper',
-        type: .leader,
-        colors: const {.red},
-        power: 3,
-        life: 9,
-      ),
-      _unit('MOTH', 0, 1),
-      _unit('SPARK', 1, 3),
-      _unit('GLOW', 1, 4, color: .blue),
-      _unit('BLAZE', 2, 6),
-    ],
-  ),
-  rules: GameRules.fromJson(jsonDecode(_duelRules)),
-);
-
-final _deck = DeckList(
-  name: 'Lights',
-  leaderId: 'KEEPER',
-  mainDeck: const [
-    DeckEntry(cardId: 'MOTH', count: 5),
-    DeckEntry(cardId: 'SPARK', count: 5),
-    DeckEntry(cardId: 'GLOW', count: 5),
-    DeckEntry(cardId: 'BLAZE', count: 5),
-  ],
-);
+final _deck = _catalog.starterDecks.first.deck;
 
 final _engine = GameEngine(_catalog);
 
@@ -215,7 +109,7 @@ void main() {
       required int cards,
       int life = 3,
     }) {
-      final rules = jsonDecode(_duelRules) as Map<String, Object?>
+      final rules = lanternPackJson()['rules']! as Map<String, Object?>
         ..['life'] = {'amount': life, 'lose': 'atZero'};
       (rules['deck']! as Map<String, Object?>)['minSize'] = minSize;
       final deck = DeckList(
@@ -224,7 +118,12 @@ void main() {
         mainDeck: [DeckEntry(cardId: 'MOTH', count: cards)],
       );
       final catalog = CardCatalog.fromManifest(
-        _catalog.manifest,
+        CardPackManifest(
+          packId: 'p',
+          name: 'P',
+          version: '1',
+          cards: _catalog.manifest.cards,
+        ),
         rules: GameRules.fromJson(rules),
       );
       return [
@@ -467,7 +366,7 @@ void main() {
   });
 
   test('a deck that cannot cover the Life of its Leader is refused', () {
-    final json = jsonDecode(_duelRules) as Map<String, Object?>;
+    final json = lanternPackJson()['rules']! as Map<String, Object?>;
     (json['life']! as Map).remove('amount');
     final catalog = CardCatalog.fromManifest(
       CardPackManifest(

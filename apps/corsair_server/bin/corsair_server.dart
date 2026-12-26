@@ -201,7 +201,10 @@ Future<void> _serve() async {
       : catalog.manifest.version;
   if (cardPack != null) {
     stdout.writeln(
-      'Added ${cardPack.cards.length} cards from "${cardPack.name}".',
+      cardPack.replacesBuiltIn
+          ? 'Plays "${catalog.rules.name}" with only the '
+                '${cardPack.cards.length} cards from "${cardPack.name}".'
+          : 'Added ${cardPack.cards.length} cards from "${cardPack.name}".',
     );
   }
 

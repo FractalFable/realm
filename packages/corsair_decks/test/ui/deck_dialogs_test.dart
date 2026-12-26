@@ -1,4 +1,5 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_decks/src/ui/deck_dialogs.dart';
 import 'package:flutter/services.dart';
@@ -168,11 +169,11 @@ void main() {
     testWidgets(
       'shows all 6 starter colors with leader stats and pops choice',
       (tester) async {
-        CardColor? result = .red;
+        StarterDeck? result;
         await pumpDialogHost(
           tester,
           onOpen: (context) async {
-            result = await showNewDeckDialog(context);
+            result = await showNewDeckDialog(context, defaultCatalog);
           },
         );
 
@@ -200,16 +201,30 @@ void main() {
           find.byKey(const ValueKey('corsair_decks_new_color_green')),
         );
         await tester.pumpAndSettle();
-        expect(result, CardColor.green);
+        expect(result?.id, 'green');
       },
     );
 
+    testWidgets('shows the starter decks of a pack', (tester) async {
+      final lanterns = buildDefaultCorsairCatalog(customPack: lanternPack());
+      await pumpDialogHost(
+        tester,
+        onOpen: (context) => showNewDeckDialog(context, lanterns),
+      );
+      await tester.tap(find.byKey(const ValueKey('open_dialog_button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('starter deck'), findsOneWidget);
+      expect(find.textContaining('Lights'), findsOneWidget);
+      expect(find.textContaining('Warden'), findsOneWidget);
+      expect(find.textContaining('Starter'), findsNothing);
+    });
+
     testWidgets('cancel resolves null', (tester) async {
-      CardColor? result = .blue;
+      StarterDeck? result = defaultCatalog.starterDecks.first;
       await pumpDialogHost(
         tester,
         onOpen: (context) async {
-          result = await showNewDeckDialog(context);
+          result = await showNewDeckDialog(context, defaultCatalog);
         },
       );
 
@@ -486,7 +501,7 @@ void main() {
         brightness: brightness,
         seed: seed,
         size: size,
-        onOpen: showNewDeckDialog,
+        onOpen: (context) => showNewDeckDialog(context, defaultCatalog),
       );
       await tester.tap(find.byKey(const ValueKey('open_dialog_button')));
       await tester.pumpAndSettle();

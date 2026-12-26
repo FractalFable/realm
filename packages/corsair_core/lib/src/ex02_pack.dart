@@ -37,13 +37,27 @@ CardPackManifest buildEx02PackManifest() => CardPackManifest(
 /// Builds the default merged [CardCatalog] combining EX01 starter and EX02.
 ///
 /// [customPack] adds the cards of whoever runs the server, and its name for the
-/// resource. Throws [ArgumentError] if it has the ID of a built-in card.
+/// resource, or it takes the place of both
+/// ([CardPackManifest.replacesBuiltIn]). Throws [ArgumentError] if it has the
+/// ID of a built-in card, or starter decks that do not fit.
 CardCatalog buildDefaultCorsairCatalog({CardPackManifest? customPack}) =>
     CardCatalog.merge([
-      buildStarterPackManifest(),
-      buildEx02PackManifest(),
+      if (customPack == null || !customPack.replacesBuiltIn) ...[
+        buildStarterPackManifest(),
+        buildEx02PackManifest(),
+      ],
       ?customPack,
     ], resourceLabel: customPack?.resourceLabel);
+
+/// The ID of the starter deck of EX02 in [builtInStarterDecks].
+const String ex02StarterDeckId = 'ex02-tidebreak';
+
+/// All built-in starter decks: one for each color, and the one of EX02.
+final List<StarterDeck> builtInStarterDecks = List.unmodifiable([
+  for (final color in CardColor.values)
+    StarterDeck(id: color.name, deck: buildStarterDeck(color)),
+  StarterDeck(id: ex02StarterDeckId, deck: buildEx02StarterDeck()),
+]);
 
 /// Builds a tournament-legal 50-card + 1 Leader EX02 starter [DeckList].
 DeckList buildEx02StarterDeck() => DeckList(

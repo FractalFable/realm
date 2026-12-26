@@ -171,8 +171,14 @@ class FakeLobbyRepository implements LobbyRepository {
        _clock = clock ?? DateTime.now;
 
   /// Creates a pre-seeded [FakeLobbyRepository] with sample rooms and replays
-  /// for offline UI previews.
-  factory FakeLobbyRepository.preview({DateTime Function()? clock}) {
+  /// for offline UI previews, with the starter decks of [catalog] or else the
+  /// built-in ones.
+  factory FakeLobbyRepository.preview({
+    DateTime Function()? clock,
+    CardCatalog? catalog,
+  }) {
+    final p1Deck =
+        catalog?.starterDecks.firstOrNull?.deck ?? buildStarterDeck(.red);
     final now = (clock ?? DateTime.now)().toUtc();
     final sampleSummary = ReplaySummaryDto(
       matchId: 'match-preview-1',
@@ -188,10 +194,11 @@ class FakeLobbyRepository implements LobbyRepository {
       summary: sampleSummary,
       record: ReplayRecord(
         matchId: sampleSummary.matchId,
-        packVersion: starterPackVersion,
+        packVersion: catalog?.manifest.version ?? starterPackVersion,
         seed: 4242,
-        p1Deck: buildStarterDeck(.red),
-        p2Deck: buildStarterDeck(.blue),
+        p1Deck: p1Deck,
+        p2Deck:
+            catalog?.opponentDeck(against: p1Deck) ?? buildStarterDeck(.blue),
         actions: const [
           ReplayActionEntry(
             seq: 1,

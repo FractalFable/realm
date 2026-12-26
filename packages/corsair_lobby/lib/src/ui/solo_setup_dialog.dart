@@ -142,22 +142,13 @@ SoloOpponentSummary summarizeSoloOpponentDeck(
   );
 }
 
-/// Returns built-in opponent decks (all 6 EX01 starters plus EX02 Tidebreak),
-/// filtered to decks legal in [catalog] when provided.
-List<DeckList> builtInSoloOpponentDecks({CardCatalog? catalog}) {
-  final decks = [
-    for (final color in CardColor.values) buildStarterDeck(color),
-    buildEx02StarterDeck(),
-  ];
-  if (catalog == null) {
-    return decks;
-  }
-  final legal = [
-    for (final deck in decks)
-      if (validateDeck(deck, catalog).isEmpty) deck,
-  ];
-  return legal;
-}
+/// The starter decks that the bot can play: those of [catalog] that are legal
+/// there, or else all built-in ones.
+List<DeckList> soloOpponentDecks({CardCatalog? catalog}) => [
+  for (final starter in catalog?.starterDecks ?? builtInStarterDecks)
+    if (catalog == null || validateDeck(starter.deck, catalog).isEmpty)
+      starter.deck,
+];
 
 /// Opens the modal dialog for picking solo bot difficulty and opponent deck.
 Future<SoloSetupDraft?> showSoloSetupDialog(
@@ -192,39 +183,24 @@ class _SoloSetupDialog extends StatefulWidget {
 class _SoloSetupDialogState extends State<_SoloSetupDialog> {
   late final CardCatalog _previewCatalog =
       widget.catalog ?? buildDefaultCorsairCatalog();
-  late final List<DeckList> _opponentDecks = builtInSoloOpponentDecks(
+  late final List<DeckList> _opponentDecks = soloOpponentDecks(
     catalog: widget.catalog,
   );
   late BotDifficulty _difficulty = widget.initialDifficulty;
-  late String? _opponentLeaderId = _resolveInitialLeaderId();
 
-  String? _resolveInitialLeaderId() {
-    if (_opponentDecks.isEmpty) {
-      return null;
-    }
+  /// One of [_opponentDecks], of which several can have the same Leader.
+  late DeckList? _selectedDeck = _initialDeck();
+
+  DeckList? _initialDeck() {
     final initial = widget.initialOpponentDeck?.leaderId;
-    if (initial != null && _opponentDecks.any((d) => d.leaderId == initial)) {
-      return initial;
-    }
-    final blue = buildStarterDeck(.blue).leaderId;
-    if (_opponentDecks.any((d) => d.leaderId == blue)) {
-      return blue;
-    }
-    return _opponentDecks.first.leaderId;
-  }
-
-  DeckList? _selectedDeck() {
-    if (_opponentDecks.isEmpty) {
-      return null;
-    }
-    return _opponentDecks.firstWhere(
-      (deck) => deck.leaderId == _opponentLeaderId,
-      orElse: () => _opponentDecks.first,
-    );
+    return _opponentDecks
+            .where((deck) => deck.leaderId == initial)
+            .firstOrNull ??
+        _previewCatalog.opponentDeck();
   }
 
   void _submit() {
-    final selected = _selectedDeck();
+    final selected = _selectedDeck;
     if (selected == null) {
       return;
     }
@@ -235,7 +211,7 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
   @override
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-    final selectedDeck = _selectedDeck();
+    final selectedDeck = _selectedDeck;
     final hasOpponentDecks = selectedDeck != null;
     return RealmDialog(
       key: const ValueKey('corsair_solo_setup_dialog'),
@@ -282,8 +258,7 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
           ),
           if (!hasOpponentDecks)
             Text(
-              'No built-in opponent decks are legal for the active card '
-              'catalog.',
+              'No opponent decks are legal for the active card catalog.',
               key: const ValueKey('corsair_solo_setup_no_decks'),
               style: texts.body.copyWith(color: colors.danger),
             )
@@ -293,15 +268,15 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
               child: RealmSelect(
                 key: const ValueKey('corsair_solo_setup_opponent_deck'),
                 label: 'Opponent Deck',
-                value: _opponentLeaderId,
+                value: selectedDeck,
                 options: [
                   for (final deck in _opponentDecks)
                     RealmOption(
-                      value: deck.leaderId,
+                      value: deck,
                       child: Text('${deck.name} (${deck.leaderId})'),
                     ),
                 ],
-                onChanged: (value) => setState(() => _opponentLeaderId = value),
+                onChanged: (value) => setState(() => _selectedDeck = value),
               ),
             ),
             _OpponentDeckPreview(

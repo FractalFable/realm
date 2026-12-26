@@ -39,7 +39,7 @@ Future<CardPackManifest?> loadCardPack(
           ? await _download(url, attempts, timeout, pause)
           : await _collect(file.openRead()),
     );
-    // Finds card IDs that are there twice.
+    // Finds card IDs that are there twice, and starter decks that do not fit.
     buildDefaultCorsairCatalog(customPack: pack);
   } on HttpException catch (error) {
     throw _refused('could not be read: ${error.message}');
@@ -54,7 +54,7 @@ Future<CardPackManifest?> loadCardPack(
     throw _refused('did not answer in time.');
   } on FormatException catch (error) {
     throw _refused('is not a card pack: ${error.message}');
-    // CardCatalog.merge reports duplicate cards as ArgumentError.
+    // CardCatalog.merge reports both as ArgumentError.
     // ignore: avoid_catching_errors
   } on ArgumentError catch (error) {
     throw _refused('cannot be used: ${error.message}');

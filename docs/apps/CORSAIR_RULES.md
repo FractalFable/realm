@@ -4,6 +4,12 @@ How a game goes is data, not code: `corsair_core` runs a JSON file, read by `Gam
 
 **Limits**: two players; each has a Leader and plays cards onto a board. Another shape of game needs a new table and bot.
 
+## In a card pack
+
+The pack at `CORSAIR_CARD_PACK_URL` brings its game in the field `rules`. Such a pack hides the built-in cards, as does one with `"replacesBuiltIn": true`, which keeps the built-in rules. It then needs `starterDecks`: `[{"id", "name", "leaderId", "mainDeck": [{"cardId", "count"}]}]`. The first one is for players without a deck, and the bot takes another one if it can.
+
+`CardCatalog` refuses a pack whose starter decks are missing or not legal under its rules, so the server does not start with it. `CardCatalog.fingerprint` covers rules other than the built-in ones. `package:corsair_core/testing.dart` has a small pack with rules for tests.
+
 ## Settings
 
 | Part | Fields (`?` = optional; a flag left out is `false`) |
