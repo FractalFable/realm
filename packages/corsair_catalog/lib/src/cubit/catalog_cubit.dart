@@ -13,6 +13,7 @@ class CatalogCubit extends Cubit<CatalogState> {
   CatalogCubit(this._repository) : super(const CatalogLoading());
 
   final CatalogRepository _repository;
+  late final CardCatalog _home = _repository.resetToStarterPack();
   int _latestRequest = 0;
 
   /// Loads the initial catalog from the repository.
@@ -218,6 +219,7 @@ class CatalogCubit extends Cubit<CatalogState> {
       selectedTrait: selectedTrait,
       filteredCards: filtered,
       importError: importError,
+      homeCatalog: _home,
     );
   }
 }

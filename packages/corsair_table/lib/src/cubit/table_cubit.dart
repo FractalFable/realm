@@ -904,6 +904,17 @@ class TableCubit extends Cubit<TableState> {
         :final p1Connected,
         :final p2Connected,
       ):
+        if (_hasUnknownCard(projected.toJson())) {
+          _cancelReconnect();
+          unawaited(_disconnectOnline());
+          emit(
+            const TableError(
+              'This match has cards that this page did not get from the '
+              'server. Reload the page to go on with it.',
+            ),
+          );
+          return;
+        }
         _p1Connected = p1Connected;
         _p2Connected = p2Connected;
         if (p1Connected) _p1ReconnectDeadlineMs = null;
@@ -1089,6 +1100,19 @@ class TableCubit extends Cubit<TableState> {
     _replayTimer?.cancel();
     _replayTimer = null;
   }
+
+  /// Whether [json], from a match on the server, names a card that is missing
+  /// here. The table cannot show such a card, except as the source of a trigger.
+  bool _hasUnknownCard(Object? json) => switch (json) {
+    final Map<String, Object?> map => map.entries.any(
+      (entry) => switch (entry) {
+        MapEntry(key: 'cardId', value: final String id) => _catalog[id] == null,
+        MapEntry(:final value) => _hasUnknownCard(value),
+      },
+    ),
+    final List<Object?> list => list.any(_hasUnknownCard),
+    _ => false,
+  };
 
   Future<void> _disconnectOnline() async {
     await _onlineSubscription?.cancel();

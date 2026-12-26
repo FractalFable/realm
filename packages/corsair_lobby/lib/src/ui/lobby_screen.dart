@@ -815,7 +815,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
     final winnerText = switch (replay.winnerSeat) {
       .p1 => 'Winner: ${replay.p1Handle}',
       .p2 => 'Winner: ${replay.p2Handle}',
-      null => 'In Progress',
+      null => 'No winner',
     };
     final actionText = replay.actionCount == 1
         ? '1 action'
@@ -885,7 +885,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
     .deckOut => 'Deck Out',
     .concede => 'Conceded',
     .disconnectForfeit => 'Disconnect Forfeit',
-    null => 'Completed',
+    null => 'Ended early',
   };
 }
 

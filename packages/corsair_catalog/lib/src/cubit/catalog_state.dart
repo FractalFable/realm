@@ -30,6 +30,7 @@ final class CatalogReady extends CatalogState {
     this.selectedKeyword,
     this.selectedTrait,
     this.importError,
+    this.homeCatalog,
   }) : filteredCards = List.unmodifiable(filteredCards);
 
   static final Map<String, String> _builtInPackJson = {
@@ -39,6 +40,10 @@ final class CatalogReady extends CatalogState {
 
   /// Active card catalog.
   final CardCatalog catalog;
+
+  /// The catalog that the app starts with and resets to. It can have cards that
+  /// the server adds to the built-in ones.
+  final CardCatalog? homeCatalog;
 
   /// Active free-text search query.
   final String query;
@@ -79,6 +84,9 @@ final class CatalogReady extends CatalogState {
 
   /// Whether the active catalog is the single built-in starter pack.
   bool get isStarterPack => catalog.manifest.packId == starterPackId;
+
+  /// Whether [catalog] is one that the player imported.
+  bool get isImported => !identical(catalog, homeCatalog) && !isBuiltInCatalog;
 
   /// Whether every pack in [catalog] matches an unmodified built-in Corsair
   /// pack (`EX01` starter, `EX02` Tidebreak, or their merged default catalog).

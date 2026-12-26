@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:corsair_core/corsair_core.dart';
 
 /// Source of [CardCatalog] data for Corsair card browsing and pack imports.
@@ -31,51 +29,9 @@ final class DefaultCatalogRepository extends CatalogRepository {
       Future.value(buildStarterCatalog());
 
   @override
-  Future<CardCatalog> loadPackFromJson(String jsonText) => Future.sync(() {
-    final trimmed = jsonText.trim();
-    if (trimmed.isEmpty) {
-      throw const FormatException('Card pack JSON must not be empty.');
-    }
-
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(trimmed);
-    } on FormatException catch (error) {
-      throw FormatException('Invalid JSON syntax: ${error.message}');
-    }
-
-    if (decoded is! Map) {
-      throw const FormatException('Card pack JSON root must be a JSON object.');
-    }
-
-    final jsonMap = <String, Object?>{
-      for (final entry in decoded.entries) entry.key.toString(): entry.value,
-    };
-
-    final CardPackManifest manifest;
-    try {
-      manifest = CardPackManifest.fromJson(jsonMap);
-      // CardPackManifest.fromJson reports schema violations as ArgumentError.
-      // ignore: avoid_catching_errors
-    } on ArgumentError catch (error) {
-      final detail = error.message?.toString() ?? error.toString();
-      throw FormatException('Invalid card pack manifest: $detail');
-      // Malformed nested fields may throw TypeError during map decoding.
-      // ignore: avoid_catching_errors
-    } on TypeError catch (error) {
-      throw FormatException('Invalid card pack field type: $error');
-    } on FormatException catch (error) {
-      throw FormatException('Invalid card pack manifest: ${error.message}');
-    }
-
-    if (manifest.cards.isEmpty) {
-      throw const FormatException(
-        'Card pack manifest must contain at least one card.',
-      );
-    }
-
-    return CardCatalog.fromManifest(manifest);
-  });
+  Future<CardCatalog> loadPackFromJson(String jsonText) => Future.sync(
+    () => CardCatalog.fromManifest(CardPackManifest.parse(jsonText)),
+  );
 
   @override
   CardCatalog resetToStarterPack() => buildStarterCatalog();

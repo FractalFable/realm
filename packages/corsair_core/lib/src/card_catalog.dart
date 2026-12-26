@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:meta/meta.dart';
 
 import 'ability.dart';
@@ -413,6 +415,48 @@ class CardPackManifest {
        }),
        formats = List.unmodifiable(formats);
 
+  /// Reads a manifest that somebody outside this repository wrote.
+  ///
+  /// Throws a [FormatException] that says what is wrong with [jsonText].
+  factory CardPackManifest.parse(String jsonText) {
+    final trimmed = jsonText.trim();
+    if (trimmed.isEmpty) {
+      throw const FormatException('Card pack JSON must not be empty.');
+    }
+
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(trimmed);
+    } on FormatException catch (error) {
+      throw FormatException('Invalid JSON syntax: ${error.message}');
+    }
+    if (decoded is! Map<String, Object?>) {
+      throw const FormatException('Card pack JSON root must be a JSON object.');
+    }
+
+    final CardPackManifest manifest;
+    try {
+      manifest = CardPackManifest.fromJson(decoded);
+      // CardPackManifest.fromJson reports schema violations as ArgumentError.
+      // ignore: avoid_catching_errors
+    } on ArgumentError catch (error) {
+      final detail = error.message?.toString() ?? error.toString();
+      throw FormatException('Invalid card pack manifest: $detail');
+      // Malformed nested fields may throw TypeError during map decoding.
+      // ignore: avoid_catching_errors
+    } on TypeError catch (error) {
+      throw FormatException('Invalid card pack field type: $error');
+    } on FormatException catch (error) {
+      throw FormatException('Invalid card pack manifest: ${error.message}');
+    }
+    if (manifest.cards.isEmpty) {
+      throw const FormatException(
+        'Card pack manifest must contain at least one card.',
+      );
+    }
+    return manifest;
+  }
+
   /// Decodes a [CardPackManifest] from JSON.
   factory CardPackManifest.fromJson(Map<String, Object?> json) {
     final rawCards = json['cards'];
@@ -528,8 +572,12 @@ class CardCatalog {
   /// Merges multiple [manifests] into one indexed catalog.
   ///
   /// Throws [ArgumentError] if [manifests] is empty or contains duplicate card
-  /// IDs (within a pack or across packs).
-  factory CardCatalog.merge(List<CardPackManifest> manifests) {
+  /// IDs (within a pack or across packs). The merged catalog takes its
+  /// [resourceLabel] from the first pack unless it is given.
+  factory CardCatalog.merge(
+    List<CardPackManifest> manifests, {
+    String? resourceLabel,
+  }) {
     if (manifests.isEmpty) {
       throw ArgumentError.value(
         manifests,
@@ -569,7 +617,7 @@ class CardCatalog {
             packId: manifests.map((m) => m.packId).join('+'),
             name: manifests.map((m) => m.name).join(' + '),
             version: manifests.map((m) => m.version).join('+'),
-            resourceLabel: manifests.first.resourceLabel,
+            resourceLabel: resourceLabel ?? manifests.first.resourceLabel,
             imageBaseUrl: manifests.first.imageBaseUrl,
             cards: allCards,
             bannedBaseIds: banned,

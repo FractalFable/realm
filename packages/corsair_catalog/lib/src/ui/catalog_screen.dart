@@ -161,20 +161,20 @@ class _CatalogReadyView extends StatelessWidget {
                                 key: const ValueKey(
                                   'corsair_catalog_reset_button',
                                 ),
-                                onPressed: state.isBuiltInCatalog
-                                    ? null
-                                    : cubit.resetToStarter,
+                                onPressed: state.isImported
+                                    ? cubit.resetToStarter
+                                    : null,
                                 icon: const Icon(
                                   RealmIcons.arrowCounterClockwise,
                                 ),
-                                child: const Text('Reset to Built-in Pack'),
+                                child: const Text('Reset to Starting Cards'),
                               ),
                             ),
                           ],
                         ),
                       ],
                     ),
-                    if (!state.isBuiltInCatalog)
+                    if (state.isImported)
                       Semantics(
                         identifier: 'corsair_catalog_custom_pack_banner',
                         child: DecoratedBox(
@@ -200,7 +200,7 @@ class _CatalogReadyView extends StatelessWidget {
                                 Expanded(
                                   child: Text(
                                     'Viewing custom pack (${manifest.packId}). '
-                                    'Reset to restore the built-in catalog.',
+                                    'Reset to go back to the cards you started with.',
                                     style: texts.body.copyWith(
                                       color: colors.onLeafSoft,
                                     ),
