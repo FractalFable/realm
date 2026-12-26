@@ -1,0 +1,41 @@
+# Corsair Rules File
+
+How a game goes is data, not code: `corsair_core` runs a JSON file, read by `GameRules.fromJson` (`game_rules.dart`). The neutral built-in game is one, too: [`built_in_rules.dart`](../../packages/corsair_core/lib/src/built_in_rules.dart). Copy it to start a new game. The reader refuses a field or name that it does not know, and a graph in which a match could get stuck, and says where the mistake is.
+
+**Limits**: two players; each has a Leader and plays cards onto a board. Another shape of game needs a new table and bot.
+
+## Settings
+
+| Part | Fields (`?` = optional; a flag left out is `false`) |
+| :--- | :--- |
+| top | `format` (always `1`), `id`, `name` |
+| `deck` | `minSize`, `maxSize`? (else the same), `copies` of a card, `leaderColors` flag: only cards in the Leader's colors, `empty`: `losesAtOnce`, `losesOnDraw` (when a card is missing), or `nothing` |
+| `setup` | `hand`, `extraForSecond`? cards for the second player, `mulligan` flag, `chooseTurnOrder` flag: the winner of the roll chooses, else goes first |
+| `energy` | `max` per player, `attachedPower`? that each attached Energy gives, `attachedPowerAlways` flag: also in the opponent's turn |
+| `board` | `characters`: most in play, `whenFull`: `replace` one, or `refuse` the new one |
+| `life` | `amount`? of cards (else the number on the Leader), `lose`: `nextHit` with none left, or `atZero` |
+| `combat` | `firstTurn`? with attacks, counting both players' turns, `targets`: some of `leader`, `restedCharacters`, `activeCharacters`; flags `whenPlayed`: attack in the turn a card is played, `tieHits`: the same power is enough, `weakerAttackerFalls`: a Character that attacks another one falls if it is not stronger |
+
+## Phases
+
+`turn` and `attack` are state machines: `{"start": <phase>, "phases": {<phase>: {...}}}`. An attack runs inside the phase of the turn in which it was declared. Each phase has:
+
+- `name`? for the screen (else its ID).
+- `auto`?: steps that happen by themselves, in order, each with an optional `when`.
+- `actions`?: what a player may then do, until they pass. A phase without any goes on at once.
+- `next`: the next phase, or a list of exits `{"to": <phase>, "when"?: [...]}`; the first that fits is taken, and the last has no `when`. Following only these last exits must lead to `finish`. `finish` ends the turn or the attack.
+
+| Steps (`do`) | In | What it does for the player whose turn it is |
+| :--- | :--- | :--- |
+| `readyCards` | turn | Turns rested cards active |
+| `returnEnergy` | turn | Brings attached and rested Energy back as active |
+| `draw`, `gainEnergy` | turn | `count` cards or Energy |
+| `discardDownTo` | turn | They choose cards to trash until `count` are left in hand |
+| `trigger` | both | Resolves abilities with this `trigger`: `yourTurnAura` or `endOfTurn` in a turn, `whenAttacking` of the attacker in an attack |
+| `dealDamage` | attack | Compares both sides and applies the result |
+
+Actions of a turn are `play`, `attach`, `activate`, and `attack`. In an attack, a phase has at most one: `block` (skipped if nobody can) or `counter`.
+
+`when` takes the conditions of card abilities, such as `{"kind": "turn", "min": 2}` for "not in the first turn of the match", from the view of the player whose turn it is.
+
+A turn starts by clearing "once per turn" and effects that last until then, and ends by clearing those of this turn; no step is needed.
