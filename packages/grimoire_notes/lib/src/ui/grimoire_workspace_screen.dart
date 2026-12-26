@@ -8,16 +8,32 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/grimoire_workspace_cubit.dart';
+import 'note_text_fields.dart';
 
 /// Responsive, white-label workspace screen for Grimoire E2EE interactive
 /// notes.
 class GrimoireWorkspaceScreen extends StatefulWidget {
   /// Creates a [GrimoireWorkspaceScreen] using [bootstrap] branding and
   /// capabilities.
-  const GrimoireWorkspaceScreen({super.key, required this.bootstrap});
+  const GrimoireWorkspaceScreen({
+    required this.bootstrap,
+    super.key,
+    this.onLock,
+    this.actions = const [],
+    this.banner,
+  });
 
   /// Runtime instance branding and capability flags.
   final AppBootstrap bootstrap;
+
+  /// Closes the vault. Without it, there is no such button.
+  final VoidCallback? onLock;
+
+  /// More buttons for the top bar.
+  final List<Widget> actions;
+
+  /// Above everything else, such as a warning that this is only a demo.
+  final Widget? banner;
 
   @override
   State<GrimoireWorkspaceScreen> createState() =>
@@ -26,12 +42,30 @@ class GrimoireWorkspaceScreen extends StatefulWidget {
 
 class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
   final TextEditingController _searchController = TextEditingController();
-  final TextEditingController _passphraseController = TextEditingController();
+  late final AppLifecycleListener _lifecycle;
+
+  /// Whether a small screen shows the note, and not the list.
+  bool _isReading = false;
+
+  /// Without an assistant, nobody needs to know what it may read.
+  bool get _hasAi => widget.bootstrap.capabilities.aiAssistantEnabled;
+
+  @override
+  void initState() {
+    super.initState();
+    final cubit = context.read<GrimoireWorkspaceCubit>();
+    _lifecycle = AppLifecycleListener(
+      // The page may be closed next, or never come back.
+      onInactive: () => unawaited(cubit.flush()),
+      onHide: () => unawaited(cubit.flush()),
+      onShow: () => unawaited(cubit.refresh()),
+    );
+  }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _searchController.dispose();
-    _passphraseController.dispose();
     super.dispose();
   }
 
@@ -52,7 +86,7 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
               key: const ValueKey('grimoire_title'),
             ),
             actions: [
-              if (state is GrimoireWorkspaceReady)
+              if (state is GrimoireWorkspaceReady && _hasAi)
                 Semantics(
                   identifier: 'grimoire_trust_tier_toggle',
                   child: RealmIconButton(
@@ -73,17 +107,17 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
                     },
                   ),
                 ),
-              if (state is GrimoireWorkspaceReady)
+              ...widget.actions,
+              if (widget.onLock case final onLock?)
                 Semantics(
                   identifier: 'grimoire_lock_button',
                   child: RealmIconButton(
                     key: const ValueKey('grimoire_lock_button'),
                     tooltip: 'Lock vault',
                     icon: const Icon(RealmIcons.lock),
-                    onPressed: () {
-                      _passphraseController.clear();
-                      _searchController.clear();
-                      cubit.lockVault();
+                    onPressed: () async {
+                      await cubit.flush();
+                      onLock();
                     },
                   ),
                 ),
@@ -109,24 +143,20 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
                 ),
               ),
             ),
-            GrimoireWorkspaceLocked() => _LockedVaultView(
-              state: state,
-              passphraseController: _passphraseController,
-              onUnlock: () => unawaited(
-                cubit.unlockVault(passphrase: _passphraseController.text),
-              ),
-            ),
             GrimoireWorkspaceReady() => _ReadyWorkspaceView(
               state: state,
-              bootstrap: widget.bootstrap,
+              aiEnabled: _hasAi,
+              isReading: _isReading,
+              onShowList: () => setState(() => _isReading = false),
+              banner: widget.banner,
               searchController: _searchController,
               onSearchChanged: cubit.updateSearchQuery,
-              onSelectNote: cubit.selectNote,
+              onSelectNote: (id) {
+                cubit.selectNote(id);
+                setState(() => _isReading = true);
+              },
               onCreateNote: () => unawaited(_showCreateNoteDialog(context)),
-              onToggleCloudAi: () =>
-                  unawaited(cubit.toggleExcludeFromCloudAi()),
-              onAddBlock: (block) => unawaited(cubit.addBlock(block)),
-              onUpdateBlock: (block) => unawaited(cubit.updateBlock(block)),
+              onDeleteNote: (note) => unawaited(_askToDelete(context, note)),
               onRunScript: (blockId, permissions) => unawaited(
                 cubit.runScriptBlock(blockId, approvedPermissions: permissions),
               ),
@@ -137,14 +167,52 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
     );
   }
 
+  Future<void> _askToDelete(BuildContext context, NoteDocument note) async {
+    final cubit = context.read<GrimoireWorkspaceCubit>();
+    final isSure = await showRealmDialog<bool>(
+      context: context,
+      builder: (context) => RealmDialog(
+        title: const Text('Delete this note?'),
+        content: Text('"${note.title}" will be gone for good.'),
+        actions: [
+          RealmButton.quiet(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          Semantics(
+            identifier: 'grimoire_delete_note_confirm',
+            child: RealmButton.danger(
+              key: const ValueKey('grimoire_delete_note_confirm'),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (isSure ?? false) {
+      await cubit.deleteNote(note.id);
+      if (mounted && _activeId(cubit) != note.id) {
+        setState(() => _isReading = false);
+      }
+    }
+  }
+
+  static String? _activeId(GrimoireWorkspaceCubit cubit) =>
+      switch (cubit.state) {
+        GrimoireWorkspaceReady(:final activeNote) => activeNote?.id,
+        _ => null,
+      };
+
   Future<void> _showCreateNoteDialog(BuildContext context) async {
     final cubit = context.read<GrimoireWorkspaceCubit>();
     final result =
         await showRealmDialog<({String title, bool excludeFromCloudAi})>(
           context: context,
-          builder: (_) => const _CreateNoteDialog(),
+          builder: (_) => _CreateNoteDialog(asksAboutAi: _hasAi),
         );
     if (result != null && mounted) {
+      setState(() => _isReading = true);
       await cubit.createNote(
         title: result.title,
         excludeFromCloudAi: result.excludeFromCloudAi,
@@ -154,7 +222,9 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
 }
 
 class _CreateNoteDialog extends StatefulWidget {
-  const _CreateNoteDialog();
+  const _CreateNoteDialog({required this.asksAboutAi});
+
+  final bool asksAboutAi;
 
   @override
   State<_CreateNoteDialog> createState() => _CreateNoteDialogState();
@@ -170,26 +240,41 @@ class _CreateNoteDialogState extends State<_CreateNoteDialog> {
     super.dispose();
   }
 
+  void _create() {
+    final title = _titleController.text.trim();
+    if (title.isNotEmpty) {
+      Navigator.of(context)
+          .pop((title: title, excludeFromCloudAi: _excludeFromCloudAi));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => RealmDialog(
-    title: const Text('Create Encrypted Note'),
+    title: const Text('New note'),
     content: Column(
       mainAxisSize: .min,
       children: [
-        RealmTextField(
-          key: const ValueKey('grimoire_new_note_title'),
-          controller: _titleController,
-          autofocus: true,
-          label: 'Note title',
+        Semantics(
+          identifier: 'grimoire_new_note_title',
+          child: RealmTextField(
+            key: const ValueKey('grimoire_new_note_title'),
+            controller: _titleController,
+            autofocus: true,
+            textCapitalization: .sentences,
+            label: 'Note title',
+            onSubmitted: (_) => _create(),
+          ),
         ),
-        const SizedBox(height: 12),
-        RealmSwitchTile(
-          key: const ValueKey('grimoire_new_note_exclude_cloud'),
-          title: const Text('Local-only AI lock'),
-          subtitle: const Text('Exclude note from BYOK cloud RAG context'),
-          value: _excludeFromCloudAi,
-          onChanged: (value) => setState(() => _excludeFromCloudAi = value),
-        ),
+        if (widget.asksAboutAi) ...[
+          const SizedBox(height: 12),
+          RealmSwitchTile(
+            key: const ValueKey('grimoire_new_note_exclude_cloud'),
+            title: const Text('Local-only AI lock'),
+            subtitle: const Text('Exclude note from BYOK cloud RAG context'),
+            value: _excludeFromCloudAi,
+            onChanged: (value) => setState(() => _excludeFromCloudAi = value),
+          ),
+        ],
       ],
     ),
     actions: [
@@ -197,107 +282,43 @@ class _CreateNoteDialogState extends State<_CreateNoteDialog> {
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('Cancel'),
       ),
-      RealmButton(
-        key: const ValueKey('grimoire_new_note_submit'),
-        onPressed: () {
-          final title = _titleController.text.trim();
-          if (title.isEmpty) {
-            return;
-          }
-          Navigator.of(context)
-              .pop((title: title, excludeFromCloudAi: _excludeFromCloudAi));
-        },
-        child: const Text('Create'),
-      ),
-    ],
-  );
-}
-
-class _LockedVaultView extends StatelessWidget {
-  const _LockedVaultView({
-    required this.state,
-    required this.passphraseController,
-    required this.onUnlock,
-  });
-
-  final GrimoireWorkspaceLocked state;
-  final TextEditingController passphraseController;
-  final VoidCallback onUnlock;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: RealmCard(
-          key: const ValueKey('grimoire_locked_card'),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: .min,
-              crossAxisAlignment: .stretch,
-              children: [
-                const Center(child: SleepingDragon()),
-                const SizedBox(height: 12),
-                Text(
-                  'Vault Locked',
-                  textAlign: .center,
-                  style: context.texts.heading,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${state.noteCount} encrypted notes protected locally.',
-                  textAlign: .center,
-                  style: context.texts.body,
-                ),
-                const SizedBox(height: 16),
-                RealmTextField(
-                  key: const ValueKey('grimoire_unlock_passphrase'),
-                  controller: passphraseController,
-                  obscureText: true,
-                  label: 'Vault passphrase',
-                  error: state.errorMessage,
-                  onSubmitted: (_) => onUnlock(),
-                ),
-                const SizedBox(height: 16),
-                RealmButton(
-                  key: const ValueKey('grimoire_unlock_button'),
-                  onPressed: onUnlock,
-                  child: const Text('Unlock Vault'),
-                ),
-              ],
-            ),
-          ),
+      Semantics(
+        identifier: 'grimoire_new_note_submit',
+        child: RealmButton(
+          key: const ValueKey('grimoire_new_note_submit'),
+          onPressed: _create,
+          child: const Text('Create'),
         ),
       ),
-    ),
+    ],
   );
 }
 
 class _ReadyWorkspaceView extends StatelessWidget {
   const _ReadyWorkspaceView({
     required this.state,
-    required this.bootstrap,
+    required this.aiEnabled,
+    required this.isReading,
+    required this.onShowList,
     required this.searchController,
     required this.onSearchChanged,
     required this.onSelectNote,
     required this.onCreateNote,
-    required this.onToggleCloudAi,
-    required this.onAddBlock,
-    required this.onUpdateBlock,
+    required this.onDeleteNote,
     required this.onRunScript,
+    this.banner,
   });
 
   final GrimoireWorkspaceReady state;
-  final AppBootstrap bootstrap;
+  final bool aiEnabled;
+  final bool isReading;
+  final VoidCallback onShowList;
+  final Widget? banner;
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<String> onSelectNote;
   final VoidCallback onCreateNote;
-  final VoidCallback onToggleCloudAi;
-  final ValueChanged<NoteBlock> onAddBlock;
-  final ValueChanged<NoteBlock> onUpdateBlock;
+  final ValueChanged<NoteDocument> onDeleteNote;
   final void Function(String blockId, Set<ScriptPermission> permissions)
   onRunScript;
 
@@ -314,13 +335,13 @@ class _ReadyWorkspaceView extends StatelessWidget {
       );
       final workspace = _NoteWorkspacePane(
         state: state,
-        aiEnabled: bootstrap.capabilities.aiAssistantEnabled,
+        aiEnabled: aiEnabled,
         onSelectNote: onSelectNote,
-        onToggleCloudAi: onToggleCloudAi,
-        onAddBlock: onAddBlock,
-        onUpdateBlock: onUpdateBlock,
+        onDeleteNote: onDeleteNote,
         onRunScript: onRunScript,
       );
+
+      final notices = [?banner, ..._notices(state)];
 
       return Padding(
         padding: const EdgeInsets.all(16),
@@ -333,15 +354,124 @@ class _ReadyWorkspaceView extends StatelessWidget {
                     child: SingleChildScrollView(child: sidebar),
                   ),
                   const SizedBox(width: 16),
-                  Expanded(child: SingleChildScrollView(child: workspace)),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: .stretch,
+                        spacing: 12,
+                        children: [...notices, workspace],
+                      ),
+                    ),
+                  ),
                 ],
               )
-            : ListView(
-                children: [sidebar, const SizedBox(height: 16), workspace],
+            : SingleChildScrollView(
+                // Not a list that forgets what is out of sight: a field in there
+                // has the focus and the selection.
+                child: Column(
+                  crossAxisAlignment: .stretch,
+                  spacing: 12,
+                  children: [
+                    ...notices,
+                    if (!isReading || state.activeNote == null) ...[
+                      sidebar,
+                      if (state.notes.isEmpty) workspace,
+                    ] else ...[
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Semantics(
+                          identifier: 'grimoire_all_notes_button',
+                          child: RealmButton.quiet(
+                            key: const ValueKey('grimoire_all_notes_button'),
+                            icon: const Icon(RealmIcons.arrowLeft),
+                            onPressed: onShowList,
+                            child: const Text('All notes'),
+                          ),
+                        ),
+                      ),
+                      workspace,
+                    ],
+                  ],
+                ),
               ),
       );
     },
   );
+
+  static List<Widget> _notices(GrimoireWorkspaceReady state) => [
+    if (state.statusMessage case final message?)
+      _Notice(key: const ValueKey('grimoire_status_message'), message),
+    if (state.unreadableCount case final count when count > 0)
+      _Notice(
+        key: const ValueKey('grimoire_unreadable_notes'),
+        '${count == 1 ? 'One note' : '$count notes'} cannot be read here. '
+        'Another device may have a newer version of this app: load this page '
+        'again. Nothing was deleted.',
+      ),
+  ];
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: RealmCard(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          spacing: 12,
+          children: [
+            const Icon(RealmIcons.info),
+            Expanded(child: Text(message)),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Says where the last changes are.
+class _SavingStatus extends StatelessWidget {
+  const _SavingStatus(this.saving);
+
+  final NoteSaving saving;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, tone, text) = switch (saving) {
+      .saved => (RealmIcons.checkCircle, RealmTone.good, 'Saved'),
+      .saving => (RealmIcons.clock, RealmTone.calm, 'Saving…'),
+      .unsent => (
+        RealmIcons.cloudSlash,
+        RealmTone.attention,
+        'No connection. Kept on this device, and sent later.',
+      ),
+      .unstored => (
+        RealmIcons.warning,
+        RealmTone.attention,
+        'Not saved yet. Keep this page open.',
+      ),
+      .refused => (
+        RealmIcons.warning,
+        RealmTone.attention,
+        'The server does not take this. A note may be too long.',
+      ),
+    };
+    return Semantics(
+      identifier: 'grimoire_saving_status',
+      liveRegion: saving != .saving && saving != .saved,
+      child: RealmTag(
+        key: const ValueKey('grimoire_saving_status'),
+        icon: Icon(icon),
+        tone: tone,
+        child: Text(text),
+      ),
+    );
+  }
 }
 
 class _VaultSidebar extends StatelessWidget {
@@ -359,9 +489,18 @@ class _VaultSidebar extends StatelessWidget {
   final ValueChanged<String> onSelectNote;
   final VoidCallback onCreateNote;
 
+  static String _firstLine(NoteDocument note) => note.blocks
+      .whereType<RichTextBlock>()
+      .map((block) => block.text.trim())
+      .firstWhere((text) => text.isNotEmpty, orElse: () => '')
+      .split('\n')
+      .first;
+
   @override
   Widget build(BuildContext context) {
     final activeId = state.activeNote?.id ?? '';
+    // A title changes while the person types, and the hits only once it is saved.
+    final titles = {for (final note in state.notes) note.id: note.title};
     return Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
@@ -371,24 +510,27 @@ class _VaultSidebar extends StatelessWidget {
           child: RealmTextField(
             key: const ValueKey('grimoire_search_field'),
             controller: searchController,
-            label: 'Search notes (local RAG)',
+            label: 'Search notes',
             prefix: const Icon(RealmIcons.search),
             onChanged: onSearchChanged,
           ),
         ),
         const SizedBox(height: 10),
-        RealmButton.soft(
-          key: const ValueKey('grimoire_new_note_button'),
-          icon: const Icon(RealmIcons.filePlus),
-          onPressed: onCreateNote,
-          child: const Text('New Note'),
+        Semantics(
+          identifier: 'grimoire_new_note_button',
+          child: RealmButton.soft(
+            key: const ValueKey('grimoire_new_note_button'),
+            icon: const Icon(RealmIcons.filePlus),
+            onPressed: onCreateNote,
+            child: const Text('New note'),
+          ),
         ),
         const SizedBox(height: 10),
         RealmCard(
           child: state.searchHits.isEmpty
               ? const Padding(
                   padding: EdgeInsets.all(16),
-                  child: Text('No notes match this query and AI trust tier.'),
+                  child: Text('No notes match.'),
                 )
               : Column(
                   mainAxisSize: .min,
@@ -402,11 +544,15 @@ class _VaultSidebar extends StatelessWidget {
                               ? RealmIcons.shield
                               : RealmIcons.notePencil,
                         ),
-                        title: Text(hit.note.title),
-                        subtitle: Text(
-                          '${hit.note.blocks.length} blocks'
-                          '${hit.graphNeighborIds.isEmpty ? '' : ' • ${hit.graphNeighborIds.length} linked'}',
-                        ),
+                        title: Text(titles[hit.note.id] ?? hit.note.title),
+                        subtitle: switch (_firstLine(hit.note)) {
+                          '' => null,
+                          final line => Text(
+                            line,
+                            maxLines: 1,
+                            overflow: .ellipsis,
+                          ),
+                        },
                         onPressed: () => onSelectNote(hit.note.id),
                       ),
                   ],
@@ -417,34 +563,62 @@ class _VaultSidebar extends StatelessWidget {
   }
 }
 
-class _NoteWorkspacePane extends StatelessWidget {
+class _NoteWorkspacePane extends StatefulWidget {
   const _NoteWorkspacePane({
     required this.state,
     required this.aiEnabled,
     required this.onSelectNote,
-    required this.onToggleCloudAi,
-    required this.onAddBlock,
-    required this.onUpdateBlock,
+    required this.onDeleteNote,
     required this.onRunScript,
   });
 
   final GrimoireWorkspaceReady state;
   final bool aiEnabled;
   final ValueChanged<String> onSelectNote;
-  final VoidCallback onToggleCloudAi;
-  final ValueChanged<NoteBlock> onAddBlock;
-  final ValueChanged<NoteBlock> onUpdateBlock;
+  final ValueChanged<NoteDocument> onDeleteNote;
   final void Function(String blockId, Set<ScriptPermission> permissions)
   onRunScript;
 
   @override
+  State<_NoteWorkspacePane> createState() => _NoteWorkspacePaneState();
+}
+
+class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
+  /// The part that the person has just added, and wants to type in.
+  String? _newBlockId;
+
+  void _add(NoteDocument note, RichTextStyle style) {
+    final id = _nextBlockId(note, style == .checklist ? 'todo' : 'note');
+    setState(() => _newBlockId = id);
+    context.read<GrimoireWorkspaceCubit>().addBlock(
+      RichTextBlock(
+        id: id,
+        text: '',
+        style: style,
+        checked: style == .checklist ? false : null,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final cubit = context.read<GrimoireWorkspaceCubit>();
+    final state = widget.state;
     final note = state.activeNote;
     if (note == null) {
       return const RealmCard(
         child: Padding(
           padding: EdgeInsets.all(24),
-          child: Text('Your encrypted vault is empty. Create a note to begin.'),
+          child: Column(
+            spacing: 12,
+            children: [
+              SleepingDragon(),
+              Text(
+                'There are no notes yet. Create the first one.',
+                textAlign: .center,
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -456,40 +630,44 @@ class _NoteWorkspacePane extends StatelessWidget {
       crossAxisAlignment: .start,
       mainAxisSize: .min,
       children: [
-        if (state.statusMessage case final message?) ...[
-          RealmCard(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(message),
+        Row(
+          children: [
+            Expanded(
+              child: NoteTitleField(note: note, onChanged: cubit.setTitle),
             ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        Text(
-          note.title,
-          key: const ValueKey('grimoire_active_note_title'),
-          style: context.texts.heading,
+            Semantics(
+              identifier: 'grimoire_delete_note_button',
+              child: RealmIconButton(
+                key: const ValueKey('grimoire_delete_note_button'),
+                tooltip: 'Delete note',
+                icon: const Icon(RealmIcons.delete),
+                onPressed: () => widget.onDeleteNote(note),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 8),
         Wrap(
           crossAxisAlignment: .center,
           spacing: 8,
           runSpacing: 8,
           children: [
-            RealmChip(
-              key: const ValueKey('grimoire_cloud_ai_chip'),
-              selected: note.excludeFromCloudAi,
-              child: Text(
-                note.excludeFromCloudAi
-                    ? 'Local-only AI lock'
-                    : 'Standard E2EE note',
+            _SavingStatus(state.saving),
+            if (widget.aiEnabled)
+              RealmChip(
+                key: const ValueKey('grimoire_cloud_ai_chip'),
+                selected: note.excludeFromCloudAi,
+                child: Text(
+                  note.excludeFromCloudAi
+                      ? 'Local-only AI lock'
+                      : 'Standard E2EE note',
+                ),
+                onSelected: (_) => cubit.toggleExcludeFromCloudAi(),
               ),
-              onSelected: (_) => onToggleCloudAi(),
-            ),
-            RealmTag(
-              key: const ValueKey('grimoire_backlinks_chip'),
-              child: Text('Backlinks: ${backlinks.length}'),
-            ),
+            if (backlinks.isNotEmpty)
+              RealmTag(
+                key: const ValueKey('grimoire_backlinks_chip'),
+                child: Text('Backlinks: ${backlinks.length}'),
+              ),
             for (final tag in note.tags) RealmTag(child: Text('#$tag')),
           ],
         ),
@@ -504,7 +682,7 @@ class _NoteWorkspacePane extends StatelessWidget {
                   key: ValueKey('grimoire_backlink_$backlinkId'),
                   icon: const Icon(RealmIcons.link, size: 18),
                   child: Text('From: ${titlesById[backlinkId] ?? backlinkId}'),
-                  onPressed: () => onSelectNote(backlinkId),
+                  onPressed: () => widget.onSelectNote(backlinkId),
                 ),
             ],
           ),
@@ -518,36 +696,29 @@ class _NoteWorkspacePane extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            RealmButton.soft(
-              key: const ValueKey('grimoire_add_text_block'),
-              icon: const Icon(RealmIcons.textAlignLeft),
-              child: const Text('Add Note Block'),
-              onPressed: () {
-                final nextId = _nextBlockId(note, 'note');
-                onAddBlock(
-                  RichTextBlock(
-                    id: nextId,
-                    text: 'Encrypted note block ${note.blocks.length + 1}.',
-                  ),
-                );
-              },
-            ),
-            RealmButton.soft(
-              key: const ValueKey('grimoire_add_checklist_block'),
-              icon: const Icon(RealmIcons.checkSquare),
-              child: const Text('Add Checklist'),
-              onPressed: () {
-                final nextId = _nextBlockId(note, 'todo');
-                onAddBlock(
-                  RichTextBlock(
-                    id: nextId,
-                    text: 'Checklist task ${note.blocks.length + 1}',
-                    style: .checklist,
-                    checked: false,
-                  ),
-                );
-              },
-            ),
+            for (final (style, name, icon, label) in const [
+              (
+                RichTextStyle.paragraph,
+                'grimoire_add_text_block',
+                RealmIcons.textAlignLeft,
+                'Add text',
+              ),
+              (
+                RichTextStyle.checklist,
+                'grimoire_add_checklist_block',
+                RealmIcons.checkSquare,
+                'Add task',
+              ),
+            ])
+              Semantics(
+                identifier: name,
+                child: RealmButton.soft(
+                  key: ValueKey(name),
+                  icon: Icon(icon),
+                  onPressed: () => _add(note, style),
+                  child: Text(label),
+                ),
+              ),
           ],
         ),
       ],
@@ -560,16 +731,13 @@ class _NoteWorkspacePane extends StatelessWidget {
     NoteBlock block,
     Map<String, String> titlesById,
   ) => switch (block) {
-    RichTextBlock() => _RichTextBlockCard(
+    RichTextBlock() => TextBlockEditor(
+      key: ValueKey((note.id, block.id)),
       block: block,
-      onToggleChecked: (checked) => onUpdateBlock(
-        RichTextBlock(
-          id: block.id,
-          text: block.text,
-          style: block.style,
-          checked: checked,
-        ),
-      ),
+      takesFocus: block.id == _newBlockId,
+      onChanged: context.read<GrimoireWorkspaceCubit>().updateBlock,
+      onDelete: () =>
+          context.read<GrimoireWorkspaceCubit>().deleteBlock(block.id),
     ),
     NoteLinkBlock() => RealmCard(
       child: RealmTile(
@@ -578,8 +746,8 @@ class _NoteWorkspacePane extends StatelessWidget {
         title: Text(
           block.alias ?? titlesById[block.targetNoteId] ?? block.targetNoteId,
         ),
-        subtitle: Text('Linked note: ${block.targetNoteId}'),
-        onPressed: () => onSelectNote(block.targetNoteId),
+        subtitle: const Text('Linked note'),
+        onPressed: () => widget.onSelectNote(block.targetNoteId),
       ),
     ),
     WebEmbedBlock() => RealmCard(
@@ -611,14 +779,15 @@ class _NoteWorkspacePane extends StatelessWidget {
               padding: EdgeInsets.zero,
               title: const Text('Allow interactive embed'),
               value: block.allowInteractive,
-              onChanged: (allow) => onUpdateBlock(
-                WebEmbedBlock(
-                  id: block.id,
-                  url: block.url,
-                  title: block.title,
-                  allowInteractive: allow,
-                ),
-              ),
+              onChanged: (allow) =>
+                  context.read<GrimoireWorkspaceCubit>().updateBlock(
+                    WebEmbedBlock(
+                      id: block.id,
+                      url: block.url,
+                      title: block.title,
+                      allowInteractive: allow,
+                    ),
+                  ),
             ),
           ],
         ),
@@ -626,12 +795,12 @@ class _NoteWorkspacePane extends StatelessWidget {
     ),
     ScriptBlock() => _ScriptBlockCard(
       block: block,
-      aiEnabled: aiEnabled,
-      result: state.scriptResults[block.id],
-      onRun: (approved) => onRunScript(block.id, approved),
+      aiEnabled: widget.aiEnabled,
+      result: widget.state.scriptResults[block.id],
+      onRun: (approved) => widget.onRunScript(block.id, approved),
     ),
     A2uiBlock() => RealmA2uiHost(
-      aiEnabled: aiEnabled,
+      aiEnabled: widget.aiEnabled,
       surfaceId: block.surfaceId,
       initialMessages: [
         block.cachedSurfaceJson ??
@@ -663,51 +832,6 @@ class _NoteWorkspacePane extends StatelessWidget {
       candidate = '$prefix-$idx';
     }
     return candidate;
-  }
-}
-
-class _RichTextBlockCard extends StatelessWidget {
-  const _RichTextBlockCard({
-    required this.block,
-    required this.onToggleChecked,
-  });
-
-  final RichTextBlock block;
-  final ValueChanged<bool> onToggleChecked;
-
-  @override
-  Widget build(BuildContext context) {
-    if (block.style == RichTextStyle.checklist) {
-      return RealmCard(
-        child: RealmCheckTile(
-          key: ValueKey('grimoire_checklist_${block.id}'),
-          title: Text(block.text),
-          value: block.checked ?? false,
-          onChanged: onToggleChecked,
-        ),
-      );
-    }
-
-    final textStyle = switch (block.style) {
-      RichTextStyle.heading1 => context.texts.title,
-      RichTextStyle.heading2 => context.texts.heading,
-      RichTextStyle.heading3 => context.texts.name,
-      RichTextStyle.quote => context.texts.body.copyWith(fontStyle: .italic),
-      RichTextStyle.code => context.texts.body.copyWith(
-        fontFamily: 'monospace',
-      ),
-      RichTextStyle.paragraph || RichTextStyle.checklist => context.texts.body,
-    };
-
-    return RealmCard(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: SizedBox(
-          width: double.infinity,
-          child: Text(block.text, style: textStyle),
-        ),
-      ),
-    );
   }
 }
 

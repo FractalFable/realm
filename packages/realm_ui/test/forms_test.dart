@@ -32,6 +32,29 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
 
 void main() {
   group('RealmTextField', () {
+    testWidgets('without a frame, only screen readers get the name', (
+      tester,
+    ) async {
+      var text = '';
+      await pump(
+        tester,
+        RealmTextField(
+          label: 'Title',
+          hint: 'Untitled',
+          isPlain: true,
+          onChanged: (value) => text = value,
+        ),
+      );
+      expect(find.text('Title'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('^Title')), findsOneWidget);
+      expect(find.text('Untitled'), findsOneWidget);
+      expect(tester.getSize(find.byType(RealmTextField)).height, 48);
+      await tester.enterText(find.byType(RealmTextField), 'Shopping');
+      await tester.pump();
+      expect(text, 'Shopping');
+      expect(find.text('Untitled'), findsNothing);
+    });
+
     testWidgets('is heard as a field with its name', (tester) async {
       final semantics = tester.ensureSemantics();
       final text = TextEditingController(text: 'Ana');

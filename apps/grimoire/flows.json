@@ -6,8 +6,15 @@
       "args": ["--type", "grimoire_search_field=zzz", "--expect", "No notes match"]
     },
     {
-      "name": "lock_vault",
-      "args": ["--tap", "grimoire_lock_button", "--expect", "Vault Locked"]
+      "name": "write_note",
+      "args": [
+        "--tap", "grimoire_new_note_button",
+        "--type", "grimoire_new_note_title=Shopping list",
+        "--tap", "grimoire_new_note_submit",
+        "--type", "grimoire_text_b1=For the weekend",
+        "--expect", "For the weekend",
+        "--expect", "Saved"
+      ]
     }
   ]
 }

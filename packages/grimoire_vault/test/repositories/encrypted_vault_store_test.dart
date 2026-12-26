@@ -612,6 +612,26 @@ void main() {
     expect(await kept(), ['one', 'two']);
   });
 
+  test('locking waits for the text that was typed during a save', () async {
+    final store = await open();
+    final note = await store.saveNote(draft('one'));
+    final gate = Completer<void>();
+    server.delay = gate.future;
+    final typing = store
+        .saveNote(edit(note, 'two'), expectedRevision: 0)
+        .then(
+          (saved) => store.saveNote(
+            edit(saved, 'three'),
+            expectedRevision: saved.revision,
+          ),
+        );
+    final closed = store.close();
+    gate.complete();
+    await closed;
+    await typing;
+    expect(await kept(), ['three']);
+  });
+
   test('a storage with broken text in it does no harm', () async {
     disk.texts['grimoire.outbox.${vault.keys.vaultId}.x.y'] = '{"sent":1}';
     final store = await open(storage: disk);

@@ -8,6 +8,8 @@ void main() {
   testWidgets('renders light and dark themes with two AppBranding seeds', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final first = AppBootstrap(
       branding: AppBranding(
         name: 'Example Grimoire',
@@ -49,7 +51,7 @@ void main() {
   });
 
   testWidgets(
-    'supports compact/expanded viewports, note switching, scripts, lock, and a11y',
+    'supports compact/expanded viewports, note switching, scripts, and a11y',
     (tester) async {
       final semantics = tester.ensureSemantics();
       try {
@@ -71,6 +73,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.tap(
+          find.byKey(const ValueKey('grimoire_note_vault-overview')),
+        );
+        await tester.pumpAndSettle();
         expect(find.text('Backlinks: 1'), findsOneWidget);
         await expectLater(tester, meetsGuideline(textContrastGuideline));
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
@@ -97,24 +103,6 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Backlinks: 1'), findsOneWidget);
-
-        await tester.tap(find.byKey(const ValueKey('grimoire_lock_button')));
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('grimoire_locked_card')),
-          findsOneWidget,
-        );
-
-        await tester.enterText(
-          find.byKey(const ValueKey('grimoire_unlock_passphrase')),
-          'grimoire-passphrase',
-        );
-        await tester.tap(find.byKey(const ValueKey('grimoire_unlock_button')));
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('grimoire_active_note_title')),
-          findsOneWidget,
-        );
       } finally {
         await tester.binding.setSurfaceSize(null);
         semantics.dispose();
