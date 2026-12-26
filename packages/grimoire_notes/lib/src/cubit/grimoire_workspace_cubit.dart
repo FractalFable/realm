@@ -250,7 +250,15 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
 
   /// Notes that the server does not take as they are.
   final Set<String> _refused = {};
-  int _conflicts = 0;
+
+  /// Notes that the person wants gone. Nothing changes or saves them meanwhile.
+  final Set<String> _deleting = {};
+
+  /// Notes of which another device had a newer version than expected.
+  final Set<String> _conflicted = {};
+
+  /// Copies that a conflict made after this was closed, so no state has them.
+  final Map<String, NoteDocument> _lateCopies = {};
   Timer? _saveTimer;
   Timer? _retryTimer;
   Future<void>? _saving;
@@ -414,7 +422,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       return;
     }
     final before = current.activeNote;
-    if (before == null) {
+    if (before == null || _deleting.contains(before.id)) {
       return;
     }
     final after = change(before);
@@ -455,10 +463,13 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   }
 
   Future<void> _saveAll() async {
-    while (_changed.isNotEmpty) {
-      final id = _changed.first;
+    while (true) {
+      final id = _changed.difference(_deleting).firstOrNull;
+      if (id == null) {
+        return;
+      }
       _changed.remove(id);
-      final note = _note(id);
+      final note = _note(id) ?? _lateCopies.remove(id);
       if (note != null && !await _save(note)) {
         _changed.add(id);
         return;
@@ -481,7 +492,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       return true;
     } on VaultRevisionConflictException catch (conflict) {
       _refused.remove(note.id);
-      await _resolve(conflict);
+      await _resolve(conflict, sent: note);
       return true;
     } on VaultUnavailableException catch (error) {
       if (!_vaultStore.unsentNoteIds.contains(note.id)) {
@@ -522,10 +533,13 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   }
 
   /// Another device was faster. Its version takes the place of the note, and
-  /// the person goes on in the copy that has their own text.
-  Future<void> _resolve(VaultRevisionConflictException conflict) async {
-    _conflicts++;
+  /// the person goes on in the copy that has their own text, [sent] and later.
+  Future<void> _resolve(
+    VaultRevisionConflictException conflict, {
+    NoteDocument? sent,
+  }) async {
     final id = conflict.noteId;
+    _conflicted.add(id);
     final theirs = await _vaultStore.getNote(id);
     var mine = switch (conflict.copyId) {
       null => null,
@@ -537,20 +551,33 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     }
     final draft = _note(id);
     final isNewer = _changed.remove(id);
+    final sentTitle = (sent ?? _stored[id])?.title;
     _stored.remove(id);
     if (theirs != null) {
       _stored[id] = theirs;
     }
     if (mine != null) {
       _stored[mine.id] = mine;
-      if (isNewer && draft != null) {
-        // Typed while the save was on its way.
-        mine = mine.copyWith(
-          title: mine.title.startsWith(draft.title) ? null : draft.title,
-          blocks: draft.blocks,
-          tags: draft.tags,
-        );
-        _changed.add(mine.id);
+    }
+    if (isNewer && draft != null) {
+      // Typed while the save was on its way.
+      mine = NoteDocument(
+        id: mine?.id ?? newBlobId(),
+        title: mine != null && draft.title == sentTitle
+            ? mine.title
+            : theirs?.title == draft.title
+            ? '${draft.title} (copy)'
+            : draft.title,
+        blocks: draft.blocks,
+        tags: draft.tags,
+        excludeFromCloudAi: draft.excludeFromCloudAi,
+        createdAt: draft.createdAt,
+        updatedAt: mine?.updatedAt ?? draft.updatedAt,
+        revision: mine?.revision ?? 0,
+      );
+      _changed.add(mine.id);
+      if (isClosed) {
+        _lateCopies[mine.id] = mine;
       }
     }
     final title = theirs?.title ?? draft?.title ?? 'This note';
@@ -658,12 +685,15 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
 
   /// Deletes a note for good.
   Future<void> deleteNote(String noteId) async {
-    final before = _conflicts;
-    await flush();
-    if (_conflicts != before) {
-      return; // It is not what the person saw. They have been told.
+    if (!_deleting.add(noteId)) {
+      return;
     }
+    _conflicted.remove(noteId);
     try {
+      await _saving; // It may be on its way.
+      if (_conflicted.contains(noteId)) {
+        return; // It is not what the person saw. They have been told.
+      }
       await _vaultStore.deleteNote(noteId);
       _changed.remove(noteId);
       _refused.remove(noteId);
@@ -686,6 +716,11 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     } on Exception catch (error) {
       if (state case final GrimoireWorkspaceReady ready when !isClosed) {
         emit(ready.copyWith(statusMessage: 'The note is still here. $error'));
+      }
+    } finally {
+      _deleting.remove(noteId);
+      if (_changed.isNotEmpty) {
+        await flush();
       }
     }
   }

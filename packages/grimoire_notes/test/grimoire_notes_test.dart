@@ -340,11 +340,63 @@ void main() {
       store.gate = gate.future;
       type('mine');
       final saving = cubit.flush();
-      cubit.setTitle('Mine');
+      cubit
+        ..setTitle('Interactive')
+        ..toggleExcludeFromCloudAi();
       gate.complete();
       await saving;
-      expect(ready().activeNote!.title, 'Mine');
+      expect(ready().activeNote!.title, 'Interactive');
+      expect(ready().activeNote!.excludeFromCloudAi, isTrue);
       expect(ready().notes, hasLength(3));
+    });
+
+    test('a conflict after closing keeps what was typed last', () async {
+      store.changeElsewhere('script-playground', 'theirs');
+      final gate = Completer<void>();
+      store.gate = gate.future;
+      type('mine');
+      unawaited(cubit.flush());
+      type('mine, more');
+      final closing = cubit.close();
+      gate.complete();
+      await closing;
+      expect(store.notes.values.map(textOf), contains('mine, more'));
+      expect(textOf(store.notes['script-playground']), 'theirs');
+    });
+
+    test('a note that is being deleted is not saved again', () async {
+      await cubit.createNote(title: 'New');
+      final id = ready().activeNote!.id;
+      cubit.updateBlock(RichTextBlock(id: 'b1', text: 'typed'));
+      final gate = Completer<void>();
+      store.deleteGate = gate.future;
+      final deleting = cubit.deleteNote(id);
+      cubit.updateBlock(RichTextBlock(id: 'b1', text: 'too late'));
+      await cubit.flush();
+      gate.complete();
+      await deleting;
+      await cubit.flush();
+      expect(store.notes, isNot(contains(id)));
+      expect(store.notes, hasLength(2));
+      expect(ready().saving, NoteSaving.saved);
+    });
+
+    test('a conflict of another note does not stop a delete', () async {
+      store.changeElsewhere('script-playground', 'theirs');
+      type('mine');
+      unawaited(cubit.flush());
+      await cubit.deleteNote('vault-overview');
+      expect(store.notes, isNot(contains('vault-overview')));
+    });
+
+    test('text that was not saved is kept if a delete finds a newer '
+        'version', () async {
+      store.changeElsewhere('script-playground', 'theirs');
+      type('mine');
+      await cubit.deleteNote('script-playground');
+      expect(textOf(ready().activeNote), 'mine');
+      expect(store.notes.values.map(textOf), containsAll(['mine', 'theirs']));
+      expect(ready().saving, NoteSaving.saved);
     });
 
     test('keeps the text of a note that was deleted elsewhere', () async {
@@ -797,6 +849,7 @@ final class _TestStore implements LocalVaultStore {
   bool hasNoRoom = false;
   Future<void>? gate;
   Future<void>? sendGate;
+  Future<void>? deleteGate;
   int _clock = 0;
 
   DateTime _tick() => DateTime.utc(2027, 1, 1, 0, 0, ++_clock);
@@ -894,6 +947,7 @@ final class _TestStore implements LocalVaultStore {
 
   @override
   Future<bool> deleteNote(String noteId) async {
+    await deleteGate;
     if (failure case final failure?) {
       throw failure;
     }
