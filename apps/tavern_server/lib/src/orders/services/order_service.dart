@@ -44,16 +44,19 @@ class OrderService(
     refusal: refusal,
   );
 
-  /// Orders for guests at a table, as the staff member who is signed in as
-  /// [current]. The rules for guests' own phones do not count for them, but the
-  /// menu and its prices do.
+  /// Orders for guests at a table or for somebody without one, as the staff
+  /// member who is signed in as [current]. The rules for guests' own phones do
+  /// not count for them, but the menu and its prices do.
   Future<ApiResult<OrderDto>> take(
     TakeOrderRequest request, {
     required CurrentSession current,
     required bool hasOptions,
   }) => _place(
     request.items,
-    place: ChosenTable(request.tableId),
+    place: switch (request) {
+      TakeOrderRequest(:final tableId?) => ChosenTable(tableId),
+      TakeOrderRequest(:final pickupName) => Pickup(pickupName!),
+    },
     token: request.token,
     note: request.note,
     expectedTotal: request.expectedTotal,

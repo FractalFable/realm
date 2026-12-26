@@ -48,6 +48,9 @@ class const OrderEntry({
   /// chosen another one yet.
   final bool isTableGone = false,
 
+  /// Whether it is for somebody without a table, who gives a name instead.
+  final bool isWithoutTable = false,
+
   /// The menu, or `null` if it never arrived.
   final MenuDto? menu,
 
@@ -74,6 +77,7 @@ class const OrderEntry({
       identical(other.tables, tables) &&
       other.table == table &&
       other.isTableGone == isTableGone &&
+      other.isWithoutTable == isWithoutTable &&
       other.menu == menu &&
       other.isLoading == isLoading &&
       other.menuError == menuError &&
@@ -85,6 +89,7 @@ class const OrderEntry({
     tables,
     table,
     isTableGone,
+    isWithoutTable,
     menu,
     isLoading,
     menuError,
@@ -104,6 +109,7 @@ class OrderEntryCubit(
   this : super(OrderEntry(cart: Cart()));
 
   String _note = '';
+  String _guestName = '';
   TakeOrderRequest? _sent;
   int _latestLoad = 0;
 
@@ -116,15 +122,32 @@ class OrderEntryCubit(
     }
   }
 
+  /// Who gets an order without a table, as somebody has typed it. It changes only
+  /// while the order can.
+  String get guestName => _guestName;
+  set guestName(String text) {
+    if (state.canChange) {
+      _guestName = text;
+    }
+  }
+
   /// Starts a new order for [table], or without one yet, and fetches the menu.
   /// An order that may have arrived stays instead, until somebody has found
-  /// out.
+  /// out. In a venue that has no tables, it is for somebody without one.
   void open(BillTableDto? table) {
     if (state.isHere) {
       _note = '';
+      _guestName = '';
       // Without the old menu, or something could go from the order while
       // somebody is choosing.
-      emit(OrderEntry(tables: state.tables, table: table, cart: Cart()));
+      emit(
+        OrderEntry(
+          tables: state.tables,
+          table: table,
+          isWithoutTable: table == null && (state.tables?.isEmpty ?? false),
+          cart: Cart(),
+        ),
+      );
       unawaited(loadMenu());
     }
   }
@@ -137,6 +160,7 @@ class OrderEntryCubit(
         tables: tables,
         table: state.table,
         isTableGone: state.isTableGone,
+        isWithoutTable: state.isWithoutTable,
         menu: state.menu,
         isLoading: state.isLoading,
         menuError: state.menuError,
@@ -182,6 +206,7 @@ class OrderEntryCubit(
             tables: state.tables,
             table: state.table,
             isTableGone: state.isTableGone,
+            isWithoutTable: state.isWithoutTable,
             menu: menu,
             // What was sent has to stay the same until it is refused.
             cart: state.isHere ? state.cart.withMenu(menu) : state.cart,
@@ -194,6 +219,7 @@ class OrderEntryCubit(
             tables: state.tables,
             table: state.table,
             isTableGone: state.isTableGone,
+            isWithoutTable: state.isWithoutTable,
             menu: state.menu,
             menuError: error,
             cart: state.cart,
@@ -208,6 +234,22 @@ class OrderEntryCubit(
   void chooseTable(BillTableDto table) {
     if (state.canChange) {
       _emit(table: table, progress: const EntryOpen());
+    }
+  }
+
+  /// Says that the order is for somebody without a table.
+  void chooseNoTable() {
+    if (state.canChange) {
+      emit(
+        OrderEntry(
+          tables: state.tables,
+          isWithoutTable: true,
+          menu: state.menu,
+          isLoading: state.isLoading,
+          menuError: state.menuError,
+          cart: state.cart,
+        ),
+      );
     }
   }
 
@@ -230,15 +272,20 @@ class OrderEntryCubit(
   /// Orders. Returns the order if the server took it, and does nothing while
   /// something is missing or the menu is on its way.
   Future<OrderDto?> send() async {
-    final OrderEntry(:table, :cart, :isLoading) = state;
+    final OrderEntry(:table, :cart, :isLoading, :isWithoutTable) = state;
     final total = cart.total;
-    if (!state.canChange || isLoading || table == null || total == null) {
+    final name = isWithoutTable ? normalizePickupName(guestName) : null;
+    if (!state.canChange ||
+        isLoading ||
+        (table == null && name == null) ||
+        total == null) {
       return null;
     }
     return await _send(
       TakeOrderRequest(
         token: .random(),
-        tableId: table.id,
+        tableId: table?.id,
+        pickupName: name,
         items: cart.toRequests(),
         note: normalizeOrderNote(note),
         expectedTotal: total,
@@ -269,6 +316,7 @@ class OrderEntryCubit(
     switch (result) {
       case Ok():
         _note = '';
+        _guestName = '';
         emit(
           OrderEntry(
             tables: state.tables,
@@ -329,6 +377,7 @@ class OrderEntryCubit(
       tables: state.tables,
       table: table ?? state.table,
       isTableGone: table == null && state.isTableGone,
+      isWithoutTable: table == null && state.isWithoutTable,
       menu: state.menu,
       isLoading: isLoading ?? state.isLoading,
       menuError: state.menuError,

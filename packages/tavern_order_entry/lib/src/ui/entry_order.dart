@@ -27,10 +27,12 @@ class const EntryOrder({
 class _EntryOrderState extends State<EntryOrder> {
   late final OrderEntryCubit _cubit = context.read();
   late final _note = TextEditingController(text: _cubit.note);
+  late final _name = TextEditingController(text: _cubit.guestName);
 
   @override
   void dispose() {
     _note.dispose();
+    _name.dispose();
     super.dispose();
   }
 
@@ -41,6 +43,8 @@ class _EntryOrderState extends State<EntryOrder> {
     final state = context.watch<OrderEntryCubit>().state;
     final OrderEntry(:cart, :progress, :canChange) = state;
     final isNoteShort = isOrderNoteShort(normalizeOrderNote(_note.text) ?? '');
+    final needsName =
+        state.isWithoutTable && normalizePickupName(_name.text) == null;
     final message = switch (progress) {
       // The top of the page says that already.
       EntryRefused(error: ApiError(code: .notFound)) when state.isTableGone =>
@@ -54,6 +58,23 @@ class _EntryOrderState extends State<EntryOrder> {
       padding: const EdgeInsets.all(16),
       children: [
         widget.header,
+        if (state.isWithoutTable) ...[
+          const SizedBox(height: 8),
+          entryControl(
+            'name_field',
+            (key) => RealmTextField(
+              key: key,
+              controller: _name,
+              enabled: canChange,
+              textCapitalization: .words,
+              label: strings.guestName,
+              error: needsName && _name.text.trim().isNotEmpty
+                  ? strings.nameInvalid
+                  : null,
+              onChanged: (text) => setState(() => _cubit.guestName = text),
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         if (cart.isEmpty)
           Padding(
@@ -114,7 +135,8 @@ class _EntryOrderState extends State<EntryOrder> {
               onPressed:
                   canChange &&
                       !state.isLoading &&
-                      state.table != null &&
+                      (state.table != null || state.isWithoutTable) &&
+                      !needsName &&
                       !cart.isEmpty &&
                       isNoteShort
                   ? () => widget.onSend(_cubit.send())
@@ -122,7 +144,9 @@ class _EntryOrderState extends State<EntryOrder> {
               child: Text(
                 progress is EntrySending
                     ? strings.sending
-                    : state.table == null
+                    : needsName
+                    ? strings.enterName
+                    : state.table == null && !state.isWithoutTable
                     ? strings.chooseTable
                     : strings.send,
               ),

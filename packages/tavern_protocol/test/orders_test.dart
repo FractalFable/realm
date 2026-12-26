@@ -99,6 +99,21 @@ void main() {
       );
     }
 
+    final byName = {...json, 'pickupName': 'Eva'}..remove('tableId');
+    final forEva = TakeOrderRequest.fromJson(byName);
+    expect((forEva.tableId, forEva.pickupName), (null, 'Eva'));
+    expect(_wire(forEva.toJson()), byName);
+    expect(
+      () => TakeOrderRequest.fromJson({...json, 'pickupName': 'Eva'}),
+      _refuses('tableId'),
+    );
+    for (final bad in ['', ' Eva', 'E\nva', 'x' * 41]) {
+      expect(
+        () => TakeOrderRequest.fromJson({...byName, 'pickupName': bad}),
+        _refuses('pickupName'),
+      );
+    }
+
     final taken = OrderDto.fromJson({..._order.toJson(), 'takenBy': 'Ana'});
     expect(taken.takenBy, 'Ana');
     expect(taken, isNot(_order));

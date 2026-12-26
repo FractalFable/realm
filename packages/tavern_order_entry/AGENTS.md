@@ -1,6 +1,6 @@
 # packages/tavern_order_entry
 
-- **Purpose**: Tavern staff take orders for guests at a table.
+- **Purpose**: Tavern staff take orders for guests at a table, or by name for somebody without one.
 - **Allowed deps**: `flutter_bloc`, `intl`, `meta`, `realm_client`, `realm_protocol`, `realm_ui`, `tavern_core`, `tavern_protocol`.
 - **Public API**: `lib/tavern_order_entry.dart` (`OrderEntryButton`, `OrderEntryPage`, `OrderEntryCubit`, `OrderEntryRepository`, `ApiOrderEntryRepository`, `FakeOrderEntryRepository`).
 - **Commands**: `./scripts/check.sh --quiet packages/tavern_order_entry`.

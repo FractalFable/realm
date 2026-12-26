@@ -53,9 +53,11 @@ void main() {
     int? total,
     OrderToken? token,
     String? tableId,
+    String? pickupName,
     String? note,
   }) => TakeOrderRequest(
-    tableId: tableId ?? table.id,
+    tableId: pickupName == null ? tableId ?? table.id : null,
+    pickupName: pickupName,
     token: token ?? .random(),
     items: [
       for (final MapEntry(:key, :value) in (items ?? {drink.id: 2}).entries)
@@ -116,6 +118,40 @@ void main() {
       for (final ticket in tickets.valueOrNull!.tickets)
         for (final line in ticket.lines) line.name,
     ], unorderedEquals([other.name, drink.name]));
+  });
+
+  test('staff order for people without a table, by name', () async {
+    // Guests cannot do so here, and many already wait.
+    await open(onlineOrdering: false);
+    await sql('''
+WITH b AS (
+  INSERT INTO bills (is_takeaway, currency_code)
+  SELECT true, 'EUR' FROM generate_series(1, ${OrderRepository.maxWaitingTakeaway})
+  RETURNING id
+)
+INSERT INTO orders (bill_id, table_name, token_hash)
+SELECT id, 'Max', sha256(id::text::bytea) FROM b''');
+    final body = request(pickupName: 'Eva');
+    final first = (await take(body)).valueOrNull!;
+    expect(
+      first.table,
+      const GuestTableDto(name: 'Eva', zone: null, isTakeaway: true),
+    );
+    expect(first.takenBy, 'Ana');
+    expect((await take(body)).valueOrNull, first); // It is there already.
+    // Somebody else with that name has a bill of their own.
+    final second = (await take(request(pickupName: 'Eva'))).valueOrNull!;
+    final bills = (await venue.waiter.call(getOpenBills, _none)).valueOrNull!;
+    expect([
+      for (final bill in bills.bills)
+        if (bill.table.table.name == 'Eva') bill.orders.single.id,
+    ], unorderedEquals([first.id, second.id]));
+    expect(
+      (await take(request(pickupName: 'Eva', total: 1))).errorOrNull!.code,
+      ApiErrorCode.conflict,
+    );
+    final guest = await venue.guest.call(takeOrder, request(pickupName: 'Eva'));
+    expect(guest.errorOrNull!.code, ApiErrorCode.unauthorized);
   });
 
   test('guests and staff order at once, and it is one bill', () async {

@@ -101,6 +101,32 @@ void main() {
     ]);
   });
 
+  testWidgets('takes an order by name', (tester) async {
+    for (final size in const [Size(1280, 800), Size(390, 844)]) {
+      repository = FakeOrderEntryRepository(sampleMenu);
+      await pump(tester, size: size);
+      await tap(tester, 'item_lager');
+      if (size.width < 720) {
+        await tap(tester, 'order_button');
+      }
+      expect(key('name_field'), findsNothing);
+      await tap(tester, 'table_field');
+      await tester.tap(find.text('No table, by name').last);
+      await tester.pumpAndSettle();
+      expect(isEnabled(tester, 'send_button'), isFalse);
+      expect(find.text('Enter a name'), findsOneWidget);
+      await tester.enterText(key('name_field'), 'x' * 41);
+      await tester.pump();
+      expect(find.text('Use up to 40 characters.'), findsOneWidget);
+      expect(isEnabled(tester, 'send_button'), isFalse);
+      await tester.enterText(key('name_field'), 'Eva');
+      await tester.pump();
+      await tap(tester, 'send_button');
+      expect(find.text('Eva: order 1 is in.'), findsOneWidget);
+      expect(repository.sent.single.pickupName, 'Eva');
+    }
+  });
+
   testWidgets('finds items in every language, and by category', (tester) async {
     await pump(tester);
     await tester.enterText(key('search_field'), ' PIVO sv');
@@ -405,6 +431,14 @@ void main() {
         if (size.width < 720) {
           await tap(tester, 'order_button');
         }
+        cubit.chooseNoTable();
+        await tester.pumpAndSettle();
+        await check();
+        await tester.enterText(key('name_field'), 'x' * 41);
+        await tester.pumpAndSettle();
+        await check();
+        await tester.enterText(key('name_field'), 'Eva');
+        await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
           key('send_button'),
           100,
