@@ -328,6 +328,13 @@ async function open(browser, who, url, viewport, time) {
     type: async (id, text) => {
       for (let tries = 0; tries < 5; tries++) {
         await act(id);
+        // The page may have scrolled below the tap, onto another field.
+        const isThere = await find(id).evaluate((node) => {
+          const [own, focus] = [node, document.activeElement].map((n) => n.getBoundingClientRect());
+          const middle = (focus.top + focus.bottom) / 2;
+          return middle > own.top && middle < own.bottom;
+        });
+        if (!isThere) continue;
         await page.keyboard.press('ControlOrMeta+A');
         await page.keyboard.insertText(text);
         await page.waitForTimeout(200);
@@ -1205,8 +1212,11 @@ try {
   await staff.tap('tavern_staff_nav_statistics');
   await staff.sees('€7.60');
   await staff.sees('Card €3.80');
-  await staff.sees('2 × House lager');
   await staff.page.screenshot({ path: join(outDir, 'statistics.png') });
+  // Further down, where the page only builds it once it is near.
+  await staff.page.mouse.move(700, 500);
+  await staff.page.mouse.wheel(0, 3000);
+  await staff.sees('2 × House lager');
 
   const photos = await publishEvents(staff);
   loaded.clear(); // The staff may have the same addresses as the guests.

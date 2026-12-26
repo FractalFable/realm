@@ -49,11 +49,17 @@ ThemeData materialThemeOf(RealmStyle style) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: button.copyWith(
         side: WidgetStateProperty.resolveWith(
-          (states) => BorderSide(
-            color: states.contains(WidgetState.disabled)
-                ? colors.line
-                : colors.lineStrong,
-          ),
+          (states) => switch (states) {
+            _ when states.contains(WidgetState.disabled) => BorderSide(
+              color: colors.line,
+            ),
+            // For people who use the keyboard.
+            _ when states.contains(WidgetState.focused) => BorderSide(
+              color: colors.brand,
+              width: 2,
+            ),
+            _ => BorderSide(color: colors.lineStrong),
+          },
         ),
       ),
     ),

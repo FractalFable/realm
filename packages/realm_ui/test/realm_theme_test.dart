@@ -26,6 +26,15 @@ void main() {
     expect(buildRealmTheme(branding).brightness, Brightness.light);
   });
 
+  test('outlined buttons show the keyboard focus', () {
+    final colors = RealmStyle(branding).colors;
+    final side = buildRealmTheme(branding).outlinedButtonTheme.style!.side!;
+    expect(side.resolve({})!.color, colors.lineStrong);
+    expect(side.resolve({WidgetState.disabled})!.color, colors.line);
+    final focused = side.resolve({WidgetState.focused})!;
+    expect((focused.color, focused.width), (colors.brand, 2));
+  });
+
   test('keeps the exact color of the operator where it can be read', () {
     const color = Color(0xFF6B2D5C);
     expect(RealmColors.of(color, .light).brand, color);
