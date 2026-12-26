@@ -64,7 +64,7 @@ class StaffService(
           : await _accounts.updateProfile(
               admin,
               id,
-              (tx) => _staff.saveName(tx, id, name),
+              (tx) => _staff.rename(tx, id, name, by: admin.details.accountId),
             );
     } else if (request.role case final role?) {
       result = await _accounts.setRole(admin, id, role);

@@ -16,6 +16,7 @@ extension ChangeTexts on ActivityStrings {
     final off = change?.happyHour?.percentOff ?? '?';
     final feature = _feature(change?.feature);
     final table = _table(change?.table);
+    final person = change?.name ?? '?';
     return switch (kind) {
       .menuItemAdded => _in(
         'Added to the menu: $item',
@@ -98,6 +99,28 @@ extension ChangeTexts on ActivityStrings {
         'Till settings changed',
         'Nastavitve blagajne spremenjene',
       ),
+      .staffAdded => _in('Account added: $person', 'Račun dodan: $person'),
+      .staffRenamed => _in('Name changed: $person', 'Ime spremenjeno: $person'),
+      .staffRoleChanged => _in(
+        'Rights changed: $person',
+        'Pravice spremenjene: $person',
+      ),
+      .staffDisabled => _in(
+        'Blocked from signing in: $person',
+        'Prijava onemogočena: $person',
+      ),
+      .staffEnabled => _in(
+        'Can sign in again: $person',
+        'Prijava znova omogočena: $person',
+      ),
+      .staffInvitedAgain => _in(
+        'New invite link: $person',
+        'Nova povezava z vabilom: $person',
+      ),
+      .idleLimitChanged => _in(
+        'Sign-out time changed',
+        'Čas do samodejne odjave spremenjen',
+      ),
       _ => kind.name, // ActivityStrings.what has a text for the rest.
     };
   }
@@ -131,6 +154,13 @@ extension ChangeTexts on ActivityStrings {
         ),
         (null, _) => null,
       },
+      if (change.role case final role?)
+        switch (role) {
+          .admin => _in('Admin', 'Skrbnik'),
+          .member => _in('Not an admin', 'Ni skrbnik'),
+        },
+      if (change.minutes case final minutes?)
+        _in('After $minutes minutes', 'Po $minutes min'),
       if (change.days.isNotEmpty) _days(change.days),
       if (others.isNotEmpty)
         _in(

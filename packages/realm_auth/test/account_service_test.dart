@@ -334,6 +334,47 @@ void main() {
     expect(seen, ['saved']);
   });
 
+  test('tells the app what changed, and only that', () async {
+    final heard = <(AccountChange, String?)>[];
+    var fails = false;
+    accounts = AccountService(
+      database(),
+      clock: () => now,
+      onChanged: (tx, change, {required by, required accountId}) async {
+        expect(by, boss.id);
+        if (fails) {
+          throw StateError('The log is full.');
+        }
+        heard.add((change, accountId));
+      },
+    );
+    final id = (await invite()).accountId;
+    await accounts.setRole(admin, id, .member); // As it is.
+    await accounts.setRole(admin, id, .admin);
+    await accounts.setDisabled(admin, id, isDisabled: false); // As it is.
+    await accounts.setDisabled(admin, id, isDisabled: true);
+    await accounts.setDisabled(admin, id, isDisabled: true);
+    await accounts.setDisabled(admin, id, isDisabled: false);
+    await accounts.inviteAgain(admin, id);
+    await accounts.setIdleMinutes(admin, 30); // As it is.
+    await accounts.setIdleMinutes(admin, 60);
+    // Refused, so nothing has changed. The first is no address.
+    await accounts.create(admin, email: 'ana', role: .member);
+    await accounts.create(admin, email: 'ana@example.com', role: .member);
+    expect(heard, [
+      (AccountChange.created, id),
+      (AccountChange.roleChanged, id),
+      (AccountChange.disabled, id),
+      (AccountChange.enabled, id),
+      (AccountChange.invitedAgain, id),
+      (AccountChange.idleMinutesChanged, null),
+    ]);
+    // There is no change that the app does not know of.
+    fails = true;
+    await expectLater(accounts.setIdleMinutes(admin, 90), throwsStateError);
+    expect(await accounts.idleMinutes(), 60);
+  });
+
   test('an account that does not exist is an answer, not an error', () async {
     for (final id in ['', 'x', '7d0f3f0e-5a43-4c39-9d6e-0a4c2c1f7a55']) {
       for (final result in [

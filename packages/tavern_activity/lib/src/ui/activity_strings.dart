@@ -30,6 +30,7 @@ enum ActivityStrings {
       .keys: 'API keys',
       .menu: 'Menu',
       .settings: 'Settings and tables',
+      .staff: 'Staff accounts',
     },
     nothingYet:
         'Nothing here yet. Discounts, removed items, refunds and more show up '
@@ -38,9 +39,10 @@ enum ActivityStrings {
     explanation:
         'Not listed here, among others: moving something on the menu up or down, '
         'pausing takeaway, what you enter about something in stock, changes to '
-        'staff accounts and the sign-out time, recipes, checklists, shifts, '
-        'events and quiz questions, and commands on the server itself. If you delete something from the stock, its entries go too. So '
-        'does the one about a receipt by hand once its payment is undone.',
+        'recipes, checklists, shifts, events and quiz questions, and commands on '
+        'the server itself. If you delete something from the stock, its entries '
+        'go too. So does the one about a receipt by hand once its payment is '
+        'undone.',
     unknownPerson: 'Unknown',
     today: 'Today',
     yesterday: 'Yesterday',
@@ -65,6 +67,7 @@ enum ActivityStrings {
       .keys: 'Ključi API',
       .menu: 'Meni',
       .settings: 'Nastavitve in mize',
+      .staff: 'Računi osebja',
     },
     nothingYet:
         'Tu še ni ničesar. Popusti, odstranjene postavke, vračila in drugo se '
@@ -72,9 +75,8 @@ enum ActivityStrings {
     nothingFound: 'Ničesar takega ni.',
     explanation:
         'Tu med drugim ni premikov po meniju gor in dol, ustavitev naročil za s '
-        'seboj, sprememb podatkov o zalogi, računov osebja in časa do odjave, '
-        'receptov, opravil, izmen, dogodkov in vprašanj za kviz ter ukazov na '
-        'samem strežniku. '
+        'seboj, sprememb podatkov o zalogi, receptov, opravil, '
+        'izmen, dogodkov in vprašanj za kviz ter ukazov na samem strežniku. '
         'Če kaj izbrišete iz zaloge, izginejo tudi vnosi o tem. Vnos o ročno '
         'izdanem računu izgine, ko kdo razveljavi njegovo plačilo.',
     unknownPerson: 'Neznano',

@@ -25,6 +25,8 @@ void main() {
     venue = await openVenue(postgres);
     pool = openDatabase(venue.databaseUrl);
     addTearDown(pool.close);
+    // Such as that the admin has added Ana.
+    await pool.execute('DELETE FROM staff_changes');
     // Table 1 has ordered two beers and a soup, and then another beer.
     await pool.executeAll(
       '''
