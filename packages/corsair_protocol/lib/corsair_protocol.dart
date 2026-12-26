@@ -2,6 +2,7 @@
 /// Corsair.
 library;
 
+export 'src/card_lists.dart';
 export 'src/corsair_config.dart';
 export 'src/decks.dart';
 export 'src/matches.dart';
