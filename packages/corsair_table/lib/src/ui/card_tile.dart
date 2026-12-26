@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Maps a [CardColor] to a decorative banner accent color.
 Color cardColorAccent(CardColor color, Brightness brightness) {
@@ -83,10 +84,23 @@ class BoardCardTile extends StatelessWidget {
   /// Invoked on long-press or inspect action to open the Card Inspector.
   final VoidCallback? onInspect;
 
+  /// A card that does nothing is only read.
+  Widget _pressable(Widget child) => onTap == null && onInspect == null
+      ? ExcludeSemantics(child: child)
+      : RealmPressable(
+          onPressed: onTap,
+          onLongPress: onInspect,
+          isButton: onTap != null,
+          corners: BorderRadius.circular(10),
+          child: ExcludeSemantics(child: child),
+        );
+
+  /// One thing for screen readers: what the card is, and what a tap does.
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+  Widget build(BuildContext context) => MergeSemantics(child: _card(context));
+
+  Widget _card(BuildContext context) {
+    final colors = context.colors;
     final rested = instance?.rested ?? false;
     final attachedEnergy = instance?.attachedEnergy ?? 0;
     final power = effectivePower ?? definition.power;
@@ -101,21 +115,19 @@ class BoardCardTile extends StatelessWidget {
     final height = compact ? 114.0 : 136.0;
 
     final borderColor = selected
-        ? scheme.primary
+        ? colors.brand
         : inBattle
-        ? scheme.error
+        ? colors.danger
         : highlighted
-        ? scheme.tertiary
-        : scheme.outlineVariant;
+        ? colors.ember
+        : colors.line;
     final borderWidth = (selected || inBattle || highlighted) ? 2.5 : 1.0;
     final backgroundColor = selected
-        ? scheme.primaryContainer
+        ? colors.brandSoft
         : rested
-        ? scheme.surfaceContainerHighest
-        : scheme.surfaceContainerHigh;
-    final foregroundColor = selected
-        ? scheme.onPrimaryContainer
-        : scheme.onSurface;
+        ? colors.sunken
+        : colors.raised;
+    final foregroundColor = selected ? colors.onBrandSoft : colors.ink;
 
     final semanticsParts = <String>[
       definition.name,
@@ -123,14 +135,17 @@ class BoardCardTile extends StatelessWidget {
       if (cost != null) 'cost $cost',
       if (power != null) 'power $power',
       if (attachedEnergy > 0) '+$attachedEnergy $resourceLabel',
+      if (definition.type == .leader) 'life ${definition.life ?? 0}',
+      if (definition.counter > 0) 'counter ${definition.counter}',
+      for (final keyword in definition.keywords) cardKeywordLabel(keyword),
       for (final keyword in uniqueGranted)
         'granted ${cardKeywordLabel(keyword)}',
       if (rested) 'rested',
+      definition.id,
     ];
 
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Semantics(
-      button: onTap != null,
       label: semanticsParts.join(', '),
       child: AnimatedRotation(
         turns: rested ? 0.25 : 0.0,
@@ -141,194 +156,200 @@ class BoardCardTile extends StatelessWidget {
         child: SizedBox(
           width: width,
           height: height,
-          child: Material(
-            color: backgroundColor,
-            shape: RoundedRectangleBorder(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: backgroundColor,
               borderRadius: BorderRadius.circular(10),
-              side: BorderSide(color: borderColor, width: borderWidth),
             ),
-            clipBehavior: .antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              onLongPress: onInspect,
-              child: Column(
-                crossAxisAlignment: .stretch,
-                children: [
-                  _ColorStrip(
-                    colors: definition.colors,
-                    brightness: theme.brightness,
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.all(compact ? 4 : 6),
-                      child: Column(
-                        crossAxisAlignment: .start,
-                        children: [
-                          Row(
+            child: DecoratedBox(
+              position: .foreground,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: borderColor, width: borderWidth),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: _pressable(
+                  Column(
+                    crossAxisAlignment: .stretch,
+                    children: [
+                      _ColorStrip(
+                        colors: definition.colors,
+                        brightness: RealmStyle.of(context).brightness,
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.all(compact ? 4 : 6),
+                          child: Column(
+                            crossAxisAlignment: .start,
                             children: [
-                              if (definition.type == .leader)
-                                _StatPill(
-                                  label: 'L${definition.life ?? 0}',
-                                  background: scheme.secondaryContainer,
-                                  foreground: scheme.onSecondaryContainer,
-                                )
-                              else if (cost != null)
-                                _StatPill(
-                                  label: '$cost',
-                                  background: scheme.secondaryContainer,
-                                  foreground: scheme.onSecondaryContainer,
-                                ),
-                              const Spacer(),
-                              if (definition.counter > 0)
-                                _StatPill(
-                                  label: '+${definition.counter ~/ 1000}k',
-                                  background: scheme.tertiaryContainer,
-                                  foreground: scheme.onTertiaryContainer,
-                                )
-                              else if (rested)
-                                _StatPill(
-                                  label: 'RST',
-                                  background: scheme.surfaceContainerLow,
-                                  foreground: scheme.onSurfaceVariant,
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            definition.name,
-                            maxLines: hasPrintedAndGranted ? 1 : 2,
-                            overflow: .ellipsis,
-                            style:
-                                (compact
-                                        ? theme.textTheme.labelSmall
-                                        : theme.textTheme.labelMedium)
-                                    ?.copyWith(
-                                      color: foregroundColor,
-                                      fontWeight: .w600,
-                                      height: 1.15,
-                                    ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            definition.id,
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: selected
-                                  ? scheme.onPrimaryContainer
-                                  : scheme.onSurfaceVariant,
-                              fontSize: compact ? 9 : 10,
-                            ),
-                          ),
-                          if (definition.keywords.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              definition.keywords
-                                  .map(cardKeywordLabel)
-                                  .join(' · '),
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: selected
-                                    ? scheme.onPrimaryContainer
-                                    : scheme.primary,
-                                fontWeight: .w600,
-                                fontSize: compact ? 9 : 10,
-                              ),
-                            ),
-                          ],
-                          if (uniqueGranted.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            SingleChildScrollView(
-                              scrollDirection: .horizontal,
-                              child: Row(
-                                spacing: 3,
+                              Row(
                                 children: [
-                                  for (final keyword in uniqueGranted)
-                                    DecoratedBox(
-                                      key: ValueKey(
-                                        'corsair_granted_keyword_'
-                                        '${keyword.name}',
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: selected
-                                            ? scheme.surface.withValues(
-                                                alpha: 0.92,
-                                              )
-                                            : scheme.tertiaryContainer,
-                                        borderRadius: BorderRadius.circular(4),
-                                        border: Border.all(
-                                          color: scheme.tertiary,
-                                        ),
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: compact ? 3 : 4,
-                                          vertical: 0.5,
-                                        ),
-                                        child: Text(
-                                          '+${cardKeywordLabel(keyword)}',
-                                          maxLines: 1,
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                                color: selected
-                                                    ? scheme.onSurface
-                                                    : scheme
-                                                          .onTertiaryContainer,
-                                                fontWeight: .w700,
-                                                fontSize: compact ? 8 : 9,
-                                                height: 1.1,
-                                              ),
-                                        ),
-                                      ),
+                                  if (definition.type == .leader)
+                                    _StatPill(
+                                      label: 'L${definition.life ?? 0}',
+                                      background: colors.leafSoft,
+                                      foreground: colors.onLeafSoft,
+                                    )
+                                  else if (cost != null)
+                                    _StatPill(
+                                      label: '$cost',
+                                      background: colors.leafSoft,
+                                      foreground: colors.onLeafSoft,
+                                    ),
+                                  const Spacer(),
+                                  if (definition.counter > 0)
+                                    _StatPill(
+                                      label: '+${definition.counter ~/ 1000}k',
+                                      background: colors.emberSoft,
+                                      foreground: colors.onEmberSoft,
+                                    )
+                                  else if (rested)
+                                    _StatPill(
+                                      label: 'RST',
+                                      background: colors.surface,
+                                      foreground: colors.inkSoft,
                                     ),
                                 ],
                               ),
-                            ),
-                          ],
-                          const Spacer(),
-                          Row(
-                            children: [
-                              if (power != null)
-                                Flexible(
-                                  child: Text(
-                                    '$power',
-                                    maxLines: 1,
-                                    overflow: .ellipsis,
-                                    style: theme.textTheme.labelMedium
-                                        ?.copyWith(
+                              const SizedBox(height: 3),
+                              Text(
+                                definition.name,
+                                maxLines: hasPrintedAndGranted ? 1 : 2,
+                                overflow: .ellipsis,
+                                style:
+                                    (compact
+                                            ? context.texts.tiny
+                                            : context.texts.small)
+                                        .copyWith(
+                                          color: foregroundColor,
+                                          fontWeight: .w600,
+                                          height: 1.15,
+                                        ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                definition.id,
+                                maxLines: 1,
+                                overflow: .ellipsis,
+                                style: context.texts.tiny.copyWith(
+                                  color: selected
+                                      ? colors.onBrandSoft
+                                      : colors.inkSoft,
+                                  fontSize: compact ? 9 : 10,
+                                ),
+                              ),
+                              if (definition.keywords.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  definition.keywords
+                                      .map(cardKeywordLabel)
+                                      .join(' · '),
+                                  maxLines: 1,
+                                  overflow: .ellipsis,
+                                  style: context.texts.tiny.copyWith(
+                                    color: selected
+                                        ? colors.onBrandSoft
+                                        : colors.brand,
+                                    fontWeight: .w600,
+                                    fontSize: compact ? 9 : 10,
+                                  ),
+                                ),
+                              ],
+                              if (uniqueGranted.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                SingleChildScrollView(
+                                  scrollDirection: .horizontal,
+                                  child: Row(
+                                    spacing: 3,
+                                    children: [
+                                      for (final keyword in uniqueGranted)
+                                        DecoratedBox(
+                                          key: ValueKey(
+                                            'corsair_granted_keyword_'
+                                            '${keyword.name}',
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: selected
+                                                ? colors.ground.withValues(
+                                                    alpha: 0.92,
+                                                  )
+                                                : colors.emberSoft,
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
+                                            border: Border.all(
+                                              color: colors.ember,
+                                            ),
+                                          ),
+                                          child: Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: compact ? 3 : 4,
+                                              vertical: 0.5,
+                                            ),
+                                            child: Text(
+                                              '+${cardKeywordLabel(keyword)}',
+                                              maxLines: 1,
+                                              style: context.texts.tiny
+                                                  .copyWith(
+                                                    color: selected
+                                                        ? colors.ink
+                                                        : colors.onEmberSoft,
+                                                    fontWeight: .w700,
+                                                    fontSize: compact ? 8 : 9,
+                                                    height: 1.1,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              const Spacer(),
+                              Row(
+                                children: [
+                                  if (power != null)
+                                    Flexible(
+                                      child: Text(
+                                        '$power',
+                                        maxLines: 1,
+                                        overflow: .ellipsis,
+                                        style: context.texts.small.copyWith(
                                           color: foregroundColor,
                                           fontWeight: .w700,
                                         ),
-                                  ),
-                                )
-                              else
-                                Flexible(
-                                  child: Text(
-                                    definition.type.name.toUpperCase(),
-                                    maxLines: 1,
-                                    overflow: .ellipsis,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                      fontSize: 9,
+                                      ),
+                                    )
+                                  else
+                                    Flexible(
+                                      child: Text(
+                                        definition.type.name.toUpperCase(),
+                                        maxLines: 1,
+                                        overflow: .ellipsis,
+                                        style: context.texts.tiny.copyWith(
+                                          color: colors.inkSoft,
+                                          fontSize: 9,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ),
-                              if (attachedEnergy > 0) ...[
-                                const SizedBox(width: 4),
-                                _StatPill(
-                                  label: '+$attachedEnergy',
-                                  background: scheme.primary,
-                                  foreground: scheme.onPrimary,
-                                ),
-                              ],
+                                  if (attachedEnergy > 0) ...[
+                                    const SizedBox(width: 4),
+                                    _StatPill(
+                                      label: '+$attachedEnergy',
+                                      background: colors.brand,
+                                      foreground: colors.onBrand,
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ],
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -359,13 +380,13 @@ class CardBackTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     return ExcludeSemantics(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: scheme.secondaryContainer,
+          color: colors.leafSoft,
           borderRadius: BorderRadius.circular(5),
-          border: Border.all(color: scheme.outline),
+          border: Border.all(color: colors.lineStrong),
         ),
         child: SizedBox(
           width: width,
@@ -373,8 +394,8 @@ class CardBackTile extends StatelessWidget {
           child: Center(
             child: Text(
               label ?? '◆',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: scheme.onSecondaryContainer,
+              style: context.texts.tiny.copyWith(
+                color: colors.onLeafSoft,
                 fontWeight: .w700,
                 fontSize: 10,
               ),
@@ -427,8 +448,11 @@ class _StatPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: foreground, fontWeight: .w700, fontSize: 10),
+        style: context.texts.tiny.copyWith(
+          color: foreground,
+          fontWeight: .w700,
+          fontSize: 10,
+        ),
       ),
     ),
   );

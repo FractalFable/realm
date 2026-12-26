@@ -4,8 +4,9 @@ import 'dart:convert';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
@@ -73,20 +74,17 @@ Widget _draggableCard({
   Set<CardKeyword> grantedKeywords = const {},
 }) => Draggable<TableDragPayload>(
   data: data,
-  feedback: Material(
-    color: Colors.transparent,
-    child: Opacity(
-      opacity: 0.85,
-      child: BoardCardTile(
-        definition: definition,
-        resourceLabel: resourceLabel,
-        instance: instance,
-        effectivePower: effectivePower,
-        effectiveCost: effectiveCost,
-        grantedKeywords: grantedKeywords,
-        compact: compact,
-        selected: true,
-      ),
+  feedback: Opacity(
+    opacity: 0.85,
+    child: BoardCardTile(
+      definition: definition,
+      resourceLabel: resourceLabel,
+      instance: instance,
+      effectivePower: effectivePower,
+      effectiveCost: effectiveCost,
+      grantedKeywords: grantedKeywords,
+      compact: compact,
+      selected: true,
     ),
   ),
   childWhenDragging: Opacity(
@@ -122,24 +120,24 @@ class GameTableScreen extends StatelessWidget {
   Widget build(BuildContext context) => BlocBuilder<TableCubit, TableState>(
     builder: (context, state) => switch (state) {
       TableIdle() => _StatusPlaceholder(
-        icon: Icons.style_outlined,
+        icon: RealmIcons.cards,
         title: 'No Active Match',
         message: 'Start a solo, goldfish, online, or replay session to play.',
         onBack: onBack,
         extraAction: Semantics(
           identifier: 'corsair_import_replay_button',
-          child: OutlinedButton.icon(
+          child: RealmButton.outline(
             key: const ValueKey('corsair_import_replay_button'),
             onPressed: () => unawaited(
               _openImportReplayDialog(context, context.read<TableCubit>()),
             ),
-            icon: const Icon(Icons.upload_file_outlined),
-            label: const Text('Import Replay JSON'),
+            icon: const Icon(RealmIcons.fileArrowUp),
+            child: const Text('Import Replay JSON'),
           ),
         ),
       ),
       TableConnecting(:final matchId) => _StatusPlaceholder(
-        icon: Icons.sync,
+        icon: RealmIcons.refresh,
         title: 'Connecting to Match',
         message: matchId == null
             ? 'Establishing match connection...'
@@ -148,7 +146,7 @@ class GameTableScreen extends StatelessWidget {
         onBack: onBack,
       ),
       TableError(:final message) => _StatusPlaceholder(
-        icon: Icons.error_outline,
+        icon: RealmIcons.warningCircle,
         title: 'Unable to Load Match',
         message: message,
         onBack: onBack,
@@ -182,22 +180,21 @@ class _StatusPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final showBack = onBack != null && !loading;
     final showExtra = extraAction != null && !loading;
-    return Scaffold(
-      appBar: onBack == null
+    return RealmPage(
+      topBar: onBack == null
           ? null
-          : AppBar(
-              leading: IconButton(
+          : RealmTopBar(
+              leading: RealmIconButton(
                 key: const ValueKey('corsair_back'),
                 tooltip: 'Back',
-                icon: const Icon(Icons.arrow_back),
+                icon: const Icon(RealmIcons.arrowLeft),
                 onPressed: onBack,
               ),
               title: Text(title),
             ),
-      body: Center(
+      child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Padding(
@@ -207,20 +204,14 @@ class _StatusPlaceholder extends StatelessWidget {
               spacing: 12,
               children: [
                 if (loading)
-                  const CircularProgressIndicator(
-                    semanticsLabel: 'Connecting to match',
-                  )
+                  const RealmSpinner(semanticsLabel: 'Connecting to match')
                 else
-                  Icon(icon, size: 48, color: theme.colorScheme.primary),
-                Text(
-                  title,
-                  style: theme.textTheme.headlineSmall,
-                  textAlign: .center,
-                ),
+                  Icon(icon, size: 48, color: context.colors.brand),
+                Text(title, style: context.texts.heading, textAlign: .center),
                 Text(
                   message,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: context.texts.body.copyWith(
+                    color: context.colors.inkSoft,
                   ),
                   textAlign: .center,
                 ),
@@ -231,7 +222,7 @@ class _StatusPlaceholder extends StatelessWidget {
                     runSpacing: 8,
                     children: [
                       if (showBack)
-                        FilledButton.tonal(
+                        RealmButton.soft(
                           key: const ValueKey('corsair_placeholder_back'),
                           onPressed: onBack,
                           child: const Text('Back'),
@@ -305,8 +296,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     final active = widget.active;
     final catalog = widget.catalog;
     final resourceLabel = catalog.manifest.resourceLabel;
-    return Scaffold(
-      body: SafeArea(
+    return RealmPage(
+      child: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
             final isCompact = constraints.maxWidth < 600;
@@ -394,10 +385,18 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                   ),
                 ),
                 if (active.mode == .replay)
-                  _ReplayDock(
-                    active: active,
-                    catalog: catalog,
-                    compact: isCompact,
+                  // On a phone on its side, half of the room is for the table.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height / 2,
+                    ),
+                    child: SingleChildScrollView(
+                      child: _ReplayDock(
+                        active: active,
+                        catalog: catalog,
+                        compact: isCompact,
+                      ),
+                    ),
                   )
                 else
                   _PlayerHandAndControlsDock(
@@ -534,8 +533,7 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     final projected = active.projectedState;
     final activeHandle = active.handleOf(projected.activePlayer);
     final phaseLabel = _phaseLabel(projected, resourceLabel);
@@ -547,21 +545,21 @@ class _TopBar extends StatelessWidget {
       .online => active.opponentConnected ? 'Online' : 'Opponent Offline',
     };
     final statusColor = isOnline && !active.opponentConnected
-        ? scheme.errorContainer
-        : scheme.secondaryContainer;
+        ? colors.dangerSoft
+        : colors.leafSoft;
     final statusForeground = isOnline && !active.opponentConnected
-        ? scheme.onErrorContainer
-        : scheme.onSecondaryContainer;
+        ? colors.onDangerSoft
+        : colors.onLeafSoft;
     final offlineDeadline = isOnline && !active.opponentConnected
         ? active.opponentReconnectDeadlineMs
         : null;
 
     final backBtn = onBack == null
         ? null
-        : IconButton(
+        : RealmIconButton(
             key: const ValueKey('corsair_back'),
             tooltip: 'Back',
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(RealmIcons.arrowLeft),
             onPressed: onBack,
           );
     final badges = Wrap(
@@ -571,13 +569,13 @@ class _TopBar extends StatelessWidget {
       children: [
         _HeaderBadge(
           label: 'Turn ${projected.turnNumber}',
-          background: scheme.primaryContainer,
-          foreground: scheme.onPrimaryContainer,
+          background: colors.brandSoft,
+          foreground: colors.onBrandSoft,
         ),
         _HeaderBadge(
           label: phaseLabel,
-          background: scheme.tertiaryContainer,
-          foreground: scheme.onTertiaryContainer,
+          background: colors.emberSoft,
+          foreground: colors.onEmberSoft,
         ),
         if (offlineDeadline != null)
           _OpponentOfflineChip(
@@ -597,7 +595,7 @@ class _TopBar extends StatelessWidget {
               ? 'Active: $activeHandle'
               : '${active.p1Handle} vs ${active.p2Handle} · '
                     'Active: $activeHandle',
-          style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurface),
+          style: context.texts.small.copyWith(color: colors.ink),
         ),
       ],
     );
@@ -605,16 +603,17 @@ class _TopBar extends StatelessWidget {
       if (isOnline && projected.viewer.seat != null)
         Semantics(
           identifier: 'corsair_emote_picker_button',
-          child: PopupMenuButton<MatchEmote>(
+          child: RealmMenuButton<MatchEmote>(
             key: const ValueKey('corsair_emote_picker_button'),
             tooltip: 'Send emote',
-            enabled: !active.reconnecting,
-            icon: const Icon(Icons.sentiment_satisfied_outlined),
-            onSelected: (emote) =>
-                unawaited(context.read<TableCubit>().sendEmote(emote)),
-            itemBuilder: (_) => [
+            icon: const Icon(RealmIcons.smiley),
+            onSelected: active.reconnecting
+                ? null
+                : (emote) =>
+                      unawaited(context.read<TableCubit>().sendEmote(emote)),
+            options: [
               for (final emote in MatchEmote.values)
-                PopupMenuItem<MatchEmote>(
+                RealmOption<MatchEmote>(
                   key: ValueKey('corsair_emote_option_${emote.name}'),
                   value: emote,
                   child: Text(_emoteLabel(emote)),
@@ -625,23 +624,23 @@ class _TopBar extends StatelessWidget {
       if (isOnline)
         Semantics(
           identifier: 'corsair_mute_emotes_button',
-          child: IconButton(
+          child: RealmIconButton(
             key: const ValueKey('corsair_mute_emotes_button'),
             tooltip: active.emotesMuted ? 'Unmute emotes' : 'Mute emotes',
             icon: Icon(
               active.emotesMuted
-                  ? Icons.comments_disabled_outlined
-                  : Icons.chat_bubble_outline,
+                  ? RealmIcons.chatSlash
+                  : RealmIcons.chatTeardrop,
             ),
             onPressed: context.read<TableCubit>().toggleMuteEmotes,
           ),
         ),
       Semantics(
         identifier: 'corsair_shortcuts_help',
-        child: IconButton(
+        child: RealmIconButton(
           key: const ValueKey('corsair_shortcuts_help'),
           tooltip: 'Keyboard shortcuts',
-          icon: const Icon(Icons.keyboard_outlined),
+          icon: const Icon(RealmIcons.keyboard),
           onPressed: () => unawaited(
             showShortcutsHelpDialog(context, resourceLabel: resourceLabel),
           ),
@@ -649,30 +648,30 @@ class _TopBar extends StatelessWidget {
       ),
       Semantics(
         identifier: 'corsair_combat_log',
-        child: IconButton(
+        child: RealmIconButton(
           key: const ValueKey('corsair_combat_log'),
           tooltip: 'Action Log',
-          icon: const Icon(Icons.receipt_long_outlined),
+          icon: const Icon(RealmIcons.receipt),
           onPressed: onToggleActionLog,
         ),
       ),
       if (active.isInteractive)
         Semantics(
           identifier: 'corsair_concede',
-          child: IconButton(
+          child: RealmIconButton(
             key: const ValueKey('corsair_concede'),
             tooltip: 'Concede',
-            icon: const Icon(Icons.flag_outlined),
+            icon: const Icon(RealmIcons.flagPennant),
             onPressed: () => _onConcede(context),
           ),
         ),
     ];
 
-    return Material(
-      color: scheme.surfaceContainer,
+    return ColoredBox(
+      color: colors.surface,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+          border: Border(bottom: BorderSide(color: colors.line)),
         ),
         child: Padding(
           padding: EdgeInsets.symmetric(
@@ -827,8 +826,10 @@ class _HeaderBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelMedium
-            ?.copyWith(color: foreground, fontWeight: .w600),
+        style: context.texts.small.copyWith(
+          color: foreground,
+          fontWeight: .w600,
+        ),
       ),
     ),
   );
@@ -839,24 +840,20 @@ class _ReconnectingBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final fg = scheme.onSecondaryContainer;
-    return Material(
+    final colors = context.colors;
+    final fg = colors.onLeafSoft;
+    return ColoredBox(
       key: const ValueKey('corsair_reconnecting_banner'),
-      color: scheme.secondaryContainer,
+      color: colors.leafSoft,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Row(
           spacing: 8,
           children: [
-            SizedBox.square(
-              dimension: 14,
-              child: CircularProgressIndicator(strokeWidth: 2, color: fg),
-            ),
+            SizedBox.square(dimension: 14, child: RealmSpinner(color: fg)),
             Text(
               'Reconnecting…',
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: fg, fontWeight: .w600),
+              style: context.texts.small.copyWith(color: fg, fontWeight: .w600),
             ),
           ],
         ),
@@ -873,20 +870,23 @@ class _EmotePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     return Semantics(
       liveRegion: true,
-      child: Material(
+      child: DecoratedBox(
         key: ValueKey('corsair_emote_pill_${seat.name}'),
-        color: scheme.inverseSurface,
-        elevation: 3,
-        borderRadius: BorderRadius.circular(999),
+        decoration: BoxDecoration(
+          color: colors.night,
+          borderRadius: BorderRadius.circular(999),
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           child: Text(
             _emoteLabel(emote),
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(color: scheme.onInverseSurface, fontWeight: .w700),
+            style: context.texts.small.copyWith(
+              color: colors.onNight,
+              fontWeight: .w700,
+            ),
           ),
         ),
       ),
@@ -910,27 +910,26 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
+    final colors = context.colors;
+    return ColoredBox(
       key: const ValueKey('corsair_error_banner'),
-      color: scheme.errorContainer,
+      color: colors.dangerSoft,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: scheme.onErrorContainer),
+            Icon(RealmIcons.warning, color: colors.onDangerSoft),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 message,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: scheme.onErrorContainer),
+                style: context.texts.small.copyWith(color: colors.onDangerSoft),
               ),
             ),
-            IconButton(
+            RealmIconButton(
               key: const ValueKey('corsair_dismiss_error'),
               tooltip: 'Dismiss error',
-              icon: Icon(Icons.close, color: scheme.onErrorContainer),
+              icon: Icon(RealmIcons.close, color: colors.onDangerSoft),
               onPressed: onDismiss,
             ),
           ],
@@ -967,8 +966,7 @@ class _BoardZoneSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     final projected = active.projectedState;
     final resourceLabel = catalog.manifest.resourceLabel;
     final totalCostAreaEnergy = board.activeEnergy + board.restedEnergy;
@@ -1043,12 +1041,10 @@ class _BoardZoneSection extends StatelessWidget {
 
     final zoneBox = DecoratedBox(
       decoration: BoxDecoration(
-        color: isActiveSeat
-            ? scheme.surfaceContainerLow
-            : scheme.surfaceContainerLowest,
+        color: isActiveSeat ? colors.surface : colors.raised,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isActiveSeat ? scheme.primary : scheme.outlineVariant,
+          color: isActiveSeat ? colors.brand : colors.line,
           width: isActiveSeat ? 1.5 : 1,
         ),
       ),
@@ -1067,9 +1063,7 @@ class _BoardZoneSection extends StatelessWidget {
                     'Chars: ${board.characters.length}/$maxCharactersInPlay'
                     '${board.stage != null ? ' · Stage' : ''}',
                     key: const ValueKey('corsair_opponent_collapsed_summary'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    style: context.texts.small.copyWith(color: colors.inkSoft),
                   ),
                 ]
               : [statsStrip, boardRow],
@@ -1103,7 +1097,7 @@ class _BoardZoneSection extends StatelessWidget {
             : DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: scheme.tertiary, width: 2.5),
+                  border: Border.all(color: colors.ember, width: 2.5),
                 ),
                 child: zoneBox,
               ),
@@ -1214,7 +1208,7 @@ class _BoardZoneSection extends StatelessWidget {
         : tile;
 
     if (!active.isViewerMainPhase) return wrappedSource;
-    final scheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     return DragTarget<TableDragPayload>(
       onWillAcceptWithDetails: (d) => switch (d.data) {
         EnergyTokenDrag() =>
@@ -1248,7 +1242,7 @@ class _BoardZoneSection extends StatelessWidget {
           : DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: scheme.primary, width: 3),
+                border: Border.all(color: colors.brand, width: 3),
               ),
               child: wrappedSource,
             ),
@@ -1316,8 +1310,7 @@ class _ZoneStatsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     final visibleBacks = board.handCount.clamp(0, 5);
 
     return Wrap(
@@ -1333,9 +1326,9 @@ class _ZoneStatsRow extends StatelessWidget {
           children: [
             Text(
               handle,
-              style: theme.textTheme.titleSmall?.copyWith(
+              style: context.texts.name.copyWith(
                 fontWeight: .w700,
-                color: isActiveSeat ? scheme.primary : scheme.onSurface,
+                color: isActiveSeat ? colors.brand : colors.ink,
               ),
             ),
             if (showHiddenHand)
@@ -1345,21 +1338,20 @@ class _ZoneStatsRow extends StatelessWidget {
                 children: [
                   for (var i = 0; i < visibleBacks; i++)
                     const CardBackTile(width: 16, height: 22),
-                  Text(
-                    'Hand: ${board.handCount}',
-                    style: theme.textTheme.labelMedium,
-                  ),
+                  Text('Hand: ${board.handCount}', style: context.texts.small),
                 ],
               ),
             if (onToggleCollapse != null)
               Semantics(
                 identifier: 'corsair_toggle_opponent_board',
-                child: IconButton(
+                child: RealmIconButton(
                   key: const ValueKey('corsair_toggle_opponent_board'),
                   tooltip: collapsed
                       ? 'Expand opponent zone'
                       : 'Collapse opponent zone',
-                  icon: Icon(collapsed ? Icons.expand_more : Icons.expand_less),
+                  icon: Icon(
+                    collapsed ? RealmIcons.chevronDown : RealmIcons.chevronUp,
+                  ),
                   onPressed: onToggleCollapse,
                 ),
               ),
@@ -1374,14 +1366,11 @@ class _ZoneStatsRow extends StatelessWidget {
               label:
                   '$resourceLabel: ${board.activeEnergy} / $totalDeployedEnergy '
                   '(Deck ${board.energyDeck})',
-              background: scheme.secondaryContainer,
-              foreground: scheme.onSecondaryContainer,
+              background: colors.leafSoft,
+              foreground: colors.onLeafSoft,
             ),
-            Text(
-              'Deck: ${board.deckCount}',
-              style: theme.textTheme.labelMedium,
-            ),
-            TextButton(
+            Text('Deck: ${board.deckCount}', style: context.texts.small),
+            RealmButton.quiet(
               key: ValueKey('corsair_trash_${board.seat.name}'),
               onPressed: () => unawaited(
                 showTrashViewerDialog(
@@ -1468,20 +1457,19 @@ class _LifeColumnState extends State<_LifeColumn> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final height = widget.compact ? 114.0 : 136.0;
     final bg = _flashDelta < 0
-        ? scheme.errorContainer
+        ? colors.dangerSoft
         : _flashDelta > 0
-        ? scheme.tertiaryContainer
-        : scheme.surfaceContainer;
+        ? colors.emberSoft
+        : colors.surface;
     final borderColor = _flashDelta < 0
-        ? scheme.error
+        ? colors.danger
         : _flashDelta > 0
-        ? scheme.tertiary
-        : scheme.outlineVariant;
+        ? colors.ember
+        : colors.line;
     return AnimatedContainer(
       key: const ValueKey('corsair_life_column'),
       duration: reduceMotion
@@ -1503,15 +1491,13 @@ class _LifeColumnState extends State<_LifeColumn> {
             children: [
               Text(
                 'Life',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+                style: context.texts.tiny.copyWith(color: colors.inkSoft),
               ),
               Text(
                 '${widget.life.length}',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: .w700,
-                  color: scheme.primary,
+                style: context.texts.name.copyWith(
+                  fontSize: 22,
+                  color: colors.brand,
                 ),
               ),
               Wrap(
@@ -1553,11 +1539,11 @@ class _EmptySlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: scheme.outlineVariant),
+        border: Border.all(color: colors.line),
       ),
       child: SizedBox(
         width: compact ? 92 : 114,
@@ -1565,8 +1551,7 @@ class _EmptySlot extends StatelessWidget {
         child: Center(
           child: Text(
             label,
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: scheme.onSurfaceVariant),
+            style: context.texts.tiny.copyWith(color: colors.inkSoft),
           ),
         ),
       ),
@@ -1594,7 +1579,7 @@ class _CenterBattlefieldBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final projected = active.projectedState;
-    final scheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
 
     if (projected.isGameOver) {
       final winnerHandle = projected.winner == null
@@ -1613,24 +1598,21 @@ class _CenterBattlefieldBanner extends StatelessWidget {
           cubit.buildLocalReplay() != null;
       return _BannerCard(
         key: const ValueKey('corsair_game_over_banner'),
-        background: scheme.primaryContainer,
-        foreground: scheme.onPrimaryContainer,
+        background: colors.brandSoft,
+        foreground: colors.onBrandSoft,
         child: Column(
           crossAxisAlignment: .stretch,
           spacing: 8,
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.emoji_events_outlined,
-                  color: scheme.onPrimaryContainer,
-                ),
+                Icon(RealmIcons.trophy, color: colors.onBrandSoft),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Winner: $winnerHandle ($reason)',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: scheme.onPrimaryContainer,
+                    style: context.texts.name.copyWith(
+                      color: colors.onBrandSoft,
                       fontWeight: .w700,
                     ),
                   ),
@@ -1645,24 +1627,24 @@ class _CenterBattlefieldBanner extends StatelessWidget {
                 children: [
                   Semantics(
                     identifier: 'corsair_watch_local_replay',
-                    child: FilledButton.icon(
+                    child: RealmButton(
                       key: const ValueKey('corsair_watch_local_replay'),
                       onPressed: () {
-                        ScaffoldMessenger.of(context).removeCurrentSnackBar();
+                        RealmToasts.of(context).clear();
                         unawaited(cubit.openLocalReplay());
                       },
-                      icon: const Icon(Icons.replay),
-                      label: const Text('Watch Replay'),
+                      icon: const Icon(RealmIcons.arrowCounterClockwise),
+                      child: const Text('Watch Replay'),
                     ),
                   ),
                   Semantics(
                     identifier: 'corsair_copy_local_replay',
-                    child: OutlinedButton.icon(
+                    child: RealmButton.outline(
                       key: const ValueKey('corsair_copy_local_replay'),
                       onPressed: () =>
                           unawaited(_copyLocalReplayJson(context, cubit)),
-                      icon: const Icon(Icons.copy_outlined),
-                      label: const Text('Copy Replay JSON'),
+                      icon: const Icon(RealmIcons.copy),
+                      child: const Text('Copy Replay JSON'),
                     ),
                   ),
                 ],
@@ -1703,12 +1685,11 @@ class _CenterBattlefieldBanner extends StatelessWidget {
     };
 
     return _BannerCard(
-      background: scheme.surfaceContainerHigh,
-      foreground: scheme.onSurface,
+      background: colors.raised,
+      foreground: colors.ink,
       child: Text(
         hint,
-        style: Theme.of(context).textTheme.bodyMedium
-            ?.copyWith(color: scheme.onSurface),
+        style: context.texts.body.copyWith(color: colors.ink),
         textAlign: .center,
       ),
     );
@@ -1728,10 +1709,9 @@ class _PendingTriggerQueueTray extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     final triggers = active.projectedState.pendingTriggers;
-    final labelSmall = theme.textTheme.labelSmall;
+    final labelSmall = context.texts.tiny;
 
     return Semantics(
       identifier: 'corsair_trigger_queue',
@@ -1739,9 +1719,9 @@ class _PendingTriggerQueueTray extends StatelessWidget {
       child: DecoratedBox(
         key: const ValueKey('corsair_trigger_queue'),
         decoration: BoxDecoration(
-          color: scheme.secondaryContainer.withValues(alpha: 0.72),
+          color: colors.leafSoft.withValues(alpha: 0.72),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: scheme.outlineVariant),
+          border: Border.all(color: colors.line),
         ),
         child: Padding(
           padding: EdgeInsets.symmetric(
@@ -1758,15 +1738,15 @@ class _PendingTriggerQueueTray extends StatelessWidget {
                 spacing: 4,
                 children: [
                   Icon(
-                    Icons.bolt_outlined,
+                    RealmIcons.lightning,
                     size: 16,
-                    color: scheme.onSecondaryContainer,
+                    color: colors.onLeafSoft,
                   ),
                   Text(
                     'Triggers (${triggers.length})',
                     key: const ValueKey('corsair_trigger_queue_count'),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.onSecondaryContainer,
+                    style: context.texts.small.copyWith(
+                      color: colors.onLeafSoft,
                       fontWeight: .w700,
                     ),
                   ),
@@ -1778,23 +1758,17 @@ class _PendingTriggerQueueTray extends StatelessWidget {
                     final t = triggers[i];
                     final hidden =
                         t.abilityId == 'hidden' || t.sourceCardId == null;
-                    final fg = hidden
-                        ? scheme.onSurfaceVariant
-                        : scheme.onSurface;
+                    final fg = hidden ? colors.inkSoft : colors.ink;
                     final text = hidden
                         ? 'Hidden trigger'
                         : '${catalog[t.sourceCardId!]?.name ?? t.sourceCardId!} · ${_abilityTriggerLabel(t.trigger)}';
                     return DecoratedBox(
                       key: ValueKey('corsair_trigger_chip_$i'),
                       decoration: BoxDecoration(
-                        color: hidden
-                            ? scheme.surfaceContainerHighest
-                            : scheme.surface,
+                        color: hidden ? colors.sunken : colors.ground,
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(
-                          color: hidden
-                              ? scheme.outline
-                              : scheme.outlineVariant,
+                          color: hidden ? colors.lineStrong : colors.line,
                         ),
                       ),
                       child: Padding(
@@ -1808,29 +1782,23 @@ class _PendingTriggerQueueTray extends StatelessWidget {
                           children: [
                             Text(
                               '#${i + 1}',
-                              style: labelSmall?.copyWith(
-                                color: scheme.primary,
+                              style: labelSmall.copyWith(
+                                color: colors.brand,
                                 fontWeight: .w700,
                               ),
                             ),
                             Text(
                               active.handleOf(t.controller),
-                              style: labelSmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
+                              style: labelSmall.copyWith(color: colors.inkSoft),
                             ),
                             if (hidden)
-                              Icon(
-                                Icons.visibility_off_outlined,
-                                size: 12,
-                                color: fg,
-                              ),
+                              Icon(RealmIcons.eyeSlash, size: 12, color: fg),
                             Flexible(
                               child: Text(
                                 text,
                                 maxLines: 1,
                                 overflow: .ellipsis,
-                                style: labelSmall?.copyWith(
+                                style: labelSmall.copyWith(
                                   color: fg,
                                   fontWeight: hidden ? .w500 : .w600,
                                   fontStyle: hidden ? .italic : .normal,
@@ -1882,7 +1850,7 @@ class _PromptBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     final cubit = context.read<TableCubit>();
     final viewerSeat = active.projectedState.viewer.seat;
 
@@ -1891,12 +1859,11 @@ class _PromptBanner extends StatelessWidget {
         prompt.player != viewerSeat) {
       return _BannerCard(
         key: const ValueKey('corsair_waiting_prompt_banner'),
-        background: scheme.secondaryContainer,
-        foreground: scheme.onSecondaryContainer,
+        background: colors.leafSoft,
+        foreground: colors.onLeafSoft,
         child: Text(
           'Waiting on ${active.handleOf(prompt.player)} to respond...',
-          style: Theme.of(context).textTheme.bodyMedium
-              ?.copyWith(color: scheme.onSecondaryContainer),
+          style: context.texts.body.copyWith(color: colors.onLeafSoft),
           textAlign: .center,
         ),
       );
@@ -1905,8 +1872,8 @@ class _PromptBanner extends StatelessWidget {
     final visible = (prompt as VisiblePrompt).prompt;
     return _BannerCard(
       key: const ValueKey('corsair_prompt_banner'),
-      background: scheme.tertiaryContainer,
-      foreground: scheme.onTertiaryContainer,
+      background: colors.emberSoft,
+      foreground: colors.onEmberSoft,
       child: switch (visible) {
         ChooseTurnOrderPrompt() => Column(
           crossAxisAlignment: .stretch,
@@ -1924,7 +1891,7 @@ class _PromptBanner extends StatelessWidget {
               children: [
                 Semantics(
                   identifier: 'corsair_go_first',
-                  child: FilledButton(
+                  child: RealmButton(
                     key: const ValueKey('corsair_go_first'),
                     onPressed: () => unawaited(
                       cubit.submitAction(
@@ -1936,7 +1903,7 @@ class _PromptBanner extends StatelessWidget {
                 ),
                 Semantics(
                   identifier: 'corsair_go_second',
-                  child: OutlinedButton(
+                  child: RealmButton.outline(
                     key: const ValueKey('corsair_go_second'),
                     onPressed: () => unawaited(
                       cubit.submitAction(
@@ -1966,7 +1933,7 @@ class _PromptBanner extends StatelessWidget {
               children: [
                 Semantics(
                   identifier: 'corsair_keep_hand',
-                  child: FilledButton(
+                  child: RealmButton(
                     key: const ValueKey('corsair_keep_hand'),
                     onPressed: () => unawaited(
                       cubit.submitAction(const MulliganAction(keepHand: true)),
@@ -1976,7 +1943,7 @@ class _PromptBanner extends StatelessWidget {
                 ),
                 Semantics(
                   identifier: 'corsair_mulligan',
-                  child: OutlinedButton(
+                  child: RealmButton.outline(
                     key: const ValueKey('corsair_mulligan'),
                     onPressed: () => unawaited(
                       cubit.submitAction(const MulliganAction(keepHand: false)),
@@ -2020,8 +1987,7 @@ class _PromptHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     return Column(
       mainAxisSize: .min,
       spacing: 2,
@@ -2035,8 +2001,8 @@ class _PromptHeader extends StatelessWidget {
             Text(
               title,
               key: const ValueKey('corsair_prompt_step_title'),
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: scheme.onTertiaryContainer,
+              style: context.texts.name.copyWith(
+                color: colors.onEmberSoft,
                 fontWeight: .w700,
               ),
               textAlign: .center,
@@ -2045,7 +2011,7 @@ class _PromptHeader extends StatelessWidget {
               DecoratedBox(
                 key: const ValueKey('corsair_target_count'),
                 decoration: BoxDecoration(
-                  color: scheme.surface,
+                  color: colors.ground,
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Padding(
@@ -2055,8 +2021,8 @@ class _PromptHeader extends StatelessWidget {
                   ),
                   child: Text(
                     label,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurface,
+                    style: context.texts.tiny.copyWith(
+                      color: colors.ink,
                       fontWeight: .w700,
                     ),
                   ),
@@ -2067,9 +2033,7 @@ class _PromptHeader extends StatelessWidget {
         Text(
           instructions,
           key: const ValueKey('corsair_prompt_instructions'),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onTertiaryContainer,
-          ),
+          style: context.texts.small.copyWith(color: colors.onEmberSoft),
           textAlign: .center,
         ),
       ],
@@ -2104,7 +2068,7 @@ class _LifeTriggerPromptBody extends StatelessWidget {
           children: [
             Semantics(
               identifier: 'corsair_activate_trigger',
-              child: FilledButton(
+              child: RealmButton(
                 key: const ValueKey('corsair_activate_trigger'),
                 onPressed: () => unawaited(
                   cubit.submitAction(
@@ -2116,7 +2080,7 @@ class _LifeTriggerPromptBody extends StatelessWidget {
             ),
             Semantics(
               identifier: 'corsair_add_to_hand',
-              child: OutlinedButton(
+              child: RealmButton.outline(
                 key: const ValueKey('corsair_add_to_hand'),
                 onPressed: () => unawaited(
                   cubit.submitAction(
@@ -2195,13 +2159,13 @@ class _SelectTargetsPromptBody extends StatelessWidget {
                 },
               ),
             if (multiSelect)
-              FilledButton(
+              RealmButton(
                 key: const ValueKey('corsair_confirm_targets'),
                 onPressed: canConfirm ? onConfirmMultiTargets : null,
                 child: Text('Confirm ($chosen/$reqLabel)'),
               ),
             if (prompt.minTargets == 0)
-              OutlinedButton(
+              RealmButton.outline(
                 key: const ValueKey('corsair_skip_targets'),
                 onPressed: () => unawaited(
                   cubit.submitAction(
@@ -2239,12 +2203,12 @@ class _TargetCandidateButton extends StatelessWidget {
         ? candidateId
         : catalog.require(found.$2.cardId).name;
     return selected
-        ? FilledButton(
+        ? RealmButton(
             key: ValueKey('corsair_target_$candidateId'),
             onPressed: onPressed,
             child: Text(label),
           )
-        : OutlinedButton(
+        : RealmButton.outline(
             key: ValueKey('corsair_target_$candidateId'),
             onPressed: onPressed,
             child: Text(label),
@@ -2302,7 +2266,7 @@ class _SelectRevealedPromptBody extends StatelessWidget {
           ),
         ),
         Align(
-          child: OutlinedButton(
+          child: RealmButton.outline(
             key: const ValueKey('corsair_take_none'),
             onPressed: () =>
                 unawaited(cubit.submitAction(const SelectRevealedCardAction())),
@@ -2327,8 +2291,7 @@ class _BattleBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     final projected = active.projectedState;
     final cubit = context.read<TableCubit>();
 
@@ -2358,8 +2321,8 @@ class _BattleBanner extends StatelessWidget {
 
     return _BannerCard(
       key: const ValueKey('corsair_battle_banner'),
-      background: scheme.errorContainer,
-      foreground: scheme.onErrorContainer,
+      background: colors.dangerSoft,
+      foreground: colors.onDangerSoft,
       child: Column(
         crossAxisAlignment: .stretch,
         spacing: 8,
@@ -2372,22 +2335,22 @@ class _BattleBanner extends StatelessWidget {
             children: [
               Text(
                 '$attackerName ($attackerPower) vs $targetName ($defenderPower)',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: scheme.onErrorContainer,
+                style: context.texts.name.copyWith(
+                  color: colors.onDangerSoft,
                   fontWeight: .w700,
                 ),
                 textAlign: .center,
               ),
               _HeaderBadge(
                 label: 'Step: ${battle.step.name.toUpperCase()}',
-                background: scheme.surface,
-                foreground: scheme.onSurface,
+                background: colors.ground,
+                foreground: colors.ink,
               ),
               if (battle.counterPowerBonus > 0)
                 _HeaderBadge(
                   label: '+${battle.counterPowerBonus} Counter',
-                  background: scheme.tertiaryContainer,
-                  foreground: scheme.onTertiaryContainer,
+                  background: colors.emberSoft,
+                  foreground: colors.onEmberSoft,
                 ),
             ],
           ),
@@ -2398,7 +2361,7 @@ class _BattleBanner extends StatelessWidget {
               runSpacing: 8,
               children: [
                 for (final blocker in blockers)
-                  FilledButton.tonal(
+                  RealmButton.soft(
                     key: ValueKey('corsair_block_${blocker.instanceId}'),
                     onPressed: () => unawaited(
                       cubit.submitAction(
@@ -2413,7 +2376,7 @@ class _BattleBanner extends StatelessWidget {
                   ),
                 Semantics(
                   identifier: 'corsair_no_block',
-                  child: FilledButton(
+                  child: RealmButton(
                     key: const ValueKey('corsair_no_block'),
                     onPressed: () => unawaited(
                       cubit.submitAction(const DeclareBlockerAction()),
@@ -2432,13 +2395,13 @@ class _BattleBanner extends StatelessWidget {
               children: [
                 Text(
                   'Tap a Counter card in hand or pass:',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onErrorContainer,
+                  style: context.texts.small.copyWith(
+                    color: colors.onDangerSoft,
                   ),
                 ),
                 Semantics(
                   identifier: 'corsair_pass_counter',
-                  child: FilledButton(
+                  child: RealmButton(
                     key: const ValueKey('corsair_pass_counter'),
                     onPressed: () => unawaited(
                       cubit.submitAction(const PassCounterStepAction()),
@@ -2499,7 +2462,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     final cubit = context.read<TableCubit>();
     final projected = active.projectedState;
     final resourceLabel = catalog.manifest.resourceLabel;
@@ -2517,11 +2480,11 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
     final showHandCards =
         visibleHand != null && (!compact || handSheetExpanded);
 
-    return Material(
-      color: scheme.surfaceContainer,
+    return ColoredBox(
+      color: colors.surface,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: scheme.outlineVariant)),
+          border: Border(top: BorderSide(color: colors.line)),
         ),
         child: Padding(
           padding: EdgeInsets.fromLTRB(
@@ -2543,8 +2506,9 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                       ? Center(
                           child: Text(
                             'Hand is empty',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
+                            style: context.texts.small.copyWith(
+                              color: colors.inkSoft,
+                            ),
                           ),
                         )
                       : ListView.separated(
@@ -2617,23 +2581,23 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                         Semantics(
                           identifier: 'corsair_hand_sheet_toggle',
                           child: handSheetExpanded
-                              ? FilledButton.tonalIcon(
+                              ? RealmButton.soft(
                                   key: const ValueKey(
                                     'corsair_hand_sheet_toggle',
                                   ),
                                   onPressed: onToggleHandSheet,
-                                  icon: const Icon(Icons.expand_more),
-                                  label: Text(
+                                  icon: const Icon(RealmIcons.chevronDown),
+                                  child: Text(
                                     'Hide Hand (${visibleHand.length})',
                                   ),
                                 )
-                              : OutlinedButton.icon(
+                              : RealmButton.outline(
                                   key: const ValueKey(
                                     'corsair_hand_sheet_toggle',
                                   ),
                                   onPressed: onToggleHandSheet,
-                                  icon: const Icon(Icons.expand_less),
-                                  label: Text(
+                                  icon: const Icon(RealmIcons.chevronUp),
+                                  child: Text(
                                     isCounterWindow
                                         ? 'Hand (${visibleHand.length}) · Counter'
                                         : 'Hand (${visibleHand.length})',
@@ -2644,7 +2608,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                         if (isCounterWindow)
                           Semantics(
                             identifier: 'corsair_play_counter',
-                            child: FilledButton.tonal(
+                            child: RealmButton.soft(
                               key: const ValueKey('corsair_play_counter'),
                               onPressed: () =>
                                   unawaited(cubit.playSelectedCard()),
@@ -2658,7 +2622,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                         else if (active.isViewerMainPhase)
                           Semantics(
                             identifier: 'corsair_play_card',
-                            child: FilledButton.tonal(
+                            child: RealmButton.soft(
                               key: const ValueKey('corsair_play_card'),
                               onPressed: () => unawaited(
                                 _playSelected(context, selectedHandDef),
@@ -2669,7 +2633,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                             ),
                           ),
                       if (selectedHandCard != null && selectedHandDef != null)
-                        OutlinedButton(
+                        RealmButton.outline(
                           key: const ValueKey('corsair_inspect_card'),
                           onPressed: () => unawaited(
                             showCardInspectorDialog(
@@ -2688,7 +2652,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                       if (selectedBoardCard != null &&
                           active.isViewerMainPhase) ...[
                         for (final ability in selectedBoardAbilities)
-                          FilledButton.tonal(
+                          RealmButton.soft(
                             key: ValueKey(
                               'corsair_board_activate_${ability.id}',
                             ),
@@ -2710,7 +2674,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                       Semantics(
                         identifier: 'corsair_attach_energy',
                         child: active.attachingEnergy
-                            ? FilledButton.tonal(
+                            ? RealmButton.soft(
                                 key: const ValueKey('corsair_attach_energy'),
                                 onPressed: cubit.toggleAttachEnergyMode,
                                 child: Text('Cancel +1 $resourceLabel'),
@@ -2719,24 +2683,17 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                                   active.bottomBoard.activeEnergy > 0
                             ? Draggable<TableDragPayload>(
                                 data: const EnergyTokenDrag(),
-                                feedback: Material(
-                                  color: Colors.transparent,
-                                  child: Chip(
-                                    label: Text('+1 $resourceLabel'),
-                                    backgroundColor: scheme.primaryContainer,
-                                    labelStyle: TextStyle(
-                                      color: scheme.onPrimaryContainer,
-                                      fontWeight: .w700,
-                                    ),
-                                  ),
+                                feedback: RealmTag(
+                                  tone: .brand,
+                                  child: Text('+1 $resourceLabel'),
                                 ),
-                                child: OutlinedButton(
+                                child: RealmButton.outline(
                                   key: const ValueKey('corsair_attach_energy'),
                                   onPressed: cubit.toggleAttachEnergyMode,
                                   child: Text('+1 $resourceLabel'),
                                 ),
                               )
-                            : OutlinedButton(
+                            : RealmButton.outline(
                                 key: const ValueKey('corsair_attach_energy'),
                                 onPressed: null,
                                 child: Text('+1 $resourceLabel'),
@@ -2744,7 +2701,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                       ),
                       Semantics(
                         identifier: 'corsair_end_turn',
-                        child: FilledButton(
+                        child: RealmButton(
                           key: const ValueKey('corsair_end_turn'),
                           onPressed: active.isViewerMainPhase
                               ? () => unawaited(cubit.endTurn())
@@ -2820,19 +2777,19 @@ class _ReplayDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     final cubit = context.read<TableCubit>();
     final step = active.replayStep ?? 0;
     final total = active.replayTotalSteps ?? 0;
     final viewer = active.projectedState.viewer;
     final visibleHand = active.bottomBoard.visibleHand;
 
-    return Material(
+    return ColoredBox(
       key: const ValueKey('corsair_replay_bar'),
-      color: scheme.surfaceContainer,
+      color: colors.surface,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: scheme.outlineVariant)),
+          border: Border(top: BorderSide(color: colors.line)),
         ),
         child: Padding(
           padding: EdgeInsets.symmetric(
@@ -2844,7 +2801,7 @@ class _ReplayDock extends StatelessWidget {
             mainAxisSize: .min,
             spacing: 8,
             children: [
-              if (visibleHand != null)
+              if (visibleHand != null && visibleHand.isNotEmpty)
                 SizedBox(
                   height: compact ? 116 : 138,
                   child: ListView.separated(
@@ -2874,16 +2831,12 @@ class _ReplayDock extends StatelessWidget {
               if (total > 0)
                 Semantics(
                   identifier: 'corsair_replay_slider',
-                  child: SizedBox(
-                    height: 28,
-                    child: Slider(
-                      key: const ValueKey('corsair_replay_slider'),
-                      value: step.clamp(0, total).toDouble(),
-                      max: total.toDouble(),
-                      divisions: total,
-                      label: 'Step $step',
-                      onChanged: (value) => cubit.seekReplay(value.round()),
-                    ),
+                  child: RealmSlider(
+                    key: const ValueKey('corsair_replay_slider'),
+                    label: 'Step',
+                    value: step.clamp(0, total),
+                    max: total,
+                    onChanged: cubit.seekReplay,
                   ),
                 ),
               Wrap(
@@ -2895,16 +2848,16 @@ class _ReplayDock extends StatelessWidget {
                   Wrap(
                     crossAxisAlignment: .center,
                     children: [
-                      IconButton(
+                      RealmIconButton(
                         key: const ValueKey('corsair_replay_start'),
                         tooltip: 'First Step',
-                        icon: const Icon(Icons.skip_previous),
+                        icon: const Icon(RealmIcons.skipBack),
                         onPressed: step > 0 ? () => cubit.seekReplay(0) : null,
                       ),
-                      IconButton(
+                      RealmIconButton(
                         key: const ValueKey('corsair_replay_prev'),
                         tooltip: 'Previous Step',
-                        icon: const Icon(Icons.chevron_left),
+                        icon: const Icon(RealmIcons.chevronLeft),
                         onPressed: step > 0 ? () => cubit.stepReplay(-1) : null,
                       ),
                       Padding(
@@ -2912,36 +2865,36 @@ class _ReplayDock extends StatelessWidget {
                         child: Text(
                           'Step $step / $total',
                           key: const ValueKey('corsair_replay_step_label'),
-                          style: Theme.of(context).textTheme.labelLarge,
+                          style: context.texts.label,
                         ),
                       ),
-                      IconButton(
+                      RealmIconButton(
                         key: const ValueKey('corsair_replay_next'),
                         tooltip: 'Next Step',
-                        icon: const Icon(Icons.chevron_right),
+                        icon: const Icon(RealmIcons.chevronRight),
                         onPressed: step < total
                             ? () => cubit.stepReplay(1)
                             : null,
                       ),
-                      IconButton(
+                      RealmIconButton(
                         key: const ValueKey('corsair_replay_end'),
                         tooltip: 'Last Step',
-                        icon: const Icon(Icons.skip_next),
+                        icon: const Icon(RealmIcons.skipForward),
                         onPressed: step < total
                             ? () => cubit.seekReplay(total)
                             : null,
                       ),
                       Semantics(
                         identifier: 'corsair_replay_play_pause',
-                        child: IconButton(
+                        child: RealmIconButton(
                           key: const ValueKey('corsair_replay_play_pause'),
                           tooltip: active.replayPlaying
                               ? 'Pause Replay'
                               : 'Play Replay',
                           icon: Icon(
                             active.replayPlaying
-                                ? Icons.pause
-                                : Icons.play_arrow,
+                                ? RealmIcons.pause
+                                : RealmIcons.play,
                           ),
                           onPressed: total > 0
                               ? cubit.toggleReplayAutoPlay
@@ -2950,21 +2903,20 @@ class _ReplayDock extends StatelessWidget {
                       ),
                       Semantics(
                         identifier: 'corsair_replay_speed',
-                        child: ActionChip(
+                        child: RealmChip.action(
                           key: const ValueKey('corsair_replay_speed'),
-                          label: Text('${active.replaySpeed}x'),
                           tooltip: 'Playback speed',
-                          visualDensity: .compact,
                           onPressed: cubit.toggleReplaySpeed,
+                          child: Text('${active.replaySpeed}x'),
                         ),
                       ),
                       if (active.replayRecord case final record?)
                         Semantics(
                           identifier: 'corsair_replay_copy_json',
-                          child: IconButton(
+                          child: RealmIconButton(
                             key: const ValueKey('corsair_replay_copy_json'),
                             tooltip: 'Copy Replay JSON',
-                            icon: const Icon(Icons.copy_outlined),
+                            icon: const Icon(RealmIcons.copy),
                             onPressed: () => unawaited(
                               _copyReplayRecordJson(context, record),
                             ),
@@ -2972,10 +2924,10 @@ class _ReplayDock extends StatelessWidget {
                         ),
                       Semantics(
                         identifier: 'corsair_replay_import_json',
-                        child: IconButton(
+                        child: RealmIconButton(
                           key: const ValueKey('corsair_replay_import_json'),
                           tooltip: 'Import Replay JSON',
-                          icon: const Icon(Icons.upload_file_outlined),
+                          icon: const Icon(RealmIcons.fileArrowUp),
                           onPressed: () => unawaited(
                             _openImportReplayDialog(context, cubit),
                           ),
@@ -2991,11 +2943,11 @@ class _ReplayDock extends StatelessWidget {
                         (ViewerRole.p2, 'P2'),
                         (ViewerRole.spectator, 'Spectator'),
                       ])
-                        ChoiceChip(
+                        RealmChip(
                           key: ValueKey('corsair_replay_viewer_${role.name}'),
-                          label: Text(label),
                           selected: viewer == role,
                           onSelected: (_) => cubit.setReplayViewer(role),
+                          child: Text(label),
                         ),
                     ],
                   ),
@@ -3028,8 +2980,7 @@ Future<void> _copyReplayRecordJson(
   if (!context.mounted) {
     return;
   }
-  ScaffoldMessenger.of(context)
-      .showSnackBar(const SnackBar(content: Text('Replay JSON copied')));
+  RealmToasts.of(context).show('Replay JSON copied');
 }
 
 ({ReplayRecord? record, String? error}) _parseAndValidateReplayJson(
@@ -3088,14 +3039,14 @@ Future<void> _openImportReplayDialog(
   BuildContext context,
   TableCubit cubit,
 ) async {
-  final record = await showDialog<ReplayRecord>(
+  final record = await showRealmDialog<ReplayRecord>(
     context: context,
     builder: (_) => _ImportReplayDialog(catalog: cubit.catalog),
   );
   if (record == null || !context.mounted) {
     return;
   }
-  ScaffoldMessenger.of(context).removeCurrentSnackBar();
+  RealmToasts.of(context).clear();
   await cubit.loadReplay(record: record);
 }
 
@@ -3132,11 +3083,9 @@ class _ImportReplayDialogState extends State<_ImportReplayDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return AlertDialog(
+    final colors = context.colors;
+    return RealmDialog(
       key: const ValueKey('corsair_import_replay_dialog'),
-      scrollable: true,
       title: const Text('Import Replay JSON'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
@@ -3148,35 +3097,32 @@ class _ImportReplayDialogState extends State<_ImportReplayDialog> {
             const Text('Paste a Replay JSON copied from a finished match.'),
             Semantics(
               identifier: 'corsair_import_replay_field',
-              child: TextField(
+              child: RealmTextField(
                 key: const ValueKey('corsair_import_replay_field'),
                 controller: _controller,
                 minLines: 4,
                 maxLines: 8,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  hintText: '{"matchId": "...", "packVersion": "...", ...}',
-                ),
+                hint: '{"matchId": "...", "packVersion": "...", ...}',
               ),
             ),
             if (_error case final message?)
               Text(
                 message,
                 key: const ValueKey('corsair_import_replay_error'),
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+                style: context.texts.small.copyWith(color: colors.danger),
               ),
           ],
         ),
       ),
       actions: [
-        TextButton(
+        RealmButton.quiet(
           key: const ValueKey('corsair_import_replay_cancel'),
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
         Semantics(
           identifier: 'corsair_import_replay_submit',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('corsair_import_replay_submit'),
             onPressed: _submit,
             child: const Text('Load Replay'),

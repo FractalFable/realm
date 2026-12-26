@@ -4,9 +4,9 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -33,11 +33,10 @@ void main() {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
         home: BlocProvider.value(value: cubit, child: const GameTableScreen()),
       ),
     );
@@ -366,11 +365,10 @@ void main() {
           );
 
           expect(tester.takeException(), isNull);
-          final initialSlider = tester.widget<Slider>(
+          final initialSlider = tester.widget<RealmSlider>(
             _key('corsair_replay_slider'),
           );
-          expect(initialSlider.min, 0);
-          expect(initialSlider.max, total.toDouble());
+          expect(initialSlider.max, total);
           expect(initialSlider.value, 0);
 
           // Start auto-play, then scrub to the final step via the slider.
@@ -378,7 +376,7 @@ void main() {
           await tester.pump();
           expect((cubit.state as TableActive).replayPlaying, isTrue);
 
-          initialSlider.onChanged!(total.toDouble());
+          initialSlider.onChanged!(total);
           await tester.pumpAndSettle();
 
           final afterScrub = cubit.state as TableActive;
