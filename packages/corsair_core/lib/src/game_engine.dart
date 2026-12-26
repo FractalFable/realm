@@ -1090,22 +1090,26 @@ class const GameEngine(final CardCatalog catalog) {
   }
 
   GameState _finishEndPhase(GameState state, PlayerSeat actor) {
-    // Expire end-of-turn modifiers.
+    bool lasts(ModifierDuration duration, PlayerSeat source) =>
+        switch (duration) {
+          .thisTurn || .thisBattle => false,
+          .untilEndOfOpponentTurn => source == actor,
+          .untilStartOfNextTurn || .continuous => true,
+        };
     final next = state.copyWith(
       powerModifiers: [
         for (final m in state.powerModifiers)
-          if (m.duration != .thisTurn && m.duration != .thisBattle) m,
+          if (lasts(m.duration, m.sourceSeat)) m,
       ],
       costModifiers: [
         for (final m in state.costModifiers)
-          if (m.duration != .thisTurn && m.duration != .thisBattle) m,
+          if (lasts(m.duration, m.sourceSeat)) m,
       ],
       keywordModifiers: [
         for (final m in state.keywordModifiers)
-          if (m.duration != .thisTurn && m.duration != .thisBattle) m,
+          if (lasts(m.duration, m.sourceSeat)) m,
       ],
     );
-
     return _startTurn(next, actor.opponent, turnNumber: next.turnNumber + 1);
   }
 
@@ -1421,7 +1425,12 @@ class const GameEngine(final CardCatalog catalog) {
         message: 'This [Once Per Turn] ability was already used this turn.',
       );
     }
-    if (!state.conditionsMet(actor, ability.conditions, catalog)) {
+    if (!state.conditionsMet(
+      actor,
+      ability.conditions,
+      catalog,
+      sourceInstanceId: card.instanceId,
+    )) {
       return const RuleError(
         code: .abilityUnavailable,
         message: 'Ability conditions are not met.',
@@ -1781,7 +1790,12 @@ class const GameEngine(final CardCatalog catalog) {
           message:
               '${actor.name.toUpperCase()} played [Counter] Event ${def.name}.',
         );
-        if (next.conditionsMet(actor, ability.conditions, catalog) &&
+        if (next.conditionsMet(
+              actor,
+              ability.conditions,
+              catalog,
+              sourceInstanceId: card.instanceId,
+            ) &&
             _canPayCosts(next, actor, card, ability.costs) == null) {
           next = _payCosts(next, actor, card, ability.costs);
           next = _executeEffectQueue(
@@ -2665,7 +2679,12 @@ class const GameEngine(final CardCatalog catalog) {
         source.usedOncePerTurnAbilityIds.contains(ability.id)) {
       return false;
     }
-    if (!state.conditionsMet(controller, ability.conditions, catalog)) {
+    if (!state.conditionsMet(
+      controller,
+      ability.conditions,
+      catalog,
+      sourceInstanceId: source.instanceId,
+    )) {
       return false;
     }
     return _canPayCosts(state, controller, source, ability.costs) == null;
@@ -2770,6 +2789,7 @@ class const GameEngine(final CardCatalog catalog) {
         trigger.controller,
         trigger.conditions,
         catalog,
+        sourceInstanceId: source.instanceId,
       )) {
         continue;
       }

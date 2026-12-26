@@ -1941,6 +1941,7 @@ String _abilityTriggerLabel(AbilityTrigger trigger) => switch (trigger) {
   .lifeTrigger => 'Life Trigger',
   .endOfTurn => 'End of Turn',
   .yourTurnAura => 'Start of Turn',
+  .continuous => 'Always',
 };
 
 class _PromptBanner extends StatelessWidget {
