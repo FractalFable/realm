@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Gives a control the same name for tests and for the browser.
 Widget cashControl(String id, Widget Function(Key key) build) => Semantics(
@@ -35,10 +36,9 @@ class AmountRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final style = theme.textTheme.bodyLarge?.copyWith(
+    final style = context.texts.body.copyWith(
       fontWeight: isStrong ? .bold : null,
-      color: isWrong ? theme.colorScheme.error : null,
+      color: isWrong ? context.colors.danger : null,
     );
     return MergeSemantics(
       child: Padding(
@@ -64,6 +64,4 @@ class AmountRow extends StatelessWidget {
 }
 
 /// Shows [text] at the bottom, instead of what was there.
-void sayCashText(ScaffoldMessengerState messenger, String text) => messenger
-  ..clearSnackBars()
-  ..showSnackBar(SnackBar(content: Text(text)));
+void sayCashText(RealmToasts toasts, String text) => toasts.show(text);

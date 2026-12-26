@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/bills_cubit.dart';
@@ -15,7 +16,7 @@ import 'refund_dialog.dart';
 /// Needs a [BillsCubit] above [context].
 Future<void> showPaidBills(BuildContext context) {
   final bills = context.read<BillsCubit>();
-  return showDialog(
+  return showRealmDialog(
     context: context,
     builder: (_) => BlocProvider(
       create: (_) {
@@ -86,7 +87,7 @@ class _PaidBillsViewState extends State<PaidBillsView> {
     final cubit = context.read<PaidBillsCubit>();
     final state = context.watch<PaidBillsCubit>().state;
     final isPhone = MediaQuery.sizeOf(context).width < 600;
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     final content = Column(
       mainAxisSize: isPhone ? .max : .min,
       crossAxisAlignment: .stretch,
@@ -98,32 +99,31 @@ class _PaidBillsViewState extends State<PaidBillsView> {
               Expanded(
                 child: Semantics(
                   header: true,
-                  child: Text(strings.paidBills, style: textTheme.titleLarge),
+                  child: Text(strings.paidBills, style: texts.heading),
                 ),
               ),
               control(
                 'paid_refresh_button',
-                (key) => IconButton(
+                (key) => RealmIconButton(
                   key: key,
                   tooltip: strings.refresh,
                   onPressed: state.isBusy ? null : cubit.load,
-                  icon: const Icon(Icons.refresh),
+                  icon: const Icon(RealmIcons.refresh),
                 ),
               ),
               control(
                 'paid_close_button',
-                (key) => IconButton(
+                (key) => RealmIconButton(
                   key: key,
                   tooltip: strings.close,
                   onPressed: _isUndoing ? null : () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(RealmIcons.close),
                 ),
               ),
             ],
           ),
         ),
-        if (state.isBusy)
-          LinearProgressIndicator(semanticsLabel: strings.loading),
+        if (state.isBusy) RealmProgressBar(semanticsLabel: strings.loading),
         for (final text in [
           if (state.error != null) LiveText(strings.outdated, id: 'outdated'),
           if (_notice case final notice?)
@@ -157,7 +157,7 @@ class _PaidBillsViewState extends State<PaidBillsView> {
                 Center(
                   child: control(
                     'paid_more_button',
-                    (key) => TextButton(
+                    (key) => RealmButton.quiet(
                       key: key,
                       onPressed: state.isBusy ? null : cubit.loadMore,
                       child: Text(strings.older),
@@ -172,8 +172,8 @@ class _PaidBillsViewState extends State<PaidBillsView> {
     return PopScope(
       canPop: !_isUndoing,
       child: isPhone
-          ? Dialog.fullscreen(child: SafeArea(child: content))
-          : Dialog(child: SizedBox(width: 560, child: content)),
+          ? RealmPage(child: content)
+          : RealmDialogFrame(child: SizedBox(width: 560, child: content)),
     );
   }
 }
@@ -196,8 +196,8 @@ class _PaidBillCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Card.outlined(
+    final texts = context.texts;
+    return RealmCard(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -211,13 +211,13 @@ class _PaidBillCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     strings.guestTable(bill.table),
-                    style: textTheme.titleMedium,
+                    style: texts.name,
                   ),
                 ),
-                Text(strings.price(bill.total), style: textTheme.titleMedium),
+                Text(strings.price(bill.total), style: texts.name),
               ],
             ),
-            Text(strings.time(bill.closedAt), style: textTheme.bodySmall),
+            Text(strings.time(bill.closedAt), style: texts.small),
             for (final payment in bill.payments) ..._payment(payment),
           ],
         ),
@@ -226,7 +226,7 @@ class _PaidBillCard extends StatelessWidget {
   }
 
   List<Widget> _payment(PaymentDto payment) => [
-    const Divider(),
+    const RealmDivider(),
     Row(
       spacing: 16,
       children: [
@@ -246,7 +246,7 @@ class _PaidBillCard extends StatelessWidget {
         if (payment.canUndo)
           control(
             'undo_${payment.id}',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: onUndo == null ? null : () => onUndo!(payment),
               child: Text(strings.undo),
@@ -255,7 +255,7 @@ class _PaidBillCard extends StatelessWidget {
         if (payment.left.minorUnits > 0)
           control(
             'refund_${payment.id}',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: onRefund == null ? null : () => onRefund!(payment),
               child: Text(strings.refund),

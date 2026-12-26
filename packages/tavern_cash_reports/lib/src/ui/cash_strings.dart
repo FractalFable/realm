@@ -1,8 +1,9 @@
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -260,7 +261,7 @@ enum CashStrings {
   }
 
   String _date(DateTime day) => switch (this) {
-    en => const DefaultMaterialLocalizations().formatShortDate(day),
+    en => day.englishShort,
     sl => '${day.day}. ${day.month}. ${day.year}',
   };
 

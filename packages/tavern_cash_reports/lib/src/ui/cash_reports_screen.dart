@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -58,16 +59,16 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
                         header: true,
                         child: Text(
                           strings.title,
-                          style: Theme.of(context).textTheme.headlineSmall,
+                          style: context.texts.heading,
                         ),
                       ),
                     ),
                     cashControl(
                       'refresh_button',
-                      (key) => IconButton(
+                      (key) => RealmIconButton(
                         key: key,
                         tooltip: strings.refresh,
-                        icon: const Icon(Icons.refresh),
+                        icon: const Icon(RealmIcons.refresh),
                         onPressed: () => _refresh(strings),
                       ),
                     ),
@@ -79,9 +80,7 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
                     Padding(
                       padding: const EdgeInsets.all(48),
                       child: Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: strings.loading,
-                        ),
+                        child: RealmSpinner(semanticsLabel: strings.loading),
                       ),
                     ),
                   ],
@@ -92,7 +91,7 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
                     Center(
                       child: cashControl(
                         'retry_button',
-                        (key) => FilledButton(
+                        (key) => RealmButton(
                           key: key,
                           onPressed: context.read<CashReportsCubit>().load,
                           child: Text(strings.retry),
@@ -115,11 +114,10 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
   }
 
   Widget _toCount(CashStrings strings, CashReportsReady state) {
-    final theme = Theme.of(context);
     final OpenTakingsDto(:own, :everyone) = state.open;
     final scope = _picked ?? (own == null ? .everyone : .own);
     final takings = state.open.of(scope);
-    return Card.outlined(
+    return RealmCard(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -127,7 +125,7 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
           children: [
             Semantics(
               header: true,
-              child: Text(strings.toCount, style: theme.textTheme.titleMedium),
+              child: Text(strings.toCount, style: context.texts.name),
             ),
             const SizedBox(height: 8),
             if (everyone == null)
@@ -139,17 +137,17 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
                   for (final choice in CashReportScope.values)
                     cashControl(
                       'scope_${choice.name}',
-                      (key) => ChoiceChip(
+                      (key) => RealmChip(
                         key: key,
-                        label: Text(strings.scope(choice)),
                         selected: choice == scope,
                         onSelected: (_) => setState(() => _picked = choice),
+                        child: Text(strings.scope(choice)),
                       ),
                     ),
                 ],
               ),
               const SizedBox(height: 4),
-              Text(strings.scopeHint(scope), style: theme.textTheme.bodySmall),
+              Text(strings.scopeHint(scope), style: context.texts.small),
               const SizedBox(height: 12),
               if (takings == null)
                 Text(strings.nothing)
@@ -173,16 +171,16 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
                 AmountRow(strings.payments, '${takings.payments}'),
                 AmountRow(strings.span, strings.spanOf(takings)),
                 if (scope == .everyone) ...[
-                  const Divider(height: 24),
+                  const RealmDivider(space: 24),
                   PeopleTakings(takings, strings: strings),
                 ],
                 const SizedBox(height: 12),
                 cashControl(
                   'count_button',
-                  (key) => FilledButton.icon(
+                  (key) => RealmButton(
                     key: key,
-                    icon: const Icon(Icons.payments_outlined),
-                    label: Text(strings.count),
+                    icon: const Icon(RealmIcons.coins),
+                    child: Text(strings.count),
                     onPressed: () => _count(state, scope, takings),
                   ),
                 ),
@@ -197,10 +195,7 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
   List<Widget> _earlier(CashStrings strings, CashReportsDto past) => [
     Semantics(
       header: true,
-      child: Text(
-        strings.earlier,
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
+      child: Text(strings.earlier, style: context.texts.name),
     ),
     const SizedBox(height: 8),
     if (past.reports.isEmpty) Text(strings.noReports),
@@ -208,9 +203,9 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
       Semantics(
         key: ValueKey('report ${report.id}'),
         identifier: 'tavern_cash_report_${report.id}',
-        child: ListTile(
+        child: RealmTile(
           key: ValueKey('tavern_cash_report_${report.id}'),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           title: Text(
             '${strings.report(report.id)} · '
             '${report.displayName ?? strings.noName}',
@@ -218,20 +213,20 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
           subtitle: Text(strings.time(report.createdAt)),
           trailing: Text(
             strings.differenceText(report.difference),
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            style: context.texts.body.copyWith(
               color: report.difference.minorUnits == 0
                   ? null
-                  : Theme.of(context).colorScheme.error,
+                  : context.colors.danger,
             ),
           ),
-          onTap: () => _show(report),
+          onPressed: () => _show(report),
         ),
       ),
     if (past.hasMore)
       Center(
         child: cashControl(
           'more_button',
-          (key) => TextButton(
+          (key) => RealmButton.quiet(
             key: key,
             onPressed: _isLoadingMore ? null : () => _loadMore(strings),
             child: Text(_isLoadingMore ? strings.loading : strings.more),
@@ -270,7 +265,7 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
 
   Future<void> _show(CashReportDto report) {
     final strings = CashStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     return showCashReport(
       context,
       report,
@@ -281,14 +276,14 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
           strings: strings,
         );
         if (!widget.onPrint(page)) {
-          sayCashText(messenger, strings.cannotPrint);
+          sayCashText(toasts, strings.cannotPrint);
         }
       },
     );
   }
 
   Future<void> _loadMore(CashStrings strings) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     setState(() => _isLoadingMore = true);
     final error = await context.read<CashReportsCubit>().loadMore();
     if (!mounted) {
@@ -296,14 +291,14 @@ class _CashReportsScreenState extends State<CashReportsScreen> {
     }
     setState(() => _isLoadingMore = false);
     if (error != null) {
-      sayCashText(messenger, strings.explain(error));
+      sayCashText(toasts, strings.explain(error));
     }
   }
 
   Future<void> _refresh(CashStrings strings) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     if (await context.read<CashReportsCubit>().refresh() case final error?) {
-      sayCashText(messenger, strings.explain(error));
+      sayCashText(toasts, strings.explain(error));
     }
   }
 }

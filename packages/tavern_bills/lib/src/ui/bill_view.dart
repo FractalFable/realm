@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -16,9 +17,9 @@ import 'payment_controls.dart';
 /// what to tell the waiter then, or `null`.
 Future<String?> showBill(BuildContext context, BillDto bill) {
   final cubit = context.read<BillsCubit>();
-  return showDialog(
+  return showRealmDialog(
     context: context,
-    barrierDismissible: false, // A stray tap would lose what is chosen.
+    canDismiss: false, // A stray tap would lose what is chosen.
     builder: (_) => BlocProvider.value(value: cubit, child: BillView(bill)),
   );
 }
@@ -215,7 +216,7 @@ class _BillViewState extends State<BillView> {
       crossAxisAlignment: .stretch,
       children: [
         _header(context, strings),
-        if (_isActing) LinearProgressIndicator(semanticsLabel: strings.loading),
+        if (_isActing) RealmProgressBar(semanticsLabel: strings.loading),
         // Not in the list below, where they could be out of sight.
         for (final text in [
           if (state.error != null)
@@ -224,7 +225,7 @@ class _BillViewState extends State<BillView> {
                 Expanded(child: LiveText(strings.outdated, id: 'outdated')),
                 control(
                   'refresh_button',
-                  (key) => TextButton(
+                  (key) => RealmButton.quiet(
                     key: key,
                     onPressed: context.read<BillsCubit>().refresh,
                     child: Text(strings.retry),
@@ -270,8 +271,8 @@ class _BillViewState extends State<BillView> {
       child: PopScope(
         canPop: !_isActing,
         child: isPhone
-            ? Dialog.fullscreen(child: SafeArea(child: content))
-            : Dialog(child: SizedBox(width: 560, child: content)),
+            ? RealmPage(child: content)
+            : RealmDialogFrame(child: SizedBox(width: 560, child: content)),
       ),
     );
   }
@@ -294,17 +295,17 @@ class _BillViewState extends State<BillView> {
             header: true,
             child: Text(
               strings.table(_bill.table),
-              style: Theme.of(context).textTheme.titleLarge,
+              style: context.texts.heading,
             ),
           ),
         ),
         control(
           'close_button',
-          (key) => IconButton(
+          (key) => RealmIconButton(
             key: key,
             tooltip: strings.close,
             onPressed: _isActing ? null : _close,
-            icon: const Icon(Icons.close),
+            icon: const Icon(RealmIcons.close),
           ),
         ),
       ],
@@ -316,13 +317,13 @@ class _BillViewState extends State<BillView> {
     BillsState state,
     BillsStrings strings,
   ) {
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     return [
-      Text(strings.due, style: textTheme.bodySmall),
+      Text(strings.due, style: texts.small),
       Text(
         strings.price(_bill.due),
         key: const ValueKey('tavern_bills_due'),
-        style: textTheme.headlineMedium,
+        style: texts.figure,
       ),
       if (_bill.orders.any((order) => order.status != .served))
         Text(
@@ -341,8 +342,8 @@ class _BillViewState extends State<BillView> {
       ],
       for (final order in _bill.orders)
         ..._order(context, state, order, strings),
-      const Divider(),
-      _row(strings.total, _bill.total, strings, style: textTheme.titleMedium),
+      const RealmDivider(),
+      _row(strings.total, _bill.total, strings, style: texts.name),
       for (final payment in _bill.payments) ...[
         _row(
           strings.method(payment.method),
@@ -355,7 +356,7 @@ class _BillViewState extends State<BillView> {
             alignment: .centerRight,
             child: control(
               'undo_${payment.id}',
-              (key) => TextButton(
+              (key) => RealmButton.quiet(
                 key: key,
                 onPressed: _isActing ? null : () => unawaited(_undo(payment)),
                 child: Text(strings.undo),
@@ -367,11 +368,11 @@ class _BillViewState extends State<BillView> {
       if (_canMove)
         control(
           'move_button',
-          (key) => OutlinedButton.icon(
+          (key) => RealmButton.outline(
             key: key,
             onPressed: _isActing ? null : () => unawaited(_move()),
-            icon: const Icon(Icons.drive_file_move_outlined),
-            label: Text(strings.moveBill),
+            icon: const Icon(RealmIcons.folderOpen),
+            child: Text(strings.moveBill),
           ),
         ),
     ];
@@ -383,7 +384,7 @@ class _BillViewState extends State<BillView> {
     OrderDto order,
     BillsStrings strings,
   ) => [
-    const Divider(),
+    const RealmDivider(),
     Row(
       children: [
         Expanded(
@@ -392,17 +393,17 @@ class _BillViewState extends State<BillView> {
               strings.order(order.number),
               if (order.status != .served) strings.notServed,
             ].join(', '),
-            style: Theme.of(context).textTheme.titleSmall,
+            style: context.texts.name,
           ),
         ),
         if (_canMove)
           control(
             'move_order_${order.number}',
-            (key) => IconButton(
+            (key) => RealmIconButton(
               key: key,
               tooltip: '${strings.moveOrder}: ${strings.order(order.number)}',
               onPressed: _isActing ? null : () => unawaited(_move(order)),
-              icon: const Icon(Icons.drive_file_move_outlined),
+              icon: const Icon(RealmIcons.folderOpen),
             ),
           ),
       ],

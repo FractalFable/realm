@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -16,10 +17,9 @@ Future<BillTableDto?> pickTable(
   required BillTableDto from,
 }) {
   final strings = BillsStrings.of(context);
-  return showDialog(
+  return showRealmDialog(
     context: context,
-    builder: (context) => AlertDialog(
-      scrollable: true,
+    builder: (context) => RealmDialog(
       title: Text(title),
       content: SizedBox(
         width: 400,
@@ -45,14 +45,14 @@ Future<BillTableDto?> pickTable(
                     key: ValueKey('table ${table.id}'),
                     child: control(
                       'move_to_${table.table.name}',
-                      (key) => ListTile(
+                      (key) => RealmTile(
                         key: key,
-                        contentPadding: .zero,
+                        padding: .zero,
                         title: Text(strings.table(table)),
                         subtitle: taken.contains(table.id)
                             ? Text(strings.joins)
                             : null,
-                        onTap: () => Navigator.pop(context, table),
+                        onPressed: () => Navigator.pop(context, table),
                       ),
                     ),
                   ),
@@ -73,17 +73,16 @@ Future<bool> confirmPayment(
   required Money amount,
 }) async {
   final strings = BillsStrings.of(context);
-  final isSure = await showDialog<bool>(
+  final isSure = await showRealmDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      scrollable: true,
+    builder: (context) => RealmDialog(
       title: Text(strings.takeQuestion(method, amount)),
       content: Text(strings.canUndo),
       actions: [
         _cancelButton(context, strings),
         control(
           'confirm_button',
-          (key) => FilledButton(
+          (key) => RealmButton(
             key: key,
             onPressed: () => Navigator.pop(context, true),
             child: Text(strings.take(amount)),
@@ -102,10 +101,9 @@ Future<bool> confirmUndo(
   required bool isPaid,
 }) async {
   final strings = BillsStrings.of(context);
-  final isSure = await showDialog<bool>(
+  final isSure = await showRealmDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      scrollable: true,
+    builder: (context) => RealmDialog(
       title: Text(strings.undoQuestion(payment)),
       content: SizedBox(
         width: 400,
@@ -120,7 +118,7 @@ Future<bool> confirmUndo(
         _cancelButton(context, strings),
         control(
           'confirm_button',
-          (key) => FilledButton(
+          (key) => RealmButton(
             key: key,
             onPressed: () => Navigator.pop(context, true),
             child: Text(strings.undo),
@@ -135,17 +133,16 @@ Future<bool> confirmUndo(
 /// Asks whether a guest has got [money] back, because nobody can undo that.
 Future<bool> confirmGivenBack(BuildContext context, MoneyBackDto money) async {
   final strings = BillsStrings.of(context);
-  final isSure = await showDialog<bool>(
+  final isSure = await showRealmDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      scrollable: true,
+    builder: (context) => RealmDialog(
       title: Text(strings.givenBackQuestion(money)),
       content: Text(strings.givenBackDetails(money)),
       actions: [
         _cancelButton(context, strings),
         control(
           'confirm_button',
-          (key) => FilledButton(
+          (key) => RealmButton(
             key: key,
             onPressed: () => Navigator.pop(context, true),
             child: Text(strings.givenBack),
@@ -159,7 +156,7 @@ Future<bool> confirmGivenBack(BuildContext context, MoneyBackDto money) async {
 
 Widget _cancelButton(BuildContext context, BillsStrings strings) => control(
   'cancel_button',
-  (key) => TextButton(
+  (key) => RealmButton.quiet(
     key: key,
     onPressed: () => Navigator.pop(context),
     child: Text(strings.cancel),

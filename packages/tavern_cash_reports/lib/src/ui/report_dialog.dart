@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import 'cash_controls.dart';
@@ -9,14 +10,13 @@ Future<void> showCashReport(
   BuildContext context,
   CashReportDto report, {
   required VoidCallback onPrint,
-}) => showDialog(
+}) => showRealmDialog(
   context: context,
   builder: (context) {
     final strings = CashStrings.of(context);
     final CashReportDto(:takings, :difference, :note) = report;
-    return AlertDialog(
+    return RealmDialog(
       key: const ValueKey('tavern_cash_report_dialog'),
-      scrollable: true,
       title: Text(strings.report(report.id)),
       content: SizedBox(
         width: 440,
@@ -28,7 +28,7 @@ Future<void> showCashReport(
               '${report.displayName ?? strings.noName}, '
               '${strings.time(report.createdAt)}',
             ),
-            const Divider(height: 24),
+            const RealmDivider(space: 24),
             AmountRow(strings.openingFloat, strings.price(report.openingFloat)),
             AmountRow(strings.cash, strings.price(takings.cash)),
             AmountRow(
@@ -44,7 +44,7 @@ Future<void> showCashReport(
               isStrong: true,
               isWrong: difference.minorUnits != 0,
             ),
-            const Divider(height: 24),
+            const RealmDivider(space: 24),
             AmountRow(strings.card, strings.price(takings.card)),
             for (final (label, back) in strings.givenBack(
               takings.cashBack,
@@ -54,17 +54,17 @@ Future<void> showCashReport(
             AmountRow(strings.payments, '${takings.payments}'),
             AmountRow(strings.span, strings.spanOf(takings)),
             if (report.scope == .everyone) ...[
-              const Divider(height: 24),
+              const RealmDivider(space: 24),
               PeopleTakings(takings, strings: strings),
             ],
-            if (note != null) ...[const Divider(height: 24), Text(note)],
+            if (note != null) ...[const RealmDivider(space: 24), Text(note)],
           ],
         ),
       ),
       actions: [
         cashControl(
           'close_button',
-          (key) => TextButton(
+          (key) => RealmButton.quiet(
             key: key,
             onPressed: () => Navigator.pop(context),
             child: Text(strings.close),
@@ -72,11 +72,11 @@ Future<void> showCashReport(
         ),
         cashControl(
           'print_button',
-          (key) => FilledButton.icon(
+          (key) => RealmButton(
             key: key,
-            icon: const Icon(Icons.print_outlined),
-            label: Text(strings.print),
+            icon: const Icon(RealmIcons.printer),
             onPressed: onPrint,
+            child: Text(strings.print),
           ),
         ),
       ],

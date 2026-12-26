@@ -1,6 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -24,14 +24,13 @@ Future<void> pumpBills(
   final cubit = BillsCubit(repository, onRefused: () {})..start();
   repository.say(const LiveConnected());
   await tester.pumpWidget(
-    MaterialApp(
+    RealmApp(
+      title: 'Example Realm',
       key: UniqueKey(),
-      theme: buildRealmTheme(
-        VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
-        brightness: brightness,
-      ),
-      home: Scaffold(
-        body: BlocProvider(create: (_) => cubit, child: const BillsScreen()),
+      branding: VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
+      brightness: brightness,
+      home: RealmPage(
+        child: BlocProvider(create: (_) => cubit, child: const BillsScreen()),
       ),
     ),
   );
