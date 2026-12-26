@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/integrations_cubit.dart';
@@ -20,7 +21,7 @@ class IntegrationsScreen extends StatelessWidget {
     final strings = IntegrationsStrings.of(context);
     return switch (context.watch<IntegrationsCubit>().state) {
       IntegrationsLoading() => Center(
-        child: CircularProgressIndicator(semanticsLabel: strings.loading),
+        child: RealmSpinner(semanticsLabel: strings.loading),
       ),
       IntegrationsFailure(:final error) => Center(
         child: Column(
@@ -30,7 +31,7 @@ class IntegrationsScreen extends StatelessWidget {
             Text(strings.explain(error), textAlign: .center),
             Semantics(
               identifier: 'tavern_integrations_retry_button',
-              child: FilledButton(
+              child: RealmButton(
                 key: const ValueKey('tavern_integrations_retry_button'),
                 onPressed: context.read<IntegrationsCubit>().load,
                 child: Text(strings.retry),
@@ -50,10 +51,7 @@ class IntegrationsScreen extends StatelessWidget {
                 children: [
                   Semantics(
                     header: true,
-                    child: Text(
-                      strings.title,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
+                    child: Text(strings.title, style: context.texts.heading),
                   ),
                   Text(strings.intro),
                   if (!list.canSave) _Warning(strings.noMasterKey),
@@ -82,14 +80,13 @@ class _Warning extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Card(
+    final colors = context.colors;
+    return RealmCard(
       key: const ValueKey('tavern_integrations_warning'),
-      color: colors.errorContainer,
-      margin: .zero,
+      color: colors.dangerSoft,
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Text(text, style: TextStyle(color: colors.onErrorContainer)),
+        child: Text(text, style: TextStyle(color: colors.onDangerSoft)),
       ),
     );
   }
@@ -114,8 +111,8 @@ class _IntegrationTile extends StatelessWidget {
     final name = strings.provider(provider);
     final canChange = status.source != .environment;
     final edit = status.isConfigured ? strings.replace : strings.add;
-    return ListTile(
-      contentPadding: .zero,
+    return RealmTile(
+      padding: .zero,
       leading: Icon(_icon(provider)),
       title: Text(name),
       subtitle: Text.rich(
@@ -125,7 +122,7 @@ class _IntegrationTile extends StatelessWidget {
             if (isUnreadable)
               TextSpan(
                 text: '\n${strings.unreadable}',
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                style: TextStyle(color: context.colors.danger),
               ),
           ],
         ),
@@ -138,7 +135,7 @@ class _IntegrationTile extends StatelessWidget {
                   _button(
                     'delete',
                     '${strings.delete}: $name',
-                    Icons.delete_outlined,
+                    RealmIcons.delete,
                     () => confirmKeyDeletion(
                       context,
                       title: '${strings.delete}: $name',
@@ -148,7 +145,7 @@ class _IntegrationTile extends StatelessWidget {
                 _button(
                   'edit',
                   '$edit: $name',
-                  status.isConfigured ? Icons.edit_outlined : Icons.add,
+                  status.isConfigured ? RealmIcons.edit : RealmIcons.add,
                   canSave
                       ? () => askApiKey(
                           context,
@@ -174,7 +171,7 @@ class _IntegrationTile extends StatelessWidget {
     final id = 'tavern_integrations_${action}_${entry.status.provider.name}';
     return Semantics(
       identifier: id,
-      child: IconButton(
+      child: RealmIconButton(
         key: ValueKey(id),
         tooltip: label,
         icon: Icon(icon),
@@ -184,10 +181,10 @@ class _IntegrationTile extends StatelessWidget {
   }
 
   static IconData _icon(IntegrationProvider provider) => switch (provider) {
-    .aiLlm => Icons.auto_awesome_outlined,
-    .payments => Icons.credit_card_outlined,
-    .posFiscal => Icons.receipt_outlined,
-    .email => Icons.mail_outlined,
-    .sms => Icons.sms_outlined,
+    .aiLlm => RealmIcons.magicWand,
+    .payments => RealmIcons.creditCard,
+    .posFiscal => RealmIcons.receipt,
+    .email => RealmIcons.mail,
+    .sms => RealmIcons.chatDots,
   };
 }

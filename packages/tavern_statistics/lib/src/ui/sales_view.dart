@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -28,7 +29,6 @@ class _SalesViewState extends State<SalesView> {
   @override
   Widget build(BuildContext context) {
     final strings = StatisticsStrings.of(context);
-    final theme = Theme.of(context);
     final currencies = widget.statistics.currencies;
     if (currencies.isEmpty) {
       return Padding(
@@ -48,14 +48,13 @@ class _SalesViewState extends State<SalesView> {
         if (currencies.length > 1)
           Align(
             alignment: .centerLeft,
-            child: SegmentedButton<String>(
+            child: RealmSegments<String>(
               segments: [
                 for (final CurrencySalesDto(:currencyCode) in currencies)
-                  ButtonSegment(value: currencyCode, label: Text(currencyCode)),
+                  RealmSegment(value: currencyCode, child: Text(currencyCode)),
               ],
-              selected: {sales.currencyCode},
-              onSelectionChanged: (chosen) =>
-                  setState(() => _currency = chosen.single),
+              selected: sales.currencyCode,
+              onSelected: (chosen) => setState(() => _currency = chosen),
             ),
           ),
         _figures(strings, sales),
@@ -114,9 +113,7 @@ class _SalesViewState extends State<SalesView> {
           ),
         Text(
           strings.explanation,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          style: context.texts.small.copyWith(color: context.colors.inkSoft),
         ),
         const SizedBox(height: 4),
       ],

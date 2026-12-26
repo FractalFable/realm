@@ -1,8 +1,9 @@
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import '../cubit/sales_period.dart';
@@ -173,7 +174,7 @@ enum StatisticsStrings {
 
   /// Names a date without its year, such as `Dec 28`.
   String date(DateTime day) => switch (this) {
-    en => const DefaultMaterialLocalizations().formatShortMonthDay(day),
+    en => day.englishMonthDay,
     sl => '${day.day}. ${day.month}.',
   };
 

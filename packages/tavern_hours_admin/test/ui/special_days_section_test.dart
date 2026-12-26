@@ -55,12 +55,12 @@ void main() {
     await tap(tester, 'add_button');
     await tap(tester, 'first_day_button');
     await tester.tap(find.text('30'));
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Choose'));
     await tester.pumpAndSettle();
     expect(find.text('Last day: Wednesday, Dec 30, 2026'), findsOneWidget);
     await tap(tester, 'last_day_button');
     await tester.tap(find.text('31'));
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Choose'));
     await tester.pumpAndSettle();
     await enter(tester, 'note_sl_field', ' Dopust ');
     repository.errors.add(
@@ -87,7 +87,7 @@ void main() {
     await tap(tester, 'special_2026-12-25');
     await tap(tester, 'last_day_button');
     await tester.tap(find.text('26'));
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Choose'));
     await tester.pumpAndSettle();
     await tap(tester, 'open_switch');
     await enter(tester, 'opens_0_field', '18:00');
@@ -108,7 +108,7 @@ void main() {
     await tap(tester, 'special_2050-06-05');
     await tap(tester, 'first_day_button');
     await tester.tap(find.text('4'));
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Choose'));
     await tester.pumpAndSettle();
     await tap(tester, 'save_button');
     expect(repository.hours.specialDays.single.date, DateTime.utc(2050, 6, 4));

@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
@@ -31,13 +31,12 @@ void main() {
     addTearDown(cubit.close);
     unawaited(cubit.load());
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: MediaQuery.withClampedTextScaling(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: MediaQuery.withClampedTextScaling(
             minScaleFactor: textScale,
             child: BlocProvider.value(
               value: cubit,
@@ -64,7 +63,7 @@ void main() {
 
   testWidgets('goes to other days, weeks and months', (tester) async {
     await pump(tester);
-    IconButton next() => tester.widget(_key('next_button'));
+    RealmIconButton next() => tester.widget(_key('next_button'));
     expect(next().onPressed, isNull);
     expect(_key('now_button'), findsNothing);
     await tap(tester, _key('previous_button'));
@@ -107,7 +106,7 @@ void main() {
     expect(text(tester, 'paid'), '€1,400.50');
     repository.errors.add(offline);
     await tap(tester, _key('refresh_button'));
-    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.byKey(const ValueKey('realm_toast')), findsOneWidget);
     expect(text(tester, 'paid'), '€1,400.50');
   });
 

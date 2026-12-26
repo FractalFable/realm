@@ -1,6 +1,7 @@
 import 'dart:math';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -79,9 +80,8 @@ class _SalesChartState extends State<SalesChart> {
   @override
   Widget build(BuildContext context) {
     final strings = StatisticsStrings.of(context);
-    final theme = Theme.of(context);
-    return Card.outlined(
-      margin: EdgeInsets.zero,
+    final style = RealmStyle.of(context);
+    return RealmCard(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -92,21 +92,18 @@ class _SalesChartState extends State<SalesChart> {
                 Expanded(
                   child: Semantics(
                     header: true,
-                    child: Text(
-                      widget.title,
-                      style: theme.textTheme.titleMedium,
-                    ),
+                    child: Text(widget.title, style: context.texts.name),
                   ),
                 ),
                 statisticsControl(
                   '${widget.id}_table_button',
-                  (key) => IconButton(
+                  (key) => RealmIconButton(
                     key: key,
                     tooltip:
                         '${widget.title}: '
                         '${_isTable ? strings.asChart : strings.asTable}',
                     icon: Icon(
-                      _isTable ? Icons.bar_chart : Icons.table_rows_outlined,
+                      _isTable ? RealmIcons.chartBarFilled : RealmIcons.rows,
                     ),
                     onPressed: () => setState(() => _isTable = !_isTable),
                   ),
@@ -114,12 +111,12 @@ class _SalesChartState extends State<SalesChart> {
               ],
             ),
             if (_isTable)
-              ..._table(theme, strings)
+              ..._table(style, strings)
             else ...[
-              _inWords(theme, strings),
+              _inWords(style, strings),
               const SizedBox(height: 12),
               // The words above and the table say the same.
-              ExcludeSemantics(child: _chart(theme, strings)),
+              ExcludeSemantics(child: _chart(style, strings)),
             ],
           ],
         ),
@@ -127,7 +124,7 @@ class _SalesChartState extends State<SalesChart> {
     );
   }
 
-  Widget _inWords(ThemeData theme, StatisticsStrings strings) {
+  Widget _inWords(RealmStyle style, StatisticsStrings strings) {
     final columns = widget.columns;
     var best = 0;
     for (final (i, column) in columns.indexed) {
@@ -142,7 +139,7 @@ class _SalesChartState extends State<SalesChart> {
         children: [
           TextSpan(
             text: strings.price(_money(sales.amount)),
-            style: theme.textTheme.titleMedium,
+            style: context.texts.name,
           ),
           TextSpan(
             text:
@@ -151,13 +148,11 @@ class _SalesChartState extends State<SalesChart> {
           ),
         ],
       ),
-      style: theme.textTheme.bodyMedium?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
+      style: context.texts.body.copyWith(color: context.colors.inkSoft),
     );
   }
 
-  List<Widget> _table(ThemeData theme, StatisticsStrings strings) => [
+  List<Widget> _table(RealmStyle style, StatisticsStrings strings) => [
     for (final (:name, tick: _, :sales) in widget.columns)
       if (sales != SalesDto.none)
         MergeSemantics(
@@ -174,13 +169,13 @@ class _SalesChartState extends State<SalesChart> {
                     children: [
                       TextSpan(
                         text: '${_count(strings, sales.orders)}   ',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                        style: context.texts.small.copyWith(
+                          color: context.colors.inkSoft,
                         ),
                       ),
                       TextSpan(
                         text: strings.price(_money(sales.amount)),
-                        style: theme.textTheme.bodyMedium?.copyWith(
+                        style: context.texts.body.copyWith(
                           fontFeatures: const [.tabularFigures()],
                         ),
                       ),
@@ -208,14 +203,12 @@ class _SalesChartState extends State<SalesChart> {
     return widest + 8;
   }
 
-  Widget _chart(ThemeData theme, StatisticsStrings strings) {
+  Widget _chart(RealmStyle style, StatisticsStrings strings) {
     final columns = widget.columns;
     final half = halfAxis(
       columns.map((column) => column.sales.amount).reduce(max),
     );
-    final small = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
+    final small = context.texts.small.copyWith(color: context.colors.inkSoft);
     final tickWidth = _tickWidth(context, small);
     final ticks = [
       for (final (i, column) in columns.indexed)
@@ -279,8 +272,8 @@ class _SalesChartState extends State<SalesChart> {
                                 column.sales.amount / (half * 2),
                             ],
                             chosen: _chosen,
-                            color: theme.colorScheme.primary,
-                            lines: theme.colorScheme.outlineVariant,
+                            color: context.colors.brand,
+                            lines: context.colors.line,
                           ),
                         ),
                       ),
