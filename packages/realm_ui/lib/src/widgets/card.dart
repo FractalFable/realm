@@ -62,7 +62,8 @@ class RealmCard extends StatelessWidget {
             borderRadius: Leaf.card,
             child: onPressed == null
                 ? Semantics(
-                    container: selected != null,
+                    // Heard apart from the card next to it.
+                    container: true,
                     selected: selected,
                     child: content,
                   )

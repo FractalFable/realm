@@ -665,20 +665,24 @@ class CardDetailSheet extends StatelessWidget {
     CardCatalog? catalog,
   }) => showRealmDialog<void>(
     context: context,
-    builder: (dialogContext) => ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 520, maxHeight: 720),
-      child: Semantics(
-        role: SemanticsRole.dialog,
-        scopesRoute: true,
-        namesRoute: true,
-        explicitChildNodes: true,
-        label: card.name,
-        child: RealmCard(
-          margin: const EdgeInsets.all(16),
-          child: CardDetailSheet(
-            card: card,
-            catalog: catalog,
-            onClose: () => Navigator.of(dialogContext).pop(),
+    builder: (dialogContext) => SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520, maxHeight: 720),
+          child: Semantics(
+            role: SemanticsRole.dialog,
+            scopesRoute: true,
+            namesRoute: true,
+            explicitChildNodes: true,
+            label: card.name,
+            child: RealmCard(
+              margin: const EdgeInsets.all(16),
+              child: CardDetailSheet(
+                card: card,
+                catalog: catalog,
+                onClose: () => Navigator.of(dialogContext).pop(),
+              ),
+            ),
           ),
         ),
       ),

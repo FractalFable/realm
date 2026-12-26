@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import 'language_strings.dart';
@@ -34,10 +35,7 @@ class MoreLanguages extends StatelessWidget {
       crossAxisAlignment: .start,
       spacing: 8,
       children: [
-        Text(
-          strings.moreLanguages,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
+        Text(strings.moreLanguages, style: context.texts.small),
         Wrap(
           spacing: 8,
           runSpacing: 4,
@@ -45,10 +43,10 @@ class MoreLanguages extends StatelessWidget {
             for (final language in others)
               Semantics(
                 identifier: '${prefix}_add_${language.name}',
-                child: ActionChip(
+                child: RealmChip.action(
                   key: ValueKey('${prefix}_add_${language.name}'),
-                  avatar: const Icon(Icons.add),
-                  label: Text(strings.add(language)),
+                  icon: const Icon(RealmIcons.add),
+                  child: Text(strings.add(language)),
                   onPressed: () => onAdd(language),
                 ),
               ),

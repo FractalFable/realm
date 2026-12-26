@@ -18,12 +18,14 @@ class RealmSelect<T> extends StatefulWidget {
     required this.onChanged,
     super.key,
     this.label,
+    this.hint,
     this.helper,
     this.error,
     this.validator,
   });
 
-  /// What is chosen, or `null` for nothing yet.
+  /// What is chosen, or `null` for nothing yet. The field shows a new choice
+  /// once it is built again with it.
   final T? value;
 
   /// What people can choose.
@@ -35,6 +37,9 @@ class RealmSelect<T> extends StatefulWidget {
 
   /// What to choose.
   final String? label;
+
+  /// Is there while nothing is chosen.
+  final String? hint;
 
   /// Says more, below the field.
   final String? helper;
@@ -123,12 +128,14 @@ class _RealmSelectState<T> extends State<RealmSelect<T>> {
               suffix: const Icon(RealmIcons.chevronDown),
               child: DefaultTextStyle(
                 style: context.texts.body.copyWith(
-                  color: isEnabled ? null : context.colors.inkSoft,
+                  color: isEnabled && chosen != null
+                      ? null
+                      : context.colors.inkSoft,
                 ),
                 maxLines: 2,
                 overflow: .ellipsis,
                 // As high as a line of text, also while nothing is chosen.
-                child: chosen?.child ?? const Text(' '),
+                child: chosen?.child ?? Text(widget.hint ?? ' '),
               ),
             ),
           ),

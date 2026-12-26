@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/weather_cubit.dart';
 import '../weather_day.dart';
@@ -31,14 +32,10 @@ class WeatherDayButton extends StatelessWidget {
     final id = 'tavern_weather_day_${day.weekday}';
     return Semantics(
       identifier: id,
-      child: TextButton.icon(
+      child: RealmButton.quiet(
         key: ValueKey(id),
-        style: TextButton.styleFrom(
-          foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-          minimumSize: const Size(48, 48),
-        ),
         icon: Icon(weatherIcon(weather.kind)),
-        label: Text(
+        child: Text(
           [strings.range(weather), ?rain].join(' · '),
           semanticsLabel: [
             '${strings.weather}: ${strings.kind(weather.kind)}',
@@ -46,7 +43,7 @@ class WeatherDayButton extends StatelessWidget {
             ?rain,
           ].join(', '),
         ),
-        onPressed: () => showDialog<void>(
+        onPressed: () => showRealmDialog<void>(
           context: context,
           builder: (_) => _HoursDialog(weather: weather, dayName: dayName),
         ),
@@ -64,17 +61,16 @@ class _HoursDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = WeatherStrings.of(context);
-    return AlertDialog(
+    return RealmDialog(
       key: const ValueKey('tavern_weather_dialog'),
       title: Text(dayName),
-      scrollable: true,
       content: Column(
         children: [for (final hours in weather.hours) _row(context, hours)],
       ),
       actions: [
         Semantics(
           identifier: 'tavern_weather_close_button',
-          child: TextButton(
+          child: RealmButton.quiet(
             key: const ValueKey('tavern_weather_close_button'),
             onPressed: () => Navigator.pop(context),
             child: Text(strings.close),
@@ -86,7 +82,6 @@ class _HoursDialog extends StatelessWidget {
 
   Widget _row(BuildContext context, WeatherHours hours) {
     final strings = WeatherStrings.of(context);
-    final theme = Theme.of(context);
     final weather = hours.weather;
     return MergeSemantics(
       child: Padding(
@@ -94,32 +89,26 @@ class _HoursDialog extends StatelessWidget {
         child: Row(
           spacing: 12,
           children: [
-            Icon(
-              weatherIcon(weather.kind),
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+            Icon(weatherIcon(weather.kind), color: context.colors.inkSoft),
             Expanded(
               child: Column(
                 crossAxisAlignment: .start,
                 children: [
-                  Text(hours.time, style: theme.textTheme.bodyLarge),
+                  Text(hours.time, style: context.texts.body),
                   Text(
                     [
                       strings.kind(weather.kind),
                       ?strings.millimeters(weather.precipitation),
                       strings.windSpeed(weather.windSpeed),
                     ].join(' · '),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                    style: context.texts.small.copyWith(
+                      color: context.colors.inkSoft,
                     ),
                   ),
                 ],
               ),
             ),
-            Text(
-              '${weather.temperature.round()}°',
-              style: theme.textTheme.titleMedium,
-            ),
+            Text('${weather.temperature.round()}°', style: context.texts.name),
           ],
         ),
       ),

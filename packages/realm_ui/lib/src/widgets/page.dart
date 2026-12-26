@@ -245,6 +245,8 @@ class RealmNavBar extends StatelessWidget {
           children: [
             for (final (index, destination) in destinations.indexed)
               Expanded(
+                // Its own state, also when another one appears before it.
+                key: ValueKey(destination.label),
                 child: _NavItem(
                   destination: destination,
                   isSelected: index == selected,
@@ -296,6 +298,8 @@ class RealmNavRail extends StatelessWidget {
                   children: [
                     for (final (index, destination) in destinations.indexed)
                       _NavItem(
+                        // Its own state, also when another one appears before it.
+                        key: ValueKey(destination.label),
                         destination: destination,
                         isSelected: index == selected,
                         onPressed: () => onSelected(index),
@@ -317,6 +321,7 @@ class _NavItem extends StatelessWidget {
     required this.destination,
     required this.isSelected,
     required this.onPressed,
+    super.key,
   });
 
   final RealmDestination destination;
