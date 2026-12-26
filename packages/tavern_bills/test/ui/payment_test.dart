@@ -173,6 +173,9 @@ void main() {
       await checkEverywhere(tester, repository, () async {
         await tap(tester, 'open_1');
         await tap(tester, 'part_$part');
+        // Back to the top, or half a chip counts as too small.
+        await tester.ensureVisible(key('due'));
+        await tester.pumpAndSettle();
       });
     }
     await checkEverywhere(tester, repository, () async {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -228,13 +229,6 @@ class FakeBillRepository implements BillRepository {
         if (bill == null || order == null || line?.quantity != seen) {
           return refused('items', 'changed');
         }
-        OrderLineDto part(int quantity) => OrderLineDto(
-          name: line!.name,
-          quantity: quantity,
-          unitPrice: line.unitPrice,
-          options: line.options,
-          position: position,
-        );
         final price = Money(
           minorUnits: line!.unitPrice.minorUnits * quantity,
           currencyCode: line.unitPrice.currencyCode,
@@ -248,7 +242,7 @@ class FakeBillRepository implements BillRepository {
             if (other != line)
               other
             else if (quantity < seen)
-              part(seen - quantity),
+              line.withQuantity(seen - quantity),
         ];
         final changed = OrderDto(
           id: order.id,
@@ -260,7 +254,7 @@ class FakeBillRepository implements BillRepository {
           note: order.note,
           total: order.total - price,
           takenBy: order.takenBy,
-          removed: [...order.removed, part(quantity)],
+          removed: [...order.removed, line.withQuantity(quantity)],
         );
         _put(
           bill,
@@ -272,6 +266,59 @@ class FakeBillRepository implements BillRepository {
         );
         return null;
       });
+
+  @override
+  Future<ApiResult<void>> discount(DiscountBillRequest request) => _change(() {
+    final DiscountBillRequest(:billId, :percentOff, :seenTotal) = request;
+    final bill = _find((bill) => bill.id == billId);
+    if (bill == null) {
+      return _refusedReversal('bill', 'closed');
+    }
+    OrderDto changed(OrderDto order) {
+      final lines = [
+        for (final line in order.lines)
+          if (request.lines.contains((
+            orderId: order.id,
+            position: line.position,
+          )))
+            line.withPercentOff(percentOff)
+          else
+            line,
+      ];
+      return OrderDto(
+        id: order.id,
+        number: order.number,
+        table: order.table,
+        status: order.status,
+        placedAt: order.placedAt,
+        lines: lines,
+        note: order.note,
+        total: Money(
+          minorUnits: lines.fold(
+            0,
+            (sum, line) => sum + line.unitPrice.minorUnits * line.quantity,
+          ),
+          currencyCode: order.total.currencyCode,
+        ),
+        takenBy: order.takenBy,
+        removed: order.removed,
+      );
+    }
+
+    final orders = [for (final order in bill.orders) changed(order)];
+    if (listEquals(orders, bill.orders)) {
+      return null;
+    }
+    if (bill.total != seenTotal) {
+      return _refusedReversal('items', 'changed');
+    }
+    final paid = bill.total.minorUnits - bill.due.minorUnits;
+    if (orders.fold(0, (sum, order) => sum + order.total.minorUnits) < paid) {
+      return _paymentsConflict;
+    }
+    _put(bill, orders: orders);
+    return null;
+  });
 
   @override
   Future<ApiResult<void>> finishMoneyBack(String id) => _change(() {

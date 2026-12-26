@@ -1089,6 +1089,24 @@ async function removeItem(staff, number) {
   await staff.page.screenshot({ path: join(outDir, 'removed_board.png') });
 }
 
+/** Eva's beer costs half, and then as much as before. */
+async function discountBill(staff) {
+  await staff.tap('tavern_staff_nav_bills');
+  await staff.tap('tavern_bills_open_Eva');
+  await staff.tap('tavern_bills_discount_button');
+  await staff.tap('tavern_bills_percent_50');
+  await staff.sees('The bill then comes to €1.90.');
+  await staff.page.screenshot({ path: join(outDir, 'discount.png') });
+  await staff.tap('tavern_bills_confirm_button');
+  await staff.sees('Discount: 50 %');
+  await staff.sees('instead of €3.80');
+  await staff.page.screenshot({ path: join(outDir, 'discounted_bill.png') });
+  await staff.tap('tavern_bills_discount_button');
+  await staff.tap('tavern_bills_no_discount_button');
+  await staff.seesNo('instead of €3.80');
+  await staff.tap('tavern_bills_close_button');
+}
+
 /** Everything costs half all day, for guests too, until the admin deletes that. */
 async function haveHappyHour(browser, guestUrl, staff) {
   const shoot = (who, name) => who.page.screenshot({ path: join(outDir, `happy_${name}.png`) });
@@ -1117,7 +1135,7 @@ async function haveHappyHour(browser, guestUrl, staff) {
   await staff.tap(`tavern_menu_admin_happy_hour_menu_${id}`);
   await staff.tap('tavern_menu_admin_delete');
   await staff.tap('tavern_menu_admin_confirm_button');
-  await staff.page.getByText('−50 %').waitFor({ state: 'detached', timeout: 10000 });
+  await staff.seesNo('−50 %');
 }
 
 const outDir = join(root, 'build/preview/order_e2e');
@@ -1573,6 +1591,7 @@ try {
   await takeOrder(staff, tables[0].id, deployed ? 3 : 7);
   await removeItem(staff, deployed ? 3 : 7);
   await takeOrderByName(staff);
+  await discountBill(staff);
   await importMenu(staff);
 
   // The server has seen how the calls to the other services went.

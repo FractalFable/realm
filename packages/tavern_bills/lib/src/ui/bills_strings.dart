@@ -102,6 +102,13 @@ enum BillsStrings {
         'Tell the bar or the kitchen if somebody may be making it already.',
     removeLast: 'Nothing else is left of this order, so it will be cancelled.',
     removePaid: 'The guests have already paid for more than what would stay on this bill, so this cannot be removed. Undo a payment first, or record a refund once the bill is paid.',
+    discount: 'Discount',
+    discountAdvice: 'It is off what things cost when they were ordered. What guests order later costs the same as always.',
+    percentOff: 'How much less, in percent',
+    wrongPercent: 'Enter a whole number from 1 to 100.',
+    noDiscount: 'No discount',
+    discountPaid: 'The guests have already paid more than this bill would come to. Undo a payment first, or record a refund once the bill is paid.',
+    discountAll: 'Nothing is left to pay then. The bill closes once everything is served, and you cannot take this back after that.',
     reversalUnclear:
         'We could not reach the server. Look at the bill before you try again.',
   ),
@@ -196,6 +203,13 @@ enum BillsStrings {
     removeInMaking: 'Povejte v baru ali kuhinji, če to morda že pripravljajo.',
     removeLast: 'Od tega naročila ne ostane nič drugega, zato bo preklicano.',
     removePaid: 'Gostje so že plačali več, kot bi ostalo na tem računu, zato tega ni mogoče odstraniti. Najprej razveljavite plačilo ali zabeležite vračilo, ko je račun plačan.',
+    discount: 'Popust',
+    discountAdvice: 'Popust velja na ceno ob naročilu. Kar gostje naročijo pozneje, stane enako kot vedno.',
+    percentOff: 'Koliko manj, v odstotkih',
+    wrongPercent: 'Vnesite celo število od 1 do 100.',
+    noDiscount: 'Brez popusta',
+    discountPaid: 'Gostje so že plačali več, kot bi znašal ta račun. Najprej razveljavite plačilo ali zabeležite vračilo, ko je račun plačan.',
+    discountAll: 'Potem ni treba plačati ničesar. Račun se zapre, ko je vse postreženo, in tega potem ne morete več preklicati.',
     reversalUnclear:
         'Strežnik ni dosegljiv. Poglejte račun, preden poskusite znova.',
   );
@@ -272,6 +286,13 @@ enum BillsStrings {
     required this.removeInMaking,
     required this.removeLast,
     required this.removePaid,
+    required this.discount,
+    required this.discountAdvice,
+    required this.percentOff,
+    required this.wrongPercent,
+    required this.noDiscount,
+    required this.discountPaid,
+    required this.discountAll,
   });
 
   final String title;
@@ -356,6 +377,13 @@ enum BillsStrings {
   final String removeInMaking;
   final String removeLast;
   final String removePaid;
+  final String discount;
+  final String discountAdvice;
+  final String percentOff;
+  final String wrongPercent;
+  final String noDiscount;
+  final String discountPaid;
+  final String discountAll;
 
   /// The texts in the language of the device, or in English.
   static BillsStrings of(BuildContext context) =>
@@ -497,6 +525,7 @@ enum BillsStrings {
           currencyCode: currencyCode,
         ),
       ),
+    if (line.percentOff case final percent?) discounted(percent),
   ].join('\n');
 
   /// Says that something cost [price] before a discount.
@@ -530,6 +559,25 @@ enum BillsStrings {
   /// What to tell the waiter if something could not be removed.
   String explainRemoval(ApiError error) => switch (error.fieldErrors) {
     {'payments': _} => removePaid,
+    {'bill': 'closed'} => gone,
+    _ => error.code == .notFound ? changed : explain(error),
+  };
+
+  /// What a bill comes to with a discount that somebody is about to give.
+  String billWouldBe(Money total) => switch (this) {
+    en => 'The bill then comes to ${price(total)}.',
+    sl => 'Račun potem znaša ${price(total)}.',
+  };
+
+  /// Says that a discount is on the bill, or with 0 that it is gone.
+  String discounted(int percentOff) => switch (this) {
+    _ when percentOff == 0 => noDiscount,
+    _ => '$discount: $percentOff %',
+  };
+
+  /// What to tell the waiter if a discount was not possible.
+  String explainDiscount(ApiError error) => switch (error.fieldErrors) {
+    {'payments': _} => discountPaid,
     {'bill': 'closed'} => gone,
     _ => error.code == .notFound ? changed : explain(error),
   };
