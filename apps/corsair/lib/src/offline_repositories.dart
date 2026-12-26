@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
@@ -21,17 +22,20 @@ AppBranding defaultCorsairBranding() =>
 /// repositories avoid unauthenticated requests and open live sockets only when
 /// a session is active.
 final class CorsairSessionStatus extends ChangeNotifier {
-  bool _isSignedIn = false;
+  String? _accountId;
 
   /// Whether a player session is currently active.
-  bool get isSignedIn => _isSignedIn;
+  bool get isSignedIn => _accountId != null;
 
-  /// Updates [isSignedIn] and notifies listeners if the value changed.
-  set isSignedIn(bool value) {
-    if (_isSignedIn == value) {
+  /// The account of the active session, or `null` when signed out.
+  String? get accountId => _accountId;
+
+  /// Updates [accountId] and notifies listeners if the value changed.
+  set accountId(String? value) {
+    if (_accountId == value) {
       return;
     }
-    _isSignedIn = value;
+    _accountId = value;
     notifyListeners();
   }
 }
@@ -51,6 +55,7 @@ final class CorsairDependencies {
     required this.lobbyRepository,
     this.initialCatalog,
     this.matchRepository,
+    this.localMatches,
     this.branding,
     this.sessionStatus,
     this.onDispose,
@@ -64,6 +69,7 @@ final class CorsairDependencies {
     PlayerAuthRepository? authRepository,
     LobbyRepository? lobbyRepository,
     MatchSessionRepository? matchRepository,
+    LocalMatchStore? localMatches,
     AppBranding? branding,
   }) {
     final defaultCatalog = buildDefaultCorsairCatalog();
@@ -81,6 +87,7 @@ final class CorsairDependencies {
       authRepository: authRepository ?? FakePlayerAuthRepository(),
       lobbyRepository: fakeLobby,
       matchRepository: fakeMatch,
+      localMatches: localMatches,
       branding: branding,
       onDispose: () {
         if (lobbyRepository == null && fakeLobby is FakeLobbyRepository) {
@@ -98,17 +105,21 @@ final class CorsairDependencies {
   /// offline fallback to local starter decks and solo play when signed out or
   /// when the backend is unreachable.
   ///
-  /// Closes [api] at the end. [catalog] comes from [loadServerCatalog].
+  /// Closes [api] at the end. [catalog] comes from [loadServerCatalog]. Decks
+  /// and the match that is going on stay in [storage].
   factory CorsairDependencies.live(
     ClientEndpointConfig config, {
     required ApiClient api,
     required CardCatalog catalog,
+    required AppStorage storage,
     AppBranding? branding,
   }) {
     final live = LiveConnection(config: config, path: lobbyLiveUpdatesPath);
     final matchRepository = WebSocketMatchRepository(config);
     final sessionStatus = CorsairSessionStatus();
-    final localDecks = LocalDeckRepository(catalog: catalog);
+    final localDecks = LocalDeckRepository(catalog: catalog, storage: storage);
+    final accountDecks = AccountDeckCopy(storage);
+    final localMatches = LocalMatchStore(storage);
     final lobbyRepository = OfflineFallbackLobbyRepository(
       remote: ApiLobbyRepository(api: api, live: live),
       sessionStatus: sessionStatus,
@@ -123,13 +134,18 @@ final class CorsairDependencies {
       deckRepository: OfflineFallbackDeckRepository(
         remote: ApiDeckRepository(api),
         local: localDecks,
+        accountDecks: accountDecks,
+        storage: storage,
         sessionStatus: sessionStatus,
       ),
       authRepository: OfflineFallbackAuthRepository(
         remote: ApiPlayerAuthRepository(api),
+        accountDecks: accountDecks,
+        localMatches: localMatches,
       ),
       lobbyRepository: lobbyRepository,
       matchRepository: matchRepository,
+      localMatches: localMatches,
       branding: branding,
       sessionStatus: sessionStatus,
       onDispose: () {
@@ -158,6 +174,10 @@ final class CorsairDependencies {
 
   /// Optional WebSocket transport for authoritative online matches.
   final MatchSessionRepository? matchRepository;
+
+  /// Where an unfinished solo match stays when the page closes, or `null` to
+  /// forget it.
+  final LocalMatchStore? localMatches;
 
   /// Optional white-label branding override (defaults to neutral Corsair).
   final AppBranding? branding;
@@ -205,9 +225,28 @@ bool _isBackendUnavailable(ApiError error) => switch (error.code) {
 
 /// Wraps a remote [PlayerAuthRepository] so initial bootstrap degrades
 /// gracefully to offline signed-out mode when no backend is reachable.
+///
+/// What this device keeps of an account goes when the player signs out or
+/// somebody else signs in. It stays when a session ends by itself.
 final class const OfflineFallbackAuthRepository({
   required final PlayerAuthRepository remote,
+  final AccountDeckCopy? accountDecks,
+  final LocalMatchStore? localMatches,
 }) implements PlayerAuthRepository {
+  void _forget() {
+    accountDecks?.forget();
+    localMatches?.forgetAll();
+  }
+
+  ApiResult<SessionDto> _forgetOthers(ApiResult<SessionDto> result) {
+    final owner = accountDecks?.owner;
+    if (result case Ok(value: final session)
+        when owner != null && owner != session.accountId) {
+      _forget();
+    }
+    return result;
+  }
+
   @override
   Future<ApiResult<CorsairConfigDto>> loadConfig() async {
     final result = await remote.loadConfig();
@@ -234,7 +273,8 @@ final class const OfflineFallbackAuthRepository({
   Future<ApiResult<SessionDto>> signIn({
     required String email,
     required String password,
-  }) => remote.signIn(email: email, password: password);
+  }) async =>
+      _forgetOthers(await remote.signIn(email: email, password: password));
 
   @override
   Future<ApiResult<SessionDto>> register({
@@ -242,15 +282,23 @@ final class const OfflineFallbackAuthRepository({
     required String password,
     required String handle,
     String? inviteCode,
-  }) => remote.register(
-    email: email,
-    password: password,
-    handle: handle,
-    inviteCode: inviteCode,
+  }) async => _forgetOthers(
+    await remote.register(
+      email: email,
+      password: password,
+      handle: handle,
+      inviteCode: inviteCode,
+    ),
   );
 
   @override
-  Future<ApiResult<EmptyPayload>> signOut() => remote.signOut();
+  Future<ApiResult<EmptyPayload>> signOut() async {
+    final result = await remote.signOut();
+    if (result.isOk) {
+      _forget();
+    }
+    return result;
+  }
 
   @override
   Future<ApiResult<PlayerProfileDto>> loadProfile() => remote.loadProfile();
@@ -261,42 +309,267 @@ final class const OfflineFallbackAuthRepository({
   ) => remote.updateProfile(request);
 }
 
-/// Wraps a remote [DeckRepository] with [LocalDeckRepository] fallback when
-/// signed out or when the backend cannot be reached.
-final class const OfflineFallbackDeckRepository({
+/// The decks of the account as the server last had them, to play with when it
+/// cannot be reached.
+final class AccountDeckCopy(final AppStorage _storage) {
+  static const _name = 'account_decks';
+
+  /// Goes up each time the copy is forgotten, so that an answer from before does
+  /// not bring it back.
+  int get generation => _generation;
+  int _generation = 0;
+
+  /// Whose decks these are, or `null` if there is no copy.
+  String? get owner => _load()?.owner;
+
+  /// The decks, or none.
+  List<SavedDeckDto> get decks => _load()?.decks ?? const [];
+
+  ({String owner, List<SavedDeckDto> decks})? _load() {
+    final text = _storage.read(_name);
+    if (text == null) {
+      return null;
+    }
+    try {
+      final json = jsonDecode(text) as Map<String, Object?>;
+      return (
+        owner: json['owner']! as String,
+        decks: DeckListResponse.fromJson(json).decks,
+      );
+      // Damaged, or from another version, whatever is wrong with it.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Keeps [decks] of [owner] instead of the last ones.
+  void save(String owner, List<SavedDeckDto> decks) {
+    final text = jsonEncode({
+      ...DeckListResponse(decks: decks).toJson(),
+      'owner': owner,
+    });
+    if (!_storage.write(_name, text)) {
+      _storage.remove(_name); // Better none than old ones.
+    }
+  }
+
+  /// Forgets the decks.
+  void forget() {
+    _generation++;
+    _storage.remove(_name);
+  }
+}
+
+/// Wraps a remote [DeckRepository] with a fallback to this device when signed
+/// out or when the backend cannot be reached.
+///
+/// Decks that a player makes without an account are in [local]. Those made for
+/// an account while the server could not be reached are apart from them, one
+/// place for each account, so that nobody else gets them. Both move to the
+/// account as soon as it is signed in and the server answers.
+final class OfflineFallbackDeckRepository({
   required final DeckRepository remote,
   required final LocalDeckRepository local,
   required final CorsairSessionStatus sessionStatus,
+  final AccountDeckCopy? accountDecks,
+  AppStorage? storage,
 }) implements DeckRepository {
+  static const _copySuffix = ' (offline copy)';
+  static const _maxNameLength = 80;
+
+  final AppStorage _storage = storage ?? MemoryAppStorage();
+  late final AccountDeckCopy _copy = accountDecks ?? AccountDeckCopy(_storage);
+
+  Future<void>? _moving;
+
+  /// The names that decks from this device have in the account.
+  final Map<String, String> _moved = {};
+
+  /// The account that the player uses, also while the server is gone.
+  String? get _owner => sessionStatus.accountId ?? _copy.owner;
+
+  LocalDeckRepository _unsentOf(String owner) => LocalDeckRepository(
+    catalog: local.catalog,
+    initialDecks: const [],
+    storage: _storage,
+    storageName: 'decks.$owner',
+  );
+
   @override
   Future<ApiResult<List<SavedDeckDto>>> listDecks() async {
-    if (!sessionStatus.isSignedIn) {
-      return await local.listDecks();
+    final account = sessionStatus.accountId;
+    if (account == null) {
+      return await _listOffline();
     }
+    final generation = _copy.generation;
+    await _moveToAccount(account);
     final result = await remote.listDecks();
-    return switch (result) {
-      Ok() => result,
-      Err(:final error)
-          when _isBackendUnavailable(error) || error.code == .unauthorized =>
-        await local.listDecks(),
-      Err() => result,
-    };
+    switch (result) {
+      case Ok(:final value):
+        if (generation == _copy.generation) {
+          _copy.save(account, value);
+        }
+        // With those that the server did not take.
+        return Ok([
+          ...value,
+          ..._unsentOf(account).ownDecks,
+          ...local.ownDecks,
+        ]);
+      case Err(:final error)
+          when _isBackendUnavailable(error) || error.code == .unauthorized:
+        return await _listOffline();
+      case Err():
+        return result;
+    }
+  }
+
+  Future<ApiResult<List<SavedDeckDto>>> _listOffline() async {
+    final owner = _owner;
+    return (await local.listDecks()).map(
+      (decks) => [
+        if (owner != null) ...[..._copy.decks, ..._unsentOf(owner).ownDecks],
+        ...decks,
+      ],
+    );
+  }
+
+  /// One at a time, or the same decks would move twice.
+  Future<void> _moveToAccount(String account) =>
+      _moving ??= _move(account).whenComplete(() => _moving = null);
+
+  Future<void> _move(String account) async {
+    for (final source in [_unsentOf(account), local]) {
+      for (final deck in source.ownDecks) {
+        if (sessionStatus.accountId != account) {
+          return;
+        }
+        final result = await remote.saveDeck(
+          SaveDeckRequest(
+            name: deck.name,
+            leaderId: deck.leaderId,
+            mainDeck: deck.mainDeck,
+          ),
+        );
+        switch (result) {
+          case Ok(:final value):
+            _moved[deck.id] = value.id;
+            source.forgetOwn(deck.id, ifSavedAt: deck.updatedAt);
+          case Err(:final error) when _isBackendUnavailable(error):
+            return;
+          case Err():
+            break;
+        }
+      }
+    }
   }
 
   @override
   Future<ApiResult<SavedDeckDto>> saveDeck(SaveDeckRequest request) async {
-    if (!sessionStatus.isSignedIn) {
-      return await local.saveDeck(request);
+    final account = sessionStatus.accountId;
+    if (account == null) {
+      return await _saveOffline(request);
     }
-    return await remote.saveDeck(request);
+    await _moving;
+    final generation = _copy.generation;
+    final id = request.id;
+    final result = await remote.saveDeck(
+      _withId(request, id != null && local.isLocalId(id) ? _movedId(id) : id),
+    );
+    switch (result) {
+      case Ok(:final value):
+        if (id != null) {
+          _unsentOf(account).forgetOwn(id);
+          local.forgetOwn(id);
+        }
+        if (generation == _copy.generation && _copy.owner == account) {
+          _copy.save(account, [
+            for (final deck in _copy.decks)
+              if (deck.id != value.id) deck,
+            value,
+          ]);
+        }
+        return result;
+      case Err(:final error)
+          when error.code == .networkError || error.code == .serviceUnavailable:
+        return await _saveOffline(request);
+      case Err():
+        return result;
+    }
   }
+
+  /// A starter deck can be changed again and again, each time as a new deck.
+  String? _movedId(String id) => local.isSeedId(id) ? null : _moved[id];
+
+  Future<ApiResult<SavedDeckDto>> _saveOffline(SaveDeckRequest request) {
+    final owner = _owner;
+    final id = request.id;
+    final isLocal = id != null && local.isLocalId(id);
+    if (owner == null ||
+        (isLocal && local.ownDecks.any((deck) => deck.id == id))) {
+      return local.saveDeck(isLocal ? request : _withId(request, null));
+    }
+    final unsent = _unsentOf(owner);
+    if (isLocal && unsent.ownDecks.any((deck) => deck.id == id)) {
+      return unsent.saveDeck(request);
+    }
+    if (id == null || isLocal) {
+      return unsent.saveDeck(_withId(request, null));
+    }
+    // A deck of the account stays as it is on the server, because it can have
+    // changed there. What the player saves is a deck of its own.
+    final name = request.name.trim();
+    const room = _maxNameLength - _copySuffix.length;
+    final start = name.length > room ? name.substring(0, room) : name;
+    return unsent.saveDeck(_withId(request, null, name: '$start$_copySuffix'));
+  }
+
+  static SaveDeckRequest _withId(
+    SaveDeckRequest request,
+    String? id, {
+    String? name,
+  }) => SaveDeckRequest(
+    id: id,
+    name: name ?? request.name,
+    leaderId: request.leaderId,
+    mainDeck: request.mainDeck,
+  );
 
   @override
   Future<ApiResult<EmptyPayload>> deleteDeck(String id) async {
-    if (!sessionStatus.isSignedIn) {
+    await _moving;
+    final owner = _owner;
+    if (owner != null) {
+      final unsent = _unsentOf(owner);
+      if (unsent.ownDecks.any((deck) => deck.id == id)) {
+        return await unsent.deleteDeck(id);
+      }
+    }
+    final movedId = _moved[id];
+    if (local.isLocalId(id) && (movedId == null || local.isSeedId(id))) {
       return await local.deleteDeck(id);
     }
-    return await remote.deleteDeck(id);
+    if (!sessionStatus.isSignedIn) {
+      return Err(
+        ApiError(
+          code: .unauthorized,
+          message:
+              'This deck is in your account. Connect to the server and sign in '
+              'to delete it.',
+        ),
+      );
+    }
+    final generation = _copy.generation;
+    final remoteId = movedId ?? id;
+    final result = await remote.deleteDeck(remoteId);
+    if (_copy.owner case final owner?
+        when result.isOk && generation == _copy.generation) {
+      _copy.save(owner, [
+        for (final deck in _copy.decks)
+          if (deck.id != remoteId) deck,
+      ]);
+    }
+    return result;
   }
 }
 

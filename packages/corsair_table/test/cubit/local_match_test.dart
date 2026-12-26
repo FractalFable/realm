@@ -1,0 +1,159 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
+
+void main() {
+  late MemoryAppStorage storage;
+  final catalog = buildDefaultCorsairCatalog();
+  final red = buildStarterDeck(.red);
+
+  setUp(() => storage = MemoryAppStorage());
+
+  /// The app after it has opened again on the same device.
+  TableCubit open([CardCatalog? cards]) {
+    final cubit = TableCubit(
+      catalog: cards ?? catalog,
+      localMatches: LocalMatchStore(storage),
+    );
+    addTearDown(cubit.close);
+    return cubit;
+  }
+
+  TableActive table(TableCubit cubit) => cubit.state as TableActive;
+
+  /// Plays [count] actions the way a bot would.
+  Future<void> play(TableCubit cubit, int count) async {
+    final engine = GameEngine(catalog);
+    for (var i = 0; i < count; i++) {
+      final record = cubit.localReplayRecord!;
+      final state = (replayToStep(
+        catalog,
+        record,
+        record.actions.length,
+      ) as EngineOk<GameState>).value;
+      if (state.isGameOver) {
+        return;
+      }
+      expect(engine.legalActions(state, .p1), isNotEmpty);
+      await cubit.submitAction(SoloBot(catalog).chooseAction(state, .p1));
+    }
+  }
+
+  test('each match has other cards', () {
+    final seeds = {for (var i = 0; i < 50; i++) newMatchSeed()};
+    expect(seeds, hasLength(50));
+    expect(seeds.every((seed) => seed > 0 && seed <= 0xFFFFFFFF), isTrue);
+  });
+
+  test('a solo match goes on where it was, and plays on the same', () async {
+    final before = open();
+    await before.startSoloBot(
+      playerDeck: red,
+      botDeck: buildEx02StarterDeck(),
+      difficulty: .tactical,
+      seed: 5,
+      playerHandle: 'Ana',
+      botHandle: 'Solo Bot (Tactical)',
+    );
+    await play(before, 25);
+    expect(table(before).projectedState.isGameOver, isFalse);
+
+    final after = open();
+    expect(await after.resumeLocalMatch(.soloBot), isTrue);
+    expect(after.botDifficulty, BotDifficulty.tactical);
+    expect(table(after).mode, TableMode.soloBot);
+    expect(table(after).p1Handle, 'Ana');
+    expect(table(after).p2Handle, 'Solo Bot (Tactical)');
+    expect(
+      table(after).projectedState.toJson(),
+      table(before).projectedState.toJson(),
+    );
+
+    await play(before, 5);
+    await play(after, 5);
+    expect(
+      after.localReplayRecord!.toJson(),
+      before.localReplayRecord!.toJson(),
+    );
+  });
+
+  test('a goldfish match goes on as one, also from its first prompt', () async {
+    await open().startGoldfish(playerDeck: red, seed: 7);
+    final after = open();
+    expect(await after.resumeLocalMatch(.goldfish), isTrue);
+    expect(table(after).mode, TableMode.goldfish);
+  });
+
+  test('a solo and a goldfish match do not get in the way', () async {
+    final cubit = open();
+    await cubit.startSoloBot(playerDeck: red, seed: 1);
+    expect(await cubit.resumeLocalMatch(.goldfish), isFalse);
+    await cubit.startGoldfish(playerDeck: red, seed: 2);
+    expect(await cubit.resumeLocalMatch(.soloBot), isTrue);
+    expect(cubit.localReplayRecord?.seed, 1);
+    expect(table(cubit).mode, TableMode.soloBot);
+  });
+
+  test('leaving the table keeps the match, and ending it does not', () async {
+    final cubit = open();
+    await cubit.startSoloBot(playerDeck: red);
+    await cubit.reset();
+    expect(await cubit.resumeLocalMatch(.soloBot), isTrue);
+    await cubit.concede();
+    expect(table(cubit).projectedState.isGameOver, isTrue);
+    expect(storage.texts, isEmpty);
+    expect(await open().resumeLocalMatch(.soloBot), isFalse);
+  });
+
+  test('ending a match keeps the one that another tab started', () async {
+    final old = open();
+    await old.startSoloBot(playerDeck: red, seed: 1);
+    await open().startSoloBot(playerDeck: red, seed: 2);
+    await old.concede();
+    final after = open();
+    expect(await after.resumeLocalMatch(.soloBot), isTrue);
+    expect(after.localReplayRecord?.seed, 2);
+  });
+
+  test('without the cards of the match, nothing changes', () async {
+    await open().startSoloBot(playerDeck: buildEx02StarterDeck());
+    final starterOnly = open(buildStarterCatalog());
+    expect(await starterOnly.resumeLocalMatch(.soloBot), isFalse);
+    expect(starterOnly.state, isA<TableIdle>());
+
+    // The cards can be back the next time, unless the player goes on here.
+    await starterOnly.startSoloBot(
+      playerDeck: red,
+      seed: 3,
+      replacesKept: false,
+    );
+    expect(await open().resumeLocalMatch(.soloBot), isTrue);
+    await starterOnly.submitAction(
+      starterOnly.localReplayRecord!.actions.isEmpty
+          ? const ChooseTurnOrderAction(goFirst: true)
+          : const MulliganAction(keepHand: true),
+    );
+    expect(LocalMatchStore(storage).load(.soloBot)?.record.seed, 3);
+  });
+
+  test('nothing to resume: empty, damaged, or no storage', () async {
+    expect(await open().resumeLocalMatch(.soloBot), isFalse);
+    for (final text in ['', '{}', '[]', '{"mode":"online"}']) {
+      storage.write('local_match.soloBot', text);
+      expect(await open().resumeLocalMatch(.soloBot), isFalse);
+    }
+    final without = TableCubit(catalog: catalog);
+    addTearDown(without.close);
+    await without.startSoloBot(playerDeck: red);
+    expect(await without.resumeLocalMatch(.soloBot), isFalse);
+  });
+
+  test('a full device does not stop the match', () async {
+    storage.isFull = true;
+    final cubit = open();
+    await cubit.startSoloBot(playerDeck: red);
+    await play(cubit, 3);
+    expect(table(cubit).errorBanner, isNull);
+  });
+}

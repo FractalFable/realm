@@ -3,6 +3,7 @@ library;
 
 export 'src/cubit/table_cubit.dart';
 export 'src/cubit/table_state.dart';
+export 'src/repositories/local_match_store.dart';
 export 'src/repositories/match_repository.dart';
 export 'src/ui/action_log_sheet.dart';
 export 'src/ui/card_tile.dart';

@@ -44,6 +44,7 @@ Future<void> main() async {
         config,
         api: api,
         catalog: catalog,
+        storage: openAppStorage('corsair'),
         branding: branding,
       ),
     ),

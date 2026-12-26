@@ -1,0 +1,283 @@
+import 'package:corsair/src/corsair_app.dart';
+import 'package:corsair_auth_ui/corsair_auth_ui.dart';
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_lobby/corsair_lobby.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+
+void main() {
+  late MemoryAppStorage storage;
+  setUp(() => storage = MemoryAppStorage());
+
+  group('decks', () {
+    final offline = ApiError(code: .networkError, message: 'No connection.');
+    late FakeDeckRepository account;
+    late CorsairSessionStatus session;
+
+    setUp(() {
+      account = FakeDeckRepository(initialDecks: []);
+      session = CorsairSessionStatus();
+      addTearDown(session.dispose);
+    });
+
+    OfflineFallbackDeckRepository open() => OfflineFallbackDeckRepository(
+      remote: account,
+      local: LocalDeckRepository(storage: storage),
+      sessionStatus: session,
+      accountDecks: AccountDeckCopy(storage),
+      storage: storage,
+    );
+
+    SaveDeckRequest request(String name, {String? id}) {
+      final deck = buildStarterDeck(.red);
+      return SaveDeckRequest(
+        id: id,
+        name: name,
+        leaderId: deck.leaderId,
+        mainDeck: deck.mainDeck,
+      );
+    }
+
+    Future<List<String>> names(DeckRepository decks) async => [
+      for (final deck in (await decks.listDecks()).valueOrNull!) deck.name,
+    ];
+
+    void goOffline() => account
+      ..listError = offline
+      ..saveError = offline
+      ..deleteError = offline;
+
+    void goOnline() => account
+      ..listError = null
+      ..saveError = null
+      ..deleteError = null;
+
+    test('those made without an account move there once', () async {
+      final decks = open();
+      await decks.saveDeck(request('Mine'));
+      await decks.saveDeck(request('My red', id: 'starter-red'));
+
+      session.accountId = 'ana';
+      final both = await Future.wait([names(decks), names(decks)]);
+      expect(both, everyElement(unorderedEquals(['Mine', 'My red'])));
+      expect(await names(account), hasLength(2));
+
+      session.accountId = null;
+      expect(
+        await names(LocalDeckRepository(storage: storage)),
+        isNot(contains('Mine')),
+      );
+    });
+
+    test('those that the server refuses stay on the device', () async {
+      final decks = open();
+      await decks.saveDeck(request('Mine'));
+      session.accountId = 'ana';
+      account.saveError = ApiError(code: .validationFailed, message: 'No.');
+      expect(await names(decks), ['Mine']);
+      expect(await names(account), isEmpty);
+    });
+
+    test('those of the account are there without a connection', () async {
+      session.accountId = 'ana';
+      final saved = (await open().saveDeck(request('Cloud'))).valueOrNull!;
+      // The fake names its decks as a device does, and the server does not.
+      account = FakeDeckRepository(
+        initialDecks: [
+          SavedDeckDto(
+            id: '7b0c',
+            name: saved.name,
+            leaderId: saved.leaderId,
+            mainDeck: saved.mainDeck,
+            isValid: true,
+            updatedAt: saved.updatedAt,
+          ),
+        ],
+      );
+      expect(await names(open()), ['Cloud']);
+
+      goOffline();
+      session.accountId = null; // As when the page opens without the server.
+      final decks = open();
+      expect(await names(decks), contains('Cloud'));
+      expect((await decks.deleteDeck('7b0c')).isOk, isFalse);
+
+      // A change becomes a deck of its own, and moves to the account later.
+      final copy = await decks.saveDeck(request('C' * 80, id: '7b0c'));
+      expect(copy.valueOrNull?.name, endsWith('C (offline copy)'));
+      expect(copy.valueOrNull?.name, hasLength(80));
+      goOnline();
+      session.accountId = 'ana';
+      expect(await names(decks), ['Cloud', copy.valueOrNull!.name]);
+    });
+
+    test('a save that does not reach the server stays here', () async {
+      session.accountId = 'ana';
+      goOffline();
+      final decks = open();
+      final saved = await decks.saveDeck(request('Mine'));
+      expect(saved.isOk, isTrue);
+      expect(await names(decks), contains('Mine'));
+
+      // Saving it again sends it as a new one, and the device lets go of it.
+      goOnline();
+      await decks.saveDeck(request('Mine', id: saved.valueOrNull!.id));
+      expect(await names(decks), ['Mine']);
+      expect(LocalDeckRepository(storage: storage).ownDecks, isEmpty);
+    });
+
+    test('those saved offline for one account never reach another', () async {
+      session.accountId = 'ana';
+      goOffline();
+      await open().saveDeck(request('Secret'));
+
+      goOnline();
+      account = FakeDeckRepository(initialDecks: []);
+      AccountDeckCopy(storage).forget(); // Ana has signed out.
+      session.accountId = null;
+      expect(await names(open()), isNot(contains('Secret')));
+      session.accountId = 'ben';
+      expect(await names(open()), isEmpty);
+
+      session.accountId = 'ana';
+      expect(await names(open()), ['Secret']);
+    });
+
+    test('what changes online is right offline too', () async {
+      SavedDeckDto deck(String id) => SavedDeckDto(
+        id: id,
+        name: id,
+        leaderId: 'EX01-001',
+        mainDeck: const [],
+        isValid: false,
+        updatedAt: DateTime.utc(2026),
+      );
+      session.accountId = 'ana';
+      account = FakeDeckRepository(initialDecks: [deck('one'), deck('two')]);
+      final decks = open();
+      await names(decks);
+      await decks.saveDeck(request('changed', id: 'one'));
+      await decks.saveDeck(request('new'));
+      await decks.deleteDeck('two');
+      goOffline();
+      expect((await names(decks)).take(2), ['changed', 'new']);
+      expect(await names(decks), isNot(contains('two')));
+    });
+
+    test('saving one while it moves changes the one in the account', () async {
+      final decks = open();
+      final mine = (await decks.saveDeck(request('Mine'))).valueOrNull!;
+      session.accountId = 'ana';
+      final moving = names(decks);
+      await decks.saveDeck(request('Better', id: mine.id));
+      await moving;
+      expect(await names(decks), ['Better']);
+      await decks.deleteDeck(mine.id);
+      expect(await names(decks), isEmpty);
+    });
+
+    test('an answer from before the sign-out keeps nothing', () async {
+      session.accountId = 'ana';
+      final copy = AccountDeckCopy(storage);
+      final decks = OfflineFallbackDeckRepository(
+        remote: account,
+        local: LocalDeckRepository(storage: storage),
+        sessionStatus: session,
+        accountDecks: copy,
+        storage: storage,
+      );
+      final late = decks.listDecks();
+      copy.forget();
+      await late;
+      expect(copy.owner, isNull);
+    });
+
+    test('signing out forgets the account, and so does another one', () async {
+      final copy = AccountDeckCopy(storage);
+      final server = FakePlayerAuthRepository();
+      final auth = OfflineFallbackAuthRepository(
+        remote: server,
+        accountDecks: copy,
+        localMatches: LocalMatchStore(storage),
+      );
+      final deck = (await FakeDeckRepository().listDecks()).valueOrNull!.first;
+      void keep(String owner) {
+        copy.save(owner, [deck]);
+        storage.write('local_match.soloBot', '{}');
+      }
+
+      Future<String> register() async => (await auth.register(
+        email: 'ana@example.com',
+        password: 'long enough password',
+        handle: 'Ana',
+      )).valueOrNull!.accountId;
+
+      keep('somebody else');
+      final ana = await register();
+      expect(storage.texts, isEmpty);
+
+      keep(ana);
+      await register();
+      server.errors['signOut'] = [offline];
+      await auth.signOut();
+      expect(copy.decks, hasLength(1), reason: 'the same, and still signed in');
+      await auth.signOut();
+      expect(storage.texts, isEmpty);
+
+      keep(ana);
+      await auth.resumeSession();
+      expect(copy.decks, hasLength(1), reason: 'it only ended by itself');
+    });
+  });
+
+  group('a solo match', () {
+    Future<TableCubit> open(WidgetTester tester, String address) async {
+      await tester.pumpWidget(
+        CorsairApp(
+          key: UniqueKey(),
+          dependencies: CorsairDependencies.offline(
+            lobbyRepository: FakeLobbyRepository.preview(),
+            localMatches: LocalMatchStore(storage),
+          ),
+          initialLocation: address,
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.element(find.byType(GameTableScreen)).read<TableCubit>();
+    }
+
+    testWidgets('is new each time, but goes on after a reload', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final first = (await open(tester, '/play/solo')).localReplayRecord!;
+      final again = (await open(tester, '/play/solo')).localReplayRecord!;
+      expect(again.seed, first.seed);
+
+      await tester.tap(find.byKey(const ValueKey('corsair_back')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('corsair_quick_solo_button')));
+      await tester.pumpAndSettle();
+      final next = tester
+          .element(find.byType(GameTableScreen))
+          .read<TableCubit>()
+          .localReplayRecord!;
+      expect(next.seed, isNot(first.seed));
+    });
+
+    testWidgets('has the cards that the address asks for', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await open(tester, '/play/solo');
+      for (final path in ['/play/solo', '/play/goldfish']) {
+        final table = await open(tester, '$path?seed=42');
+        expect(table.localReplayRecord?.seed, 42);
+      }
+    });
+  });
+}

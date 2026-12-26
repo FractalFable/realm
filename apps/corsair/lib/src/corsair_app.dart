@@ -18,6 +18,7 @@ import 'routes.dart';
 
 export 'offline_repositories.dart'
     show
+        AccountDeckCopy,
         CorsairDependencies,
         CorsairSessionStatus,
         OfflineFallbackAuthRepository,
@@ -150,15 +151,16 @@ class _CorsairAppState extends State<CorsairApp> {
       GoRoute(
         path: CorsairRoutes.playSolo,
         builder: (_, state) {
-          final extra = state.extra;
-          final launch = switch (extra) {
+          final seed = _seedOf(state);
+          final launch = switch (state.extra) {
             final SoloMatchLaunchArgs args => _SoloLaunch(
               deck: args.playerDeck,
               opponentDeck: args.opponentDeck,
               difficulty: args.difficulty,
+              seed: seed,
             ),
-            final DeckList deck => _SoloLaunch(deck: deck),
-            _ => const _SoloLaunch(),
+            final DeckList deck => _SoloLaunch(deck: deck, seed: seed),
+            _ => _SoloLaunch(resume: seed == null, seed: seed),
           };
           return _TableRouteScreen(
             launch: launch,
@@ -171,9 +173,16 @@ class _CorsairAppState extends State<CorsairApp> {
       GoRoute(
         path: CorsairRoutes.playGoldfish,
         builder: (_, state) => _TableRouteScreen(
-          launch: _GoldfishLaunch(
-            deck: state.extra is DeckList ? state.extra! as DeckList : null,
-          ),
+          launch: switch (state.extra) {
+            final DeckList deck => _GoldfishLaunch(
+              deck: deck,
+              seed: _seedOf(state),
+            ),
+            _ => _GoldfishLaunch(
+              resume: _seedOf(state) == null,
+              seed: _seedOf(state),
+            ),
+          },
           resolveDefaultDeck: _resolveActiveDeck,
           resolvePlayerHandle: _resolvePlayerHandle,
           onBack: _exitTable,
@@ -220,6 +229,7 @@ class _CorsairAppState extends State<CorsairApp> {
     _tableCubit = TableCubit(
       catalog: _activeCatalog,
       onlineRepository: deps.matchRepository,
+      localMatches: deps.localMatches,
     );
 
     _catalogSubscription = _catalogCubit.stream.listen(_onCatalogStateChanged);
@@ -276,6 +286,7 @@ class _CorsairAppState extends State<CorsairApp> {
     final nextTable = TableCubit(
       catalog: nextCatalog,
       onlineRepository: deps.matchRepository,
+      localMatches: deps.localMatches,
     );
     setState(() {
       _activeCatalog = nextCatalog;
@@ -293,7 +304,7 @@ class _CorsairAppState extends State<CorsairApp> {
       PlayerAuthSignedOut() || PlayerAuthLoading() => null,
     };
     final isSignedIn = nextAccountId != null;
-    widget.dependencies.sessionStatus?.isSignedIn = isSignedIn;
+    widget.dependencies.sessionStatus?.accountId = nextAccountId;
 
     if (nextAccountId == _lastSignedInAccountId) {
       return;
@@ -347,6 +358,11 @@ class _CorsairAppState extends State<CorsairApp> {
   void _openGoldfishPlay({DeckList? deck}) {
     _router.go(CorsairRoutes.playGoldfish, extra: deck ?? _resolveActiveDeck());
   }
+
+  /// The deal that the address asks for, as in `/play/solo?seed=42`. The same
+  /// number gives the same cards again.
+  int? _seedOf(GoRouterState state) =>
+      int.tryParse(state.uri.queryParameters['seed'] ?? '');
 
   void _exitTable() {
     unawaited(_tableCubit.reset());
@@ -700,17 +716,31 @@ final class _SoloLaunch extends _TableLaunch {
     this.deck,
     this.opponentDeck,
     this.difficulty = .standard,
+    this.seed,
+    this.resume = false,
   });
 
   final DeckList? deck;
   final DeckList? opponentDeck;
   final BotDifficulty difficulty;
+
+  /// Which deal to play, or `null` for a new one.
+  final int? seed;
+
+  /// Whether to go on with the match that the device kept, if there is one.
+  final bool resume;
 }
 
 final class _GoldfishLaunch extends _TableLaunch {
-  const _GoldfishLaunch({this.deck});
+  const _GoldfishLaunch({this.deck, this.seed, this.resume = false});
 
   final DeckList? deck;
+
+  /// Which deal to play, or `null` for a new one.
+  final int? seed;
+
+  /// Whether to go on with the match that the device kept, if there is one.
+  final bool resume;
 }
 
 final class _OnlineMatchLaunch extends _TableLaunch {
@@ -757,32 +787,39 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
     }
   }
 
-  bool _shouldRelaunch(_TableLaunch previous, _TableLaunch next) =>
-      switch ((previous, next)) {
-        (
-          _SoloLaunch(
-            deck: final a,
-            opponentDeck: final oppA,
-            difficulty: final dA,
-          ),
-          _SoloLaunch(
-            deck: final b,
-            opponentDeck: final oppB,
-            difficulty: final dB,
-          ),
-        ) =>
-          !_sameDeck(a, b) || !_sameDeck(oppA, oppB) || dA != dB,
-        (_GoldfishLaunch(deck: final a), _GoldfishLaunch(deck: final b)) =>
-          !_sameDeck(a, b),
-        (
-          _OnlineMatchLaunch(matchId: final a),
-          _OnlineMatchLaunch(matchId: final b),
-        ) =>
-          a != b,
-        (_ReplayLaunch(replay: final a), _ReplayLaunch(replay: final b)) =>
-          a?.summary.matchId != b?.summary.matchId,
-        _ => true,
-      };
+  bool _shouldRelaunch(_TableLaunch previous, _TableLaunch next) => switch ((
+    previous,
+    next,
+  )) {
+    (
+      _SoloLaunch(
+        deck: final a,
+        opponentDeck: final oppA,
+        difficulty: final dA,
+        seed: final seedA,
+      ),
+      _SoloLaunch(
+        deck: final b,
+        opponentDeck: final oppB,
+        difficulty: final dB,
+        seed: final seedB,
+      ),
+    ) =>
+      !_sameDeck(a, b) || !_sameDeck(oppA, oppB) || dA != dB || seedA != seedB,
+    (
+      _GoldfishLaunch(deck: final a, seed: final seedA),
+      _GoldfishLaunch(deck: final b, seed: final seedB),
+    ) =>
+      !_sameDeck(a, b) || seedA != seedB,
+    (
+      _OnlineMatchLaunch(matchId: final a),
+      _OnlineMatchLaunch(matchId: final b),
+    ) =>
+      a != b,
+    (_ReplayLaunch(replay: final a), _ReplayLaunch(replay: final b)) =>
+      a?.summary.matchId != b?.summary.matchId,
+    _ => true,
+  };
 
   static bool _sameDeck(DeckList? a, DeckList? b) {
     if (identical(a, b)) {
@@ -805,27 +842,61 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
     return true;
   }
 
+  Future<void> _startLocal(
+    TableCubit table, {
+    required TableMode mode,
+    required bool resume,
+    required Future<void> Function() start,
+  }) async {
+    if (resume && await table.resumeLocalMatch(mode)) {
+      return;
+    }
+    if (!table.isClosed && mounted) {
+      await start();
+    }
+  }
+
   void _triggerLaunch(_TableLaunch launch) {
     final table = context.read<TableCubit>();
     final handle = widget.resolvePlayerHandle();
     switch (launch) {
-      case _SoloLaunch(:final deck, :final opponentDeck, :final difficulty):
+      case _SoloLaunch(
+        :final deck,
+        :final opponentDeck,
+        :final difficulty,
+        :final seed,
+        :final resume,
+      ):
         unawaited(
-          table.startSoloBot(
-            playerDeck: deck ?? widget.resolveDefaultDeck(),
-            botDeck: opponentDeck,
-            difficulty: difficulty,
-            playerHandle: handle,
-            botHandle: difficulty == .standard
-                ? 'Solo Bot'
-                : 'Solo Bot (${soloDifficultyLabel(difficulty)})',
+          _startLocal(
+            table,
+            mode: .soloBot,
+            resume: resume,
+            start: () => table.startSoloBot(
+              replacesKept: !resume,
+              playerDeck: deck ?? widget.resolveDefaultDeck(),
+              botDeck: opponentDeck,
+              difficulty: difficulty,
+              seed: seed ?? newMatchSeed(),
+              playerHandle: handle,
+              botHandle: difficulty == .standard
+                  ? 'Solo Bot'
+                  : 'Solo Bot (${soloDifficultyLabel(difficulty)})',
+            ),
           ),
         );
-      case _GoldfishLaunch(:final deck):
+      case _GoldfishLaunch(:final deck, :final seed, :final resume):
         unawaited(
-          table.startGoldfish(
-            playerDeck: deck ?? widget.resolveDefaultDeck(),
-            playerHandle: handle,
+          _startLocal(
+            table,
+            mode: .goldfish,
+            resume: resume,
+            start: () => table.startGoldfish(
+              replacesKept: !resume,
+              playerDeck: deck ?? widget.resolveDefaultDeck(),
+              seed: seed ?? newMatchSeed(),
+              playerHandle: handle,
+            ),
           ),
         );
       case _OnlineMatchLaunch(:final matchId):
