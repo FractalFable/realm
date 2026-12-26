@@ -381,7 +381,8 @@ void main() {
       expect(ready().saving, NoteSaving.saved);
     });
 
-    test('what is typed during a delete that fails is saved', () async {
+    test('what is typed during a delete that fails is saved, also when '
+        'closing', () async {
       final gate = Completer<void>();
       store
         ..deleteGate = gate.future
@@ -390,10 +391,11 @@ void main() {
       type('still here');
       await cubit.flush();
       expect(store.saves, isEmpty);
+      final closing = cubit.close();
       gate.complete();
+      await closing;
       await deleting;
       expect(textOf(store.notes['script-playground']), 'still here');
-      expect(ready().saving, NoteSaving.saved);
     });
 
     test('a delete while a conflict is looked into deletes nothing', () async {

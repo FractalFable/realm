@@ -8,6 +8,7 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/grimoire_workspace_cubit.dart';
+import 'leave_notes.dart';
 import 'note_text_fields.dart';
 
 /// Responsive, white-label workspace screen for Grimoire E2EE interactive
@@ -116,8 +117,9 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
                     tooltip: 'Lock vault',
                     icon: const Icon(RealmIcons.lock),
                     onPressed: () async {
-                      await cubit.flush();
-                      onLock();
+                      if (await mayLeaveNotes(context)) {
+                        onLock();
+                      }
                     },
                   ),
                 ),
@@ -327,6 +329,7 @@ class _ReadyWorkspaceView extends StatelessWidget {
     builder: (context, constraints) {
       final isWide = constraints.maxWidth >= 900;
       final sidebar = _VaultSidebar(
+        aiEnabled: aiEnabled,
         state: state,
         searchController: searchController,
         onSearchChanged: onSearchChanged,
@@ -476,6 +479,7 @@ class _SavingStatus extends StatelessWidget {
 
 class _VaultSidebar extends StatelessWidget {
   const _VaultSidebar({
+    required this.aiEnabled,
     required this.state,
     required this.searchController,
     required this.onSearchChanged,
@@ -483,6 +487,7 @@ class _VaultSidebar extends StatelessWidget {
     required this.onCreateNote,
   });
 
+  final bool aiEnabled;
   final GrimoireWorkspaceReady state;
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
@@ -540,7 +545,7 @@ class _VaultSidebar extends StatelessWidget {
                         key: ValueKey('grimoire_note_${hit.note.id}'),
                         selected: hit.note.id == activeId,
                         leading: Icon(
-                          hit.note.excludeFromCloudAi
+                          aiEnabled && hit.note.excludeFromCloudAi
                               ? RealmIcons.shield
                               : RealmIcons.notePencil,
                         ),

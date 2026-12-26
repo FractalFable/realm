@@ -15,10 +15,25 @@ import 'vault_form.dart';
 /// Needs a [VaultCubit] above it.
 class VaultGate extends StatelessWidget {
   /// Creates a gate in front of what [builder] makes of the open vault.
-  const VaultGate({required this.builder, super.key});
+  const VaultGate({required this.builder, super.key, this.footer});
 
   /// Shows the notes of the store.
   final Widget Function(BuildContext context, LocalVaultStore store) builder;
+
+  /// Shown below the forms, such as a button to sign out. It is away while a
+  /// form is being sent, and while a recovery key would be lost with the page.
+  final Widget? footer;
+
+  Widget _page(Widget child, {bool hasFooter = true}) => RealmPage(
+    child: RealmFormPage(
+      child: Column(
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
+        spacing: 8,
+        children: [child, if (hasFooter) ?footer],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => BlocConsumer<VaultCubit, VaultState>(
@@ -39,9 +54,12 @@ class VaultGate extends StatelessWidget {
       VaultLoading() => const RealmPage(
         child: Center(child: RealmSpinner(semanticsLabel: 'Loading')),
       ),
-      VaultFailure() => const _Page(child: _Failure()),
-      VaultMissing(:final isBusy, :final problem) => _Page(
-        child: VaultForm(
+      VaultFailure() => _page(const _Failure()),
+      VaultMissing(:final isBusy, :final problem) => _page(
+        // The server may have the vault by now, and only this page its
+        // recovery key.
+        hasFooter: !isBusy && problem != .unreachable,
+        VaultForm(
           title: 'Choose a passphrase for your notes',
           intro:
               'Your notes are locked with it before they leave this device, so '
@@ -56,36 +74,11 @@ class VaultGate extends StatelessWidget {
           ),
         ),
       ),
-      VaultRecoveryKeyShown(:final recoveryKey) => _Page(
-        child: _RecoveryKey(recoveryKey),
+      VaultRecoveryKeyShown(:final recoveryKey) => RealmPage(
+        child: RealmFormPage(child: _RecoveryKey(recoveryKey)),
       ),
-      VaultLocked() => _Page(child: _Unlock(state)),
+      VaultLocked(:final isBusy) => _page(hasFooter: !isBusy, _Unlock(state)),
     },
-  );
-}
-
-class _Page extends StatelessWidget {
-  const _Page({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => RealmPage(
-    child: ForestScene(
-      child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: RealmCard(
-                child: Padding(padding: const EdgeInsets.all(20), child: child),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
   );
 }
 

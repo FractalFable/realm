@@ -40,7 +40,7 @@ class SignedInBar extends StatelessWidget {
                 key: const ValueKey('auth_change_password_button'),
                 tooltip: strings.changeTitle,
                 icon: const Icon(RealmIcons.password),
-                onPressed: () => _changePassword(context, strings),
+                onPressed: () => showChangePassword(context),
               ),
             ),
             Semantics(
@@ -51,13 +51,13 @@ class SignedInBar extends StatelessWidget {
                       key: const ValueKey('auth_sign_out_button'),
                       tooltip: strings.signOut,
                       icon: const Icon(RealmIcons.signOut),
-                      onPressed: () => _signOut(context, strings),
+                      onPressed: () => signOutHere(context),
                     )
                   : RealmButton.soft(
                       key: const ValueKey('auth_sign_out_button'),
                       icon: const Icon(RealmIcons.signOut),
                       child: Text(strings.signOut),
-                      onPressed: () => _signOut(context, strings),
+                      onPressed: () => signOutHere(context),
                     ),
             ),
           ],
@@ -65,55 +65,53 @@ class SignedInBar extends StatelessWidget {
       ),
     );
   }
+}
 
-  static Future<void> _signOut(
-    BuildContext context,
-    AuthStrings strings,
-  ) async {
-    final toasts = RealmToasts.of(context);
-    final result = await context.read<SessionCubit>().signOut();
-    if (result.isErr) {
-      toasts.show(strings.signOutFailed);
-    }
+/// Ends the session of whoever is signed in, and says so if that fails.
+Future<void> signOutHere(BuildContext context) async {
+  final strings = AuthStrings.of(context);
+  final toasts = RealmToasts.of(context);
+  final result = await context.read<SessionCubit>().signOut();
+  if (result.isErr) {
+    toasts.show(strings.signOutFailed);
   }
+}
 
-  static Future<void> _changePassword(
-    BuildContext context,
-    AuthStrings strings,
-  ) async {
-    final toasts = RealmToasts.of(context);
-    await showRealmDialog<void>(
-      context: context,
-      builder: (context) => RealmDialogFrame(
-        maxWidth: 448,
-        key: const ValueKey('auth_change_password_dialog'),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: AuthForm(
-              title: strings.changeTitle,
-              fields: const [.password, .newPassword],
-              submitLabel: strings.save,
-              send: (repository, values) => repository.changePassword(
-                .new(
-                  currentPassword: values(.password),
-                  newPassword: values(.newPassword),
-                ),
+/// Lets whoever is signed in choose another password.
+Future<void> showChangePassword(BuildContext context) async {
+  final strings = AuthStrings.of(context);
+  final toasts = RealmToasts.of(context);
+  await showRealmDialog<void>(
+    context: context,
+    builder: (context) => RealmDialogFrame(
+      maxWidth: 448,
+      key: const ValueKey('auth_change_password_dialog'),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: AuthForm(
+            title: strings.changeTitle,
+            fields: const [.password, .newPassword],
+            submitLabel: strings.save,
+            send: (repository, values) => repository.changePassword(
+              .new(
+                currentPassword: values(.password),
+                newPassword: values(.newPassword),
               ),
-              explain: strings.explain,
-              onCancel: () => Navigator.pop(context),
-              onDone: () {
-                // The gate has closed it already if the session ended.
-                if (ModalRoute.of(context)?.isCurrent ?? false) {
-                  Navigator.pop(context);
-                  toasts.show(strings.passwordChanged);
-                }
-              },
             ),
+            explain: strings.explain,
+            onCancel: () => Navigator.pop(context),
+            onDone: () {
+              // The gate has closed it already if the session ended.
+              if (ModalRoute.of(context)?.isCurrent ?? false) {
+                Navigator.pop(context);
+                toasts.show(strings.passwordChanged);
+              }
+            },
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

@@ -2,6 +2,7 @@
 library;
 
 import 'package:grimoire_core/grimoire_core.dart';
+import 'package:grimoire_protocol/grimoire_protocol.dart';
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
@@ -15,9 +16,6 @@ import 'src/vaults/vault_endpoints.dart';
 export 'src/config/grimoire_server_config.dart';
 export 'src/db/grimoire_database.dart';
 export 'src/vaults/vault_repository.dart';
-
-/// The module that is on in the bootstrap when this server keeps notes.
-const notesModule = 'notes';
 
 /// Creates the Grimoire [RelicApp]. Without a [database] there are no accounts,
 /// and the app shows a demo that keeps nothing.

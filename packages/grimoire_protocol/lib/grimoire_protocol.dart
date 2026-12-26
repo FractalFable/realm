@@ -5,4 +5,5 @@
 library;
 
 export 'src/blobs.dart';
+export 'src/bootstrap.dart';
 export 'src/vault_keys.dart';
