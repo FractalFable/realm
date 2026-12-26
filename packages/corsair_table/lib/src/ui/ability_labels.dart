@@ -20,7 +20,8 @@ String activateMainLabel(
   ];
   if (parts.isEmpty) {
     parts.addAll([
-      for (final condition in ability.conditions) conditionLabel(condition),
+      for (final condition in ability.conditions)
+        conditionLabel(condition, resourceLabel: resourceLabel),
     ]);
   }
   final base = parts.isEmpty
@@ -30,10 +31,75 @@ String activateMainLabel(
 }
 
 /// A few words for [condition].
-String conditionLabel(AbilityCondition condition) => switch (condition) {
+String conditionLabel(
+  AbilityCondition condition, {
+  required String resourceLabel,
+}) => switch (condition) {
   LifeAtMostCondition(:final count) => 'Life <=$count',
   HandAtMostCondition(:final count) => 'Hand <=$count',
   ControlsTraitCondition(:final trait, :final minCount) =>
     minCount > 1 ? '${minCount}x $trait' : trait,
   OpponentCharactersAtLeastCondition(:final count) => 'Opp Chars >=$count',
+  YourTurnCondition() => 'Your Turn',
+  OpponentTurnCondition() => "Opponent's Turn",
+  PlayedThisTurnCondition() => 'Played This Turn',
+  TurnCondition(:final min, :final max) => 'Turn${_range(min, max)}',
+  CountCondition(:final of, :final owner, :final min, :final max) =>
+    '${switch (owner) {
+      .self => '',
+      .opponent => 'Opp ',
+      .any => 'Both ',
+    }}${_countableLabel(of, resourceLabel)}${_range(min, max)}',
+  CompareCountCondition(
+    :final of,
+    :final minDifference,
+    :final maxDifference,
+  ) =>
+    '${_countableLabel(of, resourceLabel)} vs Opp'
+        '${_range(minDifference, maxDifference, signed: true)}',
+  MatchingCardsCondition(:final filter, :final min, :final max) =>
+    '${_filterLabel(filter)}${min == 1 && max == null ? '' : _range(min, max)}',
+  AnyOfCondition(:final conditions) =>
+    conditions
+        .map((c) => conditionLabel(c, resourceLabel: resourceLabel))
+        .join(' or '),
 };
+
+String _range(int? min, int? max, {bool signed = false}) {
+  String number(int value) => signed && value > 0 ? '+$value' : '$value';
+  return switch ((min, max)) {
+    (final int a, final int b) when a == b => ' =${number(a)}',
+    (final int a, final int b) => ' ${number(a)} to ${number(b)}',
+    (final int a, null) => ' >=${number(a)}',
+    (null, final int b) => ' <=${number(b)}',
+    (null, null) => '',
+  };
+}
+
+String _countableLabel(Countable of, String resourceLabel) => switch (of) {
+  .life => 'Life',
+  .hand => 'Hand',
+  .deck => 'Deck',
+  .trash => 'Trash',
+  .characters => 'Characters',
+  .energy => resourceLabel,
+  .activeEnergy => 'Active $resourceLabel',
+  .restedEnergy => 'Rested $resourceLabel',
+};
+
+String _filterLabel(TargetFilter filter) {
+  final names = filter.names.isNotEmpty
+      ? filter.names
+      : {?filter.requiredTrait, ...filter.anyTraits};
+  return [
+    if (filter.owner == .opponent) 'Opp',
+    if (filter.mustBeRested) 'Rested',
+    if (filter.mustBeActive) 'Active',
+    if (names.isNotEmpty) names.join(' or '),
+    switch (filter.zone) {
+      .leader => 'Leader',
+      .trash => 'in Trash',
+      _ => 'in Play',
+    },
+  ].join(' ');
+}
