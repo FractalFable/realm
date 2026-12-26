@@ -4,30 +4,16 @@ An open-source monorepo of white-label apps built with **Dart** and **Flutter** 
 
 - **Tavern** ([docs/apps/TAVERN.md](docs/apps/TAVERN.md)) — Pub and restaurant management suite (`tavern_staff`, `tavern_guest`, `tavern_server`) with A2UI staff copilot and guest discovery.
 - **Grimoire** ([docs/apps/GRIMOIRE.md](docs/apps/GRIMOIRE.md)) — Multi-platform (iOS, Android, macOS, Web), end-to-end encrypted interactive note-taking app (`grimoire`, `grimoire_server`) with bi-directional links, web embeds, sandboxed scripts, local-first RAG, and A2UI.
+- **Corsair** ([docs/apps/CORSAIR.md](docs/apps/CORSAIR.md)) — Self-hosted online card battle game (`corsair`, `corsair_server`) with solo matches, matchmaking, and replays.
 - More apps may follow, sharing the same app-neutral `realm_*` foundation.
 
 Operators deploy Realm apps on their own infrastructure and customize branding, third-party integrations, and hosting with zero hardcoded venue logic or vendor lock-in.
 
 ## Setting Up With an AI Agent
 
-Most operators will hand this repository to an AI coding agent rather than configuring files by hand. Follow this runbook when setting up an instance:
+Give this repository to your AI agent and say: *"Read SETUP.md and set up Tavern for me."* [`SETUP.md`](SETUP.md) takes it from an empty server to a running app with your own name, menu, accounts, and backups, and says what only you can do. Your passwords and API keys never go through the chat.
 
-1. **Verify workspace status first**:
-   - Implemented: `packages/realm_core`, `packages/realm_ui`, `packages/realm_lints`, and `./scripts/check.sh`.
-   - Planned / scaffolding in progress: `packages/tavern_core`, `packages/grimoire_core`, `packages/realm_server_kit`, `packages/realm_a2ui`, `packages/realm_crypto`, `packages/realm_protocol`, `packages/realm_client`, `packages/realm_auth`, `packages/realm_vault`, and `apps/` (`tavern_server`, `tavern_staff`, `tavern_guest`, `grimoire_server`, `grimoire`).
-   - Read [`AGENTS.md`](AGENTS.md) and [`docs/CONFIG_AND_SECRETS.md`](docs/CONFIG_AND_SECRETS.md) before configuring anything.
-2. **Collect operator inputs** (ask once in one message):
-   - Hosting target & backend domain (HTTPS required outside local loopback `localhost` / `127.0.0.1` / `::1`).
-   - Runtime branding (`name`, `primaryColorArgb`, optional `tagline`, optional `https://` `logoUrl`).
-   - Optional BYOK integrations to enable (`aiLlm`, `payments`, `posFiscal`, `email`, `sms`—skip any unconfigured ones; Realm boots cleanly without them).
-3. **Configure secrets & endpoints safely**:
-   - Generate infrastructure secrets (`DATABASE_URL`, `JWT_SIGNING_KEY`, `REALM_MASTER_KEY`) directly on the server/secret store without printing raw values into chat.
-   - Store client-side build overrides only in gitignored files (`venue.json`, `config.local.json`) or runtime `/config.json`—never hardcode URLs, brands, or API keys in `lib/`.
-4. **Verify**:
-   ```bash
-   flutter pub get && ./scripts/check.sh
-   ```
-   Expected: `No issues found!` and all workspace tests passing.
+To do it by hand instead, follow [Deploying Tavern](deploy/tavern/README.md) and the [setup guide for owners](docs/apps/TAVERN_SETUP_GUIDE.md), or [Deploying Corsair](deploy/corsair/README.md).
 
 ## Core Principles
 
@@ -39,9 +25,10 @@ Most operators will hand this repository to an AI coding agent rather than confi
 
 This repository uses **Dart Pub Workspaces** (`sdk: ^3.14.0`, Flutter `>=3.50.0`) with scope-based naming:
 
-- `packages/realm_*` — App-neutral shared platform libraries (`realm_core`, `realm_ui`, `realm_lints`, and planned `realm_server_kit`, `realm_a2ui`, `realm_crypto`, `realm_protocol`, `realm_client`, `realm_auth`, `realm_vault`).
-- `packages/<app>_*` — Product-specific libraries (`tavern_core`, `tavern_protocol`, `tavern_<feature>`, `grimoire_core`).
-- `apps/` — Deployable clients and per-app servers (`tavern_server`, `tavern_staff`, `tavern_guest`, `grimoire_server`, `grimoire`).
+- `packages/realm_*` — App-neutral shared platform libraries, such as `realm_core`, `realm_ui`, `realm_auth`, and `realm_server_kit`.
+- `packages/<app>_*` — Product-specific libraries, such as `tavern_core`, `corsair_core`, and `grimoire_notes`.
+- `apps/` — Clients and per-app servers (`tavern_server`, `tavern_staff`, `tavern_guest`, `corsair_server`, `corsair`, `grimoire_server`, `grimoire`).
+- `deploy/` — Docker Compose setup for a server of your own (`tavern`, `corsair`).
 - `scripts/check.sh` — Deterministic pre-review gate (`dart format`, `dart analyze`, hygiene checks, and workspace tests).
 - `docs/` — Architecture, configuration, workflow, app specs, and agent runbooks.
 

@@ -2,6 +2,8 @@
 
 Multi-app monorepo for **Realm** (Dart & Flutter shared platform + modular backend hosting **Tavern**, **Grimoire**, and future apps). **Token rule: Do NOT pre-read `docs/*.md` upfront—read only the specific doc needed for your active task.**
 
+**Setting up or running an app for an owner, not changing the code? Follow [SETUP.md](SETUP.md) and skip the rest of this file.**
+
 ## Docs Index (Read On Demand Only)
 - [Project Overview](docs/PROJECT_OVERVIEW.md) — Multi-app scope, package naming (`realm_*` vs `<app>_*`), white-label, BYOK, and self-hosting rules.
 - [Architecture Decisions](docs/ARCHITECTURE.md) — Read §1 before scaffolding packages/apps or picking a library; then only the section for your task.
