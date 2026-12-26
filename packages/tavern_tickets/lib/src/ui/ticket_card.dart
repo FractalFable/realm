@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import 'tickets_strings.dart';
@@ -36,14 +37,12 @@ class TicketCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
     final (background, foreground) = isLate
-        ? (colorScheme.errorContainer, colorScheme.onErrorContainer)
-        : (colorScheme.surfaceContainerHighest, colorScheme.onSurfaceVariant);
+        ? (colors.dangerSoft, colors.onDangerSoft)
+        : (colors.sunken, colors.inkSoft);
     final id = 'tavern_tickets_done_${ticket.number}';
-    return Card.outlined(
-      margin: EdgeInsets.zero,
-      clipBehavior: .antiAlias,
+    return RealmCard(
       child: Column(
         crossAxisAlignment: .stretch,
         children: [
@@ -57,18 +56,18 @@ class TicketCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       strings.table(ticket.table),
-                      style: textTheme.titleLarge?.copyWith(color: foreground),
+                      style: texts.figure.copyWith(color: foreground),
                     ),
                   ),
                   if (isLate)
                     Icon(
-                      Icons.timer_outlined,
+                      RealmIcons.hourglassMedium,
                       color: foreground,
                       semanticLabel: strings.late,
                     ),
                   Text(
                     strings.wait(wait),
-                    style: textTheme.titleMedium?.copyWith(color: foreground),
+                    style: texts.name.copyWith(color: foreground),
                   ),
                 ],
               ),
@@ -80,37 +79,36 @@ class TicketCard extends StatelessWidget {
               crossAxisAlignment: .stretch,
               spacing: 8,
               children: [
-                Text(strings.order(ticket.number), style: textTheme.bodyMedium),
+                Text(strings.order(ticket.number), style: texts.body),
                 for (final (index, line) in ticket.lines.indexed)
                   _line(context, index, line),
                 if (ticket.note case final note?)
                   DecoratedBox(
                     decoration: BoxDecoration(
-                      color: colorScheme.tertiaryContainer,
+                      color: colors.emberSoft,
                       borderRadius: .circular(8),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(8),
                       child: Text(
                         note,
-                        style: textTheme.bodyLarge?.copyWith(
-                          color: colorScheme.onTertiaryContainer,
-                        ),
+                        style: texts.body.copyWith(color: colors.onEmberSoft),
                       ),
                     ),
                   ),
                 Semantics(
                   identifier: id,
-                  child: FilledButton(
-                    key: ValueKey(id),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(56),
-                    ),
-                    onPressed: onDone,
-                    child: Text(
-                      strings.done,
-                      semanticsLabel:
-                          '${strings.done}: ${strings.order(ticket.number)}',
+                  // Large, since it is hit in a hurry.
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: RealmButton(
+                      key: ValueKey(id),
+                      onPressed: onDone,
+                      child: Text(
+                        strings.done,
+                        semanticsLabel:
+                            '${strings.done}: ${strings.order(ticket.number)}',
+                      ),
                     ),
                   ),
                 ),
@@ -123,22 +121,19 @@ class TicketCard extends StatelessWidget {
   }
 
   Widget _line(BuildContext context, int index, TicketLineDto line) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
     final text = Column(
       crossAxisAlignment: .start,
       children: [
         Text(
           '${line.quantity} × ${line.name.resolve(strings.name)}',
-          style: textTheme.titleLarge,
+          style: texts.figure,
         ),
         // Each on its own line, because nobody may miss one.
         for (final option in line.options)
           Padding(
             padding: const EdgeInsets.only(left: 24),
-            child: Text(
-              '+ ${option.resolve(strings.name)}',
-              style: textTheme.titleMedium,
-            ),
+            child: Text('+ ${option.resolve(strings.name)}', style: texts.name),
           ),
       ],
     );
@@ -149,25 +144,26 @@ class TicketCard extends StatelessWidget {
     final id = 'tavern_tickets_recipe_${ticket.number}_$index';
     return Semantics(
       identifier: id,
-      child: TextButton(
+      child: RealmPressable.builder(
         key: ValueKey(id),
-        style: TextButton.styleFrom(
-          foregroundColor: colorScheme.onSurface,
-          minimumSize: const Size.fromHeight(48),
-          padding: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(borderRadius: .circular(8)),
-        ),
         onPressed: () => onOpenRecipe(line),
-        child: Row(
-          spacing: 8,
-          children: [
-            Expanded(child: text),
-            Icon(
-              Icons.menu_book_outlined,
-              color: colorScheme.primary,
-              semanticLabel: strings.recipe,
+        builder: (context, states) => PressTint(
+          states: states,
+          corners: Leaf.small,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(child: text),
+                Icon(
+                  RealmIcons.bookOpen,
+                  color: colors.brand,
+                  semanticLabel: strings.recipe,
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

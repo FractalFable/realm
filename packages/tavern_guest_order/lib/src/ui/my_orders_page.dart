@@ -94,6 +94,7 @@ class _OrderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final texts = context.texts;
     return RealmCard(
+      margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import 'fiscal_setup_strings.dart';
@@ -24,7 +25,7 @@ Future<({String? id})?> chooseArticle(
   BuildContext context, {
   required String itemName,
   required Map<String, String> articles,
-}) => showDialog(
+}) => showRealmDialog(
   context: context,
   builder: (_) => _ArticleDialog(itemName, articles),
 );
@@ -49,8 +50,10 @@ class _ArticleDialogState extends State<_ArticleDialog> {
       for (final MapEntry(key: id, value: name) in widget.articles.entries)
         if (name.toLowerCase().contains(_search)) (id: id, name: name),
     ];
-    return AlertDialog(
+    return RealmDialog(
       title: Text('${strings.choose}: ${widget.itemName}'),
+      scrolls: false,
+      fillsWidth: true,
       content: SizedBox(
         width: 480,
         height: 480,
@@ -58,10 +61,10 @@ class _ArticleDialogState extends State<_ArticleDialog> {
           children: [
             Semantics(
               identifier: 'tavern_fiscal_search',
-              child: TextField(
+              child: RealmTextField(
                 key: const ValueKey('tavern_fiscal_search'),
                 autofocus: true,
-                decoration: InputDecoration(labelText: strings.search),
+                label: strings.search,
                 onChanged: (text) =>
                     setState(() => _search = text.trim().toLowerCase()),
               ),
@@ -73,10 +76,10 @@ class _ArticleDialogState extends State<_ArticleDialog> {
                   final (:id, :name) = found[index];
                   return Semantics(
                     identifier: 'tavern_fiscal_article_$id',
-                    child: ListTile(
+                    child: RealmTile(
                       key: ValueKey('tavern_fiscal_article_$id'),
                       title: Text(name),
-                      onTap: () => Navigator.pop(context, (id: id)),
+                      onPressed: () => Navigator.pop(context, (id: id)),
                     ),
                   );
                 },
@@ -88,7 +91,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
       actions: [
         Semantics(
           identifier: 'tavern_fiscal_no_article',
-          child: TextButton(
+          child: RealmButton.quiet(
             key: const ValueKey('tavern_fiscal_no_article'),
             onPressed: () => Navigator.pop(context, (id: null)),
             child: Text(strings.none),
@@ -96,7 +99,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         ),
         Semantics(
           identifier: 'tavern_fiscal_cancel',
-          child: TextButton(
+          child: RealmButton.quiet(
             key: const ValueKey('tavern_fiscal_cancel'),
             onPressed: () => Navigator.pop(context),
             child: Text(strings.cancel),

@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import 'board_strings.dart';
@@ -42,6 +43,7 @@ class TableCallStrip extends StatelessWidget {
     }
     final cards = Wrap(
       spacing: 8,
+      runSpacing: 8,
       children: [
         for (final call in calls)
           _CallCard(
@@ -86,13 +88,13 @@ class _CallCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
-    final onCard = colorScheme.onSecondaryContainer;
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
+    final onCard = colors.onLeafSoft;
     final table = strings.table(call.table);
     final wish = strings.call(call.kind);
     final id = 'tavern_calls_done_${call.table.name}_${call.kind.name}';
-    return Card.filled(
-      color: colorScheme.secondaryContainer,
+    return RealmCard(
+      color: colors.leafSoft,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
         child: Padding(
@@ -102,27 +104,24 @@ class _CallCard extends StatelessWidget {
             spacing: 12,
             children: [
               Icon(switch (call.kind) {
-                .waiter => Icons.room_service_outlined,
-                .bill => Icons.payments_outlined,
+                .waiter => RealmIcons.callBell,
+                .bill => RealmIcons.coins,
               }, color: onCard),
               Flexible(
                 child: Column(
                   crossAxisAlignment: .start,
                   children: [
-                    Text(
-                      table,
-                      style: textTheme.titleMedium?.copyWith(color: onCard),
-                    ),
+                    Text(table, style: texts.name.copyWith(color: onCard)),
                     Text(
                       '$wish, ${strings.age(age)}',
-                      style: textTheme.bodyMedium?.copyWith(color: onCard),
+                      style: texts.body.copyWith(color: onCard),
                     ),
                   ],
                 ),
               ),
               Semantics(
                 identifier: id,
-                child: FilledButton(
+                child: RealmButton(
                   key: ValueKey(id),
                   onPressed: onDone,
                   child: Text(

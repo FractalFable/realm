@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
@@ -2277,7 +2278,7 @@ void main() {
     expect(tickets.isListening, isFalse);
 
     // A sound that is off stays off, each on its own.
-    final isOff = find.byIcon(Icons.notifications_off_outlined);
+    final isOff = find.byIcon(RealmIcons.bellSlash);
     await tap('tavern_board_sound_button');
     await tap('tavern_staff_open_kitchen');
     expect(isOff, findsNothing);

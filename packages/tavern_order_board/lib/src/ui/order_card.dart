@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -35,34 +36,35 @@ class OrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
     final serve = order.table.isTakeaway ? strings.handOver : strings.serve;
     final (next, label) = switch (order.status) {
       .placed => (OrderStatus.accepted, strings.accept),
       .accepted => (OrderStatus.ready, strings.markReady),
       _ => (OrderStatus.served, serve),
     };
-    return Card.outlined(
+    return RealmCard(
+      margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: .start,
           spacing: 4,
           children: [
-            Text(strings.table(order.table), style: textTheme.titleMedium),
+            Text(strings.table(order.table), style: texts.name),
             Text(
               [
                 strings.order(order.number),
                 strings.age(age),
                 if (order.takenBy case final name?) strings.takenBy(name),
               ].join(', '),
-              style: textTheme.bodySmall,
+              style: texts.small,
             ),
             const SizedBox(height: 4),
             for (final line in order.lines) ...[
               Text(
                 '${line.quantity} × ${line.name.resolve(strings.name)}',
-                style: textTheme.bodyLarge,
+                style: texts.body,
               ),
               if (line.options.isNotEmpty)
                 Padding(
@@ -81,13 +83,10 @@ class OrderCard extends StatelessWidget {
                 margin: const EdgeInsets.symmetric(vertical: 4),
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: colorScheme.tertiaryContainer,
+                  color: colors.emberSoft,
                   borderRadius: .circular(8),
                 ),
-                child: Text(
-                  note,
-                  style: TextStyle(color: colorScheme.onTertiaryContainer),
-                ),
+                child: Text(note, style: TextStyle(color: colors.onEmberSoft)),
               ),
             Text('${strings.total}: ${strings.price(order.total)}'),
             Row(
@@ -95,7 +94,7 @@ class OrderCard extends StatelessWidget {
                 Expanded(
                   child: Semantics(
                     identifier: 'tavern_board_next_${order.number}',
-                    child: FilledButton(
+                    child: RealmButton(
                       key: ValueKey('tavern_board_next_${order.number}'),
                       onPressed: isMoving ? null : () => onMove(next),
                       child: Text(
@@ -108,31 +107,28 @@ class OrderCard extends StatelessWidget {
                 ),
                 Semantics(
                   identifier: 'tavern_board_more_${order.number}',
-                  child: PopupMenuButton<OrderStatus>(
+                  child: RealmMenuButton<OrderStatus>(
                     key: ValueKey('tavern_board_more_${order.number}'),
-                    enabled: !isMoving,
                     tooltip: '${strings.more}: ${strings.order(order.number)}',
-                    onSelected: (status) => status == .cancelled
-                        ? unawaited(_confirmCancel(context))
-                        : onMove(status),
-                    itemBuilder: (_) => [
+                    onSelected: !isMoving
+                        ? (status) => status == .cancelled
+                              ? unawaited(_confirmCancel(context))
+                              : onMove(status)
+                        : null,
+                    options: [
                       // A drink that is poured at once never waits as ready.
                       if (next != .served)
-                        PopupMenuItem(
+                        RealmOption(
                           key: const ValueKey('tavern_board_serve_item'),
                           value: .served,
-                          child: Semantics(
-                            identifier: 'tavern_board_serve_item',
-                            child: Text(serve),
-                          ),
+                          identifier: 'tavern_board_serve_item',
+                          child: Text(serve),
                         ),
-                      PopupMenuItem(
+                      RealmOption(
                         key: const ValueKey('tavern_board_cancel_item'),
                         value: .cancelled,
-                        child: Semantics(
-                          identifier: 'tavern_board_cancel_item',
-                          child: Text(strings.cancelOrder),
-                        ),
+                        identifier: 'tavern_board_cancel_item',
+                        child: Text(strings.cancelOrder),
                       ),
                     ],
                   ),
@@ -146,15 +142,15 @@ class OrderCard extends StatelessWidget {
   }
 
   Future<void> _confirmCancel(BuildContext context) async {
-    final isSure = await showDialog<bool>(
+    final isSure = await showRealmDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => RealmDialog(
         title: Text('${strings.cancelOrder}: ${strings.order(order.number)}'),
         content: Text(strings.cancelQuestion),
         actions: [
           Semantics(
             identifier: 'tavern_board_keep_button',
-            child: TextButton(
+            child: RealmButton.quiet(
               key: const ValueKey('tavern_board_keep_button'),
               onPressed: () => Navigator.pop(context, false),
               child: Text(strings.keep),
@@ -162,7 +158,7 @@ class OrderCard extends StatelessWidget {
           ),
           Semantics(
             identifier: 'tavern_board_cancel_button',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_board_cancel_button'),
               onPressed: () => Navigator.pop(context, true),
               child: Text(strings.cancelOrder),
