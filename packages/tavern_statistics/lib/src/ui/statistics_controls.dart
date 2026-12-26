@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// Gives a control the same name for tests and for the browser.
 Widget statisticsControl(String id, Widget Function(Key key) build) =>

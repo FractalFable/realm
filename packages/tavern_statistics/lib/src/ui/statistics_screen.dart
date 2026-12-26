@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/sales_period.dart';
 import '../cubit/statistics_cubit.dart';
@@ -52,9 +53,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     Padding(
                       padding: const EdgeInsets.all(48),
                       child: Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: strings.loading,
-                        ),
+                        child: RealmSpinner(semanticsLabel: strings.loading),
                       ),
                     ),
                   ],
@@ -65,7 +64,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     Center(
                       child: statisticsControl(
                         'retry_button',
-                        (key) => FilledButton(
+                        (key) => RealmButton(
                           key: key,
                           onPressed: context.read<StatisticsCubit>().load,
                           child: Text(strings.retry),
@@ -104,24 +103,21 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final strings = TillStrings.of(context);
     return Align(
       alignment: .centerLeft,
-      child: SegmentedButton<bool>(
-        showSelectedIcon: false,
+      child: RealmSegments<bool>(
         segments: [
           for (final (value, id, label) in [
             (false, 'from_tavern', strings.fromTavern),
             (true, 'from_till', strings.fromTill),
           ])
-            ButtonSegment(
+            RealmSegment(
               value: value,
-              label: Semantics(
-                identifier: 'tavern_statistics_$id',
-                child: Text(label, key: ValueKey('tavern_statistics_$id')),
-              ),
+              key: ValueKey('tavern_statistics_$id'),
+              identifier: 'tavern_statistics_$id',
+              child: Text(label),
             ),
         ],
-        selected: {_showsTill},
-        onSelectionChanged: (chosen) =>
-            setState(() => _showsTill = chosen.single),
+        selected: _showsTill,
+        onSelected: (chosen) => setState(() => _showsTill = chosen),
       ),
     );
   }
@@ -131,18 +127,15 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       Expanded(
         child: Semantics(
           header: true,
-          child: Text(
-            strings.title,
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
+          child: Text(strings.title, style: context.texts.heading),
         ),
       ),
       statisticsControl(
         'refresh_button',
-        (key) => IconButton(
+        (key) => RealmIconButton(
           key: key,
           tooltip: strings.refresh,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(RealmIcons.refresh),
           onPressed: () => _refresh(context, strings),
         ),
       ),
@@ -164,36 +157,30 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       spacing: 16,
       runSpacing: 8,
       children: [
-        SegmentedButton<PeriodLength>(
-          showSelectedIcon: false,
+        RealmSegments<PeriodLength>(
           segments: [
             for (final MapEntry(:key, :value) in strings.lengths.entries)
-              ButtonSegment(
+              RealmSegment(
                 value: key,
-                label: Semantics(
-                  identifier: 'tavern_statistics_${key.name}',
-                  child: Text(
-                    value,
-                    key: ValueKey('tavern_statistics_${key.name}'),
-                  ),
-                ),
+                key: ValueKey('tavern_statistics_${key.name}'),
+                identifier: 'tavern_statistics_${key.name}',
+                child: Text(value),
               ),
           ],
-          selected: {period.length},
+          selected: period.length,
           // Today if it was shown, and otherwise the first of the days.
-          onSelectionChanged: (chosen) => show(
-            SalesPeriod(chosen.single, isCurrent ? today : period.firstDay),
-          ),
+          onSelected: (chosen) =>
+              show(SalesPeriod(chosen, isCurrent ? today : period.firstDay)),
         ),
         Row(
           mainAxisSize: .min,
           children: [
             statisticsControl(
               'previous_button',
-              (key) => IconButton(
+              (key) => RealmIconButton(
                 key: key,
                 tooltip: strings.previous,
-                icon: const Icon(Icons.chevron_left),
+                icon: const Icon(RealmIcons.chevronLeft),
                 onPressed: () => show(period.previous),
               ),
             ),
@@ -204,16 +191,16 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   strings.periodName(period),
                   key: const ValueKey('tavern_statistics_period'),
                   textAlign: .center,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: context.texts.name,
                 ),
               ),
             ),
             statisticsControl(
               'next_button',
-              (key) => IconButton(
+              (key) => RealmIconButton(
                 key: key,
                 tooltip: strings.next,
-                icon: const Icon(Icons.chevron_right),
+                icon: const Icon(RealmIcons.chevronRight),
                 // Nothing is sold in the future.
                 onPressed: isCurrent || period.firstDay.isAfter(today)
                     ? null
@@ -223,7 +210,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             if (!isCurrent)
               statisticsControl(
                 'now_button',
-                (key) => TextButton(
+                (key) => RealmButton.quiet(
                   key: key,
                   onPressed: () => show(SalesPeriod(period.length, today)),
                   child: Text(strings.now),
@@ -236,11 +223,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   }
 
   Future<void> _refresh(BuildContext context, StatisticsStrings strings) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     if (await context.read<StatisticsCubit>().refresh() case final error?) {
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(strings.explain(error))));
+      toasts.show(strings.explain(error));
     }
   }
 }

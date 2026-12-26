@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import 'hours_admin_strings.dart';
@@ -81,9 +82,9 @@ class PeriodsField extends StatelessWidget {
         children: [
           hoursControl(
             'open_switch',
-            (key) => SwitchListTile(
+            (key) => RealmSwitchTile(
               key: key,
-              contentPadding: EdgeInsets.zero,
+              padding: EdgeInsets.zero,
               title: Text(strings.isOpen),
               value: periods._rows.isNotEmpty,
               onChanged: (isOpen) => isOpen ? periods._add() : periods._clear(),
@@ -103,11 +104,11 @@ class PeriodsField extends StatelessWidget {
               alignment: .centerStart,
               child: hoursControl(
                 'add_period_button',
-                (key) => TextButton.icon(
+                (key) => RealmButton.quiet(
                   key: key,
-                  icon: const Icon(Icons.add),
-                  label: Text(strings.addPeriod),
+                  icon: const Icon(RealmIcons.add),
                   onPressed: periods._add,
+                  child: Text(strings.addPeriod),
                 ),
               ),
             ),
@@ -158,10 +159,10 @@ class _PeriodRow extends StatelessWidget {
         if (onRemove case final onRemove?)
           hoursControl(
             'remove_period_$index',
-            (key) => IconButton(
+            (key) => RealmIconButton(
               key: key,
               tooltip: strings.removePeriod,
-              icon: const Icon(Icons.close),
+              icon: const Icon(RealmIcons.close),
               onPressed: onRemove,
             ),
           ),
@@ -177,17 +178,12 @@ class _PeriodRow extends StatelessWidget {
     String? helper,
   }) => hoursControl(
     '${id}_${index}_field',
-    (key) => TextFormField(
+    (key) => RealmTextField(
       key: key,
       controller: controller,
       keyboardType: .datetime,
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: label,
-        helperText: helper,
-        helperMaxLines: 2,
-        errorMaxLines: 2,
-      ),
+      label: label,
+      helper: helper,
       validator: (text) =>
           parseTypedTime(text ?? '') == null ? strings.invalidTime : null,
     ),

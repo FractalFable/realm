@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import 'statistics_strings.dart';
@@ -17,35 +18,31 @@ class SalesFigures extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final inRow = constraints.maxWidth >= 720 ? 4 : 2;
         final tiles = [
           for (final (id, label, value, details) in figures)
             Expanded(
-              child: Card.filled(
-                margin: EdgeInsets.zero,
+              child: RealmCard(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: MergeSemantics(
                     child: Column(
                       crossAxisAlignment: .start,
                       children: [
-                        Text(label, style: theme.textTheme.bodyMedium),
+                        Text(label, style: context.texts.body),
                         // Smaller rather than cut off.
                         FittedBox(
                           fit: .scaleDown,
                           child: Text(
                             value,
                             key: ValueKey('tavern_statistics_$id'),
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: .w600,
-                            ),
+                            style: context.texts.figure,
                           ),
                         ),
                         if (details != null)
-                          Text(details, style: theme.textTheme.bodySmall),
+                          Text(details, style: context.texts.small),
                       ],
                     ),
                   ),
@@ -92,10 +89,8 @@ class BestSellers extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = StatisticsStrings.of(context);
-    final theme = Theme.of(context);
     final most = items.first.amount;
-    return Card.outlined(
-      margin: EdgeInsets.zero,
+    return RealmCard(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -103,10 +98,7 @@ class BestSellers extends StatelessWidget {
           children: [
             Semantics(
               header: true,
-              child: Text(
-                strings.bestSellers,
-                style: theme.textTheme.titleMedium,
-              ),
+              child: Text(strings.bestSellers, style: context.texts.name),
             ),
             for (final item in items)
               MergeSemantics(
@@ -143,7 +135,7 @@ class BestSellers extends StatelessWidget {
                           child: Container(
                             height: 6,
                             decoration: BoxDecoration(
-                              color: theme.colorScheme.primary,
+                              color: context.colors.brand,
                               borderRadius: const BorderRadius.horizontal(
                                 right: .circular(4),
                               ),

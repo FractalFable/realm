@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/hours_admin_cubit.dart';
 import 'hours_admin_strings.dart';
@@ -19,7 +20,7 @@ class HoursAdminScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = HoursAdminStrings.of(context);
     final cubit = context.watch<HoursAdminCubit>();
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     final now = clock();
     Widget heading(String text, TextStyle? style) =>
         Semantics(header: true, child: Text(text, style: style));
@@ -34,15 +35,13 @@ class HoursAdminScreen extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(
-                      child: heading(strings.title, textTheme.headlineSmall),
-                    ),
+                    Expanded(child: heading(strings.title, texts.heading)),
                     hoursControl(
                       'refresh_button',
-                      (key) => IconButton(
+                      (key) => RealmIconButton(
                         key: key,
                         tooltip: strings.refresh,
-                        icon: const Icon(Icons.refresh),
+                        icon: const Icon(RealmIcons.refresh),
                         onPressed: cubit.load,
                       ),
                     ),
@@ -53,9 +52,7 @@ class HoursAdminScreen extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.all(48),
                       child: Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: strings.loading,
-                        ),
+                        child: RealmSpinner(semanticsLabel: strings.loading),
                       ),
                     ),
                   ],
@@ -65,7 +62,7 @@ class HoursAdminScreen extends StatelessWidget {
                       alignment: .centerStart,
                       child: hoursControl(
                         'retry_button',
-                        (key) => FilledButton(
+                        (key) => RealmButton(
                           key: key,
                           onPressed: cubit.load,
                           child: Text(strings.retry),
@@ -74,10 +71,10 @@ class HoursAdminScreen extends StatelessWidget {
                     ),
                   ],
                   HoursAdminReady(:final hours) => [
-                    heading(strings.week, textTheme.titleMedium),
+                    heading(strings.week, texts.name),
                     WeekSection(hours: hours),
                     const SizedBox(height: 8),
-                    heading(strings.specialDays, textTheme.titleMedium),
+                    heading(strings.specialDays, texts.name),
                     SpecialDaysSection(
                       hours: hours,
                       today: DateTime.utc(now.year, now.month, now.day),

@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -44,8 +45,7 @@ class TillSalesView extends StatelessWidget {
         for (final sales in till.currencies) ..._sales(context, sales),
         Text(
           strings.explanation,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          style: context.texts.small.copyWith(color: context.colors.inkSoft),
         ),
         const SizedBox(height: 4),
       ],
@@ -164,7 +164,6 @@ class _TillStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final texts = StatisticsStrings.of(context);
     final strings = TillStrings.of(context);
-    final theme = Theme.of(context);
     final TillStatisticsDto(
       :isConnected,
       :problem,
@@ -203,8 +202,7 @@ class _TillStatus extends StatelessWidget {
       else if (isConnected)
         strings.neverRead,
     ];
-    return Card.outlined(
-      margin: EdgeInsets.zero,
+    return RealmCard(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
@@ -213,13 +211,11 @@ class _TillStatus extends StatelessWidget {
           children: [
             Icon(
               hasTrouble
-                  ? Icons.sync_problem
+                  ? RealmIcons.cloudWarning
                   : isUpToDate
-                  ? Icons.check_circle_outline
-                  : Icons.info_outline,
-              color: hasTrouble
-                  ? theme.colorScheme.error
-                  : theme.colorScheme.primary,
+                  ? RealmIcons.checkCircle
+                  : RealmIcons.info,
+              color: hasTrouble ? context.colors.danger : context.colors.brand,
             ),
             Expanded(
               child: Text(

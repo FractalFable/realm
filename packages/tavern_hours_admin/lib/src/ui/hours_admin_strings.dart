@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_texts/tavern_texts.dart';
@@ -189,7 +190,7 @@ enum HoursAdminStrings {
       first == last ? date(first) : '${_date(first)} – ${_date(last)}';
 
   String _date(DateTime date) => switch (this) {
-    en => const DefaultMaterialLocalizations().formatShortDate(date),
+    en => date.englishShort,
     sl => '${date.day}. ${date.month}. ${date.year}',
   };
 

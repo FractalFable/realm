@@ -1,8 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_texts/tavern_texts.dart';
@@ -62,8 +63,7 @@ class SpecialDaysSection extends StatelessWidget {
         if (groups.isEmpty)
           Text(strings.noSpecialDays)
         else
-          Card.outlined(
-            clipBehavior: .antiAlias,
+          RealmCard(
             child: Column(
               children: [
                 for (final days in groups) _row(context, strings, days),
@@ -72,10 +72,10 @@ class SpecialDaysSection extends StatelessWidget {
           ),
         hoursControl(
           'add_button',
-          (key) => FilledButton.tonalIcon(
+          (key) => RealmButton.soft(
             key: key,
-            icon: const Icon(Icons.add),
-            label: Text(strings.addSpecialDay),
+            icon: const Icon(RealmIcons.add),
+            child: Text(strings.addSpecialDay),
             onPressed: () => unawaited(_edit(context, const [])),
           ),
         ),
@@ -93,19 +93,19 @@ class SpecialDaysSection extends StatelessWidget {
     final when = strings.days(date, days.last.date);
     return hoursControl(
       'special_$id',
-      (key) => ListTile(
+      (key) => RealmTile(
         key: key,
         title: Text(when),
         subtitle: Text(
           [strings.periods(periods), ?note?.resolve(strings.name)].join('\n'),
         ),
-        onTap: () => unawaited(_edit(context, days)),
+        onPressed: () => unawaited(_edit(context, days)),
         trailing: hoursControl(
           'delete_$id',
-          (key) => IconButton(
+          (key) => RealmIconButton(
             key: key,
             tooltip: '${strings.delete}: $when',
-            icon: const Icon(Icons.delete_outlined),
+            icon: const Icon(RealmIcons.delete),
             onPressed: () => unawaited(_delete(context, days, when)),
           ),
         ),
@@ -115,9 +115,9 @@ class SpecialDaysSection extends StatelessWidget {
 
   Future<void> _edit(BuildContext context, SpecialDays days) {
     final cubit = context.read<HoursAdminCubit>();
-    return showDialog(
+    return showRealmDialog(
       context: context,
-      barrierDismissible: false, // A stray tap would lose what is typed.
+      canDismiss: false, // A stray tap would lose what is typed.
       builder: (_) => _SpecialDaysForm(
         days: days,
         today: today,
@@ -129,7 +129,7 @@ class SpecialDaysSection extends StatelessWidget {
 
   Future<void> _delete(BuildContext context, SpecialDays days, String when) {
     final cubit = context.read<HoursAdminCubit>();
-    return showDialog(
+    return showRealmDialog(
       context: context,
       builder: (context) {
         final strings = HoursAdminStrings.of(context);
@@ -192,11 +192,11 @@ class _SpecialDaysFormState extends State<_SpecialDaysForm> {
     final now = isFirst ? _first : _last;
     // A file can have days that are further away.
     final latest = DateTime.utc(widget.today.year + 5, 12, 31);
-    final picked = await showDatePicker(
+    final picked = await showRealmDatePicker(
       context: context,
-      initialDate: now,
-      firstDate: earliest,
-      lastDate: now.isAfter(latest) ? now : latest,
+      initial: now,
+      first: earliest,
+      last: now.isAfter(latest) ? now : latest,
     );
     if (picked == null || !mounted) {
       return;
@@ -255,10 +255,10 @@ class _SpecialDaysFormState extends State<_SpecialDaysForm> {
         ])
           hoursControl(
             '${id}_button',
-            (key) => OutlinedButton.icon(
+            (key) => RealmButton.outline(
               key: key,
-              icon: const Icon(Icons.calendar_today_outlined),
-              label: Text('$label: ${strings.date(day)}'),
+              icon: const Icon(RealmIcons.calendar),
+              child: Text('$label: ${strings.date(day)}'),
               onPressed: () => unawaited(_pick(isFirst: isFirst)),
             ),
           ),
@@ -266,15 +266,11 @@ class _SpecialDaysFormState extends State<_SpecialDaysForm> {
         for (final language in GuestLanguage.values.where(_languages.contains))
           hoursControl(
             'note_${language.name}_field',
-            (key) => TextFormField(
+            (key) => RealmTextField(
               key: key,
               controller: _note.byLanguage[language],
               textCapitalization: .sentences,
-              decoration: InputDecoration(
-                border: const OutlineInputBorder(),
-                labelText: strings.noteIn(language),
-                errorMaxLines: 3,
-              ),
+              label: strings.noteIn(language),
               validator: (text) =>
                   text == null ||
                       text.trim().isEmpty ||

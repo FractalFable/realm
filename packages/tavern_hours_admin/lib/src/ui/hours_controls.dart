@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/hours_admin_cubit.dart';
 import 'hours_admin_strings.dart';
@@ -89,9 +90,8 @@ class _HoursDialogState extends State<HoursDialog> {
     final strings = HoursAdminStrings.of(context);
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_hours_admin_dialog'),
-        scrollable: true,
         title: Text(widget.title),
         content: SizedBox(
           width: 480,
@@ -115,9 +115,7 @@ class _HoursDialogState extends State<HoursDialog> {
                         child: Text(
                           problem,
                           key: const ValueKey('tavern_hours_admin_error'),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: TextStyle(color: context.colors.danger),
                         ),
                       ),
                   ],
@@ -129,7 +127,7 @@ class _HoursDialogState extends State<HoursDialog> {
         actions: [
           hoursControl(
             'cancel_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: _isBusy ? null : () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -137,7 +135,7 @@ class _HoursDialogState extends State<HoursDialog> {
           ),
           hoursControl(
             'save_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: _isBusy ? null : _save,
               child: Text(

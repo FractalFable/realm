@@ -1,8 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -23,8 +24,7 @@ class WeekSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = HoursAdminStrings.of(context);
     final isUnknown = hours.weekly.isEmpty;
-    return Card.outlined(
-      clipBehavior: .antiAlias,
+    return RealmCard(
       child: Column(
         crossAxisAlignment: .stretch,
         children: [
@@ -36,15 +36,15 @@ class WeekSection extends StatelessWidget {
           for (final day in Weekday.values)
             hoursControl(
               'day_${day.name}',
-              (key) => ListTile(
+              (key) => RealmTile(
                 key: key,
                 title: Text(strings.weekday(day)),
                 // Without any hours, no day counts as closed.
                 subtitle: isUnknown
                     ? null
                     : Text(strings.periods(hours.weekly[day] ?? const [])),
-                trailing: const Icon(Icons.edit_outlined),
-                onTap: () => unawaited(_edit(context, day)),
+                trailing: const Icon(RealmIcons.edit),
+                onPressed: () => unawaited(_edit(context, day)),
               ),
             ),
         ],
@@ -54,9 +54,9 @@ class WeekSection extends StatelessWidget {
 
   Future<void> _edit(BuildContext context, Weekday day) {
     final cubit = context.read<HoursAdminCubit>();
-    return showDialog(
+    return showRealmDialog(
       context: context,
-      barrierDismissible: false, // A stray tap would lose what is typed.
+      canDismiss: false, // A stray tap would lose what is typed.
       builder: (_) => _WeekdayForm(
         day: day,
         periods: hours.weekly[day] ?? const [],
@@ -138,13 +138,13 @@ class _WeekdayFormState extends State<_WeekdayForm> {
               if (day != widget.day)
                 hoursControl(
                   'also_${day.name}',
-                  (key) => FilterChip(
+                  (key) => RealmChip(
                     key: key,
-                    label: Text(strings.weekday(day)),
                     selected: _days.contains(day),
                     onSelected: (isSelected) => setState(
                       () => isSelected ? _days.add(day) : _days.remove(day),
                     ),
+                    child: Text(strings.weekday(day)),
                   ),
                 ),
           ],

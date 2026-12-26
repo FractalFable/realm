@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'integrations_strings.dart';
 import 'key_forms.dart';
@@ -14,9 +15,9 @@ Future<void> askApiKey(
   required bool isReplacing,
   required Future<ApiResult<Object?>> Function(String key) send,
   List<KeyForm> forms = const [],
-}) => showDialog(
+}) => showRealmDialog(
   context: context,
-  barrierDismissible: false,
+  canDismiss: false,
   builder: (_) => _KeyDialog(
     title: title,
     isReplacing: isReplacing,
@@ -30,7 +31,7 @@ Future<void> confirmKeyDeletion(
   BuildContext context, {
   required String title,
   required Future<ApiResult<Object?>> Function() send,
-}) => showDialog(
+}) => showRealmDialog(
   context: context,
   builder: (_) => _KeyDialog(
     title: title,
@@ -123,7 +124,7 @@ class _KeyDialogState extends State<_KeyDialog> {
   @override
   Widget build(BuildContext context) {
     final strings = IntegrationsStrings.of(context);
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.colors;
     final text = widget.isDeleting
         ? strings.deleteText
         : widget.isReplacing
@@ -132,9 +133,8 @@ class _KeyDialogState extends State<_KeyDialog> {
     final error = _error;
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_integrations_dialog'),
-        scrollable: true,
         title: Text(widget.title),
         content: Form(
           key: _formKey,
@@ -150,7 +150,7 @@ class _KeyDialogState extends State<_KeyDialog> {
                   liveRegion: true,
                   child: Text(
                     strings.explain(error),
-                    style: TextStyle(color: colors.error),
+                    style: TextStyle(color: colors.danger),
                   ),
                 ),
             ],
@@ -159,7 +159,7 @@ class _KeyDialogState extends State<_KeyDialog> {
         actions: [
           Semantics(
             identifier: 'tavern_integrations_cancel_button',
-            child: TextButton(
+            child: RealmButton.quiet(
               key: const ValueKey('tavern_integrations_cancel_button'),
               onPressed: _isBusy ? null : () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -167,7 +167,7 @@ class _KeyDialogState extends State<_KeyDialog> {
           ),
           Semantics(
             identifier: 'tavern_integrations_confirm_button',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_integrations_confirm_button'),
               onPressed: _isBusy ? null : _send,
               child: Text(
@@ -227,9 +227,9 @@ class _KeyDialogState extends State<_KeyDialog> {
       if (form.testName != null)
         Semantics(
           identifier: 'tavern_integrations_test_switch',
-          child: SwitchListTile(
+          child: RealmSwitchTile(
             key: const ValueKey('tavern_integrations_test_switch'),
-            contentPadding: .zero,
+            padding: .zero,
             title: Text(strings.testAccount),
             value: _isTest,
             onChanged: _isBusy
@@ -240,26 +240,22 @@ class _KeyDialogState extends State<_KeyDialog> {
     ];
   }
 
-  Widget _serviceButton(KeyForm selected) => SegmentedButton<KeyForm>(
+  Widget _serviceButton(KeyForm selected) => RealmSegments<KeyForm>(
     key: const ValueKey('tavern_integrations_service_button'),
     segments: [
       for (final form in widget.forms)
-        ButtonSegment(
+        RealmSegment(
           value: form,
-          label: Semantics(
-            identifier: 'tavern_integrations_service_${form.name}',
-            child: Text(
-              form.service,
-              key: ValueKey('tavern_integrations_service_${form.name}'),
-            ),
-          ),
+          key: ValueKey('tavern_integrations_service_${form.name}'),
+          identifier: 'tavern_integrations_service_${form.name}',
+          child: Text(form.service),
         ),
     ],
-    selected: {selected},
-    onSelectionChanged: _isBusy
+    selected: selected,
+    onSelected: _isBusy
         ? null
         : (forms) => setState(() {
-            _form = forms.single;
+            _form = forms;
             _error = null;
           }),
   );
@@ -282,7 +278,7 @@ class _KeyDialogState extends State<_KeyDialog> {
       Expanded(
         child: Semantics(
           identifier: 'tavern_integrations_${id}_field',
-          child: TextFormField(
+          child: RealmTextField(
             key: ValueKey('tavern_integrations_${id}_field'),
             controller: text,
             enabled: !_isBusy,
@@ -290,13 +286,9 @@ class _KeyDialogState extends State<_KeyDialog> {
             obscureText: isSecret && _isHidden,
             autocorrect: false,
             enableSuggestions: false,
-            decoration: InputDecoration(
-              border: const OutlineInputBorder(),
-              labelText: label,
-              errorMaxLines: 3,
-            ),
+            label: label,
             validator: validator,
-            onFieldSubmitted: (_) => _send(),
+            onSubmitted: (_) => _send(),
           ),
         ),
       ),
@@ -307,12 +299,10 @@ class _KeyDialogState extends State<_KeyDialog> {
   /// Next to the field and not in it, or a screen reader joins the two.
   Widget _showButton(IntegrationsStrings strings) => Semantics(
     identifier: 'tavern_integrations_show_button',
-    child: IconButton(
+    child: RealmIconButton(
       key: const ValueKey('tavern_integrations_show_button'),
       tooltip: _isHidden ? strings.show : strings.hide,
-      icon: Icon(
-        _isHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-      ),
+      icon: Icon(_isHidden ? RealmIcons.eye : RealmIcons.eyeSlash),
       onPressed: () => setState(() => _isHidden = !_isHidden),
     ),
   );
