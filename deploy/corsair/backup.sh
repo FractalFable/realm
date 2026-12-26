@@ -39,9 +39,13 @@ case "${1:-}" in
     esac
     # Looks at the files and not at the clock, so a restart skips no backup.
     while true; do
-      # Old backups go only after a new one, so a broken database keeps them.
+      # Old backups go only after a new one, so a broken database keeps them. The
+      # newest ones stay at any age: a new and still empty server, or one that was
+      # off for a month, must not delete what it can be restored from.
       if ! is_recent 1430 && now; then
-        find . -maxdepth 1 -name '*.dump' -mmin "+$((BACKUP_KEEP_DAYS * 1440))" -delete
+        ls -t | grep '\.dump$' | tail -n "+$((BACKUP_KEEP_DAYS + 1))" | while IFS= read -r old; do
+          find "./$old" -mmin "+$((BACKUP_KEEP_DAYS * 1440))" -delete
+        done
         find . -maxdepth 1 -name '.*.partial' -mmin +1440 -delete
       fi
       sleep 600
@@ -69,7 +73,7 @@ case "${1:-}" in
       exit 1
     fi
     psql -X --quiet --single-transaction -v ON_ERROR_STOP=1 --file="$sql" > /dev/null
-    echo "Restored $file. Start the server again: docker compose start corsair_server"
+    echo "Restored $file. Now start the server: docker compose up --detach --wait"
     ;;
 
   *) sed -n '2,8p' "$0" >&2; exit 1 ;;

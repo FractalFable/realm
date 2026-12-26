@@ -34,6 +34,8 @@ class TierOf(unittest.TestCase):
             "compose.yaml": 4,
             "deploy/tavern/backup.sh": 4,
             "scripts/test_deploy.sh": 3,
+            "scripts/test_deploy_corsair.sh": 3,
+            "scripts/play_corsair_match.mjs": 3,
             "compose.production.yml": 4,
             "compose.production.env": 4,
             ".claude/agents/security-auditor.md": 4,
