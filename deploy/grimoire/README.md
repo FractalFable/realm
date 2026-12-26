@@ -96,7 +96,7 @@ You need the backup file, and `.env` if you have it. A backup from an older vers
 ## Problems
 
 - **"Cannot read IPv6 setup"**: set `IPV6=false` in `.env`.
-- **Boxes or gaps instead of emoji or non-European letters**: the app brings only its own fonts and loads nothing from Google. The text itself is kept.
+- **Boxes instead of emoji or non-European letters**: they turn into the right characters once their font has loaded, from your server and never from Google. If they stay, look for `/fonts/` in the browser's network list. The text itself is kept.
 - **Logs**: `docker compose logs --tail 100 <service> | grep -v /setup/`.
 - `docker compose down` keeps the database. **`docker compose down --volumes` deletes it**, but not `BACKUP_DIR`.
 
