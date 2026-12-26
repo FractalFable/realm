@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/events_admin_cubit.dart';
@@ -79,19 +80,19 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
           actions: [
             eventsControl(
               'refresh_button',
-              (key) => IconButton(
+              (key) => RealmIconButton(
                 key: key,
                 tooltip: strings.refresh,
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(RealmIcons.refresh),
                 onPressed: () => _refresh(context),
               ),
             ),
             eventsControl(
               'add_button',
-              (key) => FilledButton.icon(
+              (key) => RealmButton(
                 key: key,
-                icon: const Icon(Icons.add),
-                label: Text(strings.addEvent),
+                icon: const Icon(RealmIcons.add),
+                child: Text(strings.addEvent),
                 onPressed: () => editEvent(context, now: now),
               ),
             ),
@@ -106,9 +107,9 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
         if (past.isNotEmpty)
           eventsControl(
             'past',
-            (key) => ExpansionTile(
+            (key) => RealmExpansion(
               key: key,
-              tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               title: Text('${strings.past} (${past.length})'),
               children: past.reversed.map(row).toList(),
             ),
@@ -119,10 +120,10 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
           actions: [
             eventsControl(
               'add_gallery',
-              (key) => FilledButton.icon(
+              (key) => RealmButton(
                 key: key,
-                icon: const Icon(Icons.add),
-                label: Text(strings.addGallery),
+                icon: const Icon(RealmIcons.add),
+                child: Text(strings.addGallery),
                 onPressed: () => editGallery(context),
               ),
             ),
@@ -145,10 +146,10 @@ class _EventsAdminScreenState extends State<EventsAdminScreen> {
 
   Future<void> _refresh(BuildContext context) async {
     final strings = EventsAdminStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final error = await context.read<EventsAdminCubit>().refresh();
     if (error != null && !isRefusal(error)) {
-      say(messenger, strings.explain(error));
+      say(toasts, strings.explain(error));
     }
   }
 }
@@ -170,10 +171,7 @@ class SectionHeader extends StatelessWidget {
     crossAxisAlignment: .center,
     spacing: 16,
     children: [
-      Semantics(
-        header: true,
-        child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
-      ),
+      Semantics(header: true, child: Text(title, style: context.texts.heading)),
       Row(mainAxisSize: .min, spacing: 8, children: actions),
     ],
   );
@@ -202,9 +200,9 @@ class _EventRow extends StatelessWidget {
         Expanded(
           child: eventsControl(
             'open_${event.id}',
-            (key) => ListTile(
+            (key) => RealmTile(
               key: key,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               leading: PhotoThumbnail(photo: event.photo),
               title: Text(title),
               subtitle: Text(
@@ -213,45 +211,38 @@ class _EventRow extends StatelessWidget {
                   if (!event.isPublished) strings.hidden,
                 ].join('\n'),
               ),
-              onTap: () => editEvent(context, now: now, event: event),
+              onPressed: () => editEvent(context, now: now, event: event),
             ),
           ),
         ),
         eventsControl(
           'menu_${event.id}',
-          (key) => PopupMenuButton<_Action>(
+          (key) => RealmMenuButton<_Action>(
             key: key,
             tooltip: '${strings.actions}: $title',
             onSelected: (action) => _act(context, action),
-            itemBuilder: (_) => [
+            options: [
               for (final (action, icon, label) in [
-                (_Action.edit, Icons.edit_outlined, strings.edit),
+                (_Action.edit, RealmIcons.edit, strings.edit),
                 (
                   _Action.choosePhoto,
-                  Icons.add_a_photo_outlined,
+                  RealmIcons.cameraPlus,
                   strings.choosePhoto,
                 ),
                 if (event.photo != null)
                   (
                     _Action.removePhoto,
-                    Icons.hide_image_outlined,
+                    RealmIcons.imageBroken,
                     strings.removePhoto,
                   ),
-                (_Action.delete, Icons.delete_outlined, strings.delete),
+                (_Action.delete, RealmIcons.delete, strings.delete),
               ])
-                PopupMenuItem(
+                RealmOption(
                   key: ValueKey('tavern_events_admin_${action.name}'),
                   value: action,
-                  child: Semantics(
-                    identifier: 'tavern_events_admin_${action.name}',
-                    child: Row(
-                      spacing: 12,
-                      children: [
-                        Icon(icon),
-                        Flexible(child: Text(label)),
-                      ],
-                    ),
-                  ),
+                  identifier: 'tavern_events_admin_${action.name}',
+                  icon: Icon(icon),
+                  child: Text(label),
                 ),
             ],
           ),

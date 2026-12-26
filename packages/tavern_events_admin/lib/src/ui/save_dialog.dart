@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_texts/tavern_texts.dart';
 
@@ -69,9 +70,8 @@ class _SaveDialogState extends State<SaveDialog> {
     final error = _error;
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_events_admin_save_dialog'),
-        scrollable: true,
         title: Text(widget.title),
         content: SizedBox(
           width: 480,
@@ -93,9 +93,7 @@ class _SaveDialogState extends State<SaveDialog> {
                         child: Text(
                           strings.explain(error),
                           key: const ValueKey('tavern_events_admin_error'),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: TextStyle(color: context.colors.danger),
                         ),
                       ),
                   ],
@@ -107,7 +105,7 @@ class _SaveDialogState extends State<SaveDialog> {
         actions: [
           eventsControl(
             'cancel_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: _isBusy ? null : () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -115,7 +113,7 @@ class _SaveDialogState extends State<SaveDialog> {
           ),
           eventsControl(
             'save_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: _isBusy ? null : _save,
               child: Text(_isBusy ? strings.loading : strings.save),
@@ -213,18 +211,14 @@ class EventsTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => eventsControl(
     '${id}_field',
-    (key) => TextFormField(
+    (key) => RealmTextField(
       key: key,
       controller: controller,
       minLines: 1,
       maxLines: maxLines,
       keyboardType: keyboardType,
       textCapitalization: .sentences,
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: label,
-        errorMaxLines: 3,
-      ),
+      label: label,
       validator: (text) => validator(text ?? ''),
     ),
   );

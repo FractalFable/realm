@@ -1,7 +1,8 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_texts/tavern_texts.dart';
@@ -19,9 +20,9 @@ Future<void> editQuestion(BuildContext context, {TriviaQuestionDto? question}) {
     if (cubit.state case TriviaQuestionsReady(:final all))
       for (final question in all.questions) question.text,
   ]);
-  return showDialog(
+  return showRealmDialog(
     context: context,
-    barrierDismissible: false, // A stray tap would lose what is typed.
+    canDismiss: false, // A stray tap would lose what is typed.
     builder: (_) => _QuestionForm(
       question: question,
       languages: languages,
@@ -157,9 +158,8 @@ class _QuestionFormState extends State<_QuestionForm> {
     final strings = TriviaHostStrings.of(context);
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_trivia_host_question_dialog'),
-        scrollable: true,
         title: Text(
           widget.question == null ? strings.addQuestion : strings.editQuestion,
         ),
@@ -177,7 +177,7 @@ class _QuestionFormState extends State<_QuestionForm> {
         actions: [
           triviaControl(
             'cancel_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: _isBusy ? null : () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -185,7 +185,7 @@ class _QuestionFormState extends State<_QuestionForm> {
           ),
           triviaControl(
             'save_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: _isBusy ? null : _save,
               child: Text(_isBusy ? strings.loading : strings.save),
@@ -246,13 +246,12 @@ class _QuestionFormState extends State<_QuestionForm> {
   Widget _answer(TriviaHostStrings strings, int index) => Row(
     spacing: 8,
     children: [
-      MergeSemantics(
-        child: Semantics(
+      triviaControl(
+        'correct_$index',
+        (key) => RealmRadio<int>(
+          key: key,
           label: strings.isCorrect(index + 1),
-          child: triviaControl(
-            'correct_$index',
-            (key) => Radio<int>(key: key, value: index),
-          ),
+          value: index,
         ),
       ),
       Expanded(
@@ -282,7 +281,7 @@ class _QuestionFormState extends State<_QuestionForm> {
     int maxLines = 1,
   }) => triviaControl(
     '${id}_field',
-    (key) => TextFormField(
+    (key) => RealmTextField(
       key: key,
       controller: controller,
       minLines: 1,
@@ -296,11 +295,7 @@ class _QuestionFormState extends State<_QuestionForm> {
         ),
       ],
       textCapitalization: .sentences,
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: label,
-        errorMaxLines: 3,
-      ),
+      label: label,
       validator: (text) => validator((text ?? '').trim()),
     ),
   );
@@ -310,7 +305,7 @@ class _QuestionFormState extends State<_QuestionForm> {
     child: Text(
       text,
       key: ValueKey('tavern_trivia_host_$id'),
-      style: TextStyle(color: Theme.of(context).colorScheme.error),
+      style: TextStyle(color: context.colors.danger),
     ),
   );
 }

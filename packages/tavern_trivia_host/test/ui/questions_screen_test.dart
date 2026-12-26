@@ -1,8 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_trivia_host/tavern_trivia_host.dart';
@@ -218,7 +219,10 @@ void main() {
     repository.delay = slow.future;
     await tap(tester, 'delete_legs');
     await tap(tester, 'confirm_button');
-    expect(tester.widget<IconButton>(control('delete_legs')).onPressed, isNull);
+    expect(
+      tester.widget<RealmIconButton>(control('delete_legs')).onPressed,
+      isNull,
+    );
     slow.complete();
     await tester.pumpAndSettle();
     expect(repository.questions, [ocean]);

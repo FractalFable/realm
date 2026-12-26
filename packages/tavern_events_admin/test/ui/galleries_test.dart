@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
 
@@ -81,8 +82,8 @@ void main() {
     ];
     await pumpEvents(tester, repository);
     await tap(tester, 'gallery_all');
-    final button = tester.widget<ButtonStyleButton>(control('add_photos'));
-    expect(button.enabled, isFalse);
+    final button = tester.widget<RealmButton>(control('add_photos'));
+    expect(button.onPressed, isNull);
   });
 
   testWidgets('changes and deletes', (tester) async {

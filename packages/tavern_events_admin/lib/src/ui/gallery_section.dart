@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_texts/tavern_texts.dart';
@@ -17,9 +18,9 @@ import 'save_dialog.dart';
 /// Needs an [EventsAdminCubit] above [context].
 Future<void> editGallery(BuildContext context, {GalleryDto? gallery}) {
   final cubit = context.read<EventsAdminCubit>();
-  return showDialog(
+  return showRealmDialog(
     context: context,
-    barrierDismissible: false, // A stray tap would lose what is typed.
+    canDismiss: false, // A stray tap would lose what is typed.
     builder: (_) => _GalleryForm(cubit: cubit, gallery: gallery),
   );
 }
@@ -91,9 +92,9 @@ class GalleryRow extends StatelessWidget {
     final strings = EventsAdminStrings.of(context);
     return eventsControl(
       'gallery_${gallery.id}',
-      (key) => ListTile(
+      (key) => RealmTile(
         key: key,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         leading: PhotoThumbnail(photo: gallery.photos.firstOrNull),
         title: Text(gallery.title.resolve(strings.name)),
         subtitle: Text(
@@ -102,8 +103,8 @@ class GalleryRow extends StatelessWidget {
             if (!gallery.isPublished) strings.hidden,
           ].join(' · '),
         ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onOpen,
+        trailing: const Icon(RealmIcons.chevronRight),
+        onPressed: onOpen,
       ),
     );
   }
@@ -143,35 +144,35 @@ class GalleryView extends StatelessWidget {
           children: [
             eventsControl(
               'back_button',
-              (key) => IconButton(
+              (key) => RealmIconButton(
                 key: key,
                 tooltip: strings.back,
-                icon: const Icon(Icons.arrow_back),
+                icon: const Icon(RealmIcons.arrowLeft),
                 onPressed: onClose,
               ),
             ),
             Expanded(
               child: Text(
                 gallery?.title.resolve(strings.name) ?? strings.galleries,
-                style: Theme.of(context).textTheme.titleLarge,
+                style: context.texts.heading,
               ),
             ),
             if (gallery != null) ...[
               eventsControl(
                 'edit_gallery',
-                (key) => IconButton(
+                (key) => RealmIconButton(
                   key: key,
                   tooltip: strings.edit,
-                  icon: const Icon(Icons.edit_outlined),
+                  icon: const Icon(RealmIcons.edit),
                   onPressed: () => editGallery(context, gallery: gallery),
                 ),
               ),
               eventsControl(
                 'delete_gallery',
-                (key) => IconButton(
+                (key) => RealmIconButton(
                   key: key,
                   tooltip: strings.delete,
-                  icon: const Icon(Icons.delete_outlined),
+                  icon: const Icon(RealmIcons.delete),
                   onPressed: () => _deleteGallery(context, strings, gallery),
                 ),
               ),
@@ -201,10 +202,9 @@ class GalleryView extends StatelessWidget {
         children: [
           eventsControl(
             'add_photos',
-            (key) => FilledButton.icon(
+            (key) => RealmButton(
               key: key,
-              icon: const Icon(Icons.add_a_photo_outlined),
-              label: Text(strings.addPhotos),
+              icon: const Icon(RealmIcons.cameraPlus),
               onPressed: gallery.photos.length >= maxGalleryPhotos
                   ? null
                   : () => uploadPhotos(
@@ -215,6 +215,7 @@ class GalleryView extends StatelessWidget {
                       send: (events, request) =>
                           events.addGalleryPhoto(request),
                     ),
+              child: Text(strings.addPhotos),
             ),
           ),
           Text(
@@ -242,10 +243,10 @@ class GalleryView extends StatelessWidget {
                 ),
                 eventsControl(
                   'delete_photo_${photo.id}',
-                  (key) => IconButton(
+                  (key) => RealmIconButton(
                     key: key,
                     tooltip: '${strings.delete}: ${strings.photo(index + 1)}',
-                    icon: const Icon(Icons.delete_outlined),
+                    icon: const Icon(RealmIcons.delete),
                     onPressed: () => deleteAfterAsking(
                       context,
                       name: strings.photo(index + 1),

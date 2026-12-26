@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_texts/tavern_texts.dart';
 
@@ -129,7 +130,7 @@ enum EventsAdminStrings {
 
   /// Writes [date] with its weekday.
   String date(DateTime date) => switch (this) {
-    .en => const DefaultMaterialLocalizations().formatFullDate(date),
+    .en => date.englishFull,
     .sl =>
       '${_days[date.weekday - 1]}, '
           '${date.day}. ${date.month}. ${date.year}',

@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/trivia_questions_cubit.dart';
@@ -51,10 +52,10 @@ class _QuestionsScreenState extends State<QuestionsScreen> {
               children: [
                 triviaControl(
                   'back_button',
-                  (key) => IconButton(
+                  (key) => RealmIconButton(
                     key: key,
                     tooltip: strings.back,
-                    icon: const Icon(Icons.arrow_back),
+                    icon: const Icon(RealmIcons.arrowLeft),
                     onPressed: widget.onClose,
                   ),
                 ),
@@ -63,7 +64,7 @@ class _QuestionsScreenState extends State<QuestionsScreen> {
                     header: true,
                     child: Text(
                       strings.questions,
-                      style: Theme.of(context).textTheme.headlineSmall,
+                      style: context.texts.heading,
                     ),
                   ),
                 ),
@@ -110,24 +111,21 @@ class _QuestionsScreenState extends State<QuestionsScreen> {
               Expanded(
                 child: triviaControl(
                   'search_field',
-                  (key) => TextField(
+                  (key) => RealmTextField(
                     key: key,
                     controller: _search,
-                    decoration: InputDecoration(
-                      border: const OutlineInputBorder(),
-                      prefixIcon: const Icon(Icons.search),
-                      labelText: '${strings.search} (${all.length})',
-                    ),
+                    prefix: const Icon(RealmIcons.search),
+                    label: '${strings.search} (${all.length})',
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
               ),
               triviaControl(
                 'add_button',
-                (key) => IconButton.filled(
+                (key) => RealmIconButton.main(
                   key: key,
                   tooltip: strings.addQuestion,
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(RealmIcons.add),
                   onPressed: () => editQuestion(context),
                 ),
               ),
@@ -178,14 +176,14 @@ class _QuestionRowState extends State<_QuestionRow> {
         Expanded(
           child: triviaControl(
             'open_${question.id}',
-            (key) => ListTile(
+            (key) => RealmTile(
               key: key,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               title: Text(text),
               subtitle: Text(
                 question.answers[question.correct].resolve(strings.name),
               ),
-              onTap: _isGoing
+              onPressed: _isGoing
                   ? null
                   : () => editQuestion(context, question: question),
             ),
@@ -193,10 +191,10 @@ class _QuestionRowState extends State<_QuestionRow> {
         ),
         triviaControl(
           'delete_${question.id}',
-          (key) => IconButton(
+          (key) => RealmIconButton(
             key: key,
             tooltip: '${strings.delete}: $text',
-            icon: const Icon(Icons.delete_outlined),
+            icon: const Icon(RealmIcons.delete),
             onPressed: _isGoing ? null : () => _delete(strings, text),
           ),
         ),
@@ -205,7 +203,7 @@ class _QuestionRowState extends State<_QuestionRow> {
   }
 
   Future<void> _delete(TriviaHostStrings strings, String text) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final cubit = context.read<TriviaQuestionsCubit>();
     final isSure = await confirm(
       context,
@@ -223,7 +221,7 @@ class _QuestionRowState extends State<_QuestionRow> {
     }
     // The app checks who is signed in after a refusal, and this list goes.
     if (result.errorOrNull case final error? when !isRefusal(error)) {
-      say(messenger, strings.explain(error, conflict: strings.full));
+      say(toasts, strings.explain(error, conflict: strings.full));
     }
   }
 }

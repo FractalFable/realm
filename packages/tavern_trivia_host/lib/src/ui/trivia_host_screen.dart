@@ -1,8 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -78,15 +79,13 @@ class _TriviaHostScreenState extends State<TriviaHostScreen> {
                       liveRegion: true,
                       child: Text(
                         strings.outOfDate,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
+                        style: TextStyle(color: context.colors.danger),
                       ),
                     ),
                   ),
                   triviaControl(
                     'refresh_button',
-                    (key) => TextButton(
+                    (key) => RealmButton.quiet(
                       key: key,
                       onPressed: host.refresh,
                       child: Text(strings.retry),
@@ -138,7 +137,7 @@ class _StartViewState extends State<_StartView> {
   @override
   Widget build(BuildContext context) {
     final strings = TriviaHostStrings.of(context);
-    final titles = Theme.of(context).textTheme;
+    final titles = context.texts;
     final questions = context.watch<TriviaQuestionsCubit>();
     final last = widget.last;
     return ListView(
@@ -150,16 +149,16 @@ class _StartViewState extends State<_StartView> {
           children: [
             Semantics(
               header: true,
-              child: Text(strings.quiz, style: titles.headlineSmall),
+              child: Text(strings.quiz, style: titles.heading),
             ),
             if (widget.onEditQuestions case final onEdit?)
               triviaControl(
                 'questions_button',
-                (key) => TextButton.icon(
+                (key) => RealmButton.quiet(
                   key: key,
-                  icon: const Icon(Icons.edit_outlined),
-                  label: Text(strings.questions),
+                  icon: const Icon(RealmIcons.edit),
                   onPressed: onEdit,
+                  child: Text(strings.questions),
                 ),
               ),
           ],
@@ -172,7 +171,7 @@ class _StartViewState extends State<_StartView> {
         ],
         Text(strings.intro),
         const SizedBox(height: 8),
-        SelectableText(
+        RealmSelectableText(
           strings.onTelevision(
             widget.board.replace(queryParameters: {'lang': strings.name}),
           ),
@@ -224,7 +223,7 @@ class _StartViewState extends State<_StartView> {
         }, (seconds) => _seconds = seconds),
         triviaControl(
           'open_button',
-          (key) => FilledButton(
+          (key) => RealmButton(
             key: key,
             onPressed: isBusy ? null : () => _open(count),
             child: Text(isBusy ? strings.loading : strings.open),
@@ -253,19 +252,15 @@ class _StartViewState extends State<_StartView> {
     ValueChanged<int> onChosen,
   ) => triviaControl(
     '${id}_field',
-    (key) => DropdownButtonFormField<int>(
+    (key) => RealmSelect<int>(
       key: key,
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: label,
-      ),
-      items: [
+      value: value,
+      label: label,
+      options: [
         for (final MapEntry(:key, :value) in choices.entries)
-          DropdownMenuItem(value: key, child: Text(value)),
+          RealmOption(value: key, child: Text(value)),
       ],
-      onChanged: (chosen) => setState(() => onChosen(chosen!)),
+      onChanged: (chosen) => setState(() => onChosen(chosen)),
     ),
   );
 }
@@ -276,11 +271,11 @@ Future<bool> runStep(
   Future<ApiError?> Function(TriviaHostCubit host) step,
 ) async {
   final strings = TriviaHostStrings.of(context);
-  final messenger = ScaffoldMessenger.of(context);
+  final toasts = RealmToasts.of(context);
   final error = await step(context.read<TriviaHostCubit>());
   // The app checks who is signed in after a refusal, and this screen goes.
   if (error != null && !isRefusal(error)) {
-    say(messenger, strings.explain(error, conflict: strings.cannotStart));
+    say(toasts, strings.explain(error, conflict: strings.cannotStart));
   }
   return error == null;
 }

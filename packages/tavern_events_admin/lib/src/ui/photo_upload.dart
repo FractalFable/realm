@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/events_admin_cubit.dart';
@@ -31,9 +32,9 @@ Future<void> uploadPhotos(
   if (files.isEmpty || cubit.isClosed || !navigator.mounted) {
     return;
   }
-  await showDialog<void>(
+  await showRealmDialog<void>(
     context: navigator.context,
-    barrierDismissible: false,
+    canDismiss: false,
     builder: (_) => _UploadDialog(
       count: files.length,
       run: (onProgress) =>
@@ -91,9 +92,8 @@ class _UploadDialogState extends State<_UploadDialog> {
     final outcome = _outcome;
     return PopScope(
       canPop: outcome != null,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_events_admin_upload_dialog'),
-        scrollable: true,
         title: Text(strings.addingPhotos),
         content: Semantics(
           liveRegion: true,
@@ -102,7 +102,7 @@ class _UploadDialogState extends State<_UploadDialog> {
             spacing: 16,
             children: outcome == null
                 ? [
-                    LinearProgressIndicator(
+                    RealmProgressBar(
                       value: _done / widget.count,
                       semanticsLabel: strings.addingPhotos,
                     ),
@@ -121,7 +121,7 @@ class _UploadDialogState extends State<_UploadDialog> {
           if (outcome != null)
             eventsControl(
               'close_button',
-              (key) => TextButton(
+              (key) => RealmButton.quiet(
                 key: key,
                 onPressed: () => Navigator.pop(context),
                 child: Text(strings.close),
@@ -154,12 +154,10 @@ class PhotoThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.colors;
     final placeholder = ColoredBox(
-      color: colors.surfaceContainerHighest,
-      child: Center(
-        child: Icon(Icons.image_outlined, color: colors.onSurfaceVariant),
-      ),
+      color: colors.sunken,
+      child: Center(child: Icon(RealmIcons.image, color: colors.inkSoft)),
     );
     return SizedBox.square(
       dimension: side,

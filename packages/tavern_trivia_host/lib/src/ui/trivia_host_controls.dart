@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'trivia_host_strings.dart';
 
@@ -9,9 +10,7 @@ Widget triviaControl(String id, Widget Function(Key key) build) => Semantics(
 );
 
 /// Says [text] at the bottom of the screen, instead of what is there.
-void say(ScaffoldMessengerState messenger, String text) => messenger
-  ..clearSnackBars()
-  ..showSnackBar(SnackBar(content: Text(text)));
+void say(RealmToasts toasts, String text) => toasts.show(text);
 
 /// Asks [title], after saying in [text] what the button called [action] does.
 Future<bool> confirm(
@@ -20,17 +19,16 @@ Future<bool> confirm(
   required String text,
   required String action,
 }) async {
-  final isSure = await showDialog<bool>(
+  final isSure = await showRealmDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => RealmDialog(
       key: const ValueKey('tavern_trivia_host_confirm_dialog'),
-      scrollable: true,
       title: Text(title),
       content: Text(text),
       actions: [
         triviaControl(
           'cancel_button',
-          (key) => TextButton(
+          (key) => RealmButton.quiet(
             key: key,
             onPressed: () => Navigator.pop(context),
             child: Text(TriviaHostStrings.of(context).cancel),
@@ -38,7 +36,7 @@ Future<bool> confirm(
         ),
         triviaControl(
           'confirm_button',
-          (key) => FilledButton(
+          (key) => RealmButton(
             key: key,
             onPressed: () => Navigator.pop(context, true),
             child: Text(action),
@@ -57,9 +55,7 @@ class TriviaLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: CircularProgressIndicator(
-      semanticsLabel: TriviaHostStrings.of(context).loading,
-    ),
+    child: RealmSpinner(semanticsLabel: TriviaHostStrings.of(context).loading),
   );
 }
 
@@ -83,7 +79,7 @@ class TriviaFailure extends StatelessWidget {
         Text(text, textAlign: .center),
         triviaControl(
           'retry_button',
-          (key) => FilledButton(
+          (key) => RealmButton(
             key: key,
             onPressed: onRetry,
             child: Text(TriviaHostStrings.of(context).retry),
