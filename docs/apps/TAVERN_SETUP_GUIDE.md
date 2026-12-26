@@ -32,7 +32,7 @@ On a phone, the sections that do not fit at the bottom are under **More**.
 
 **Devices**: on each phone or tablet that should ring for new orders and calls, turn on **Settings → Notifications on this device**. On an iPhone or iPad, add the app to the Home Screen first. Notifications stop at sign-out, and at the latest 12 hours after signing in. At the bar and in the kitchen, open **Orders → Bar display** or **Kitchen display**.
 
-**Try it**: scan a card with your own phone, order something, and take the order through **Orders** to **Served**. Then close its bill under **Bills**. Do this before you connect the till, because every sale sent to the till is real.
+**Try it**: scan a card with your own phone, order something, and take the order through **Orders** to **Served**. Then close its bill under **Bills**. For guests who don't use a phone, staff order with **Take an order** under **Orders** or at a table under **Floor**. Do this before you connect the till, because every sale sent to the till is real.
 
 ## 4. Add your own keys
 

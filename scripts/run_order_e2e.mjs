@@ -13,7 +13,8 @@
 // orders to take away, and the admin imports the menu from a spreadsheet and
 // looks at how the server is doing, and gives the venue another name, color and
 // logo, which the next guest sees, and turns events off and on again,
-// and lets a guest reserve a table. In between, a guest asks for a song. Real apps,
+// and lets a guest reserve a table. In between, a guest asks for a song, and a
+// waiter takes an order for a table. Real apps,
 // real server, an empty Postgres that is gone afterwards, and something that plays
 // Besteron and the language model.
 //
@@ -969,6 +970,34 @@ async function takeAway(browser, guestUrl, staff, number) {
   await staff.page.screenshot({ path: join(outDir, 'takeaway_bills.png') });
 }
 
+/** A waiter orders for guests who don't use a phone. `number` is that of the order. */
+async function takeOrder(staff, table, number) {
+  const shoot = (name) => staff.page.screenshot({ path: join(outDir, `entry_${name}.png`) });
+  const { optionGroups } = await staff.page.evaluate(() => fetch('/api/v1/menu').then((r) => r.json()));
+  await staff.tap('tavern_staff_nav_floor');
+  await staff.tap(`tavern_floor_table_${table}`);
+  await shoot('floor');
+  await staff.tap('tavern_entry_open_button');
+  await staff.sees('Nothing chosen yet.');
+  await staff.tap('tavern_entry_item_lager');
+  await staff.tap('tavern_entry_item_lager');
+  await staff.tap('tavern_entry_item_lemonade');
+  await shoot('options');
+  await staff.tap(`tavern_entry_option_${optionGroups[0].options[1].id}`);
+  await staff.tap('tavern_entry_options_add_button');
+  await staff.type('tavern_entry_note_field', 'No ice');
+  await staff.sees('Total: €11.70'); // 2 × 3.80 + 2.90 + 1.20
+  await shoot('order');
+  await staff.tap('tavern_entry_send_button');
+  await staff.sees(`order ${number} is in.`);
+  await staff.tap('tavern_staff_nav_orders');
+  await staff.sees('taken by ana@example.com', 5000); // Who set the venue up has no name.
+  await shoot('board');
+  await staff.tap('tavern_staff_open_bar');
+  await staff.sees('No ice');
+  await staff.tap('tavern_staff_back_button');
+}
+
 const outDir = join(root, 'build/preview/order_e2e');
 mkdirSync(outDir, { recursive: true });
 let browser;
@@ -1416,6 +1445,7 @@ try {
 
   await orderWithOptions(staff, guest, deployed ? 2 : 5);
   if (!deployed) await takeAway(browser, guestUrl, staff, 6);
+  await takeOrder(staff, tables[0].id, deployed ? 3 : 7);
   await importMenu(staff);
 
   // The server has seen how the calls to the other services went.
