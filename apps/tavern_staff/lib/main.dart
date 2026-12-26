@@ -46,7 +46,7 @@ void main() {
       repository: ApiVenueRepository(api),
       builder: (context, bootstrap) => TavernStaffApp(
         bootstrap: bootstrap,
-        authRepository: ApiAuthRepository(api),
+        authRepository: tavernAuthRepository(api),
         staffRepository: ApiStaffRepository(api),
         menuRepository: ApiMenuAdminRepository(api),
         tableRepository: ApiTableRepository(api),

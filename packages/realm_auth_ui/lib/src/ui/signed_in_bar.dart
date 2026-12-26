@@ -30,31 +30,31 @@ class SignedInBar extends StatelessWidget {
             Expanded(
               child: Text(
                 state.label,
-                key: const ValueKey('tavern_auth_signed_in_name'),
+                key: const ValueKey('auth_signed_in_name'),
                 overflow: .ellipsis,
               ),
             ),
             Semantics(
-              identifier: 'tavern_auth_change_password_button',
+              identifier: 'auth_change_password_button',
               child: RealmIconButton(
-                key: const ValueKey('tavern_auth_change_password_button'),
+                key: const ValueKey('auth_change_password_button'),
                 tooltip: strings.changeTitle,
                 icon: const Icon(RealmIcons.password),
                 onPressed: () => _changePassword(context, strings),
               ),
             ),
             Semantics(
-              identifier: 'tavern_auth_sign_out_button',
+              identifier: 'auth_sign_out_button',
               // The name needs the room on a small phone.
               child: constraints.maxWidth < 320
                   ? RealmIconButton(
-                      key: const ValueKey('tavern_auth_sign_out_button'),
+                      key: const ValueKey('auth_sign_out_button'),
                       tooltip: strings.signOut,
                       icon: const Icon(RealmIcons.signOut),
                       onPressed: () => _signOut(context, strings),
                     )
                   : RealmButton.soft(
-                      key: const ValueKey('tavern_auth_sign_out_button'),
+                      key: const ValueKey('auth_sign_out_button'),
                       icon: const Icon(RealmIcons.signOut),
                       child: Text(strings.signOut),
                       onPressed: () => _signOut(context, strings),
@@ -86,7 +86,7 @@ class SignedInBar extends StatelessWidget {
       context: context,
       builder: (context) => RealmDialogFrame(
         maxWidth: 448,
-        key: const ValueKey('tavern_auth_change_password_dialog'),
+        key: const ValueKey('auth_change_password_dialog'),
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(

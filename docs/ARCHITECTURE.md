@@ -107,7 +107,7 @@ packages/<app>_<feature>                (screens + cubits + repositories for one
         │
 packages/<app>_protocol / <app>_core    (app DTOs, endpoint constants, domain models; pure Dart)
         │
-packages/realm_ui   packages/realm_client   packages/realm_l10n   packages/realm_a2ui
+packages/realm_ui   packages/realm_client   packages/realm_l10n   packages/realm_a2ui   packages/realm_auth_ui
         │                  │
         │           packages/realm_protocol (Endpoint, ApiError, Result, LiveEvent envelope)
         │                  │
@@ -127,6 +127,7 @@ packages/realm_web_push                 (Dart servers: notifications to browsers
 | `realm_ui` | Theme from `AppBranding` / `VenueBranding`, breakpoints, design-system widgets | `realm_core` | Network, business logic, Material, any app's packages |
 | `realm_l10n` | ARB files + `flutter gen-l10n` output | Flutter | App-specific copy (comes from the server) |
 | `realm_client` | HTTP client for `Endpoint`s (`ApiClient`); later WebSocket, bootstrap fetch, session storage | `realm_core`, `realm_protocol`, `http` | Widgets, any app's packages |
+| `realm_auth_ui` | Sign-in screens for the accounts of `realm_auth`: sign in, setup and invite links, passwords | `realm_core`, `realm_protocol`, `realm_client`, `realm_ui` | Any app's packages |
 | `<app>_core` (e.g. `tavern_core`, `grimoire_core`) | App-specific pure-Dart domain types (`Money`, `NoteDocument`, `NoteGraph`, etc.) | `realm_core`, `meta` | Flutter, IO, HTTP, another app's packages |
 | `<app>_protocol` (e.g. `tavern_protocol`, `grimoire_protocol`) | That app's pure-Dart shared DTOs, `Endpoint` constants, live event types | `realm_core`, `realm_protocol`, its own `<app>_core`, `meta` | Flutter, HTTP clients, `dart:io`, another app's packages |
 | `<app>_<feature>` (e.g. `tavern_menu`) | One feature: `lib/src/ui/`, `lib/src/cubit/`, `lib/src/repositories/` | `realm_*` client packages, its own `<app>_*` packages | Another feature package; another app's packages; `api.call` outside `repositories/` |

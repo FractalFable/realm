@@ -1,9 +1,19 @@
-/// Sign-in screens for Tavern staff: sign in, setup and invite links, passwords.
+/// Sign-in for Tavern staff: the shared screens, with the names from their
+/// profiles.
 library;
 
-export 'src/cubit/session_cubit.dart';
-export 'src/repositories/auth_repository.dart';
-export 'src/ui/auth_gate.dart';
-export 'src/ui/confirmed_admin_gate.dart';
-export 'src/ui/one_time_link_screens.dart';
-export 'src/ui/signed_in_bar.dart';
+import 'package:realm_auth_ui/realm_auth_ui.dart';
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+export 'package:realm_auth_ui/realm_auth_ui.dart';
+
+/// Signs staff in through [api].
+AuthRepository tavernAuthRepository(ApiClient api) => ApiAuthRepository(
+  api,
+  loadProfile: () async =>
+      (await api.call(getMyProfile, const EmptyPayload())).map(
+        (profile) => (accountId: profile.accountId, name: profile.displayName),
+      ),
+);

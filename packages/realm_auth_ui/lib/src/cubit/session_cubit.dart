@@ -154,7 +154,7 @@ class SessionCubit extends Cubit<SessionState> {
         case (Ok(value: final profile), SignedIn(:final session))
         when profile.accountId == session.accountId) {
       _hasProfile = true;
-      emit(SignedIn(session, name: profile.displayName));
+      emit(SignedIn(session, name: profile.name));
     }
   }
 
@@ -225,7 +225,7 @@ class SessionCubit extends Cubit<SessionState> {
       _lastActivity = _lastContact;
     }
     // Without the name, the email still tells who it is.
-    emit(SignedIn(session, name: profile.valueOrNull?.displayName));
+    emit(SignedIn(session, name: profile.valueOrNull?.name));
   }
 
   bool _isStale(int turn) => isClosed || turn != _turn;

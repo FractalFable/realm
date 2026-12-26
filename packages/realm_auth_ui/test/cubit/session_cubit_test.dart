@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tavern_auth_ui/tavern_auth_ui.dart';
+import 'package:realm_auth_ui/realm_auth_ui.dart';
 
 import '../sample_session.dart';
 

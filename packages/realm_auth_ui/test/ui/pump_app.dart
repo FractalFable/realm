@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_auth_ui/realm_auth_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
-import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 
 /// A password that is fine, and that the fake server accepts.
 const goodPassword = 'kava ob petih';
@@ -15,8 +15,8 @@ const _orders = AuthGate(
   child: RealmPage(topBar: SignedInBar(), child: Text('Orders')),
 );
 
-/// Shows [home] in a small app, the way the staff app does.
-Future<SessionCubit> pumpStaffApp(
+/// Shows [home] in a small app, the way an app does.
+Future<SessionCubit> pumpApp(
   WidgetTester tester,
   FakeAuthRepository repository, {
   Widget home = _orders,
@@ -61,7 +61,7 @@ Future<SessionCubit> pumpStaffApp(
 Finder byKey(String key) => find.byKey(ValueKey(key));
 
 Future<void> enter(WidgetTester tester, String field, String text) =>
-    tester.enterText(byKey('tavern_auth_${field}_field'), text);
+    tester.enterText(byKey('auth_${field}_field'), text);
 
 Future<void> tap(WidgetTester tester, String key) async {
   await tester.ensureVisible(byKey(key));
@@ -69,8 +69,7 @@ Future<void> tap(WidgetTester tester, String key) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> submit(WidgetTester tester) =>
-    tap(tester, 'tavern_auth_submit_button');
+Future<void> submit(WidgetTester tester) => tap(tester, 'auth_submit_button');
 
 Future<void> expectAccessible(WidgetTester tester) async {
   for (final guideline in [

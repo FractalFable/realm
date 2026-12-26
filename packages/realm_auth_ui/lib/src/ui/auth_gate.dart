@@ -93,7 +93,7 @@ class _AuthGateState extends State<AuthGate> {
       state is SignedIn ? state.session.accountId : null;
 
   Widget _page(Widget content) => RealmPage(
-    child: AuthFormPage(
+    child: RealmFormPage(
       child: Column(
         mainAxisSize: .min,
         crossAxisAlignment: .stretch,
@@ -110,9 +110,9 @@ class _AuthGateState extends State<AuthGate> {
       children: [
         Text(strings.explain(error), textAlign: .center),
         Semantics(
-          identifier: 'tavern_auth_retry_button',
+          identifier: 'auth_retry_button',
           child: RealmButton(
-            key: const ValueKey('tavern_auth_retry_button'),
+            key: const ValueKey('auth_retry_button'),
             onPressed: context.read<SessionCubit>().load,
             child: Text(strings.retry),
           ),

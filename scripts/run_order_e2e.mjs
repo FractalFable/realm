@@ -1111,9 +1111,9 @@ try {
 
   const staff = await open(browser, 'staff', `${staffUrl}/#/setup/${token}`, { width: 1280, height: 800 });
   pages.staff = staff.page;
-  await staff.type('tavern_auth_email_field', 'ana@example.com');
-  await staff.type('tavern_auth_newPassword_field', 'kava ob petih');
-  await staff.tap('tavern_auth_submit_button');
+  await staff.type('auth_email_field', 'ana@example.com');
+  await staff.type('auth_newPassword_field', 'kava ob petih');
+  await staff.tap('auth_submit_button');
   await staff.sees('No open orders');
   await staff.tap('tavern_staff_nav_tables');
   for (const name of ['12', '40']) {
@@ -1355,8 +1355,8 @@ try {
 
   await staff.tap('tavern_staff_nav_settings');
   await staff.tap('tavern_staff_api_keys');
-  await staff.type('tavern_auth_password_field', 'kava ob petih');
-  await staff.tap('tavern_auth_submit_button');
+  await staff.type('auth_password_field', 'kava ob petih');
+  await staff.tap('auth_submit_button');
   await staff.tap('tavern_integrations_edit_payments');
   await staff.type('tavern_integrations_client_id_field', '42');
   await staff.type('tavern_integrations_payment_key_field', 'example-key-9876543210');

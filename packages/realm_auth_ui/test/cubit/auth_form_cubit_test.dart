@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_auth_ui/src/cubit/auth_form_cubit.dart';
 import 'package:realm_protocol/realm_protocol.dart';
-import 'package:tavern_auth_ui/src/cubit/auth_form_cubit.dart';
 
 import '../sample_session.dart';
 

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/session_cubit.dart';
 import 'auth_form.dart';
@@ -44,7 +45,7 @@ class ConfirmedAdminGate extends StatelessWidget {
         child: Text(strings.onlyAdmins),
       ),
       SignedIn(:final session) when session.isElevated => child,
-      SignedIn() => AuthFormPage(
+      SignedIn() => RealmFormPage(
         child: AuthForm(
           title: strings.confirmTitle,
           intro: strings.confirmIntro,
