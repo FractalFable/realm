@@ -10,6 +10,7 @@ import '../cubit/menu_admin_cubit.dart';
 import '../files/no_spreadsheet_files.dart'
     if (dart.library.js_interop) '../files/browser_spreadsheet_files.dart';
 import '../files/spreadsheet_files.dart';
+import 'happy_hours_section.dart';
 import 'menu_admin_controls.dart';
 import 'menu_admin_strings.dart';
 import 'menu_dialogs.dart';
@@ -91,6 +92,8 @@ class MenuAdminScreen extends StatelessWidget {
                     ),
                   if (hasOptions && (isAdmin || menu.optionGroups.isNotEmpty))
                     OptionGroupsSection(menu: menu, isAdmin: isAdmin),
+                  if (isAdmin && menu.categories.isNotEmpty)
+                    HappyHoursSection(menu: menu),
                 ],
               ),
             ),
@@ -324,6 +327,8 @@ class _Item extends StatelessWidget {
                 Text(
                   [
                     strings.formatPrice(item.price),
+                    if (item.priceNow case final price?)
+                      strings.priceNow(price),
                     for (final allergen in Allergen.values)
                       if (item.allergens.contains(allergen))
                         allergen.label.resolve(strings.name),

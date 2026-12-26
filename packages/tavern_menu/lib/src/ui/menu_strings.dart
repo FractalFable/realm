@@ -116,6 +116,15 @@ enum MenuLanguage {
   static MenuLanguage fromCode(String languageCode) =>
       values.asNameMap()[languageCode] ?? en;
 
+  /// Read aloud for the crossed-out regular [price].
+  String insteadOf(Money price) => switch (this) {
+    en => 'instead of ${this.price(price)}',
+    sl => 'namesto ${this.price(price)}',
+    de => 'statt ${this.price(price)}',
+    it => 'invece di ${this.price(price)}',
+    hr => 'umjesto ${this.price(price)}',
+  };
+
   /// Formats [money] the way this language writes it.
   String price(Money money) => NumberFormat.simpleCurrency(
     locale: name,

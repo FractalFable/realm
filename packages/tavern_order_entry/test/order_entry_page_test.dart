@@ -63,6 +63,21 @@ void main() {
   bool isEnabled(WidgetTester tester, String name) =>
       tester.widget<RealmButton>(key(name)).onPressed != null;
 
+  testWidgets('says what things cost in a happy hour', (tester) async {
+    repository.menu = menuOf([lager]).during([
+      HappyHourDto(
+        id: 'a',
+        days: const {.monday},
+        hours: .parse(opens: '17:00', closes: '19:00'),
+        percentOff: 50,
+      ),
+    ]);
+    await pump(tester);
+    expect(find.textContaining('€1.90 instead of €3.80'), findsOneWidget);
+    await tap(tester, 'item_lager');
+    expect(find.text('Total: €1.90'), findsOneWidget);
+  });
+
   testWidgets('takes an order next to the menu', (tester) async {
     await pump(tester);
     await tap(tester, 'item_lager');

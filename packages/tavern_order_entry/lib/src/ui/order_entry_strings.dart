@@ -253,6 +253,13 @@ enum OrderEntryStrings {
     decimalDigits: money.decimalDigits,
   ).format(money.minorUnits / pow(10, money.decimalDigits));
 
+  /// What [item] costs now, and otherwise.
+  String priceOf(MenuItemDto item) => switch ((this, item.priceNow)) {
+    (_, null) => price(item.price),
+    (en, final now?) => '${price(now)} instead of ${price(item.price)}',
+    (sl, final now?) => '${price(now)} namesto ${price(item.price)}',
+  };
+
   /// Names [allergens] in legal order.
   String allergens(Set<Allergen> allergens) => [
     for (final allergen in Allergen.values)

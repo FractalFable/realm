@@ -1089,6 +1089,37 @@ async function removeItem(staff, number) {
   await staff.page.screenshot({ path: join(outDir, 'removed_board.png') });
 }
 
+/** Everything costs half all day, for guests too, until the admin deletes that. */
+async function haveHappyHour(browser, guestUrl, staff) {
+  const shoot = (who, name) => who.page.screenshot({ path: join(outDir, `happy_${name}.png`) });
+  await staff.tap('tavern_staff_nav_menu');
+  await staff.sees('House lager');
+  // It is below the menu, where Flutter has no semantics until it is near.
+  await staff.page.mouse.move(640, 500);
+  await staff.page.mouse.wheel(0, 10000);
+  await staff.tap('tavern_menu_admin_add_happy_hour_button');
+  for (const day of ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']) {
+    await staff.tap(`tavern_menu_admin_day_${day}`);
+  }
+  await staff.type('tavern_menu_admin_starts_field', '00:00');
+  await staff.type('tavern_menu_admin_ends_field', '00:00');
+  await staff.type('tavern_menu_admin_percent_field', '50');
+  await shoot(staff, 'form');
+  await staff.tap('tavern_menu_admin_save_button');
+  await staff.sees('−50 % · The whole menu');
+  await shoot(staff, 'admin');
+  const guest = await open(browser, 'guest in a happy hour', guestUrl, { width: 390, height: 844 });
+  await guest.sees('instead of €');
+  await shoot(guest, 'guest');
+  await guest.page.close();
+
+  const id = await staff.page.evaluate(() => fetch('/api/v1/happy-hours').then((r) => r.json()).then((all) => all.happyHours[0].id));
+  await staff.tap(`tavern_menu_admin_happy_hour_menu_${id}`);
+  await staff.tap('tavern_menu_admin_delete');
+  await staff.tap('tavern_menu_admin_confirm_button');
+  await staff.page.getByText('−50 %').waitFor({ state: 'detached', timeout: 10000 });
+}
+
 const outDir = join(root, 'build/preview/order_e2e');
 mkdirSync(outDir, { recursive: true });
 let browser;
@@ -1559,6 +1590,7 @@ try {
   await changeHours(browser, guestUrl, staff);
   await switchFeatures(browser, guestUrl, staff);
   await reserveTable(browser, guestUrl, staff);
+  await haveHappyHour(browser, guestUrl, staff);
 
   // On a phone, the sections that do not fit are behind a button.
   // A tooltip that is open while the window changes trips an assertion in Flutter.

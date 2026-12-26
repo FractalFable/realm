@@ -196,7 +196,7 @@ class _EntryMenuState extends State<EntryMenu> {
         title: Text(item.name.resolve(strings.name)),
         subtitle: Text(
           [
-            if (canOrder) strings.price(item.price) else strings.soldOut,
+            if (canOrder) strings.priceOf(item) else strings.soldOut,
             if (allergens.isNotEmpty) '${strings.contains}: $allergens',
           ].join(' · '),
         ),

@@ -207,9 +207,25 @@ class _MenuItemTile extends StatelessWidget {
                     style: titleStyle,
                   ),
                 ),
-                Text(
-                  isAvailable ? language.price(item.price) : language.soldOut,
-                  style: titleStyle,
+                Column(
+                  crossAxisAlignment: .end,
+                  children: [
+                    Text(
+                      isAvailable
+                          ? language.price(item.currentPrice)
+                          : language.soldOut,
+                      style: titleStyle,
+                    ),
+                    if (item.priceNow != null && isAvailable)
+                      Text(
+                        language.price(item.price),
+                        semanticsLabel: language.insteadOf(item.price),
+                        style: texts.small.copyWith(
+                          color: muted,
+                          decoration: .lineThrough,
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),
