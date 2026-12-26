@@ -5,6 +5,13 @@
 - **`staging`** *(planned)*: Pre-production environment branch promoted from `develop`.
 - **`production`** *(planned)*: Live release branch promoted from `staging`.
 
+## Releases
+
+Merging never releases anything. The owner starts [`release.yml`](../.github/workflows/release.yml) on GitHub (**Actions → release → Run workflow**) with an app and a version. It builds the images for Intel/AMD and ARM servers, installs and tests them with `scripts/test_deploy*.sh --release` and `scripts/test_install.sh`, and only then uploads them, with a draft release that holds the files for a server and [`install.sh`](../deploy/install.sh) ([`release_bundle.py`](../scripts/release_bundle.py)). Owners run that script to install, to update, and to switch over from a clone. The owner publishes the draft, which adds the tag, such as `tavern-v0.1.0`.
+
+- **Agents never start this workflow, publish a draft, or make an image public** unless the owner asks for that release.
+- GitHub makes the first images of an app private. Before the first draft is published, the owner makes both public: their profile or organization → **Packages** → the image → **Package settings → Change visibility**.
+
 ## Rules for Agents
 - Default to `develop` as the base/target branch (do not assume `main` or `master`).
 - Never push directly to `develop`, `staging`, or `production`; all changes land via pull requests.

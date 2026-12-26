@@ -9,18 +9,24 @@ RUN git clone --quiet --depth 1 --branch "$(cat .flutter-version)" https://githu
   && /flutter/bin/flutter --disable-analytics \
   && /flutter/bin/flutter precache --web --no-android --no-ios
 ENV PATH="/flutter/bin:$PATH"
-COPY pubspec.yaml pubspec.lock ./
+COPY LICENSE pubspec.yaml pubspec.lock ./
 COPY packages packages
 COPY apps apps
 RUN flutter pub get --enforce-lockfile
 RUN mkdir /out && cd apps/corsair_server \
   && dart compile exe bin/corsair_server.dart -o /out/corsair_server
+# Whoever passes these images on has to pass on the licenses of what is in them.
+# The web apps bring their own list.
+RUN for file in /realm/LICENSE /flutter/bin/cache/dart-sdk/LICENSE /root/.pub-cache/hosted/pub.dev/*/LICENSE; do \
+    printf '\n==== %s ====\n\n' "$(basename "$(dirname "$file")")" && cat "$file" || exit 1; \
+  done > /out/LICENSES
 # Everything comes from this server, as the Caddyfile demands: no CDN.
 RUN (cd apps/corsair && flutter build web --release --no-web-resources-cdn --no-wasm-dry-run --base-href /) \
   && find apps/corsair/build/web \( -name '*.symbols' -o -name '*.map' \) -delete
 
 FROM debian:trixie-slim AS server
 COPY --from=build /out/corsair_server /app/bin/corsair_server
+COPY --from=build --chmod=644 /out/LICENSES /app/LICENSES
 COPY --chmod=755 apps/corsair_server/migrations /app/migrations
 COPY --chmod=755 packages/realm_auth/migrations /app/auth_migrations
 ENV HOST=0.0.0.0 PORT=8080 MIGRATIONS_DIR=/app/migrations AUTH_MIGRATIONS_DIR=/app/auth_migrations
