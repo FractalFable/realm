@@ -81,6 +81,7 @@ Future<OpenVenue> openVenue(
     events: database.eventPublishing,
     trivia: database.trivia,
     statistics: database.statistics,
+    activity: database.activity,
     tillStatistics: database.tillStatistics,
     stock: database.stock,
     integrations: database.integrations,
