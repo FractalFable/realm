@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Visual palette pair for a [CardColor] with WCAG-compliant foreground contrast.
 @immutable
@@ -128,7 +130,7 @@ class CorsairCardFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final palettes = [for (final c in card.colors) _paletteFor(c)];
     final primaryPalette = palettes.first;
     final gradientColors = palettes.length >= 2
@@ -144,16 +146,16 @@ class CorsairCardFrame extends StatelessWidget {
     final imageUri = catalog?.imageUriFor(card);
 
     final borderColor = selected
-        ? colorScheme.primary
+        ? colors.brand
         : rested
-        ? colorScheme.outline
-        : colorScheme.outlineVariant;
+        ? colors.lineStrong
+        : colors.line;
     final borderWidth = selected ? 2.5 : 1.0;
     final surfaceColor = rested
-        ? colorScheme.surfaceContainerHighest
+        ? colors.sunken
         : selected
-        ? colorScheme.primaryContainer.withValues(alpha: 0.28)
-        : colorScheme.surfaceContainerLow;
+        ? colors.brandSoft.withValues(alpha: 0.28)
+        : colors.surface;
 
     final padding = compact
         ? const EdgeInsets.fromLTRB(8, 6, 8, 6)
@@ -219,14 +221,10 @@ class CorsairCardFrame extends StatelessWidget {
                       card.name,
                       maxLines: compact ? 1 : 2,
                       overflow: TextOverflow.ellipsis,
-                      style:
-                          (compact
-                                  ? textTheme.labelLarge
-                                  : textTheme.titleSmall)
-                              ?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: colorScheme.onSurface,
-                              ),
+                      style: (compact ? texts.label : texts.name).copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
                     ),
                   ),
                 ],
@@ -240,9 +238,7 @@ class CorsairCardFrame extends StatelessWidget {
                       '${card.id} • ${formatCardTypeLabel(card.type)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: textTheme.labelSmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                      style: texts.tiny.copyWith(color: colors.inkSoft),
                     ),
                   ),
                   if (card.colors.length > 1) _ColorDots(palettes: palettes),
@@ -253,8 +249,8 @@ class CorsairCardFrame extends StatelessWidget {
                   card.traits.join(' • '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+                  style: texts.small.copyWith(
+                    color: colors.inkSoft,
                     fontSize: compact ? 11 : null,
                   ),
                 ),
@@ -272,17 +268,15 @@ class CorsairCardFrame extends StatelessWidget {
                   card.effectText,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurface,
-                  ),
+                  style: texts.small.copyWith(color: colors.ink),
                 ),
               if (!compact && card.triggerText.isNotEmpty)
                 Text(
                   'Trigger: ${card.triggerText}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: textTheme.labelSmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+                  style: texts.tiny.copyWith(
+                    color: colors.inkSoft,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -293,13 +287,10 @@ class CorsairCardFrame extends StatelessWidget {
     );
 
     final interactive = onTap != null
-        ? Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(11),
-              child: content,
-            ),
+        ? RealmPressable(
+            onPressed: onTap,
+            corners: BorderRadius.circular(11),
+            child: content,
           )
         : content;
 
@@ -347,7 +338,7 @@ class _StatBadgeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     return Wrap(
       spacing: 4,
       runSpacing: 4,
@@ -370,33 +361,29 @@ class _StatBadgeRow extends StatelessWidget {
         if (displayPower case final power?)
           _SolidBadge(
             text: '$power',
-            background: isPowerModified
-                ? colorScheme.primary
-                : colorScheme.secondaryContainer,
-            foreground: isPowerModified
-                ? colorScheme.onPrimary
-                : colorScheme.onSecondaryContainer,
+            background: isPowerModified ? colors.brand : colors.leafSoft,
+            foreground: isPowerModified ? colors.onBrand : colors.onLeafSoft,
             compact: compact,
           ),
         if (card.counter > 0)
           _SolidBadge(
             text: '+${card.counter}',
-            background: colorScheme.tertiaryContainer,
-            foreground: colorScheme.onTertiaryContainer,
+            background: colors.emberSoft,
+            foreground: colors.onEmberSoft,
             compact: compact,
           ),
         if (attachedEnergy > 0)
           _SolidBadge(
             text: '+$attachedEnergy $resourceLabel',
-            background: colorScheme.primaryContainer,
-            foreground: colorScheme.onPrimaryContainer,
+            background: colors.brandSoft,
+            foreground: colors.onBrandSoft,
             compact: compact,
           ),
         if (rested)
           _SolidBadge(
             text: 'Rested',
-            background: colorScheme.inverseSurface,
-            foreground: colorScheme.onInverseSurface,
+            background: colors.night,
+            foreground: colors.onNight,
             compact: compact,
           ),
       ],
@@ -430,8 +417,10 @@ class _SolidBadge extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
+        style: context.texts.tiny.copyWith(
+          color: foreground,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     ),
   );
@@ -445,12 +434,12 @@ class _KeywordBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest,
+        color: colors.sunken,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: colorScheme.outlineVariant),
+        border: Border.all(color: colors.line),
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(
@@ -459,8 +448,8 @@ class _KeywordBadge extends StatelessWidget {
         ),
         child: Text(
           formatCardKeywordLabel(keyword),
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: colorScheme.onSurface,
+          style: context.texts.tiny.copyWith(
+            color: colors.ink,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -476,7 +465,7 @@ class _ColorDots extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final border = Theme.of(context).colorScheme.surface;
+    final border = context.colors.ground;
     return Row(
       mainAxisSize: .min,
       spacing: 3,
@@ -511,13 +500,13 @@ class _GeometricEmblem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     final primary = palettes.first.accent;
     final secondary = palettes.length > 1 ? palettes[1].accent : primary;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest,
-        border: Border.all(color: colorScheme.outlineVariant),
+        color: colors.sunken,
+        border: Border.all(color: colors.line),
         borderRadius: BorderRadius.circular(8),
       ),
       child: CustomPaint(
@@ -674,15 +663,23 @@ class CardDetailSheet extends StatelessWidget {
     BuildContext context, {
     required CardDefinition card,
     CardCatalog? catalog,
-  }) => showDialog<void>(
+  }) => showRealmDialog<void>(
     context: context,
-    builder: (dialogContext) => Dialog(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 720),
-        child: CardDetailSheet(
-          card: card,
-          catalog: catalog,
-          onClose: () => Navigator.of(dialogContext).pop(),
+    builder: (dialogContext) => ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 520, maxHeight: 720),
+      child: Semantics(
+        role: SemanticsRole.dialog,
+        scopesRoute: true,
+        namesRoute: true,
+        explicitChildNodes: true,
+        label: card.name,
+        child: RealmCard(
+          margin: const EdgeInsets.all(16),
+          child: CardDetailSheet(
+            card: card,
+            catalog: catalog,
+            onClose: () => Navigator.of(dialogContext).pop(),
+          ),
         ),
       ),
     ),
@@ -690,7 +687,7 @@ class CardDetailSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final palettes = [for (final c in card.colors) _paletteFor(c)];
     final gradientColors = palettes.length >= 2
         ? [palettes.first.accent, palettes[1].accent]
@@ -739,24 +736,22 @@ class CardDetailSheet extends StatelessWidget {
                       crossAxisAlignment: .start,
                       spacing: 2,
                       children: [
-                        Text(card.name, style: textTheme.headlineSmall),
+                        Text(card.name, style: texts.heading),
                         Text(
                           '${card.id} • ${formatCardTypeLabel(card.type)} • '
                           '${card.colors.map(formatCardColorLabel).join(' / ')}',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+                          style: texts.small.copyWith(color: colors.inkSoft),
                         ),
                       ],
                     ),
                   ),
                   Semantics(
                     identifier: 'corsair_card_detail_close',
-                    child: IconButton(
+                    child: RealmIconButton(
                       key: const ValueKey('corsair_card_detail_close'),
                       tooltip: 'Close card details',
                       onPressed: handleClose,
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(RealmIcons.close),
                     ),
                   ),
                 ],
@@ -812,7 +807,7 @@ class CardDetailSheet extends StatelessWidget {
                       DecoratedBox(
                         key: const ValueKey('corsair_card_unscripted_banner'),
                         decoration: BoxDecoration(
-                          color: colorScheme.errorContainer,
+                          color: colors.dangerSoft,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Padding(
@@ -820,16 +815,13 @@ class CardDetailSheet extends StatelessWidget {
                           child: Row(
                             spacing: 10,
                             children: [
-                              Icon(
-                                Icons.info_outline,
-                                color: colorScheme.onErrorContainer,
-                              ),
+                              Icon(RealmIcons.info, color: colors.onDangerSoft),
                               Expanded(
                                 child: Text(
                                   'Unscripted effect — resolve rules text '
                                   'manually during tabletop play.',
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: colorScheme.onErrorContainer,
+                                  style: texts.small.copyWith(
+                                    color: colors.onDangerSoft,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -857,32 +849,23 @@ class CardDetailSheet extends StatelessWidget {
                           card.attributes
                               .map(formatCardAttributeLabel)
                               .join(', '),
-                          style: textTheme.bodyMedium,
+                          style: texts.body,
                         ),
                       ),
                     if (card.traits.isNotEmpty)
                       _DetailSection(
                         title: 'Traits',
-                        child: Text(
-                          card.traits.join(' • '),
-                          style: textTheme.bodyMedium,
-                        ),
+                        child: Text(card.traits.join(' • '), style: texts.body),
                       ),
                     if (card.effectText.isNotEmpty)
                       _DetailSection(
                         title: 'Effect',
-                        child: Text(
-                          card.effectText,
-                          style: textTheme.bodyMedium,
-                        ),
+                        child: Text(card.effectText, style: texts.body),
                       ),
                     if (card.triggerText.isNotEmpty)
                       _DetailSection(
                         title: 'Trigger',
-                        child: Text(
-                          card.triggerText,
-                          style: textTheme.bodyMedium,
-                        ),
+                        child: Text(card.triggerText, style: texts.body),
                       ),
                   ],
                 ),
@@ -903,10 +886,10 @@ class _DetailStatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest,
+        color: colors.sunken,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Padding(
@@ -915,17 +898,10 @@ class _DetailStatTile extends StatelessWidget {
           mainAxisSize: .min,
           crossAxisAlignment: .start,
           children: [
-            Text(
-              label,
-              style: textTheme.labelSmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
+            Text(label, style: texts.tiny.copyWith(color: colors.inkSoft)),
             Text(
               value,
-              style: textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: texts.name.copyWith(fontWeight: FontWeight.w700),
             ),
           ],
         ),
@@ -942,15 +918,15 @@ class _DetailSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     return Column(
       crossAxisAlignment: .start,
       spacing: 4,
       children: [
         Text(
           title,
-          style: textTheme.labelMedium?.copyWith(
-            color: colorScheme.onSurfaceVariant,
+          style: texts.small.copyWith(
+            color: colors.inkSoft,
             fontWeight: FontWeight.w700,
           ),
         ),

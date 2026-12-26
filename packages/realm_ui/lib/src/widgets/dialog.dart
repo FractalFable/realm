@@ -215,12 +215,18 @@ class RealmDialog extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const .fromLTRB(16, 8, 24, 20),
-          child: OverflowBar(
+          padding: const .fromLTRB(12, 8, 20, 20),
+          child: Wrap(
             alignment: .end,
-            overflowAlignment: .end,
-            spacing: 8,
-            children: actions,
+            runSpacing: 8,
+            // Not `spacing`, which a Wrap leaves out when it says how wide it is.
+            children: [
+              for (final action in actions)
+                Padding(
+                  padding: const .symmetric(horizontal: 4),
+                  child: action,
+                ),
+            ],
           ),
         ),
       ],

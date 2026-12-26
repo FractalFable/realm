@@ -1,7 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Deterministic emblem badge derived from a player's [avatarSeed] and styled
-/// exclusively from the active `RealmTheme` [ColorScheme].
+/// exclusively from the active `RealmTheme` [RealmColors].
 class PlayerAvatarBadge extends StatelessWidget {
   /// Creates an avatar badge for [avatarSeed].
   const PlayerAvatarBadge({
@@ -15,14 +16,14 @@ class PlayerAvatarBadge extends StatelessWidget {
   static const List<int> presetSeeds = [1, 2, 3, 4, 5, 6];
 
   static const List<IconData> _icons = [
-    Icons.sailing_outlined,
-    Icons.explore_outlined,
-    Icons.anchor_outlined,
-    Icons.shield_outlined,
-    Icons.auto_awesome_outlined,
-    Icons.bolt_outlined,
-    Icons.stars_outlined,
-    Icons.navigation_outlined,
+    RealmIcons.sailboat,
+    RealmIcons.compass,
+    RealmIcons.anchor,
+    RealmIcons.shield,
+    RealmIcons.magicWand,
+    RealmIcons.lightning,
+    RealmIcons.spark,
+    RealmIcons.navigationArrow,
   ];
 
   /// Non-negative integer selecting the emblem icon and container tone.
@@ -36,13 +37,13 @@ class PlayerAvatarBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     final normalized = avatarSeed.abs();
     final icon = _icons[normalized % _icons.length];
     final (background, foreground) = switch (normalized % 3) {
-      0 => (scheme.primaryContainer, scheme.onPrimaryContainer),
-      1 => (scheme.secondaryContainer, scheme.onSecondaryContainer),
-      _ => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
+      0 => (colors.brandSoft, colors.onBrandSoft),
+      1 => (colors.leafSoft, colors.onLeafSoft),
+      _ => (colors.emberSoft, colors.onEmberSoft),
     };
 
     return Semantics(
@@ -53,7 +54,7 @@ class PlayerAvatarBadge extends StatelessWidget {
           decoration: BoxDecoration(
             color: background,
             shape: .circle,
-            border: Border.all(color: scheme.outlineVariant),
+            border: Border.all(color: colors.line),
           ),
           child: Center(
             child: Icon(icon, color: foreground, size: size * 0.52),

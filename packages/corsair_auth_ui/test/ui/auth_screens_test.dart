@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -59,11 +59,13 @@ Future<PlayerAuthCubit> _pumpAuthScreen(
   await tester.pumpWidget(
     BlocProvider.value(
       value: cubit,
-      child: MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seedArgb),
-          brightness: brightness,
+      child: RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(
+          name: 'Example Venue',
+          primaryColorArgb: seedArgb,
         ),
+        brightness: brightness,
         home: screen,
       ),
     ),

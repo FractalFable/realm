@@ -18,6 +18,7 @@ class _ControlsState extends State<Controls> {
   bool _isTicked = true;
   String _size = 'Small';
   int _days = 7;
+  int _step = 2;
 
   static void _nothing() {}
 
@@ -25,7 +26,14 @@ class _ControlsState extends State<Controls> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: .stretch,
     spacing: 32,
-    children: [_texts(context), _buttons(), _chips(), _rows(), _progress()],
+    children: [
+      _texts(context),
+      _buttons(),
+      _chips(),
+      _rows(),
+      _places(),
+      _progress(),
+    ],
   );
 
   Widget _texts(BuildContext context) => Section(
@@ -222,6 +230,35 @@ class _ControlsState extends State<Controls> {
             const RealmExpansion(
               title: Text('More'),
               children: [RealmTile(title: Text('Here it is'))],
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  Widget _places() => Section(
+    title: 'Where it is',
+    children: [
+      RealmSlider(
+        label: 'Step',
+        value: _step,
+        max: 5,
+        onChanged: (step) => setState(() => _step = step),
+      ),
+      const RealmSlider(label: 'Not now', value: 0, max: 0, onChanged: null),
+      Text('Step $_step of 5'),
+      const SizedBox(
+        height: 120,
+        child: RealmTabs(
+          tabs: [
+            RealmTab(
+              label: 'Cards',
+              child: Center(child: Text('All cards')),
+            ),
+            RealmTab(
+              label: 'Deck',
+              child: Center(child: Text('One deck')),
             ),
           ],
         ),

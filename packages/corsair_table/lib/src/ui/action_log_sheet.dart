@@ -1,6 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Filter mode for entries displayed in [ActionLogSheet].
 enum ActionLogFilter { all, mine, opponent }
@@ -13,10 +14,10 @@ Future<void> showActionLogSheet(
   required String p1Handle,
   required String p2Handle,
   PlayerSeat? viewerSeat,
-}) => showModalBottomSheet<void>(
+}) => showRealmSheet<void>(
   context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
+  label: 'Action log',
+  scrolls: false,
   builder: (sheetContext) => CallbackShortcuts(
     bindings: {
       const SingleActivator(LogicalKeyboardKey.keyL): () {
@@ -34,11 +35,15 @@ Future<void> showActionLogSheet(
       autofocus: true,
       child: FractionallySizedBox(
         heightFactor: 0.72,
-        child: ActionLogSheet(
-          entries: entries,
-          p1Handle: p1Handle,
-          p2Handle: p2Handle,
-          viewerSeat: viewerSeat,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: ActionLogSheet(
+            entries: entries,
+            p1Handle: p1Handle,
+            p2Handle: p2Handle,
+            viewerSeat: viewerSeat,
+            onClose: () => Navigator.of(sheetContext).pop(),
+          ),
         ),
       ),
     ),
@@ -53,6 +58,7 @@ class ActionLogSheet extends StatefulWidget {
     required this.p1Handle,
     required this.p2Handle,
     this.viewerSeat,
+    this.onClose,
     super.key,
   });
 
@@ -67,6 +73,9 @@ class ActionLogSheet extends StatefulWidget {
 
   /// Viewer's seat, or `null` when spectating.
   final PlayerSeat? viewerSeat;
+
+  /// Closes the log, where it lies above the table.
+  final VoidCallback? onClose;
 
   @override
   State<ActionLogSheet> createState() => _ActionLogSheetState();
@@ -113,8 +122,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     final mine = widget.viewerSeat ?? PlayerSeat.p1;
     final filtered = switch (_filter) {
       .all => widget.entries,
@@ -159,14 +167,19 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
           children: [
             Row(
               children: [
-                Text('Action Log', style: theme.textTheme.titleMedium),
+                Text('Action Log', style: context.texts.name),
                 const Spacer(),
                 Text(
                   '${filtered.length} events',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: context.texts.small.copyWith(color: colors.inkSoft),
                 ),
+                if (widget.onClose case final onClose?)
+                  RealmIconButton(
+                    key: const ValueKey('corsair_action_log_close'),
+                    tooltip: 'Close',
+                    icon: const Icon(RealmIcons.close),
+                    onPressed: onClose,
+                  ),
               ],
             ),
             const SizedBox(height: 8),
@@ -178,9 +191,8 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                   Semantics(
                     identifier: id,
                     selected: _filter == mode,
-                    child: ChoiceChip(
+                    child: RealmChip(
                       key: ValueKey(id),
-                      label: Text(label),
                       selected: _filter == mode,
                       onSelected: (_) {
                         setState(() => _filter = mode);
@@ -188,6 +200,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                           (_) => _scrollToEnd(true),
                         );
                       },
+                      child: Text(label),
                     ),
                   ),
               ],
@@ -200,8 +213,8 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                         widget.entries.isEmpty
                             ? 'No events recorded yet.'
                             : 'No matching events.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                        style: context.texts.body.copyWith(
+                          color: colors.inkSoft,
                         ),
                       ),
                     )
@@ -220,8 +233,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
   }
 
   Widget _turnGroup(BuildContext ctx, int turn, List<GameLogEntry> entries) {
-    final theme = Theme.of(ctx);
-    final scheme = theme.colorScheme;
+    final colors = ctx.colors;
     return Column(
       key: ValueKey('corsair_log_turn_$turn'),
       crossAxisAlignment: .stretch,
@@ -232,7 +244,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
             children: [
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
+                  color: colors.brandSoft,
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Padding(
@@ -242,29 +254,28 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                   ),
                   child: Text(
                     turn == 0 ? 'Setup' : 'Turn $turn',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.onPrimaryContainer,
+                    style: context.texts.small.copyWith(
+                      color: colors.onBrandSoft,
                       fontWeight: .w700,
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              Expanded(child: Divider(color: scheme.outlineVariant)),
+              const Expanded(child: RealmDivider()),
             ],
           ),
         ),
         for (var i = 0; i < entries.length; i++) ...[
           _entryRow(ctx, entries[i]),
-          if (i < entries.length - 1) const Divider(height: 1),
+          if (i < entries.length - 1) const RealmDivider(space: 1),
         ],
       ],
     );
   }
 
   Widget _entryRow(BuildContext ctx, GameLogEntry entry) {
-    final theme = Theme.of(ctx);
-    final scheme = theme.colorScheme;
+    final colors = ctx.colors;
     final rawKey = (entry.kind != null && entry.kind!.isNotEmpty)
         ? entry.kind!
         : entry.type;
@@ -278,21 +289,22 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
         ? ''
         : ' · ${entry.targetInstanceIds.length} target'
               '${entry.targetInstanceIds.length == 1 ? '' : 's'}';
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        radius: 15,
-        backgroundColor: scheme.secondaryContainer,
-        foregroundColor: scheme.onSecondaryContainer,
-        child: Icon(icon, size: 16),
+    return RealmTile(
+      padding: EdgeInsets.zero,
+      leading: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.leafSoft,
+          borderRadius: Leaf.small,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(7),
+          child: Icon(icon, size: 16, color: colors.onLeafSoft),
+        ),
       ),
       title: Text(entry.message),
       subtitle: Text(
         '$kindLabel · $actor · #${entry.sequence}$targetsSuffix',
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: scheme.onSurfaceVariant,
-        ),
+        style: context.texts.small.copyWith(color: colors.inkSoft),
       ),
     );
   }
@@ -301,22 +313,22 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
 /// Maps a structured [GameLogEntry.kind] (or legacy `type`) to an icon and
 /// short label. Unknown values fall back to a neutral icon and raw label.
 (IconData, String) _logTypeMeta(String key) => switch (key) {
-  'matchLifecycle' || 'matchStarted' => (Icons.flag_outlined, 'Match'),
-  'turn' || 'turnStart' || 'phase' => (Icons.schedule_outlined, 'Turn'),
-  'turnEnd' => (Icons.skip_next_outlined, 'End Turn'),
-  'draw' => (Icons.style_outlined, 'Draw'),
-  'mulligan' => (Icons.shuffle_outlined, 'Mulligan'),
-  'play' || 'playCard' => (Icons.add_box_outlined, 'Play'),
-  'energy' || 'energyAttached' => (Icons.bolt_outlined, 'Energy'),
-  'attack' => (Icons.gps_fixed_outlined, 'Attack'),
-  'block' => (Icons.shield_outlined, 'Block'),
-  'counter' => (Icons.auto_awesome_outlined, 'Counter'),
-  'battle' => (Icons.compare_arrows_outlined, 'Battle'),
-  'damage' => (Icons.heart_broken_outlined, 'Damage'),
-  'life' => (Icons.favorite_border_outlined, 'Life'),
-  'ko' => (Icons.close_outlined, 'KO'),
-  'ability' || 'trigger' => (Icons.flash_on_outlined, 'Ability'),
-  'search' => (Icons.search_outlined, 'Search'),
-  'gameOver' => (Icons.emoji_events_outlined, 'Result'),
-  _ => (Icons.receipt_long_outlined, key.isEmpty ? 'Event' : key),
+  'matchLifecycle' || 'matchStarted' => (RealmIcons.flagPennant, 'Match'),
+  'turn' || 'turnStart' || 'phase' => (RealmIcons.clock, 'Turn'),
+  'turnEnd' => (RealmIcons.skipForward, 'End Turn'),
+  'draw' => (RealmIcons.cards, 'Draw'),
+  'mulligan' => (RealmIcons.shuffle, 'Mulligan'),
+  'play' || 'playCard' => (RealmIcons.plusSquare, 'Play'),
+  'energy' || 'energyAttached' => (RealmIcons.lightning, 'Energy'),
+  'attack' => (RealmIcons.crosshair, 'Attack'),
+  'block' => (RealmIcons.shield, 'Block'),
+  'counter' => (RealmIcons.magicWand, 'Counter'),
+  'battle' => (RealmIcons.arrowsLeftRight, 'Battle'),
+  'damage' => (RealmIcons.heartBreak, 'Damage'),
+  'life' => (RealmIcons.heart, 'Life'),
+  'ko' => (RealmIcons.close, 'KO'),
+  'ability' || 'trigger' => (RealmIcons.lightning, 'Ability'),
+  'search' => (RealmIcons.search, 'Search'),
+  'gameOver' => (RealmIcons.trophy, 'Result'),
+  _ => (RealmIcons.receipt, key.isEmpty ? 'Event' : key),
 };
