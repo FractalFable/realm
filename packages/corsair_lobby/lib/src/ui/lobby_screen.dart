@@ -44,13 +44,13 @@ class CorsairLobbyScreen extends StatefulWidget {
     required this.availableDecks,
     required this.onOpenMatch,
     required this.onOpenReplay,
+    required this.catalog,
     this.onOpenDeckBuilder,
     this.onPlaySolo,
     this.onSoloSetup,
     this.onPlayGoldfish,
     this.onOpenSignIn,
     this.access = .signedIn,
-    this.catalog,
     super.key,
   });
 
@@ -83,8 +83,8 @@ class CorsairLobbyScreen extends StatefulWidget {
   /// Whether the player can play online.
   final LobbyAccess access;
 
-  /// Names the Leaders of [availableDecks].
-  final CardCatalog? catalog;
+  /// Tells which [availableDecks] can be played, and names their Leaders.
+  final CardCatalog catalog;
 
   @override
   State<CorsairLobbyScreen> createState() => _CorsairLobbyScreenState();
@@ -97,7 +97,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
 
   List<SavedDeckDto> get _validDecks => [
     for (final deck in widget.availableDecks)
-      if (deck.isValid && (widget.catalog?.allows(deck) ?? true)) deck,
+      if (deck.isValid && widget.catalog.allows(deck)) deck,
   ];
 
   @override
@@ -497,7 +497,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                       value: deck.id,
                       child: DeckLabel(
                         deck: deck,
-                        leader: widget.catalog?[deck.leaderId],
+                        leader: widget.catalog[deck.leaderId],
                       ),
                     ),
                 ],

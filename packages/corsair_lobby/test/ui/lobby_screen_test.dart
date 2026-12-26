@@ -207,6 +207,7 @@ void main() {
                 availableDecks: sampleDecks(),
                 onOpenMatch: (_) {},
                 onOpenReplay: (_) {},
+                catalog: buildDefaultCorsairCatalog(),
               ),
             ),
           ),
