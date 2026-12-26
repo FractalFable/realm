@@ -191,6 +191,7 @@ class RealmCheckTile extends StatelessWidget {
     required this.onChanged,
     super.key,
     this.subtitle,
+    this.isOneOfMany = false,
     this.padding = const .symmetric(horizontal: 16),
   });
 
@@ -199,6 +200,10 @@ class RealmCheckTile extends StatelessWidget {
 
   /// Below [title].
   final Widget? subtitle;
+
+  /// Whether ticking another one takes the tick away here. It looks like a
+  /// [RealmRadioTile] then, but people can also take the tick away themselves.
+  final bool isOneOfMany;
 
   /// Whether it is ticked.
   final bool value;
@@ -219,7 +224,9 @@ class RealmCheckTile extends StatelessWidget {
         null => null,
       },
       child: _Row(
-        leading: CheckMark(isOn: value, isEnabled: onChanged != null),
+        leading: isOneOfMany
+            ? RadioMark(isOn: value, isEnabled: onChanged != null)
+            : CheckMark(isOn: value, isEnabled: onChanged != null),
         title: title,
         subtitle: subtitle,
         padding: padding,

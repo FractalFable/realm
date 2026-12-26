@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -68,13 +68,14 @@ void main() {
     await tester.pumpWidget(
       BlocProvider.value(
         value: cubit,
-        child: MaterialApp(
-          theme: buildRealmTheme(
-            AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-            brightness: brightness,
-          ),
-          home: Scaffold(
-            body: EventsButton(languageCode: languageCode, clock: () => now),
+        child: RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+          brightness: brightness,
+          home: RealmPage(
+            child: Center(
+              child: EventsButton(languageCode: languageCode, clock: () => now),
+            ),
           ),
         ),
       ),
@@ -174,7 +175,10 @@ void main() {
     expect(find.text('2 / 3'), findsOneWidget);
     await tap(tester, 'next_button');
     expect(find.text('3 / 3'), findsOneWidget);
-    expect(tester.widget<IconButton>(_control('next_button')).onPressed, null);
+    expect(
+      tester.widget<RealmIconButton>(_control('next_button')).onPressed,
+      null,
+    );
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
     expect(find.text('2 / 3'), findsOneWidget);
@@ -183,6 +187,27 @@ void main() {
     expect(find.text('1 / 3'), findsOneWidget);
     await tap(tester, 'close_button');
     expect(_control('viewer'), findsNothing);
+  });
+
+  testWidgets('Escape closes a photo, and its title is heard', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pump(
+      tester,
+      FakeEventRepository(
+        Ok(EventsDto(events: const [], galleries: _all.galleries)),
+      ),
+    );
+    await tap(tester, 'button');
+    await tap(tester, 'photo_a2');
+    final title = find.descendant(
+      of: _control('viewer'),
+      matching: find.text(_all.galleries.first.title.resolve('en')),
+    );
+    expect(tester.getSemantics(title).flagsCollection.namesRoute, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(_control('viewer'), findsNothing);
+    semantics.dispose();
   });
 
   testWidgets('speaks Slovenian', (tester) async {

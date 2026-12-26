@@ -340,6 +340,22 @@ void main() {
     expect(find.text('Here'), findsNothing);
   });
 
+  testWidgets('an app without pages shows its look and has no navigator', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      RealmApp.still(
+        still: RealmPage(
+          child: Center(
+            child: RealmButton(onPressed: () {}, child: const Text('Again')),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Again'), findsOneWidget);
+    expect(find.byType(Navigator), findsNothing);
+  });
+
   testWidgets('a dialog is wide enough for its buttons side by side', (
     tester,
   ) async {

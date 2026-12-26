@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../icons/realm_icons.dart';
@@ -75,7 +76,16 @@ Future<RealmOption<T>?> showRealmMenu<T>({
               anchor.shift(-MediaQuery.paddingOf(context).topLeft),
               minWidth: fillsWidth ? anchor.width : 0,
             ),
-            child: _Menu(options: options, selected: selected),
+            // In a browser the arrows only scroll, unless told otherwise.
+            child: Shortcuts(
+              shortcuts: const {
+                SingleActivator(LogicalKeyboardKey.arrowUp):
+                    DirectionalFocusIntent(.up),
+                SingleActivator(LogicalKeyboardKey.arrowDown):
+                    DirectionalFocusIntent(.down),
+              },
+              child: _Menu(options: options, selected: selected),
+            ),
           ),
         ),
       ),
@@ -220,7 +230,6 @@ class _MenuRowState extends State<_MenuRow> {
     final row = MergeSemantics(
       child: Semantics(
         identifier: option.identifier,
-        localeForSubtree: option.locale,
         child: RealmPressable(
           key: option.key,
           autofocus: widget.autofocus,
@@ -249,7 +258,15 @@ class _MenuRowState extends State<_MenuRow> {
         ),
       ),
     );
-    return option.locale == null ? row : Semantics(container: true, child: row);
+    // Around all of the row, or screen readers do not get the language.
+    return switch (option.locale) {
+      final locale? => Semantics(
+        localeForSubtree: locale,
+        container: true,
+        child: row,
+      ),
+      null => row,
+    };
   }
 }
 

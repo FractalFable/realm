@@ -304,6 +304,47 @@ void main() {
     expect(find.text('None'), findsOneWidget);
   });
 
+  testWidgets('arrows move in a menu in a browser too', (tester) async {
+    final semantics = tester.ensureSemantics();
+    int? picked;
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xFF000000),
+        // What Flutter does with the arrows in a browser.
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.arrowDown): ScrollIntent(
+            direction: .down,
+          ),
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        },
+        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (context, _, _) => builder(context),
+        ),
+        home: Center(
+          child: RealmMenuButton<int>(
+            tooltip: 'More',
+            options: const [
+              RealmOption(value: 1, child: Text('First')),
+              RealmOption(value: 2, locale: Locale('sl'), child: Text('Drugi')),
+            ],
+            onSelected: (value) => picked = value,
+          ),
+        ),
+      ),
+    );
+    await tap(tester, find.byType(RealmMenuButton<int>));
+    expect(
+      tester.getSemantics(find.text('Drugi')).getSemanticsData().locale,
+      const Locale('sl'),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(picked, 2);
+    semantics.dispose();
+  });
+
   testWidgets('a menu stays on the screen in every corner', (tester) async {
     for (final corner in const [
       Alignment.topLeft,

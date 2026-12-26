@@ -22,14 +22,16 @@ Future<T?> showRealmDialog<T>({
 
 /// Opens [builder] over the whole page, such as a form that needs the room.
 /// It stays above the keyboard. Put a `RealmTopBar` in it, whose title is what
-/// screen readers say.
+/// screen readers say. It fills the whole screen with [color], which is mostly
+/// that of the other pages.
 Future<T?> showRealmPage<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  Color? color,
 }) => _show(
   context,
   builder: (context) => ColoredBox(
-    color: context.colors.ground,
+    color: color ?? context.colors.ground,
     child: Padding(
       padding: .only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: MediaQuery.removeViewInsets(

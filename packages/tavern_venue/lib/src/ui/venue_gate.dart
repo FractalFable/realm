@@ -1,7 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
@@ -27,7 +27,7 @@ class VenueGate extends StatelessWidget {
   /// Tells the time.
   final DateTime Function() clock;
 
-  /// Builds the whole app, including its [MaterialApp].
+  /// Builds the whole app, including its [RealmApp].
   final Widget Function(BuildContext context, VenueBootstrap bootstrap) builder;
 
   @override
@@ -49,7 +49,7 @@ class VenueGate extends StatelessWidget {
             child: builder(context, bootstrap),
           ),
           VenueLoading() => _NeutralApp(
-            child: CircularProgressIndicator(semanticsLabel: strings.loading),
+            child: RealmSpinner(semanticsLabel: strings.loading),
           ),
           VenueFailure() => _NeutralApp(
             child: Column(
@@ -59,7 +59,7 @@ class VenueGate extends StatelessWidget {
                 Text(strings.failed, textAlign: .center),
                 Semantics(
                   identifier: 'tavern_venue_retry_button',
-                  child: FilledButton(
+                  child: RealmButton(
                     key: const ValueKey('tavern_venue_retry_button'),
                     onPressed: context.read<VenueCubit>().load,
                     child: Text(strings.retry),
@@ -130,15 +130,11 @@ class _NeutralApp extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    // Nobody's brand yet.
-    theme: materialThemeOf(RealmStyle.neutral()),
-    darkTheme: materialThemeOf(RealmStyle.neutral(brightness: .dark)),
-    // Without a navigator, because that would replace the address that the real
-    // app needs, such as an invite link.
-    builder: (_, _) => Scaffold(
-      body: Center(
+  Widget build(BuildContext context) => RealmApp.still(
+    // Nobody's brand yet. Without pages, because those would replace the address
+    // that the real app needs, such as an invite link.
+    still: RealmPage(
+      child: Center(
         child: Padding(padding: const EdgeInsets.all(24), child: child),
       ),
     ),
