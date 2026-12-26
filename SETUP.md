@@ -188,6 +188,8 @@ Ask the owner who may play. With `CORSAIR_REGISTRATION_MODE=open`, anyone who fi
 docker compose exec corsair_server /app/bin/corsair_server invite 5   # 5 links, or 1 without a number
 ```
 
+`invite list` shows the links that nobody has used, and `invite cancel <ID>` stops one that went to the wrong person.
+
 Then the owner opens `https://<DOMAIN>/`, or the first of the links, and creates an account as a player. Set up the copies of the backups as in §3.7, in `~/corsair`.
 
 If the owner has cards of their own, add them as [Your own cards](deploy/corsair/README.md#your-own-cards) says.

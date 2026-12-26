@@ -29,6 +29,8 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
 - **`CORSAIR_NAME`** and **`CORSAIR_COLOR`**: what players see as the name of the game, also on a phone's home screen, and its main color, such as `1D4ED8`.
 - **`CORSAIR_REGISTRATION_MODE`**: `open` (default) lets anyone create an account; with `inviteOnly`, each new player needs an invite link. Players who have an account do not notice the difference.
 - **Invite links**: `docker compose exec corsair_server /app/bin/corsair_server invite` prints a link that lets one new player create an account, once, within 7 days. `invite 5` prints five. Send each link only to the person it is for.
+  - `invite list`, in place of `invite`, shows the links that nobody has used yet: the ID that was printed in front of the link, when it was made, and until when it works. The links themselves are not kept, so they cannot be shown again.
+  - `invite cancel <ID>` stops a link from working. The whole link does in place of the ID, and `invite cancel all` stops every one. Accounts that were made with a link stay.
 - **`CORSAIR_CARD_PACK_URL`**: optional address of a JSON file with your own cards. See [Your own cards](#your-own-cards).
 - **External card artwork CDN & CSP**: by default, [`Caddyfile`](Caddyfile) enforces a strict `Content-Security-Policy` that allows only same-origin resources (`'self'`) and same-origin WebSockets (`wss://{$DOMAIN}`). You have two ways to serve custom card artwork or branding:
   1. **Self-hosted (recommended, no CSP change)**: place files in `branding/`, run `chmod -R a+rX branding`, and point your pack's `imageBaseUrl` or logo at `https://<DOMAIN>/branding/`.
@@ -150,7 +152,7 @@ You need the backup file and your copies of `realm_master_key`, `.env`, `brandin
 ## After a restore
 
 - Sign in at `https://<DOMAIN>/` with the same email and password as before, and look at your decks and replays.
-- Everything after the backup is missing: accounts, decks, and matches, and what those matches did to the ratings. Passwords changed since then are the old ones again. An invite link that was used since then works again until its 7 days are over.
+- Everything after the backup is missing: accounts, decks, and matches, and what those matches did to the ratings. Passwords changed since then are the old ones again. An invite link that was used or cancelled since then works again until its 7 days are over, so list them and cancel those that should not.
 - Matches that were being played at the time of the backup are open again, at the move they had reached. Until such a match ends, its players cannot start another one. Either of them can open it and concede. Who opens it and then leaves for 90 seconds loses it, but nobody loses it by never opening it.
 - The queue for casual and ranked matches is empty, so players who waited in it have to look for a match again. Rooms that waited for a guest are open again, and close 30 minutes after they were created.
 

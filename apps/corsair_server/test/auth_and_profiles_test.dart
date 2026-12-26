@@ -245,6 +245,69 @@ void main() {
       expect(late.errorOrNull?.fieldErrors['inviteCode'], 'invalid');
     });
 
+    test('the list has only invites that can still be used', () async {
+      var now = DateTime.utc(2026, 1, 1, 12);
+      final server = await openCorsairServer(
+        postgres,
+        registrationMode: .inviteOnly,
+        clock: () => now,
+      );
+      final invites = server.database.invites;
+      expect(await invites.list(), isEmpty);
+      final [old] = await invites.create();
+      now = now.add(const Duration(days: 1));
+      final [used, left] = await invites.create(count: 2);
+      expect((await invites.list()).first.id, old.id);
+      await server.openBrowser().call(
+        registerPlayer,
+        player('Listed', used.code),
+      );
+      expect(
+        [for (final invite in await invites.list()) invite.id],
+        [old.id, left.id],
+      );
+
+      now = old.expiresAt;
+      final [last] = await invites.list();
+      expect(last.id, left.id);
+      expect(last.createdAt, DateTime.utc(2026, 1, 2, 12));
+      expect(last.expiresAt, left.expiresAt);
+      expect(await invites.cancel(old.id), isFalse);
+      expect(await invites.cancelAll(), 1);
+    });
+
+    test('nobody can register after it is cancelled', () async {
+      final server = await openCorsairServer(
+        postgres,
+        registrationMode: .inviteOnly,
+      );
+      final invites = server.database.invites;
+      final [byId, byCode, byLink, kept] = await invites.create(count: 4);
+      final names = {
+        byId.id.toUpperCase(): byId,
+        ' ${byCode.code} ': byCode,
+        'https://example.com/#/invite/${byLink.code}': byLink,
+      };
+      for (final MapEntry(key: name, value: invite) in names.entries) {
+        expect(await invites.cancel(name), isTrue, reason: name);
+        expect(await invites.cancel(name), isFalse, reason: name);
+        final refused = await server.openBrowser().call(
+          registerPlayer,
+          player('Cancelled', invite.code),
+        );
+        expect(refused.errorOrNull?.fieldErrors['inviteCode'], 'invalid');
+      }
+      for (final wrong in ['', '%', '00', kept.id.substring(1)]) {
+        expect(await invites.cancel(wrong), isFalse, reason: wrong);
+      }
+      final welcome = await server.openBrowser().call(
+        registerPlayer,
+        player('Welcome', kept.code),
+      );
+      expect(welcome.isOk, isTrue);
+      expect(await invites.cancel(kept.id), isFalse);
+    });
+
     test('a wrong code does not tell who has an account', () async {
       final server = await openCorsairServer(
         postgres,

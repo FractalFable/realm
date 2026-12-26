@@ -12,7 +12,11 @@ Usage:
   corsair_server reset-admin    Signs every admin out and prints a new setup
                                 link.
   corsair_server invite [<n>]   Prints a link that lets one new player register,
-                                or n links.''';
+                                or n links.
+  corsair_server invite list    Lists the links that can still be used.
+  corsair_server invite cancel <id or link>... | all
+                                Stops these links, or all of them, from
+                                working.''';
 
 Future<void> main(List<String> args) async {
   try {
@@ -20,6 +24,13 @@ Future<void> main(List<String> args) async {
       [] => _serve(),
       ['reset-admin'] => _resetAdmin(),
       ['invite'] => _invite('1'),
+      ['invite', 'list'] => _listInvites(),
+      ['invite', 'cancel', 'all'] => _cancelAllInvites(),
+      ['invite', 'cancel', final first, ...final others] => _cancelInvites([
+        first,
+        ...others,
+      ]),
+      ['invite', 'cancel'] => throw const FormatException(_usage),
       ['invite', final count] => _invite(count),
       _ => throw const FormatException(_usage),
     };
@@ -69,22 +80,30 @@ String _setupHint(String token, Uri? publicUrl) {
             '${publicUrl.resolve(path)}';
 }
 
-Future<void> _resetAdmin() async {
+/// Runs [command] with the database, which it needs, and closes it afterwards.
+Future<void> _withDatabase(
+  Future<void> Function(CorsairServerConfig config, CorsairDatabase database)
+  command,
+) async {
   final config = CorsairServerConfig.fromEnvironment(Platform.environment);
   final database = await _openDatabase(config);
   if (database == null) {
     throw StateError('Set DATABASE_URL or DATABASE_URL_FILE for this command.');
   }
   try {
-    final token = await database.auth.resetAdmins();
-    stdout.writeln(
-      'Every admin is signed out, and their passwords no longer work.\n'
-      '${_setupHint(token, config.publicUrl)}',
-    );
+    await command(config, database);
   } finally {
     await database.close();
   }
 }
+
+Future<void> _resetAdmin() => _withDatabase((config, database) async {
+  final token = await database.auth.resetAdmins();
+  stdout.writeln(
+    'Every admin is signed out, and their passwords no longer work.\n'
+    '${_setupHint(token, config.publicUrl)}',
+  );
+});
 
 Future<void> _invite(String countText) async {
   const most = PlayerInviteRepository.maxAtOnce;
@@ -94,33 +113,76 @@ Future<void> _invite(String countText) async {
       'The number of invites has to be from 1 to $most.',
     );
   }
-  final config = CorsairServerConfig.fromEnvironment(Platform.environment);
-  final database = await _openDatabase(config);
-  if (database == null) {
-    throw StateError('Set DATABASE_URL or DATABASE_URL_FILE for this command.');
-  }
-  try {
+  await _withDatabase((config, database) async {
     final invites = await database.invites.create(count: count);
     stdout.writeln(
       'Each link lets one new player create an account, within '
-      '${PlayerInviteRepository.inviteLife.inDays} days:',
+      '${PlayerInviteRepository.inviteLife.inDays} days. The ID in front of it '
+      'is for "invite cancel":',
     );
     for (final invite in invites) {
       final path = '/#/invite/${invite.code}';
-      stdout.writeln(config.publicUrl?.resolve(path) ?? path);
-    }
-    if (config.publicUrl == null) {
-      stdout.writeln('Put the address of this server in front of each.');
-    }
-    if (config.registrationMode == .open) {
       stdout.writeln(
-        'Registration is open, so players can also join without a link.',
+        '${invite.id}  ${config.publicUrl?.resolve(path) ?? path}',
       );
     }
-  } finally {
-    await database.close();
+    if (config.publicUrl == null) {
+      stdout.writeln('Put the address of this server in front of each link.');
+    }
+    _noteOpenRegistration(config);
+  });
+}
+
+Future<void> _listInvites() => _withDatabase((config, database) async {
+  final invites = await database.invites.list();
+  if (invites.isEmpty) {
+    stdout.writeln('No invite link can be used now.');
+  } else {
+    stdout.writeln('ID        Made                  Works until');
+    for (final invite in invites) {
+      stdout.writeln(
+        '${invite.id}  ${_minute(invite.createdAt)}  '
+        '${_minute(invite.expiresAt)}',
+      );
+    }
+  }
+  _noteOpenRegistration(config);
+});
+
+Future<void> _cancelInvites(List<String> idsOrLinks) =>
+    _withDatabase((config, database) async {
+      for (final idOrLink in idsOrLinks) {
+        if (await database.invites.cancel(idOrLink)) {
+          stdout.writeln('Cancelled $idOrLink');
+        } else {
+          _fail(
+            'Nothing to cancel for $idOrLink: no such invite, or it was used, '
+            'cancelled, or has expired. If it was used, that player has an '
+            'account.',
+          );
+        }
+      }
+      _noteOpenRegistration(config);
+    });
+
+Future<void> _cancelAllInvites() => _withDatabase((config, database) async {
+  final count = await database.invites.cancelAll();
+  stdout.writeln('Invite links cancelled: $count');
+  _noteOpenRegistration(config);
+});
+
+void _noteOpenRegistration(CorsairServerConfig config) {
+  if (config.registrationMode == .open) {
+    stdout.writeln(
+      'Registration is open, so players can also join without a link.',
+    );
   }
 }
+
+/// [time] to the minute, such as `2026-01-31 18:05 UTC`.
+String _minute(DateTime time) =>
+    '${time.toUtc().toIso8601String().substring(0, 16).replaceFirst('T', ' ')} '
+    'UTC';
 
 Future<void> _serve() async {
   final config = CorsairServerConfig.fromEnvironment(Platform.environment);
