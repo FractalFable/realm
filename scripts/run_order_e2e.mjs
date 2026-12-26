@@ -344,10 +344,14 @@ async function open(browser, who, url, viewport, time) {
     type: async (id, text) => {
       for (let tries = 0; tries < 5; tries++) {
         await act(id);
-        // Never type into another field.
+        // Never type into another field. One that had the focus before the
+        // semantics were on lies outside of them, so only its place tells.
         const isThere = await find(id).evaluate((node) => {
-          if (node.querySelector('input, textarea')) return node.contains(document.activeElement);
-          const [own, focus] = [node, document.activeElement].map((n) => n.getBoundingClientRect());
+          const active = document.activeElement;
+          if (node.contains(active)) return true;
+          const other = active.closest('[flt-semantics-identifier]');
+          if (other && !other.contains(node)) return false;
+          const [own, focus] = [node, active].map((n) => n.getBoundingClientRect());
           const middle = (focus.top + focus.bottom) / 2;
           return middle > own.top && middle < own.bottom;
         });
