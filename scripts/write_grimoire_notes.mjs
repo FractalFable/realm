@@ -191,6 +191,15 @@ async function write() {
   await phone.see('No connection. You see the notes');
   await phone.see('Secret garden');
   await phone.shoot('8-offline-list');
+
+  // The search needs no connection either. It finds a word without its accent.
+  await phone.type('grimoire_search_field', 'CEBULICE');
+  await phone.see('1 note found');
+  await phone.see('Plant čebulice in autumn');
+  await phone.shoot('8-offline-search');
+  await phone.type('grimoire_search_field', 'narwhal');
+  await phone.see('No notes match');
+  await phone.tap('grimoire_search_clear');
   await phone.page.getByText('Secret garden').first().click();
   await phone.seeIn('grimoire_text_todo-2', 'Buy soil, gloves and seeds');
   await phone.seeIn('grimoire_text_note-3', emoji);
@@ -202,7 +211,7 @@ async function write() {
   // What this device keeps says nothing to whoever finds it.
   const kept = await phone.page.evaluate(readDevice);
   assert(kept.includes('"ciphertextBase64"'), 'the device has kept no notes');
-  for (const secret of ['Secret garden', 'čebulice', 'soil', 'Tomatoes', passphrase, email]) {
+  for (const secret of ['Secret garden', 'čebulice', 'CEBULICE', 'narwhal', 'soil', 'Tomatoes', passphrase, email]) {
     assert(!kept.includes(secret), `the device keeps "${secret}"`);
   }
 
@@ -216,10 +225,12 @@ async function write() {
   await desk.unlock();
   await desk.seeIn('grimoire_text_todo-2', 'Buy soil, gloves and seeds');
   await desk.seeIn('grimoire_text_b1', 'Plant čebulice in autumn, not in spring');
+  await desk.type('grimoire_search_field', 'narwhal');
+  await desk.see('No notes match');
 
   // The server never gets anything that it could read.
   for (const text of [...desk.sent, ...phone.sent]) {
-    for (const secret of ['Secret garden', 'čebulice', 'soil', passphrase, recoveryKey]) {
+    for (const secret of ['Secret garden', 'čebulice', 'CEBULICE', 'narwhal', 'soil', passphrase, recoveryKey]) {
       assert(!text.includes(secret), `the page sent "${secret}"`);
     }
   }

@@ -74,7 +74,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
   /// Current local search query string.
   final String searchQuery;
 
-  /// Ranked local RAG + GraphRAG search results.
+  /// The notes that match [searchQuery], best first, or all without one.
   final List<NoteSearchHit> searchHits;
 
   /// Active AI privacy tier controlling cloud-exclusion filtering.
@@ -316,17 +316,23 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     emit(
       state.copyWith(
         graph: NoteGraph(state.notes),
-        searchHits: _searchIndex.search(
-          notes: state.notes,
-          query: state.searchQuery,
-          trustTier: state.aiTrustTier,
-        ),
+        searchHits: _search(state),
         saving: _savingNow,
         unreadableCount: _vaultStore.unreadableCount,
         isOffline: _isOffline,
       ),
     );
   }
+
+  /// Linked notes are left out: whoever looks for a word wants to see it.
+  List<NoteSearchHit> _search(GrimoireWorkspaceReady state) =>
+      _searchIndex.search(
+        notes: state.notes,
+        query: state.searchQuery,
+        trustTier: state.aiTrustTier,
+        graphDepth: 0,
+        requireAllTerms: true,
+      );
 
   NoteSaving get _savingNow => switch (_vaultStore) {
     _ when _changed.isNotEmpty || _saving != null => .saving,
@@ -778,44 +784,22 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     }
   }
 
-  /// Updates the local search query and refreshes ranked GraphRAG hits.
-  void updateSearchQuery(String query) {
-    final current = state;
-    if (current is! GrimoireWorkspaceReady) {
-      return;
-    }
-    final hits = _searchIndex.search(
-      notes: current.notes,
-      query: query,
-      trustTier: current.aiTrustTier,
-    );
-    emit(
-      current.copyWith(
-        searchQuery: query,
-        searchHits: hits,
-        clearStatusMessage: true,
-      ),
-    );
-  }
+  /// Shows the notes that have every word of [query]. Neither the words nor
+  /// what they find leaves the memory of this page.
+  void updateSearchQuery(String query) =>
+      _searchAgain((state) => state.copyWith(searchQuery: query));
 
   /// Switches the AI trust tier and refreshes filtered search hits.
-  void setAiTrustTier(AiTrustTier tier) {
-    final current = state;
-    if (current is! GrimoireWorkspaceReady) {
-      return;
+  void setAiTrustTier(AiTrustTier tier) =>
+      _searchAgain((state) => state.copyWith(aiTrustTier: tier));
+
+  void _searchAgain(
+    GrimoireWorkspaceReady Function(GrimoireWorkspaceReady state) change,
+  ) {
+    if (state case final GrimoireWorkspaceReady current) {
+      final next = change(current);
+      emit(next.copyWith(searchHits: _search(next), clearStatusMessage: true));
     }
-    final hits = _searchIndex.search(
-      notes: current.notes,
-      query: current.searchQuery,
-      trustTier: tier,
-    );
-    emit(
-      current.copyWith(
-        aiTrustTier: tier,
-        searchHits: hits,
-        clearStatusMessage: true,
-      ),
-    );
   }
 
   /// Executes the [ScriptBlock] matching [blockId] using [approvedPermissions].

@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 import 'note_block.dart';
 import 'note_document.dart';
 import 'note_graph.dart';
+import 'search_text.dart';
 
 /// User-configured AI privacy tier controlling what client-side RAG may expose.
 enum AiTrustTier {
@@ -44,6 +45,13 @@ final class NoteSearchHit {
   /// Neighbor note IDs within the configured graph depth allowed by trust tier.
   final Set<String> graphNeighborIds;
 
+  /// The place in the note's text or tags that matched, or `null` if only the
+  /// title did.
+  late final NoteExcerpt? excerpt = NoteExcerpt.find(
+    _linesOf(note).followedBy([_tagLine(note)]),
+    matchedTerms,
+  );
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -69,17 +77,24 @@ final class LocalNoteSearchIndex {
   /// Creates a [LocalNoteSearchIndex].
   const LocalNoteSearchIndex();
 
-  static final RegExp _tokenPattern = RegExp('[a-z0-9]+');
+  /// Each note as the search compares it, so that not every letter of a query
+  /// goes through all notes again. It is only in memory, and goes with the note.
+  static final _folded = Expando<_FoldedNote>();
 
   /// Searches [notes] using keyword scoring and [NoteGraph] expansion while
   /// excluding `excludeFromCloudAi` notes whenever [trustTier] is
   /// [AiTrustTier.optInByokCloud].
+  ///
+  /// Upper case and accents make no difference. With [requireAllTerms], a note
+  /// needs every word of [query], as people expect who look for one note.
+  /// Without it, one word is enough, and [graphDepth] adds linked notes.
   List<NoteSearchHit> search({
     required Iterable<NoteDocument> notes,
     required String query,
     AiTrustTier trustTier = AiTrustTier.strictLocal,
     Set<String> requiredTags = const {},
     int graphDepth = 1,
+    bool requireAllTerms = false,
   }) {
     if (graphDepth < 0) {
       throw ArgumentError.value(
@@ -116,10 +131,7 @@ final class LocalNoteSearchIndex {
         if (allowedIds.contains(neighborId)) neighborId,
     });
 
-    final terms = {
-      for (final match in _tokenPattern.allMatches(query.toLowerCase()))
-        match.group(0)!,
-    };
+    final terms = searchTermsOf(query);
 
     if (terms.isEmpty) {
       final hits = [
@@ -137,23 +149,21 @@ final class LocalNoteSearchIndex {
     final directMatchedIds = <String>{};
 
     for (final note in candidates) {
-      final titleLower = note.title.toLowerCase();
-      final lowerTags = {for (final tag in note.tags) tag.toLowerCase()};
-      final bodyLower = _extractBlockText(note).toLowerCase();
+      final folded = _folded[note] ??= _FoldedNote(note);
 
       var score = 0;
       final matched = <String>{};
       for (final term in terms) {
         var termMatched = false;
-        if (titleLower.contains(term)) {
+        if (folded.title.contains(term)) {
           score += 10;
           termMatched = true;
         }
-        if (lowerTags.contains(term)) {
+        if (folded.tags.contains(term)) {
           score += 8;
           termMatched = true;
         }
-        if (bodyLower.contains(term)) {
+        if (folded.body.contains(term)) {
           score += 4;
           termMatched = true;
         }
@@ -162,6 +172,9 @@ final class LocalNoteSearchIndex {
         }
       }
 
+      if (requireAllTerms && matched.length < terms.length) {
+        score = 0;
+      }
       if (score > 0) {
         directMatchedIds.add(note.id);
       }
@@ -217,37 +230,38 @@ final class LocalNoteSearchIndex {
     });
     return List.unmodifiable(hits);
   }
+}
 
-  String _extractBlockText(NoteDocument note) {
-    final buffer = StringBuffer();
-    for (final block in note.blocks) {
-      switch (block) {
-        case RichTextBlock(:final text):
-          buffer.writeln(text);
-        case NoteLinkBlock(:final alias, :final targetNoteId):
-          if (alias != null) {
-            buffer.writeln(alias);
-          }
-          buffer.writeln(targetNoteId);
-        case WebEmbedBlock(:final title, :final url):
-          if (title != null) {
-            buffer.writeln(title);
-          }
-          buffer.writeln(url.host);
-        case ScriptBlock(:final title, :final source):
-          if (title != null) {
-            buffer.writeln(title);
-          }
-          buffer.writeln(source);
-        case A2uiBlock(:final surfaceId, :final prompt):
-          if (prompt != null) {
-            buffer.writeln(prompt);
-          }
-          buffer.writeln(surfaceId);
-      }
+/// What a person can read in the blocks of [note], line by line. The ids of notes and
+/// surfaces are not on the screen, so nobody can look for them.
+Iterable<String> _linesOf(NoteDocument note) sync* {
+  for (final block in note.blocks) {
+    final texts = switch (block) {
+      RichTextBlock(:final text) => [text],
+      NoteLinkBlock(:final alias) => [?alias],
+      WebEmbedBlock(:final title, :final url) => [?title, url.host],
+      ScriptBlock(:final title, :final source) => [?title, source],
+      A2uiBlock(:final prompt) => [?prompt],
+    };
+    for (final text in texts) {
+      yield* text.split('\n');
     }
-    return buffer.toString();
   }
+}
+
+/// As on the screen, so that `#tag` finds it as well.
+String _tagLine(NoteDocument note) =>
+    [for (final tag in note.tags) '#$tag'].join(' ');
+
+final class _FoldedNote {
+  _FoldedNote(NoteDocument note)
+    : title = foldForSearch(note.title),
+      tags = foldForSearch(_tagLine(note)),
+      body = foldForSearch(_linesOf(note).join('\n'));
+
+  final String title;
+  final String tags;
+  final String body;
 }
 
 final class _ScoredCandidate {

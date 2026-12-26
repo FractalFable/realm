@@ -193,6 +193,161 @@ void main() {
     });
   });
 
+  group('Searching as a person', () {
+    const index = LocalNoteSearchIndex();
+
+    NoteDocument text(String id, String title, String body) => makeNote(
+      id: id,
+      title: title,
+      blocks: [RichTextBlock(id: 'b1', text: body)],
+    );
+
+    List<NoteSearchHit> find(List<NoteDocument> notes, String query) =>
+        index.search(
+          notes: notes,
+          query: query,
+          graphDepth: 0,
+          requireAllTerms: true,
+        );
+
+    List<String> marked(NoteSearchHit hit) => [
+      for (final (:start, :end) in hit.excerpt!.matches)
+        hit.excerpt!.text.substring(start, end),
+    ];
+
+    test('finds words with accents, typed with or without them', () {
+      final notes = [
+        text('jam', 'Marmelada', 'Kuhaj ČEŠNJE in đumbir'),
+        text('street', 'Naslov', 'Große Straße 5, Kraków, Łódź'),
+        // The accent as a letter of its own, as some Macs write it.
+        text('split', 'Meni', 'Crni c\u030Caj'),
+      ];
+      for (final (query, id, words) in [
+        ('češnje', 'jam', ['ČEŠNJE']),
+        ('cesnje', 'jam', ['ČEŠNJE']),
+        ('Djumbir', null, <String>[]),
+        ('dumbir', 'jam', ['đumbir']),
+        ('strasse', 'street', ['Straße']),
+        ('STRASS', 'street', ['Straß']),
+        ('stras', 'street', ['Straß']),
+        ('łódź', 'street', ['Łódź']),
+        ('krakow', 'street', ['Kraków']),
+        ('čaj', 'split', ['c\u030Caj']),
+        ('caj', 'split', ['c\u030Caj']),
+      ]) {
+        final hits = find(notes, query);
+        expect(hits.map((h) => h.note.id), [?id], reason: query);
+        if (id != null) {
+          expect(marked(hits.single), words, reason: query);
+        }
+      }
+    });
+
+    test('finds other scripts, symbols, and emoji', () {
+      final notes = [
+        text('ru', 'A', 'Привет, мой друг'),
+        text('jp', 'B', '来週は東京へ行く'),
+        text('el', 'C', 'Ο ΔΡΟΜΟΣ'),
+        text('code', 'D', 'C++ and e-mail'),
+        text('emoji', 'E', 'Buy 🍅 today'),
+        text('tr', 'F', 'İzmir'),
+      ];
+      for (final (query, id) in [
+        ('привет', 'ru'),
+        ('МОИ', 'ru'),
+        ('東京', 'jp'),
+        ('δρόμος', 'el'),
+        ('c++', 'code'),
+        ('E-Mail', 'code'),
+        ('🍅', 'emoji'),
+        ('izmir', 'tr'),
+      ]) {
+        final hits = find(notes, query);
+        expect(hits.map((h) => h.note.id), [id], reason: query);
+        expect(marked(hits.single), hasLength(1), reason: query);
+      }
+    });
+
+    test('needs every word, anywhere in the note', () {
+      final notes = [
+        text('both', 'Garden', 'Buy soil\nand gloves'),
+        text('one', 'Kitchen', 'Buy gloves'),
+      ];
+      expect(find(notes, ' gloves  garden ').map((h) => h.note.id), ['both']);
+      expect(find(notes, 'gloves').map((h) => h.note.id).toSet(), {
+        'both',
+        'one',
+      });
+      expect(find(notes, 'gloves zebra'), isEmpty);
+      expect(find(notes, '   '), hasLength(2));
+    });
+
+    test('leaves out linked notes and ids that nobody sees', () {
+      final notes = [
+        makeNote(
+          id: 'first',
+          title: 'First',
+          blocks: [
+            RichTextBlock(id: 'b1', text: 'tomatoes'),
+            NoteLinkBlock(id: 'b2', targetNoteId: 'a1b2c3'),
+            A2uiBlock(id: 'b3', surfaceId: 'surface-9'),
+          ],
+        ),
+        text('a1b2c3', 'Second', 'cucumbers'),
+      ];
+      expect(find(notes, 'tomatoes').map((h) => h.note.id), ['first']);
+      expect(find(notes, 'a1b2'), isEmpty);
+      expect(find(notes, 'surface'), isEmpty);
+    });
+
+    test('finds tags with and without #, and shows them', () {
+      final notes = [
+        makeNote(id: 'n', title: 'Trip', tags: const {'travel', 'Kranj'}),
+      ];
+      for (final query in ['kranj', '#kranj']) {
+        final hit = find(notes, query).single;
+        expect(hit.excerpt!.text, '#travel #Kranj');
+      }
+    });
+
+    test('shows the place that matched, and nothing if only the title did', () {
+      final long = '${'far away ' * 40}the hidden treasure${' and on' * 60}';
+      final hit = find([
+        text('n', 'Map', 'First line\n$long'),
+      ], 'treasure hidden').single;
+      expect(hit.excerpt!.text, startsWith('…'));
+      expect(hit.excerpt!.text, endsWith('…'));
+      expect(hit.excerpt!.text.length, lessThan(210));
+      expect(marked(hit), ['hidden', 'treasure']);
+      expect(hit.excerpt!.matches.first.start, lessThan(30));
+
+      // The line with more of the words wins.
+      final better = find([
+        text('n', 'Map', 'red\nblue and red'),
+      ], 'red blue').single;
+      expect(better.excerpt!.text, 'blue and red');
+
+      expect(find([text('n', 'Map', 'x')], 'map').single.excerpt, isNull);
+      expect(find([text('n', 'Map', 'x')], '').single.excerpt, isNull);
+    });
+
+    test('never cuts an emoji in half', () {
+      for (var i = 0; i < 4; i++) {
+        final line = '${'a' * i}${'🍅' * 40}key${'🍅' * 150}';
+        final hit = find([text('n', 'T', line)], 'key').single;
+        expect(
+          hit.excerpt!.text.runes.any((r) => r >= 0xD800 && r < 0xE000),
+          isFalse,
+        );
+        expect(marked(hit), ['key']);
+      }
+    });
+
+    test('marks words that touch or overlap as one', () {
+      expect(findSearchTerms('abcabd', {'ab', 'bc'}), [(start: 0, end: 5)]);
+    });
+  });
+
   group('SandboxedScriptRuntime', () {
     const runtime = SandboxedScriptRuntime(a2uiCatalogId: 'test_catalog');
 
