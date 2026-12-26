@@ -1,0 +1,82 @@
+name: release_build
+
+# Builds the images of a release for both kinds of servers, and installs and tests
+# them as an owner would. release.yml uploads the result. check.yml only wants to
+# know whether it works, so there the two tests run at the same time.
+on:
+  workflow_call:
+    inputs:
+      apps:
+        description: JSON list of apps
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      keep:
+        description: Test everything on one copy of the images, and keep that copy for the upload
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # unlike the default, this one notices when the first half of a pipe fails
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(inputs.apps) }}
+        arch: [amd64, arm64]
+        test: ${{ fromJSON(inputs.keep && '["all"]' || '["deploy", "install"]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ inputs.keep && 40 || 20 }}
+    env:
+      APP: ${{ matrix.app }}
+      ARCH: ${{ matrix.arch }}
+      VERSION: ${{ inputs.version }}
+      PLAYWRIGHT_VERSION: 1.63.0
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the images
+        run: |
+          IMAGES="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGES=$IMAGES" >> "$GITHUB_ENV"
+          for target in server caddy; do
+            docker build --quiet --provenance=false --pull --target "$target" \
+              --file "deploy/$APP/Dockerfile" --tag "$IMAGES/$APP-$target:$VERSION" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.version=$VERSION" \
+              --label "org.opencontainers.image.licenses=Apache-2.0" .
+          done
+      - name: Pack the files for a server
+        run: |
+          bundle="$(./scripts/release_bundle.py "$APP" "$VERSION" --images "$IMAGES" --out "$RUNNER_TEMP" \
+            --address "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$APP-v$VERSION")"
+          tar -xzf "$bundle" -C "$RUNNER_TEMP"
+      - name: Use the app, back it up, and restore it
+        if: matrix.test != 'install'
+        run: |
+          npm install --global "playwright@$PLAYWRIGHT_VERSION"
+          playwright install --with-deps chromium
+          test=scripts/test_deploy.sh
+          [[ "$APP" == tavern ]] || test="scripts/test_deploy_$APP.sh"
+          NODE_PATH="$(npm root -g)" "./$test" --release "$RUNNER_TEMP/$APP-$VERSION"
+      - name: Install and update it with install.sh
+        if: matrix.test != 'deploy'
+        run: ./scripts/test_install.sh "$APP" "$VERSION" "$RUNNER_TEMP"
+      - name: Keep exactly these images
+        if: inputs.keep
+        run: docker save "$IMAGES/$APP-server:$VERSION" "$IMAGES/$APP-caddy:$VERSION" | gzip > "$RUNNER_TEMP/$ARCH.tar.gz"
+      - if: inputs.keep
+        uses: actions/upload-artifact@v7
+        with:
+          name: images-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.arch }}.tar.gz
+          compression-level: 0
+          retention-days: 3

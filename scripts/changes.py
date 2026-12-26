@@ -5,6 +5,7 @@
     ./scripts/changes.py --packages  # Changed packages plus everything that depends on them
     ./scripts/changes.py --shard 1/3 # One of three equal shares of all packages, for CI
     ./scripts/changes.py --flows     # Apps whose flows.json must run (see run_flows.mjs)
+    ./scripts/changes.py --releases  # Apps whose release build must run, as JSON for CI
     ./scripts/changes.py --fingerprint  # Id of the committed diff, for the PR's Critic line
 
 RULES below is the source of truth for path tiers (docs/REVIEW_POLICY.md explains
@@ -73,6 +74,23 @@ FLOW_FILES = (
     "scripts/changes.py",
     ".github/workflows/check.yml",
 )
+
+# What only a release build tests: ARM, the packed files, and the scripts outside the
+# repository's folders. Code of the apps is left to the other jobs, which are faster.
+RELEASE_FILES = (
+    "pubspec.yaml", "pubspec.lock", ".flutter-version",
+    ".github/workflows/release.yml", ".github/workflows/release_build.yml",
+    "deploy/install.sh", "scripts/release_bundle.py", "scripts/test_install.sh",
+)
+# The same for one app, besides its folder in deploy/: its test and what that runs.
+RELEASE_SCRIPTS = {
+    "corsair": ("scripts/test_deploy_corsair.sh", "scripts/play_corsair_match.mjs"),
+    "grimoire": (
+        "scripts/test_deploy_grimoire.sh", "scripts/write_grimoire_notes.mjs",
+        "scripts/test_offline_worker.mjs",
+    ),
+    "tavern": ("scripts/test_deploy.sh", "scripts/run_order_e2e.mjs"),
+}
 
 
 def glob_to_regex(glob: str) -> re.Pattern[str]:
@@ -196,6 +214,15 @@ def workspace_flows() -> dict[str, str | None]:
     }
 
 
+def release_apps(paths: list[str]) -> list[str]:
+    if any(p in RELEASE_FILES for p in paths):
+        return sorted(RELEASE_SCRIPTS)
+    return sorted(
+        app for app, scripts in RELEASE_SCRIPTS.items()
+        if any(p in scripts or (p.startswith(f"deploy/{app}/") and not p.endswith(".md")) for p in paths)
+    )
+
+
 def sensitive_files(base: str, files: dict[str, int]) -> list[str]:
     hits = []
     for path in files:
@@ -260,6 +287,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--packages", action="store_true")
     parser.add_argument("--flows", action="store_true")
+    parser.add_argument("--releases", action="store_true")
     parser.add_argument("--fingerprint", action="store_true")
     parser.add_argument("--shard", type=shard_arg, metavar="I/N")
     args = parser.parse_args()
@@ -274,6 +302,9 @@ def main() -> int:
         print(fingerprint(base))
         return 0
     files = changed_files(base)
+    if args.releases:
+        print(json.dumps(release_apps(list(files))))
+        return 0
     if args.packages or args.flows:
         names = affected_packages(list(files), workspace_deps())
         if args.flows:

@@ -2,12 +2,14 @@
 
 import argparse
 import pathlib
+import re
 import tempfile
 import unittest
 from unittest import mock
 
 import changes
-from changes import affected_packages, flow_apps, tier_of
+import release_bundle
+from changes import affected_packages, flow_apps, release_apps, tier_of
 
 
 class TierOf(unittest.TestCase):
@@ -125,6 +127,30 @@ class FlowApps(unittest.TestCase):
         self.assertEqual(
             flow_apps(["scripts/run_flows.mjs"], [], self.servers), ["guest", "staff"]
         )
+
+
+class Releases(unittest.TestCase):
+    def test_only_what_a_change_can_break(self):
+        everything = ["corsair", "grimoire", "tavern"]
+        for path, apps in {
+            "deploy/install.sh": everything,
+            ".github/workflows/release_build.yml": everything,
+            ".flutter-version": everything,
+            "deploy/grimoire/backup.sh": ["grimoire"],
+            "scripts/test_deploy.sh": ["tavern"],
+            "deploy/tavern/README.md": [],
+            "apps/tavern_server/lib/src/server.dart": [],
+        }.items():
+            with self.subTest(path=path):
+                self.assertEqual(release_apps([path]), apps)
+
+    def test_knows_every_app_and_every_script_that_its_test_runs(self):
+        self.assertEqual(sorted(changes.RELEASE_SCRIPTS), release_bundle.apps())
+        for app, scripts in changes.RELEASE_SCRIPTS.items():
+            with self.subTest(app=app):
+                text = (changes.ROOT / scripts[0]).read_text(encoding="utf-8")
+                runs = set(re.findall(r"\$root/(scripts/[\w.-]+)", text))
+                self.assertEqual(runs, set(scripts[1:]))
 
 
 class Fingerprint(unittest.TestCase):
