@@ -300,7 +300,7 @@ void main() {
       besteron.readSecret = 'changed';
       await tryToPay();
       push.statuses.add(400);
-      await venue.database.push.notify(.order, table);
+      await venue.database.push.notify(.order, table: table);
       health = await check(venue);
       expect(of(health, .payments).problem, ServiceProblem.key);
       expect(of(health, .payments).detail, 'passive answered with 401.');
@@ -321,7 +321,7 @@ void main() {
       besteron.isDown = true;
       await tryToPay();
       push.statuses.add(410); // This phone is gone, but the service works.
-      await venue.database.push.notify(.order, table);
+      await venue.database.push.notify(.order, table: table);
       health = await check(venue);
       expect(of(health, .payments).problem, ServiceProblem.unavailable);
       expect(of(health, .notifications).problem, isNull);

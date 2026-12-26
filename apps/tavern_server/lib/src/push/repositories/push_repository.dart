@@ -107,20 +107,25 @@ DELETE FROM push_subscriptions WHERE session_id_hash = @session:bytea'''),
     parameters: {'endpoint': endpoint},
   );
 
-  /// Every browser to notify at the time [now], at most 200.
+  /// Every browser to notify at the time [now], at most 200, but not the one of
+  /// the session [except].
   ///
   /// A session that nobody has used for a while still counts, because a tablet
   /// on the bar has to hear about new orders. One that is over, 12 hours after
   /// the sign-in, does not.
-  Future<List<PushSubscriptionDto>> all(DateTime now) async {
+  Future<List<PushSubscriptionDto>> all(
+    DateTime now, {
+    Uint8List? except,
+  }) async {
     final rows = await _database.execute(
       Sql.named('''
 SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p
 JOIN sessions s ON s.id_hash = p.session_id_hash
 JOIN accounts a ON a.id = s.account_id
 WHERE s.expires_at > @now:timestamptz AND a.disabled_at IS NULL
+  AND s.id_hash IS DISTINCT FROM @except:bytea
 ORDER BY s.last_used_at DESC LIMIT 200'''),
-      parameters: {'now': now},
+      parameters: {'now': now, 'except': except},
     );
     return [
       for (final row in rows)

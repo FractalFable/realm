@@ -19,6 +19,19 @@ const placeOrder = Endpoint<PlaceOrderRequest, OrderDto>.post(
   encodeResponse: _encodeOrder,
 );
 
+/// `POST /api/v1/orders/take`: a staff member orders for guests at a table, also
+/// while the venue takes no orders from guests' own phones. For everyone who is
+/// signed in.
+///
+/// A `conflict` means the same as for [placeOrder].
+const takeOrder = Endpoint<TakeOrderRequest, OrderDto>.post(
+  '/api/v1/orders/take',
+  decodeRequest: TakeOrderRequest.fromJson,
+  encodeRequest: _encodeTake,
+  decodeResponse: OrderDto.fromJson,
+  encodeResponse: _encodeOrder,
+);
+
 /// `POST /api/v1/orders/mine`: how a guest's own orders are doing. The tokens
 /// are in the body to keep them out of access logs.
 const getMyOrders = Endpoint<MyOrdersRequest, OrderListDto>.post(
@@ -53,6 +66,7 @@ const setOrderStatus = Endpoint<SetOrderStatusRequest, EmptyPayload>.post(
 
 Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
 
+Map<String, Object?> _encodeTake(TakeOrderRequest request) => request.toJson();
 Map<String, Object?> _encodePlace(PlaceOrderRequest value) => value.toJson();
 
 Map<String, Object?> _encodeOrder(OrderDto value) => value.toJson();

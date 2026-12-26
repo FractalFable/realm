@@ -96,15 +96,7 @@ class PlaceOrderRequest({
     if (venueCode != null && tableCode == null) {
       throw ArgumentError('Only for an order to a table.', 'venueCode');
     }
-    if (items.isEmpty || items.length > maxOrderLines) {
-      throw ArgumentError.value(items.length, 'items', 'Out of range.');
-    }
-    if (items.any((item) => items.where(item.isLike).length > 1)) {
-      throw ArgumentError(
-        'Name each item once with the same options.',
-        'items',
-      );
-    }
+    _checkItems(items);
   }
 
   /// Decodes a [PlaceOrderRequest] from JSON.
@@ -138,6 +130,59 @@ class PlaceOrderRequest({
     'note': ?note,
     'expectedTotal': expectedTotal.toJson(),
   };
+}
+
+/// An order that a staff member takes for guests at a table.
+@immutable
+class TakeOrderRequest({
+  /// Made by the app. Sending the same one again never orders twice.
+  required final OrderToken token,
+
+  /// The table's id, which guests don't know.
+  required final String tableId,
+  required List<OrderItemRequest> items,
+
+  /// What the bar and the kitchen should know, or `null`.
+  required final String? note,
+
+  /// What the app showed as the total. The server computes its own, and refuses
+  /// the order if they differ, so that staff never tell guests a wrong price.
+  required final Money expectedTotal,
+}) {
+  this {
+    _checkItems(items);
+  }
+
+  /// Decodes a [TakeOrderRequest] from JSON.
+  factory TakeOrderRequest.fromJson(Map<String, Object?> json) =>
+      TakeOrderRequest(
+        token: OrderToken.fromJson(json['token']),
+        tableId: field(json, 'tableId'),
+        items: listField(json, 'items', OrderItemRequest.fromJson),
+        note: field(json, 'note'),
+        expectedTotal: Money.fromJson(field(json, 'expectedTotal')),
+      );
+
+  /// What to bring, each item once with the same options.
+  final List<OrderItemRequest> items = List.unmodifiable(items);
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'token': token.toJson(),
+    'tableId': tableId,
+    'items': [for (final item in items) item.toJson()],
+    'note': ?note,
+    'expectedTotal': expectedTotal.toJson(),
+  };
+}
+
+void _checkItems(List<OrderItemRequest> items) {
+  if (items.isEmpty || items.length > maxOrderLines) {
+    throw ArgumentError.value(items.length, 'items', 'Out of range.');
+  }
+  if (items.any((item) => items.where(item.isLike).length > 1)) {
+    throw ArgumentError('Name each item once with the same options.', 'items');
+  }
 }
 
 /// One item in an order, with the name and price it had at that time.
@@ -198,6 +243,11 @@ class OrderDto({
 
   /// Computed by the server.
   required final Money total,
+
+  /// The name of the staff member who took the order, or their email address if
+  /// they have none. It is `null` if a guest placed it, or if the account is
+  /// gone.
+  final String? takenBy,
 }) {
   /// Decodes an [OrderDto] from JSON.
   factory OrderDto.fromJson(Map<String, Object?> json) => OrderDto(
@@ -215,6 +265,7 @@ class OrderDto({
     lines: listField(json, 'lines', OrderLineDto.fromJson),
     note: field(json, 'note'),
     total: Money.fromJson(field(json, 'total')),
+    takenBy: field(json, 'takenBy'),
   );
 
   /// In the order in which the guest saw them.
@@ -230,6 +281,7 @@ class OrderDto({
     'lines': [for (final line in lines) line.toJson()],
     'note': ?note,
     'total': total.toJson(),
+    'takenBy': ?takenBy,
   };
 
   /// Copies this order with another status.
@@ -242,6 +294,7 @@ class OrderDto({
     lines: lines,
     note: note,
     total: total,
+    takenBy: takenBy,
   );
 
   @override
@@ -254,7 +307,8 @@ class OrderDto({
       other.placedAt.isAtSameMomentAs(placedAt) &&
       listEquals(other.lines, lines) &&
       other.note == note &&
-      other.total == total;
+      other.total == total &&
+      other.takenBy == takenBy;
 
   @override
   int get hashCode => Object.hash(id, status, Object.hashAll(lines));

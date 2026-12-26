@@ -13,7 +13,7 @@ import '../repositories/push_repository.dart';
 
 /// What staff get a notification about. The name goes to the browser.
 enum StaffNotice {
-  /// A guest has ordered.
+  /// A guest has ordered, or a staff member has for them.
   order,
 
   /// A guest has ordered something to take away.
@@ -92,32 +92,37 @@ class PushService(
   /// Tells every browser that something happened, at [table] if it was at one.
   /// Call it after that is stored, and do not wait for it: this can take a
   /// while, and never fails.
-  Future<void> notify(StaffNotice notice, [GuestTableDto? table]) =>
-      _guarded(() async {
-        final sender = await _loadSender();
-        if (sender == null) {
-          return;
-        }
-        final browsers = await _browsers.all(_clock());
-        if (browsers.isEmpty || !_limiter.allowKey('all')) {
-          return;
-        }
-        final text = jsonEncode({
-          'notice': notice.name,
-          if (table != null && !table.isTakeaway) ...{
-            'table': table.name,
-            'zone': table.zone,
-          },
-        });
-        final sending = <Future<void>>[];
-        for (final browser in browsers) {
-          // Each on its own, so that one failure stops nobody else's.
-          sending.add(_guarded(() => _send(sender.client, browser, text)));
-          // Encrypting takes a while. Requests can go in between.
-          await Future<void>.delayed(.zero);
-        }
-        await sending.wait;
-      });
+  ///
+  /// Leaves out the browser of the session [except], whose user did it.
+  Future<void> notify(
+    StaffNotice notice, {
+    GuestTableDto? table,
+    CurrentSession? except,
+  }) => _guarded(() async {
+    final sender = await _loadSender();
+    if (sender == null) {
+      return;
+    }
+    final browsers = await _browsers.all(_clock(), except: except?.idHash);
+    if (browsers.isEmpty || !_limiter.allowKey('all')) {
+      return;
+    }
+    final text = jsonEncode({
+      'notice': notice.name,
+      if (table != null && !table.isTakeaway) ...{
+        'table': table.name,
+        'zone': table.zone,
+      },
+    });
+    final sending = <Future<void>>[];
+    for (final browser in browsers) {
+      // Each on its own, so that one failure stops nobody else's.
+      sending.add(_guarded(() => _send(sender.client, browser, text)));
+      // Encrypting takes a while. Requests can go in between.
+      await Future<void>.delayed(.zero);
+    }
+    await sending.wait;
+  });
 
   static Future<void> _guarded(Future<void> Function() run) async {
     try {

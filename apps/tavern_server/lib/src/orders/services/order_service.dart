@@ -1,13 +1,14 @@
 import 'dart:typed_data';
 
-import 'package:realm_auth/realm_auth.dart' show hashSecretToken;
+import 'package:realm_auth/realm_auth.dart'
+    show CurrentSession, hashSecretToken;
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../repositories/order_repository.dart';
 
-/// Takes orders from guests, and lets staff move them on.
+/// Takes orders from guests and from staff, and lets staff move them on.
 class OrderService(
   final OrderRepository _orders, {
 
@@ -15,8 +16,8 @@ class OrderService(
   final void Function()? _onChanged,
 
   /// Called after a new order is stored, but not when a guest's app sends the
-  /// same one again.
-  final void Function(OrderDto order)? _onPlaced,
+  /// same one again. If a staff member took it, the session is theirs.
+  final void Function(OrderDto order, CurrentSession? takenBy)? _onPlaced,
 }) {
   /// Places an order at the prices that are on the menu now. Without
   /// [hasOptions], items have no choices and extras. If [checkVenueCode] is not
@@ -27,9 +28,50 @@ class OrderService(
     required bool hasOptions,
     ApiError? Function(VenueCode? now)? checkVenueCode,
     ApiError? refusal,
+  }) => _place(
+    request.items,
+    place: switch (request) {
+      PlaceOrderRequest(:final tableCode?) => ScannedTable(tableCode),
+      PlaceOrderRequest(:final pickupName) => Pickup(pickupName!),
+    },
+    token: request.token,
+    note: request.note,
+    expectedTotal: request.expectedTotal,
+    hasOptions: hasOptions,
+    checkVenueCode: checkVenueCode,
+    refusal: refusal,
+  );
+
+  /// Orders for guests at a table, as the staff member who is signed in as
+  /// [current]. The rules for guests' own phones do not count for them, but the
+  /// menu and its prices do.
+  Future<ApiResult<OrderDto>> take(
+    TakeOrderRequest request, {
+    required CurrentSession current,
+    required bool hasOptions,
+  }) => _place(
+    request.items,
+    place: ChosenTable(request.tableId),
+    token: request.token,
+    note: request.note,
+    expectedTotal: request.expectedTotal,
+    hasOptions: hasOptions,
+    takenBy: current,
+  );
+
+  Future<ApiResult<OrderDto>> _place(
+    List<OrderItemRequest> wanted, {
+    required OrderPlace place,
+    required OrderToken token,
+    required String? note,
+    required Money expectedTotal,
+    required bool hasOptions,
+    ApiError? Function(VenueCode? now)? checkVenueCode,
+    ApiError? refusal,
+    CurrentSession? takenBy,
   }) async {
-    final note = normalizeOrderNote(request.note ?? '');
-    if (note != null && !isOrderNoteShort(note)) {
+    final cleanNote = normalizeOrderNote(note ?? '');
+    if (cleanNote != null && !isOrderNoteShort(cleanNote)) {
       return Err(
         ApiError(
           code: .validationFailed,
@@ -39,16 +81,18 @@ class OrderService(
       );
     }
     final result = await _orders.place(
-      request,
-      tokenHash: _hash(request.token),
-      note: note,
+      wanted,
+      place: place,
+      takenBy: takenBy?.details.accountId,
+      tokenHash: _hash(token),
+      note: cleanNote,
       hasOptions: hasOptions,
       checkVenueCode: checkVenueCode,
       refusal: refusal,
-      check: (items) => _check(request, items),
+      check: (items) => _check(wanted, items, expected: expectedTotal),
     );
     if (result case Ok(value: (:final order, isNew: true))) {
-      _onPlaced?.call(order);
+      _onPlaced?.call(order, takenBy);
     }
     return _announced(result).map((placed) => placed.order);
   }
@@ -75,14 +119,17 @@ class OrderService(
     return result;
   }
 
-  /// Refuses items that the guest cannot have, or not like that or at the price
-  /// they saw.
-  static ApiError? _check(PlaceOrderRequest request, List<OrderedItem> items) {
-    if (items.length != request.items.length ||
+  /// Refuses items that nobody can have, or not like that or at the [expected]
+  /// price.
+  static ApiError? _check(
+    List<OrderItemRequest> wanted,
+    List<OrderedItem> items, {
+    required Money expected,
+  }) {
+    if (items.length != wanted.length ||
         items.any((item) => !item.isAvailable)) {
       return _soldOut;
     }
-    final expected = request.expectedTotal;
     final total = items.fold(
       0,
       (sum, item) => sum + item.quantity * item.price.minorUnits,

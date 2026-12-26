@@ -12,8 +12,8 @@ import '../services/order_service.dart';
 /// Registers the routes for orders. Guests place them while they [canPlace],
 /// also without a table while [takeaway] allows it, with the venue's code at a
 /// table while there is a [venueCodeGate], with choices and extras while the
-/// venue [hasOptions], and look at their own at any time. Everyone who works here sees them all
-/// and moves them on.
+/// venue [hasOptions], and look at their own at any time. Everyone who works
+/// here takes orders for guests at a table, sees them all, and moves them on.
 void registerOrderEndpoints(
   RelicApp app,
   OrderService orders,
@@ -67,6 +67,12 @@ void registerOrderEndpoints(
             )
           : Err(_tooMany);
     }, limiter: perAddress)
+    ..handleAs(
+      takeOrder,
+      anyone,
+      (_, current, body) =>
+          orders.take(body, current: current, hasOptions: hasOptions()),
+    )
     ..handle(
       getMyOrders,
       (_, body) async => Ok(await orders.mine(body)),
