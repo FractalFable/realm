@@ -251,11 +251,11 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   /// Notes that the server does not take as they are.
   final Set<String> _refused = {};
 
-  /// Notes that the person wants gone. Nothing changes or saves them meanwhile.
+  /// Notes that the person wants gone. They are not saved meanwhile.
   final Set<String> _deleting = {};
 
-  /// Notes of which another device had a newer version than expected.
-  final Set<String> _conflicted = {};
+  /// Goes up when a conflict of a note is found, and again when it is resolved.
+  final Map<String, int> _conflicts = {};
 
   /// Copies that a conflict made after this was closed, so no state has them.
   final Map<String, NoteDocument> _lateCopies = {};
@@ -422,7 +422,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       return;
     }
     final before = current.activeNote;
-    if (before == null || _deleting.contains(before.id)) {
+    if (before == null) {
       return;
     }
     final after = change(before);
@@ -539,7 +539,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     NoteDocument? sent,
   }) async {
     final id = conflict.noteId;
-    _conflicted.add(id);
+    _countConflict(id);
     final theirs = await _vaultStore.getNote(id);
     var mine = switch (conflict.copyId) {
       null => null,
@@ -581,6 +581,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       }
     }
     final title = theirs?.title ?? draft?.title ?? 'This note';
+    _countConflict(id);
     _show(
       ready.copyWith(
         notes: [
@@ -605,6 +606,9 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       ),
     );
   }
+
+  void _countConflict(String id) =>
+      _conflicts.update(id, (count) => count + 1, ifAbsent: () => 1);
 
   void _retryLater() {
     if (isClosed ||
@@ -688,10 +692,10 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     if (!_deleting.add(noteId)) {
       return;
     }
-    _conflicted.remove(noteId);
+    final conflicts = _conflicts[noteId];
     try {
       await _saving; // It may be on its way.
-      if (_conflicted.contains(noteId)) {
+      if (_conflicts[noteId] != conflicts) {
         return; // It is not what the person saw. They have been told.
       }
       await _vaultStore.deleteNote(noteId);

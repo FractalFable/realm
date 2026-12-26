@@ -381,6 +381,35 @@ void main() {
       expect(ready().saving, NoteSaving.saved);
     });
 
+    test('what is typed during a delete that fails is saved', () async {
+      final gate = Completer<void>();
+      store
+        ..deleteGate = gate.future
+        ..deleteFailure = const VaultUnavailableException('No connection.');
+      final deleting = cubit.deleteNote('script-playground');
+      type('still here');
+      await cubit.flush();
+      expect(store.saves, isEmpty);
+      gate.complete();
+      await deleting;
+      expect(textOf(store.notes['script-playground']), 'still here');
+      expect(ready().saving, NoteSaving.saved);
+    });
+
+    test('a delete while a conflict is looked into deletes nothing', () async {
+      store.changeElsewhere('script-playground', 'theirs');
+      final gate = Completer<void>();
+      store.getGate = gate.future;
+      type('mine');
+      final saving = cubit.flush();
+      await pumpEventQueue();
+      final deleting = cubit.deleteNote('script-playground');
+      gate.complete();
+      await saving;
+      await deleting;
+      expect(textOf(store.notes['script-playground']), 'theirs');
+    });
+
     test('a conflict of another note does not stop a delete', () async {
       store.changeElsewhere('script-playground', 'theirs');
       type('mine');
@@ -850,6 +879,8 @@ final class _TestStore implements LocalVaultStore {
   Future<void>? gate;
   Future<void>? sendGate;
   Future<void>? deleteGate;
+  Future<void>? getGate;
+  VaultUnavailableException? deleteFailure;
   int _clock = 0;
 
   DateTime _tick() => DateTime.utc(2027, 1, 1, 0, 0, ++_clock);
@@ -882,8 +913,10 @@ final class _TestStore implements LocalVaultStore {
   Future<void> refresh() async {}
 
   @override
-  Future<NoteDocument?> getNote(String noteId) async =>
-      unsent[noteId] ?? notes[noteId];
+  Future<NoteDocument?> getNote(String noteId) async {
+    await getGate;
+    return unsent[noteId] ?? notes[noteId];
+  }
 
   @override
   Future<NoteDocument> saveNote(
@@ -948,7 +981,7 @@ final class _TestStore implements LocalVaultStore {
   @override
   Future<bool> deleteNote(String noteId) async {
     await deleteGate;
-    if (failure case final failure?) {
+    if (deleteFailure ?? failure case final failure?) {
       throw failure;
     }
     if (_seen[noteId] case final seen? when seen != notes[noteId]?.revision) {
