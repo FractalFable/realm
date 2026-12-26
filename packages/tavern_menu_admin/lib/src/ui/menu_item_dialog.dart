@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_texts/tavern_texts.dart';
 
 import '../cubit/menu_admin_cubit.dart';
 import 'menu_admin_strings.dart';
@@ -54,7 +55,7 @@ class _ItemDialog extends StatefulWidget {
 }
 
 class _ItemDialogState extends State<_ItemDialog> {
-  late final _languages = languagesOf(widget.menu);
+  late final _languages = menuLanguages(widget.menu);
   late final _name = TextEditors(widget.item?.name);
   late final _description = TextEditors(widget.item?.description);
   late final _price = TextEditingController();
@@ -104,11 +105,11 @@ class _ItemDialogState extends State<_ItemDialog> {
       send: _send,
       fields: [
         ...nameFields(strings, _name, languages: _languages),
-        if (_languages.length < GuestLanguage.values.length)
-          MoreLanguages(
-            shown: _languages,
-            onAdd: (language) => setState(() => _languages.add(language)),
-          ),
+        MoreLanguages(
+          prefix: 'tavern_menu_admin',
+          shown: _languages,
+          onAdd: (language) => setState(() => _languages.add(language)),
+        ),
         _currency.priceField(
           strings,
           id: 'price',

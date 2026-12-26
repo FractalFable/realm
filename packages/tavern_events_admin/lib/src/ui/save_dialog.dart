@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_texts/tavern_texts.dart';
 
 import '../cubit/events_admin_cubit.dart';
 import 'events_admin_controls.dart';
@@ -126,46 +127,29 @@ class _SaveDialogState extends State<SaveDialog> {
   }
 }
 
-/// The English and the Slovenian version of a text, while someone edits it.
-class TextEditors {
-  /// Starts with [text].
-  TextEditors(LocalizedText? text)
-    : en = TextEditingController(text: text?.translations['en']),
-      sl = TextEditingController(text: text?.translations['sl']);
-
-  /// The English one.
-  final TextEditingController en;
-
-  /// The Slovenian one.
-  final TextEditingController sl;
-
-  /// The text now, or `null` if there is none in either language.
-  LocalizedText? get value {
-    final translations = {
-      for (final (language, controller) in [('en', en), ('sl', sl)])
-        if (controller.text.trim() case final text when text.isNotEmpty)
-          language: text,
-    };
-    return translations.isEmpty ? null : LocalizedText(translations);
-  }
-
-  /// Releases the controllers.
-  void dispose() {
-    en.dispose();
-    sl.dispose();
-  }
+/// What a form needs from the cubit.
+extension EventLanguages on EventsAdminCubit {
+  /// The languages that a form shows at first.
+  Set<GuestLanguage> get languages => switch (state) {
+    EventsAdminReady(:final all) => languagesOf([
+      for (final event in all.events) ...[event.title, ?event.description],
+      for (final gallery in all.galleries) gallery.title,
+    ]),
+    _ => languagesOf(const []),
+  };
 }
 
-/// The two fields for a title, which needs at least one language.
-List<Widget> titleFields(EventsAdminStrings strings, TextEditors title) => [
-  for (final (id, label, controller) in [
-    ('title_en', strings.titleEn, title.en),
-    ('title_sl', strings.titleSl, title.sl),
-  ])
+/// The fields for a title in each of [languages], which needs at least one.
+List<Widget> titleFields(
+  EventsAdminStrings strings,
+  TextEditors title, {
+  required Set<GuestLanguage> languages,
+}) => [
+  for (final language in GuestLanguage.values.where(languages.contains))
     EventsTextField(
-      id: id,
-      label: label,
-      controller: controller,
+      id: 'title_${language.name}',
+      label: strings.titleIn(language),
+      controller: title.byLanguage[language]!,
       validator: (text) => title.value == null
           ? strings.oneTitle
           : _isBlankOr(isEventTitle, text)
@@ -174,19 +158,17 @@ List<Widget> titleFields(EventsAdminStrings strings, TextEditors title) => [
     ),
 ];
 
-/// The two fields for a description, which can stay empty.
+/// The fields for a description in each of [languages], which can stay empty.
 List<Widget> descriptionFields(
   EventsAdminStrings strings,
-  TextEditors description,
-) => [
-  for (final (id, label, controller) in [
-    ('description_en', strings.descriptionEn, description.en),
-    ('description_sl', strings.descriptionSl, description.sl),
-  ])
+  TextEditors description, {
+  required Set<GuestLanguage> languages,
+}) => [
+  for (final language in GuestLanguage.values.where(languages.contains))
     EventsTextField(
-      id: id,
-      label: label,
-      controller: controller,
+      id: 'description_${language.name}',
+      label: strings.descriptionIn(language),
+      controller: description.byLanguage[language]!,
       maxLines: 6,
       validator: (text) => _isBlankOr(isEventDescription, text)
           ? null

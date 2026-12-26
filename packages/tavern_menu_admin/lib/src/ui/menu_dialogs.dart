@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_texts/tavern_texts.dart';
 
 import 'menu_admin_strings.dart';
 
@@ -159,109 +160,17 @@ class _SaveDialogState extends State<SaveDialog> {
   }
 }
 
-/// The languages that a form shows for a text on [menu]: English and Slovenian,
-/// and those that the menu already uses, so that nobody forgets one of them.
-Set<GuestLanguage> languagesOf(MenuDto menu) {
-  final used = {
-    for (final category in menu.categories) ...[
-      category.name,
-      for (final item in category.items) ...[item.name, ?item.description],
-    ],
-    for (final group in menu.optionGroups) ...[
-      group.name,
-      for (final option in group.options) option.name,
-    ],
-  }.expand((text) => text.translations.keys).toSet();
-  return {
-    for (final language in GuestLanguage.values)
-      if (language == .en || language == .sl || used.contains(language.name))
-        language,
-  };
-}
-
-/// Buttons for the languages that a form does not show yet.
-class MoreLanguages extends StatelessWidget {
-  /// Creates the buttons for all languages but those in [shown].
-  const MoreLanguages({required this.shown, required this.onAdd, super.key});
-
-  /// The languages that have their fields already.
-  final Set<GuestLanguage> shown;
-
-  /// Called with the language that someone wants to enter.
-  final ValueChanged<GuestLanguage> onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = MenuAdminStrings.of(context);
-    return Column(
-      crossAxisAlignment: .start,
-      spacing: 8,
-      children: [
-        Text(
-          strings.moreLanguages,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final language in GuestLanguage.values)
-              if (!shown.contains(language))
-                Semantics(
-                  identifier: 'tavern_menu_admin_add_${language.name}',
-                  child: ActionChip(
-                    key: ValueKey('tavern_menu_admin_add_${language.name}'),
-                    avatar: const Icon(Icons.add),
-                    label: Text(strings.addLanguage(language)),
-                    onPressed: () => onAdd(language),
-                  ),
-                ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// A text in every [GuestLanguage], while someone edits it.
-class TextEditors {
-  /// Starts with [text].
-  TextEditors(LocalizedText? text)
-    : _others = {...?text?.translations}
-        ..removeWhere(
-          (key, _) => GuestLanguage.values.asNameMap().containsKey(key),
-        ),
-      byLanguage = {
-        for (final language in GuestLanguage.values)
-          language: TextEditingController(
-            text: text?.translations[language.name],
-          ),
-      };
-
-  /// Languages that no form shows, such as from an import. They stay.
-  final Map<String, String> _others;
-
-  /// The controller for each language.
-  final Map<GuestLanguage, TextEditingController> byLanguage;
-
-  /// The text now, or `null` if there is none in any language.
-  LocalizedText? get value {
-    final translations = {
-      for (final MapEntry(:key, value: controller) in byLanguage.entries)
-        if (controller.text.trim() case final text when text.isNotEmpty)
-          key.name: text,
-      ..._others,
-    };
-    return translations.isEmpty ? null : LocalizedText(translations);
-  }
-
-  /// Releases the controllers.
-  void dispose() {
-    for (final controller in byLanguage.values) {
-      controller.dispose();
-    }
-  }
-}
+/// The languages that a form shows for a text on [menu].
+Set<GuestLanguage> menuLanguages(MenuDto menu) => languagesOf([
+  for (final category in menu.categories) ...[
+    category.name,
+    for (final item in category.items) ...[item.name, ?item.description],
+  ],
+  for (final group in menu.optionGroups) ...[
+    group.name,
+    for (final option in group.options) option.name,
+  ],
+]);
 
 /// The fields for a name in each of [languages], which needs at least one. A form
 /// with more than one name tells them apart by [prefix].
@@ -509,7 +418,7 @@ class _CategoryDialog extends StatefulWidget {
 }
 
 class _CategoryDialogState extends State<_CategoryDialog> {
-  late final _languages = languagesOf(widget.menu);
+  late final _languages = menuLanguages(widget.menu);
   late final _name = TextEditors(widget.current?.name);
   late PrepStation _station = widget.current?.station ?? .bar;
 
@@ -526,11 +435,11 @@ class _CategoryDialogState extends State<_CategoryDialog> {
       title: widget.title,
       fields: [
         ...nameFields(strings, _name, languages: _languages),
-        if (_languages.length < GuestLanguage.values.length)
-          MoreLanguages(
-            shown: _languages,
-            onAdd: (language) => setState(() => _languages.add(language)),
-          ),
+        MoreLanguages(
+          prefix: 'tavern_menu_admin',
+          shown: _languages,
+          onAdd: (language) => setState(() => _languages.add(language)),
+        ),
         Semantics(
           identifier: 'tavern_menu_admin_station_field',
           child: DropdownButtonFormField<PrepStation>(
