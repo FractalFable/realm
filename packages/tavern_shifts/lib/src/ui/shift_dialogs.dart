@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -11,18 +12,17 @@ import 'shifts_strings.dart';
 /// Asks whether to delete what [text] describes.
 Future<bool> confirmDelete(BuildContext context, {required String text}) async {
   final strings = ShiftsStrings.of(context);
-  final isSure = await showDialog<bool>(
+  final isSure = await showRealmDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => RealmDialog(
       key: const ValueKey('tavern_shifts_confirm_dialog'),
-      scrollable: true,
       title: Text('${strings.delete}?'),
       content: Text(text),
       actions: [
         _cancelButton(strings, () => Navigator.pop(context)),
         shiftControl(
           'confirm_button',
-          (key) => FilledButton(
+          (key) => RealmButton(
             key: key,
             onPressed: () => Navigator.pop(context, true),
             child: Text(strings.delete),
@@ -37,7 +37,7 @@ Future<bool> confirmDelete(BuildContext context, {required String text}) async {
 Widget _cancelButton(ShiftsStrings strings, VoidCallback? onPressed) =>
     shiftControl(
       'cancel_button',
-      (key) => TextButton(
+      (key) => RealmButton.quiet(
         key: key,
         onPressed: onPressed,
         child: Text(strings.cancel),
@@ -54,9 +54,9 @@ Future<void> editShift(
   required ShiftDto? shift,
 }) {
   final cubit = context.read<ShiftsCubit>();
-  return showDialog(
+  return showRealmDialog(
     context: context,
-    barrierDismissible: false, // A stray tap would lose what is typed.
+    canDismiss: false, // A stray tap would lose what is typed.
     builder: (_) => _ShiftDialog(
       title: (strings) => shift == null ? strings.add : strings.edit,
       name: shift?.name,
@@ -89,9 +89,9 @@ Future<ApiResult<void>?> editShiftType(
 ) async {
   final cubit = context.read<ShiftsCubit>();
   ApiResult<void>? answer;
-  await showDialog<void>(
+  await showRealmDialog<void>(
     context: context,
-    barrierDismissible: false, // A stray tap would lose what is typed.
+    canDismiss: false, // A stray tap would lose what is typed.
     builder: (_) => _ShiftDialog(
       title: (strings) => type == null ? strings.addType : strings.edit,
       name: type?.name,
@@ -214,9 +214,8 @@ class _ShiftDialogState extends State<_ShiftDialog> {
     final error = _error;
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_shifts_edit_dialog'),
-        scrollable: true,
         title: Text(widget.title(strings)),
         content: SizedBox(
           width: 400,
@@ -242,9 +241,9 @@ class _ShiftDialogState extends State<_ShiftDialog> {
                             for (final type in schedule.types)
                               shiftControl(
                                 'use_${type.id}',
-                                (key) => ActionChip(
+                                (key) => RealmChip.action(
                                   key: key,
-                                  label: Text(type.name),
+                                  child: Text(type.name),
                                   onPressed: () => _use(type),
                                 ),
                               ),
@@ -278,9 +277,7 @@ class _ShiftDialogState extends State<_ShiftDialog> {
                         child: Text(
                           strings.explain(error),
                           key: const ValueKey('tavern_shifts_error'),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: TextStyle(color: context.colors.danger),
                         ),
                       ),
                   ],
@@ -293,7 +290,7 @@ class _ShiftDialogState extends State<_ShiftDialog> {
           _cancelButton(strings, _isBusy ? null : () => Navigator.pop(context)),
           shiftControl(
             'save_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: _isBusy ? null : _save,
               child: Text(_isBusy ? strings.loading : strings.save),
@@ -307,24 +304,18 @@ class _ShiftDialogState extends State<_ShiftDialog> {
   Widget _personField(ShiftsStrings strings, ScheduleDto schedule) =>
       shiftControl(
         'person_field',
-        (key) => DropdownButtonFormField<String>(
+        (key) => RealmSelect<String>(
           key: key,
-          initialValue: _accountId,
-          isExpanded: true,
-          decoration: _decoration(strings.person),
-          items: [
+          value: _accountId,
+          label: strings.person,
+          options: [
             for (final person in schedule.people)
               // Someone who left can still be on the shift that is open.
               if (person.isActive || person.accountId == widget.accountId)
-                DropdownMenuItem(
+                RealmOption(
                   value: person.accountId,
-                  child: Semantics(
-                    identifier: 'tavern_shifts_person_${person.accountId}',
-                    child: Text(
-                      strings.personName(person),
-                      overflow: .ellipsis,
-                    ),
-                  ),
+                  identifier: 'tavern_shifts_person_${person.accountId}',
+                  child: Text(strings.personName(person), overflow: .ellipsis),
                 ),
           ],
           onChanged: (id) => setState(() => _accountId = id),
@@ -334,15 +325,14 @@ class _ShiftDialogState extends State<_ShiftDialog> {
 
   Widget _dayField(ShiftsStrings strings, ScheduleDto schedule) => shiftControl(
     'day_field',
-    (key) => DropdownButtonFormField<DateTime>(
+    (key) => RealmSelect<DateTime>(
       key: key,
-      initialValue: _day,
-      isExpanded: true,
-      decoration: _decoration(strings.day),
-      items: [
+      value: _day,
+      label: strings.day,
+      options: [
         for (var i = 0; i < 7; i++)
           if (schedule.firstDay.add(Duration(days: i)) case final day)
-            DropdownMenuItem(value: day, child: Text(strings.dayName(day))),
+            RealmOption(value: day, child: Text(strings.dayName(day))),
       ],
       onChanged: (day) => setState(() => _day = day),
     ),
@@ -354,42 +344,35 @@ class _ShiftDialogState extends State<_ShiftDialog> {
     TextEditingController controller,
   ) => shiftControl(
     '${id}_field',
-    (key) => TextFormField(
+    (key) => RealmTextField(
       key: key,
       controller: controller,
       keyboardType: .datetime,
-      decoration: _decoration(label),
+      label: label,
       onChanged: (_) => setState(() {}), // Shows the length.
-      onFieldSubmitted: (_) => _save(),
+      onSubmitted: (_) => _save(),
       validator: (text) => parseTypedTime(text ?? '') == null
           ? ShiftsStrings.of(context).invalidTime
           : null,
     ),
   );
 
-  Widget _nameField(
-    ShiftsStrings strings, {
-    required bool isOptional,
-  }) => shiftControl(
-    'name_field',
-    (key) => TextFormField(
-      key: key,
-      controller: _name,
-      textCapitalization: .sentences,
-      decoration: _decoration(isOptional ? strings.optionalName : strings.name),
-      onFieldSubmitted: (_) => _save(),
-      validator: (text) {
-        final isEmpty = text == null || text.trim().isEmpty;
-        return isEmpty && isOptional || normalizeShiftName(text ?? '') != null
-            ? null
-            : strings.invalidName;
-      },
-    ),
-  );
-
-  static InputDecoration _decoration(String label) => InputDecoration(
-    border: const OutlineInputBorder(),
-    labelText: label,
-    errorMaxLines: 3,
-  );
+  Widget _nameField(ShiftsStrings strings, {required bool isOptional}) =>
+      shiftControl(
+        'name_field',
+        (key) => RealmTextField(
+          key: key,
+          controller: _name,
+          textCapitalization: .sentences,
+          label: isOptional ? strings.optionalName : strings.name,
+          onSubmitted: (_) => _save(),
+          validator: (text) {
+            final isEmpty = text == null || text.trim().isEmpty;
+            return isEmpty && isOptional ||
+                    normalizeShiftName(text ?? '') != null
+                ? null
+                : strings.invalidName;
+          },
+        ),
+      );
 }

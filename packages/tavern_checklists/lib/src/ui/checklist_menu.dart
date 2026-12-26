@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/checklists_cubit.dart';
@@ -22,31 +23,24 @@ class ChecklistMenu extends StatelessWidget {
     final strings = ChecklistsStrings.of(context);
     return checklistControl(
       'menu_${checklist.name}',
-      (key) => PopupMenuButton<_Action>(
+      (key) => RealmMenuButton<_Action>(
         key: key,
         tooltip: '${strings.actions}: ${checklist.name}',
         onSelected: (action) => switch (action) {
           .edit => editChecklist(context, checklist),
           .delete => _delete(context),
         },
-        itemBuilder: (_) => [
+        options: [
           for (final (action, icon, label) in [
-            (_Action.edit, Icons.edit_outlined, strings.edit),
-            (_Action.delete, Icons.delete_outlined, strings.delete),
+            (_Action.edit, RealmIcons.edit, strings.edit),
+            (_Action.delete, RealmIcons.delete, strings.delete),
           ])
-            PopupMenuItem(
+            RealmOption(
               key: ValueKey('tavern_checklists_${action.name}'),
               value: action,
-              child: Semantics(
-                identifier: 'tavern_checklists_${action.name}',
-                child: Row(
-                  spacing: 12,
-                  children: [
-                    Icon(icon),
-                    Flexible(child: Text(label)),
-                  ],
-                ),
-              ),
+              identifier: 'tavern_checklists_${action.name}',
+              icon: Icon(icon),
+              child: Text(label),
             ),
         ],
       ),
@@ -55,19 +49,18 @@ class ChecklistMenu extends StatelessWidget {
 
   Future<void> _delete(BuildContext context) async {
     final strings = ChecklistsStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final cubit = context.read<ChecklistsCubit>();
-    final isSure = await showDialog<bool>(
+    final isSure = await showRealmDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => RealmDialog(
         key: const ValueKey('tavern_checklists_delete_dialog'),
-        scrollable: true,
         title: Text('${strings.delete}: ${checklist.name}'),
         content: Text(strings.deleteQuestion),
         actions: [
           checklistControl(
             'cancel_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -75,7 +68,7 @@ class ChecklistMenu extends StatelessWidget {
           ),
           checklistControl(
             'confirm_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: () => Navigator.pop(context, true),
               child: Text(strings.delete),
@@ -89,8 +82,8 @@ class ChecklistMenu extends StatelessWidget {
     }
     final error = (await cubit.delete(checklist.id)).errorOrNull;
     // The app checks who is signed in after a refusal, and these buttons go.
-    if (error != null && !isRefusal(error) && messenger.mounted) {
-      say(messenger, strings.explain(error));
+    if (error != null && !isRefusal(error)) {
+      say(toasts, strings.explain(error));
     }
   }
 }

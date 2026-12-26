@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/shifts_cubit.dart';
 import '../repositories/shift_repository.dart';
@@ -22,23 +23,22 @@ Widget changeMenu({
   Color? color,
 }) => shiftControl(
   id,
-  (key) => PopupMenuButton<VoidCallback>(
+  (key) => RealmMenuButton<VoidCallback>(
     key: key,
     tooltip: '${strings.actions}: $label',
-    iconColor: color,
+    color: color,
     onSelected: (run) => run(),
-    itemBuilder: (_) => [
+    options: [
       for (final (id, icon, text, run) in [
-        ('edit', Icons.edit_outlined, strings.edit, onEdit),
-        ('delete', Icons.delete_outlined, strings.delete, onDelete),
+        ('edit', RealmIcons.edit, strings.edit, onEdit),
+        ('delete', RealmIcons.delete, strings.delete, onDelete),
       ])
-        PopupMenuItem(
+        RealmOption(
           key: ValueKey('tavern_shifts_$id'),
           value: run,
-          child: Semantics(
-            identifier: 'tavern_shifts_$id',
-            child: Row(spacing: 12, children: [Icon(icon), Text(text)]),
-          ),
+          identifier: 'tavern_shifts_$id',
+          icon: Icon(icon),
+          child: Text(text),
         ),
     ],
   ),
@@ -51,16 +51,14 @@ Future<ApiResult<void>> tellIfFailed(
   Future<ApiResult<void>> Function(ShiftRepository shifts) change,
 ) async {
   final strings = ShiftsStrings.of(context);
-  final messenger = ScaffoldMessenger.of(context);
+  final toasts = RealmToasts.of(context);
   final result = await context.read<ShiftsCubit>().change(change);
   if (result.errorOrNull case final error?
       when error.code != .unauthorized && error.code != .forbidden) {
-    sayShiftText(messenger, strings.explain(error));
+    sayShiftText(toasts, strings.explain(error));
   }
   return result;
 }
 
 /// Shows [text] at the bottom, instead of what was there.
-void sayShiftText(ScaffoldMessengerState messenger, String text) => messenger
-  ..clearSnackBars()
-  ..showSnackBar(SnackBar(content: Text(text)));
+void sayShiftText(RealmToasts toasts, String text) => toasts.show(text);

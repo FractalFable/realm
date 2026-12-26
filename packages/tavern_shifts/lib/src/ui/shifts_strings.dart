@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -204,7 +205,7 @@ enum ShiftsStrings {
   }
 
   String _date(DateTime day) => switch (this) {
-    en => const DefaultMaterialLocalizations().formatShortMonthDay(day),
+    en => day.englishMonthDay,
     sl => '${day.day}. ${day.month}.',
   };
 
