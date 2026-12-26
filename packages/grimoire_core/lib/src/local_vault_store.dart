@@ -11,6 +11,7 @@ final class VaultRevisionConflictException implements Exception {
     required this.noteId,
     required this.expectedRevision,
     required this.actualRevision,
+    this.copyId,
   });
 
   /// Identifier of the note that experienced the conflict.
@@ -22,14 +23,56 @@ final class VaultRevisionConflictException implements Exception {
   /// Revision currently stored (`-1` when the note does not exist).
   final int actualRevision;
 
+  /// The new note in which the store kept what the caller wanted to save, or
+  /// `null` if it is not kept anywhere.
+  final String? copyId;
+
   @override
   String toString() =>
       'VaultRevisionConflictException(noteId: $noteId, '
       'expectedRevision: $expectedRevision, actualRevision: $actualRevision)';
 }
 
+/// Thrown when a store cannot reach what it saves to, or was refused.
+///
+/// What the caller wanted to save may already be there, so it saves the note
+/// again until that works.
+@immutable
+final class VaultUnavailableException implements Exception {
+  /// Creates a [VaultUnavailableException] with a [message] for the person.
+  const VaultUnavailableException(this.message, {this.canRetry = true});
+
+  /// What went wrong, in words that the person understands.
+  final String message;
+
+  /// Whether the same save can work later.
+  final bool canRetry;
+
+  @override
+  String toString() => message;
+}
+
 /// Platform-neutral persistence contract for Grimoire note vaults.
 abstract interface class LocalVaultStore {
+  /// The notes with changes that only this device has so far.
+  Set<String> get unsentNoteIds;
+
+  /// Those of [unsentNoteIds] that closing the page would lose, because this
+  /// device has no room for them either.
+  Set<String> get unstoredNoteIds;
+
+  /// How many notes are there, but cannot be read.
+  int get unreadableCount;
+
+  /// Tries again to save what [unsentNoteIds] names.
+  ///
+  /// Returns the notes that had changed elsewhere meanwhile. Whoever shows one
+  /// of them has to load it again.
+  Future<List<VaultRevisionConflictException>> sendUnsent();
+
+  /// Looks for what other devices have changed.
+  Future<void> refresh();
+
   /// Lists all notes in the vault ordered deterministically.
   Future<List<NoteDocument>> listNotes();
 
@@ -37,7 +80,8 @@ abstract interface class LocalVaultStore {
   Future<NoteDocument?> getNote(String noteId);
 
   /// Saves [note], enforcing optimistic concurrency when [expectedRevision] is
-  /// provided.
+  /// provided. [note] then still has the `updatedAt` of the version it changes,
+  /// because two devices can both have made the same revision.
   Future<NoteDocument> saveNote(NoteDocument note, {int? expectedRevision});
 
   /// Deletes the note identified by [noteId], returning `true` if removed.
@@ -63,6 +107,21 @@ final class InMemoryVaultStore implements LocalVaultStore {
       _notes[note.id] = note;
     }
   }
+
+  @override
+  Set<String> get unsentNoteIds => const {};
+
+  @override
+  int get unreadableCount => 0;
+
+  @override
+  Set<String> get unstoredNoteIds => const {};
+
+  @override
+  Future<List<VaultRevisionConflictException>> sendUnsent() async => const [];
+
+  @override
+  Future<void> refresh() async {}
 
   final Map<String, NoteDocument> _notes = {};
   final DateTime Function() _now;
