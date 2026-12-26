@@ -2,7 +2,8 @@
 
 - **Purpose**: Interactive Grimoire note workspace (`GrimoireWorkspaceCubit` + `GrimoireWorkspaceScreen`).
 - **Allowed deps**: `flutter`, `flutter_bloc`, `realm_core`, `realm_ui`, `realm_a2ui`, `grimoire_core` (zero `tavern_*`, zero codegen).
-- **Public API**: `lib/grimoire_notes.dart` (`GrimoireWorkspaceCubit`, `GrimoireWorkspaceState`, `GrimoireWorkspaceScreen`).
+- **Public API**: `lib/grimoire_notes.dart` (`GrimoireWorkspaceCubit`, `GrimoireWorkspaceState`, `GrimoireWorkspaceScreen`, `mayLeaveNotes`).
 - **Commands**: `(cd packages/grimoire_notes && flutter test --reporter=failures-only)` and `./scripts/check.sh --quiet`.
 - **Invariants**: Plain Dart 3.14 sealed states; `AiTrustTier` respected on local RAG search; `ValueKey` + `Semantics` on controls; zero hardcoded `http(s)://` URLs in `lib/`.
+- **No text is lost**: people go on typing while a save, a delete, or a clash is on its way, so look at the text again after every `await`, and keep it until the store has it. Whatever closes the notes (lock, sign out, a new button) asks `mayLeaveNotes` first. Test each change with an answer that comes late, that never comes, and that comes after the screen has closed.
 - **Tier**: Tier 3 (`packages/grimoire_notes/lib/src/cubit/**`).
