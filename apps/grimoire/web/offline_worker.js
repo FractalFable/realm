@@ -8,7 +8,9 @@
 // without that list has no worker.
 //
 // Nothing that has to last is in a variable: the browser stops a worker that is
-// idle, and a new version of this file takes over while pages are open.
+// idle. A new version of this file waits until no page is open (no skipWaiting):
+// if it took over while a page loads, Chrome would get that page's next files
+// past both workers, or never. The old one gets new versions of the app as well.
 
 // Says under `current` which version counts, and under `page/` and the id of a
 // page which one it was opened with.
@@ -141,10 +143,7 @@ async function getFile(event) {
   return response;
 }
 
-self.addEventListener('install', (event) => {
-  self.skipWaiting();
-  event.waitUntil(update());
-});
+self.addEventListener('install', (event) => event.waitUntil(update()));
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (event) => {
   const { method, mode, url } = event.request;

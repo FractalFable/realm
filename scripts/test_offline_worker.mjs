@@ -50,7 +50,8 @@ const address = `http://127.0.0.1:${server.address().port}/`;
 
 const browser = await chromium.launch({ channel: process.env.PREVIEW_CHANNEL });
 try {
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  let page = await context.newPage();
   const open = async (title) => {
     const start = Date.now();
     const response = await page.goto(address);
@@ -80,7 +81,10 @@ try {
   const { seconds } = await open('start one main one');
   assert(seconds < 6, `a server that hangs took ${seconds} s`);
 
-  server.closeAllConnections(); // Ends the update that waits.
+  // Ends the update that waits. The next page would still share it.
+  server.closeAllConnections();
+  await page.waitForFunction(async () => !(await navigator.locks.query()).held.length);
+  await page.waitForTimeout(100);
 
   // A new version is there at once, and so are new rules without one.
   state = 'up';
@@ -133,15 +137,28 @@ try {
   server.closeAllConnections();
   await open('start six main six');
 
-  // The new worker takes over a page that the old one has opened.
+  // A new worker leaves the open pages to the old one, which updates the app too.
+  const six = await current();
   state = 'up';
   files = build('seven', `${worker}\n// Changed again.`);
   slow = Object.keys(files)[0];
   await open('start six main six');
-  await page.evaluate(() => new Promise((done) => navigator.serviceWorker.addEventListener('controllerchange', done)));
+  const waits = () => page.evaluate(async () => {
+    const { installing, waiting } = await navigator.serviceWorker.getRegistration();
+    return Boolean(!installing && waiting);
+  });
+  for (let tries = 0; (await current()) === six || !(await waits()); tries++) {
+    assert(tries < 300, 'no new worker waits: it took over while a page was open');
+    await page.waitForTimeout(50);
+  }
   assert.equal(await load('canvaskit/canvaskit.wasm'), 'renderer six', 'a new worker mixes two versions');
   slow = null;
   await open('start seven main seven');
+  assert(await waits(), 'a new worker took over when a page was opened again');
+  await page.close();
+  page = await context.newPage();
+  await open('start seven main seven');
+  assert(!(await waits()), 'a new worker never takes over');
 
   // An older server without a list: the browser must not stay with this version.
   files = build('older');
