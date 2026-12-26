@@ -116,6 +116,7 @@ export 'src/menu/repositories/menu_edit_repository.dart';
 export 'src/menu/repositories/menu_repository.dart';
 export 'src/menu/repositories/postgres_menu_repository.dart';
 export 'src/menu/services/menu_edit_service.dart';
+export 'src/orders/repositories/order_removal_repository.dart';
 export 'src/orders/repositories/order_repository.dart';
 export 'src/orders/services/order_service.dart';
 export 'src/payments/besteron.dart';

@@ -347,6 +347,28 @@ CREATE INDEX order_status_changes_order_id_idx
 CREATE INDEX order_status_changes_account_id_idx
   ON order_status_changes (account_id);
 
+-- What staff have taken off orders, such as after a mistake. Rows are only added.
+-- The line in order_lines has only what is left, and goes away with the last
+-- piece, so everything that adds up order_lines is right without this table.
+CREATE TABLE order_removals (
+  order_id uuid NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  position integer NOT NULL,
+  -- How many there were before.
+  seen integer NOT NULL CHECK (seen BETWEEN 1 AND 50),
+  quantity integer NOT NULL CHECK (quantity BETWEEN 1 AND seen),
+  -- Copies of what the line had.
+  item_id menu_id NOT NULL,
+  name localized_text NOT NULL,
+  unit_price_minor_units bigint NOT NULL CHECK (unit_price_minor_units >= 0),
+  options jsonb NOT NULL CHECK (jsonb_typeof(options) = 'array'),
+  account_id uuid REFERENCES accounts (id) ON DELETE SET NULL,
+  removed_at timestamptz NOT NULL DEFAULT now(),
+  -- A line only ever gets shorter, so the same removal cannot happen twice.
+  PRIMARY KEY (order_id, position, seen)
+);
+
+CREATE INDEX order_removals_account_id_idx ON order_removals (account_id);
+
 -- Kinds of shift that the venue often has. They only fill in the form for a new
 -- shift, so nothing refers to them.
 CREATE TABLE shift_types (
@@ -859,17 +881,22 @@ CREATE TABLE stock_changes (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   stock_id uuid NOT NULL REFERENCES stock_items (id) ON DELETE CASCADE,
   kind text NOT NULL CHECK (
-    kind IN ('sold', 'returned', 'counted', 'received', 'opened')
+    kind IN ('sold', 'removed', 'returned', 'counted', 'received', 'opened')
   ),
   in_stock integer NOT NULL,
   open_ml integer NOT NULL,
   order_id uuid REFERENCES orders (id) ON DELETE CASCADE,
   account_id uuid REFERENCES accounts (id) ON DELETE SET NULL,
   changed_at timestamptz NOT NULL DEFAULT now(),
-  -- An order takes from each thing once, and gives it back once.
-  CONSTRAINT stock_changes_order_key UNIQUE (order_id, stock_id, kind),
-  CHECK ((kind IN ('sold', 'returned')) = (order_id IS NOT NULL))
+  CHECK ((kind IN ('sold', 'removed', 'returned')) = (order_id IS NOT NULL))
 );
+
+-- An order takes from each thing once, and gives it back once. Before that,
+-- staff can take off parts of it.
+CREATE UNIQUE INDEX stock_changes_order_key
+  ON stock_changes (order_id, stock_id, kind) WHERE kind <> 'removed';
+CREATE INDEX stock_changes_order_id_idx ON stock_changes (order_id)
+  WHERE order_id IS NOT NULL;
 
 CREATE INDEX stock_changes_stock_id_idx ON stock_changes (stock_id, id);
 CREATE INDEX stock_changes_account_id_idx ON stock_changes (account_id);

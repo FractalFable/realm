@@ -6,11 +6,13 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../repositories/order_removal_repository.dart';
 import '../repositories/order_repository.dart';
 
 /// Takes orders from guests and from staff, and lets staff move them on.
 class OrderService(
-  final OrderRepository _orders, {
+  final OrderRepository _orders,
+  final OrderRemovalRepository _removals, {
 
   /// Called after every change is stored, such as to tell the staff's screens.
   final void Function()? _onChanged,
@@ -111,6 +113,12 @@ class OrderService(
   }) async => _announced(
     await _orders.setStatus(request.id, request.status, accountId: accountId),
   );
+
+  /// Takes something off an order, for the staff member with this [accountId].
+  Future<ApiResult<void>> removeItem(
+    RemoveOrderItemRequest request, {
+    required String accountId,
+  }) async => _announced(await _removals.remove(request, accountId: accountId));
 
   ApiResult<T> _announced<T>(ApiResult<T> result) {
     if (result.isOk) {

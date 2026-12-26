@@ -58,6 +58,7 @@ import '../integrations/services/integration_service.dart';
 import '../menu/repositories/menu_edit_repository.dart';
 import '../menu/repositories/postgres_menu_repository.dart';
 import '../menu/services/menu_edit_service.dart';
+import '../orders/repositories/order_removal_repository.dart';
 import '../orders/repositories/order_repository.dart';
 import '../orders/services/order_service.dart';
 import '../payments/besteron.dart';
@@ -203,6 +204,7 @@ final class TavernDatabase._(
   /// What guests order.
   late final OrderService orders = OrderService(
     OrderRepository(_pool),
+    OrderRemovalRepository(_pool),
     onChanged: () => live.publish(ordersChangedEvent),
     onPlaced: (order, takenBy) => unawaited(
       push.notify(

@@ -64,6 +64,24 @@ const setOrderStatus = Endpoint<SetOrderStatusRequest, EmptyPayload>.post(
   encodeResponse: _encodeEmpty,
 );
 
+/// `POST /api/v1/orders/remove-item`: takes something off an order whose bill is
+/// open, so that nobody has to pay for it.
+///
+/// A `conflict` says why not in its field errors: `items` is `changed` if the
+/// order is no longer what the staff member saw, `payments` is `paid` if guests
+/// have already paid for it, and `bill` is `closed` if the whole bill is paid.
+/// Then a refund is the way.
+const removeOrderItem = Endpoint<RemoveOrderItemRequest, EmptyPayload>.post(
+  '/api/v1/orders/remove-item',
+  decodeRequest: RemoveOrderItemRequest.fromJson,
+  encodeRequest: _encodeRemove,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
+Map<String, Object?> _encodeRemove(RemoveOrderItemRequest value) =>
+    value.toJson();
+
 Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
 
 Map<String, Object?> _encodeTake(TakeOrderRequest request) => request.toJson();

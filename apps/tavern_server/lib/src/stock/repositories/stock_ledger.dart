@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:postgres/postgres.dart';
 import 'package:tavern_core/tavern_core.dart';
 
@@ -11,6 +13,9 @@ import 'package:tavern_core/tavern_core.dart';
 enum StockChange {
   /// Guests ordered it.
   sold,
+
+  /// Staff took something off an order before anybody made it.
+  removed,
 
   /// An order was cancelled before anybody made it.
   returned,
@@ -115,28 +120,117 @@ GROUP BY stock_id'''),
   );
 }
 
+/// Whether somebody has made any part of an order.
+Future<bool> isPartlyMade(TxSession tx, String orderId) async {
+  final made = await tx.execute(
+    Sql.named('''
+SELECT EXISTS (SELECT 1 FROM order_finished_parts WHERE order_id = @order:uuid)
+  OR EXISTS (SELECT 1 FROM order_status_changes
+    WHERE order_id = @order:uuid AND status IN ('ready', 'served'))'''),
+    parameters: {'order': orderId},
+  );
+  return made.single.single! as bool;
+}
+
 /// Puts back what a cancelled order had taken, unless somebody has made a part
 /// of it already.
-///
-/// What staff have counted since then stays as they said, and so does a
-/// container that they have opened since then.
 Future<void> returnStock(
   TxSession tx,
   String orderId, {
   required String accountId,
 }) async {
-  final sold = await tx.execute(
+  if (await isPartlyMade(tx, orderId)) {
+    return;
+  }
+  await _giveBack(
+    tx,
+    await _takenBy(tx, orderId),
+    .returned,
+    orderId: orderId,
+    accountId: accountId,
+  );
+}
+
+/// Puts back what [quantity] pieces of a line of an order had taken, unless its
+/// station has made them already. Call this while the line is still whole, and
+/// not together with [returnStock], or the stock is locked in the wrong order.
+Future<void> returnStockOfLine(
+  TxSession tx,
+  String orderId, {
+  required int position,
+  required int quantity,
+  required String accountId,
+}) async {
+  final rows = await tx.execute(
     Sql.named('''
-SELECT stock_id::text, in_stock, open_ml, id FROM stock_changes
-WHERE order_id = @order:uuid AND kind = 'sold'
-  AND NOT EXISTS (SELECT 1 FROM order_finished_parts
-    WHERE order_id = @order:uuid)
-  AND NOT EXISTS (SELECT 1 FROM order_status_changes
-    WHERE order_id = @order:uuid AND status = 'ready')'''),
+WITH line AS (
+  SELECT item_id, options FROM order_lines l
+  WHERE order_id = @order:uuid AND position = @position:int4
+    AND NOT EXISTS (SELECT 1 FROM order_finished_parts f
+      WHERE f.order_id = l.order_id AND f.station = l.station)
+    AND NOT EXISTS (SELECT 1 FROM order_status_changes
+      WHERE order_id = @order:uuid AND status IN ('ready', 'served'))
+)
+SELECT stock_id::text, sum(amount)::int8 * @quantity::int4 FROM (
+  SELECT u.stock_id, u.amount
+  FROM line l JOIN stock_uses u ON u.item_id = l.item_id
+  UNION ALL
+  SELECT u.stock_id, u.amount
+  FROM line l CROSS JOIN jsonb_array_elements(l.options) o
+  JOIN stock_option_uses u ON u.option_id = o->>'id'
+) used GROUP BY stock_id'''),
+    parameters: {'order': orderId, 'position': position, 'quantity': quantity},
+  );
+  final uses = {for (final row in rows) row[0]! as String: row[1]! as int};
+  final taken = await _takenBy(tx, orderId);
+  // An admin may have changed since then how much one takes. The order never
+  // gives back more than it has taken.
+  await _giveBack(
+    tx,
+    {
+      for (final MapEntry(key: id, value: amount) in uses.entries)
+        if (taken[id] case (:final inStock, :final openMl))
+          id: (inStock: min(inStock, amount), openMl: min(openMl, amount)),
+    },
+    .removed,
+    orderId: orderId,
+    accountId: accountId,
+  );
+}
+
+/// One of the two numbers is always 0.
+typedef _Amount = ({int inStock, int openMl});
+
+/// What an order has taken and not given back, by the ids of the stock.
+Future<Map<String, _Amount>> _takenBy(TxSession tx, String orderId) async {
+  final rows = await tx.execute(
+    Sql.named('''
+SELECT stock_id::text, -sum(in_stock)::int8, -sum(open_ml)::int8
+FROM stock_changes
+WHERE order_id = @order:uuid AND kind IN ('sold', 'removed')
+GROUP BY stock_id'''),
     parameters: {'order': orderId},
   );
+  return {
+    for (final row in rows)
+      row[0]! as String: (inStock: row[1]! as int, openMl: row[2]! as int),
+  };
+}
+
+/// Puts back what an order had taken.
+///
+/// What staff have counted since then stays as they said, and so does a
+/// container that they have opened since then.
+Future<void> _giveBack(
+  TxSession tx,
+  Map<String, _Amount> back,
+  StockChange kind, {
+  required String orderId,
+  required String accountId,
+}) async {
   final locked = await lockStock(tx, [
-    for (final row in sold) row.first! as String,
+    for (final MapEntry(:key, :value) in back.entries)
+      if (value != (inStock: 0, openMl: 0)) key,
   ]);
   if (locked.isEmpty) {
     return;
@@ -150,21 +244,17 @@ WHERE s.order_id = @order:uuid AND s.kind = 'sold'
     parameters: {'order': orderId},
   );
   final skipped = {for (final row in counted) row.first! as String};
-  final taken = {
-    for (final row in sold)
-      row[0]! as String: (inStock: row[1]! as int, openMl: row[2]! as int),
-  };
   await changeLevels(
     tx,
     {
       for (final stock in locked)
         if (!skipped.contains(stock.id))
           stock: StockLevel(
-            inStock: stock.level.inStock - taken[stock.id]!.inStock,
-            openMl: stock.level.openMl - taken[stock.id]!.openMl,
+            inStock: stock.level.inStock + back[stock.id]!.inStock,
+            openMl: stock.level.openMl + back[stock.id]!.openMl,
           ),
     },
-    .returned,
+    kind,
     orderId: orderId,
     accountId: accountId,
   );
