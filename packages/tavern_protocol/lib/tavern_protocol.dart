@@ -18,6 +18,8 @@ export 'src/features.dart';
 export 'src/features_endpoints.dart';
 export 'src/fiscal.dart';
 export 'src/fiscal_endpoints.dart';
+export 'src/happy_hours.dart';
+export 'src/happy_hours_endpoints.dart';
 export 'src/integrations.dart';
 export 'src/integrations_endpoints.dart';
 export 'src/live.dart';
