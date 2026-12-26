@@ -102,6 +102,8 @@ Future<RunningCorsairServer> openCorsairServer(
   TestPostgres postgres, {
   RegistrationMode registrationMode = .open,
   String? cardPackUrl,
+  CardPackManifest? cardPack,
+  String? databaseName,
   String resourceLabel = 'Energy',
   Duration disconnectGrace = const Duration(seconds: 90),
   Duration emoteCooldown = const Duration(seconds: 2),
@@ -111,7 +113,9 @@ Future<RunningCorsairServer> openCorsairServer(
   Duration staleRoomTtl = const Duration(minutes: 30),
   DateTime Function() clock = DateTime.now,
 }) async {
-  final databaseUrl = postgres.url(await postgres.createDatabase());
+  final databaseUrl = postgres.url(
+    databaseName ?? await postgres.createDatabase(),
+  );
   final config = CorsairServerConfig(
     registrationMode: registrationMode,
     cardPackUrl: cardPackUrl,
@@ -121,6 +125,7 @@ Future<RunningCorsairServer> openCorsairServer(
   final database = (await CorsairDatabase.open(
     {'DATABASE_URL': databaseUrl},
     config: config,
+    catalog: buildDefaultCorsairCatalog(customPack: cardPack),
     defaultMigrations: Directory('migrations'),
     defaultAuthMigrations: Directory('../../packages/realm_auth/migrations'),
     disconnectGrace: disconnectGrace,
@@ -134,6 +139,7 @@ Future<RunningCorsairServer> openCorsairServer(
 
   final app = createCorsairServerApp(
     config: config,
+    cardPack: cardPack,
     auth: database.auth,
     registration: database.registration,
     profiles: database.profiles,

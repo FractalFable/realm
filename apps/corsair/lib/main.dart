@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 
 import 'src/corsair_app.dart';
@@ -25,10 +26,22 @@ ClientEndpointConfig? _resolveEndpointConfig() {
   );
 }
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   final config = _resolveEndpointConfig();
-  final dependencies = config == null
-      ? CorsairDependencies.offline()
-      : CorsairDependencies.live(config);
-  runApp(CorsairApp(dependencies: dependencies));
+  if (config == null) {
+    runApp(CorsairApp(dependencies: CorsairDependencies.offline()));
+    return;
+  }
+  final api = ApiClient(config: config);
+  final catalog = await loadServerCatalog(api);
+  runApp(
+    CorsairApp(
+      dependencies: CorsairDependencies.live(
+        config,
+        api: api,
+        catalog: catalog,
+      ),
+    ),
+  );
 }

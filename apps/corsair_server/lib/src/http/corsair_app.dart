@@ -26,6 +26,7 @@ import '../rooms/room_service.dart';
 RelicApp createCorsairServerApp({
   CorsairServerConfig config = const CorsairServerConfig(),
   String packVersion = starterPackVersion,
+  CardPackManifest? cardPack,
   AuthService? auth,
   PlayerRegistrationService? registration,
   ProfileService? profiles,
@@ -64,6 +65,8 @@ RelicApp createCorsairServerApp({
         (_, _) => Ok(config.toConfigDto(packVersion: packVersion)),
         limiter: reads(),
       );
+      final cardPackResponse = CardPackResponse(pack: cardPack);
+      app.handle(getCardPack, (_, _) => Ok(cardPackResponse), limiter: reads());
 
       if (auth != null) {
         registerAuthEndpoints(app, auth, trustProxy: effectiveTrustProxy);

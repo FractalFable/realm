@@ -49,6 +49,7 @@ final class CorsairDependencies {
     required this.deckRepository,
     required this.authRepository,
     required this.lobbyRepository,
+    this.initialCatalog,
     this.matchRepository,
     this.branding,
     this.sessionStatus,
@@ -96,25 +97,28 @@ final class CorsairDependencies {
   /// Creates live backend repositories targeting [config] with automatic
   /// offline fallback to local starter decks and solo play when signed out or
   /// when the backend is unreachable.
+  ///
+  /// Closes [api] at the end. [catalog] comes from [loadServerCatalog].
   factory CorsairDependencies.live(
     ClientEndpointConfig config, {
+    required ApiClient api,
+    required CardCatalog catalog,
     AppBranding? branding,
   }) {
-    final defaultCatalog = buildDefaultCorsairCatalog();
-    final api = ApiClient(config: config);
     final live = LiveConnection(config: config, path: lobbyLiveUpdatesPath);
     final matchRepository = WebSocketMatchRepository(config);
     final sessionStatus = CorsairSessionStatus();
-    final localDecks = LocalDeckRepository(catalog: defaultCatalog);
+    final localDecks = LocalDeckRepository(catalog: catalog);
     final lobbyRepository = OfflineFallbackLobbyRepository(
       remote: ApiLobbyRepository(api: api, live: live),
       sessionStatus: sessionStatus,
     );
 
     return CorsairDependencies(
+      initialCatalog: catalog,
       catalogRepository: FakeCatalogRepository(
-        initialCatalog: defaultCatalog,
-        starterCatalog: defaultCatalog,
+        initialCatalog: catalog,
+        starterCatalog: catalog,
       ),
       deckRepository: OfflineFallbackDeckRepository(
         remote: ApiDeckRepository(api),
@@ -136,6 +140,9 @@ final class CorsairDependencies {
       },
     );
   }
+
+  /// The cards to start with, or `null` for the built-in ones.
+  final CardCatalog? initialCatalog;
 
   /// Source of the active card catalog and runtime JSON pack imports.
   final CatalogRepository catalogRepository;
@@ -160,6 +167,16 @@ final class CorsairDependencies {
 
   /// Optional cleanup hook invoked when `CorsairApp` is disposed.
   final VoidCallback? onDispose;
+}
+
+/// The built-in cards, and those that whoever runs the server has added.
+///
+/// Without an answer it returns only the built-in ones, which is enough for solo
+/// play. Load it before the app starts: a table that is open cannot change
+/// cards.
+Future<CardCatalog> loadServerCatalog(ApiClient api) async {
+  final result = await api.call(getCardPack, const EmptyPayload());
+  return buildDefaultCorsairCatalog(customPack: result.valueOrNull?.pack);
 }
 
 bool _isBackendUnavailable(ApiError error) => switch (error.code) {

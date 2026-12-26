@@ -199,6 +199,17 @@ final class CorsairDatabase._(
     clock: _clock,
   );
 
+  /// Ends what the current cards cannot continue, and returns how many matches
+  /// that were.
+  ///
+  /// Call it once, before players connect: the owner may have changed the card
+  /// pack since the last start.
+  Future<int> adaptToCards() async {
+    await matchmaking.dropIllegalDecks();
+    await rooms.closeIllegalDecks();
+    return await matches.closeUnplayableMatches();
+  }
+
   /// Closes active match sockets, timers, and the Postgres connection pool.
   Future<void> close() async {
     await matchSockets.close();

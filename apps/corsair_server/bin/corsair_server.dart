@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_server/corsair_server.dart';
 import 'package:postgres/postgres.dart' show PgException;
 import 'package:relic/relic.dart';
@@ -42,17 +43,22 @@ void _fail(String message) {
   exitCode = 1;
 }
 
-Future<CorsairDatabase?> _openDatabase(CorsairServerConfig config) =>
-    CorsairDatabase.open(
-      Platform.environment,
-      config: config,
-      defaultMigrations: Directory.fromUri(
-        Platform.script.resolve('../migrations/'),
-      ),
-      defaultAuthMigrations: Directory.fromUri(
-        Platform.script.resolve('../../../packages/realm_auth/migrations/'),
-      ),
-    );
+Future<CorsairDatabase?> _openDatabase(
+  CorsairServerConfig config, {
+  CardCatalog? catalog,
+  String packVersion = starterPackVersion,
+}) => CorsairDatabase.open(
+  Platform.environment,
+  config: config,
+  catalog: catalog,
+  packVersion: packVersion,
+  defaultMigrations: Directory.fromUri(
+    Platform.script.resolve('../migrations/'),
+  ),
+  defaultAuthMigrations: Directory.fromUri(
+    Platform.script.resolve('../../../packages/realm_auth/migrations/'),
+  ),
+);
 
 String _setupHint(String token, Uri? publicUrl) {
   final path = '/#/setup/$token';
@@ -122,14 +128,42 @@ Future<void> _serve() async {
       (await InternetAddress.lookup(config.host)).firstOrNull ??
       InternetAddress.loopbackIPv4;
 
-  final database = await _openDatabase(config);
+  final brandingFolder = Platform.environment['BRANDING_DIR']?.trim() ?? '';
+  final cardPack = await loadCardPack(
+    config,
+    brandingFolder: brandingFolder.isEmpty ? null : Directory(brandingFolder),
+  );
+  final catalog = buildDefaultCorsairCatalog(customPack: cardPack);
+  final packVersion = cardPack == null
+      ? starterPackVersion
+      : catalog.manifest.version;
+  if (cardPack != null) {
+    stdout.writeln(
+      'Added ${cardPack.cards.length} cards from "${cardPack.name}".',
+    );
+  }
+
+  final database = await _openDatabase(
+    config,
+    catalog: catalog,
+    packVersion: packVersion,
+  );
   if (database == null) {
     stdout.writeln('No DATABASE_URL set: running without a database.');
   }
 
   try {
+    final closed = await database?.adaptToCards() ?? 0;
+    if (closed > 0) {
+      stdout.writeln(
+        'Ended $closed matches without a winner, because the cards have '
+        'changed since they started.',
+      );
+    }
     final app = createCorsairServerApp(
       config: config,
+      packVersion: packVersion,
+      cardPack: cardPack,
       auth: database?.auth,
       registration: database?.registration,
       profiles: database?.profiles,

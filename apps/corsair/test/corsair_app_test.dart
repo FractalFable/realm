@@ -11,6 +11,7 @@ import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -291,6 +292,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CorsairSignInScreen), findsOneWidget);
     expect(find.text('code-1'), findsNothing);
+  });
+
+  testWidgets('without an answer, starts with the built-in cards', (
+    tester,
+  ) async {
+    // Every request fails in a widget test.
+    final api = ApiClient(
+      config: ClientEndpointConfig.resolve(
+        webOrigin: Uri.parse('http://localhost'),
+      ),
+    );
+    addTearDown(api.close);
+    final catalog = await tester.runAsync(() => loadServerCatalog(api));
+    expect(catalog?.byId.keys, buildDefaultCorsairCatalog().byId.keys);
+  });
+
+  testWidgets('starts with the cards of the server', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final catalog = buildDefaultCorsairCatalog(
+      customPack: CardPackManifest(
+        packId: 'own',
+        name: 'Example Pack',
+        version: '1',
+        cards: [
+          CardDefinition(
+            id: 'OWN-001',
+            name: 'Example Card',
+            type: .event,
+            colors: const {.red},
+            cost: 1,
+          ),
+        ],
+      ),
+    );
+    final deps = CorsairDependencies(
+      initialCatalog: catalog,
+      catalogRepository: FakeCatalogRepository(initialCatalog: catalog),
+      deckRepository: LocalDeckRepository(catalog: catalog),
+      authRepository: FakePlayerAuthRepository(),
+      lobbyRepository: FakeLobbyRepository.preview(),
+    );
+    await tester.pumpWidget(
+      CorsairApp(dependencies: deps, initialLocation: '/lobby'),
+    );
+    // Before anything has loaded, so that a match opened by its link has them.
+    final table = tester
+        .element(find.byKey(const ValueKey('corsair_shell_scaffold')))
+        .read<TableCubit>();
+    expect(table.catalog['OWN-001']?.name, 'Example Card');
+    await tester.pumpAndSettle();
+    expect(table.isClosed, isFalse);
   });
 
   testWidgets('importing a card pack updates shared CatalogCubit', (

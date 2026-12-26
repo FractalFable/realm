@@ -216,6 +216,38 @@ class MatchService(
     return built;
   }
 
+  /// Ends the active matches that the current cards cannot continue, without a
+  /// winner, and returns how many there were.
+  ///
+  /// A player with an active match cannot start another. See
+  /// `CorsairDatabase.adaptToCards`.
+  Future<int> closeUnplayableMatches() async {
+    var closed = 0;
+    for (final matchId in await _repository.listActiveIds()) {
+      final row = await _repository.findById(matchId);
+      if (row == null) {
+        continue;
+      }
+      final actions = await _repository.loadActions(matchId);
+      bool canContinue;
+      try {
+        // With other cards, the same moves may already have ended it.
+        final match = await _buildActiveMatch(row, actions);
+        canContinue = !match.state.isGameOver;
+        // Thrown by it, and by the engine for a card that is gone.
+        // ignore: avoid_catching_errors
+      } on StateError {
+        canContinue = false;
+      }
+      if (!canContinue) {
+        await _repository.abandonMatch(matchId, endedAt: clock());
+        await onMatchFinished?.call(matchId);
+        closed++;
+      }
+    }
+    return closed;
+  }
+
   /// Applies [action] submitted by [accountId] if authorized, sequence-matched,
   /// and legal under [GameEngine].
   Future<MatchActionOutcome> submitAction({
