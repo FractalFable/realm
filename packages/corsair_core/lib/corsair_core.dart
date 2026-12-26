@@ -1,5 +1,6 @@
 /// Pure-Dart resource-based card battle catalog, deck validator, rules engine,
-/// hidden-information projector, replay runner, starter pack, and solo bot.
+/// hidden-information projector, replay runner, starter pack, solo bot, and
+/// meta simulator.
 library;
 
 export 'src/ability.dart';
@@ -10,5 +11,9 @@ export 'src/game_engine.dart';
 export 'src/game_state.dart';
 export 'src/projector.dart';
 export 'src/rng.dart';
+export 'src/simulation/deck_improver.dart';
+export 'src/simulation/match_simulation.dart';
+export 'src/simulation/meta_evolution.dart';
+export 'src/simulation/meta_simulator.dart' hide checkMetaDecks, playPair;
 export 'src/solo_bot.dart';
 export 'src/starter_pack.dart';

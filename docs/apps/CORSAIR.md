@@ -17,7 +17,7 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
 
 | Package / App | Role | Allowed Dependencies |
 | :--- | :--- | :--- |
-| `packages/corsair_core` | Pure-Dart multi-pack card catalog, game formats, `<count>x<cardId>` deck parser/validator, deterministic rules engine, hidden-info projector, replay runner, `EX01` starter pack, `EX02` Tidebreak pack, and `SoloBot` (`BotDifficulty`) | `meta`, `realm_core` only (no Flutter, no `dart:io`) |
+| `packages/corsair_core` | Pure-Dart multi-pack card catalog, game formats, `<count>x<cardId>` deck parser/validator, deterministic rules engine, hidden-info projector, replay runner, `EX01` starter pack, `EX02` Tidebreak pack, `SoloBot` (`BotDifficulty`), and the meta simulator | `meta`, `realm_core` only (no Flutter, no `dart:io`) |
 | `packages/corsair_protocol` | Pure-Dart wire DTOs, typed `Endpoint` constants (including leaderboard, live matches, and active match rejoin), and match WebSocket message contracts (including `MatchEmote`) | `corsair_core`, `meta`, `realm_core`, `realm_protocol` only (no Flutter, no `dart:io`) |
 | `packages/corsair_auth_ui` | Sign-in, self-registration (with an invite code while `RegistrationMode.inviteOnly`), and player profile UI (`PlayerAuthCubit`) | `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui` |
 | `packages/corsair_catalog` | Card pack loader, multi-pack/keyword/trait search & filter (`CatalogCubit`, `isBuiltInCatalog`), geometric card frames, and inspector widgets | `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui` |
@@ -59,6 +59,13 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
 - **Replays (`ReplayRecord`, `replayToStep`)**: Stores `matchId`, `packVersion`, initial `seed`, both `DeckList`s, and the ordered `ReplayActionEntry` list. `replayToStep(catalog, record, stepCount)` deterministically reconstructs any turn state without mutating server data.
 - **End Reasons (`EndReason`)**: `zeroLifeDamage`, `deckOut`, `concede`, `disconnectForfeit`.
 - **`SoloBot` & `BotDifficulty`**: Deterministic heuristic AI over `GameEngine.legalActions`, extended to value `evasive`, `steadfast`, and the five new effect steps (including trash/hand target prompts). Supports `enum BotDifficulty { novice, standard, tactical }` (parsed via `fromName(String)`), with `tactical` adding bounded, zero-cheating lookahead capped by `SoloBot.maxLookaheadEvals` using only information visible to the bot's seat.
+
+- **Meta simulator (`src/simulation/`)**: bots play both seats, `tactical` unless told otherwise. The statistics show how decks do when that bot plays them, so a deck that needs long plans may do better with people.
+  - `simulateMatch` plays one match with a fixed turn order. Take seeds from `simulationSeed`, because neighboring seeds shuffle alike.
+  - `MetaSimulator` plays each pair of decks, half of the matches with each deck going first. `MetaReport` has the matchups (`MatchupRecord`, with a 95% range) and the win rate against the whole meta by each deck's `weight`.
+  - `DeckImprover` swaps cards of one deck, but never its Leader. Swaps compete in the same matches, and the winner must lead by more than luck. New matches then compare the first and the last deck. If they do not confirm the gain, the deck stays as it was.
+  - `MetaEvolution` lets all decks of a meta improve in turn, also against their own last list, because a popular deck often meets itself.
+  - All of them are lazy iterables that do a pair of matches per step (about 20 ms), so a caller can show progress, give the browser time to draw, or stop.
 
 ## 2. Packs, Formats & Deck Tools
 
