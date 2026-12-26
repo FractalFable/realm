@@ -505,13 +505,4 @@ extension on OrderLineDto {
     minorUnits: unitPrice.minorUnits * quantity,
     currencyCode: unitPrice.currencyCode,
   );
-
-  /// Copies this line with another [quantity].
-  OrderLineDto withQuantity(int quantity) => OrderLineDto(
-    name: name,
-    quantity: quantity,
-    unitPrice: unitPrice,
-    options: options,
-    position: position,
-  );
 }
