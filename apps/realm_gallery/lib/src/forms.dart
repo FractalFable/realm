@@ -16,6 +16,7 @@ class _FormsState extends State<Forms> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   int? _table;
+  DateTime? _day;
 
   @override
   void dispose() {
@@ -66,6 +67,18 @@ class _FormsState extends State<Forms> {
       ),
     ),
   ).ignore();
+
+  Future<void> _pickDay() async {
+    final day = await showRealmDatePicker(
+      context: context,
+      first: DateTime(2026),
+      last: DateTime(2028),
+      initial: _day ?? DateTime(2026, 12, 25),
+    );
+    if (day != null && mounted) {
+      setState(() => _day = day);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Column(
@@ -126,6 +139,14 @@ class _FormsState extends State<Forms> {
               RealmButton.outline(
                 onPressed: _openSheet,
                 child: const Text('Sheet'),
+              ),
+              RealmButton.outline(
+                key: const ValueKey('gallery_day'),
+                onPressed: () => _pickDay().ignore(),
+                child: Text(switch (_day) {
+                  final day? => '${day.day}. ${day.month}. ${day.year}',
+                  null => 'Pick a day',
+                }),
               ),
               RealmMenuButton<String>(
                 tooltip: 'What to do',

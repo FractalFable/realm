@@ -25,7 +25,7 @@ class _ControlsState extends State<Controls> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: .stretch,
     spacing: 32,
-    children: [_texts(context), _buttons(), _chips(), _rows()],
+    children: [_texts(context), _buttons(), _chips(), _rows(), _progress()],
   );
 
   Widget _texts(BuildContext context) => Section(
@@ -225,6 +225,25 @@ class _ControlsState extends State<Controls> {
             ),
           ],
         ),
+      ),
+    ],
+  );
+
+  Widget _progress() => const Section(
+    title: 'How it goes',
+    children: [
+      Wrap(
+        spacing: 24,
+        runSpacing: 24,
+        crossAxisAlignment: .center,
+        children: [
+          RealmSpinner(semanticsLabel: 'Loading'),
+          SizedBox(
+            width: 200,
+            child: RealmProgressBar(value: 0.6, semanticsLabel: 'Keg'),
+          ),
+          RealmBadge(count: 3, child: Icon(RealmIcons.bell)),
+        ],
       ),
     ],
   );

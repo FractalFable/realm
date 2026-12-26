@@ -41,8 +41,41 @@ class _GalleryState extends State<Gallery> {
       primaryColorArgb: brands[_brand].$2,
     ),
     brightness: _brightness,
-    home: SafeArea(child: _components()),
+    home: Builder(builder: _page),
   );
+
+  Widget _page(BuildContext context) {
+    const destinations = [
+      RealmDestination(icon: Icon(RealmIcons.leaf), label: 'Components'),
+      RealmDestination(
+        icon: RealmBadge(count: 2, child: Icon(RealmIcons.scroll)),
+        label: 'Nothing here',
+      ),
+    ];
+    final isWide = MediaQuery.sizeOf(context).width >= 900;
+    return RealmPage(
+      topBar: const RealmTopBar(title: Text('Realm gallery')),
+      bottomBar: isWide
+          ? null
+          : RealmNavBar(
+              destinations: destinations,
+              selected: 0,
+              onSelected: (_) {},
+            ),
+      child: Row(
+        crossAxisAlignment: .stretch,
+        children: [
+          if (isWide)
+            RealmNavRail(
+              destinations: destinations,
+              selected: 0,
+              onSelected: (_) {},
+            ),
+          Expanded(child: _components()),
+        ],
+      ),
+    );
+  }
 
   Widget _components() => ListView(
     padding: const .only(bottom: 32),

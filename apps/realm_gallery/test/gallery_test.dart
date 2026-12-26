@@ -41,9 +41,19 @@ void main() {
       });
     }
 
+    testWidgets('is accessible on a wide screen, ${brightness.name}', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, brightness: brightness, size: const Size(1280, 4800));
+      await expectAccessible(tester);
+      semantics.dispose();
+    });
+
     for (final (opener, closer) in [
       (find.text('Dialog'), find.text('Let it sleep')),
       (find.text('Sheet'), find.text('Close')),
+      (find.byKey(const ValueKey('gallery_day')), find.text('Choose')),
       (find.byTooltip('What to do'), find.text('Edit')),
     ]) {
       testWidgets('opens ${opener.describeMatch(.one)}, ${brightness.name}', (
