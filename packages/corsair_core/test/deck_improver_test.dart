@@ -49,6 +49,7 @@ void main() {
     expect(difference, isNotEmpty);
     expect(difference.values.reduce((a, b) => a + b), 0);
     expect(steps.whereType<ImproverChecking>().length, 60);
+    expect(done.gamesPlayed, improver.effort.maxGames);
     var games = 0;
     for (final step in steps) {
       expect(step.gamesPlayed, greaterThanOrEqualTo(games));

@@ -80,6 +80,32 @@ void main() {
   });
 
   group('DeckBuilderCubit', () {
+    test('addDeck saves a deck and leaves the edited one alone', () async {
+      final repo = buildRepo();
+      final cubit = DeckBuilderCubit(repository: repo, catalog: catalog);
+      addTearDown(cubit.close);
+      await cubit.load();
+      cubit.setDeckName('Not saved yet');
+      final before = cubit.state as DeckBuilderReady;
+      final red = buildStarterDeck(.red);
+      final added = DeckList(
+        name: 'Added',
+        leaderId: red.leaderId,
+        mainDeck: red.mainDeck,
+      );
+
+      expect(await cubit.addDeck(added), isNull);
+      final after = cubit.state as DeckBuilderReady;
+      expect(after.decks.last.name, 'Added');
+      expect(after.decks.length, before.decks.length + 1);
+      expect(after.draftName, 'Not saved yet');
+      expect(after.activeDeckId, before.activeDeckId);
+
+      repo.saveError = ApiError(code: .internalError, message: 'No room');
+      expect(await cubit.addDeck(added), 'No room');
+      expect((cubit.state as DeckBuilderReady).decks, after.decks);
+    });
+
     blocTest<DeckBuilderCubit, DeckBuilderState>(
       'loads the 6 pre-seeded starter decks and selects the first legal deck',
       build: () => DeckBuilderCubit(repository: buildRepo(), catalog: catalog),

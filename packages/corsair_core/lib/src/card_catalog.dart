@@ -675,7 +675,7 @@ class CardCatalog {
 
   /// Looks up a card by exact printing ID (case-insensitive).
   CardDefinition? operator [](String cardId) =>
-      byId[cardId.trim().toUpperCase()];
+      byId[cardId] ?? byId[cardId.trim().toUpperCase()];
 
   /// Returns the source [CardPackManifest.packId] for [cardId], or `null` if
   /// unknown.

@@ -2001,4 +2001,25 @@ void main() {
       expect(state.p2.hand, isEmpty);
     });
   });
+
+  test('states share lists that did not change, and nobody can edit them', () {
+    final hand = [CardInstance(instanceId: 'p1_0', cardId: 'EX01-002')];
+    final board = PlayerBoardState(
+      seat: .p1,
+      leader: CardInstance(instanceId: 'l', cardId: 'EX01-001'),
+      characters: const [],
+      activeEnergy: 0,
+      restedEnergy: 0,
+      energyDeck: energyDeckSize,
+      deck: const [],
+      hand: hand,
+      life: const [],
+      trash: const [],
+    );
+    final next = board.copyWith(activeEnergy: 1);
+    expect(next.hand, same(board.hand));
+    hand.clear();
+    expect(board.hand, hasLength(1));
+    expect(next.hand.clear, throwsUnsupportedError);
+  });
 }
