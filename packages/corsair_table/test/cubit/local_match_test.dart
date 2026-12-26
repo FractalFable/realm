@@ -46,6 +46,49 @@ void main() {
     expect(seeds.every((seed) => seed > 0 && seed <= 0xFFFFFFFF), isTrue);
   });
 
+  test('a match of another mode has a slot and terms of its own', () async {
+    const terms = MatchTerms(
+      freeDecks: true,
+      p2: SeatTerms(extraCards: 2, extraEnergy: 1),
+    );
+    final small = DeckList(
+      name: 'Small',
+      leaderId: red.leaderId,
+      mainDeck: const [DeckEntry(cardId: 'EX01-003', count: 30)],
+    );
+    TableCubit openRun() {
+      final cubit = TableCubit(
+        catalog: catalog,
+        localMatches: LocalMatchStore(storage, slot: 'run'),
+      );
+      addTearDown(cubit.close);
+      return cubit;
+    }
+
+    await open().startSoloBot(playerDeck: red, seed: 5, playerHandle: 'Normal');
+    final run = openRun();
+    await run.startSoloBot(
+      playerDeck: small,
+      seed: 6,
+      playerHandle: 'Run',
+      terms: terms,
+      matchId: 'fight-3',
+    );
+    await play(run, 6);
+
+    final normal = open();
+    expect(await normal.resumeLocalMatch(.soloBot), isTrue);
+    expect(table(normal).p1Handle, 'Normal');
+    expect(normal.localReplayRecord!.terms, MatchTerms.standard);
+    final again = openRun();
+    expect(await again.resumeLocalMatch(.soloBot, matchId: 'fight-4'), isFalse);
+    expect(again.state, isA<TableIdle>());
+    expect(await again.resumeLocalMatch(.soloBot, matchId: 'fight-3'), isTrue);
+    expect(table(again).p1Handle, 'Run');
+    expect(again.localReplayRecord!.toJson(), run.localReplayRecord!.toJson());
+    expect(again.localReplayRecord!.terms, terms);
+  });
+
   test('a solo match goes on where it was, and plays on the same', () async {
     final before = open();
     await before.startSoloBot(
