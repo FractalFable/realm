@@ -25,9 +25,10 @@ Everybody has their own notes, which no other account can see. There is no page 
 
 | Job | `docker compose exec grimoire_server /app/bin/grimoire_server …` |
 | :--- | :--- |
-| Add someone, or send a new link | `invite ana@example.com` prints a link that works once, for 24 hours. Send it only to them. |
+| Add someone | `invite ana@example.com` prints a link that works once, for 24 hours. Send it only to them. |
+| Their link was lost or is too old | `reset-password ana@example.com` prints a new one, also for someone who never used the first. |
 | They forgot the **sign-in password** | `reset-password ana@example.com` signs them out everywhere, and prints a link for a new one. Their notes stay. |
-| You forgot yours, of the first account | `reset-admin` does the same. Enter the same email address again, or the notes stay with the old one. |
+| You forgot yours, of the first account | `reset-admin` ends that password and prints a link that works once, within an hour, and makes whoever opens it the owner of the first account. Enter the same email address again, or the notes stay with the old one. |
 | They forgot the **passphrase** | **I forgot my passphrase** in the app, with the recovery key. |
 | They lost the passphrase **and** the recovery key | `delete-vault ana@example.com` deletes all their notes for good, so that they can start again. |
 
@@ -88,6 +89,8 @@ You need the backup file, and `.env` if you have it. A backup from an older vers
 
 - Everybody signs in with the email, the password, and the passphrase from the time of the backup. Passwords, passphrases, and recovery keys that were changed later are the old ones again.
 - What was written after the backup is missing, and notes that were deleted since then are back.
+- Accounts that were added since then are gone: `invite` them again. If the backup is from before the first account, the server's log has a new link for it, as under [Install](#install).
+- **Links that were unused at the time of the backup work again** until they are too old, even if somebody has used them since. If the backup is less than a day old, run `reset-password` for everybody who had such a link: it ends the old one.
 - A device that has the notes open may still show newer text. Copy that out before you load the page again.
 
 ## Problems

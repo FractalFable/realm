@@ -222,7 +222,6 @@ cd realm/deploy/grimoire
 ./init.sh                                       # then set DOMAIN, GRIMOIRE_NAME, and GRIMOIRE_COLOR in .env
 docker compose up --detach --build --wait
 curl -fsS https://grimoire.example.com/api/v1/bootstrap
-docker compose exec backup sh /backup.sh now
 ```
 
 The answer has the name, and `"notes"` among the modules. The owner gets the link for the first account as in §3.5, in `deploy/grimoire` and with `grimoire_server` in place of `tavern_server`. The same goes for the links that `invite` and `reset-password` print: whoever opens one gets the account.
@@ -232,7 +231,9 @@ The answer has the name, and `"notes"` among the modules. The owner gets the lin
 - After the sign-in password, they choose a **passphrase** for the notes, and see a **recovery key** once. They write it down before they go on. You never need either, so do not ask for them.
 - Whoever loses both has lost their notes. Nobody can open them, not even with the server and a backup.
 
-Never run `delete-vault` yourself: it deletes all notes of a person for good. Set up the copies of the backups as in §3.7, in `deploy/grimoire`; there is no master key to keep.
+Never run `delete-vault` yourself: it deletes all notes of a person for good.
+
+Once the owner has their account and has written down the recovery key, run `docker compose exec backup sh /backup.sh now`: the backup that was made at the start is empty. Then set up the copies of the backups as in §3.7, in `deploy/grimoire`; there is no master key to keep.
 
 Tell the owner what does not work yet, and do not try to work around it:
 

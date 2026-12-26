@@ -60,6 +60,11 @@ recovery_key="$("${notes[@]}" write https://localhost "$token")"
 host() { docker compose exec -T grimoire_server /app/bin/grimoire_server "$@"; }
 link='https://localhost/#/invite/[A-Za-z0-9_-]{43}'
 grep -Eq "$link" <<< "$(host invite guest@example.com)" || fail "no invite link"
+again="$(host invite guest@example.com 2>&1)" && fail "invited the same person twice"
+grep -q "has an account already" <<< "$again" || fail "$again"
+grep -Eq "$link" <<< "$(host reset-password guest@example.com)" || fail "no link for a new password"
+gone="$(host delete-vault guest@example.com 2>&1)" && fail "deleted notes that were never there"
+grep -q "There is no vault" <<< "$gone" || fail "$gone"
 
 query() { docker compose exec -T postgres psql -U postgres -d grimoire -XAtc "$1"; }
 restore() { docker compose run --rm -T backup restore "$@"; }

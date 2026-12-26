@@ -135,7 +135,8 @@ jobs:
           npm install --global "playwright@$PLAYWRIGHT_VERSION"
           NODE_PATH="$(npm root -g)" ./scripts/test_deploy_corsair.sh
 
-  # And for Grimoire.
+  # And for Grimoire. It also proves that notes come back out of the encryption,
+  # so it runs for all code on that way. The flows cover the look, realm_ui.
   deploy_grimoire:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -150,7 +151,7 @@ jobs:
       - id: plan
         run: |
           files="$(git diff --name-only origin/develop...HEAD)" # its own line, so a failure stops the job
-          if grep -qE '^(deploy/grimoire/|\.flutter-version|pubspec\.|apps/grimoire_server/(bin|migrations|lib)/|apps/grimoire/(web|lib)/|packages/grimoire_(protocol|vault)/lib/|packages/realm_auth/migrations/|packages/realm_server_kit/lib/src/(config|db)/|\.github/workflows/check\.yml|scripts/(test_deploy_grimoire\.sh|write_grimoire_notes\.mjs))' <<< "$files"; then
+          if grep -qE '^(deploy/grimoire/|\.flutter-version|pubspec\.|(apps/grimoire|apps/grimoire_server|packages/grimoire_[a-z]+|packages/realm_(auth|auth_ui|client|core|crypto|protocol|server_kit))/(bin|lib|migrations|web|pubspec\.yaml)|\.github/workflows/check\.yml|scripts/(test_deploy_grimoire\.sh|write_grimoire_notes\.mjs))' <<< "$files"; then
             echo run=true >> "$GITHUB_OUTPUT"
           fi
       - if: steps.plan.outputs.run == 'true'
