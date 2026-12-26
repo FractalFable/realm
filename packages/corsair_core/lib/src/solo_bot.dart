@@ -1874,6 +1874,9 @@ class const SoloBot(
 class _TacticalCtx {
   _TacticalCtx(this.bot, this.engine, this.rid, this.seat);
 
+  /// Below every score. Not `-1 << 30`, which is a large positive number in
+  /// JavaScript, so that the web app would find no move good enough.
+  static const _lowest = -1000000000;
   static const _lifeCurve = [0, 22000, 34000, 43000, 49500, 54500];
   static const _kwBonus = <CardKeyword, int>{
     .doubleAttack: 2600,
@@ -1948,7 +1951,7 @@ class _TacticalCtx {
     }
     if (legal.length == 1) return legal.first;
     final fb = bot._chooseTargets(s, seat, p, legal);
-    return _pick(s, _uniq([fb, ...legal], 8), -1 << 30, battle: false) ?? fb;
+    return _pick(s, _uniq([fb, ...legal], 8), _lowest, battle: false) ?? fb;
   }
 
   GameAction battle(GameState s, ActiveBattle b, List<GameAction> legal) {
@@ -1957,7 +1960,7 @@ class _TacticalCtx {
       return _pick(
             s,
             _uniq([?dec, ...legal.whereType<DeclareBlockerAction>()], 12),
-            -1 << 30,
+            _lowest,
             battle: true,
           ) ??
           dec ??
@@ -1985,7 +1988,7 @@ class _TacticalCtx {
       if (bonus >= need) singles.add((a, -bonus));
     }
     if (singles.isEmpty) return bot._chooseCounter(s, seat, b, legal);
-    return _pick(s, [?pass, ..._rank(singles, 7)], -1 << 30, battle: true) ??
+    return _pick(s, [?pass, ..._rank(singles, 7)], _lowest, battle: true) ??
         pass ??
         legal.last;
   }
