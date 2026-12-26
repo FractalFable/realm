@@ -107,6 +107,22 @@ void main() {
     expect(isOn(tester, .venueCode), isTrue);
   });
 
+  testWidgets('reservations share the time zone, and need no ordering', (
+    tester,
+  ) async {
+    await _pump(tester, repository, size: const Size(390, 1600));
+    await _tap(tester, 'onlineOrdering_switch');
+    await _tap(tester, 'reservations_switch');
+    await tester.enterText(_control('time_zone_field'), 'Europe/London');
+    await _tap(tester, 'save_button');
+    expect(isOn(tester, .reservations), isTrue);
+    expect(repository.requests.last.feature, TavernFeature.reservations);
+    await _tap(tester, 'onlineOrdering_switch');
+    await _tap(tester, 'takeaway_switch');
+    expect(_control('dialog'), findsNothing); // It is known already.
+    expect(find.text('Europe/London'), findsNWidgets(2));
+  });
+
   testWidgets('asks for the time zone before takeaway', (tester) async {
     await _pump(tester, repository);
     await _tap(tester, 'takeaway_switch');

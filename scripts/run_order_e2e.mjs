@@ -12,7 +12,8 @@
 // a delivery, and lets guests choose a size and extras, somebody without a table
 // orders to take away, and the admin imports the menu from a spreadsheet and
 // looks at how the server is doing, and gives the venue another name, color and
-// logo, which the next guest sees, and turns events off and on again. In between, a guest asks for a song. Real apps,
+// logo, which the next guest sees, and turns events off and on again,
+// and lets a guest reserve a table. In between, a guest asks for a song. Real apps,
 // real server, an empty Postgres that is gone afterwards, and something that plays
 // Besteron and the language model.
 //
@@ -860,6 +861,71 @@ async function switchFeatures(browser, guestUrl, staff) {
   }
 }
 
+/**
+ * An admin lets guests reserve, and a guest does. Then the admin turns it off:
+ * nobody else can reserve, but that guest still sees the answer, and cancels.
+ */
+async function reserveTable(browser, guestUrl, staff) {
+  const shoot = (who, name) => who.page.screenshot({ path: join(outDir, `reservation_${name}.png`) });
+  const turn = async () => {
+    await staff.tap('tavern_staff_nav_settings');
+    await staff.tap('tavern_staff_features');
+    await staff.tap('tavern_features_admin_reservations_switch');
+  };
+  await staff.tap('tavern_staff_settings_back');
+  await turn();
+  if (deployed) {
+    // The settings of this server do not say where it is.
+    await staff.type('tavern_features_admin_time_zone_field', 'Europe/London');
+    await staff.tap('tavern_features_admin_save_button');
+  }
+  await staff.tap('tavern_staff_nav_reservations');
+  await staff.sees('Nobody has reserved a table');
+
+  const guest = await open(browser, 'guest who reserves', guestUrl, { width: 390, height: 844 });
+  pages.reservingGuest = guest.page;
+  await guest.tap('tavern_reservations_button');
+  for (const field of ['day', 'time', 'guests']) {
+    await guest.tap(`tavern_reservations_${field}_field`);
+    await guest.page.waitForTimeout(400); // Until the list has opened.
+    await guest.page.keyboard.press('ArrowDown');
+    await guest.page.keyboard.press('Enter');
+    await guest.page.waitForTimeout(400);
+  }
+  await guest.type('tavern_reservations_name_field', 'Ana Example');
+  await guest.type('tavern_reservations_phone_field', '+1 555 010 0123');
+  await shoot(guest, 'form');
+  await guest.tap('tavern_reservations_send_button');
+  await guest.sees('Waiting for our staff');
+  await staff.sees('Ana Example');
+  await staff.tap('tavern_reservations_admin_accept_Ana Example');
+  await shoot(staff, 'tables');
+  await staff.tap('tavern_reservations_admin_save_button');
+  await staff.sees('Confirmed');
+  await shoot(staff, 'staff');
+
+  await turn();
+  await staff.tap('tavern_staff_nav_reservations');
+  await staff.sees('Ana Example');
+  // Not from the page, where a 404 would count as a problem.
+  const times = () =>
+    staff.page.request.get(new URL('/api/v1/reservations/times', staff.page.url()).href).then((r) => r.status());
+  for (let waits = 0; (await times()) !== 404; waits++) {
+    if (waits === 40) throw new Error('guest: reservations are not off');
+    await staff.page.waitForTimeout(250);
+  }
+  await guest.page.reload();
+  await guest.start();
+  await guest.sees('Table reserved');
+  await guest.tap('tavern_reservations_button');
+  await guest.sees('cannot reserve a table right now');
+  await shoot(guest, 'guest_off');
+  await guest.tap('tavern_reservations_cancel_button');
+  await guest.tap('tavern_reservations_cancel_yes');
+  await guest.sees('Cancelled');
+  await staff.sees('Cancelled');
+}
+
 /** Somebody without a table orders, and collects it once it is ready. `number` is that of the order. */
 async function takeAway(browser, guestUrl, staff, number) {
   const guest = await open(browser, 'takeaway', guestUrl, { width: 390, height: 844 });
@@ -1364,7 +1430,7 @@ try {
   await changeBranding(browser, guestUrl, staff);
   await changeHours(browser, guestUrl, staff);
   await switchFeatures(browser, guestUrl, staff);
-  await staff.tap('tavern_staff_settings_back');
+  await reserveTable(browser, guestUrl, staff);
 
   // On a phone, the sections that do not fit are behind a button.
   // A tooltip that is open while the window changes trips an assertion in Flutter.

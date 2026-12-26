@@ -9,6 +9,9 @@ enum TavernFeature {
   /// Guests at a table have to type a code that they can read in the venue.
   venueCode,
 
+  /// Guests anywhere can ask for a table on some day.
+  reservations,
+
   /// Guests at a table can ask for songs.
   songRequests,
 

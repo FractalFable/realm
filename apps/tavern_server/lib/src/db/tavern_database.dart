@@ -272,6 +272,7 @@ final class TavernDatabase._(
     venue,
     clock,
     onChanged: () => live.publish(reservationsChangedEvent),
+    onRequested: () => unawaited(push.notify(.reservation)),
   );
 
   /// What the bar and the kitchen have to make.

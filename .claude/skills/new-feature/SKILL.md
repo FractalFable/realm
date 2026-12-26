@@ -39,6 +39,7 @@ Most first reviews that failed here failed on one of these. Settle them while yo
 
 - **Answers come late, twice, out of order, or never.** One fetch runs at a time. An answer is dropped if it belongs to an earlier table, account, or request, and a final state cancels timers and requests in flight. A request without an answer may still have arrived, so ask the server before you say that it failed.
 - **Two people edit the same thing.** A save sends what it saw before, and the loser is told.
+- **Off means nothing new.** A venue can turn an optional feature off at any time, also while a screen is open. What has begun stays visible in every app and can be finished or cancelled, and personal data is still deleted on time.
 - **"Failed", "empty", and "not set" are three states**, each with its own text. A refusal while busy says so.
 - **The input rule is the server's own function**, so the form never accepts what the server refuses.
 - **Errors appear where the person is looking**, also at the end of a long form and for a screen reader.

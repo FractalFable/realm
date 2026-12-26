@@ -189,6 +189,8 @@ const _switches = {
   TavernFeature.venueCode: ('VENUE_CODE', false),
   // Off by default, because then anybody on the internet can order.
   TavernFeature.takeaway: ('TAKEAWAY', false),
+  // Off by default, because somebody has to answer the guests.
+  TavernFeature.reservations: ('RESERVATIONS', false),
   // Off by default, because somebody has to play the songs.
   TavernFeature.songRequests: ('SONG_REQUESTS', false),
 };
@@ -222,6 +224,11 @@ const _switches = {
     problems[.takeaway] =
         'TAKEAWAY needs TIME_ZONE too, such as Europe/London, so that guests '
         'cannot order while the venue is closed.';
+  }
+  if (wanted.contains(TavernFeature.reservations) && timeZone == null) {
+    problems[.reservations] =
+        'RESERVATIONS needs TIME_ZONE too, such as Europe/London, so that guests '
+        'cannot reserve a table while the venue is closed.';
   }
   final source = read(
     .weather,
@@ -268,14 +275,15 @@ WeatherSource _readWeatherSource({required bool hasPublicUrl}) =>
     };
 
 String _decidedHint(Set<TavernFeature> features) {
-  final names = [
+  final names = {
     for (final feature in features)
       ...switch (feature) {
         .weather => ['WEATHER_LOCATION', 'WEATHER_SOURCE'],
         .takeaway => ['TAKEAWAY', 'TIME_ZONE'],
+        .reservations => ['RESERVATIONS', 'TIME_ZONE'],
         _ => [?_switches[feature]?.$1],
       },
-  ];
+  }; // Two of them can need the same one.
   return 'Admins have decided about these in the staff app, so the settings of '
       'this server no longer count for them: ${names.join(', ')}.';
 }
@@ -351,6 +359,11 @@ Future<void> _serve() async {
   if (database == null) {
     if (problems.values.firstOrNull case final problem?) {
       throw StateError(problem);
+    }
+    if (defaults.wanted.contains(TavernFeature.reservations)) {
+      throw StateError(
+        'RESERVATIONS needs a database: set DATABASE_URL or DATABASE_URL_FILE.',
+      );
     }
     stdout.writeln('No DATABASE_URL set: running without a database.');
   }

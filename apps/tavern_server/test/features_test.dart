@@ -161,6 +161,20 @@ void main() {
     expect((await change(.takeaway)).valueOrNull!.timeZone, 'Asia/Tokyo');
   });
 
+  test('reservations use the same clock, also without ordering', () async {
+    await change(.onlineOrdering, isOn: false);
+    final refused = await change(.reservations);
+    expect(refused.errorOrNull!.fieldErrors, contains('timeZone'));
+    await change(.reservations, timeZone: 'Asia/Tokyo');
+    expect((await seen()).reservationsEnabled, isTrue);
+    expect((await change(.takeaway)).valueOrNull!.timeZone, 'Asia/Tokyo');
+    await change(.reservations, isOn: false);
+    expect((await seen()).reservationsEnabled, isFalse);
+    // Its own time zone stays, whatever the settings say later.
+    final later = await start(_settings(timeZone: 'UTC'));
+    expect(later.now.timeZone, 'Asia/Tokyo');
+  });
+
   test("the clock follows the venue's time zone", () async {
     final clock = venue.database.clockOf(features);
     Future<Duration> ahead() async {
@@ -353,12 +367,17 @@ void main() {
   test('a wrong time zone in the settings stops only what needs it', () async {
     final ignored = await start(_settings(timeZone: 'Nowhere'));
     expect(ignored.now, _settings());
-    await expectLater(
-      start(
-        _settings(wanted: {.onlineOrdering, .takeaway}, timeZone: 'Nowhere'),
-      ),
-      throwsStateError,
-    );
+    for (final feature in [
+      TavernFeature.takeaway,
+      TavernFeature.reservations,
+    ]) {
+      await expectLater(
+        start(
+          _settings(wanted: {.onlineOrdering, feature}, timeZone: 'Nowhere'),
+        ),
+        throwsStateError,
+      );
+    }
   });
 
   test('the program takes its settings, until an admin decides', () async {
@@ -442,16 +461,19 @@ void main() {
 
     // What no longer counts may be wrong, and does not stop the server.
     await change(.takeaway, timeZone: 'UTC');
+    await change(.reservations);
     await change(.weather, place: _london);
     final (wrong, hints) = await run({
       'TAKEAWAY': 'true',
+      'RESERVATIONS': 'true',
       'TRIVIA': 'perhaps',
       'WEATHER_LOCATION': 'here',
     });
     expect(wrong.takeawayEnabled, isTrue);
+    expect(wrong.reservationsEnabled, isTrue);
     expect(wrong.triviaEnabled, isTrue);
     expect(wrong.weatherEnabled, isFalse);
-    expect(hints, contains('TAKEAWAY, TIME_ZONE'));
+    expect(hints, contains('TAKEAWAY, TIME_ZONE, VENUE_CODE, RESERVATIONS'));
     expect(hints, contains('WEATHER_LOCATION, WEATHER_SOURCE'));
     expect(hints, contains('needs PUBLIC_URL'));
     // The rest still counts.

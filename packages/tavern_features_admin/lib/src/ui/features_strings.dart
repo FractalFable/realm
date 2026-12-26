@@ -15,8 +15,7 @@ enum FeaturesStrings {
     cancel: 'Cancel',
     timeZone: 'Time zone',
     timeZoneHint: 'Such as Europe/London',
-    timeZoneHelp:
-        'Where the venue is. Guests can order takeaway only while it is open.',
+    timeZoneHelp: 'Where the venue is, so that guests order takeaway, or come for a table, only while it is open.',
     badTimeZone: 'There is no such time zone. Write it like Europe/London, with capital letters.',
     place: 'Latitude and longitude',
     placeHint: 'Such as 51.4779, -0.0015',
@@ -35,6 +34,7 @@ enum FeaturesStrings {
       .onlineOrdering: 'Ordering at the table',
       .takeaway: 'Takeaway',
       .venueCode: 'Venue code',
+      .reservations: 'Reservations',
       .songRequests: 'Song requests',
       .itemOptions: 'Choices and extras',
       .events: 'Events and photos',
@@ -45,6 +45,7 @@ enum FeaturesStrings {
       .onlineOrdering: 'Guests order from their phone, and call the staff. Without it, they can only read the menu.',
       .takeaway: 'Anybody with your address can order and collect, while you are open.',
       .venueCode: 'Guests at a table type a code, so that nobody orders from home. Write the code from Orders on a board first, or nobody can order.',
+      .reservations: 'Guests ask for a table on some day, with a name and a phone number. Somebody has to answer them under Reservations. If you turn this off, those that you have stay there.',
       .songRequests:
           'Guests at a table ask for songs. Somebody has to play them.',
       .itemOptions: 'Items on the menu can have choices and paid extras, such as the kind of milk.',
@@ -64,8 +65,7 @@ enum FeaturesStrings {
     cancel: 'Prekliči',
     timeZone: 'Časovni pas',
     timeZoneHint: 'Na primer Europe/Ljubljana',
-    timeZoneHelp:
-        'Kje je lokal. Gostje lahko naročijo za s seboj le, ko je odprt.',
+    timeZoneHelp: 'Kje je lokal, da gostje naročijo za s seboj ali rezervirajo mizo le za čas, ko je odprt.',
     badTimeZone: 'Tega časovnega pasu ni. Zapišite ga kot Europe/Ljubljana, z velikimi začetnicami.',
     place: 'Zemljepisna širina in dolžina',
     placeHint: 'Na primer 46.0511, 14.5051',
@@ -84,6 +84,7 @@ enum FeaturesStrings {
       .onlineOrdering: 'Naročanje pri mizi',
       .takeaway: 'Za s seboj',
       .venueCode: 'Koda lokala',
+      .reservations: 'Rezervacije',
       .songRequests: 'Glasbene želje',
       .itemOptions: 'Izbire in dodatki',
       .events: 'Dogodki in fotografije',
@@ -95,6 +96,7 @@ enum FeaturesStrings {
       .takeaway:
           'Vsakdo z vašim naslovom lahko naroči in prevzame, ko ste odprti.',
       .venueCode: 'Gostje pri mizi vpišejo kodo, da nihče ne naroča od doma. Kodo iz razdelka Naročila najprej napišite na tablo, sicer ne more naročiti nihče.',
+      .reservations: 'Gostje z imenom in telefonsko številko prosijo za mizo na izbrani dan. Nekdo jim mora odgovoriti v razdelku Rezervacije. Če to izklopite, dosedanje rezervacije ostanejo tam.',
       .songRequests:
           'Gostje pri mizi prosijo za pesmi. Nekdo jih mora predvajati.',
       .itemOptions: 'Artikli na meniju imajo lahko izbire in plačljive dodatke, na primer vrsto mleka.',

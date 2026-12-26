@@ -462,18 +462,70 @@ void main() {
       }
     });
 
-    test('stops if takeaway has no time zone, or a wrong one', () async {
-      final env = {
-        'DATABASE_URL': postgres.url(await postgres.createDatabase()),
-        'TAKEAWAY': 'true',
-      };
-      for (final (zone, reason) in [
-        ('', 'TAKEAWAY needs TIME_ZONE'),
-        ('Nowhere', 'TIME_ZONE must be'),
-      ]) {
-        final (code, output) = await run([], {...env, 'TIME_ZONE': zone});
-        expect(code, 1);
-        expect(output, contains(reason));
+    test('stops if takeaway or reservations have no right time zone', () async {
+      final url = postgres.url(await postgres.createDatabase());
+      for (final setting in ['TAKEAWAY', 'RESERVATIONS']) {
+        for (final (zone, reason) in [
+          ('', '$setting needs TIME_ZONE'),
+          ('Nowhere', 'TIME_ZONE must be'),
+        ]) {
+          final (code, output) = await run([], {
+            'DATABASE_URL': url,
+            setting: 'true',
+            'TIME_ZONE': zone,
+          });
+          expect(code, 1);
+          expect(output, contains(reason));
+        }
+      }
+    });
+
+    test('stops if there is nowhere to keep reservations', () async {
+      final (code, output) = await run([], {
+        'RESERVATIONS': 'true',
+        'TIME_ZONE': 'Europe/London',
+      });
+      expect(code, 1);
+      expect(output, contains('RESERVATIONS needs a database'));
+    });
+
+    test('forgets old reservations, also once guests cannot reserve', () async {
+      final url = postgres.url(await postgres.createDatabase());
+      for (final isOn in [true, false]) {
+        final server = await start([], {
+          'DATABASE_URL': url,
+          'RESERVATIONS': '$isOn',
+          'TIME_ZONE': 'Europe/London',
+        });
+        addTearDown(server.kill);
+        final line = await server.stdout
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .firstWhere((line) => line.contains('listening on'));
+        final client = HttpClient();
+        addTearDown(() => client.close(force: true));
+        final request = await client.get(
+          '127.0.0.1',
+          int.parse(line.split(':').last),
+          getReservationTimes.path,
+        );
+        expect((await request.close()).statusCode, isOn ? 200 : 404);
+        final pool = openDatabase(url);
+        addTearDown(pool.close);
+        if (isOn) {
+          await pool.execute('''
+INSERT INTO reservations
+  (token_hash, starts_at, guests, name, phone, status, changed_at)
+SELECT decode(repeat(lpad(to_hex(days), 2, '0'), 32), 'hex'),
+  (now() AT TIME ZONE 'UTC') - make_interval(days => days), 2, 'Ana Example',
+  '+15550100123', 'accepted', now()
+FROM generate_series(0, 3) AS days''');
+        } else {
+          final left = await pool.execute('SELECT FROM reservations');
+          expect(left, hasLength(1));
+        }
+        server.kill();
+        await server.exitCode;
       }
     });
 
