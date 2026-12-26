@@ -10,6 +10,7 @@ export 'src/deck.dart';
 export 'src/ex02_pack.dart';
 export 'src/game_engine.dart';
 export 'src/game_state.dart';
+export 'src/match_rules.dart';
 export 'src/projector.dart';
 export 'src/rng.dart';
 export 'src/simulation/deck_improver.dart';

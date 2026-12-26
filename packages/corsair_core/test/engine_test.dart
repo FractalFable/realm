@@ -3,6 +3,7 @@ import 'package:corsair_core/src/card_catalog.dart';
 import 'package:corsair_core/src/deck.dart';
 import 'package:corsair_core/src/game_engine.dart';
 import 'package:corsair_core/src/game_state.dart';
+import 'package:corsair_core/src/match_rules.dart';
 import 'package:test/test.dart';
 
 CardCatalog _buildTestCatalog() {

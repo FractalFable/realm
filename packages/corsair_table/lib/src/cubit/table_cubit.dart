@@ -644,7 +644,7 @@ class TableCubit extends Cubit<TableState> {
         final card = found.$2;
         final def = _catalog.require(card.cardId);
         if (def.type == .character &&
-            def.hasKeyword(.blocker) &&
+            current.projectedState.hasKeyword(card, .blocker, _catalog) &&
             !card.rested &&
             card.instanceId != battle.targetInstanceId) {
           await submitAction(

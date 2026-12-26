@@ -10,6 +10,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
+import 'ability_labels.dart';
 import 'action_log_sheet.dart';
 import 'card_art.dart';
 import 'card_tile.dart';
@@ -37,98 +38,6 @@ final class const AttackerCardDrag(final String instanceId)
 TableLegalHints _resolveHints(TableActive active, CardCatalog catalog) =>
     active.legalHints ??
     TableLegalHints.fromProjectedState(active.projectedState, catalog);
-
-bool _canActivateMainAbility({
-  required ProjectedGameState state,
-  required PlayerSeat owner,
-  required CardInstance card,
-  required CardAbility ability,
-  required CardCatalog catalog,
-}) {
-  if (card.attachedEnergy < ability.energyRequired) return false;
-  if (ability.oncePerTurn &&
-      card.usedOncePerTurnAbilityIds.contains(ability.id)) {
-    return false;
-  }
-  final board = state.boardOf(owner);
-  final opp = state.boardOf(owner.opponent);
-  for (final condition in ability.conditions) {
-    final met = switch (condition) {
-      LifeAtMostCondition(:final count) => board.life.length <= count,
-      HandAtMostCondition(:final count) => board.handCount <= count,
-      ControlsTraitCondition(:final trait, :final minCount) =>
-        [board.leader, ...board.characters, ?board.stage]
-                .where((c) => catalog.require(c.cardId).traits.contains(trait))
-                .length >=
-            minCount,
-      OpponentCharactersAtLeastCondition(:final count) =>
-        opp.characters.length >= count,
-    };
-    if (!met) return false;
-  }
-  var neededActiveEnergy = 0;
-  var neededAnyEnergy = 0;
-  var neededHandTrash = 0;
-  var neededLife = 0;
-  for (final cost in ability.costs) {
-    switch (cost) {
-      case RestEnergyCost(:final amount):
-        neededActiveEnergy += amount;
-      case RestSelfCost():
-        if (card.rested) return false;
-      case TrashFromHandCost(:final count):
-        neededHandTrash += count;
-      case ReturnEnergyCost(:final amount):
-        neededAnyEnergy += amount;
-      case TrashSelfCost():
-        if (state.findInPlay(card.instanceId) == null) return false;
-      case TakeLifeCost(:final count):
-        neededLife += count;
-    }
-  }
-  if (board.activeEnergy < neededActiveEnergy) return false;
-  if (board.activeEnergy + board.restedEnergy < neededAnyEnergy) {
-    return false;
-  }
-  if (board.handCount < neededHandTrash) return false;
-  if (board.life.length < neededLife) return false;
-  return true;
-}
-
-String _formatActivateMainLabel(
-  CardAbility ability, {
-  required String resourceLabel,
-  required bool alreadyUsed,
-}) {
-  final parts = <String>[
-    if (ability.energyRequired > 0) '$resourceLabel x${ability.energyRequired}',
-    for (final cost in ability.costs)
-      switch (cost) {
-        RestEnergyCost(:final amount) => 'Rest $amount $resourceLabel',
-        RestSelfCost() => 'Rest Self',
-        TrashFromHandCost(:final count) => 'Trash $count Hand',
-        ReturnEnergyCost(:final amount) => 'Return $amount $resourceLabel',
-        TrashSelfCost() => 'Trash Self',
-        TakeLifeCost(:final count) => 'Take $count Life',
-      },
-  ];
-  if (parts.isEmpty) {
-    for (final condition in ability.conditions) {
-      parts.add(switch (condition) {
-        LifeAtMostCondition(:final count) => 'Life <=$count',
-        HandAtMostCondition(:final count) => 'Hand <=$count',
-        ControlsTraitCondition(:final trait, :final minCount) =>
-          minCount > 1 ? '${minCount}x $trait' : trait,
-        OpponentCharactersAtLeastCondition(:final count) =>
-          'Opp Chars >=$count',
-      });
-    }
-  }
-  final base = parts.isEmpty
-      ? 'Activate Main'
-      : 'Activate (${parts.join(', ')})';
-  return alreadyUsed ? '$base · Used' : base;
-}
 
 String _selectedBoardHint(TableActive active, CardCatalog catalog) {
   final selectedId = active.selectedAttackerInstanceId;
@@ -1366,7 +1275,7 @@ class _BoardZoneSection extends StatelessWidget {
     final cost = def.cost == null
         ? null
         : projected.effectiveCost(card, catalog);
-    final grantedKeywords = projected.grantedKeywordsFor(card.instanceId);
+    final grantedKeywords = projected.grantedKeywords(card, catalog);
     final battle = projected.battle;
     final inBattle =
         battle != null &&
@@ -1383,13 +1292,9 @@ class _BoardZoneSection extends StatelessWidget {
         def
             .abilitiesFor(.activateMain)
             .any(
-              (ability) => _canActivateMainAbility(
-                state: projected,
-                owner: board.seat,
-                card: card,
-                ability: ability,
-                catalog: catalog,
-              ),
+              (ability) =>
+                  GameEngine(catalog)
+                      .canActivate(projected, board.seat, card, ability),
             );
     final tile = BoardCardTile(
       key: ValueKey('corsair_card_${card.instanceId}'),
@@ -2035,7 +1940,7 @@ String _abilityTriggerLabel(AbilityTrigger trigger) => switch (trigger) {
   .counter => 'Counter',
   .lifeTrigger => 'Life Trigger',
   .endOfTurn => 'End of Turn',
-  .yourTurnAura => 'Aura',
+  .yourTurnAura => 'Start of Turn',
 };
 
 class _PromptBanner extends StatelessWidget {
@@ -2523,7 +2428,7 @@ class _BattleBanner extends StatelessWidget {
     final attackerKeywords = {
       ...?attackerDef?.keywords,
       if (attackerFound != null)
-        ...projected.grantedKeywordsFor(attackerFound.$2.instanceId),
+        ...projected.grantedKeywords(attackerFound.$2, catalog),
     };
     final attackerCombatKeywords = [
       for (final keyword in const <CardKeyword>[
@@ -2544,10 +2449,7 @@ class _BattleBanner extends StatelessWidget {
             for (final character in defenderBoard.characters)
               if (!character.rested &&
                   character.instanceId != battle.targetInstanceId &&
-                  (catalog.require(character.cardId).hasKeyword(.blocker) ||
-                      projected
-                          .grantedKeywordsFor(character.instanceId)
-                          .contains(CardKeyword.blocker)))
+                  projected.hasKeyword(character, .blocker, catalog))
                 character,
           ];
 
@@ -2951,19 +2853,20 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                                       selectedBoardCard,
                                       catalog,
                                     );
-                              final boardGranted = projected.grantedKeywordsFor(
-                                selectedBoardCard.instanceId,
+                              final boardGranted = projected.grantedKeywords(
+                                selectedBoardCard,
+                                catalog,
                               );
                               final canActivate =
                                   active.isViewerMainPhase &&
                                   selectedBoardAbilities.any(
-                                    (ability) => _canActivateMainAbility(
-                                      state: projected,
-                                      owner: active.bottomSeat,
-                                      card: selectedBoardCard,
-                                      ability: ability,
-                                      catalog: catalog,
-                                    ),
+                                    (ability) => GameEngine(catalog)
+                                        .canActivate(
+                                          projected,
+                                          active.bottomSeat,
+                                          selectedBoardCard,
+                                          ability,
+                                        ),
                                   );
                               unawaited(
                                 showCardInspectorDialog(
@@ -3055,13 +2958,8 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
     final alreadyUsed =
         ability.oncePerTurn &&
         card.usedOncePerTurnAbilityIds.contains(ability.id);
-    final canUse = _canActivateMainAbility(
-      state: projected,
-      owner: active.bottomSeat,
-      card: card,
-      ability: ability,
-      catalog: catalog,
-    );
+    final canUse = GameEngine(catalog)
+        .canActivate(projected, active.bottomSeat, card, ability);
     return Semantics(
       identifier: 'corsair_board_activate_${ability.id}',
       child: RealmButton.soft(
@@ -3071,7 +2969,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                   unawaited(cubit.activateAbility(card.instanceId, ability.id))
             : null,
         child: Text(
-          _formatActivateMainLabel(
+          activateMainLabel(
             ability,
             resourceLabel: resourceLabel,
             alreadyUsed: alreadyUsed,
