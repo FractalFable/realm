@@ -220,7 +220,10 @@ final _inviteNeeded = ApiError(
 
 final _inviteEnded = ApiError(
   code: .forbidden,
-  message: 'This invite was used already or has expired. Ask for a new one.',
+  // The answer to a registration can get lost, after the invite was used up.
+  message:
+      'This invite was used already or has expired. If you have just created '
+      'your account with it, sign in. Otherwise, ask for a new one.',
   fieldErrors: const {'inviteCode': 'invalid'},
 );
 

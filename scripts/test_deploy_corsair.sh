@@ -56,8 +56,8 @@ player=(node ../../scripts/play_corsair_match.mjs)
 played="$("${player[@]}" play https://localhost)"
 
 # An invite link, as the README says to make one.
-docker compose exec -T corsair_server /app/bin/corsair_server invite |
-  grep -Eq '^https://localhost/#/invite/[A-Za-z0-9_-]{43}$' || fail "no invite link"
+invite="$(docker compose exec -T corsair_server /app/bin/corsair_server invite)"
+grep -Eq '^https://localhost/#/invite/[A-Za-z0-9_-]{43}$' <<< "$invite" || fail "no invite link"
 
 query() { docker compose exec -T postgres psql -U postgres -d corsair -XAtc "$1"; }
 restore() { docker compose run --rm -T backup restore "$@"; }
