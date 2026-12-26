@@ -82,11 +82,13 @@ class ChecklistDayView extends StatelessWidget {
               cubit.hasPrevious,
             ),
             // Without nodes of their own, screen readers miss texts in a dialog.
-            Semantics(
-              container: true,
-              child: Text(
-                strings.date(cubit.state.day),
-                style: Theme.of(context).textTheme.titleMedium,
+            Flexible(
+              child: Semantics(
+                container: true,
+                child: Text(
+                  strings.date(cubit.state.day),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
             ),
             arrow(

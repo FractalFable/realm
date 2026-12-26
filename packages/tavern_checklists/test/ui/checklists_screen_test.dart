@@ -201,4 +201,12 @@ void main() {
       });
     }
   }
+
+  testWidgets('earlier days fit in large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pump(tester, size: const Size(320, 568));
+    await tap(tester, 'history_button'); // Fails if it overflows.
+    expect(key('next_day_button').hitTestable(), findsOneWidget);
+  });
 }

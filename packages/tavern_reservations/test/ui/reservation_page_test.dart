@@ -389,4 +389,25 @@ void main() {
       await leave(tester);
     });
   }
+
+  testWidgets('a reservation is readable in large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final token = OrderToken.random();
+    tokens.add(token);
+    repository.reservations[token] = MyReservationDto(
+      token: token,
+      at: DateTime.utc(2026, 6, 19, 19),
+      guests: 2,
+      status: .accepted,
+    );
+    await pump(tester, language: 'de', size: const Size(320, 568));
+    await tap(tester, key('button'));
+    final title = tester.getSize(find.text('Fr., 19.6., 19:00 · 2 Personen'));
+    expect(title.width, greaterThan(150));
+    await tap(tester, find.byKey(ValueKey(('cancel', token))));
+    await tap(tester, key('cancel_yes'));
+    expect(repository.reservations[token]!.status, ReservationStatus.cancelled);
+    await leave(tester);
+  });
 }

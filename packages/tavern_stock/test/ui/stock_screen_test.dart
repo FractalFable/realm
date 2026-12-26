@@ -458,4 +458,36 @@ void main() {
       semantics.dispose();
     });
   }
+
+  testWidgets('says in full what to count in large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pump(tester, size: const Size(320, 568)); // Fails if it overflows.
+    await tap(tester, 'count_lager');
+    final semantics = tester.ensureSemantics();
+    for (final text in [StockStrings.en.fullNow, StockStrings.en.openNow]) {
+      expect(find.text(text), findsOneWidget);
+      expect(
+        tester.getSemantics(find.text(text)),
+        isSemantics(isTextField: true),
+      );
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('nobody can type while it saves', (tester) async {
+    await pump(tester);
+    await tap(tester, 'receive_lager');
+    await tester.enterText(find.byType(TextFormField), '2');
+    final answer = Completer<void>();
+    repository.delay = answer.future;
+    await tester.tap(_key('save_button'));
+    await tester.pump();
+    final field = tester.widget<EditableText>(find.byType(EditableText));
+    expect(field.focusNode.hasFocus, isFalse);
+    expect(field.focusNode.canRequestFocus, isFalse);
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(StockFormDialog), findsNothing);
+  });
 }
