@@ -76,16 +76,19 @@ SELECT order_id, position, quantity, @quantity:int4, item_id, name,
 FROM order_lines WHERE order_id = @order:uuid AND position = @position:int4'''),
         parameters: {...line, 'quantity': quantity, 'account': accountId},
       );
-      // Also for the last line, because cancelling gives nothing back once any
-      // station has made its part.
-      await returnStockOfLine(
-        tx,
-        orderId,
-        position: position,
-        quantity: quantity,
-        accountId: accountId,
-      );
-      if (quantity == seen && lineCount == 1) {
+      final isLast = quantity == seen && lineCount == 1;
+      // Cancelling gives back the rest, but nothing once any station has made
+      // its part. This line's station may not have.
+      if (!isLast || await isPartlyMade(tx, orderId)) {
+        await returnStockOfLine(
+          tx,
+          orderId,
+          position: position,
+          quantity: quantity,
+          accountId: accountId,
+        );
+      }
+      if (isLast) {
         // The line stays, because an order without any says nothing.
         await OrderRepository.saveStatus(
           tx,

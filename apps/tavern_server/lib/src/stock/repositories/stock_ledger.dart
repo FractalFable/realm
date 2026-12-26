@@ -120,13 +120,8 @@ GROUP BY stock_id'''),
   );
 }
 
-/// Puts back what a cancelled order had taken, unless somebody has made a part
-/// of it already.
-Future<void> returnStock(
-  TxSession tx,
-  String orderId, {
-  required String accountId,
-}) async {
+/// Whether somebody has made any part of an order.
+Future<bool> isPartlyMade(TxSession tx, String orderId) async {
   final made = await tx.execute(
     Sql.named('''
 SELECT EXISTS (SELECT 1 FROM order_finished_parts WHERE order_id = @order:uuid)
@@ -134,7 +129,17 @@ SELECT EXISTS (SELECT 1 FROM order_finished_parts WHERE order_id = @order:uuid)
     WHERE order_id = @order:uuid AND status IN ('ready', 'served'))'''),
     parameters: {'order': orderId},
   );
-  if (made.single.single! as bool) {
+  return made.single.single! as bool;
+}
+
+/// Puts back what a cancelled order had taken, unless somebody has made a part
+/// of it already.
+Future<void> returnStock(
+  TxSession tx,
+  String orderId, {
+  required String accountId,
+}) async {
+  if (await isPartlyMade(tx, orderId)) {
     return;
   }
   await _giveBack(
@@ -147,7 +152,8 @@ SELECT EXISTS (SELECT 1 FROM order_finished_parts WHERE order_id = @order:uuid)
 }
 
 /// Puts back what [quantity] pieces of a line of an order had taken, unless its
-/// station has made them already. Call this while the line is still whole.
+/// station has made them already. Call this while the line is still whole, and
+/// not together with [returnStock], or the stock is locked in the wrong order.
 Future<void> returnStockOfLine(
   TxSession tx,
   String orderId, {
