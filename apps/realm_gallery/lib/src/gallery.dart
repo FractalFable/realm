@@ -3,6 +3,7 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'controls.dart';
+import 'forms.dart';
 
 /// The colors to try. The last ones are hard to read as they are.
 const brands = [
@@ -64,6 +65,7 @@ class _GalleryState extends State<Gallery> {
                       setState(() => _brightness = brightness),
                 ),
                 const Controls(),
+                const Forms(),
               ],
             ),
           ),

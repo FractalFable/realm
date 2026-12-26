@@ -3,6 +3,7 @@ export 'src/art/forest.dart' show ForestScene;
 export 'src/countdown.dart' show Countdown;
 export 'src/focus_ring.dart' show FocusRing;
 export 'src/icons/realm_icons.dart';
+export 'src/labels.dart';
 export 'src/print/print_page.dart'
     if (dart.library.js_interop) 'src/print/print_page_web.dart';
 export 'src/theme/leaf.dart';
@@ -15,6 +16,15 @@ export 'src/widgets/button.dart' show RealmButton, RealmIconButton;
 export 'src/widgets/card.dart' show RealmCard, RealmDivider;
 export 'src/widgets/chip.dart'
     show RealmChip, RealmSegment, RealmSegments, RealmTag, RealmTone;
+export 'src/widgets/dialog.dart';
 export 'src/widgets/pressable.dart' show PressTint, RealmPressable;
+export 'src/widgets/tile.dart'
+    show
+        RealmCheckTile,
+        RealmExpansion,
+        RealmRadioTile,
+        RealmSwitchTile,
+        RealmTile;
+export 'src/widgets/toast.dart' show RealmToasts;
 export 'src/widgets/toggle.dart' show RealmSwitch;
 export 'src/widgets/tooltip.dart' show RealmTooltip;
