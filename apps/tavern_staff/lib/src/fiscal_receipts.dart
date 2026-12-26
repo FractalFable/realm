@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
 
@@ -48,22 +49,24 @@ class FiscalNotice extends StatelessWidget {
     if (count == 0) {
       return const SizedBox.shrink();
     }
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      identifier: 'tavern_staff_fiscal_notice',
-      liveRegion: true,
-      child: Material(
-        color: colors.errorContainer,
-        child: ListTile(
-          key: const ValueKey('tavern_staff_fiscal_notice'),
-          textColor: colors.onErrorContainer,
-          iconColor: colors.onErrorContainer,
-          leading: const Icon(Icons.receipt_outlined),
-          title: Text(
-            '${context.staffText('Fiscal receipts that need you')}: $count',
+    final colors = context.colors;
+    return MergeSemantics(
+      // Without this, news would have no text of its own to read out.
+      child: Semantics(
+        identifier: 'tavern_staff_fiscal_notice',
+        liveRegion: true,
+        child: ColoredBox(
+          color: colors.dangerSoft,
+          child: RealmTile(
+            key: const ValueKey('tavern_staff_fiscal_notice'),
+            color: colors.onDangerSoft,
+            leading: const Icon(RealmIcons.receipt),
+            title: Text(
+              '${context.staffText('Fiscal receipts that need you')}: $count',
+            ),
+            trailing: const Icon(RealmIcons.chevronRight),
+            onPressed: onOpen,
           ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: onOpen,
         ),
       ),
     );

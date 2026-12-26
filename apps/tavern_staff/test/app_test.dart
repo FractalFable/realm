@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_assistant/tavern_assistant.dart';
@@ -298,7 +298,8 @@ void main() {
     await pump(_venue.branding);
     await tester.tap(find.text('Bills'));
     await tester.pumpAndSettle();
-    final before = Theme.of(tester.element(find.byType(AppBar))).colorScheme;
+    final before = RealmStyle.of(tester.element(find.byType(RealmTopBar)))
+        .colors;
     expect(find.byKey(logo), findsNothing);
 
     await pump(
@@ -310,8 +311,9 @@ void main() {
     );
     expect(find.text('Second Venue — Staff'), findsOneWidget);
     expect(find.byKey(logo), findsOneWidget);
-    final after = Theme.of(tester.element(find.byType(AppBar))).colorScheme;
-    expect(after.primary, isNot(before.primary));
+    final after = RealmStyle.of(tester.element(find.byType(RealmTopBar)))
+        .colors;
+    expect(after.brand, isNot(before.brand));
     // Still where they were.
     expect(find.byType(BillsScreen), findsOneWidget);
   });
@@ -422,8 +424,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final section = find.byIcon(Icons.queue_music_outlined);
-      final more = find.byIcon(Icons.more_horiz);
+      final section = find.byIcon(RealmIcons.musicNotes);
+      final more = find.byIcon(RealmIcons.more);
       if (!hasSongs) {
         await tester.tap(more);
         await tester.pumpAndSettle();
@@ -509,8 +511,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final section = find.byIcon(Icons.event_seat_outlined);
-        final more = find.byIcon(Icons.more_horiz);
+        final section = find.byIcon(RealmIcons.armchair);
+        final more = find.byIcon(RealmIcons.more);
         if (!isOn) {
           // Who has a table still comes.
           await tester.tap(more);
@@ -518,6 +520,9 @@ void main() {
           expect(section, findsOneWidget);
           reservations.reservations.clear();
           reservations.announce(reservationsChangedEvent);
+          await tester.tapAt(Offset.zero); // Closes the menu.
+          await tester.pumpAndSettle();
+          await tester.tap(more);
           await tester.pumpAndSettle();
           expect(section, findsNothing);
           continue;
@@ -558,7 +563,7 @@ void main() {
           find.descendant(of: badge, matching: find.text('1')),
           findsNothing,
         );
-        await tester.tap(find.byIcon(Icons.map_outlined));
+        await tester.tap(find.byIcon(RealmIcons.map));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('tavern_floor_table_t12')));
         await tester.pumpAndSettle();
@@ -1277,7 +1282,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(count('2'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.more_horiz));
+    await tester.tap(find.byIcon(RealmIcons.more));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Checklists'));
     await tester.pumpAndSettle();
@@ -1635,6 +1640,17 @@ void main() {
         ]
         ..sayChanged();
       await tester.pumpAndSettle();
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      expect(
+        tester.getSemantics(key('tavern_staff_fiscal_notice')),
+        isSemantics(
+          label: 'Fiscal receipts that need you: 1',
+          isLiveRegion: true,
+          isButton: true,
+        ),
+      );
+      semantics.dispose();
       await tap(key('tavern_staff_fiscal_notice'));
       await tester.ensureVisible(key('tavern_fiscal_corrected_1'));
       await tester.pumpAndSettle();
@@ -2144,9 +2160,10 @@ void main() {
     addTearDown(orders.close);
     var rings = 0;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: MultiRepositoryProvider(
+      RealmApp(
+        title: 'Example Realm',
+        home: RealmPage(
+          child: MultiRepositoryProvider(
             providers: [
               RepositoryProvider<OrderBoardRepository>.value(value: orders),
               RepositoryProvider<BillRepository>(
@@ -2321,7 +2338,8 @@ void main() {
     final sessions = SessionCubit(auth);
     await sessions.load();
     await tester.pumpWidget(
-      MaterialApp(
+      RealmApp(
+        title: 'Example Realm',
         home: MultiRepositoryProvider(
           providers: [
             RepositoryProvider<TicketRepository>.value(value: tickets),
@@ -2372,7 +2390,8 @@ void main() {
     addTearDown(tickets.close);
     var rings = 0;
     await tester.pumpWidget(
-      MaterialApp(
+      RealmApp(
+        title: 'Example Realm',
         home: RepositoryProvider<TicketRepository>.value(
           value: tickets,
           child: MultiBlocProvider(
@@ -2495,16 +2514,16 @@ void main() {
         venueCodeRepository: FakeVenueCodeRepository(),
         songRequestRepository: FakeSongRequestRepository(),
         reservationRepository: _reservations(),
-        themeMode: .light,
+        brightness: .light,
       ),
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('tavern_staff_scaffold')), findsOneWidget);
     expect(find.text('Example Venue — Staff'), findsOneWidget);
-    final lightScheme = Theme.of(
+    final lightStyle = RealmStyle.of(
       tester.element(find.byKey(const ValueKey('tavern_staff_scaffold'))),
-    ).colorScheme;
-    expect(lightScheme.brightness, Brightness.light);
+    );
+    expect(lightStyle.brightness, Brightness.light);
 
     await tester.pumpWidget(
       TavernStaffApp(
@@ -2545,16 +2564,16 @@ void main() {
         venueCodeRepository: FakeVenueCodeRepository(),
         songRequestRepository: FakeSongRequestRepository(),
         reservationRepository: _reservations(),
-        themeMode: .dark,
+        brightness: .dark,
       ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Second Venue — Staff'), findsOneWidget);
-    final darkScheme = Theme.of(
+    final darkStyle = RealmStyle.of(
       tester.element(find.byKey(const ValueKey('tavern_staff_scaffold'))),
-    ).colorScheme;
-    expect(darkScheme.brightness, Brightness.dark);
-    expect(darkScheme.primary, isNot(equals(lightScheme.primary)));
+    );
+    expect(darkStyle.brightness, Brightness.dark);
+    expect(darkStyle.colors.brand, isNot(equals(lightStyle.colors.brand)));
   });
 
   testWidgets('everyone sees the stock, and only admins add to it', (
@@ -2610,7 +2629,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.more_horiz));
+      await tester.tap(find.byIcon(RealmIcons.more));
       await tester.pumpAndSettle();
       await tester.tap(key('tavern_staff_more_stock'));
       await tester.pumpAndSettle();
@@ -2685,8 +2704,8 @@ void main() {
     await tap(key('tavern_statistics_refresh_button'));
     expect(key('tavern_statistics_period'), findsNothing);
     // They start again with the orders.
-    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(bar.selectedIndex, 0);
+    final bar = tester.widget<RealmNavBar>(find.byType(RealmNavBar));
+    expect(bar.selected, 0);
   });
 
   testWidgets('everyone can host a quiz, and admins write questions', (
@@ -2821,8 +2840,8 @@ void main() {
     await tap(key('tavern_events_admin_refresh_button'));
     expect(key('tavern_events_admin_add_button'), findsNothing);
     // They start again with the orders.
-    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(bar.selectedIndex, 0);
+    final bar = tester.widget<RealmNavBar>(find.byType(RealmNavBar));
+    expect(bar.selected, 0);
   });
 
   testWidgets('no events and no quiz if the venue has none', (tester) async {
@@ -2975,7 +2994,7 @@ void main() {
     auth.session = auth.session!.copyWith(role: .admin);
     Finder key(String name) => find.byKey(ValueKey(name));
     int shown() =>
-        tester.widget<NavigationBar>(key('tavern_staff_nav_bar')).selectedIndex;
+        tester.widget<RealmNavBar>(key('tavern_staff_nav_bar')).selected;
     await tester.pumpWidget(
       TavernStaffApp(
         bootstrap: _venue,
@@ -3185,7 +3204,7 @@ void main() {
           stockRepository: FakeStockRepository(),
           venueCodeRepository: FakeVenueCodeRepository(),
           songRequestRepository: FakeSongRequestRepository(),
-          themeMode: .light,
+          brightness: .light,
         ),
       );
       await tester.pumpAndSettle();
@@ -3198,14 +3217,11 @@ void main() {
         expect(find.text(label), findsWidgets);
       }
       if (app.languageCode == 'sl') {
-        final rail = tester.widget<NavigationRail>(
+        final rail = tester.widget<RealmNavRail>(
           find.byKey(const ValueKey('tavern_staff_rail')),
         );
         for (final destination in rail.destinations) {
-          expect(
-            slovenianTexts.values,
-            contains((destination.label as Text).data),
-          );
+          expect(slovenianTexts.values, contains(destination.label));
         }
         await tester.tap(find.text('Nastavitve'));
         await tester.pumpAndSettle();
@@ -3221,6 +3237,13 @@ void main() {
         await tester.binding.setSurfaceSize(const Size(1280, 1600));
       }
     }
+
+    // The browser gets another language while the app is open.
+    tester.platformDispatcher
+      ..localeTestValue = const Locale('sl')
+      ..localesTestValue = const [Locale('sl')];
+    await tester.pumpAndSettle();
+    expect(find.text('Naročila'), findsWidgets);
   });
 
   testWidgets('adapts between compact and expanded viewports and meets a11y', (
@@ -3267,7 +3290,7 @@ void main() {
           venueCodeRepository: FakeVenueCodeRepository(),
           songRequestRepository: FakeSongRequestRepository(),
           reservationRepository: _reservations(),
-          themeMode: .light,
+          brightness: .light,
         ),
       );
       await tester.pumpAndSettle();

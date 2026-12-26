@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// The languages of the staff app, the default one first.
 const staffLocales = [Locale('en'), Locale('sl')];
@@ -7,10 +7,20 @@ const staffLocales = [Locale('en'), Locale('sl')];
 extension StaffTexts on BuildContext {
   /// [english] in the language of the app. Add new texts to [slovenianTexts].
   String staffText(String english) =>
-      Localizations.localeOf(this).languageCode == 'sl'
-      ? slovenianTexts[english] ?? english
-      : english;
+      staffTextIn(Localizations.localeOf(this), english);
 }
+
+/// [english] in the language of [locale], for where the app is not there yet.
+String staffTextIn(Locale locale, String english) =>
+    locale.languageCode == 'sl' ? slovenianTexts[english] ?? english : english;
+
+/// The language of the texts: the browser's first one, or else English.
+Locale staffLocale(BuildContext context) => staffLocales.firstWhere(
+  (locale) =>
+      locale.languageCode ==
+      View.of(context).platformDispatcher.locale.languageCode,
+  orElse: () => staffLocales.first,
+);
 
 /// What each English text is in Slovenian.
 const slovenianTexts = {

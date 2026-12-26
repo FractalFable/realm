@@ -1,8 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
@@ -131,19 +132,15 @@ class OrderBoardSection extends StatelessWidget {
         children: [
           const OrderEntryButton(),
           for (final (station, label, icon) in const [
-            (PrepStation.bar, 'Bar display', Icons.local_bar_outlined),
-            (
-              PrepStation.kitchen,
-              'Kitchen display',
-              Icons.soup_kitchen_outlined,
-            ),
+            (PrepStation.bar, 'Bar display', RealmIcons.beerStein),
+            (PrepStation.kitchen, 'Kitchen display', RealmIcons.cookingPot),
           ])
             Semantics(
               identifier: 'tavern_staff_open_${station.name}',
-              child: OutlinedButton.icon(
+              child: RealmButton.outline(
                 key: ValueKey('tavern_staff_open_${station.name}'),
                 icon: Icon(icon),
-                label: Text(context.staffText(label)),
+                child: Text(context.staffText(label)),
                 onPressed: () => context.go(stationPath(station)),
               ),
             ),
@@ -168,10 +165,9 @@ class OrdersIcon extends StatelessWidget {
   Widget build(BuildContext context) =>
       BlocSelector<OrderBoardCubit, OrderBoard, int>(
         selector: (board) => board.waiting,
-        builder: (_, count) => Badge.count(
+        builder: (_, count) => RealmBadge(
           key: const ValueKey('tavern_staff_new_orders'),
           count: count,
-          isLabelVisible: count > 0,
           child: Icon(icon),
         ),
       );
