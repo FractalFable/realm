@@ -38,7 +38,7 @@ PURE_DART_SUFFIXES = ("_core", "_protocol")
 
 def iter_markdown_files() -> list[pathlib.Path]:
     files: list[pathlib.Path] = []
-    for name in ("README.md", "AGENTS.md", "CLAUDE.md"):
+    for name in ("README.md", "SETUP.md", "AGENTS.md", "CLAUDE.md"):
         p = ROOT / name
         if p.is_file():
             files.append(p)
