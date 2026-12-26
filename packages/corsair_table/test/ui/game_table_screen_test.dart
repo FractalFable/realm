@@ -252,9 +252,7 @@ void main() {
             await tapKey(tester, 'corsair_keep_hand');
           }
           // Back to the top, so that no control is cut off by the edge.
-          for (final board in _key(
-            'corsair_toggle_opponent_board',
-          ).evaluate()) {
+          for (final board in _key('corsair_life_column').evaluate()) {
             Scrollable.of(board).position.jumpTo(0);
           }
           await tester.pumpAndSettle();
@@ -270,53 +268,32 @@ void main() {
     );
   }
 
-  testWidgets(
-    'collapses opponent zone and the open hand sheet on compact width',
-    (tester) async {
-      final cubit = TableCubit(catalog: catalog);
-      addTearDown(cubit.close);
-      await cubit.startGoldfish(playerDeck: redDeck);
+  testWidgets('the hand is always open on a phone', (tester) async {
+    final cubit = TableCubit(catalog: catalog);
+    addTearDown(cubit.close);
+    await cubit.startGoldfish(playerDeck: redDeck);
 
-      await pumpTable(tester, cubit, size: const Size(390, 844));
-      expect(_key('corsair_hand_sheet'), findsOneWidget);
-      expect(_key('corsair_hand_sheet_toggle'), findsOneWidget);
-      expect(_key('corsair_opponent_collapsed_summary'), findsNothing);
+    await pumpTable(tester, cubit, size: const Size(390, 844));
+    expect(_key('corsair_hand_sheet'), findsOneWidget);
 
-      // Collapse opponent board.
-      await tapKey(tester, 'corsair_toggle_opponent_board');
-      expect(_key('corsair_opponent_collapsed_summary'), findsOneWidget);
+    // Answer setup prompts so the opening hand is dealt.
+    if (_key('corsair_go_first').evaluate().isNotEmpty) {
+      await tapKey(tester, 'corsair_go_first');
+    }
+    if (_key('corsair_keep_hand').evaluate().isNotEmpty) {
+      await tapKey(tester, 'corsair_keep_hand');
+    }
 
-      // Expand opponent board again.
-      await tapKey(tester, 'corsair_toggle_opponent_board');
-      expect(_key('corsair_opponent_collapsed_summary'), findsNothing);
-
-      // Answer setup prompts so the opening hand is dealt.
-      if (_key('corsair_go_first').evaluate().isNotEmpty) {
-        await tapKey(tester, 'corsair_go_first');
-      }
-      if (_key('corsair_keep_hand').evaluate().isNotEmpty) {
-        await tapKey(tester, 'corsair_keep_hand');
-      }
-
-      // The hand is open: select a card.
-      expect(_key('corsair_hand_sheet'), findsOneWidget);
-      final firstHandCard =
-          (cubit.state as TableActive).bottomBoard.visibleHand!.first;
-      await tapKey(tester, 'corsair_hand_${firstHandCard.instanceId}');
-      expect(
-        (cubit.state as TableActive).selectedHandInstanceId,
-        firstHandCard.instanceId,
-      );
-
-      // Close bottom hand sheet.
-      await tapKey(tester, 'corsair_hand_sheet_toggle');
-      expect(_key('corsair_hand_sheet'), findsNothing);
-
-      // And open it again.
-      await tapKey(tester, 'corsair_hand_sheet_toggle');
-      expect(_key('corsair_hand_sheet'), findsOneWidget);
-    },
-  );
+    // The hand is open: select a card.
+    expect(_key('corsair_hand_sheet'), findsOneWidget);
+    final firstHandCard =
+        (cubit.state as TableActive).bottomBoard.visibleHand!.first;
+    await tapKey(tester, 'corsair_hand_${firstHandCard.instanceId}');
+    expect(
+      (cubit.state as TableActive).selectedHandInstanceId,
+      firstHandCard.instanceId,
+    );
+  });
 
   group('battle banner combat HUD', () {
     ProjectedPlayerBoard boardWith(
@@ -1157,9 +1134,7 @@ void main() {
           );
           await tapKey(tester, 'corsair_card_$leaderId');
           // Back to the top, so that no control is cut off by the edge.
-          for (final board in _key(
-            'corsair_toggle_opponent_board',
-          ).evaluate()) {
+          for (final board in _key('corsair_life_column').evaluate()) {
             Scrollable.of(board).position.jumpTo(0);
           }
           await tester.pumpAndSettle();
@@ -1184,9 +1159,7 @@ void main() {
           await tester.pumpAndSettle();
           await tapKey(tester, 'corsair_card_$leaderId');
           // Back to the top, so that no control is cut off by the edge.
-          for (final board in _key(
-            'corsair_toggle_opponent_board',
-          ).evaluate()) {
+          for (final board in _key('corsair_life_column').evaluate()) {
             Scrollable.of(board).position.jumpTo(0);
           }
           await tester.pumpAndSettle();

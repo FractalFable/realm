@@ -451,10 +451,13 @@ void main() {
         find.byKey(const ValueKey('corsair_emote_picker_button')),
         findsOneWidget,
       );
-      expect(
+      await tester.tap(find.byKey(const ValueKey('corsair_table_menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(
         find.byKey(const ValueKey('corsair_mute_emotes_button')),
-        findsOneWidget,
       );
+      await tester.pumpAndSettle();
+      expect((cubit.state as TableActive).emotesMuted, isTrue);
 
       repo.emitDisconnect();
       await tester.pump();

@@ -198,7 +198,7 @@ void main() {
   );
 
   testWidgets(
-    'prioritizes RST over counter when rested and formats non-thousand counters',
+    'prioritizes Rested over counter when rested and formats non-thousand counters',
     (tester) async {
       final restedWithCounter = CardInstance(
         instanceId: 'c_rst',
@@ -214,7 +214,7 @@ void main() {
         ),
       );
       expect(_key('corsair_tile_rested_pill'), findsOneWidget);
-      expect(find.text('RST'), findsOneWidget);
+      expect(find.text('Rested'), findsOneWidget);
       expect(_key('corsair_tile_counter_pill'), findsNothing);
       expect(find.text('+1k'), findsNothing);
 
@@ -276,7 +276,7 @@ void main() {
         colors.surface,
       );
 
-      // Rested trigger card shows RST instead of TRG.
+      // Rested trigger card shows Rested instead of TRG.
       await _pumpTile(
         tester,
         BoardCardTile(
