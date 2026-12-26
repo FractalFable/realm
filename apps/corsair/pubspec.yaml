@@ -14,6 +14,7 @@ dependencies:
   corsair_catalog: ^0.1.0
   corsair_core: ^0.1.0
   corsair_decks: ^0.1.0
+  corsair_lists: ^0.1.0
   corsair_lobby: ^0.1.0
   corsair_meta: ^0.1.0
   corsair_protocol: ^0.1.0

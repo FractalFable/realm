@@ -13,12 +13,23 @@ import 'catalog_filters.dart';
 /// Expects a [CatalogCubit] to be provided above it in the widget tree.
 class CatalogScreen extends StatefulWidget {
   /// Creates a [CatalogScreen].
-  const CatalogScreen({super.key, this.onCardSelected});
+  const CatalogScreen({
+    super.key,
+    this.onCardSelected,
+    this.headerAction,
+    this.cardActions,
+  });
 
   /// Optional custom handler invoked when a card is tapped.
   ///
   /// When omitted, tapping a card opens [CardDetailSheet.show].
   final void Function(CardDefinition card)? onCardSelected;
+
+  /// Beside the name of the pack, such as a way to another page.
+  final Widget? headerAction;
+
+  /// What the player can do with a card, shown with its details.
+  final Widget Function(CardDefinition card)? cardActions;
 
   @override
   State<CatalogScreen> createState() => _CatalogScreenState();
@@ -64,6 +75,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
             searchController: _searchController,
             onImportPressed: () => _openImportDialog(context),
             onCardSelected: widget.onCardSelected,
+            headerAction: widget.headerAction,
+            cardActions: widget.cardActions,
           ),
         },
       );
@@ -75,12 +88,16 @@ class _CatalogReadyView extends StatelessWidget {
     required this.searchController,
     required this.onImportPressed,
     required this.onCardSelected,
+    required this.headerAction,
+    required this.cardActions,
   });
 
   final CatalogReady state;
   final TextEditingController searchController;
   final Future<void> Function() onImportPressed;
   final void Function(CardDefinition card)? onCardSelected;
+  final Widget? headerAction;
+  final Widget Function(CardDefinition card)? cardActions;
 
   @override
   Widget build(BuildContext context) {
@@ -96,6 +113,8 @@ class _CatalogReadyView extends StatelessWidget {
         final horizontalPadding = isCompactWidth ? 12.0 : 20.0;
         final hasPanel = constraints.maxWidth >= 900;
         final textScale = MediaQuery.textScalerOf(context).scale(1);
+        // Large letters leave no room for it beside the name.
+        final isActionBelow = constraints.maxWidth < 320 * textScale;
 
         final cards = CustomScrollView(
           key: const ValueKey('corsair_catalog_scroll'),
@@ -145,9 +164,11 @@ class _CatalogReadyView extends StatelessWidget {
                             ],
                           ),
                         ),
+                        if (!isActionBelow) ?headerAction,
                         _buildPackMenu(cubit),
                       ],
                     ),
+                    if (isActionBelow) ?headerAction,
                     if (state.isImported)
                       Semantics(
                         identifier: 'corsair_catalog_custom_pack_banner',
@@ -323,6 +344,7 @@ class _CatalogReadyView extends StatelessWidget {
                             context,
                             card: card,
                             catalog: state.catalog,
+                            actions: cardActions?.call(card),
                           );
                         }
                       },

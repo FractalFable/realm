@@ -46,7 +46,15 @@ void main() {
           home: RealmPage(
             child: BlocProvider.value(
               value: cubit,
-              child: const CatalogScreen(),
+              child: CatalogScreen(
+                headerAction: RealmButton.soft(
+                  key: const ValueKey('corsair_catalog_action'),
+                  onPressed: () {},
+                  icon: const Icon(RealmIcons.listChecks),
+                  child: const Text('My Lists'),
+                ),
+                cardActions: (card) => Text('Actions for ${card.id}'),
+              ),
             ),
           ),
         ),
@@ -64,6 +72,15 @@ void main() {
       for (final id in ['EX01-001', 'EX01-002']) {
         expect(tester.getRect(key('card_$id')).bottom, lessThan(844 - 126));
       }
+    });
+
+    testWidgets('shows what the app adds to the details of a card', (
+      tester,
+    ) async {
+      await pumpPhone(tester);
+      await tester.tap(key('card_EX01-001'));
+      await tester.pumpAndSettle();
+      expect(find.text('Actions for EX01-001'), findsOneWidget);
     });
 
     testWidgets('counts active filters and removes them one by one', (
@@ -111,6 +128,8 @@ void main() {
         tester.platformDispatcher.textScaleFactorTestValue = 2;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         await pumpPhone(tester, size: size);
+        expect(key('action').hitTestable(), findsOneWidget);
+        expect(tester.getSize(key('pack_name')).width, greaterThan(100));
         for (var i = 0; i < 40; i++) {
           await tester.drag(key('scroll'), const Offset(0, -2000));
           await tester.pump();

@@ -5,7 +5,7 @@
 - **Public API** (`lib/corsair_catalog.dart`):
   - Repositories: `CatalogRepository`, `DefaultCatalogRepository`, `FakeCatalogRepository`.
   - State & Cubit: `CatalogState`, `CatalogLoading`, `CatalogReady`, `CatalogCubit`.
-  - Widgets & formatters: `CorsairCardFrame`, `CardDetailSheet`, `CatalogScreen`, `formatCardColorLabel`, `formatCardTypeLabel`, `formatCardKeywordLabel`, `formatCardAttributeLabel`.
+  - Widgets & formatters: `CorsairCardFrame`, `CardDetailSheet`, `CatalogScreen` (the app adds what belongs to other features through `headerAction` and `cardActions`), `formatCardColorLabel`, `formatCardTypeLabel`, `formatCardKeywordLabel`, `formatCardAttributeLabel`.
 - **Commands**: `dart format packages/corsair_catalog`, `dart analyze --fatal-infos packages/corsair_catalog`, `(cd packages/corsair_catalog && flutter test --reporter=failures-only)`, `./scripts/check.sh --quiet packages/corsair_catalog`.
 - **Invariants**:
   - Strict zero-IP: zero trademarked franchise names, copyrighted card codes, or trademarked resource names; always use generic `"Corsair"`, `"Energy"` / `catalog.manifest.resourceLabel`, and `EX01-*` starter cards.

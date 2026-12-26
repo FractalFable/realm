@@ -58,6 +58,34 @@ void main() {
     );
 
     blocTest<PlayerAuthCubit, PlayerAuthState>(
+      'resume signs in once the server answers, and else changes nothing',
+      build: () {
+        final repo = FakePlayerAuthRepository(
+          session: _sampleSession,
+          profile: _sampleProfile,
+        );
+        final offline = ApiError(code: .networkError, message: 'Offline.');
+        repo.errors['resumeSession'] = [offline];
+        repo.errors['loadProfile'] = [offline];
+        return PlayerAuthCubit(repo);
+      },
+      seed: () => const PlayerAuthSignedOut(config: _openConfig),
+      act: (cubit) async {
+        await cubit.resume();
+        await cubit.resume();
+        await cubit.resume();
+        await cubit.resume();
+      },
+      expect: () => const <PlayerAuthState>[
+        PlayerAuthSignedIn(
+          config: _openConfig,
+          session: _sampleSession,
+          profile: _sampleProfile,
+        ),
+      ],
+    );
+
+    blocTest<PlayerAuthCubit, PlayerAuthState>(
       'bootstrap falls back to inviteOnly config on loadConfig failure',
       build: () {
         final repo = FakePlayerAuthRepository();

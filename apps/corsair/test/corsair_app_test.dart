@@ -5,6 +5,7 @@ import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -446,6 +447,7 @@ void main() {
       deckRepository: LocalDeckRepository(catalog: catalog),
       authRepository: FakePlayerAuthRepository(),
       lobbyRepository: FakeLobbyRepository.preview(),
+      cardListRepository: FakeCardListRepository(),
     );
     await tester.pumpWidget(
       CorsairApp(dependencies: deps, initialLocation: '/lobby'),
@@ -457,6 +459,60 @@ void main() {
     expect(table.catalog['OWN-001']?.name, 'Example Card');
     await tester.pumpAndSettle();
     expect(table.isClosed, isFalse);
+  });
+
+  testWidgets('a card and a deck fill the lists, which belong to an account', (
+    tester,
+  ) async {
+    Finder key(String name) => find.byKey(ValueKey(name));
+    final lists = FakeCardListRepository();
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: CorsairDependencies.offline(cardListRepository: lists),
+        initialLocation: '/catalog',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(key('corsair_catalog_card_EX01-001'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('corsair_lists_card_owned_more'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('corsair_card_detail_close'));
+    await tester.pumpAndSettle();
+    expect(lists.remote.lists['EX01-001'].owned, 1);
+
+    await tester.tap(key('corsair_nav_decks'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('corsair_decks_more_button'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('corsair_decks_missing_button'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('corsair_lists_missing_buy'));
+    await tester.pumpAndSettle();
+    expect(lists.remote.lists.counts.values.fold(0, (n, c) => n + c.toBuy), 50);
+
+    await tester.tap(key('corsair_nav_catalog'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('corsair_catalog_lists_button'));
+    await tester.pumpAndSettle();
+    expect(find.text('Buy (50)'), findsOneWidget);
+    await tester.tap(key('corsair_lists_back'));
+    await tester.pumpAndSettle();
+    expect(key('corsair_catalog_search_field'), findsOneWidget);
+
+    // Somebody signs in, so what was shown can be another player's.
+    lists.remote.lists = CardLists(const {'EX01-002': CardCounts(wanted: 2)});
+    final context = tester.element(key('corsair_shell_scaffold'));
+    await context.read<PlayerAuthCubit>().register(
+      email: 'ana@example.com',
+      password: 'long enough password',
+      handle: 'Ana',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      context.read<CardListsCubit>().state,
+      CardListsReady(lists.remote.lists),
+    );
   });
 
   testWidgets('importing a card pack updates shared CatalogCubit', (
