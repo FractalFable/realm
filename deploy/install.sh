@@ -13,7 +13,7 @@
 #                 reservations. It can be set later, in .env.
 #   --folder      Where to install. Without it: the folder of the installation
 #                 that is here, or else a new folder in your home folder.
-#   --no-link     Do not show the link for the first admin, but how to get it.
+#   --no-link     Do not show the link for the first account, but how to get it.
 #   --no-backup   Update even if the database cannot be backed up.
 #   --overwrite   Update even if somebody changed the files that come with it, or
 #                 if that cannot be told. What it replaces goes to .previous/.
@@ -268,6 +268,11 @@ one step fails, the ones after it do not run.
 Everything entered since that backup is then missing. The backup is deleted
 after as many days as BACKUP_KEEP_DAYS in .env says, so copy it to keep it.
 EOF
+    [ "$app" != grimoire ] || cat << 'EOF'
+
+Passwords, passphrases and recovery keys that somebody changed since the backup
+are then the old ones again.
+EOF
     [ "$app" != tavern ] || cat << 'EOF'
 
 Bills that were open at the time of the backup are then open again, even if guests
@@ -320,15 +325,21 @@ report_new() {
   domain="$(sed -n 's/^DOMAIN=//p' .env | tail -n 1)"
   say ""
   say "$app $version runs at https://$domain/ and is installed in $folder"
-  say "Copy $folder/secrets/realm_master_key to a safe place, apart from the backups in $folder/backups."
-  [ "$app" = tavern ] || return 0
-  get_link="docker compose logs tavern_server | grep -o 'https://.*/setup/.*' | tail -n 1"
-  # Whoever opens it becomes the admin, so it does not belong in a log file.
+  [ ! -e secrets/realm_master_key ] \
+    || say "Copy $folder/secrets/realm_master_key to a safe place, apart from the backups in $folder/backups."
+  # What the link makes of whoever opens it. Corsair has no page for admins.
+  case "$app" in
+    tavern) become="become the admin" ;;
+    grimoire) become="create the first account" ;;
+    *) return 0 ;;
+  esac
+  get_link="docker compose logs ${app}_server | grep -o 'https://.*/setup/.*' | tail -n 1"
+  # Whoever opens it first gets that account, so it does not belong in a log file.
   if [ -n "$link" ] && [ -t 1 ]; then
-    say "Open this link within an hour to become the admin. It works once:"
+    say "Open this link within an hour to $become. It works once:"
     sh -c "$get_link"
   else
-    say "To get the link that makes you the admin, once and within an hour:"
+    say "To get the link to $become, which works once and within an hour:"
     say "  cd $folder && $get_link"
   fi
 }

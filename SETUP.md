@@ -72,7 +72,7 @@ curl -fsS https://tavern.example.com/api/v1/bootstrap   # with -k for localhost
 
 The last one prints JSON with `"Example Venue"` until the next step.
 
-- **There is no release yet**: [build it yourself](deploy/tavern/README.md#build-it-yourself). The folder is then `deploy/tavern` of the clone. It needs `DOMAIN` and `TIME_ZONE` in `.env`. Look for an earlier installation first, because its passwords do not fit another copy:
+- **There is no release yet**: [build it yourself](deploy/tavern/README.md#build-it-yourself). The folder is then `deploy/tavern` of the clone, here and wherever `~/tavern` stands below. The same goes for the other apps. It needs `DOMAIN` and `TIME_ZONE` in `.env`. Look for an earlier installation first, because its passwords do not fit another copy:
   - `docker volume ls --quiet --filter name=tavern_` prints something: there is a database. Do not run `./init.sh`, and go on as in the next point, in the folder that `docker compose ls --all` shows. If it shows none, ask the owner where that is, and do not start Tavern from another copy.
   - There is only `secrets/`: an installation stopped halfway. Leave it as it is, skip `./init.sh`, and go on with `.env`.
 - **The script stops**: it says why, and what to do. If it finds an installation, there may be a venue's data in it. Delete nothing, and ask the owner whether they have used it. If they have, go on from §6, in that folder. If nobody ever signed in, the first start failed: start it again. If it then fails because of the database, `docker compose down --volumes` in that folder and a new start is the way out, once the owner has confirmed that nothing is in it.
@@ -177,7 +177,7 @@ Follow [Deploying Corsair](deploy/corsair/README.md), with the rules of §1 and 
 Install it with the commands of §3.3, with `app=corsair` and without `--time-zone`. Then:
 
 ```bash
-cd ~/corsair
+cd ~/corsair                                    # or deploy/corsair of the clone
 curl -fsS https://corsair.example.com/api/v1/corsair/config
 docker compose exec backup sh /backup.sh now
 ```
@@ -200,16 +200,16 @@ Tell the owner what does not work yet, and do not try to work around it:
 
 Follow [Deploying Grimoire](deploy/grimoire/README.md), with the rules of §1 and the checks of §3.2 (with `grimoire` in place of `tavern`). You need only a server and a domain: Grimoire uses no outside services and no API keys. Ask the owner what the app should be called, and for a color.
 
-There are no releases of it yet, so build it from a clone. Look for an earlier installation first, as §3.3 says under **There is no release yet**, also with `grimoire` in place of `tavern`.
+Install it with the commands of §3.3, with `app=grimoire` and without `--time-zone`. If there is no release of it yet, [build it yourself](deploy/grimoire/README.md#build-it-yourself), and look for an earlier installation first, as §3.3 says, also with `grimoire` in place of `tavern`. Then:
 
 ```bash
-git clone https://github.com/FractalFable/realm.git && cd realm/deploy/grimoire
-./init.sh                                       # then set DOMAIN, GRIMOIRE_NAME, and GRIMOIRE_COLOR in .env
-docker compose up --detach --build --wait
+cd ~/grimoire                                   # or deploy/grimoire of the clone
+# set GRIMOIRE_NAME and GRIMOIRE_COLOR in .env, then:
+docker compose up --detach --wait
 curl -fsS https://grimoire.example.com/api/v1/bootstrap
 ```
 
-The answer has the name, and `"notes"` among the modules. The owner gets the link for the first account as in §3.5, in `deploy/grimoire` and with `grimoire_server` in place of `tavern_server`. The same goes for the links that `invite` and `reset-password` print: whoever opens one gets the account.
+The answer has the name, and `"notes"` among the modules. The owner gets the link for the first account as in §3.5, in `~/grimoire` and with `grimoire_server` in place of `tavern_server`. The same goes for the links that `invite` and `reset-password` print: whoever opens one gets the account.
 
 **Tell the owner before they open the link:**
 
@@ -218,7 +218,7 @@ The answer has the name, and `"notes"` among the modules. The owner gets the lin
 
 Never run `delete-vault` yourself: it deletes all notes of a person for good.
 
-Once the owner has their account and has written down the recovery key, run `docker compose exec backup sh /backup.sh now`: the backup that was made at the start is empty. Then set up the copies of the backups as in §3.7, in `deploy/grimoire`; there is no master key to keep.
+Once the owner has their account and has written down the recovery key, run `docker compose exec backup sh /backup.sh now`: the backup that was made at the start is empty. Then set up the copies of the backups as in §3.7, in `~/grimoire`; there is no master key to keep.
 
 Tell the owner what does not work yet, and do not try to work around it:
 
@@ -228,7 +228,7 @@ Tell the owner what does not work yet, and do not try to work around it:
 
 ## 6. Later on
 
-Work in the folder of the app: `~/tavern`, `~/corsair`, or `deploy/grimoire` of a clone, or the one that `docker compose ls --all` shows. Before you change anything, run `docker compose exec backup sh /backup.sh now` if the database still works. Then follow the linked steps.
+Work in the folder of the app: `~/tavern`, `~/corsair`, or `~/grimoire`, or the one that `docker compose ls --all` shows. Before you change anything, run `docker compose exec backup sh /backup.sh now` if the database still works. Then follow the linked steps.
 
 | Job | Tavern | Corsair | Grimoire |
 | :--- | :--- | :--- | :--- |

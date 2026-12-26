@@ -155,6 +155,7 @@ grep -q 'build:' "$first/compose.yaml" || fail "the files from before are gone"
 # And back, as it says.
 query 'DROP TABLE kept' > /dev/null
 [[ "$app" != tavern ]] || grep -q "Look in the till" "$first/GO_BACK.txt" || fail "it does not warn of double receipts"
+[[ "$app" != grimoire ]] || grep -q "recovery keys" "$first/GO_BACK.txt" || fail "it does not warn of old passphrases"
 sed -n 's/^  //p' "$first/GO_BACK.txt" > "$work/go_back.sh"
 docker compose stop backup 2> /dev/null # So that it has to work without it.
 bash "$work/go_back.sh"
@@ -217,9 +218,11 @@ answers
 grep -qx 'DOMAIN=localhost' .env || fail "the domain is not in .env"
 if [[ "$app" == tavern ]]; then
   grep -qx 'TIME_ZONE=Europe/London' .env || fail "the time zone is not in .env"
+fi
+if [[ "$app" != corsair ]]; then
   # Nobody is at a terminal here, so the link must not end up in a log.
-  ! grep -q '/setup/[A-Za-z0-9_-]\{20\}' <<< "$said" || fail "it showed the admin's link"
+  ! grep -q '/setup/[A-Za-z0-9_-]\{20\}' <<< "$said" || fail "it showed the link for the first account"
   command="$(sed -n 's/^  \(cd .*\)$/\1/p' <<< "$said")"
-  bash -c "$command" | grep -q '^https://localhost/staff/#/setup/[A-Za-z0-9_-]\{20,\}$' || fail "the command does not show the link"
+  bash -c "$command" | grep -Eq '^https://localhost/(staff/)?#/setup/[A-Za-z0-9_-]{20,}$' || fail "the command does not show the link"
 fi
 echo "INSTALL_OK: switched over from a copy of the repository, updated, and installed $app $version"
