@@ -1,15 +1,24 @@
 # Deploying Tavern
 
-One server runs one venue: Caddy (HTTPS and the web apps), `tavern_server`, Postgres 16, and a daily backup. Run every command in this folder, `deploy/tavern`. What the owner does after that, from the menu to the till, is in the [setup guide](../../docs/apps/TAVERN_SETUP_GUIDE.md).
+One server runs one venue: Caddy (HTTPS and the web apps), `tavern_server`, Postgres 16, and a daily backup. Run every `docker compose` command in the folder of the installation: `~/tavern`, or `deploy/tavern` of a clone. What the owner does after that, from the menu to the till, is in the [setup guide](../../docs/apps/TAVERN_SETUP_GUIDE.md).
 
 ## Install
 
-You need a Linux server with Docker 27 or newer, about 4 GB of memory for the build (2 GB is enough to run it), ports 80 and 443 open, and a domain whose DNS points at the server.
+You need a Linux server with Docker 27 or newer, 2 GB of memory, ports 80 and 443 open, and a domain whose DNS points at the server.
 
-1. Clone the repository and run `./init.sh`. It creates `.env`, and random passwords and keys in `secrets/`. Neither is ever committed. Copy `secrets/realm_master_key` to a safe place that is not where the backups go: it encrypts the API keys that admins save, and without it a restored backup cannot read them. (To move here from another server, follow [Restore on a new server](#restore-on-a-new-server) instead.)
-2. Set `DOMAIN` in `.env`. The other settings are explained there.
-3. `docker compose up --detach --build --wait`. The first build takes several minutes. Caddy gets the HTTPS certificate by itself.
-4. `docker compose logs tavern_server` shows a link that works once, for an hour. Open it to create the admin account. If it has expired, `docker compose restart tavern_server` prints a new one.
+To move here from another server, follow [Restore on a new server](#restore-on-a-new-server) instead.
+
+1. Download the newest release and install it. The script asks for the domain and the time zone, puts everything in `~/tavern`, creates random passwords and keys in `secrets/`, and starts it. Caddy gets the HTTPS certificate by itself.
+   ```bash
+   app=tavern
+   url="$(curl -fsS 'https://api.github.com/repos/FractalFable/realm/releases?per_page=100' \
+     | grep -o "https://[^\"]*/$app-v[^\"]*/install.sh" | head -n 1)"
+   curl -fsSL "${url:?there is no release of $app yet}" -o install-$app.sh && sh install-$app.sh
+   ```
+   If there is no release yet, [build it yourself](#build-it-yourself). The first lines of the script list its options, such as `--domain` and `--folder`.
+2. Copy `secrets/realm_master_key` to a safe place that is not where the backups go: it encrypts the API keys that admins save, and without it a restored backup cannot read them.
+3. The other settings are in `.env`, with an explanation of each: see [Change a setting](#change-a-setting).
+4. The script ends with a link that works once, for an hour. Open it to create the admin account. If it has expired, `docker compose restart tavern_server` puts a new one in `docker compose logs tavern_server`.
 5. Admins set the venue's name, color and logo in the staff app, under Settings, Branding, best after the next step: importing a venue replaces its name, color and opening hours. To bring a logo with the file of the next step instead, put it in `branding/`, run `chmod -R a+rX branding`, and use `https://<DOMAIN>/branding/logo.png` as its `logoUrl`. The security policy blocks pictures from other websites.
 6. Load the venue and its menu from a folder with your own `venue.json` and `menu.json` ([examples](../../apps/tavern_server/example) to copy), or enter the menu in the staff app. The server runs as another user, so it must be able to read the folder (`chmod -R a+rX /path/to/files`):
    ```bash
@@ -26,6 +35,29 @@ Edit `.env`, then run `docker compose up --detach --wait`. It restarts only what
 
 ## Update
 
+Run the commands of step 1 under [Install](#install) again. The script finds the installation, makes a backup, replaces the files that come with a release, and restarts. Passwords, settings, data and backups stay. It changes nothing if the backup fails, if you changed one of those files, or if what runs is newer.
+
+**This also moves a clone to the ready-made version.** It stays in its folder, `deploy/tavern`, and is updated with the script from then on, not with `git pull`.
+
+An older version may not work with the database after an update. So to go back, run the commands in the file `GO_BACK.txt` that the script names at the end, in `.previous/`. They also restore the backup from before the update, and what was entered since is then missing. See [After a restore](#after-a-restore).
+
+If `.env` still says `ONLINE_ORDERING=false` from an older installation, set it to `true` to let guests order.
+
+## Build it yourself
+
+For code of your own, or a version that has no release yet. The build needs about 4 GB of memory and 15 GB of disk, and takes several minutes the first time.
+
+```bash
+git clone https://github.com/FractalFable/realm.git && cd realm/deploy/tavern
+./init.sh                                       # creates .env and secrets/
+# set DOMAIN and TIME_ZONE in .env, then:
+docker compose up --detach --build --wait
+```
+
+Then go on with step 2 under [Install](#install). The link for the first admin is in `docker compose logs tavern_server`.
+
+To update:
+
 ```bash
 docker compose exec backup sh /backup.sh now
 git pull
@@ -34,7 +66,7 @@ docker compose pull postgres
 docker compose up --detach --wait --force-recreate
 ```
 
-The server changes the database by itself when it starts. An older version may not work with it any more, so to go back, also restore the backup from before the update:
+To go back, restore the backup from before the update first, because an older version may restore less carefully:
 
 ```bash
 docker compose stop tavern_server
@@ -43,16 +75,14 @@ git checkout <the commit from before, which git reflog lists>
 docker compose up --detach --build --wait
 ```
 
-Restore before the checkout, because an older version may restore less carefully, and see [After a restore](#after-a-restore). A version without `apps/tavern_server/migrations/0036_last_restore.sql` sends a receipt by itself for a bill that was open in the backup, once it is paid: look in the till before you take the money, and if the sale is there, turn the till's receipts off in the staff app until that bill is closed. Run `git switch develop` before the next update.
-
-If `.env` still says `ONLINE_ORDERING=false` from an older installation, set it to `true` to let guests order.
+A version without `apps/tavern_server/migrations/0036_last_restore.sql` sends a receipt by itself for a bill that was open in the backup, once it is paid: look in the till before you take the money, and if the sale is there, turn the till's receipts off in the staff app until that bill is closed. Then see [After a restore](#after-a-restore), and run `git switch develop` before the next update.
 
 ## Backups
 
 - Every day a file goes to `BACKUP_DIR`. Files older than `BACKUP_KEEP_DAYS` are deleted, but only after a new backup has worked, and never the newest ones, as many as that number. `docker compose ps` shows `backup` as unhealthy when the newest daily backup is more than 26 hours old, and admins see the time of the last one in the staff app.
 - **Copy the folder to another machine every day**, for example with `rclone` or `restic`. A backup on the same disk does not survive losing the server.
 - The files hold staff emails, password hashes, orders, and the names and phone numbers of guests who reserved a table, unencrypted. Keep the copies private.
-- They hold the whole database: orders and bills, staff and their passwords, photos, the logo that an admin uploaded, and the API keys, encrypted. **Not in them, so keep your own copies**: `secrets/realm_master_key` (apart from the backups), `.env`, and `branding/`.
+- They hold the whole database: orders and bills, staff and their passwords, photos, the logo that an admin uploaded, and the API keys, encrypted. **Not in them, so keep your own copies**: `secrets/realm_master_key` (apart from the backups), `.env`, `branding/`, and `compose.override.yaml` if you made one.
 
 ## Restore on the same server
 
@@ -68,16 +98,16 @@ This replaces everything in the database. What was there is saved first, as `bef
 
 ## Restore on a new server
 
-You need the backup file and your copies of `realm_master_key`, `.env` and `branding/`. A backup from an older version is fine.
+You need the backup file and your copies of `realm_master_key`, `.env`, `branding/`, and `compose.override.yaml` if you made one. A backup from an older version is fine, but the new server must not get an older version than the one that made the backup. If you built it yourself from code that is newer than the newest release, build it again here.
 
-1. Install Docker, point the domain's DNS at the new server, and clone the repository, as under [Install](#install).
-2. Put `.env` and `branding/` in this folder, `deploy/tavern`. Without your old `.env`, set `DOMAIN` and the rest again after the next step.
+1. Install Docker, and point the domain's DNS at the new server. Download `tavern-<version>.tar.gz` of the newest release from the [releases](https://github.com/FractalFable/realm/releases), and unpack it: `mkdir ~/tavern && tar -xzf tavern-*.tar.gz -C ~/tavern --strip-components 1`. (Or clone the repository, as under [Build it yourself](#build-it-yourself), and add `--build` in step 5.)
+2. Put `.env`, `branding/`, and your `compose.override.yaml` in that folder, and go on there. Without your old `.env`, set `DOMAIN` and the rest again after the next step.
 3. `./init.sh /path/to/realm_master_key`. If the key is lost, run `./init.sh` alone: everything else comes back, and an admin enters the API keys again.
 4. Put the backup file in `BACKUP_DIR`: `mkdir -p backups`, then copy it there.
-5. Restore it, and start everything. The first build takes several minutes.
+5. Restore it, and start everything.
    ```bash
    docker compose run --rm backup restore tavern-2026-01-31T040000Z.dump
-   docker compose up --detach --build --wait
+   docker compose up --detach --wait
    ```
 
 ## After a restore

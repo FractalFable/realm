@@ -1,14 +1,23 @@
 # Deploying Corsair
 
-One server runs a self-hosted Corsair instance: Caddy (HTTPS, the Flutter Web app from `apps/corsair` at `/`, and the reverse proxy for `/api/` including WebSockets), `corsair_server` (`apps/corsair_server`), Postgres 16, and a daily backup. Run every command in this folder, `deploy/corsair`.
+One server runs a self-hosted Corsair instance: Caddy (HTTPS, the Flutter Web app from `apps/corsair` at `/`, and the reverse proxy for `/api/` including WebSockets), `corsair_server` (`apps/corsair_server`), Postgres 16, and a daily backup. Run every `docker compose` command in the folder of the installation: `~/corsair`, or `deploy/corsair` of a clone.
 
 ## Install
 
-You need a Linux server with Docker 27 or newer, about 4 GB of memory for the build (2 GB is enough to run it), ports 80 and 443 open, and a domain whose DNS points at the server.
+You need a Linux server with Docker 27 or newer, 2 GB of memory, ports 80 and 443 open, and a domain whose DNS points at the server.
 
-1. Clone the repository and run `./init.sh`. It creates `.env` (from [`.env.example`](.env.example)), `branding/`, and random passwords and keys in `secrets/`. Neither `.env` nor `secrets/` is ever committed. Copy `secrets/realm_master_key` to a safe place that is not where the backups go: it is for encrypting server-side secrets (see [Config, Branding & BYOK Secrets](../../docs/CONFIG_AND_SECRETS.md)). Corsair stores none yet, but once it does, a restored backup needs this key. (To move here from another server, follow [Restore on a new server](#restore-on-a-new-server) instead.)
-2. Set `DOMAIN` in `.env`, and optionally adjust `CORSAIR_REGISTRATION_MODE` or `CORSAIR_CARD_PACK_URL`.
-3. `docker compose up --detach --build --wait`. The first build takes several minutes. Caddy obtains the HTTPS certificate automatically.
+To move here from another server, follow [Restore on a new server](#restore-on-a-new-server) instead.
+
+1. Download the newest release and install it. The script asks for the domain, puts everything in `~/corsair`, creates random passwords and keys in `secrets/`, and starts it. Caddy gets the HTTPS certificate by itself.
+   ```bash
+   app=corsair
+   url="$(curl -fsS 'https://api.github.com/repos/FractalFable/realm/releases?per_page=100' \
+     | grep -o "https://[^\"]*/$app-v[^\"]*/install.sh" | head -n 1)"
+   curl -fsSL "${url:?there is no release of $app yet}" -o install-$app.sh && sh install-$app.sh
+   ```
+   If there is no release yet, [build it yourself](#build-it-yourself). The first lines of the script list its options, such as `--domain` and `--folder`.
+2. Copy `secrets/realm_master_key` to a safe place that is not where the backups go: it is for encrypting server-side secrets (see [Config, Branding & BYOK Secrets](../../docs/CONFIG_AND_SECRETS.md)). Corsair stores none yet, but once it does, a restored backup needs this key.
+3. Optionally change the settings in `.env`, such as `CORSAIR_REGISTRATION_MODE` or `CORSAIR_CARD_PACK_URL`, then run `docker compose up --detach --wait`.
 4. `docker compose exec backup sh /backup.sh now`, because the first daily backup runs before players have created accounts, decks, or matches.
 
 Players open `https://<DOMAIN>/`. All REST API calls and real-time match WebSockets (`/api/v1/ws` and `/api/v1/matches/*/ws`) go through `https://<DOMAIN>/api/` and `wss://<DOMAIN>/api/`.
@@ -23,13 +32,20 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
 - **`CORSAIR_CARD_PACK_URL`**: optional address of a JSON file with your own cards. See [Your own cards](#your-own-cards).
 - **External card artwork CDN & CSP**: by default, [`Caddyfile`](Caddyfile) enforces a strict `Content-Security-Policy` that allows only same-origin resources (`'self'`) and same-origin WebSockets (`wss://{$DOMAIN}`). You have two ways to serve custom card artwork or branding:
   1. **Self-hosted (recommended, no CSP change)**: place files in `branding/`, run `chmod -R a+rX branding`, and point your pack's `imageBaseUrl` or logo at `https://<DOMAIN>/branding/`.
-  2. **External artwork host**: if `CORSAIR_CARD_PACK_URL` references card images on a separate HTTPS CDN (for example `https://cards.example.com`), append that exact origin to `img-src` in [`Caddyfile`](Caddyfile):
+  2. **External artwork host**: if `CORSAIR_CARD_PACK_URL` references card images on a separate HTTPS CDN (for example `https://cards.example.com`), use a `Caddyfile` of your own. Updates leave it alone, so after each update, run the first command again and compare the two.
+     ```bash
+     docker run --rm "$(docker compose config --images | grep caddy)" cat /etc/caddy/Caddyfile > Caddyfile.new \
+       && cp -n Caddyfile.new Caddyfile
+     ```
+     A `Caddyfile` that was there already, such as the one of a clone, is kept: compare the two, and replace it with the new one if you never changed it. Append that exact origin to `img-src` in it. Never use `*`.
      ```caddyfile
      img-src 'self' data: blob: https://cards.example.com;
      ```
-     Never use `*` in `img-src`. Rebuild and reload Caddy after editing [`Caddyfile`](Caddyfile):
-     ```bash
-     docker compose up --detach --build caddy
+     Then put this in `compose.override.yaml`, and run `docker compose up --detach --wait --force-recreate caddy`:
+     ```yaml
+     services:
+       caddy:
+         volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
      ```
 
 ## Your own cards
@@ -58,6 +74,27 @@ If the file is missing or has a mistake, the server does not start, and its log 
 
 ## Update
 
+Run the commands of step 1 under [Install](#install) again. The script finds the installation, makes a backup, replaces the files that come with a release, and restarts. Passwords, settings, data and backups stay. It changes nothing if the backup fails, if you changed one of those files, or if what runs is newer.
+
+**This also moves a clone to the ready-made version.** It stays in its folder, `deploy/corsair`, and is updated with the script from then on, not with `git pull`.
+
+An older version may not work with the database after an update. So to go back, run the commands in the file `GO_BACK.txt` that the script names at the end, in `.previous/`. They also restore the backup from before the update, and what was entered since is then missing. See [After a restore](#after-a-restore).
+
+## Build it yourself
+
+For code of your own, or a version that has no release yet. The build needs about 4 GB of memory and 15 GB of disk, and takes several minutes the first time.
+
+```bash
+git clone https://github.com/FractalFable/realm.git && cd realm/deploy/corsair
+./init.sh                                       # creates .env and secrets/
+# set DOMAIN in .env, then:
+docker compose up --detach --build --wait
+```
+
+Then go on with step 2 under [Install](#install).
+
+To update:
+
 ```bash
 docker compose exec backup sh /backup.sh now
 git pull
@@ -66,7 +103,7 @@ docker compose pull postgres
 docker compose up --detach --wait --force-recreate
 ```
 
-The server applies database migrations automatically on startup. An older version may not work with the database any more, so to go back, also restore the backup from before the update:
+To go back, restore the backup from before the update first, because an older version may restore less carefully:
 
 ```bash
 docker compose stop corsair_server
@@ -75,14 +112,14 @@ git checkout <the commit from before, which git reflog lists>
 docker compose up --detach --build --wait
 ```
 
-Then see [After a restore](#after-a-restore). Run `git switch develop` before the next update.
+Then see [After a restore](#after-a-restore), and run `git switch develop` before the next update.
 
 ## Backups
 
 - Every day a custom-format dump goes to `BACKUP_DIR`. Files older than `BACKUP_KEEP_DAYS` are deleted, but only after a new backup succeeds, and never the newest ones, as many as that number. `docker compose ps` marks `backup` as unhealthy when the newest daily backup is more than 26 hours old.
 - **Copy the backup folder to another machine every day**, for example with `rclone` or `restic`. A backup on the same disk does not survive losing the server.
 - Backup dumps hold user accounts, password hashes, decks, and match replays unencrypted. Keep off-host copies private.
-- They hold the whole database. **Not in them, so keep your own copies**: `secrets/realm_master_key` (apart from the backups), `.env`, and `branding/`.
+- They hold the whole database. **Not in them, so keep your own copies**: `secrets/realm_master_key` (apart from the backups), `.env`, `branding/`, and `compose.override.yaml` and `Caddyfile` if you made them.
 
 ## Restore on the same server
 
@@ -98,16 +135,16 @@ This replaces everything in the database. Existing data is saved first as `befor
 
 ## Restore on a new server
 
-You need the backup file and your copies of `realm_master_key`, `.env`, and `branding/`. A backup from an older version is fine.
+You need the backup file and your copies of `realm_master_key`, `.env`, `branding/`, and `compose.override.yaml` and `Caddyfile` if you made them. A backup from an older version is fine, but the new server must not get an older version than the one that made the backup. If you built it yourself from code that is newer than the newest release, build it again here.
 
-1. Install Docker, point the domain's DNS at the new server, and clone the repository, as under [Install](#install). If you changed [`Caddyfile`](Caddyfile), change it here too.
-2. Put `.env` and `branding/` in this folder, `deploy/corsair`. Without your old `.env`, set `DOMAIN` and the rest again after the next step.
+1. Install Docker, and point the domain's DNS at the new server. Download `corsair-<version>.tar.gz` of the newest release from the [releases](https://github.com/FractalFable/realm/releases), and unpack it: `mkdir ~/corsair && tar -xzf corsair-*.tar.gz -C ~/corsair --strip-components 1`. (Or clone the repository, as under [Build it yourself](#build-it-yourself), and add `--build` in step 5.)
+2. Put `.env` and `branding/` in that folder, and go on there. If you had a `compose.override.yaml` or a `Caddyfile` of your own, put them there too. Without your old `.env`, set `DOMAIN` and the rest again after the next step.
 3. `./init.sh /path/to/realm_master_key`. If the key is lost, run `./init.sh` alone: players, decks, and matches do not need it.
 4. Put the backup file in `BACKUP_DIR`: `mkdir -p backups`, then copy it there.
-5. Restore it, and start everything. The first build takes several minutes.
+5. Restore it, and start everything.
    ```bash
    docker compose run --rm backup restore corsair-2026-01-31T040000Z.dump
-   docker compose up --detach --build --wait
+   docker compose up --detach --wait
    ```
 
 ## After a restore
@@ -120,7 +157,7 @@ You need the backup file and your copies of `realm_master_key`, `.env`, and `bra
 ## Problems
 
 - **"Cannot read IPv6 setup"**: set `IPV6=false` in `.env`.
-- **Card artwork fails to load**: the browser's console will report a CSP `img-src` violation if your card pack uses an external host not listed in [`Caddyfile`](Caddyfile). Add the host as described under Configuration and rebuild `caddy`.
+- **Card artwork fails to load**: the browser's console will report a CSP `img-src` violation if your card pack uses an external host not listed in the `Caddyfile`. Add the host as described under Configuration.
 - **`corsair_server` keeps restarting after you set `CORSAIR_CARD_PACK_URL`**: `docker compose logs --tail 20 corsair_server` says what is wrong with the file. Leave the setting empty to start without it, but matches that use your cards then end.
 - **Match WebSockets fail to connect**: verify that any upstream CDN or firewall passes HTTP/1.1 `Upgrade: websocket` headers to `/api/v1/ws` and `/api/v1/matches/*/ws`, and that `DOMAIN` in `.env` matches the hostname players open in the browser.
 - **Logs**: `docker compose logs --tail 100 <service>`.
