@@ -542,19 +542,20 @@ class _LobbyTabView extends StatelessWidget {
     required this.onOpenSignIn,
   });
 
-  final VoidCallback onPlaySolo;
+  final void Function({DeckList? deck}) onPlaySolo;
   final void Function({
     required DeckList opponentDeck,
     required BotDifficulty difficulty,
+    DeckList? deck,
   })
   onPlaySoloWithSetup;
-  final VoidCallback onPlayGoldfish;
+  final void Function({DeckList? deck}) onPlayGoldfish;
   final void Function(String matchId) onOpenMatch;
   final void Function(MatchReplayResponse replay) onOpenReplay;
   final VoidCallback onOpenDeckBuilder;
   final VoidCallback onOpenSignIn;
 
-  Future<void> _openSoloSetup(BuildContext context) async {
+  Future<void> _openSoloSetup(BuildContext context, DeckList? deck) async {
     final catalog = context.read<TableCubit>().catalog;
     final draft = await showSoloSetupDialog(context, catalog: catalog);
     if (draft == null || !context.mounted) {
@@ -563,8 +564,18 @@ class _LobbyTabView extends StatelessWidget {
     onPlaySoloWithSetup(
       opponentDeck: draft.opponentDeck,
       difficulty: draft.difficulty,
+      deck: deck,
     );
   }
+
+  /// The cards of [saved], or the starter deck that the lobby then promises.
+  static DeckList _cardsOf(SavedDeckDto? saved) => saved == null
+      ? buildStarterDeck(.red)
+      : DeckList(
+          name: saved.name,
+          leaderId: saved.leaderId,
+          mainDeck: saved.mainDeck,
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -574,81 +585,23 @@ class _LobbyTabView extends StatelessWidget {
       DeckBuilderReady(:final decks) => decks,
       DeckBuilderLoading() || DeckBuilderFailure() => const <SavedDeckDto>[],
     };
-    final colors = context.colors;
-    final texts = context.texts;
+    final catalog = context.watch<TableCubit>().catalog;
 
-    return Column(
-      crossAxisAlignment: .stretch,
-      children: [
-        ColoredBox(
-          color: colors.surface,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Wrap(
-              alignment: .spaceBetween,
-              crossAxisAlignment: .center,
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: .center,
-                  children: [
-                    Semantics(
-                      identifier: 'corsair_quick_solo_button',
-                      child: RealmButton(
-                        key: const ValueKey('corsair_quick_solo_button'),
-                        onPressed: onPlaySolo,
-                        icon: const Icon(RealmIcons.robot),
-                        child: const Text('Quick Solo Bot'),
-                      ),
-                    ),
-                    Semantics(
-                      identifier: 'corsair_solo_setup_button',
-                      child: RealmButton.outline(
-                        key: const ValueKey('corsair_solo_setup_button'),
-                        onPressed: () => unawaited(_openSoloSetup(context)),
-                        icon: const Icon(RealmIcons.sliders),
-                        child: const Text('Solo Setup'),
-                      ),
-                    ),
-                    Semantics(
-                      identifier: 'corsair_quick_goldfish_button',
-                      child: RealmButton.soft(
-                        key: const ValueKey('corsair_quick_goldfish_button'),
-                        onPressed: onPlayGoldfish,
-                        icon: const Icon(RealmIcons.flask),
-                        child: const Text('Goldfish Practice'),
-                      ),
-                    ),
-                  ],
-                ),
-                if (authState is PlayerAuthSignedOut)
-                  Semantics(
-                    identifier: 'corsair_lobby_sign_in_button',
-                    child: RealmButton.outline(
-                      key: const ValueKey('corsair_lobby_sign_in_button'),
-                      onPressed: onOpenSignIn,
-                      icon: const Icon(RealmIcons.signIn),
-                      child: Text('Sign in for Online', style: texts.label),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const RealmDivider(space: 1),
-        Expanded(
-          child: CorsairLobbyScreen(
-            availableDecks: availableDecks,
-            onOpenMatch: onOpenMatch,
-            onOpenReplay: onOpenReplay,
-            onOpenDeckBuilder: onOpenDeckBuilder,
-            onPlaySolo: onPlaySolo,
-          ),
-        ),
-      ],
+    return CorsairLobbyScreen(
+      availableDecks: availableDecks,
+      catalog: catalog,
+      access: switch (authState) {
+        PlayerAuthLoading() => .checking,
+        PlayerAuthSignedOut() => .signedOut,
+        PlayerAuthSignedIn() => .signedIn,
+      },
+      onOpenMatch: onOpenMatch,
+      onOpenReplay: onOpenReplay,
+      onOpenDeckBuilder: onOpenDeckBuilder,
+      onOpenSignIn: onOpenSignIn,
+      onPlaySolo: (deck) => onPlaySolo(deck: _cardsOf(deck)),
+      onSoloSetup: (deck) => unawaited(_openSoloSetup(context, _cardsOf(deck))),
+      onPlayGoldfish: (deck) => onPlayGoldfish(deck: _cardsOf(deck)),
     );
   }
 }

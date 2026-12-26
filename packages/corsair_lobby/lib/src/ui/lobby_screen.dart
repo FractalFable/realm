@@ -11,9 +11,29 @@ import '../cubit/lobby_cubit.dart';
 import '../cubit/lobby_state.dart';
 import 'create_room_dialog.dart';
 import 'lobby_live_sections.dart';
+import 'play_card.dart';
 
 /// Material 3 expanded-window breakpoint for two-column lobby layout.
 const double _expandedBreakpoint = 840;
+
+extension on CardCatalog {
+  bool allows(SavedDeckDto deck) => validateDeck(
+    DeckList(name: deck.name, leaderId: deck.leaderId, mainDeck: deck.mainDeck),
+    this,
+  ).isEmpty;
+}
+
+/// Whether the player can play against other people now.
+enum LobbyAccess {
+  /// The app does not know yet if somebody is signed in.
+  checking,
+
+  /// Nobody is signed in, so only solo play works.
+  signedOut,
+
+  /// Rooms, the queue, and everything else is there.
+  signedIn,
+}
 
 /// Responsive multiplayer lobby for Corsair rooms, matchmaking, and replays.
 ///
@@ -24,8 +44,13 @@ class CorsairLobbyScreen extends StatefulWidget {
     required this.availableDecks,
     required this.onOpenMatch,
     required this.onOpenReplay,
+    required this.catalog,
     this.onOpenDeckBuilder,
     this.onPlaySolo,
+    this.onSoloSetup,
+    this.onPlayGoldfish,
+    this.onOpenSignIn,
+    this.access = .signedIn,
     super.key,
   });
 
@@ -42,8 +67,24 @@ class CorsairLobbyScreen extends StatefulWidget {
   /// Optional navigation callback to open the deck builder.
   final VoidCallback? onOpenDeckBuilder;
 
-  /// Optional navigation callback to launch a solo match against the bot.
-  final VoidCallback? onPlaySolo;
+  /// Launches a match against the bot at once. This and the other ways to play
+  /// alone get the chosen deck, or `null` if no deck is ready to play.
+  final void Function(SavedDeckDto? deck)? onPlaySolo;
+
+  /// Lets the player choose the bot and its deck first.
+  final void Function(SavedDeckDto? deck)? onSoloSetup;
+
+  /// Opens a table without an opponent.
+  final void Function(SavedDeckDto? deck)? onPlayGoldfish;
+
+  /// Opens the page to sign in, for [LobbyAccess.signedOut].
+  final VoidCallback? onOpenSignIn;
+
+  /// Whether the player can play online.
+  final LobbyAccess access;
+
+  /// Tells which [availableDecks] can be played, and names their Leaders.
+  final CardCatalog catalog;
 
   @override
   State<CorsairLobbyScreen> createState() => _CorsairLobbyScreenState();
@@ -56,7 +97,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
 
   List<SavedDeckDto> get _validDecks => [
     for (final deck in widget.availableDecks)
-      if (deck.isValid) deck,
+      if (deck.isValid && widget.catalog.allows(deck)) deck,
   ];
 
   @override
@@ -152,7 +193,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
       _syncSelectedDeck(state);
       _handleActiveMatch(state);
     },
-    builder: (context, state) => switch (state) {
+    builder: (context, state) => _buildPage(context, state, switch (state) {
       LobbyLoading() => Center(
         key: const ValueKey('corsair_lobby_loading'),
         child: Semantics(
@@ -176,7 +217,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                   color: context.colors.danger,
                 ),
                 Text(message, textAlign: .center, style: context.texts.body),
-                RealmButton(
+                RealmButton.outline(
                   key: const ValueKey('corsair_lobby_retry_button'),
                   onPressed: () => unawaited(context.read<LobbyCubit>().load()),
                   icon: const Icon(RealmIcons.refresh),
@@ -188,49 +229,115 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
         ),
       ),
       final LobbyReady ready => _buildReady(context, ready),
-    },
+    }),
   );
 
-  Widget _buildReady(BuildContext context, LobbyReady state) {
-    final validDecks = _validDecks;
-    final effectiveDeckId =
-        validDecks.any((deck) => deck.id == state.selectedDeckId)
-        ? state.selectedDeckId
-        : (validDecks.isEmpty ? null : validDecks.first.id);
-    final hasValidDeck = effectiveDeckId != null;
+  /// The ways to play, then [online]. Solo play is there in every [state].
+  Widget _buildPage(BuildContext context, LobbyState state, Widget online) {
+    final decks = _validDecks;
+    final ready = state is LobbyReady ? state : null;
+    final deck =
+        decks.where((deck) => deck.id == ready?.selectedDeckId).firstOrNull ??
+        decks.firstOrNull;
+    VoidCallback? withDeck(void Function(SavedDeckDto? deck)? play) =>
+        play == null ? null : () => play(deck);
+
+    final ways = [
+      if (withDeck(widget.onPlaySolo) case final onPlaySolo?)
+        SoloPlayCard(
+          onPlaySolo: onPlaySolo,
+          onSoloSetup: withDeck(widget.onSoloSetup),
+          onPlayGoldfish: withDeck(widget.onPlayGoldfish),
+        ),
+      if (widget.access == .signedOut)
+        PlayWayCard(
+          icon: RealmIcons.usersThree,
+          title: 'Online',
+          hint:
+              'Playing against other people needs an account. It also gives '
+              'you rooms, ranked matches, and replays.',
+          children: [
+            Semantics(
+              identifier: 'corsair_lobby_sign_in_button',
+              child: RealmButton.soft(
+                key: const ValueKey('corsair_lobby_sign_in_button'),
+                onPressed: widget.onOpenSignIn,
+                icon: const Icon(RealmIcons.signIn),
+                child: const Text('Sign in to play online'),
+              ),
+            ),
+          ],
+        )
+      else if (widget.access == .signedIn && ready != null)
+        _buildMatchmakingCard(
+          context,
+          state: ready,
+          hasValidDeck: deck != null,
+        ),
+    ];
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isExpanded = constraints.maxWidth >= _expandedBreakpoint;
-        final header = _buildHeader(context, state);
-        final deckCard = _buildDeckSelectorCard(
-          context,
-          state: state,
-          validDecks: validDecks,
-          effectiveDeckId: effectiveDeckId,
+        final edge = constraints.maxWidth >= _expandedBreakpoint ? 24.0 : 16.0;
+        final isWide =
+            constraints.maxWidth >= MediaQuery.textScalerOf(context).scale(540);
+        return SingleChildScrollView(
+          key: const ValueKey('corsair_lobby_scroll'),
+          padding: EdgeInsets.fromLTRB(edge, 12, edge, edge),
+          child: Column(
+            crossAxisAlignment: .stretch,
+            spacing: 16,
+            children: [
+              if (ready?.activeMatch case final activeMatch?)
+                ActiveMatchRejoinBanner(
+                  activeMatch: activeMatch,
+                  onRejoin: widget.onOpenMatch,
+                ),
+              if (ready?.errorMessage case final message?)
+                _buildErrorBanner(context, message),
+              _buildDeckSelectorCard(
+                context,
+                state: ready,
+                validDecks: decks,
+                effectiveDeckId: deck?.id,
+              ),
+              if (isWide && ways.length > 1)
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: .stretch,
+                    spacing: 16,
+                    children: [for (final way in ways) Expanded(child: way)],
+                  ),
+                )
+              else
+                ...ways,
+              _buildHeader(context, ready),
+              online,
+            ],
+          ),
         );
-        final errorBanner = state.errorMessage == null
-            ? null
-            : _buildErrorBanner(context, state.errorMessage!);
-        final rejoinBanner = state.activeMatch == null
-            ? null
-            : ActiveMatchRejoinBanner(
-                activeMatch: state.activeMatch!,
-                onRejoin: widget.onOpenMatch,
-              );
-        final matchmakingCard = _buildMatchmakingCard(
-          context,
-          state: state,
-          hasValidDeck: hasValidDeck,
-        );
-        final roomsSection = _buildRoomsSection(
-          context,
-          state: state,
-          hasValidDeck: hasValidDeck,
-        );
+      },
+    );
+  }
+
+  /// Without an account, the sections that would only fail are not there.
+  Widget _buildReady(BuildContext context, LobbyReady state) {
+    final isSignedIn = widget.access == .signedIn;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isExpanded = constraints.maxWidth >= _expandedBreakpoint - 48;
+        final roomsSection = isSignedIn
+            ? _buildRoomsSection(
+                context,
+                state: state,
+                hasValidDeck: _validDecks.isNotEmpty,
+              )
+            : null;
         final liveMatchesSection = LiveMatchesSection(
           matches: state.liveMatches,
           onSpectate: widget.onOpenMatch,
+          isSignedIn: isSignedIn,
         );
         final leaderboardSection = LeaderboardSection(
           entries: state.leaderboard,
@@ -239,102 +346,54 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
           onSelectMode: (mode) =>
               unawaited(context.read<LobbyCubit>().loadLeaderboard(mode)),
         );
-        final replaysSection = _buildReplaysSection(context, state);
+        final replaysSection = isSignedIn
+            ? _buildReplaysSection(context, state)
+            : null;
 
-        return SingleChildScrollView(
-          key: const ValueKey('corsair_lobby_scroll'),
-          padding: EdgeInsets.all(isExpanded ? 24 : 16),
-          child: Column(
-            crossAxisAlignment: .stretch,
-            spacing: 16,
-            children: [
-              header,
-              ?errorBanner,
-              ?rejoinBanner,
-              deckCard,
-              if (isExpanded)
-                Row(
-                  key: const ValueKey('corsair_lobby_expanded_layout'),
-                  crossAxisAlignment: .start,
-                  spacing: 16,
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: Column(
-                        crossAxisAlignment: .stretch,
-                        spacing: 16,
-                        children: [
-                          matchmakingCard,
-                          leaderboardSection,
-                          replaysSection,
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      flex: 7,
-                      child: Column(
-                        crossAxisAlignment: .stretch,
-                        spacing: 16,
-                        children: [roomsSection, liveMatchesSection],
-                      ),
-                    ),
-                  ],
-                )
-              else
-                Column(
-                  key: const ValueKey('corsair_lobby_compact_layout'),
-                  crossAxisAlignment: .stretch,
-                  spacing: 16,
-                  children: [
-                    matchmakingCard,
-                    roomsSection,
-                    liveMatchesSection,
-                    leaderboardSection,
-                    replaysSection,
-                  ],
-                ),
-            ],
-          ),
+        Widget column(List<Widget> children, {Key? key}) => Column(
+          key: key,
+          crossAxisAlignment: .stretch,
+          spacing: 16,
+          children: children,
+        );
+        if (!isExpanded) {
+          return column(key: const ValueKey('corsair_lobby_compact_layout'), [
+            ?roomsSection,
+            liveMatchesSection,
+            leaderboardSection,
+            ?replaysSection,
+          ]);
+        }
+        return Row(
+          key: const ValueKey('corsair_lobby_expanded_layout'),
+          crossAxisAlignment: .start,
+          spacing: 16,
+          children: [
+            Expanded(child: column([leaderboardSection, ?replaysSection])),
+            Expanded(child: column([?roomsSection, liveMatchesSection])),
+          ],
         );
       },
     );
   }
 
-  Widget _buildHeader(BuildContext context, LobbyReady state) => Wrap(
-    alignment: .spaceBetween,
-    crossAxisAlignment: .center,
-    spacing: 12,
-    runSpacing: 8,
+  Widget _buildHeader(BuildContext context, LobbyReady? state) => Row(
     children: [
-      Text('Multiplayer Lobby', style: context.texts.heading),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        crossAxisAlignment: .center,
-        children: [
-          if (widget.onPlaySolo != null)
-            Semantics(
-              label: 'Play solo against bot',
-              child: RealmButton.outline(
-                key: const ValueKey('corsair_lobby_play_solo_button'),
-                onPressed: widget.onPlaySolo,
-                icon: const Icon(RealmIcons.robot),
-                child: const Text('Play Solo'),
-              ),
-            ),
-          Semantics(
-            label: 'Refresh lobby',
-            child: RealmIconButton(
-              key: const ValueKey('corsair_lobby_refresh_button'),
-              tooltip: 'Refresh lobby',
-              onPressed: state.busy
-                  ? null
-                  : () => unawaited(context.read<LobbyCubit>().load()),
-              icon: const Icon(RealmIcons.refresh),
-            ),
-          ),
-        ],
+      Expanded(
+        child: Semantics(
+          header: true,
+          child: Text('Multiplayer Lobby', style: context.texts.heading),
+        ),
       ),
+      if (widget.access == .signedIn)
+        RealmIconButton(
+          key: const ValueKey('corsair_lobby_refresh_button'),
+          tooltip: 'Refresh lobby',
+          onPressed: state == null || state.busy
+              ? null
+              : () => unawaited(context.read<LobbyCubit>().load()),
+          icon: const Icon(RealmIcons.refresh),
+        ),
     ],
   );
 
@@ -377,17 +436,17 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
 
   Widget _buildDeckSelectorCard(
     BuildContext context, {
-    required LobbyReady state,
+    required LobbyReady? state,
     required List<SavedDeckDto> validDecks,
     required String? effectiveDeckId,
   }) {
     return RealmCard(
       key: const ValueKey('corsair_lobby_deck_card'),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         child: Column(
           crossAxisAlignment: .stretch,
-          spacing: 12,
+          spacing: 4,
           children: [
             Wrap(
               alignment: .spaceBetween,
@@ -395,10 +454,13 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                Text('Active Deck', style: context.texts.name),
+                Semantics(
+                  header: true,
+                  child: Text('Play', style: context.texts.title),
+                ),
                 if (widget.onOpenDeckBuilder != null)
                   Semantics(
-                    label: 'Open deck builder',
+                    identifier: 'corsair_lobby_deck_builder_button',
                     child: RealmButton.quiet(
                       key: const ValueKey('corsair_lobby_deck_builder_button'),
                       onPressed: widget.onOpenDeckBuilder,
@@ -416,8 +478,9 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                   Icon(RealmIcons.warning, color: context.colors.danger),
                   Expanded(
                     child: Text(
-                      'No valid deck available. Build a legal 50-card deck to '
-                      'queue or join rooms.',
+                      'You have no complete deck yet. Solo matches use a '
+                      'starter deck. To play online, build a legal 50-card '
+                      'deck.',
                       style: context.texts.body,
                     ),
                   ),
@@ -426,16 +489,20 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
             else
               RealmSelect(
                 key: const ValueKey('corsair_lobby_deck_dropdown'),
-                label: 'Battle deck',
+                label: 'Your deck',
                 value: effectiveDeckId,
                 options: [
                   for (final deck in validDecks)
                     RealmOption(
                       value: deck.id,
-                      child: Text('${deck.name} (${deck.leaderId})'),
+                      child: DeckLabel(
+                        deck: deck,
+                        leader: widget.catalog[deck.leaderId],
+                      ),
                     ),
                 ],
-                onChanged: state.busy || state.queueStatus.inQueue
+                onChanged:
+                    state == null || state.busy || state.queueStatus.inQueue
                     ? null
                     : context.read<LobbyCubit>().selectDeck,
               ),
@@ -461,9 +528,13 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: .stretch,
-          spacing: 16,
+          spacing: 8,
           children: [
-            Text('Matchmaking', style: context.texts.name),
+            const PlayWayTitle(icon: RealmIcons.usersThree, title: 'Online'),
+            Text(
+              'Matchmaking finds another player for you.',
+              style: context.texts.small,
+            ),
             Semantics(
               label: 'Matchmaking queue mode',
               child: RealmSegments<QueueMode>(
@@ -523,7 +594,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
             ] else
               Semantics(
                 label: 'Enter matchmaking queue',
-                child: RealmButton(
+                child: RealmButton.soft(
                   key: const ValueKey('corsair_lobby_enqueue_button'),
                   onPressed: state.busy || !hasValidDeck
                       ? null
@@ -564,7 +635,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                 Text('Rooms', style: context.texts.name),
                 Semantics(
                   label: 'Create room',
-                  child: RealmButton(
+                  child: RealmButton.outline(
                     key: const ValueKey('corsair_lobby_create_room_button'),
                     onPressed: state.busy || !hasValidDeck
                         ? null
@@ -614,16 +685,10 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
               ],
             ),
             if (state.rooms.isEmpty)
-              Padding(
+              Text(
+                'No open rooms right now.',
                 key: const ValueKey('corsair_lobby_rooms_empty'),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  'No open or active rooms right now. Create a room or join '
-                  'with a 6-character code.',
-                  style: context.texts.body.copyWith(
-                    color: context.colors.inkSoft,
-                  ),
-                ),
+                style: context.texts.small,
               )
             else
               Column(
@@ -781,15 +846,10 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
           children: [
             Text('Recent Replays', style: context.texts.name),
             if (state.replays.isEmpty)
-              Padding(
+              Text(
+                'No completed matches yet.',
                 key: const ValueKey('corsair_lobby_replays_empty'),
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  'No completed matches yet.',
-                  style: context.texts.body.copyWith(
-                    color: context.colors.inkSoft,
-                  ),
-                ),
+                style: context.texts.small,
               )
             else
               Column(

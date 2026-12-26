@@ -377,7 +377,7 @@ class _OpponentDeckPreview extends StatelessWidget {
                       spacing: 4,
                       children: [
                         for (final color in summary.leaderColors)
-                          _ColorDot(color: color),
+                          SoloColorDot(color: color),
                       ],
                     ),
                   ),
@@ -405,7 +405,7 @@ class _OpponentDeckPreview extends StatelessWidget {
                     key: const ValueKey('corsair_solo_setup_preview_colors'),
                     tone: .brand,
                     child: Text(
-                      summary.leaderColors.map(_cardColorLabel).join(' / '),
+                      summary.leaderColors.map(soloColorLabel).join(' / '),
                     ),
                   ),
               ],
@@ -472,9 +472,12 @@ class _OpponentDeckPreview extends StatelessWidget {
   }
 }
 
-class _ColorDot extends StatelessWidget {
-  const _ColorDot({required this.color});
+/// A small dot in the [color] of a card.
+class SoloColorDot extends StatelessWidget {
+  /// Creates a [SoloColorDot].
+  const SoloColorDot({required this.color, super.key});
 
+  /// The color of the card.
   final CardColor color;
 
   @override
@@ -510,7 +513,8 @@ Color _cardColorAccent(CardColor color, Brightness brightness) =>
       (.yellow, .dark) => const Color(0xFFFFD54F),
     };
 
-String _cardColorLabel(CardColor color) => switch (color) {
+/// Human-readable display label for a [CardColor].
+String soloColorLabel(CardColor color) => switch (color) {
   .red => 'Red',
   .green => 'Green',
   .blue => 'Blue',
@@ -539,12 +543,9 @@ String soloDifficultyLabel(BotDifficulty difficulty) => switch (difficulty) {
 String soloDifficultyDescription(BotDifficulty difficulty) =>
     switch (difficulty) {
       .novice =>
-        'Forgiving opponent that plays direct lines and sometimes skips '
-            'blocks or counters. Good for learning a new deck.',
+        'Forgiving: sometimes forgets to block or counter. '
+            'Good for learning a new deck.',
       .standard =>
-        'Balanced heuristic opponent that evaluates board trades, '
-            'blockers, counters, and Life triggers.',
-      .tactical =>
-        'Strongest opponent using bounded lookahead to compare combat '
-            'lines and ability sequences.',
+        'A fair match: makes sensible attacks, blocks, and counters.',
+      .tactical => 'The strongest: thinks a few moves ahead before it acts.',
     };

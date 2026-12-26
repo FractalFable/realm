@@ -63,7 +63,7 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
 ## 2. Packs, Formats & Deck Tools
 
 - **Multi-Pack Catalog (`CardCatalog.merge`)**: Merges multiple `CardPackManifest`s into one catalog. Empty lists and duplicate card IDs (intra-pack or cross-pack) throw errors; per-pack `imageBaseUrl` isolation and `packIdFor` are preserved. `buildDefaultCorsairCatalog()` merges `EX01` (`starterPackId`) and `EX02` (`ex02PackId = 'ex02-tides'`, 40 neutral cards + `buildEx02StarterDeck()`) and is wired into both the offline/live client and `corsair_server`. `buildStarterCatalog()` remains unchanged for starter-only tests.
-- **Catalog Filters (`corsair_catalog`)**: `CatalogCubit` filters by pack, keyword, and trait alongside search and color filters, and exposes `isImported` so reset actions stay disabled until the player imports a pack.
+- **Catalog Filters (`corsair_catalog`)**: `CatalogCubit` filters by pack, keyword, and trait alongside search and color filters. From 900 pixels the filters are a panel beside the cards; below that they open from `corsair_catalog_filters_button`. `ActiveFilterRow` counts and removes them. Import and reset are in `corsair_catalog_pack_menu`. The cubit also exposes `isImported` so reset actions stay disabled until the player imports a pack.
 - **Game Formats (`GameFormat`)**: Packs may declare formats (`id`, `name`, allowed `packIds`, `bannedBaseIds`, `restrictedBaseIds`), including `standard` (`EX01` + `EX02`) and `ex02-only` (`EX02 Block`). `GameFormat.fromJson` validates restrictions strictly. `validateDeck(deck, catalog, {GameFormat? format})` adds `DeckIssueCode.cardNotInFormat` and `DeckIssueCode.restrictedExceeded` (emitted only when the format cap is the binding limit). Server deck validation continues using the default format with no DB migration.
 - **Deck Builder Tools (`corsair_decks`)**:
   - **Stats (`DeckStatsPanel` / `computeDeckStats`)**: Color, type, and counter-value distributions plus trigger count alongside `DeckCostCurveChart`.
@@ -99,6 +99,7 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
 ## 4. Lobby, Playmat UX & Offline Fallback (`corsair_lobby`, `corsair_table`, `apps/corsair`)
 
 - **Lobby Live UI & Solo Setup (`corsair_lobby`, `apps/corsair`)**:
+  - The page starts with **Play**: the deck (its Leader and colors), then **Solo** (`SoloPlayCard`, always there) and **Online** next to each other. Solo play uses the deck shown. Signed out (`LobbyAccess.signedOut`), Online is only a sign-in button, and rooms, the queue, and replays are hidden.
   - `LobbyCubit` loads rooms, queue status, replays, live spectatable matches, active match rejoin state, and leaderboard standings (ignoring stale out-of-order leaderboard responses and degrading gracefully on secondary endpoint errors).
   - **`ActiveMatchRejoinBanner`**: Appears when `LobbyReady.activeMatch != null` (`corsair_lobby_rejoin_match_button`), navigating to `/match/:matchId`.
   - **`LiveMatchesSection`**: Lists spectatable active matches with `Spectate` buttons (`corsair_lobby_spectate_live_<matchId>`) and a clean empty state.

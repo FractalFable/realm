@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,6 +110,24 @@ void main() {
     );
     await tester.pumpAndSettle();
     return cubit;
+  }
+
+  Future<void> openPackMenu(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('corsair_catalog_pack_menu')));
+    await tester.pumpAndSettle();
+  }
+
+  bool canReset(WidgetTester tester) =>
+      tester
+          .widget<RealmPressable>(
+            find.byKey(const ValueKey('corsair_catalog_reset_button')),
+          )
+          .onPressed !=
+      null;
+
+  Future<void> closeMenu(WidgetTester tester) async {
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
   }
 
   group('CorsairCardFrame', () {
@@ -318,16 +337,12 @@ void main() {
         find.byKey(const ValueKey('corsair_catalog_custom_pack_banner')),
         findsNothing,
       );
-      expect(
-        tester
-            .widget<RealmButton>(
-              find.byKey(const ValueKey('corsair_catalog_reset_button')),
-            )
-            .onPressed,
-        isNull,
-      );
+      await openPackMenu(tester);
+      expect(canReset(tester), isFalse);
+      await closeMenu(tester);
 
       // Open import dialog and submit invalid JSON.
+      await openPackMenu(tester);
       await tester.tap(
         find.byKey(const ValueKey('corsair_catalog_import_button')),
       );
@@ -356,6 +371,7 @@ void main() {
       );
 
       // Import a valid custom JSON pack.
+      await openPackMenu(tester);
       await tester.tap(
         find.byKey(const ValueKey('corsair_catalog_import_button')),
       );
@@ -400,6 +416,7 @@ void main() {
       );
 
       // Reset to built-in starter pack.
+      await openPackMenu(tester);
       await tester.tap(
         find.byKey(const ValueKey('corsair_catalog_reset_button')),
       );
@@ -431,14 +448,9 @@ void main() {
         find.byKey(const ValueKey('corsair_catalog_custom_pack_banner')),
         findsNothing,
       );
-      expect(
-        tester
-            .widget<RealmButton>(
-              find.byKey(const ValueKey('corsair_catalog_reset_button')),
-            )
-            .onPressed,
-        isNull,
-      );
+      await openPackMenu(tester);
+      expect(canReset(tester), isFalse);
+      await closeMenu(tester);
 
       // Filter by EX02 pack.
       await tester.tap(
@@ -521,14 +533,9 @@ void main() {
           find.byKey(const ValueKey('corsair_catalog_custom_pack_banner')),
           findsOneWidget,
         );
-        expect(
-          tester
-              .widget<RealmButton>(
-                find.byKey(const ValueKey('corsair_catalog_reset_button')),
-              )
-              .onPressed,
-          isNotNull,
-        );
+        await openPackMenu(tester);
+        expect(canReset(tester), isTrue);
+        await closeMenu(tester);
         expect(
           find.byKey(const ValueKey('corsair_catalog_trait_sea_dog')),
           findsOneWidget,
@@ -542,6 +549,7 @@ void main() {
           findsOneWidget,
         );
 
+        await openPackMenu(tester);
         await tester.tap(
           find.byKey(const ValueKey('corsair_catalog_reset_button')),
         );
