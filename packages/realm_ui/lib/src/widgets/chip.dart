@@ -192,6 +192,7 @@ class RealmSegment<T> {
     required this.child,
     this.icon,
     this.key,
+    this.identifier,
   });
 
   /// What this stands for.
@@ -205,6 +206,9 @@ class RealmSegment<T> {
 
   /// The key of the control.
   final Key? key;
+
+  /// How tests in a browser find the control.
+  final String? identifier;
 }
 
 /// A few ways side by side, of which one is chosen, such as day, week, and
@@ -248,7 +252,12 @@ class RealmSegments<T> extends StatelessWidget {
                   segment: segment,
                   isSelected: segment.value == selected,
                   onPressed: switch (onSelected) {
-                    final onSelected? => () => onSelected(segment.value),
+                    final onSelected? => () {
+                      // The chosen one again is no new choice.
+                      if (segment.value != selected) {
+                        onSelected(segment.value);
+                      }
+                    },
                     null => null,
                   },
                 ),
@@ -285,34 +294,37 @@ class _SegmentButton extends StatelessWidget {
       _ when isSelected => (colors.brandSoft, colors.onBrandSoft, colors.brand),
       _ => (null, colors.ink, null),
     };
-    return RealmPressable.builder(
-      onPressed: onPressed,
-      selected: isSelected,
-      builder: (context, states) => PressTint(
-        states: states,
-        corners: Leaf.control,
-        color: foreground,
-        child: Container(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          padding: const .symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: Leaf.control,
-            color: background,
-            border: line == null ? null : Border.all(color: line),
-          ),
-          child: IconTheme.merge(
-            data: IconThemeData(color: foreground, size: 18),
-            child: DefaultTextStyle(
-              style: context.texts.label.copyWith(color: foreground),
-              textAlign: .center,
-              child: Row(
-                mainAxisSize: .min,
-                mainAxisAlignment: .center,
-                spacing: 6,
-                children: [
-                  ?segment.icon,
-                  Flexible(child: segment.child),
-                ],
+    return Semantics(
+      identifier: segment.identifier,
+      child: RealmPressable.builder(
+        onPressed: onPressed,
+        selected: isSelected,
+        builder: (context, states) => PressTint(
+          states: states,
+          corners: Leaf.control,
+          color: foreground,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            padding: const .symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: Leaf.control,
+              color: background,
+              border: line == null ? null : Border.all(color: line),
+            ),
+            child: IconTheme.merge(
+              data: IconThemeData(color: foreground, size: 18),
+              child: DefaultTextStyle(
+                style: context.texts.label.copyWith(color: foreground),
+                textAlign: .center,
+                child: Row(
+                  mainAxisSize: .min,
+                  mainAxisAlignment: .center,
+                  spacing: 6,
+                  children: [
+                    ?segment.icon,
+                    Flexible(child: segment.child),
+                  ],
+                ),
               ),
             ),
           ),

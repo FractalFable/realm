@@ -314,12 +314,23 @@ async function open(browser, who, url, viewport, time) {
     if (!box) return;
     const { width, height } = page.viewportSize();
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-    if (y >= 0 && y <= height) return;
+    // All of it, or the browser scrolls again for the tap. Not all of a big one.
+    const isShown = (b) => {
+      const half = Math.min(b.height, height / 2) / 2;
+      const middle = b.y + b.height / 2;
+      return middle - half >= 0 && middle + half <= height;
+    };
+    if (isShown(box)) return;
     // The browser forgets how far a list is scrolled when Flutter builds its
     // semantics again, and then cannot scroll back up. The wheel still can.
     await page.mouse.move(Math.min(Math.max(x, 1), width - 1), height / 2);
     await page.mouse.wheel(0, y - height / 2);
-    await rests(id);
+    // It slides there, and the semantics may stand still until it is there.
+    for (let tries = 0; tries < 30; tries++) {
+      const now = await rests(id);
+      if (!now || isShown(now)) return;
+      await page.waitForTimeout(100);
+    }
   };
   const act = async (id, run) => {
     await show(id);

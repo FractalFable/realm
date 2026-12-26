@@ -5,8 +5,9 @@ import '../labels.dart';
 import '../theme/leaf.dart';
 import '../theme/realm_theme.dart';
 
-/// Opens [builder] in front of the page, mostly a [RealmDialog]. Returns what
-/// the dialog closes with.
+/// Opens [builder] in front of the page, mostly a [RealmDialog], or a
+/// `RealmPage` where a small screen needs all of its room. Returns what the
+/// dialog closes with.
 ///
 /// Turn [canDismiss] off where a tap next to the dialog could lose something.
 Future<T?> showRealmDialog<T>({
@@ -15,7 +16,7 @@ Future<T?> showRealmDialog<T>({
   bool canDismiss = true,
 }) => _show(
   context,
-  builder: (context) => SafeArea(child: Center(child: builder(context))),
+  builder: builder,
   canDismiss: canDismiss,
   from: const Offset(0, 0.03),
 );
@@ -24,10 +25,14 @@ Future<T?> showRealmDialog<T>({
 /// It stays above the keyboard. Put a `RealmTopBar` in it, whose title is what
 /// screen readers say. It fills the whole screen with [color], which is mostly
 /// that of the other pages.
+///
+/// Turn [canDismiss] on where the Escape key can close it without losing
+/// anything.
 Future<T?> showRealmPage<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   Color? color,
+  bool canDismiss = false,
 }) => _show(
   context,
   builder: (context) => ColoredBox(
@@ -47,7 +52,7 @@ Future<T?> showRealmPage<T>({
       ),
     ),
   ),
-  canDismiss: false,
+  canDismiss: canDismiss,
   from: const Offset(0, 0.03),
 );
 
@@ -164,13 +169,14 @@ class RealmDialog extends StatelessWidget {
     super.key,
     this.maxWidth = 560,
     this.fillsWidth = false,
+    this.scrolls = true,
     this.edge = 24,
   });
 
   /// Mostly a [Text].
   final Widget title;
 
-  /// Below the title. It scrolls if it is too long.
+  /// Below the title.
   final Widget content;
 
   /// The buttons, with the main one last.
@@ -185,36 +191,40 @@ class RealmDialog extends StatelessWidget {
   /// `shrinkWrap`.
   final bool fillsWidth;
 
+  /// Whether [title] and [content] scroll if they are too long. Turn it off
+  /// for a [content] with a list that scrolls itself and takes the room that is
+  /// left.
+  final bool scrolls;
+
   /// The room to the left and right of [title] and [content].
   final double edge;
 
   @override
   Widget build(BuildContext context) {
     final style = RealmStyle.of(context);
+    final padding = EdgeInsets.fromLTRB(edge, 24, edge, 8);
+    final top = Column(
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
+      spacing: 16,
+      children: [
+        Semantics(
+          header: true,
+          namesRoute: true,
+          container: true,
+          child: DefaultTextStyle(style: style.texts.heading, child: title),
+        ),
+        if (scrolls) content else Flexible(child: content),
+      ],
+    );
     final column = Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
       children: [
         Flexible(
-          child: SingleChildScrollView(
-            padding: .fromLTRB(edge, 24, edge, 8),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              spacing: 16,
-              children: [
-                Semantics(
-                  header: true,
-                  namesRoute: true,
-                  container: true,
-                  child: DefaultTextStyle(
-                    style: style.texts.heading,
-                    child: title,
-                  ),
-                ),
-                content,
-              ],
-            ),
-          ),
+          child: scrolls
+              ? SingleChildScrollView(padding: padding, child: top)
+              : Padding(padding: padding, child: top),
         ),
         Padding(
           padding: const .fromLTRB(12, 8, 20, 20),
@@ -233,28 +243,63 @@ class RealmDialog extends StatelessWidget {
         ),
       ],
     );
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: 100),
-      // Above the keyboard.
-      padding:
-          MediaQuery.viewInsetsOf(context) +
-          const .symmetric(horizontal: 12, vertical: 16),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minWidth: 280, maxWidth: maxWidth),
-        child: Semantics(
-          role: SemanticsRole.alertDialog,
-          scopesRoute: true,
-          explicitChildNodes: true,
-          child: Container(
-            clipBehavior: .antiAlias,
-            decoration: BoxDecoration(
-              color: style.colors.raised,
-              borderRadius: Leaf.sheet,
-              border: Border.all(color: style.colors.line),
+    return RealmDialogFrame(
+      maxWidth: maxWidth,
+      isAlert: true,
+      child: fillsWidth
+          ? SizedBox(width: maxWidth, child: column)
+          : IntrinsicWidth(child: column),
+    );
+  }
+}
+
+/// The empty leaf of a dialog, for content that is no question: it has a title,
+/// buttons or a list of its own. What names it needs `namesRoute`.
+class RealmDialogFrame extends StatelessWidget {
+  /// Creates a frame around [child], which is as wide as it wants to be.
+  const RealmDialogFrame({
+    required this.child,
+    super.key,
+    this.maxWidth = 560,
+    this.isAlert = false,
+  });
+
+  /// The content.
+  final Widget child;
+
+  /// How wide the dialog can get.
+  final double maxWidth;
+
+  /// Whether screen readers say that this needs an answer.
+  final bool isAlert;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return SafeArea(
+      child: Center(
+        child: AnimatedPadding(
+          duration: const Duration(milliseconds: 100),
+          // Above the keyboard.
+          padding:
+              MediaQuery.viewInsetsOf(context) +
+              const .symmetric(horizontal: 12, vertical: 16),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: 280, maxWidth: maxWidth),
+            child: Semantics(
+              role: isAlert ? SemanticsRole.alertDialog : SemanticsRole.dialog,
+              scopesRoute: true,
+              explicitChildNodes: true,
+              child: Container(
+                clipBehavior: .antiAlias,
+                decoration: BoxDecoration(
+                  color: colors.raised,
+                  borderRadius: Leaf.sheet,
+                  border: Border.all(color: colors.line),
+                ),
+                child: child,
+              ),
             ),
-            child: fillsWidth
-                ? SizedBox(width: maxWidth, child: column)
-                : IntrinsicWidth(child: column),
           ),
         ),
       ),

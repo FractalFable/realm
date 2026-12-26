@@ -95,15 +95,15 @@ class _WreathPainter extends CustomPainter {
 class RealmProgressBar extends StatelessWidget {
   /// Creates a bar that is full at a [value] of 1.
   const RealmProgressBar({
-    required this.value,
     super.key,
+    this.value,
     this.semanticsLabel,
     this.height = 8,
     this.color,
   });
 
-  /// How much is done, from 0 to 1.
-  final double value;
+  /// How much is done, from 0 to 1, or `null` if nobody knows.
+  final double? value;
 
   /// What gets done, for screen readers.
   final String? semanticsLabel;
@@ -118,11 +118,16 @@ class RealmProgressBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     // Nothing out of nothing is not a number.
-    final part = value.isNaN ? 0.0 : value.clamp(0.0, 1.0);
+    final part = switch (value) {
+      null => null,
+      final value when value.isNaN => 0.0,
+      final value => value.clamp(0.0, 1.0),
+    };
+    final own = color ?? colors.brand;
     return Semantics(
       container: true,
       label: semanticsLabel,
-      value: '${(part * 100).round()}%',
+      value: part == null ? null : '${(part * 100).round()}%',
       child: Container(
         height: height,
         clipBehavior: .antiAlias,
@@ -130,18 +135,111 @@ class RealmProgressBar extends StatelessWidget {
           color: colors.sunken,
           borderRadius: Leaf.radius(height),
         ),
-        alignment: AlignmentDirectional.centerStart,
-        child: FractionallySizedBox(
-          widthFactor: part,
-          heightFactor: 1,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: color ?? colors.brand,
-              borderRadius: Leaf.radius(height),
-            ),
-          ),
-        ),
+        child: part == null
+            ? _Drift(color: own)
+            : CustomPaint(
+                // As wide as there is room.
+                size: .infinite,
+                painter: _FillPainter(
+                  0,
+                  part,
+                  color: own,
+                  direction: Directionality.of(context),
+                ),
+              ),
       ),
+    );
+  }
+}
+
+/// Fills the part of a bar from [start] to [end], which go from 0 to 1.
+///
+/// Drawn, because a widget with a part of the width cannot say how wide it is,
+/// which a dialog asks.
+class _FillPainter extends CustomPainter {
+  const _FillPainter(
+    this.start,
+    this.end, {
+    required this.color,
+    required this.direction,
+  });
+
+  final double start;
+  final double end;
+  final Color color;
+  final TextDirection direction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final (left, right) = direction == .ltr
+        ? (start, end)
+        : (1 - end, 1 - start);
+    canvas.drawRRect(
+      Leaf.radius(size.height).toRRect(
+        .fromLTRB(left * size.width, 0, right * size.width, size.height),
+      ),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FillPainter old) =>
+      (old.start, old.end, old.color, old.direction) !=
+      (start, end, color, direction);
+}
+
+/// A part of the bar that drifts from one end to the other, again and again.
+class _Drift extends StatefulWidget {
+  const _Drift({required this.color});
+
+  final Color color;
+
+  @override
+  State<_Drift> createState() => _DriftState();
+}
+
+class _DriftState extends State<_Drift> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    animationBehavior: .preserve,
+    duration: const Duration(milliseconds: 1600),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.repeat().ignore();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isStill = MediaQuery.disableAnimationsOf(context);
+    final direction = Directionality.of(context);
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final start = isStill ? 0.3 : 1.4 * _controller.value - 0.4;
+        return CustomPaint(
+          size: .infinite,
+          painter: _FillPainter(
+            start,
+            start + 0.4,
+            // People who want less motion see it fade instead.
+            color: isStill
+                ? widget.color.withValues(
+                    alpha: 0.4 + 1.2 * (_controller.value - 0.5).abs(),
+                  )
+                : widget.color,
+            direction: direction,
+          ),
+        );
+      },
     );
   }
 }

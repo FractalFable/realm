@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import '../weather_day.dart';
@@ -108,12 +109,12 @@ enum WeatherStrings {
 
 /// A picture of [kind].
 IconData weatherIcon(WeatherKind kind) => switch (kind) {
-  .clear => Icons.wb_sunny_outlined,
-  .partlyCloudy => Icons.cloud_outlined,
-  .cloudy => Icons.cloud,
-  .fog => Icons.foggy,
-  .rain => Icons.umbrella_outlined,
-  .sleet => Icons.cloudy_snowing,
-  .snow => Icons.ac_unit,
-  .thunder => Icons.thunderstorm_outlined,
+  .clear => RealmIcons.sun,
+  .partlyCloudy => RealmIcons.cloudSun,
+  .cloudy => RealmIcons.cloud,
+  .fog => RealmIcons.cloudFog,
+  .rain => RealmIcons.umbrella,
+  .sleet => RealmIcons.cloudSnow,
+  .snow => RealmIcons.snowflake,
+  .thunder => RealmIcons.cloudLightning,
 };

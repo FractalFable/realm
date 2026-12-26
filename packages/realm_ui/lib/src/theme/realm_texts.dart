@@ -54,6 +54,9 @@ class RealmTexts {
   /// The title of a dialog, or of a part of a page.
   TextStyle get heading => _hand(23, 1.25);
 
+  /// A number or a code that has to be read from a step away.
+  TextStyle get figure => _sans(22, weight: .w700, height: 1.25);
+
   /// The name of a card or a row.
   TextStyle get name => _sans(17, weight: .w700, height: 1.3);
 

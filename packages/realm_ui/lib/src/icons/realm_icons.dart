@@ -110,6 +110,7 @@ abstract final class RealmIcons {
   );
   static const cloudSlash = IconData(0xe1b6, fontFamily: _o, fontPackage: _p);
   static const cloudSnow = IconData(0xe1b8, fontFamily: _o, fontPackage: _p);
+  static const cloudSun = IconData(0xe540, fontFamily: _o, fontPackage: _p);
   static const cloudWarning = IconData(0xea98, fontFamily: _o, fontPackage: _p);
   static const coins = IconData(0xe78e, fontFamily: _o, fontPackage: _p);
   static const compass = IconData(0xe1c8, fontFamily: _o, fontPackage: _p);

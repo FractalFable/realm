@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/weather_cubit.dart';
 import 'weather_strings.dart';
@@ -14,10 +15,7 @@ class WeatherFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = WeatherStrings.of(context);
-    final theme = Theme.of(context);
-    final style = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
+    final style = context.texts.small.copyWith(color: context.colors.inkSoft);
     return switch (context.watch<WeatherCubit>().state) {
       WeatherLoading() => const SizedBox.shrink(),
       WeatherReady(:final forecast) => Padding(
@@ -31,7 +29,7 @@ class WeatherFooter extends StatelessWidget {
           Text(strings.failed, style: style),
           Semantics(
             identifier: 'tavern_weather_retry_button',
-            child: TextButton(
+            child: RealmButton.quiet(
               key: const ValueKey('tavern_weather_retry_button'),
               onPressed: context.read<WeatherCubit>().load,
               child: Text(strings.retry),

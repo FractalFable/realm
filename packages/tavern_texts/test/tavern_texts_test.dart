@@ -1,5 +1,5 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -57,15 +57,14 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final shown = {GuestLanguage.en, GuestLanguage.sl};
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildRealmTheme(
-            AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-            brightness: brightness,
-          ),
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+          brightness: brightness,
           home: MediaQuery.withClampedTextScaling(
             minScaleFactor: scale,
-            child: Scaffold(
-              body: SingleChildScrollView(
+            child: RealmPage(
+              child: SingleChildScrollView(
                 child: StatefulBuilder(
                   builder: (context, setState) => MoreLanguages(
                     prefix: 'test',
@@ -83,6 +82,7 @@ void main() {
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       for (final language in ['de', 'it', 'hr']) {
+        await tester.ensureVisible(find.byKey(ValueKey('test_add_$language')));
         await tester.tap(find.byKey(ValueKey('test_add_$language')));
         await tester.pumpAndSettle();
         expect(find.byKey(ValueKey('test_add_$language')), findsNothing);

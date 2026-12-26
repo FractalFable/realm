@@ -33,6 +33,7 @@ export 'src/widgets/tile.dart'
     show
         RealmCheckTile,
         RealmExpansion,
+        RealmRadio,
         RealmRadioTile,
         RealmSwitchTile,
         RealmTile;

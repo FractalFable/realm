@@ -121,6 +121,7 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
               container: true,
               liveRegion: true,
               child: Container(
+                key: const ValueKey('realm_toast'), // For tests.
                 constraints: const BoxConstraints(maxWidth: 560),
                 padding: const .symmetric(horizontal: 20, vertical: 14),
                 decoration: BoxDecoration(

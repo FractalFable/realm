@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -149,6 +150,7 @@ class _Menu<T> extends StatelessWidget {
         ? chosen
         : options.indexWhere((option) => option.isEnabled);
     return Semantics(
+      role: SemanticsRole.menu,
       scopesRoute: true,
       explicitChildNodes: true,
       child: DecoratedBox(
@@ -229,6 +231,7 @@ class _MenuRowState extends State<_MenuRow> {
         : option.icon ?? (widget.hasMarks ? const SizedBox(width: 20) : null);
     final row = MergeSemantics(
       child: Semantics(
+        role: SemanticsRole.menuItem,
         identifier: option.identifier,
         child: RealmPressable(
           key: option.key,
