@@ -8,10 +8,14 @@ import '../services/reservation_service.dart';
 
 /// Registers the routes for reservations. Anybody can ask for a table, and sees
 /// only their own. Everyone who works here sees them all and answers.
+///
+/// While the venue does not want new ones, as [takesNew] says at that moment,
+/// only those that are there already go on: the guests may still come.
 void registerReservationEndpoints(
   RelicApp app,
   ReservationService reservations,
   AuthService auth, {
+  required bool Function() takesNew,
   required RateLimiter reads,
   required bool trustProxy,
 }) {
@@ -21,12 +25,14 @@ void registerReservationEndpoints(
   app
     ..handle(
       getReservationTimes,
-      (_, _) async => Ok(await reservations.times()),
+      (_, _) async => takesNew()
+          ? Ok(await reservations.times())
+          : Err(reservationsTurnedOff),
       limiter: reads,
     )
     ..handle(
       requestReservation,
-      (_, body) => reservations.request(body),
+      (_, body) => reservations.request(body, takesNew: takesNew()),
       limiter: perGuest,
       maxBodyBytes: 4 * 1024,
     )

@@ -342,9 +342,9 @@ void main() {
     await socket.close();
   });
 
-  test('is only there if the venue wants it', () async {
+  test('guests can ask only if the venue wants it', () async {
     venue = await openVenue(postgres, reservations: false);
-    expect((await venue.boss.download(getReservations.path)).status, 404);
+    expect((await venue.guest.download(getReservationTimes.path)).status, 404);
     final bootstrap = await venue.guest.call(getVenueBootstrap, _none);
     expect(bootstrap.valueOrNull!.capabilities.reservationsEnabled, isFalse);
   });

@@ -57,8 +57,8 @@ class _StaffShellState extends State<StaffShell> {
   String _selected = _forEveryone.first.key;
   final _more = MenuController();
 
-  /// Keeps what is on the screen when song requests or reservations are turned on
-  /// or off, which changes what is around it.
+  /// Keeps what is on the screen when song requests are turned on or off, which
+  /// changes what is around it.
   final _inside = GlobalKey();
 
   /// How many buttons fit at the bottom of a phone.
@@ -184,10 +184,7 @@ class _StaffShellState extends State<StaffShell> {
                 ],
                 child: Semantics(
                   identifier: 'tavern_staff_nav_more',
-                  child: MoreIcon(
-                    hasSongs: sections.contains(_songs),
-                    hasReservations: sections.contains(_reservations),
-                  ),
+                  child: MoreIcon(hasSongs: sections.contains(_songs)),
                 ),
               ),
               label: context.staffText('More'),
@@ -203,10 +200,9 @@ class _StaffShellState extends State<StaffShell> {
     child: OrderListener(
       child: BillKeeper(
         child: FiscalKeeper(
-          child: SongKeeper(
-            isOn: widget.bootstrap.capabilities.songRequestsEnabled,
-            child: ReservationKeeper(
-              isOn: widget.bootstrap.capabilities.reservationsEnabled,
+          child: ReservationKeeper(
+            child: SongKeeper(
+              isOn: widget.bootstrap.capabilities.songRequestsEnabled,
               child: ChecklistKeeper(
                 key: _inside,
                 child: Builder(builder: _frame),
@@ -221,9 +217,15 @@ class _StaffShellState extends State<StaffShell> {
   Widget _frame(BuildContext context) {
     final session = context.watch<SessionCubit>().state;
     final isAdmin = session is SignedIn && session.session.role == .admin;
+    // Guests can still come after the venue has turned reservations off.
+    final hasReservations =
+        widget.bootstrap.capabilities.reservationsEnabled ||
+        context.select<StaffReservationsCubit, bool>(
+          (cubit) => cubit.state.hasAny,
+        );
     final sections = [
       ..._forEveryone,
-      if (widget.bootstrap.capabilities.reservationsEnabled) _reservations,
+      if (hasReservations) _reservations,
       if (widget.bootstrap.capabilities.songRequestsEnabled) _songs,
       if (widget.bootstrap.capabilities.aiAssistantEnabled) _assistant,
       if (widget.bootstrap.capabilities.triviaEnabled) _quiz,
@@ -319,12 +321,7 @@ class _StaffShellState extends State<StaffShell> {
                             hasTakeaway:
                                 widget.bootstrap.capabilities.takeawayEnabled,
                           ),
-                          'floor' => FloorSection(
-                            hasReservations: widget
-                                .bootstrap
-                                .capabilities
-                                .reservationsEnabled,
-                          ),
+                          'floor' => const FloorSection(),
                           'reservations' => const StaffReservationsScreen(),
                           'bills' => const BillsScreen(),
                           'menu' => MenuEditing(

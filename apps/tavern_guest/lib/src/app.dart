@@ -169,7 +169,6 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
         capabilities.eventsEnabled,
         capabilities.paymentsEnabled,
         capabilities.venueCodeEnabled,
-        capabilities.reservationsEnabled,
       )),
       providers: [
         BlocProvider(
@@ -194,17 +193,18 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
               return cubit;
             },
           ),
-        if (capabilities.reservationsEnabled)
-          BlocProvider(
-            create: (_) {
-              final cubit = MyReservationsCubit(
-                widget.reservationRepository,
-                widget.reservationTokens,
-              );
-              unawaited(cubit.refresh());
-              return cubit;
-            },
-          ),
+        // Always, because a guest can still have one after the venue has turned
+        // them off.
+        BlocProvider(
+          create: (_) {
+            final cubit = MyReservationsCubit(
+              widget.reservationRepository,
+              widget.reservationTokens,
+            );
+            unawaited(cubit.refresh());
+            return cubit;
+          },
+        ),
         if (_canPlay)
           BlocProvider(
             create: (_) =>
@@ -298,25 +298,43 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                       type: .transparency,
                       child: Column(
                         children: [
-                          Wrap(
-                            alignment: .center,
-                            children: [
-                              OpeningHoursButton(languageCode: languageCode),
-                              if (_venue.capabilities.eventsEnabled)
-                                EventsButton(languageCode: languageCode),
-                              if (_venue.capabilities.reservationsEnabled)
-                                ReservationButton(
-                                  repository: widget.reservationRepository,
-                                  tokens: widget.reservationTokens,
-                                  languageCode: languageCode,
-                                  onOpen: ({required isOpen}) => setState(() {
-                                    _isReserving = isOpen;
-                                    _follow();
-                                  }),
-                                ),
-                              if (_canAskForSongs)
-                                SongsButton(languageCode: languageCode),
-                            ],
+                          Builder(
+                            builder: (context) {
+                              // From before the venue turned them off, also if staff
+                              // have declined it: the guest has to see that.
+                              final hasReservation = context
+                                  .select<MyReservationsCubit, bool>(
+                                    (cubit) =>
+                                        cubit.state.reservations.isNotEmpty,
+                                  );
+                              return Wrap(
+                                alignment: .center,
+                                children: [
+                                  OpeningHoursButton(
+                                    languageCode: languageCode,
+                                  ),
+                                  if (_venue.capabilities.eventsEnabled)
+                                    EventsButton(languageCode: languageCode),
+                                  if (_venue.capabilities.reservationsEnabled ||
+                                      hasReservation)
+                                    ReservationButton(
+                                      takesNew: _venue
+                                          .capabilities
+                                          .reservationsEnabled,
+                                      repository: widget.reservationRepository,
+                                      tokens: widget.reservationTokens,
+                                      languageCode: languageCode,
+                                      onOpen: ({required isOpen}) =>
+                                          setState(() {
+                                            _isReserving = isOpen;
+                                            _follow();
+                                          }),
+                                    ),
+                                  if (_canAskForSongs)
+                                    SongsButton(languageCode: languageCode),
+                                ],
+                              );
+                            },
                           ),
                           if (_canPlay)
                             TriviaButton(languageCode: languageCode),

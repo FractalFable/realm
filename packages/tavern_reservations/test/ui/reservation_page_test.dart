@@ -33,6 +33,7 @@ void main() {
   Future<void> pump(
     WidgetTester tester, {
     String language = 'en',
+    bool takesNew = true,
     Brightness brightness = .light,
     int seed = 0xFF6B2D5C,
     Size size = const Size(390, 1200),
@@ -55,6 +56,7 @@ void main() {
               repository: repository,
               tokens: tokens,
               languageCode: language,
+              takesNew: takesNew,
             ),
           ),
         ),

@@ -13,10 +13,17 @@ import 'reservation_strings.dart';
 /// [MyReservationsCubit] and a [ReservationFormCubit] above it.
 class ReservationPage extends StatefulWidget {
   /// Creates the page in the language [languageCode].
-  const ReservationPage({required this.languageCode, super.key});
+  const ReservationPage({
+    required this.languageCode,
+    required this.takesNew,
+    super.key,
+  });
 
   /// Language of the texts, such as `sl`.
   final String languageCode;
+
+  /// Whether guests can ask for a table now.
+  final bool takesNew;
 
   @override
   State<ReservationPage> createState() => _ReservationPageState();
@@ -117,7 +124,9 @@ class _ReservationPageState extends State<ReservationPage> {
                 if (mine.next != null) Text(strings.follow),
                 const SizedBox(height: 24),
               ],
-              if (hasForm)
+              if (!widget.takesNew)
+                Text(strings.noDays)
+              else if (hasForm)
                 ReservationForm(
                   // Keeps what was typed when something above it changes.
                   key: const ValueKey('tavern_reservations_form'),

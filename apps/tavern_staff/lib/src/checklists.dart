@@ -56,17 +56,10 @@ class ChecklistsIcon extends StatelessWidget {
 /// The icon of "More" on a phone, with what waits in the sections behind it.
 class MoreIcon extends StatelessWidget {
   /// Creates the icon.
-  const MoreIcon({
-    required this.hasSongs,
-    required this.hasReservations,
-    super.key,
-  });
+  const MoreIcon({required this.hasSongs, super.key});
 
   /// Whether the venue takes song requests.
   final bool hasSongs;
-
-  /// Whether guests can ask for a table.
-  final bool hasReservations;
 
   @override
   Widget build(BuildContext context) {
@@ -76,11 +69,9 @@ class MoreIcon extends StatelessWidget {
     final songs = hasSongs
         ? context.select<SongRequestsCubit, int>((cubit) => cubit.state.waiting)
         : 0;
-    final reservations = hasReservations
-        ? context.select<StaffReservationsCubit, int>(
-            (cubit) => cubit.state.waiting,
-          )
-        : 0;
+    final reservations = context.select<StaffReservationsCubit, int>(
+      (cubit) => cubit.state.waiting,
+    );
     final count = checklists + songs + reservations;
     return Badge.count(
       key: const ValueKey('tavern_staff_waiting_more'),

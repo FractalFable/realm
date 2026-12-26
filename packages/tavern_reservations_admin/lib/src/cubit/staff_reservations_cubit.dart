@@ -17,6 +17,9 @@ sealed class StaffReservationsState {
   /// How many guests wait for an answer.
   int get waiting => 0;
 
+  /// Whether there is one that still matters.
+  bool get hasAny => false;
+
   /// The guests that staff expect soon, or that are late, by time.
   List<ReservationDto> get expected => const [];
 }
@@ -67,6 +70,9 @@ final class StaffReservationsReady extends StaffReservationsState {
       (one) => one.at.isAfter(list.now.subtract(const Duration(hours: 12))),
     ),
   );
+
+  @override
+  bool get hasAny => current.isNotEmpty;
 
   @override
   int get waiting => list.reservations

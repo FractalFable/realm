@@ -178,6 +178,8 @@ void main() {
     final state = _ready([old, missed, ana]);
     expect(state.current, [missed, ana]);
     expect(state.waiting, 1); // Nobody can answer the others any more.
+    expect(state.hasAny, isTrue);
+    expect(_ready([old]).hasAny, isFalse);
   });
 
   test('expects those that are late or come this evening', () {

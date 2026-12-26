@@ -190,7 +190,7 @@ export 'src/weather/weather_provider.dart';
 /// With [venueCode], guests at a table need the code that they can read in the
 /// venue, if [capabilities] has it turned on.
 /// Guests anywhere can ask for a table with [reservations], if [capabilities] has
-/// them turned on.
+/// them turned on. Those that are there already go on also while it is off.
 /// Guests at a table can ask for [songs], if [capabilities] has them turned on.
 /// Admins see in [health] whether all of this is working, and turn parts of it
 /// on and off in [features].
@@ -409,11 +409,11 @@ RelicApp createTavernServerApp({
           );
         }
         if (reservations != null) {
-          app.onlyWhile(canReserve, requestReservation.path);
           registerReservationEndpoints(
             app,
             reservations,
             staff.auth,
+            takesNew: canReserve,
             reads: reads(),
             trustProxy: trustProxy,
           );
