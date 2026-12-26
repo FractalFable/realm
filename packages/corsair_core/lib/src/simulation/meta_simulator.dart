@@ -1,0 +1,261 @@
+import 'dart:math' as math;
+
+import 'package:meta/meta.dart';
+
+import '../card_catalog.dart';
+import '../deck.dart';
+import '../game_state.dart';
+import '../solo_bot.dart';
+import 'match_simulation.dart';
+
+/// How one deck did against one other deck.
+@immutable
+class const MatchupRecord({
+  /// Matches won when this deck took the first turn.
+  final int winsGoingFirst = 0,
+  final int lossesGoingFirst = 0,
+
+  /// Matches won when the other deck took the first turn.
+  final int winsGoingSecond = 0,
+  final int lossesGoingSecond = 0,
+
+  /// Matches that were stopped without a winner. They count as half a win.
+  final int unfinished = 0,
+
+  /// Turns of all matches together.
+  final int totalTurns = 0,
+}) {
+  int get wins => winsGoingFirst + winsGoingSecond;
+  int get losses => lossesGoingFirst + lossesGoingSecond;
+  int get games => wins + losses + unfinished;
+
+  /// Share of matches won, from 0 to 1, or 0.5 before the first match.
+  double get winRate => games == 0 ? 0.5 : (wins + unfinished / 2) / games;
+
+  double get averageTurns => games == 0 ? 0 : totalTurns / games;
+
+  /// Range that holds the real win rate with 95% confidence (Wilson interval).
+  ({double low, double high}) get winRateRange {
+    if (games == 0) {
+      return (low: 0, high: 1);
+    }
+    const z = 1.96;
+    final n = games;
+    final scale = 1 + z * z / n;
+    final middle = (winRate + z * z / (2 * n)) / scale;
+    final reach =
+        z *
+        math.sqrt(winRate * (1 - winRate) / n + z * z / (4 * n * n)) /
+        scale;
+    return (
+      low: math.max(0, middle - reach),
+      high: math.min(1, middle + reach),
+    );
+  }
+
+  /// This record with one more [match], in which this deck went first or not.
+  MatchupRecord add(SimulatedMatch match, {required bool wentFirst}) {
+    final winner = match.winner;
+    final won = winner == (wentFirst ? PlayerSeat.p1 : PlayerSeat.p2);
+    final lost = winner != null && !won;
+    return MatchupRecord(
+      winsGoingFirst: winsGoingFirst + (wentFirst && won ? 1 : 0),
+      lossesGoingFirst: lossesGoingFirst + (wentFirst && lost ? 1 : 0),
+      winsGoingSecond: winsGoingSecond + (!wentFirst && won ? 1 : 0),
+      lossesGoingSecond: lossesGoingSecond + (!wentFirst && lost ? 1 : 0),
+      unfinished: unfinished + (winner == null ? 1 : 0),
+      totalTurns: totalTurns + match.turns,
+    );
+  }
+
+  /// The same matches from the other deck's side.
+  MatchupRecord get reversed => MatchupRecord(
+    winsGoingFirst: lossesGoingSecond,
+    lossesGoingFirst: winsGoingSecond,
+    winsGoingSecond: lossesGoingFirst,
+    lossesGoingSecond: winsGoingFirst,
+    unfinished: unfinished,
+    totalTurns: totalTurns,
+  );
+}
+
+/// A deck of the meta, and how often it is met.
+@immutable
+class const MetaDeck({
+  required final DeckList deck,
+
+  /// Share of players with this deck, relative to the other decks.
+  final int weight = 1,
+});
+
+/// Matchups between all decks of a meta. A deck is named by its position in
+/// [decks], because two decks may have the same name.
+@immutable
+class MetaReport {
+  MetaReport({
+    required List<MetaDeck> decks,
+    required List<List<MatchupRecord>> records,
+    required this.gamesPerMatchup,
+  }) : decks = List.unmodifiable(decks),
+       _records = [for (final row in records) List.unmodifiable(row)];
+
+  final List<MetaDeck> decks;
+
+  /// Matches that each pair of decks plays when the simulation is complete.
+  final int gamesPerMatchup;
+
+  final List<List<MatchupRecord>> _records;
+
+  /// How [deck] did against [opponent]. Empty for a deck against itself, which
+  /// is always even.
+  MatchupRecord matchup(int deck, int opponent) => _records[deck][opponent];
+
+  /// Matches played so far.
+  int get gamesPlayed {
+    var games = 0;
+    for (var i = 0; i < decks.length; i++) {
+      for (var j = i + 1; j < decks.length; j++) {
+        games += matchup(i, j).games;
+      }
+    }
+    return games;
+  }
+
+  /// Matches played when the simulation is complete.
+  int get totalGames =>
+      decks.length * (decks.length - 1) ~/ 2 * gamesPerMatchup;
+
+  /// Expected win rate of [deck] against a random player of this meta, who may
+  /// have the same deck.
+  double winRate(int deck) {
+    var sum = 0.0;
+    var weights = 0;
+    for (var i = 0; i < decks.length; i++) {
+      sum += decks[i].weight * matchup(deck, i).winRate;
+      weights += decks[i].weight;
+    }
+    return weights == 0 ? 0.5 : sum / weights;
+  }
+
+  /// Positions in [decks], best win rate first.
+  List<int> get ranking =>
+      [for (var i = 0; i < decks.length; i++) i]..sort((a, b) {
+        final byWinRate = winRate(b).compareTo(winRate(a));
+        return byWinRate != 0 ? byWinRate : a.compareTo(b);
+      });
+}
+
+/// Lets every deck of a meta play against every other one.
+class MetaSimulator {
+  /// Throws [ArgumentError] for fewer than two decks, a deck that is not legal,
+  /// a negative weight, or an odd or too small [gamesPerMatchup].
+  MetaSimulator({
+    required this.catalog,
+    required List<MetaDeck> decks,
+    this.gamesPerMatchup = 200,
+    this.difficulty = .tactical,
+    this.seed = 1,
+    GameFormat? format,
+  }) : decks = List.unmodifiable(decks) {
+    if (decks.length < 2) {
+      throw ArgumentError.value(decks.length, 'decks', 'Need at least two.');
+    }
+    if (gamesPerMatchup < 2 || gamesPerMatchup.isOdd) {
+      throw ArgumentError.value(
+        gamesPerMatchup,
+        'gamesPerMatchup',
+        'Must be even, so that both decks go first equally often.',
+      );
+    }
+    checkMetaDecks(decks, catalog, format: format);
+  }
+
+  final CardCatalog catalog;
+  final List<MetaDeck> decks;
+  final int gamesPerMatchup;
+  final BotDifficulty difficulty;
+  final int seed;
+
+  /// Plays the matches one pair at a time and gives the report so far after
+  /// each. The caller sets the pace, and stops by not asking for more.
+  ///
+  /// All matchups advance together, so an early report is rough but complete.
+  Iterable<MetaReport> run() sync* {
+    final n = decks.length;
+    final records = [
+      for (var i = 0; i < n; i++) List.filled(n, const MatchupRecord()),
+    ];
+    for (var round = 0; round < gamesPerMatchup ~/ 2; round++) {
+      for (var i = 0; i < n; i++) {
+        for (var j = i + 1; j < n; j++) {
+          final record = playPair(
+            catalog,
+            deck: decks[i].deck,
+            opponent: decks[j].deck,
+            seed: simulationSeed(seed, round * n * n + i * n + j),
+            difficulty: difficulty,
+            record: records[i][j],
+          );
+          records[i][j] = record;
+          records[j][i] = record.reversed;
+          yield MetaReport(
+            decks: decks,
+            records: records,
+            gamesPerMatchup: gamesPerMatchup,
+          );
+        }
+      }
+    }
+  }
+}
+
+/// Plays two matches, in which each deck goes first once, and adds them to
+/// [record].
+MatchupRecord playPair(
+  CardCatalog catalog, {
+  required DeckList deck,
+  required DeckList opponent,
+  required int seed,
+  required BotDifficulty difficulty,
+  MatchupRecord record = const MatchupRecord(),
+}) => record
+    .add(
+      simulateMatch(
+        catalog,
+        first: deck,
+        second: opponent,
+        seed: seed,
+        difficulty: difficulty,
+      ),
+      wentFirst: true,
+    )
+    .add(
+      simulateMatch(
+        catalog,
+        first: opponent,
+        second: deck,
+        seed: seed,
+        difficulty: difficulty,
+      ),
+      wentFirst: false,
+    );
+
+/// Throws [ArgumentError] if a deck is not legal, or if no deck has a weight.
+void checkMetaDecks(
+  List<MetaDeck> decks,
+  CardCatalog catalog, {
+  GameFormat? format,
+}) {
+  for (final MetaDeck(:deck, :weight) in decks) {
+    if (weight < 0) {
+      throw ArgumentError.value(weight, 'weight', 'Must not be negative.');
+    }
+    final issues = validateDeck(deck, catalog, format: format);
+    if (issues.isNotEmpty) {
+      throw ArgumentError('${deck.name}: ${issues.first.message}');
+    }
+  }
+  if (decks.every((d) => d.weight == 0)) {
+    throw ArgumentError('No deck of the meta has a weight.');
+  }
+}
