@@ -34,6 +34,7 @@ class DeckHeader extends StatelessWidget {
     required this.onImportExport,
     required this.onPlaySolo,
     required this.onSelectForOnline,
+    required this.onShowMissing,
     super.key,
   });
 
@@ -63,6 +64,9 @@ class DeckHeader extends StatelessWidget {
 
   /// Picks the deck for online play, or `null` where that is not possible.
   final void Function(SavedDeckDto deck)? onSelectForOnline;
+
+  /// Shows which cards the player lacks, or `null` where nobody knows.
+  final void Function(DeckList deck)? onShowMissing;
 
   Future<void> _confirmDelete(BuildContext context) async {
     final cubit = context.read<DeckBuilderCubit>();
@@ -157,6 +161,13 @@ class DeckHeader extends StatelessWidget {
             RealmIcons.arrowsDownUp,
             onImportExport,
           ),
+          if (onShowMissing case final show?)
+            _action(
+              'missing',
+              'Missing Cards',
+              RealmIcons.listChecks,
+              () => show(state.toDeckList()),
+            ),
           if (onSelectForOnline != null && (isStacked || !showsOnline))
             _action('select_online', 'Use Online', RealmIcons.globe, useOnline),
           RealmOption(

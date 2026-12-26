@@ -660,6 +660,7 @@ class CardDetailSheet extends StatelessWidget {
     required this.card,
     super.key,
     this.catalog,
+    this.actions,
     this.onClose,
   });
 
@@ -669,6 +670,9 @@ class CardDetailSheet extends StatelessWidget {
   /// Optional catalog for resolving image URIs, resource labels, and legality.
   final CardCatalog? catalog;
 
+  /// What the player can do with the card, below its picture.
+  final Widget? actions;
+
   /// Optional close callback (defaults to [Navigator.maybePop]).
   final VoidCallback? onClose;
 
@@ -677,6 +681,7 @@ class CardDetailSheet extends StatelessWidget {
     BuildContext context, {
     required CardDefinition card,
     CardCatalog? catalog,
+    Widget? actions,
   }) => showRealmDialog<void>(
     context: context,
     builder: (dialogContext) => SafeArea(
@@ -694,6 +699,7 @@ class CardDetailSheet extends StatelessWidget {
               child: CardDetailSheet(
                 card: card,
                 catalog: catalog,
+                actions: actions,
                 onClose: () => Navigator.of(dialogContext).pop(),
               ),
             ),
@@ -821,6 +827,7 @@ class CardDetailSheet extends StatelessWidget {
                           ),
                       ],
                     ),
+                    ?actions,
                     if (card.isUnscripted)
                       DecoratedBox(
                         key: const ValueKey('corsair_card_unscripted_banner'),

@@ -5,6 +5,7 @@ import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -397,11 +398,18 @@ void main() {
         remote: server,
         accountDecks: copy,
         localMatches: LocalMatchStore(storage),
+        cardLists: SyncedCardListRepository(
+          remote: FakeCardLists(),
+          storage: storage,
+          accountId: () => null,
+        ),
       );
       final deck = (await FakeDeckRepository().listDecks()).valueOrNull!.first;
       void keep(String owner) {
         copy.save(owner, [deck]);
-        storage.write('local_match.soloBot', '{}');
+        storage
+          ..write('local_match.soloBot', '{}')
+          ..write('card_lists.account', '{}');
       }
 
       Future<String> register() async => (await auth.register(
@@ -479,6 +487,7 @@ void main() {
           catalogRepository: offline.catalogRepository,
           deckRepository: offline.deckRepository,
           lobbyRepository: offline.lobbyRepository,
+          cardListRepository: offline.cardListRepository,
           authRepository: OfflineFallbackAuthRepository(
             remote: server,
             sessionStatus: status,
@@ -498,6 +507,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(again, findsNothing);
     expect(signIn, findsOneWidget);
+  });
+
+  testWidgets('lists changed after a start without a connection are sent', (
+    tester,
+  ) async {
+    const session = SessionDto(
+      accountId: 'ana',
+      email: 'ana@example.com',
+      role: .member,
+      idleMinutes: 60,
+    );
+    final server = FakeCardLists();
+    final offline = ApiError(code: .networkError, message: 'Offline.');
+    await SyncedCardListRepository(
+      remote: server,
+      storage: storage,
+      accountId: () => 'ana',
+    ).load();
+
+    final status = CorsairSessionStatus();
+    addTearDown(status.dispose);
+    final auth = FakePlayerAuthRepository(session: session)
+      ..errors['loadConfig'] = [offline]
+      ..errors['resumeSession'] = [offline];
+    final parts = CorsairDependencies.offline();
+    addTearDown(parts.onDispose!);
+    server.error = offline;
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: CorsairDependencies(
+          catalogRepository: parts.catalogRepository,
+          deckRepository: parts.deckRepository,
+          lobbyRepository: parts.lobbyRepository,
+          authRepository: OfflineFallbackAuthRepository(remote: auth),
+          cardListRepository: SyncedCardListRepository(
+            remote: server,
+            storage: storage,
+            accountId: () => status.accountId,
+          ),
+          sessionStatus: status,
+        ),
+        initialLocation: CorsairRoutes.cardLists,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final lists = tester
+        .element(find.byType(CardListsScreen))
+        .read<CardListsCubit>();
+    await lists.step('EX01-001', wanted: 1);
+    await tester.pumpAndSettle();
+    expect(server.sent, isEmpty);
+
+    server.error = null;
+    await tester.tap(find.byKey(const ValueKey('corsair_lists_send')));
+    await tester.pumpAndSettle();
+    expect(server.lists['EX01-001'].wanted, 1);
+    expect(lists.state, CardListsReady(server.lists));
   });
 
   group('a solo match', () {

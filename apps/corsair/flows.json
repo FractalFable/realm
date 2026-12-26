@@ -269,6 +269,54 @@
         "--absent",
         "Stop"
       ]
+    },
+    {
+      "name": "card_lists_from_catalog",
+      "args": [
+        "--tap",
+        "corsair_nav_catalog",
+        "--tap",
+        "corsair_card_EX01-002",
+        "--tap",
+        "corsair_lists_card_wanted_more",
+        "--tap",
+        "corsair_lists_card_wanted_more",
+        "--tap",
+        "corsair_card_detail_close",
+        "--tap",
+        "corsair_catalog_lists_button",
+        "--tap",
+        "corsair_lists_buy_want_EX01-002",
+        "--tap",
+        "corsair_lists_tab_buy",
+        "--tap",
+        "corsair_lists_got_one_buy_EX01-002",
+        "--expect",
+        "Buy (1)",
+        "--expect",
+        "Owned (1)"
+      ]
+    },
+    {
+      "name": "missing_cards_of_a_deck",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_more_button",
+        "--tap",
+        "corsair_decks_missing_button",
+        "--tap",
+        "corsair_lists_missing_buy",
+        "--tap",
+        "corsair_nav_catalog",
+        "--tap",
+        "corsair_catalog_lists_button",
+        "--tap",
+        "corsair_lists_tab_buy",
+        "--expect",
+        "Buy (51)"
+      ]
     }
   ]
 }

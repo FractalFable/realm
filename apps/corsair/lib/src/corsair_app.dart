@@ -4,6 +4,7 @@ import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -70,6 +71,7 @@ class _CorsairAppState extends State<CorsairApp> {
   late final CatalogCubit _catalogCubit;
   late final PlayerAuthCubit _authCubit;
   late final LobbyCubit _lobbyCubit;
+  late final CardListsCubit _cardListsCubit;
   late DeckBuilderCubit _deckBuilderCubit;
   late TableCubit _tableCubit;
   late MetaCubit _metaCubit;
@@ -78,6 +80,9 @@ class _CorsairAppState extends State<CorsairApp> {
   StreamSubscription<CatalogState>? _catalogSubscription;
   StreamSubscription<PlayerAuthState>? _authSubscription;
   String? _lastSignedInAccountId;
+
+  /// Another device can have changed the lists while this one was put away.
+  late final AppLifecycleListener _lifecycle;
 
   AppBranding get _branding =>
       widget.dependencies.branding ?? defaultCorsairBranding();
@@ -139,7 +144,19 @@ class _CorsairAppState extends State<CorsairApp> {
           ),
           GoRoute(
             path: CorsairRoutes.catalog,
-            builder: (_, _) => const CatalogScreen(),
+            builder: (_, _) => CatalogScreen(
+              headerAction: _CardListsButton(
+                onPressed: () => _router.go(CorsairRoutes.cardLists),
+              ),
+              cardActions: (card) => CardCountsEditor(card: card),
+            ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.cardLists,
+            builder: (_, _) => CardListsScreen(
+              catalog: _activeCatalog,
+              onOpenCatalog: () => _router.go(CorsairRoutes.catalog),
+            ),
           ),
           GoRoute(
             path: CorsairRoutes.auth,
@@ -239,6 +256,10 @@ class _CorsairAppState extends State<CorsairApp> {
     _catalogCubit = CatalogCubit(deps.catalogRepository);
     _authCubit = PlayerAuthCubit(deps.authRepository);
     _lobbyCubit = LobbyCubit(deps.lobbyRepository);
+    _cardListsCubit = CardListsCubit(
+      deps.cardListRepository,
+      resumeSession: _authCubit.resume,
+    );
     _deckBuilderCubit = DeckBuilderCubit(
       repository: deps.deckRepository,
       catalog: _activeCatalog,
@@ -250,6 +271,9 @@ class _CorsairAppState extends State<CorsairApp> {
     );
     _metaCubit = _newMetaCubit(_deckBuilderCubit);
 
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_cardListsCubit.refresh()),
+    );
     _catalogSubscription = _catalogCubit.stream.listen(_onCatalogStateChanged);
     _authSubscription = _authCubit.stream.listen(_onAuthStateChanged);
 
@@ -257,6 +281,7 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_authCubit.bootstrap());
     unawaited(_deckBuilderCubit.load());
     unawaited(_lobbyCubit.load());
+    unawaited(_cardListsCubit.load());
   }
 
   /// A simulator that follows the saved decks of [decks].
@@ -287,10 +312,12 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_catalogSubscription?.cancel());
     unawaited(_authSubscription?.cancel());
     unawaited(_decksSubscription?.cancel());
+    _lifecycle.dispose();
     _router.dispose();
     unawaited(_catalogCubit.close());
     unawaited(_authCubit.close());
     unawaited(_lobbyCubit.close());
+    unawaited(_cardListsCubit.close());
     unawaited(_deckBuilderCubit.close());
     unawaited(_tableCubit.close());
     unawaited(_metaCubit.close());
@@ -357,6 +384,7 @@ class _CorsairAppState extends State<CorsairApp> {
     _metaCubit.reset();
     unawaited(_deckBuilderCubit.load());
     unawaited(_lobbyCubit.load());
+    unawaited(_cardListsCubit.load());
   }
 
   void _onSelectTab(CorsairTab tab) {
@@ -457,6 +485,7 @@ class _CorsairAppState extends State<CorsairApp> {
           BlocProvider<CatalogCubit>.value(value: _catalogCubit),
           BlocProvider<PlayerAuthCubit>.value(value: _authCubit),
           BlocProvider<LobbyCubit>.value(value: _lobbyCubit),
+          BlocProvider<CardListsCubit>.value(value: _cardListsCubit),
           BlocProvider<DeckBuilderCubit>.value(value: _deckBuilderCubit),
           BlocProvider<TableCubit>.value(value: _tableCubit),
           BlocProvider<MetaCubit>.value(value: _metaCubit),
@@ -698,6 +727,27 @@ class _DecksTabView extends StatelessWidget {
     catalog: catalog,
     onPlaySolo: onPlaySolo,
     onSelectForOnline: onSelectForOnline,
+    onShowMissing: (deck) => unawaited(
+      showMissingCardsDialog(context, deck: deck, catalog: catalog),
+    ),
+  );
+}
+
+/// The way from the catalog to the player's lists.
+class _CardListsButton extends StatelessWidget {
+  const _CardListsButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    identifier: 'corsair_catalog_lists_button',
+    child: RealmButton.soft(
+      key: const ValueKey('corsair_catalog_lists_button'),
+      onPressed: onPressed,
+      icon: const Icon(RealmIcons.listChecks),
+      child: const Text('My Lists'),
+    ),
   );
 }
 

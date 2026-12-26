@@ -69,6 +69,31 @@ class PlayerAuthCubit extends Cubit<PlayerAuthState> {
     }
   }
 
+  /// Signs the player in again if their session still goes on, for example when
+  /// the app started without a connection. Otherwise nothing changes.
+  Future<void> resume() async {
+    final signedOut = state;
+    if (signedOut is! PlayerAuthSignedOut || signedOut.busy) {
+      return;
+    }
+    final turn = ++_turn;
+    final session = (await _repository.resumeSession()).valueOrNull;
+    if (session == null || _isStale(turn)) {
+      return;
+    }
+    final profile = (await _repository.loadProfile()).valueOrNull;
+    if (profile == null || _isStale(turn)) {
+      return;
+    }
+    emit(
+      PlayerAuthSignedIn(
+        config: signedOut.config,
+        session: session,
+        profile: profile,
+      ),
+    );
+  }
+
   /// Signs in with [email] and [password] and loads the player's profile.
   Future<void> signIn({required String email, required String password}) async {
     final turn = ++_turn;

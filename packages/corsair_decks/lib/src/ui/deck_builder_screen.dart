@@ -32,6 +32,7 @@ class DeckBuilderScreen extends StatefulWidget {
     super.key,
     this.onPlaySolo,
     this.onSelectForOnline,
+    this.onShowMissing,
   });
 
   /// Active card catalog used to browse cards and resolve metadata.
@@ -43,6 +44,10 @@ class DeckBuilderScreen extends StatefulWidget {
   /// Optional callback invoked when the player selects a saved legal deck for
   /// online play.
   final void Function(SavedDeckDto deck)? onSelectForOnline;
+
+  /// Optional callback that shows which cards of the open deck the player does
+  /// not own.
+  final void Function(DeckList deck)? onShowMissing;
 
   @override
   State<DeckBuilderScreen> createState() => _DeckBuilderScreenState();
@@ -163,6 +168,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                 onImportExport: () => _handleImportExport(context),
                 onPlaySolo: widget.onPlaySolo,
                 onSelectForOnline: widget.onSelectForOnline,
+                onShowMissing: widget.onShowMissing,
               ),
               if (state.statusMessage case final message?)
                 _StatusBanner(message: message),

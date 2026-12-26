@@ -21,6 +21,9 @@ abstract final class CorsairRoutes {
   /// Meta simulator, where decks play each other and improve.
   static const String meta = '/meta';
 
+  /// The cards that the player owns, wants, and plans to buy.
+  static const String cardLists = '/catalog/lists';
+
   /// Offline match playmat against the built-in solo bot.
   static const String playSolo = '/play/solo';
 
@@ -158,6 +161,9 @@ extension CorsairNavigation on BuildContext {
 
   /// Navigates to the Catalog tab.
   void goCorsairCatalog() => go(CorsairRoutes.catalog);
+
+  /// Navigates to the player's card lists.
+  void goCorsairCardLists() => go(CorsairRoutes.cardLists);
 
   /// Navigates to the Solo Bot playmat, optionally configuring decks and
   /// [difficulty].

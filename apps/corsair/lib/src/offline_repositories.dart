@@ -5,6 +5,7 @@ import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -56,6 +57,7 @@ final class CorsairDependencies {
     required this.deckRepository,
     required this.authRepository,
     required this.lobbyRepository,
+    required this.cardListRepository,
     this.initialCatalog,
     this.matchRepository,
     this.localMatches,
@@ -71,6 +73,7 @@ final class CorsairDependencies {
     DeckRepository? deckRepository,
     PlayerAuthRepository? authRepository,
     LobbyRepository? lobbyRepository,
+    CardListRepository? cardListRepository,
     MatchSessionRepository? matchRepository,
     LocalMatchStore? localMatches,
     AppBranding? branding,
@@ -89,6 +92,7 @@ final class CorsairDependencies {
           deckRepository ?? LocalDeckRepository(catalog: defaultCatalog),
       authRepository: authRepository ?? FakePlayerAuthRepository(),
       lobbyRepository: fakeLobby,
+      cardListRepository: cardListRepository ?? FakeCardListRepository(),
       matchRepository: fakeMatch,
       localMatches: localMatches,
       branding: branding,
@@ -127,6 +131,11 @@ final class CorsairDependencies {
     final localDecks = LocalDeckRepository(catalog: catalog, storage: storage);
     final accountDecks = AccountDeckCopy(storage);
     final localMatches = LocalMatchStore(storage);
+    final cardLists = SyncedCardListRepository(
+      remote: ApiCardLists(api),
+      storage: storage,
+      accountId: () => sessionStatus.accountId,
+    );
     final lobbyRepository = OfflineFallbackLobbyRepository(
       remote: ApiLobbyRepository(api: api, live: live),
       sessionStatus: sessionStatus,
@@ -150,8 +159,10 @@ final class CorsairDependencies {
         accountDecks: accountDecks,
         localMatches: localMatches,
         sessionStatus: sessionStatus,
+        cardLists: cardLists,
       ),
       lobbyRepository: lobbyRepository,
+      cardListRepository: cardLists,
       matchRepository: matchRepository,
       localMatches: localMatches,
       branding: branding,
@@ -179,6 +190,9 @@ final class CorsairDependencies {
 
   /// Multiplayer rooms, matchmaking, replays, and live signal gateway.
   final LobbyRepository lobbyRepository;
+
+  /// The cards that the player owns, wants, and plans to buy.
+  final CardListRepository cardListRepository;
 
   /// Optional WebSocket transport for authoritative online matches.
   final MatchSessionRepository? matchRepository;
@@ -342,10 +356,12 @@ final class const OfflineFallbackAuthRepository({
   final AccountDeckCopy? accountDecks,
   final LocalMatchStore? localMatches,
   final CorsairSessionStatus? sessionStatus,
+  final SyncedCardListRepository? cardLists,
 }) implements PlayerAuthRepository {
   void _forget() {
     accountDecks?.forget();
     localMatches?.forgetAll();
+    cardLists?.forgetAccount();
   }
 
   /// Remembers whether the server answered, whatever it said.
