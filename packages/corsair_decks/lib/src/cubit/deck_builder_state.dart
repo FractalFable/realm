@@ -115,6 +115,26 @@ final class DeckBuilderReady extends DeckBuilderState {
     return null;
   }
 
+  /// Whether this differs from what is saved, in any order of its cards.
+  bool get hasUnsavedChanges {
+    final saved = activeSavedDeck;
+    return saved == null ||
+        saved.name != draftName ||
+        !hasSameCards(saved.leaderId, saved.mainDeck);
+  }
+
+  /// Whether the deck has this leader and these cards, in any order.
+  bool hasSameCards(String leaderId, List<DeckEntry> entries) {
+    Map<String, int> counts(List<DeckEntry> entries) => {
+      for (final entry in entries) entry.cardId: entry.count,
+    };
+    final own = counts(this.entries);
+    final other = counts(entries);
+    return this.leaderId == leaderId &&
+        own.length == other.length &&
+        own.entries.every((entry) => other[entry.key] == entry.value);
+  }
+
   /// Returns the current copy count of exact printing [cardId] in [entries].
   int countOf(String cardId) {
     final normalized = cardId.trim().toUpperCase();

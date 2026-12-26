@@ -165,6 +165,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(_key('corsair_decks_deck_chip_starter-blue'));
     await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_decks_leave_discard'));
+    await tester.pumpAndSettle();
     expect(find.text('50/50 Legal · Saved'), findsOneWidget);
   });
 

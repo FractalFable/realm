@@ -25,6 +25,21 @@
       ]
     },
     {
+      "name": "asks_before_losing_deck_changes",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_pool_remove_EX01-002",
+        "--tap",
+        "corsair_decks_deck_picker",
+        "--tap",
+        "corsair_decks_deck_chip_starter-blue",
+        "--expect",
+        "Save your changes?"
+      ]
+    },
+    {
       "name": "import_decklist",
       "args": [
         "--tap",

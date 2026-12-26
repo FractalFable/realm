@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -630,10 +632,12 @@ class _LeaderOptionCard extends StatelessWidget {
 
 /// Opens the Import / Export Text decklist dialog using `<count>x<cardId>`
 /// lines (e.g. `1xEX01-001\n4xEX01-002`) or versioned `CSR1.` share codes.
+///
+/// [onImport] returns `null` if the player decides not to import after all.
 Future<void> showImportExportDialog(
   BuildContext context, {
   required String initialText,
-  required DeckParseResult Function(String text) onImport,
+  required FutureOr<DeckParseResult?> Function(String text) onImport,
   String? initialShareCode,
 }) => showRealmDialog<void>(
   context: context,
@@ -653,7 +657,7 @@ class _ImportExportDialog extends StatefulWidget {
 
   final String initialText;
   final String? initialShareCode;
-  final DeckParseResult Function(String text) onImport;
+  final FutureOr<DeckParseResult?> Function(String text) onImport;
 
   @override
   State<_ImportExportDialog> createState() => _ImportExportDialogState();
@@ -720,8 +724,11 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
     });
   }
 
-  void _handleImport(String rawInput) {
-    final result = widget.onImport(rawInput);
+  Future<void> _handleImport(String rawInput) async {
+    final result = await widget.onImport(rawInput);
+    if (result == null || !mounted) {
+      return;
+    }
     if (result.deck != null && result.issues.isEmpty) {
       Navigator.of(context).pop();
       return;
@@ -783,7 +790,8 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
                   identifier: 'corsair_decks_import_code_button',
                   child: RealmButton.soft(
                     key: const ValueKey('corsair_decks_import_code_button'),
-                    onPressed: () => _handleImport(_shareCodeController.text),
+                    onPressed: () =>
+                        unawaited(_handleImport(_shareCodeController.text)),
                     child: const Text('Import Code'),
                   ),
                 ),
@@ -889,7 +897,7 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
           identifier: 'corsair_decks_apply_import_button',
           child: RealmButton(
             key: const ValueKey('corsair_decks_apply_import_button'),
-            onPressed: () => _handleImport(_controller.text),
+            onPressed: () => unawaited(_handleImport(_controller.text)),
             child: const Text('Import'),
           ),
         ),

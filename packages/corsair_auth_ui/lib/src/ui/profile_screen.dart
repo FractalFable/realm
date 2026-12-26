@@ -16,7 +16,11 @@ import 'player_avatar_badge.dart';
 /// Expects a [PlayerAuthCubit] above it in the widget tree.
 class CorsairProfileScreen extends StatefulWidget {
   /// Creates a Corsair player profile screen.
-  const CorsairProfileScreen({super.key});
+  const CorsairProfileScreen({super.key, this.confirmSignOut});
+
+  /// Asks, if there is a reason to, before the player signs out. Without it, or
+  /// when it returns `true`, they do.
+  final Future<bool> Function()? confirmSignOut;
 
   @override
   State<CorsairProfileScreen> createState() => _CorsairProfileScreenState();
@@ -37,6 +41,13 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
     _handleController.dispose();
     _seedController.dispose();
     super.dispose();
+  }
+
+  Future<void> _signOut() async {
+    final cubit = context.read<PlayerAuthCubit>();
+    if (await widget.confirmSignOut?.call() ?? true) {
+      await cubit.signOut();
+    }
   }
 
   void _syncFromProfile(PlayerProfileDto profile) {
@@ -328,11 +339,7 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                     identifier: 'corsair_profile_sign_out_button',
                     child: RealmButton.outline(
                       key: const ValueKey('corsair_profile_sign_out_button'),
-                      onPressed: isSaving
-                          ? null
-                          : () => unawaited(
-                              context.read<PlayerAuthCubit>().signOut(),
-                            ),
+                      onPressed: isSaving ? null : () => unawaited(_signOut()),
                       icon: const Icon(RealmIcons.signOut),
                       child: const Text('Sign Out'),
                     ),

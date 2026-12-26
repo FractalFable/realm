@@ -393,6 +393,157 @@ void main() {
       expect(cubit.state, isA<DeckBuilderReady>());
     });
 
+    group('unsaved changes', () {
+      DeckBuilderReady ready(DeckBuilderCubit cubit) =>
+          cubit.state as DeckBuilderReady;
+
+      Future<DeckBuilderCubit> build([DeckRepository? repository]) async {
+        final cubit = DeckBuilderCubit(
+          repository: repository ?? buildRepo(),
+          catalog: catalog,
+        );
+        addTearDown(cubit.close);
+        await cubit.load();
+        return cubit;
+      }
+
+      test('are work to lose, but an untouched new deck is not', () async {
+        final cubit = await build();
+        expect(cubit.hasWorkToLose, isFalse);
+        cubit.removeCard('EX01-002');
+        expect(cubit.hasWorkToLose, isTrue);
+        cubit.addCard('EX01-002');
+        expect(cubit.hasWorkToLose, isFalse);
+        cubit.createNewDeck(.blue);
+        expect(cubit.hasWorkToLose, isFalse);
+        cubit.setDeckName('Harbor Watch');
+        expect(cubit.hasWorkToLose, isTrue);
+      });
+
+      test('stay when the decks load again', () async {
+        final cubit = await build();
+        final id = ready(cubit).activeDeckId;
+        cubit.removeCard('EX01-002');
+        final loading = cubit.load();
+        expect(cubit.hasWorkToLose, isTrue);
+        // Twice at once, as when the app starts.
+        await Future.wait([loading, cubit.load()]);
+        expect(ready(cubit).activeDeckId, id);
+        expect(ready(cubit).totalMainDeckCards, 49);
+        expect(ready(cubit).isLegal, isFalse);
+
+        await cubit.load(keepsChanges: false);
+        expect(ready(cubit).totalMainDeckCards, 50);
+        expect(cubit.hasWorkToLose, isFalse);
+      });
+
+      test('stay after a load that failed', () async {
+        final repo = buildRepo();
+        final cubit = await build(repo);
+        cubit.removeCard('EX01-002');
+        repo.listError = ApiError(code: .networkError, message: 'Gone');
+        await cubit.load();
+        expect(cubit.state, isA<DeckBuilderFailure>());
+        repo.listError = null;
+        await cubit.load();
+        expect(ready(cubit).totalMainDeckCards, 49);
+      });
+
+      test('become a new deck when their saved one is gone', () async {
+        var decks = (await buildRepo().listDecks()).valueOrNull!;
+        final cubit = await build(
+          _SequencedDeckRepository(onList: () async => Ok(decks)),
+        );
+        cubit.removeCard('EX01-002');
+        decks = [decks.last];
+        await cubit.load();
+        expect(ready(cubit).activeDeckId, isNull);
+        expect(ready(cubit).totalMainDeckCards, 49);
+      });
+
+      test('move to a cubit with other cards', () async {
+        final cubit = await build();
+        cubit.removeCard('EX01-002');
+        final next = DeckBuilderCubit(
+          repository: buildRepo(),
+          catalog: buildDefaultCorsairCatalog(),
+          openDeck: cubit.openDeck,
+        );
+        addTearDown(next.close);
+        await next.load();
+        expect(ready(next).totalMainDeckCards, 49);
+      });
+
+      test('made during a save stay, and are not saved yet', () async {
+        final cubit = await build();
+        cubit.removeCard('EX01-002');
+        final saving = cubit.saveActiveDeck();
+        cubit.removeCard('EX01-002');
+        expect(await saving, isTrue);
+        expect(ready(cubit).totalMainDeckCards, 48);
+        expect(ready(cubit).activeSavedDeck!.toDeckList().mainDeckCount, 49);
+        expect(cubit.hasWorkToLose, isTrue);
+      });
+
+      test('are saved once when the decks load during a save', () async {
+        final repo = _SlowSaveRepository(buildRepo());
+        final cubit = await build(repo);
+        cubit
+          ..createNewDeck(.blue)
+          ..setDeckName('Harbor Watch');
+        final saving = cubit.saveActiveDeck();
+        final loading = cubit.load();
+        repo.answer.complete();
+        expect(await saving, isTrue);
+        await loading;
+        expect(ready(cubit).draftName, 'Harbor Watch');
+        expect(ready(cubit).activeDeckId, isNotNull);
+        expect(ready(cubit).isSaving, isFalse);
+        expect(cubit.hasWorkToLose, isFalse);
+        expect(
+          ready(cubit).decks.where((deck) => deck.name == 'Harbor Watch'),
+          hasLength(1),
+        );
+      });
+
+      for (final isLoaded in [true, false]) {
+        test('of one player never reach the next, when a save answers '
+            '${isLoaded ? 'after' : 'before'} the load', () async {
+          final repo = _SlowSaveRepository(buildRepo());
+          final cubit = await build(repo);
+          cubit.setDeckName('Secret Plan');
+          final saving = cubit.saveActiveDeck();
+          final loading = cubit.load(keepsChanges: false);
+          if (isLoaded) {
+            await loading;
+          }
+          final shown = cubit.state;
+          repo.answer.complete();
+          expect(await saving, isFalse);
+          if (isLoaded) {
+            expect(cubit.state, shown);
+          }
+          await loading;
+          expect(ready(cubit).draftName, isNot('Secret Plan'));
+          expect(ready(cubit).isSaving, isFalse);
+          expect(cubit.hasWorkToLose, isFalse);
+          // The next player can save as usual.
+          cubit.removeCard('EX01-002');
+          expect(await cubit.saveActiveDeck(), isTrue);
+        });
+      }
+
+      test('get lost with an import only if its cards differ', () async {
+        final cubit = await build();
+        final green = formatDeckListText(buildStarterDeck(.green));
+        expect(cubit.importLosesWork(green), isFalse);
+        cubit.removeCard('EX01-002');
+        expect(cubit.importLosesWork(green), isTrue);
+        expect(cubit.importLosesWork(cubit.exportToText()), isFalse);
+        expect(cubit.importLosesWork('not a deck'), isFalse);
+      });
+    });
+
     test('pre-seeds EX02 starter when catalog includes EX02', () async {
       final merged = buildDefaultCorsairCatalog();
       final repo = LocalDeckRepository(catalog: merged, clock: () => fixedTime);
@@ -449,6 +600,24 @@ void main() {
       },
     );
   });
+}
+
+/// Saves at once, but answers only after [answer].
+final class _SlowSaveRepository(final DeckRepository _base)
+    implements DeckRepository {
+  final answer = Completer<void>();
+
+  @override
+  Future<ApiResult<List<SavedDeckDto>>> listDecks() => _base.listDecks();
+
+  @override
+  Future<ApiResult<SavedDeckDto>> saveDeck(SaveDeckRequest request) async {
+    await answer.future;
+    return await _base.saveDeck(request);
+  }
+
+  @override
+  Future<ApiResult<EmptyPayload>> deleteDeck(String id) => _base.deleteDeck(id);
 }
 
 final class _SequencedDeckRepository implements DeckRepository {

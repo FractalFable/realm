@@ -15,6 +15,7 @@ import 'deck_dialogs.dart';
 import 'deck_header.dart';
 import 'deck_pool_filters.dart';
 import 'deck_stats_panel.dart';
+import 'leave_deck_dialog.dart';
 import 'opening_hand_dialog.dart';
 
 /// The width from which the pool and the deck are side by side.
@@ -90,7 +91,10 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
 
   Future<void> _handleNewDeck(BuildContext context) async {
     final color = await showNewDeckDialog(context);
-    if (!context.mounted || color == null) {
+    if (!context.mounted ||
+        color == null ||
+        !await confirmLeavingDeck(context) ||
+        !context.mounted) {
       return;
     }
     context.read<DeckBuilderCubit>().createNewDeck(color);
@@ -113,11 +117,30 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
 
   Future<void> _handleImportExport(BuildContext context) async {
     final cubit = context.read<DeckBuilderCubit>();
+    // After the first import, only what came from this dialog can get lost.
+    var hasImported = false;
     await showImportExportDialog(
       context,
       initialText: cubit.exportToText(),
       initialShareCode: cubit.exportShareCode(),
-      onImport: cubit.importFromText,
+      onImport: (text) async {
+        if (!hasImported &&
+            cubit.importLosesWork(text) &&
+            !(context.mounted && await confirmLeavingDeck(context))) {
+          return null;
+        }
+        final before = cubit.openDeck;
+        final result = cubit.importFromText(text);
+        hasImported =
+            hasImported ||
+            before != null &&
+                !(cubit.openDeck?.hasSameCards(
+                      before.leaderId,
+                      before.entries,
+                    ) ??
+                    true);
+        return result;
+      },
     );
   }
 
