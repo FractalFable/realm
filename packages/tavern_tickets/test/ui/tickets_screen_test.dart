@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -31,14 +31,13 @@ void main() {
     )..start();
     repository.say(const LiveConnected());
     await tester.pumpWidget(
-      MaterialApp(
+      RealmApp(
+        title: 'Example Realm',
         key: UniqueKey(),
-        theme: buildRealmTheme(
-          VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: BlocProvider(
+        branding: VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider(
             create: (_) => cubit,
             child: TicketsScreen(
               isSoundOn: true,
@@ -82,7 +81,7 @@ void main() {
     expect(find.text('No onion'), findsOneWidget);
     expect(find.text('1 h 1 min'), findsOneWidget);
     expect(find.text('5 min'), findsOneWidget);
-    expect(find.byIcon(Icons.timer_outlined), findsOneWidget);
+    expect(find.byIcon(RealmIcons.hourglassMedium), findsOneWidget);
     expect(
       tester.getTopLeft(key('order_o1')).dx,
       lessThan(tester.getTopLeft(key('order_o2')).dx),
@@ -149,7 +148,7 @@ void main() {
     await tester.tap(key('done_2'));
     await tester.pump();
     VoidCallback? press(int number) =>
-        tester.widget<FilledButton>(key('done_$number')).onPressed;
+        tester.widget<RealmButton>(key('done_$number')).onPressed;
     expect((press(2), press(1) == null), (null, false));
     gate.complete();
     await tester.pumpAndSettle();
@@ -160,7 +159,7 @@ void main() {
     for (final (minutes, icons) in [(14, 0), (15, 1)]) {
       repository.tickets = [sampleTicket(1, minutesAgo: minutes)];
       await pump(tester);
-      expect(find.byIcon(Icons.timer_outlined), findsNWidgets(icons));
+      expect(find.byIcon(RealmIcons.hourglassMedium), findsNWidgets(icons));
     }
   });
 

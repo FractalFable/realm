@@ -1,5 +1,5 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -19,13 +19,12 @@ Future<void> pumpFiscal(
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
-    MaterialApp(
+    RealmApp(
+      title: 'Example Realm',
       key: UniqueKey(),
-      theme: buildRealmTheme(
-        VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
-        brightness: brightness,
-      ),
-      home: Scaffold(body: child),
+      branding: VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
+      brightness: brightness,
+      home: RealmPage(child: child),
     ),
   );
   await tester.pumpAndSettle();

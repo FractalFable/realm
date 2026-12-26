@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/tickets_cubit.dart';
@@ -82,13 +83,13 @@ class _TicketsScreenState extends State<TicketsScreen> {
                       if (board.tickets case final tickets?)
                         '(${tickets.length})',
                     ].join(' '),
-                    style: Theme.of(context).textTheme.headlineSmall,
+                    style: context.texts.heading,
                   ),
                 ),
               ),
               Semantics(
                 identifier: 'tavern_tickets_sound_button',
-                child: IconButton(
+                child: RealmIconButton(
                   key: const ValueKey('tavern_tickets_sound_button'),
                   tooltip: widget.isSoundOn
                       ? strings.soundOn
@@ -96,8 +97,8 @@ class _TicketsScreenState extends State<TicketsScreen> {
                   onPressed: () => widget.onSoundChanged(!widget.isSoundOn),
                   icon: Icon(
                     widget.isSoundOn
-                        ? Icons.notifications_active_outlined
-                        : Icons.notifications_off_outlined,
+                        ? RealmIcons.bellRinging
+                        : RealmIcons.bellSlash,
                   ),
                 ),
               ),
@@ -111,7 +112,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
                 child: Text(
                   board.error == null ? strings.offline : strings.outdated,
                   key: const ValueKey('tavern_tickets_connection'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  style: TextStyle(color: context.colors.danger),
                 ),
               ),
             ),
@@ -131,7 +132,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
               Text(strings.explain(board.error!), textAlign: .center),
               Semantics(
                 identifier: 'tavern_tickets_retry_button',
-                child: FilledButton(
+                child: RealmButton(
                   key: const ValueKey('tavern_tickets_retry_button'),
                   onPressed: context.read<TicketsCubit>().refresh,
                   child: Text(strings.retry),
@@ -140,10 +141,18 @@ class _TicketsScreenState extends State<TicketsScreen> {
             ],
           ),
         ),
-        null => Center(
-          child: CircularProgressIndicator(semanticsLabel: strings.loading),
+        null => Center(child: RealmSpinner(semanticsLabel: strings.loading)),
+        [] => Center(
+          child: SingleChildScrollView(
+            child: Column(
+              spacing: 16,
+              children: [
+                const SleepingDragon(),
+                Text(strings.empty, textAlign: .center),
+              ],
+            ),
+          ),
         ),
-        [] => Center(child: Text(strings.empty, textAlign: .center)),
         final tickets => LayoutBuilder(
           builder: (context, constraints) {
             final columns = max(
@@ -187,18 +196,10 @@ class _TicketsScreenState extends State<TicketsScreen> {
   }
 
   Future<void> _finish(TicketDto ticket, TicketsStrings strings) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final error = await context.read<TicketsCubit>().finish(ticket);
     if (error != null) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              '${strings.order(ticket.number)}: ${strings.explain(error)}',
-            ),
-          ),
-        );
+      toasts.show('${strings.order(ticket.number)}: ${strings.explain(error)}');
     }
   }
 }

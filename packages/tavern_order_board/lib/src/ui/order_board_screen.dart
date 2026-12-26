@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -103,22 +104,17 @@ class _OrderBoardScreenState extends State<OrderBoardScreen> {
         Expanded(
           child: Semantics(
             header: true,
-            child: Text(
-              strings.title,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
+            child: Text(strings.title, style: context.texts.heading),
           ),
         ),
         Semantics(
           identifier: 'tavern_board_sound_button',
-          child: IconButton(
+          child: RealmIconButton(
             key: const ValueKey('tavern_board_sound_button'),
             tooltip: widget.isSoundOn ? strings.soundOn : strings.soundOff,
             onPressed: () => widget.onSoundChanged(!widget.isSoundOn),
             icon: Icon(
-              widget.isSoundOn
-                  ? Icons.notifications_active_outlined
-                  : Icons.notifications_off_outlined,
+              widget.isSoundOn ? RealmIcons.bellRinging : RealmIcons.bellSlash,
             ),
           ),
         ),
@@ -132,7 +128,7 @@ class _OrderBoardScreenState extends State<OrderBoardScreen> {
           child: Text(
             board.error == null ? strings.offline : strings.outdated,
             key: const ValueKey('tavern_board_connection'),
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+            style: TextStyle(color: context.colors.danger),
           ),
         ),
       ),
@@ -156,7 +152,7 @@ class _OrderBoardScreenState extends State<OrderBoardScreen> {
             Text(strings.explain(board.error!), textAlign: .center),
             Semantics(
               identifier: 'tavern_board_retry_button',
-              child: FilledButton(
+              child: RealmButton(
                 key: const ValueKey('tavern_board_retry_button'),
                 onPressed: context.read<OrderBoardCubit>().refresh,
                 child: Text(strings.retry),
@@ -164,8 +160,15 @@ class _OrderBoardScreenState extends State<OrderBoardScreen> {
             ),
           ],
         ),
-        null => CircularProgressIndicator(semanticsLabel: strings.loading),
-        [] => Text(strings.empty, textAlign: .center),
+        null => RealmSpinner(semanticsLabel: strings.loading),
+        [] => Column(
+          mainAxisSize: .min,
+          spacing: 16,
+          children: [
+            const SleepingDragon(),
+            Text(strings.empty, textAlign: .center),
+          ],
+        ),
         _ => null,
       };
 
@@ -218,10 +221,7 @@ class _OrderBoardScreenState extends State<OrderBoardScreen> {
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Semantics(
           header: true,
-          child: Text(
-            '$title (${group.length})',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+          child: Text('$title (${group.length})', style: context.texts.name),
         ),
       ),
       for (final order in group)
@@ -241,25 +241,20 @@ class _OrderBoardScreenState extends State<OrderBoardScreen> {
     OrderStatus status,
     BoardStrings strings,
   ) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final error = await context.read<OrderBoardCubit>().move(order, status);
     if (error != null) {
-      _say(
-        messenger,
-        '${strings.order(order.number)}: ${strings.explain(error)}',
-      );
+      _say(toasts, '${strings.order(order.number)}: ${strings.explain(error)}');
     }
   }
 
   Future<void> _finish(TableCallDto call, BoardStrings strings) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final error = await context.read<OrderBoardCubit>().finish(call);
     if (error != null) {
-      _say(messenger, '${strings.table(call.table)}: ${strings.callFailed}');
+      _say(toasts, '${strings.table(call.table)}: ${strings.callFailed}');
     }
   }
 
-  static void _say(ScaffoldMessengerState messenger, String text) => messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
+  static void _say(RealmToasts toasts, String text) => toasts.show(text);
 }

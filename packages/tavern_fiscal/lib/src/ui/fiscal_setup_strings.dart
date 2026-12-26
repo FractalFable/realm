@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'fiscal_strings.dart';
 
@@ -184,7 +185,7 @@ enum FiscalSetupStrings {
   String lastSalesDay(DateTime day) => switch (this) {
     en =>
       'Last day with sales read from the till: '
-          '${const DefaultMaterialLocalizations().formatShortDate(day)}.',
+          '${day.englishShort}.',
     sl =>
       'Zadnji dan s prodajo, prebran iz blagajne: '
           '${day.day}. ${day.month}. ${day.year}.',

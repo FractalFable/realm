@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/fiscal_setup_cubit.dart';
@@ -20,7 +21,7 @@ class FiscalSetupScreen extends StatelessWidget {
     final cubit = context.watch<FiscalSetupCubit>();
     return switch (cubit.state) {
       FiscalSetupLoading() => Center(
-        child: CircularProgressIndicator(semanticsLabel: common.loading),
+        child: RealmSpinner(semanticsLabel: common.loading),
       ),
       FiscalSetupFailure(:final error) => Center(
         child: Column(
@@ -46,7 +47,7 @@ class _Reload extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     identifier: 'tavern_fiscal_reload',
-    child: FilledButton.tonal(
+    child: RealmButton.soft(
       key: const ValueKey('tavern_fiscal_reload'),
       onPressed: onPressed,
       child: Text(label),
@@ -62,16 +63,13 @@ class _Setup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = FiscalSetupStrings.of(context);
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final cubit = context.read<FiscalSetupCubit>();
     final FiscalSetupReady(:setup, :draft, :isBusy, :hasPaymentMethods) = ready;
     final missing = {for (final item in ready.withoutArticle) item.id};
     final canChoose = setup.problem == null && !isBusy;
     final parts = [
-      Semantics(
-        header: true,
-        child: Text(strings.title, style: textTheme.headlineSmall),
-      ),
+      Semantics(header: true, child: Text(strings.title, style: texts.heading)),
       Text(strings.intro),
       if (setup.lastSalesDay case final day?)
         Text(
@@ -82,7 +80,7 @@ class _Setup extends StatelessWidget {
         Text(
           problem == .credentials ? strings.noKey : strings.noTill,
           key: const ValueKey('tavern_fiscal_problem'),
-          style: TextStyle(color: colorScheme.error),
+          style: TextStyle(color: colors.danger),
         ),
         Align(
           alignment: AlignmentDirectional.centerStart,
@@ -110,7 +108,7 @@ class _Setup extends StatelessWidget {
         Text(
           strings.sameMethod,
           key: const ValueKey('tavern_fiscal_same_method'),
-          style: TextStyle(color: colorScheme.error),
+          style: TextStyle(color: colors.danger),
         ),
       _method(
         context,
@@ -124,14 +122,14 @@ class _Setup extends StatelessWidget {
         Text(
           strings.onlineIsCash,
           key: const ValueKey('tavern_fiscal_online_is_cash'),
-          style: TextStyle(color: colorScheme.error),
+          style: TextStyle(color: colors.danger),
         ),
       Text(strings.onlineHelp),
       Semantics(
         identifier: 'tavern_fiscal_on',
-        child: SwitchListTile(
+        child: RealmSwitchTile(
           key: const ValueKey('tavern_fiscal_on'),
-          contentPadding: .zero,
+          padding: .zero,
           title: Text(strings.isOn),
           subtitle: Text(
             hasPaymentMethods ? strings.isOnHelp : strings.needsMethods,
@@ -149,36 +147,33 @@ class _Setup extends StatelessWidget {
           child: Text(
             strings.uncertain,
             key: const ValueKey('tavern_fiscal_uncertain'),
-            style: TextStyle(color: colorScheme.error),
+            style: TextStyle(color: colors.danger),
           ),
         ),
       Align(
         alignment: AlignmentDirectional.centerStart,
         child: Semantics(
           identifier: 'tavern_fiscal_save',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('tavern_fiscal_save'),
             onPressed: ready.isChanged && !isBusy ? () => _save(context) : null,
             child: Text(strings.save),
           ),
         ),
       ),
-      Semantics(
-        header: true,
-        child: Text(strings.articles, style: textTheme.titleMedium),
-      ),
+      Semantics(header: true, child: Text(strings.articles, style: texts.name)),
       Text(strings.articlesHelp),
       if (missing.isNotEmpty)
         Text(
           strings.missing(missing.length),
           key: const ValueKey('tavern_fiscal_missing'),
-          style: TextStyle(color: colorScheme.error),
+          style: TextStyle(color: colors.danger),
         ),
       Align(
         alignment: AlignmentDirectional.centerStart,
         child: Semantics(
           identifier: 'tavern_fiscal_match',
-          child: OutlinedButton(
+          child: RealmButton.outline(
             key: const ValueKey('tavern_fiscal_match'),
             onPressed: canChoose && missing.isNotEmpty
                 ? () => _say(context, strings.matched(cubit.matchByName()))
@@ -231,26 +226,21 @@ class _Setup extends StatelessWidget {
     final isGone = chosen != null && ready.isGone(chosen);
     return Semantics(
       identifier: 'tavern_fiscal_$key',
-      child: DropdownButtonFormField<String?>(
+      child: RealmSelect<String?>(
         key: ValueKey('tavern_fiscal_$key'),
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: label,
-          errorText: isGone ? gone : null,
-        ),
-        initialValue: chosen,
-        items: [
-          if (none != null) DropdownMenuItem(child: Text(none)),
+        label: label,
+        error: isGone ? gone : null,
+        value: chosen,
+        options: [
+          if (none != null) RealmOption(value: null, child: Text(none)),
           for (final MapEntry(key: id, value: name) in methods.entries)
-            DropdownMenuItem(
+            RealmOption(
               value: id,
-              child: Semantics(
-                identifier: 'tavern_fiscal_${key}_$id',
-                child: Text(name),
-              ),
+              identifier: 'tavern_fiscal_${key}_$id',
+              child: Text(name),
             ),
           if (chosen != null && !methods.containsKey(chosen))
-            DropdownMenuItem(value: chosen, child: Text(chosen)),
+            RealmOption(value: chosen, child: Text(chosen)),
         ],
         onChanged: methods.isEmpty || ready.isBusy ? null : onChosen,
       ),
@@ -269,23 +259,18 @@ class _Setup extends StatelessWidget {
     final chosen = ready.draft.articleIds[item.id];
     return Semantics(
       identifier: 'tavern_fiscal_item_${item.id}',
-      child: ListTile(
+      child: RealmTile(
         key: ValueKey('tavern_fiscal_item_${item.id}'),
-        contentPadding: .zero,
+        padding: .zero,
         title: Text(name),
-        subtitle: Text(
-          switch (chosen) {
-            null => strings.noArticle,
-            final id when isMissing => '${strings.gone} ($id)',
-            final id => articles[id] ?? id,
-          },
-          style: isMissing
-              ? TextStyle(color: Theme.of(context).colorScheme.error)
-              : null,
-        ),
-        trailing: const Icon(Icons.edit_outlined),
-        enabled: canChoose,
-        onTap: () async {
+        subtitle: Text(switch (chosen) {
+          null => strings.noArticle,
+          final id when isMissing => '${strings.gone} ($id)',
+          final id => articles[id] ?? id,
+        }, style: isMissing ? TextStyle(color: context.colors.danger) : null),
+        trailing: const Icon(RealmIcons.edit),
+        isEnabled: canChoose,
+        onPressed: () async {
           final cubit = context.read<FiscalSetupCubit>();
           final choice = await chooseArticle(
             context,
@@ -323,24 +308,21 @@ class _Setup extends StatelessWidget {
   }
 
   static void _say(BuildContext context, String text) =>
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(text)));
+      RealmToasts.of(context).show(text);
 
   static Future<bool> _confirm(
     BuildContext context,
     FiscalSetupStrings strings,
   ) async =>
-      await showDialog<bool>(
+      await showRealmDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          scrollable: true,
+        builder: (context) => RealmDialog(
           title: Text(strings.turnOnTitle),
           content: Text(strings.turnOnText),
           actions: [
             Semantics(
               identifier: 'tavern_fiscal_cancel',
-              child: TextButton(
+              child: RealmButton.quiet(
                 key: const ValueKey('tavern_fiscal_cancel'),
                 onPressed: () => Navigator.pop(context, false),
                 child: Text(strings.cancel),
@@ -348,7 +330,7 @@ class _Setup extends StatelessWidget {
             ),
             Semantics(
               identifier: 'tavern_fiscal_confirm',
-              child: FilledButton(
+              child: RealmButton(
                 key: const ValueKey('tavern_fiscal_confirm'),
                 onPressed: () => Navigator.pop(context, true),
                 child: Text(strings.turnOn),

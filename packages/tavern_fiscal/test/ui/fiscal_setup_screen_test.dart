@@ -1,7 +1,8 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -25,7 +26,7 @@ void main() {
   ) async {
     final repository = fake(sampleSetup(hasMethods: false));
     await pumpFiscal(tester, screen(repository), size: desktop);
-    expect(tester.widget<SwitchListTile>(key('on')).onChanged, isNull);
+    expect(tester.widget<RealmSwitchTile>(key('on')).onChanged, isNull);
     for (final (field, name) in [
       ('cash', 'Gotovina'),
       ('card', 'Kartica'),
@@ -62,7 +63,7 @@ void main() {
       ),
     );
     expect(find.text('Saved'), findsOneWidget);
-    expect(tester.widget<FilledButton>(key('save')).onPressed, isNull);
+    expect(tester.widget<RealmButton>(key('save')).onPressed, isNull);
   });
 
   testWidgets('can be turned off without a warning while the till is away', (
@@ -112,7 +113,7 @@ void main() {
     await tap(tester, 'on');
     await tap(tester, 'save');
     expect(find.textContaining('could not reach the server'), findsOneWidget);
-    expect(tester.widget<FilledButton>(key('save')).onPressed, isNotNull);
+    expect(tester.widget<RealmButton>(key('save')).onPressed, isNotNull);
     expect(key('uncertain'), findsOneWidget);
     // It may be off now, so this can turn it on.
     await tap(tester, 'on');
@@ -154,7 +155,7 @@ void main() {
     expect(find.text('Not in the till any more'), findsNWidgets(3));
     expect(key('same_method'), findsOneWidget);
     await tap(tester, 'on');
-    expect(tester.widget<SwitchListTile>(key('on')).onChanged, isNull);
+    expect(tester.widget<RealmSwitchTile>(key('on')).onChanged, isNull);
   });
 
   testWidgets('says which day of the till it read last', (tester) async {

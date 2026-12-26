@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/fiscal_receipts_cubit.dart';
@@ -19,7 +20,7 @@ class FiscalReceiptsScreen extends StatelessWidget {
     final cubit = context.watch<FiscalReceiptsCubit>();
     return switch (cubit.state) {
       FiscalReceiptsLoading() => Center(
-        child: CircularProgressIndicator(semanticsLabel: strings.loading),
+        child: RealmSpinner(semanticsLabel: strings.loading),
       ),
       FiscalReceiptsFailure(:final error) => Center(
         child: Column(
@@ -29,7 +30,7 @@ class FiscalReceiptsScreen extends StatelessWidget {
             Text(strings.explain(error), textAlign: .center),
             Semantics(
               identifier: 'tavern_fiscal_reload',
-              child: FilledButton(
+              child: RealmButton(
                 key: const ValueKey('tavern_fiscal_reload'),
                 onPressed: cubit.refresh,
                 child: Text(strings.tryAgain),
@@ -51,7 +52,7 @@ class _Receipts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = FiscalStrings.of(context);
-    final texts = Theme.of(context).textTheme;
+    final texts = context.texts;
     final FiscalReceiptsDto(:isOn, :receipts, :corrections) = state.all;
     final groups = [
       (strings.waitsForYou, receipts.where((r) => r.needsStaff)),
@@ -69,7 +70,7 @@ class _Receipts extends StatelessWidget {
               children: [
                 Semantics(
                   header: true,
-                  child: Text(strings.title, style: texts.headlineSmall),
+                  child: Text(strings.title, style: texts.heading),
                 ),
                 if (state.isOutdated)
                   Semantics(
@@ -86,7 +87,7 @@ class _Receipts extends StatelessWidget {
                 if (corrections.isNotEmpty) ...[
                   Semantics(
                     header: true,
-                    child: Text(strings.toCorrect, style: texts.titleMedium),
+                    child: Text(strings.toCorrect, style: texts.name),
                   ),
                   for (final correction in corrections)
                     _CorrectionCard(
@@ -103,7 +104,7 @@ class _Receipts extends StatelessWidget {
                   if (group.isNotEmpty) ...[
                     Semantics(
                       header: true,
-                      child: Text(title, style: texts.titleMedium),
+                      child: Text(title, style: texts.name),
                     ),
                     for (final receipt in group)
                       _ReceiptCard(
@@ -134,10 +135,9 @@ class _CorrectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = FiscalStrings.of(context);
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final FiscalCorrectionDto(:id, :kind, :billId, :officeCode) = correction;
-    return Card.outlined(
-      margin: .zero,
+    return RealmCard(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -153,19 +153,16 @@ class _CorrectionCard extends StatelessWidget {
                       correction.tableName,
                       isTakeaway: correction.isTakeaway,
                     ),
-                    style: textTheme.titleMedium,
+                    style: texts.name,
                   ),
                 ),
-                Text(
-                  strings.price(correction.amount),
-                  style: textTheme.titleMedium,
-                ),
+                Text(strings.price(correction.amount), style: texts.name),
               ],
             ),
             Text(_time(correction.createdAt)),
             Text(
               strings.correction(kind),
-              style: TextStyle(color: colorScheme.error),
+              style: TextStyle(color: colors.danger),
             ),
             Text(
               [
@@ -180,7 +177,7 @@ class _CorrectionCard extends StatelessWidget {
               alignment: AlignmentDirectional.centerStart,
               child: Semantics(
                 identifier: 'tavern_fiscal_corrected_$id',
-                child: OutlinedButton(
+                child: RealmButton.outline(
                   key: ValueKey('tavern_fiscal_corrected_$id'),
                   onPressed: isBusy ? null : () => _finish(context),
                   child: Text(strings.corrected),
@@ -196,14 +193,14 @@ class _CorrectionCard extends StatelessWidget {
   Future<void> _finish(BuildContext context) async {
     final strings = FiscalStrings.of(context);
     final cubit = context.read<FiscalReceiptsCubit>();
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     if (await _confirm(
       context,
       title: strings.correctedTitle,
       text: strings.correctedText,
       yes: strings.corrected,
     )) {
-      _tell(messenger, strings, await cubit.finishCorrection(correction));
+      _tell(toasts, strings, await cubit.finishCorrection(correction));
     }
   }
 }
@@ -221,10 +218,9 @@ class _ReceiptCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = FiscalStrings.of(context);
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final FiscalReceiptDto(:total, :status, :problem, :detail) = receipt;
-    return Card.outlined(
-      margin: .zero,
+    return RealmCard(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -240,10 +236,10 @@ class _ReceiptCard extends StatelessWidget {
                       receipt.tableName,
                       isTakeaway: receipt.isTakeaway,
                     ),
-                    style: textTheme.titleMedium,
+                    style: texts.name,
                   ),
                 ),
-                Text(strings.price(total), style: textTheme.titleMedium),
+                Text(strings.price(total), style: texts.name),
               ],
             ),
             Text(
@@ -258,7 +254,7 @@ class _ReceiptCard extends StatelessWidget {
                   if (problem != .articles) ?detail,
                 ].join('\n'),
                 style: TextStyle(
-                  color: receipt.needsStaff ? colorScheme.error : null,
+                  color: receipt.needsStaff ? colors.danger : null,
                 ),
               ),
             if (receipt.needsStaff ||
@@ -289,7 +285,7 @@ class _ReceiptCard extends StatelessWidget {
     final id = 'tavern_fiscal_${action}_${receipt.billId}';
     return Semantics(
       identifier: id,
-      child: OutlinedButton(
+      child: RealmButton.outline(
         key: ValueKey(id),
         onPressed: onPressed,
         child: Text(label),
@@ -300,7 +296,7 @@ class _ReceiptCard extends StatelessWidget {
   Future<void> _retry(BuildContext context) async {
     final strings = FiscalStrings.of(context);
     final cubit = context.read<FiscalReceiptsCubit>();
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final mayBeInTill = receipt.problem == .unclear;
     if (mayBeInTill &&
         !await _confirm(
@@ -313,33 +309,27 @@ class _ReceiptCard extends StatelessWidget {
     }
     // The receipt as it was on the screen, whatever has come in since.
     final error = await cubit.retry(receipt, isNotInTill: mayBeInTill);
-    _tell(messenger, strings, error);
+    _tell(toasts, strings, error);
   }
 
   Future<void> _finish(BuildContext context) async {
     final strings = FiscalStrings.of(context);
     final cubit = context.read<FiscalReceiptsCubit>();
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     if (await _confirm(
       context,
       title: strings.doneTitle,
       text: receipt.status == .created ? strings.doneInTill : strings.doneText,
       yes: strings.doneConfirm,
     )) {
-      _tell(messenger, strings, await cubit.finishByHand(receipt));
+      _tell(toasts, strings, await cubit.finishByHand(receipt));
     }
   }
 }
 
-void _tell(
-  ScaffoldMessengerState messenger,
-  FiscalStrings strings,
-  ApiError? error,
-) {
-  if (error != null && messenger.mounted) {
-    messenger
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(strings.explain(error))));
+void _tell(RealmToasts toasts, FiscalStrings strings, ApiError? error) {
+  if (error != null) {
+    toasts.show(strings.explain(error));
   }
 }
 
@@ -349,17 +339,16 @@ Future<bool> _confirm(
   required String text,
   required String yes,
 }) async =>
-    await showDialog<bool>(
+    await showRealmDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => RealmDialog(
         key: const ValueKey('tavern_fiscal_dialog'),
-        scrollable: true,
         title: Text(title),
         content: Text(text),
         actions: [
           Semantics(
             identifier: 'tavern_fiscal_cancel',
-            child: TextButton(
+            child: RealmButton.quiet(
               key: const ValueKey('tavern_fiscal_cancel'),
               onPressed: () => Navigator.pop(context, false),
               child: Text(FiscalStrings.of(context).cancel),
@@ -367,7 +356,7 @@ Future<bool> _confirm(
           ),
           Semantics(
             identifier: 'tavern_fiscal_confirm',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_fiscal_confirm'),
               onPressed: () => Navigator.pop(context, true),
               child: Text(yes),

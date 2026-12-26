@@ -1,6 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -19,14 +19,13 @@ void main() {
     int color = 0xFF6B2D5C,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
+      RealmApp(
+        title: 'Example Realm',
         key: UniqueKey(),
-        theme: buildRealmTheme(
-          VenueBranding(name: 'Example Venue', primaryColorArgb: color),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: BlocProvider(
+        branding: VenueBranding(name: 'Example Venue', primaryColorArgb: color),
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider(
             create: (_) => TakeawayCubit(repository, onRefused: () {})..start(),
             child: const TakeawayBar(),
           ),
