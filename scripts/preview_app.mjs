@@ -157,7 +157,7 @@ try {
           const ids = [...host.querySelectorAll('[flt-semantics-identifier]')].map((n) =>
             n.getAttribute('flt-semantics-identifier'),
           );
-          const values = [...host.querySelectorAll('input, textarea')].map((n) => n.value);
+          const values = [...document.querySelectorAll('input, textarea')].map((n) => n.value);
           return { text: [host.textContent, ...labels, ...values].join('\n'), ids };
         });
       let tree = await readTree();

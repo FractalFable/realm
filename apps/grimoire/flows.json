@@ -1,6 +1,7 @@
 {
+  "server": { "app": "grimoire_server" },
   "flows": [
-    { "name": "open_workspace", "args": ["--all"] },
+    { "name": "open_workspace", "args": ["--all", "--expect", "This is a demo"] },
     {
       "name": "search_without_match",
       "args": ["--type", "grimoire_search_field=zzz", "--expect", "No notes match"]

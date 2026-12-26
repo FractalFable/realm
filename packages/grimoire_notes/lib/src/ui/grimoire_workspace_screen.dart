@@ -116,7 +116,7 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
                     tooltip: 'Lock vault',
                     icon: const Icon(RealmIcons.lock),
                     onPressed: () async {
-                      await cubit.flush();
+                      await cubit.finish();
                       onLock();
                     },
                   ),
@@ -327,6 +327,7 @@ class _ReadyWorkspaceView extends StatelessWidget {
     builder: (context, constraints) {
       final isWide = constraints.maxWidth >= 900;
       final sidebar = _VaultSidebar(
+        aiEnabled: aiEnabled,
         state: state,
         searchController: searchController,
         onSearchChanged: onSearchChanged,
@@ -476,6 +477,7 @@ class _SavingStatus extends StatelessWidget {
 
 class _VaultSidebar extends StatelessWidget {
   const _VaultSidebar({
+    required this.aiEnabled,
     required this.state,
     required this.searchController,
     required this.onSearchChanged,
@@ -483,6 +485,7 @@ class _VaultSidebar extends StatelessWidget {
     required this.onCreateNote,
   });
 
+  final bool aiEnabled;
   final GrimoireWorkspaceReady state;
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
@@ -540,7 +543,7 @@ class _VaultSidebar extends StatelessWidget {
                         key: ValueKey('grimoire_note_${hit.note.id}'),
                         selected: hit.note.id == activeId,
                         leading: Icon(
-                          hit.note.excludeFromCloudAi
+                          aiEnabled && hit.note.excludeFromCloudAi
                               ? RealmIcons.shield
                               : RealmIcons.notePencil,
                         ),

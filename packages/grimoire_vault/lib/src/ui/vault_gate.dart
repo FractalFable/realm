@@ -39,53 +39,32 @@ class VaultGate extends StatelessWidget {
       VaultLoading() => const RealmPage(
         child: Center(child: RealmSpinner(semanticsLabel: 'Loading')),
       ),
-      VaultFailure() => const _Page(child: _Failure()),
-      VaultMissing(:final isBusy, :final problem) => _Page(
-        child: VaultForm(
-          title: 'Choose a passphrase for your notes',
-          intro:
-              'Your notes are locked with it before they leave this device, so '
-              'the server cannot read them. It is not the password that you '
-              'sign in with, and nobody can reset it for you.',
-          fields: const [.newPassphrase],
-          submitLabel: 'Continue',
-          isBusy: isBusy,
-          problem: problem,
-          onSubmit: (values) => context.read<VaultCubit>().create(
-            values[VaultField.newPassphrase]!,
-          ),
-        ),
+      VaultFailure() => const RealmPage(
+        child: RealmFormPage(child: _Failure()),
       ),
-      VaultRecoveryKeyShown(:final recoveryKey) => _Page(
-        child: _RecoveryKey(recoveryKey),
-      ),
-      VaultLocked() => _Page(child: _Unlock(state)),
-    },
-  );
-}
-
-class _Page extends StatelessWidget {
-  const _Page({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => RealmPage(
-    child: ForestScene(
-      child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: RealmCard(
-                child: Padding(padding: const EdgeInsets.all(20), child: child),
-              ),
+      VaultMissing(:final isBusy, :final problem) => RealmPage(
+        child: RealmFormPage(
+          child: VaultForm(
+            title: 'Choose a passphrase for your notes',
+            intro:
+                'Your notes are locked with it before they leave this device, so '
+                'the server cannot read them. It is not the password that you '
+                'sign in with, and nobody can reset it for you.',
+            fields: const [.newPassphrase],
+            submitLabel: 'Continue',
+            isBusy: isBusy,
+            problem: problem,
+            onSubmit: (values) => context.read<VaultCubit>().create(
+              values[VaultField.newPassphrase]!,
             ),
           ),
         ),
       ),
-    ),
+      VaultRecoveryKeyShown(:final recoveryKey) => RealmPage(
+        child: RealmFormPage(child: _RecoveryKey(recoveryKey)),
+      ),
+      VaultLocked() => RealmPage(child: RealmFormPage(child: _Unlock(state))),
+    },
   );
 }
 

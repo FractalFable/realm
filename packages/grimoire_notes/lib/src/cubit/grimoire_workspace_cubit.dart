@@ -262,6 +262,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   Timer? _saveTimer;
   Timer? _retryTimer;
   Future<void>? _saving;
+  Future<void>? _lastDelete;
 
   /// Loads all notes from the vault and emits [GrimoireWorkspaceReady].
   Future<void> load({String? selectNoteId}) async {
@@ -446,8 +447,16 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   }
 
   /// Saves what was changed, without waiting for a pause. It is done when the
-  /// store has everything, or cannot take it now.
+  /// store has everything, or cannot take it now. Text of a note that is being
+  /// deleted waits for that, in case it fails.
   Future<void> flush() => _run(_saveAll);
+
+  /// The same, and also waits for a delete that is on its way. Use it before the
+  /// vault is locked.
+  Future<void> finish() async {
+    await flush();
+    await _lastDelete;
+  }
 
   /// Only one of these runs at a time. Each ends with [_saveAll], so whoever
   /// waits for it knows that what was typed meanwhile is saved as well.
@@ -689,9 +698,16 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
 
   /// Deletes a note for good.
   Future<void> deleteNote(String noteId) async {
-    if (!_deleting.add(noteId)) {
-      return;
+    if (_deleting.add(noteId)) {
+      final deleting = _lastDelete = _delete(noteId);
+      await deleting;
+      if (_lastDelete == deleting) {
+        _lastDelete = null;
+      }
     }
+  }
+
+  Future<void> _delete(String noteId) async {
     final conflicts = _conflicts[noteId];
     try {
       await _saving; // It may be on its way.
@@ -819,7 +835,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   Future<void> close() async {
     _retryTimer?.cancel();
     // Before anything else, so that the store gets it before it is closed too.
-    final last = flush();
+    final last = finish();
     await super.close();
     await last;
   }

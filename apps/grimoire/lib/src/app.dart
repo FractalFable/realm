@@ -1,223 +1,144 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:developer' as developer;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:grimoire_core/grimoire_core.dart';
-import 'package:grimoire_notes/grimoire_notes.dart';
+import 'package:grimoire_protocol/grimoire_protocol.dart';
+import 'package:grimoire_vault/grimoire_vault.dart';
 import 'package:realm_a2ui/realm_a2ui.dart';
+import 'package:realm_auth_ui/realm_auth_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-/// Multi-platform Flutter shell for Grimoire E2EE interactive notes.
+import 'account_menu.dart';
+import 'demo.dart';
+import 'workspace.dart';
+
+/// Grimoire: people sign in, open their vault, and write notes. A server that
+/// keeps no notes gets a demo instead.
 class GrimoireApp extends StatefulWidget {
-  /// Creates a [GrimoireApp] configured from runtime [bootstrap].
+  /// Creates the app for the server that sent [bootstrap].
   const GrimoireApp({
+    required this.bootstrap,
+    required this.authRepository,
+    required this.vaultRepository,
+    required this.storage,
     super.key,
-    this.bootstrap,
     this.brightness,
-    this.vaultStore,
-    this.scriptRuntime,
   });
 
-  /// Runtime instance branding and capability flags.
-  final AppBootstrap? bootstrap;
+  /// The name of the app and what the server offers.
+  final AppBootstrap bootstrap;
+
+  /// Signs people in.
+  final AuthRepository authRepository;
+
+  /// Keeps their encrypted notes.
+  final VaultRepository vaultRepository;
+
+  /// Keeps what was not sent yet on this device.
+  final DeviceStorage storage;
 
   /// Light or dark, or `null` to follow the device.
   final Brightness? brightness;
-
-  /// Optional [LocalVaultStore] override for tests or platform persistence.
-  final LocalVaultStore? vaultStore;
-
-  /// Optional [ScriptRuntime] override for platform-specific JS engines.
-  final ScriptRuntime? scriptRuntime;
 
   @override
   State<GrimoireApp> createState() => _GrimoireAppState();
 }
 
 class _GrimoireAppState extends State<GrimoireApp> {
-  static final _sampleTime = DateTime.utc(2026, 11, 22, 12);
-  static bool _debugExtensionRegistered = false;
-  static _GrimoireAppState? _activeState;
+  late final LocalVaultStore _demoStore = createDemoStore();
 
-  late final LocalVaultStore _vaultStore;
-  late final ScriptRuntime _scriptRuntime;
-  late final GrimoireWorkspaceCubit _cubit;
+  late final GoRouter _router = GoRouter(
+    // A mistyped address opens the app.
+    onException: (_, _, router) => router.go('/'),
+    routes: [
+      GoRoute(path: '/', builder: (_, _) => _keepsNotes ? _notes() : _demo()),
+      // The server prints the first link when it starts, and its owner asks it
+      // for the second.
+      if (_keepsNotes) ...[
+        GoRoute(
+          path: '/setup/:token',
+          builder: (context, state) => SetupScreen(
+            key: ValueKey(state.uri), // A new link starts with a clean form.
+            token: state.pathParameters['token']!,
+            onDone: () => context.go('/'),
+          ),
+        ),
+        GoRoute(
+          path: '/invite/:token',
+          builder: (context, state) => InviteScreen(
+            key: ValueKey(state.uri), // A new link starts with a clean form.
+            token: state.pathParameters['token']!,
+            onDone: () => context.go('/'),
+          ),
+        ),
+      ],
+    ],
+  );
 
-  @override
-  void initState() {
-    super.initState();
-    _vaultStore = widget.vaultStore ?? _createStarterVault();
-    _scriptRuntime =
-        widget.scriptRuntime ??
-        SandboxedScriptRuntime(a2uiCatalogId: RealmA2uiHost.basicCatalogId);
-    _cubit = GrimoireWorkspaceCubit(
-      vaultStore: _vaultStore,
-      scriptRuntime: _scriptRuntime,
-    );
-    unawaited(_cubit.load());
-    _activeState = this;
-    _registerDebugExtension();
-  }
+  bool get _keepsNotes =>
+      widget.bootstrap.capabilities.supportsModule(notesModule);
 
   @override
   void dispose() {
-    if (identical(_activeState, this)) {
-      _activeState = null;
-    }
-    unawaited(_cubit.close());
+    _router.dispose();
     super.dispose();
   }
 
-  AppBootstrap get _resolvedBootstrap =>
-      widget.bootstrap ??
-      AppBootstrap(
-        branding: AppBranding(
-          name: 'Example Grimoire',
-          primaryColorArgb: 0xFF283593,
-        ),
-        capabilities: AppCapabilities(enabledModules: const {'grimoire'}),
-      );
+  Widget _demo() => Workspace(
+    store: _demoStore,
+    bootstrap: widget.bootstrap,
+    banner: const DemoBanner(),
+  );
 
-  static void _registerDebugExtension() {
-    if (!kDebugMode || _debugExtensionRegistered) {
-      return;
-    }
-    _debugExtensionRegistered = true;
-    developer.registerExtension('ext.realm.getState', (_, _) async {
-      final active = _activeState;
-      if (active == null) {
-        return developer.ServiceExtensionResponse.result(
-          jsonEncode({'app': 'grimoire', 'mounted': false}),
+  Widget _notes() => AuthGate(
+    heading: Text(widget.bootstrap.branding.name, textAlign: .center),
+    // The gate makes a new vault for the next person.
+    child: BlocProvider(
+      create: (context) {
+        // Answers can come after the person has signed out.
+        final session = context.read<SessionCubit>();
+        final vault = VaultCubit(
+          widget.vaultRepository,
+          widget.storage,
+          onSignedOut: () => unawaited(session.refresh()),
         );
-      }
-      final state = active._cubit.state;
-      final payload = switch (state) {
-        GrimoireWorkspaceLoading() => {
-          'app': 'grimoire',
-          'brandingName': active._resolvedBootstrap.branding.name,
-          'status': 'loading',
-        },
-        GrimoireWorkspaceReady(
-          :final notes,
-          :final selectedNoteId,
-          :final aiTrustTier,
-        ) =>
-          {
-            'app': 'grimoire',
-            'brandingName': active._resolvedBootstrap.branding.name,
-            'status': 'ready',
-            'selectedNoteId': selectedNoteId,
-            'noteCount': notes.length,
-            'aiTrustTier': aiTrustTier.name,
-          },
-        GrimoireWorkspaceFailure() => {
-          'app': 'grimoire',
-          'brandingName': active._resolvedBootstrap.branding.name,
-          'status': 'failure',
-        },
-      };
-      return developer.ServiceExtensionResponse.result(jsonEncode(payload));
-    });
-  }
-
-  static LocalVaultStore _createStarterVault() => InMemoryVaultStore(
-    initialNotes: [
-      NoteDocument(
-        id: 'vault-overview',
-        title: 'Vault Architecture',
-        createdAt: _sampleTime,
-        updatedAt: _sampleTime.add(const Duration(minutes: 2)),
-        excludeFromCloudAi: true,
-        tags: const {'e2ee', 'rag'},
-        blocks: [
-          RichTextBlock(
-            id: 'b1',
-            text: 'End-to-End Encrypted Knowledge Base',
-            style: .heading2,
-          ),
-          RichTextBlock(
-            id: 'b1-check',
-            text: 'Verify client-side AEAD and GraphRAG indexing',
-            style: .checklist,
-            checked: false,
-          ),
-          NoteLinkBlock(
-            id: 'b2',
-            targetNoteId: 'script-playground',
-            alias: 'Interactive Script Guide',
-          ),
-          WebEmbedBlock(
-            id: 'b3',
-            url: Uri(scheme: 'https', host: 'example.com', path: '/spec'),
-            title: 'Reference Spec',
-          ),
-          ScriptBlock(
-            id: 'b4',
-            title: 'Summarize Linked Notes',
-            source: 'return { linkedCount: 1 };',
-            grantedPermissions: const {
-              ScriptPermission.readCurrentNote,
-              ScriptPermission.emitA2ui,
-            },
-          ),
-          A2uiBlock(
-            id: 'b5',
-            surfaceId: 'main',
-            prompt: 'Render knowledge overview',
-            cachedSurfaceJson: {
-              'version': '1.0',
-              'createSurface': {
-                'surfaceId': 'main',
-                'catalogId': RealmA2uiHost.basicCatalogId,
-                'components': const [
-                  {'id': 'root', 'component': 'Card', 'child': 'summary'},
-                  {
-                    'id': 'summary',
-                    'component': 'Text',
-                    'text': 'Local RAG A2UI Surface Ready',
-                  },
-                ],
-              },
-            },
-          ),
-        ],
+        unawaited(vault.load());
+        return vault;
+      },
+      child: VaultGate(
+        builder: (context, store) => Workspace(
+          store: store,
+          bootstrap: widget.bootstrap,
+          onLock: () => unawaited(context.read<VaultCubit>().lock()),
+          actions: const [AccountMenu()],
+        ),
       ),
-      NoteDocument(
-        id: 'script-playground',
-        title: 'Interactive Script Guide',
-        createdAt: _sampleTime,
-        updatedAt: _sampleTime.add(const Duration(minutes: 1)),
-        tags: const {'scripts'},
-        blocks: [
-          RichTextBlock(
-            id: 's1',
-            text: 'Sandboxed JS runs locally with explicit capability grants.',
-          ),
-          NoteLinkBlock(
-            id: 's2',
-            targetNoteId: 'vault-overview',
-            alias: 'Back to Vault Architecture',
-          ),
-        ],
-      ),
-    ],
+    ),
   );
 
   @override
   Widget build(BuildContext context) {
-    final bootstrap = _resolvedBootstrap;
-    return BlocProvider<GrimoireWorkspaceCubit>.value(
-      value: _cubit,
-      child: RealmApp(
-        title: bootstrap.branding.name,
-        branding: bootstrap.branding,
-        brightness: widget.brightness,
-        localizationsDelegates: const [A2uiLocalizationsDelegate()],
-        home: GrimoireWorkspaceScreen(bootstrap: bootstrap),
+    final branding = widget.bootstrap.branding;
+    return RepositoryProvider.value(
+      value: widget.authRepository,
+      child: BlocProvider(
+        create: (_) {
+          final session = SessionCubit(widget.authRepository);
+          if (_keepsNotes) {
+            unawaited(session.load());
+          }
+          return session;
+        },
+        child: RealmApp.router(
+          title: branding.name,
+          branding: branding,
+          brightness: widget.brightness,
+          localizationsDelegates: const [A2uiLocalizationsDelegate()],
+          routerConfig: _router,
+        ),
       ),
     );
   }
