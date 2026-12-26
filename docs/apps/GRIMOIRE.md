@@ -8,10 +8,12 @@
 
 - `packages/grimoire_core` — Pure-Dart note domain models (`NoteDocument`, sealed `NoteBlock` AST, `NoteGraph` backlinks/GraphRAG traversal, `EncryptedBlobEnvelope`). Zero `dart:io` or Flutter dependencies so it runs identically on Web, mobile, desktop, and server.
 - `packages/grimoire_protocol` — DTOs and `Endpoint`s between the client and the server: a vault's wrapped keys, and encrypted notes page by page.
+- `packages/grimoire_vault` — The open vault on a device: its keys, the screens for the passphrase and the recovery key, and a store that encrypts each note, keeps what was not sent yet in the browser, and turns a clash of two devices into a second note.
+- `packages/grimoire_notes` — The notes on the screen: reading, writing, and local search.
 - `packages/realm_crypto` (**Tier 4**, app-neutral) — Pure-Dart client-side E2EE primitives (`XChaCha20-Poly1305` / `AES-256-GCM` AEAD with canonical AAD binding, HKDF-SHA256 subkeys, Argon2id master-key derivation).
 - `packages/realm_a2ui` (app-neutral) — Declarative A2UI surface renderer (`a2ui_core` + `a2ui_flutter`) shared with Tavern.
-- `apps/grimoire` — Multi-platform Flutter client (iOS, Android, macOS, Web). Local-first encrypted storage, client-side RAG, sandboxed script runner, and A2UI workspace.
-- `apps/grimoire_server` — Zero-knowledge Relic 2 encrypted blob & revision sync server built on `realm_server_kit` and `realm_auth`. Stores only authenticated ciphertext envelopes and never receives plaintext notes, titles, tags, or vault keys.
+- `apps/grimoire` — The Flutter client, for now only on the Web: sign-in (`realm_auth_ui`), the vault, and the notes. Against a server without a database, it is a demo that saves nothing.
+- `apps/grimoire_server` — Zero-knowledge Relic 2 encrypted blob & revision sync server built on `realm_server_kit` and `realm_auth`. Stores only authenticated ciphertext envelopes and never receives plaintext notes, titles, tags, or vault keys. To install it: [Deploying Grimoire](../../deploy/grimoire/README.md).
 
 ## 1. Interactive Block & Link Model (Not Plain Markdown)
 

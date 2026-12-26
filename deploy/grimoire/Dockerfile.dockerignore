@@ -1,0 +1,8 @@
+.git
+.claude
+**/.dart_tool
+**/build
+# Never let secrets or server data into an image.
+**/.env
+**/secrets
+**/backups

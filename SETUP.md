@@ -19,7 +19,7 @@
 | :--- | :--- | :--- |
 | **Tavern** | Orders, bills, and staff tools for a pub or restaurant | Ready: §3 |
 | **Corsair** | Online card battle game | Ready, with the limits in §4 |
-| **Grimoire** | Encrypted notes | **Cannot be installed yet**: it saves nothing, and has no accounts. Offer only a look at it: §5 |
+| **Grimoire** | Encrypted notes for a person, a family, or a small team | Ready, with the limits in §5 |
 
 One server runs one app, for one venue, because each needs ports 80 and 443 for itself.
 
@@ -215,23 +215,39 @@ Tell the owner what does not work yet, and do not try to work around it:
 
 ## 5. Grimoire
 
-There is nothing to deploy. With [Flutter](https://docs.flutter.dev/get-started) in the version of [`.flutter-version`](.flutter-version), the owner can look at it on their own computer:
+Follow [Deploying Grimoire](deploy/grimoire/README.md), with the rules of §1 and the checks of §3.2 (with `grimoire` in place of `tavern`). You need only a server and a domain: Grimoire uses no outside services and no API keys. Ask the owner what the app should be called, and for a color.
 
 ```bash
-flutter pub get
-cd apps/grimoire && flutter run -d chrome
+cd realm/deploy/grimoire
+./init.sh                                       # then set DOMAIN, GRIMOIRE_NAME, and GRIMOIRE_COLOR in .env
+docker compose up --detach --build --wait
+curl -fsS https://grimoire.example.com/api/v1/bootstrap
+docker compose exec backup sh /backup.sh now
 ```
 
-Notes are gone when the page closes, so nobody should keep real ones in it.
+The answer has the name, and `"notes"` among the modules. The owner gets the link for the first account as in §3.5, in `deploy/grimoire` and with `grimoire_server` in place of `tavern_server`. The same goes for the links that `invite` and `reset-password` print: whoever opens one gets the account.
+
+**Tell the owner before they open the link:**
+
+- After the sign-in password, they choose a **passphrase** for the notes, and see a **recovery key** once. They write it down before they go on. You never need either, so do not ask for them.
+- Whoever loses both has lost their notes. Nobody can open them, not even with the server and a backup.
+
+Never run `delete-vault` yourself: it deletes all notes of a person for good. Set up the copies of the backups as in §3.7, in `deploy/grimoire`; there is no master key to keep.
+
+Tell the owner what does not work yet, and do not try to work around it:
+
+- **Opening the page needs a connection.** Once it is open, writing goes on without one, and the notes are sent later.
+- **Emoji and non-European letters** show as boxes or gaps. The text itself is kept.
+- **There is no page for admins** and no search with AI. Accounts are added with [commands](deploy/grimoire/README.md#accounts).
 
 ## 6. Later on
 
-Work in the folder of the app, `deploy/tavern` or `deploy/corsair`. Before you change anything, run `docker compose exec backup sh /backup.sh now` if the database still works. Then follow the linked steps.
+Work in the folder of the app: `deploy/tavern`, `deploy/corsair`, or `deploy/grimoire`. Before you change anything, run `docker compose exec backup sh /backup.sh now` if the database still works. Then follow the linked steps.
 
-| Job | Tavern | Corsair |
-| :--- | :--- | :--- |
-| Update, or go back | [Update](deploy/tavern/README.md#update) | [Update](deploy/corsair/README.md#update) |
-| Restore a backup on the same server | [Restore](deploy/tavern/README.md#restore-on-the-same-server), then [After a restore](deploy/tavern/README.md#after-a-restore) | [Restore](deploy/corsair/README.md#restore-on-the-same-server), then [After a restore](deploy/corsair/README.md#after-a-restore) |
-| Move to a new server, with the old master key | [New server](deploy/tavern/README.md#restore-on-a-new-server), then [After a restore](deploy/tavern/README.md#after-a-restore) | [New server](deploy/corsair/README.md#restore-on-a-new-server), then [After a restore](deploy/corsair/README.md#after-a-restore) |
-| Change a setting | [Change a setting](deploy/tavern/README.md#change-a-setting) | Edit `.env`, then `docker compose up --detach --wait` |
-| Something is wrong | [Problems](deploy/tavern/README.md#problems) | [Problems](deploy/corsair/README.md#problems) |
+| Job | Tavern | Corsair | Grimoire |
+| :--- | :--- | :--- | :--- |
+| Update, or go back | [Update](deploy/tavern/README.md#update) | [Update](deploy/corsair/README.md#update) | [Update](deploy/grimoire/README.md#update) |
+| Restore a backup on the same server | [Restore](deploy/tavern/README.md#restore-on-the-same-server), then [After a restore](deploy/tavern/README.md#after-a-restore) | [Restore](deploy/corsair/README.md#restore-on-the-same-server), then [After a restore](deploy/corsair/README.md#after-a-restore) | [Restore](deploy/grimoire/README.md#restore-on-the-same-server), then [After a restore](deploy/grimoire/README.md#after-a-restore) |
+| Move to a new server, with the old master key (Grimoire has none) | [New server](deploy/tavern/README.md#restore-on-a-new-server), then [After a restore](deploy/tavern/README.md#after-a-restore) | [New server](deploy/corsair/README.md#restore-on-a-new-server), then [After a restore](deploy/corsair/README.md#after-a-restore) | [New server](deploy/grimoire/README.md#restore-on-a-new-server), then [After a restore](deploy/grimoire/README.md#after-a-restore) |
+| Change a setting | [Change a setting](deploy/tavern/README.md#change-a-setting) | Edit `.env`, then `docker compose up --detach --wait` | Edit `.env`, then `docker compose up --detach --wait` |
+| Something is wrong | [Problems](deploy/tavern/README.md#problems) | [Problems](deploy/corsair/README.md#problems) | [Problems](deploy/grimoire/README.md#problems) |

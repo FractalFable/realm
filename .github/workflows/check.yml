@@ -135,6 +135,29 @@ jobs:
           npm install --global "playwright@$PLAYWRIGHT_VERSION"
           NODE_PATH="$(npm root -g)" ./scripts/test_deploy_corsair.sh
 
+  # And for Grimoire.
+  deploy_grimoire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PREVIEW_CHANNEL: chrome # preinstalled on the runner
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      PLAYWRIGHT_VERSION: 1.63.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: plan
+        run: |
+          files="$(git diff --name-only origin/develop...HEAD)" # its own line, so a failure stops the job
+          if grep -qE '^(deploy/grimoire/|\.flutter-version|pubspec\.|apps/grimoire_server/(bin|migrations|lib)/|apps/grimoire/(web|lib)/|packages/grimoire_(protocol|vault)/lib/|packages/realm_auth/migrations/|packages/realm_server_kit/lib/src/(config|db)/|\.github/workflows/check\.yml|scripts/(test_deploy_grimoire\.sh|write_grimoire_notes\.mjs))' <<< "$files"; then
+            echo run=true >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.plan.outputs.run == 'true'
+        run: |
+          npm install --global "playwright@$PLAYWRIGHT_VERSION"
+          NODE_PATH="$(npm root -g)" ./scripts/test_deploy_grimoire.sh
+
   # Size and review result. After fixing only the PR text, re-run this failed job.
   gate:
     runs-on: ubuntu-latest
@@ -157,7 +180,7 @@ jobs:
   # The one status that branch rules require. Add every new job to `needs`.
   check:
     if: always()
-    needs: [tests, flows, deploy, deploy_corsair, gate]
+    needs: [tests, flows, deploy, deploy_corsair, deploy_grimoire, gate]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
