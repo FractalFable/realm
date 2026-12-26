@@ -193,6 +193,8 @@ const _switches = {
   TavernFeature.reservations: ('RESERVATIONS', false),
   // Off by default, because somebody has to play the songs.
   TavernFeature.songRequests: ('SONG_REQUESTS', false),
+  // On by default, but it does nothing before somebody sets the time zone.
+  TavernFeature.lateChecklists: ('LATE_CHECKLISTS', true),
 };
 
 /// Which optional features the venue starts with, and what is wrong with the
@@ -281,6 +283,7 @@ String _decidedHint(Set<TavernFeature> features) {
         .weather => ['WEATHER_LOCATION', 'WEATHER_SOURCE'],
         .takeaway => ['TAKEAWAY', 'TIME_ZONE'],
         .reservations => ['RESERVATIONS', 'TIME_ZONE'],
+        .lateChecklists => ['LATE_CHECKLISTS', 'TIME_ZONE'],
         _ => [?_switches[feature]?.$1],
       },
   }; // Two of them can need the same one.
@@ -295,6 +298,19 @@ Future<void> _forgetGuests(ReservationService? reservations) async {
   } on Object catch (e) {
     // The database may be back in a minute.
     stderr.writeln('Could not delete old reservations: ${e.runtimeType}');
+  }
+}
+
+/// Tells staff about checklists that are late, if the venue wants that.
+Future<void> _tellLate(TavernDatabase database, FeatureService features) async {
+  if (!features.now.isOn(.lateChecklists)) {
+    return;
+  }
+  try {
+    await database.checklists.tellLate(await database.clockOf(features).now());
+  } on Object catch (e) {
+    // The database may be back in a minute.
+    stderr.writeln('Could not look for late checklists: ${e.runtimeType}');
   }
 }
 
@@ -455,6 +471,7 @@ Future<void> _serve() async {
         await [
           ?onlinePayments?.checkUnpaid(),
           _forgetGuests(reservations),
+          if (features != null) _tellLate(database!, features),
         ].wait;
       },
       hints: [

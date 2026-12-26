@@ -12,8 +12,8 @@ Widget featuresControl(String id, Widget Function(Key key) build) => Semantics(
   child: build(ValueKey('tavern_features_admin_$id')),
 );
 
-/// Asks for what takeaway, reservations or the weather need to know, and turns
-/// that on.
+/// Asks for what takeaway, reservations, late checklists or the weather need to
+/// know, and turns that on.
 ///
 /// It stays open until the server has saved that, so that a lost connection
 /// loses nobody's typing. It closes too when the server no longer accepts the
@@ -27,8 +27,8 @@ class FeatureDialog extends StatefulWidget {
     super.key,
   });
 
-  /// [TavernFeature.takeaway], [TavernFeature.reservations] or
-  /// [TavernFeature.weather].
+  /// [TavernFeature.takeaway], [TavernFeature.reservations],
+  /// [TavernFeature.lateChecklists] or [TavernFeature.weather].
   final TavernFeature feature;
 
   /// How it is so far.

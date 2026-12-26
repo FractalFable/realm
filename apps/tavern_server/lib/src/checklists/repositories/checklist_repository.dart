@@ -122,6 +122,25 @@ WHERE checklist_id = @id:uuid AND day = @day:date
     });
   }
 
+  /// Notes that staff hear now that [round] of the checklist [id] is late.
+  /// Returns whether that is new, so whether to tell them.
+  Future<bool> noteLate(String id, ChecklistRound round) async {
+    await _database.execute(
+      Sql.named(
+        'DELETE FROM checklist_notices WHERE day < $_today - @history:int4',
+      ),
+      parameters: {'history': checklistHistory.inDays},
+    );
+    final result = await _database.execute(
+      Sql.named('''
+INSERT INTO checklist_notices (checklist_id, day, start_minute)
+SELECT id, @day:date, @start:int4 FROM checklists WHERE id = @id:uuid
+ON CONFLICT DO NOTHING'''),
+      parameters: {'id': id, 'day': round.day, 'start': round.startMinute},
+    );
+    return result.affectedRows > 0;
+  }
+
   /// Adds or changes a checklist.
   Future<ApiResult<void>> save(SaveChecklistRequest checklist) async {
     final id = checklist.id;

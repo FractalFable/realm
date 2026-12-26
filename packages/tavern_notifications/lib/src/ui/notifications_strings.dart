@@ -8,8 +8,8 @@ enum NotificationsStrings {
   en(
     title: 'Notifications on this device',
     intro:
-        'New orders and guests who call, also while the app is closed. They '
-        'stop when you sign out, and at the latest 12 hours after you signed '
+        'New orders, guests who call, and checklists that are late, also '
+        'while the app is closed. They stop when you sign out, and at the latest 12 hours after you signed '
         'in.',
     loading: 'One moment',
     retry: 'Try again',
@@ -32,7 +32,8 @@ enum NotificationsStrings {
   sl(
     title: 'Obvestila na tej napravi',
     intro:
-        'Nova naročila in klici gostov, tudi ko je aplikacija zaprta. '
+        'Nova naročila, klici gostov in zamujena opravila, tudi ko je '
+        'aplikacija zaprta. '
         'Prenehajo, ko se odjavite, najpozneje pa 12 ur po prijavi.',
     loading: 'Trenutek',
     retry: 'Poskusi znova',

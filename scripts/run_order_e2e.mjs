@@ -414,7 +414,7 @@ async function getNotified(staff) {
   await devtools.send('ServiceWorker.enable');
   const { registrationId, scopeURL } = await registered;
   const shown = [];
-  for (const data of ['{"notice":"bill","table":"12","zone":"Terrace"}', '{"notice":"order","table":"40","zone":null}', '']) {
+  for (const data of ['{"notice":"bill","table":"12","zone":"Terrace"}', '{"notice":"order","table":"40","zone":null}', '{"notice":"checklist","checklists":"Bar, Kitchen"}', '']) {
     await devtools.send('ServiceWorker.deliverPushMessage', { origin: new URL(scopeURL).origin, registrationId, data });
     for (let waits = 0; ; waits++) {
       // Chromium drops a notification if someone lists them while it appears.
@@ -429,7 +429,7 @@ async function getNotified(staff) {
       if (waits === 10) throw new Error(`staff: no notification for ${data || 'an empty message'}`);
     }
   }
-  const wanted = ['A guest asks for the bill|Table 12, Terrace', 'New order|Table 40', 'Something new|'];
+  const wanted = ['A guest asks for the bill|Table 12, Terrace', 'New order|Table 40', 'A checklist is late|Bar, Kitchen', 'Something new|'];
   if (`${shown}` !== `${wanted}`) throw new Error(`staff: wrong notifications: ${shown}`);
 }
 

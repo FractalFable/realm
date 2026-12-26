@@ -8,6 +8,7 @@ const texts = {
     reservation: 'A guest asks for a table',
     waiter: 'A guest calls',
     bill: 'A guest asks for the bill',
+    checklist: 'A checklist is late',
     other: 'Something new',
     table: 'Table',
   },
@@ -17,6 +18,7 @@ const texts = {
     reservation: 'Gost želi rezervirati mizo',
     waiter: 'Gost kliče',
     bill: 'Gost prosi za račun',
+    checklist: 'Opravila zamujajo',
     other: 'Nekaj novega',
     table: 'Miza',
   },
@@ -34,7 +36,7 @@ self.addEventListener('push', (event) => {
   }
   const lang = navigator.language.startsWith('sl') ? 'sl' : 'en';
   const { [message.notice]: title = texts[lang].other, table } = texts[lang];
-  const place = [message.table && `${table} ${message.table}`, message.zone];
+  const place = [message.table && `${table} ${message.table}`, message.zone, message.checklists];
   event.waitUntil(
     self.registration.showNotification(title, { body: place.filter(Boolean).join(', '), lang }),
   );

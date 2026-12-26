@@ -15,7 +15,7 @@ enum FeaturesStrings {
     cancel: 'Cancel',
     timeZone: 'Time zone',
     timeZoneHint: 'Such as Europe/London',
-    timeZoneHelp: 'Where the venue is, so that guests order takeaway, or come for a table, only while it is open.',
+    timeZoneHelp: 'Where the venue is. Tavern then knows when it is open, and when something is late.',
     badTimeZone: 'There is no such time zone. Write it like Europe/London, with capital letters.',
     place: 'Latitude and longitude',
     placeHint: 'Such as 51.4779, -0.0015',
@@ -40,6 +40,7 @@ enum FeaturesStrings {
       .events: 'Events and photos',
       .trivia: 'Quiz',
       .weather: 'Weather forecast',
+      .lateChecklists: 'Late checklists',
     },
     descriptions: {
       .onlineOrdering: 'Guests order from their phone, and call the staff. Without it, they can only read the menu.',
@@ -52,6 +53,7 @@ enum FeaturesStrings {
       .events: 'Guests see your events and photo galleries next to the menu.',
       .trivia: 'Tables play a quiz against each other on their phones.',
       .weather: 'Staff see the forecast next to their shifts.',
+      .lateChecklists: 'A notification when the time for a checklist is over and something on it is not done. It goes to every device with notifications turned on.',
     },
   ),
   sl(
@@ -65,7 +67,8 @@ enum FeaturesStrings {
     cancel: 'Prekliči',
     timeZone: 'Časovni pas',
     timeZoneHint: 'Na primer Europe/Ljubljana',
-    timeZoneHelp: 'Kje je lokal, da gostje naročijo za s seboj ali rezervirajo mizo le za čas, ko je odprt.',
+    timeZoneHelp:
+        'Kje je lokal. Tavern potem ve, kdaj je odprt in kdaj kaj zamuja.',
     badTimeZone: 'Tega časovnega pasu ni. Zapišite ga kot Europe/Ljubljana, z velikimi začetnicami.',
     place: 'Zemljepisna širina in dolžina',
     placeHint: 'Na primer 46.0511, 14.5051',
@@ -90,6 +93,7 @@ enum FeaturesStrings {
       .events: 'Dogodki in fotografije',
       .trivia: 'Kviz',
       .weather: 'Vremenska napoved',
+      .lateChecklists: 'Zamujena opravila',
     },
     descriptions: {
       .onlineOrdering: 'Gostje naročajo s telefonom in pokličejo osebje. Brez tega lahko le berejo meni.',
@@ -103,6 +107,7 @@ enum FeaturesStrings {
       .events: 'Gostje ob meniju vidijo vaše dogodke in galerije fotografij.',
       .trivia: 'Mize na telefonih tekmujejo v kvizu.',
       .weather: 'Osebje ob izmenah vidi napoved.',
+      .lateChecklists: 'Obvestilo, ko čas za seznam opravil poteče in na njem kaj še ni opravljeno. Dobijo ga vse naprave z vklopljenimi obvestili.',
     },
   );
 

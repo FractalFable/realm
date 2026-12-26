@@ -315,6 +315,7 @@ final class TavernDatabase._(
   late final ChecklistService checklists = ChecklistService(
     ChecklistRepository(_pool),
     onChanged: () => live.publish(checklistsChangedEvent),
+    onLate: (names) => unawaited(push.notify(.checklist, checklists: names)),
   );
 
   /// The venue's events and photo galleries.

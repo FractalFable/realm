@@ -30,7 +30,7 @@ On a phone, the sections that do not fit at the bottom are under **More**.
 
 **Staff**: confirm your password, then **Add someone**. Let them scan the invite's QR code, or send them the link. The link works once, for 24 hours, and is shown only then; **New invite link** makes another. Turn **Admin** on only for people who may change the menu, prices, accounts, and keys. A second admin helps if you forget your password.
 
-**Devices**: on each phone or tablet that should ring for new orders and calls, turn on **Settings → Notifications on this device**. On an iPhone or iPad, add the app to the Home Screen first. Notifications stop at sign-out, and at the latest 12 hours after signing in. At the bar and in the kitchen, open **Orders → Bar display** or **Kitchen display**.
+**Devices**: on each phone or tablet that should ring for new orders, calls, and late checklists, turn on **Settings → Notifications on this device**. On an iPhone or iPad, add the app to the Home Screen first. Notifications stop at sign-out, and at the latest 12 hours after signing in. At the bar and in the kitchen, open **Orders → Bar display** or **Kitchen display**.
 
 **Try it**: scan a card with your own phone, order something, and take the order through **Orders** to **Served**. Then close its bill under **Bills**. For guests who don't use a phone, staff order with **Take an order** under **Orders** or at a table under **Floor**. Do this before you connect the till, because every sale sent to the till is real.
 
@@ -75,6 +75,7 @@ Open **Settings → Features**. A change counts at once, but pages that are alre
 | **Events and photos** | on | Admins publish events and photos under **Events**, next to the guests' menu |
 | **Quiz** | on | Staff host a pub quiz under **Quiz**, once an admin has written questions. It can also run on a television |
 | **Weather forecast** | off | Staff see the forecast next to their shifts. It asks for the latitude and longitude of your venue, such as `51.4779, -0.0015`, and for who makes the forecast |
+| **Late checklists** | on, once it knows your time zone | Everybody with notifications hears when the time for a checklist is over and something on it is not done. If you use neither takeaway nor reservations, turn it on here and enter your time zone |
 
 The same features are in `.env` on the server, which you can leave as it is. It counts only for features that no admin has changed in the app.
 

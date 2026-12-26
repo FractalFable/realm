@@ -19,6 +19,10 @@ const minChecklistInterval = 15;
 /// staff can still finish it, unless the next one has begun.
 const checklistLateFor = Duration(hours: 24);
 
+/// For this long after its end, staff can still be told that a round is late.
+/// After a longer break, such as when the server was off, that is old news.
+const checklistNoticeWithin = Duration(hours: 1);
+
 /// After this long, nobody can look up any more who has done what.
 const checklistHistory = Duration(days: 90);
 
@@ -152,6 +156,15 @@ class ChecklistSchedule({
     from: -8,
     to: 0,
   ).lastWhere((round) => !round.startsAt.isAfter(now));
+
+  /// The rounds that have ended by [now], a [wallClock] time, but no longer ago
+  /// than [checklistNoticeWithin].
+  Iterable<ChecklistRound> justEndedAt(DateTime now) =>
+      _around(now, from: -2, to: 0).where(
+        (round) =>
+            !round.endsAt.isAfter(now) &&
+            round.endsAt.add(checklistNoticeWithin).isAfter(now),
+      );
 
   /// The first round that begins after [now], a [wallClock] time.
   ChecklistRound nextAfter(DateTime now) => _around(

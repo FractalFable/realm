@@ -69,8 +69,10 @@ class FeatureService._(
     final all = {
       if (!isUsable)
         for (final feature in _onTheClock.intersection(defaults.wanted))
-          feature:
-              'TIME_ZONE must be a name such as Europe/London, not "$timeZone".',
+          // It is on by itself, and no reason not to start.
+          if (feature != .lateChecklists)
+            feature:
+                'TIME_ZONE must be a name such as Europe/London, not "$timeZone".',
       ...problems,
     };
     for (final MapEntry(key: feature, value: problem) in all.entries) {
@@ -235,8 +237,12 @@ class FeatureService._(
     }
   }
 
-  /// What guests can use only at the right time by the venue's one clock.
-  static const Set<TavernFeature> _onTheClock = {.takeaway, .reservations};
+  /// What works only at the right time by the venue's one clock.
+  static const Set<TavernFeature> _onTheClock = {
+    .takeaway,
+    .reservations,
+    .lateChecklists,
+  };
 
   static final _timeZone = RegExp(r'^[A-Za-z0-9_+/-]{1,64}$');
 

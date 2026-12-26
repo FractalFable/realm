@@ -123,6 +123,15 @@ void main() {
     expect(find.text('Europe/London'), findsNWidgets(2));
   });
 
+  testWidgets('late checklists ask for the time zone too', (tester) async {
+    await _pump(tester, repository, size: const Size(390, 1600));
+    await _tap(tester, 'lateChecklists_switch');
+    await tester.enterText(_control('time_zone_field'), 'Europe/London');
+    await _tap(tester, 'save_button');
+    expect(isOn(tester, .lateChecklists), isTrue);
+    expect(find.text('Europe/London'), findsOneWidget);
+  });
+
   testWidgets('asks for the time zone before takeaway', (tester) async {
     await _pump(tester, repository);
     await _tap(tester, 'takeaway_switch');
