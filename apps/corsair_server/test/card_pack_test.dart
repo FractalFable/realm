@@ -138,6 +138,12 @@ void main() {
         const EmptyPayload(),
       );
       expect(answer.valueOrNull?.pack?.toJson(), _pack().toJson());
+      expect(
+        answer.valueOrNull?.catalogFingerprint,
+        buildDefaultCorsairCatalog(customPack: answer.valueOrNull?.pack)
+            .fingerprint,
+        reason: 'the same as in the app, which gets the pack this way',
+      );
 
       final (browser, _) = await registerTestPlayer(
         server,

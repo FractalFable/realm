@@ -105,17 +105,21 @@ final class CorsairDependencies {
   /// offline fallback to local starter decks and solo play when signed out or
   /// when the backend is unreachable.
   ///
-  /// Closes [api] at the end. [catalog] comes from [loadServerCatalog]. Decks
+  /// Closes [api] at the end. Decks
   /// and the match that is going on stay in [storage].
   factory CorsairDependencies.live(
     ClientEndpointConfig config, {
     required ApiClient api,
-    required CardCatalog catalog,
+    required ServerCards cards,
     required AppStorage storage,
     AppBranding? branding,
   }) {
     final live = LiveConnection(config: config, path: lobbyLiveUpdatesPath);
-    final matchRepository = WebSocketMatchRepository(config);
+    final catalog = cards.catalog;
+    final matchRepository = WebSocketMatchRepository(
+      config,
+      beforeConnect: cards.check,
+    );
     final sessionStatus = CorsairSessionStatus();
     final localDecks = LocalDeckRepository(catalog: catalog, storage: storage);
     final accountDecks = AccountDeckCopy(storage);
@@ -190,19 +194,120 @@ final class CorsairDependencies {
 }
 
 /// The built-in cards, and those that whoever runs the server has added.
-///
-/// Without an answer it returns only the built-in ones, which is enough for solo
-/// play. Load it before the app starts: a table that is open cannot change
-/// cards.
-Future<CardCatalog> loadServerCatalog(ApiClient api) async {
-  final result = await api.call(getCardPack, const EmptyPayload());
-  return buildDefaultCorsairCatalog(customPack: result.valueOrNull?.pack);
+final class ServerCards {
+  /// Creates the [catalog] of a page that asks [_api] about it.
+  ServerCards(this._api, this.catalog);
+
+  /// Without an answer, those that the server had last time still count: decks
+  /// and a match on this device can have them. Load them before the app starts:
+  /// a table that is open cannot change cards.
+  static Future<ServerCards> load(
+    ApiClient api,
+    AppStorage storage,
+  ) async => ServerCards(
+    api,
+    await _loadKept(
+      api.call(getCardPack, const EmptyPayload()),
+      storage,
+      name: 'card_pack',
+      encode: (response) => response.toJson(),
+      // It throws if a card has the ID of a built-in one, which a new version
+      // of the app can have added.
+      use: (json) => buildDefaultCorsairCatalog(
+        customPack: json == null ? null : CardPackResponse.fromJson(json).pack,
+      ),
+    ),
+  );
+
+  final ApiClient _api;
+
+  /// All cards.
+  final CardCatalog catalog;
+
+  bool _isChecked = false;
+
+  /// Throws unless the server plays with the same cards as [catalog]. Both the
+  /// page with the built-in cards and the pack can be from last time, and then
+  /// the table would show what a card did before.
+  Future<void> check() async {
+    if (_isChecked) {
+      return;
+    }
+    final answer = await _api.call(getCardPack, const EmptyPayload());
+    switch (answer) {
+      case Err():
+        throw const CardsNotCheckedException(
+          'The server did not answer. Try again.',
+        );
+      // A server without a fingerprint is older than this page.
+      case Ok(:final value)
+          when value.catalogFingerprint != catalog.fingerprint:
+        throw const CardsNotCheckedException(
+          'The server has other cards now. Reload the page to play with them.',
+        );
+      case Ok():
+        _isChecked = true;
+    }
+  }
 }
 
-/// The name and color that whoever runs the server has chosen, or `null` if it
-/// does not answer.
-Future<AppBranding?> loadServerBranding(ApiClient api) async =>
-    (await api.call(_bootstrap, const EmptyPayload())).valueOrNull?.branding;
+/// Why an online match cannot open with the cards from last time.
+final class const CardsNotCheckedException(final String message)
+    implements Exception {
+  @override
+  String toString() => message;
+}
+
+/// The name and color that whoever runs the server has chosen, now or, without
+/// an answer, last time. `null` if it never answered.
+Future<AppBranding?> loadServerBranding(ApiClient api, AppStorage storage) =>
+    _loadKept(
+      api.call(_bootstrap, const EmptyPayload()),
+      storage,
+      name: 'bootstrap',
+      encode: (bootstrap) => bootstrap.toJson(),
+      use: (json) => json == null ? null : AppBootstrap.fromJson(json).branding,
+    );
+
+/// How long the app waits for a slow server when it could start without.
+const _patience = Duration(seconds: 4);
+
+/// What [use] makes of [answer], or of the last one that [storage] has under
+/// [name], or of `null`.
+Future<T> _loadKept<R, T>(
+  Future<ApiResult<R>> answer,
+  AppStorage storage, {
+  required String name,
+  required Map<String, Object?> Function(R value) encode,
+  required T Function(Map<String, Object?>? json) use,
+}) async {
+  // Also when it comes too late for this start.
+  final fresh = answer.then((result) {
+    final value = result.valueOrNull;
+    if (value == null) {
+      return null;
+    }
+    final json = encode(value);
+    if (!storage.write(name, jsonEncode(json))) {
+      storage.remove(name); // Better none than an old one.
+    }
+    return json;
+  });
+  (T,)? kept;
+  if (storage.read(name) case final text?) {
+    try {
+      kept = (use(jsonDecode(text) as Map<String, Object?>),);
+      // Damaged, or from another version, whatever is wrong with it.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      // Then only the server counts.
+    }
+  }
+  final json = kept == null
+      ? await fresh
+      : await fresh.timeout(_patience, onTimeout: () => null);
+  return json == null && kept != null ? kept.$1 : use(json);
+}
 
 final _bootstrap = Endpoint<EmptyPayload, AppBootstrap>.get(
   '/api/v1/bootstrap',

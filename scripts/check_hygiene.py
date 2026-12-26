@@ -303,6 +303,18 @@ def check_test_clocks(errors: list[str]) -> None:
                 )
 
 
+def check_offline_workers(errors: list[str]) -> None:
+    """Flutter copies only files of the app itself to its web build, so each app
+    has its own copy of the worker. scripts/test_offline_worker.mjs tests one."""
+    workers = sorted(ROOT.glob("apps/*/web/offline_worker.js"))
+    for worker in workers[1:]:
+        if worker.read_bytes() != workers[0].read_bytes():
+            errors.append(
+                f"{worker.relative_to(ROOT)}: must be the same as "
+                f"{workers[0].relative_to(ROOT)}; copy the one you changed over the other"
+            )
+
+
 def main() -> int:
     errors: list[str] = []
     check_markdown_files(errors)
@@ -312,6 +324,7 @@ def main() -> int:
     check_import_direction(errors)
     check_dart_lib_urls(errors)
     check_test_clocks(errors)
+    check_offline_workers(errors)
     if errors:
         for err in errors:
             print(err, file=sys.stderr)

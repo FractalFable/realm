@@ -5,8 +5,11 @@ import 'package:test/test.dart';
 void main() {
   test('CardPackResponse round trips with and without a pack', () {
     final pack = buildEx02PackManifest();
-    final json = getCardPack.encodeResponse(CardPackResponse(pack: pack));
+    final json = getCardPack.encodeResponse(
+      CardPackResponse(pack: pack, catalogFingerprint: 'a-b'),
+    );
     expect(getCardPack.decodeResponse(json).pack?.toJson(), pack.toJson());
+    expect(getCardPack.decodeResponse(json).catalogFingerprint, 'a-b');
     const none = CardPackResponse(pack: null);
     expect(
       getCardPack.decodeResponse(getCardPack.encodeResponse(none)).pack,
@@ -15,6 +18,10 @@ void main() {
     expect(
       () => getCardPack.decodeResponse(const {'pack': 'x'}),
       throwsArgumentError,
+    );
+    expect(
+      getCardPack.decodeResponse(const {'pack': null}).catalogFingerprint,
+      isNull,
     );
   });
 

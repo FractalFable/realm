@@ -41,6 +41,7 @@ const server = createServer((request, response) => {
   if (state === 'hangs') return;
   const path = request.url.slice(1);
   if (path.startsWith('api/')) return response.end('an answer');
+  if (path.startsWith('branding/')) return response.end('a file of the owner');
   const name = path in files ? path : 'index.html'; // As Caddy does.
   response.writeHead(200, { 'content-type': types[name.split('.').pop()] ?? 'application/octet-stream', 'x-rules': rules });
   setTimeout(() => response.end(files[name]), name === slow ? 6000 : 0);
@@ -77,6 +78,9 @@ try {
   assert(!(await has('canvaskit/wimp.wasm')), 'every renderer is kept');
   await load('fonts/notosansthai/v1/a.woff2');
   assert.equal(await load('api/notes'), 'an answer');
+  const opened = await page.goto(`${address}branding/cards.json`);
+  assert.equal(await opened.text(), 'a file of the owner', 'the app opened in place of a file');
+  await open('start one main one');
 
   state = 'gone';
   await open('start one main one');

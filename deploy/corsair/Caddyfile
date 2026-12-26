@@ -3,8 +3,9 @@
 	admin off
 }
 
-# Unknown paths (such as /decks, /lobby, /match/<id>) open the SPA. File names
-# stay the same between versions, so browsers ask each time whether a file changed.
+# Unknown paths (such as /decks, /lobby, /match/<id>) open the SPA. Some file
+# names stay the same between versions, so browsers ask each time whether a file
+# changed.
 (app) {
 	header Cache-Control no-cache
 	try_files {path} /index.html

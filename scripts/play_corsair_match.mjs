@@ -5,12 +5,13 @@
 //
 //   node scripts/play_corsair_match.mjs play <address>    Prints what `check` needs.
 //   node scripts/play_corsair_match.mjs check <address> <what `play` printed>
+//   node scripts/play_corsair_match.mjs offline <address>  A solo match without the server.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [mode, address, printed] = process.argv.slice(2);
-assert(['play', 'check'].includes(mode) && address, 'see the top of this file');
+assert(['play', 'check', 'offline'].includes(mode) && address, 'see the top of this file');
 
 const password = 'seven calm harbors';
 const players = [
@@ -133,8 +134,30 @@ async function check(before) {
   assert.equal((await red.get('players/me')).wins, before.red.profile.wins + 1);
 }
 
+/** Opens the app, loses the connection, and starts a solo match and goes on with it. */
+async function offline() {
+  const { page } = await open();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await page.context().setOffline(true);
+  const kept = () => page.evaluate(() => localStorage.getItem('corsair.local_match.soloBot'));
+  const start = async () => {
+    // By way of another page, since a new #/ alone does not load the app again.
+    await page.goto('about:blank');
+    await page.goto(new URL('#/play/solo', address).href);
+    await page.waitForFunction(() => localStorage.getItem('corsair.local_match.soloBot'), null, { timeout: 30_000 });
+    await page.locator('flt-semantics-placeholder').evaluate((button) => button.click());
+    await page.locator('[flt-semantics-identifier="corsair_concede"]').first().waitFor({ state: 'attached', timeout: 30_000 });
+    return kept();
+  };
+  const match = await start();
+  assert.equal(await start(), match, 'the solo match did not go on');
+  assert.equal(await page.evaluate(() => fetch('/api/v1/health').then(() => 'there', () => 'gone')), 'gone');
+}
+
 try {
-  if (mode === 'play') console.log(JSON.stringify(await play()));
+  if (mode === 'offline') await offline();
+  else if (mode === 'play') console.log(JSON.stringify(await play()));
   else await check(JSON.parse(printed));
 } finally {
   await browser.close();

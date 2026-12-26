@@ -154,6 +154,24 @@ void main() {
     );
   });
 
+  test('a match does not open if the check before it fails', () async {
+    var sockets = 0;
+    final repository = WebSocketMatchRepository(
+      ClientEndpointConfig.resolve(webOrigin: Uri.parse('http://localhost')),
+      beforeConnect: () async => throw const FormatException('Reload.'),
+      connectSocket: (_) async {
+        sockets++;
+        return _FakeWebSocket();
+      },
+    );
+    addTearDown(repository.dispose);
+    final cubit = TableCubit(catalog: catalog, onlineRepository: repository);
+    addTearDown(cubit.close);
+    await cubit.joinOnlineMatch(matchId: 'm1');
+    expect((cubit.state as TableError).message, contains('Reload.'));
+    expect(sockets, 0);
+  });
+
   group('TableCubit soloBot mode', () {
     test(
       'plays setup, attaches Energy, and advances through bot turn',

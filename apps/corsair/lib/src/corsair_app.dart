@@ -19,14 +19,15 @@ import 'routes.dart';
 export 'offline_repositories.dart'
     show
         AccountDeckCopy,
+        CardsNotCheckedException,
         CorsairDependencies,
         CorsairSessionStatus,
         OfflineFallbackAuthRepository,
         OfflineFallbackDeckRepository,
         OfflineFallbackLobbyRepository,
+        ServerCards,
         defaultCorsairBranding,
-        loadServerBranding,
-        loadServerCatalog;
+        loadServerBranding;
 export 'routes.dart'
     show CorsairNavigation, CorsairRoutes, CorsairTab, SoloMatchLaunchArgs;
 

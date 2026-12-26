@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:corsair_core/src/ability.dart';
 import 'package:corsair_core/src/card_catalog.dart';
 import 'package:corsair_core/src/deck.dart';
 import 'package:corsair_core/src/rng.dart';
+import 'package:corsair_core/src/starter_pack.dart';
 import 'package:test/test.dart';
 
 CardPackManifest _buildTestManifest({
@@ -203,6 +206,45 @@ String _validRedDeckText({List<String> extraLines = const []}) {
 }
 
 void main() {
+  test('the fingerprint tells whether any card is different', () {
+    final cards = buildStarterPackManifest().cards;
+    String of(Iterable<CardDefinition> cards) => CardCatalog.fromManifest(
+      CardPackManifest(
+        packId: 'own',
+        name: 'Example Pack',
+        version: '1',
+        cards: cards.toList(),
+      ),
+    ).fingerprint;
+    CardDefinition edited(CardDefinition card, String key, Object value) =>
+        CardDefinition.fromJson({...card.toJson(), key: value});
+
+    final original = of(cards);
+    expect(of(cards.reversed), original);
+    expect(
+      of([
+        for (final card in cards)
+          CardDefinition.fromJson(
+            jsonDecode(jsonEncode(card.toJson())) as Map<String, Object?>,
+          ),
+      ]),
+      original,
+    );
+    expect(of(cards.skip(1)), isNot(original));
+    expect(
+      of([edited(cards.first, 'life', 9), ...cards.skip(1)]),
+      isNot(original),
+    );
+    expect(
+      of([
+        ...cards.take(5),
+        edited(cards[5], 'effectText', 'New.'),
+        ...cards.skip(6),
+      ]),
+      isNot(original),
+    );
+  });
+
   group('CardPackManifest & CardCatalog', () {
     test('toJson / fromJson round-trips manifest, cards, and banlist', () {
       final manifest = _buildTestManifest();
