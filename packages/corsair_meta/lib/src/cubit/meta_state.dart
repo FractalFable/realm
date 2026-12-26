@@ -147,6 +147,11 @@ class MetaState {
       if (deck.isIncluded) deck,
   ];
 
+  /// Whether a deck that takes part has a better build.
+  bool get hasBetterDecks => improvements.any(
+    (i) => i.isBetter && included.any((deck) => deck.id == i.id),
+  );
+
   /// Whether there are enough decks to play each other.
   bool get canRun => !isRunning && included.length >= 2;
 

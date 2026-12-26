@@ -176,6 +176,59 @@ void main() {
     // A second search replaces the result of the first.
     await cubit.improve('red');
     expect([for (final i in cubit.state.improvements) i.id], ['tides', 'red']);
+
+    // Stopping early loses nothing that was found before.
+    final again = cubit.improveAll();
+    cubit.stop();
+    await again;
+    expect(cubit.state.improvements.length, 2);
+
+    // A result says nothing about a deck that has changed or is gone.
+    cubit.setDecks([(id: 'red', deck: blue.deck), blue]);
+    expect(cubit.state.improvements, isEmpty);
+    expect(cubit.state.hasBetterDecks, isFalse);
+  });
+
+  test('nothing of one account reaches the next', () async {
+    final cubit = build()..setGamesPerMatchup(50);
+    await cubit.simulate();
+    final run = cubit.improve('red');
+    cubit
+      ..reset()
+      ..setDecks([(id: 'account-1', deck: red.deck), blue]);
+    await run;
+    expect(cubit.state.isRunning, isFalse);
+    expect(cubit.state.report, isNull);
+    expect(cubit.state.improvements, isEmpty);
+    expect(cubit.state.included.length, 2, reason: 'chosen from the start');
+    expect(cubit.state.gamesPerMatchup, 50);
+  });
+
+  test('long names stay short enough for the server', () async {
+    final long = DeckList(
+      name: '😀' * 40,
+      leaderId: tides.deck.leaderId,
+      mainDeck: tides.deck.mainDeck,
+    );
+    final cubit = build()..setDecks([red, blue, (id: 'tides', deck: long)]);
+    await cubit.improve('tides');
+    final improved = cubit.state.improvements.single.after.name;
+    expect(improved, '${'😀' * 34} (improved)');
+    expect(improved.length, lessThanOrEqualTo(80));
+  });
+
+  test('a save that throws can be tried again', () async {
+    final cubit = _Quiet(
+      catalog: catalog,
+      saveDeck: (_) async => throw StateError('broken'),
+      newSeed: () => 7,
+      effortOf: (_) => tiny,
+    );
+    addTearDown(cubit.close);
+    cubit.setDecks([red, blue, tides]);
+    await cubit.improve('tides');
+    await cubit.save(cubit.state.improvements.single);
+    expect(cubit.state.improvements.single.saving, ImprovementSaving.failed);
   });
 
   test('a failure ends the run and says so', () async {
@@ -193,7 +246,12 @@ void main() {
 }
 
 class _Quiet extends MetaCubit {
-  _Quiet({required super.catalog, required super.saveDeck, super.newSeed});
+  _Quiet({
+    required super.catalog,
+    required super.saveDeck,
+    super.newSeed,
+    super.effortOf,
+  });
 
   @override
   // The base class would let the test fail.

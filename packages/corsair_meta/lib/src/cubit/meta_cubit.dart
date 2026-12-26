@@ -51,7 +51,36 @@ class MetaCubit extends Cubit<MetaState> {
         decks.add(MetaCandidate(id: id, deck: deck, isIncluded: isIncluded));
       }
     }
-    emit(state.copyWith(decks: decks));
+    emit(
+      state.copyWith(
+        decks: decks,
+        improvements: [
+          for (final i in state.improvements)
+            if (_isCurrent(i, decks)) i,
+        ],
+      ),
+    );
+  }
+
+  /// Whether the saved deck still has the cards that [improvement] started
+  /// from. Otherwise the improvement says nothing about it any more.
+  static bool _isCurrent(
+    DeckImprovement improvement,
+    List<MetaCandidate> decks,
+  ) {
+    final saved = decks.where((deck) => deck.id == improvement.id).firstOrNull;
+    return saved != null &&
+        saved.deck.leaderId == improvement.before.leaderId &&
+        deckDifference(saved.deck, improvement.before).isEmpty;
+  }
+
+  /// Forgets all decks and results, because the next decks belong to somebody
+  /// else. Call it before [setDecks] when the account changes.
+  void reset() {
+    _run++;
+    emit(
+      MetaState(gamesPerMatchup: state.gamesPerMatchup, effort: state.effort),
+    );
   }
 
   void setIncluded(String id, {required bool isIncluded}) =>
@@ -177,15 +206,6 @@ class MetaCubit extends Cubit<MetaState> {
     }
     final gamesPerDeck = _effortOf(state.effort).maxGames;
     final total = gamesPerDeck * subjects.length;
-    final ids = {for (final deck in subjects) deck.id};
-    emit(
-      state.copyWith(
-        improvements: [
-          for (final i in state.improvements)
-            if (!ids.contains(i.id)) i,
-        ],
-      ),
-    );
     await _drive(
       run,
       (step, timeLeft) {
@@ -195,7 +215,7 @@ class MetaCubit extends Cubit<MetaState> {
         return state.copyWith(
           improvements: progress is! ImproverDone
               ? null
-              : [...state.improvements, _resultOf(subject, progress)],
+              : _withResult(_resultOf(subject, progress)),
           job: MetaImproving(
             gamesPlayed: games,
             totalGames: total,
@@ -216,6 +236,13 @@ class MetaCubit extends Cubit<MetaState> {
     );
   }
 
+  /// An older result of the same deck stays until this one replaces it.
+  List<DeckImprovement> _withResult(DeckImprovement result) => [
+    for (final i in state.improvements)
+      if (i.id != result.id) i,
+    if (_isCurrent(result, state.decks)) result,
+  ];
+
   DeckImprovement _resultOf(MetaCandidate subject, ImproverDone done) {
     final before = subject.deck;
     final isBetter = deckDifference(before, done.deck).isNotEmpty;
@@ -235,18 +262,26 @@ class MetaCubit extends Cubit<MetaState> {
     );
   }
 
-  /// The server takes names of up to 80 characters.
+  /// Names have at most 80 UTF-16 code units, as the server counts them.
   static String _improvedName(String name) {
     const suffix = ' (improved)';
     final base = name.endsWith(suffix)
         ? name.substring(0, name.length - suffix.length)
         : name;
-    final short = String.fromCharCodes(base.runes.take(60));
+    final short = StringBuffer();
+    for (final rune in base.runes) {
+      final character = String.fromCharCode(rune);
+      if (short.length + character.length + suffix.length > 80) {
+        break;
+      }
+      short.write(character);
+    }
     return '$short$suffix';
   }
 
-  /// Does [steps] in slices of a few milliseconds, with time for the app to
-  /// draw and to react in between.
+  /// Does [steps] a few milliseconds at a time, but at least one, and lets the
+  /// app draw and react in between. A step is two matches, about 50 ms in a
+  /// browser.
   Future<void> _drive<T>(
     Iterable<T> Function() steps,
     MetaState Function(T step, Duration? Function(int done, int total) timeLeft)
@@ -349,8 +384,13 @@ class MetaCubit extends Cubit<MetaState> {
       return;
     }
     mark(.now);
-    final problem = await saveDeck(improvement.after);
-    mark(problem == null ? .done : .failed);
+    try {
+      final problem = await saveDeck(improvement.after);
+      mark(problem == null ? .done : .failed);
+    } on Object catch (error, stackTrace) {
+      mark(.failed);
+      addError(error, stackTrace);
+    }
   }
 
   @override
