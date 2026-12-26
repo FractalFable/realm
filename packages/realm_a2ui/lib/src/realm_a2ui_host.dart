@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'a2ui_localizations.dart';
+import 'material_theme.dart';
 
 /// App-neutral Flutter host for declarative A2UI surfaces.
 ///

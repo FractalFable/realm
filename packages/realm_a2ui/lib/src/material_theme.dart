@@ -1,20 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
 
-import 'leaf.dart';
-import 'realm_colors.dart';
-import 'realm_texts.dart';
-import 'realm_theme.dart';
-
-/// Dresses Material's widgets in the [RealmStyle] of the operator's
-/// [AppBranding] (including Tavern's [VenueBranding] subtype), for the screens
-/// that still use them.
-ThemeData buildRealmTheme(
-  AppBranding branding, {
-  Brightness brightness = .light,
-}) => materialThemeOf(RealmStyle(branding, brightness: brightness));
-
-/// Like [buildRealmTheme], for a [style] that is there already.
+/// Dresses Material's widgets in the [style] of Realm, for the catalog of
+/// `a2ui_flutter`.
 ThemeData materialThemeOf(RealmStyle style) {
   final RealmStyle(:colors, :texts, :brightness) = style;
   final scheme = _scheme(colors, brightness);
@@ -31,7 +19,6 @@ ThemeData materialThemeOf(RealmStyle style) {
       );
   return ThemeData(
     colorScheme: scheme,
-    extensions: [style],
     fontFamily: RealmTexts.sans,
     textTheme: _textTheme(texts),
     scaffoldBackgroundColor: colors.ground,

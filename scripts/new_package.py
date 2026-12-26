@@ -4,7 +4,7 @@
     ./scripts/new_package.py tavern_menu "Tavern menu browsing for guests." --flutter
     ./scripts/new_package.py tavern_protocol "Tavern DTOs and endpoints." --deps realm_protocol
 
-Flutter feature packages get flutter_bloc, material_ui, and realm_ui. Then run
+Flutter feature packages get flutter_bloc and realm_ui. Then run
 `flutter pub get`, and fill in the TODO lines in the new AGENTS.md.
 """
 
@@ -18,7 +18,7 @@ import sys
 from changes import tier_of
 from check_hygiene import ROOT, extract_pubspec_dependencies
 
-FLUTTER_DEPS = ["flutter_bloc", "material_ui", "realm_ui"]
+FLUTTER_DEPS = ["flutter_bloc", "realm_ui"]
 
 
 def known_constraints() -> dict[str, str]:

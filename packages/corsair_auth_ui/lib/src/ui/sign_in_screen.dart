@@ -105,41 +105,43 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
 
   @override
   Widget build(BuildContext context) => RealmPage(
-    child: SafeArea(
-      child: BlocBuilder<PlayerAuthCubit, PlayerAuthState>(
-        builder: (context, state) => switch (state) {
-          PlayerAuthLoading() => const Center(
-            child: RealmSpinner(
-              key: ValueKey('corsair_auth_loading'),
-              semanticsLabel: 'Loading player authentication',
+    child: ForestScene(
+      child: SafeArea(
+        child: BlocBuilder<PlayerAuthCubit, PlayerAuthState>(
+          builder: (context, state) => switch (state) {
+            PlayerAuthLoading() => const Center(
+              child: RealmSpinner(
+                key: ValueKey('corsair_auth_loading'),
+                semanticsLabel: 'Loading player authentication',
+              ),
             ),
-          ),
-          PlayerAuthSignedIn(:final profile) => _buildCenteredCard(
-            context,
-            child: Column(
-              mainAxisSize: .min,
-              crossAxisAlignment: .stretch,
-              spacing: 12,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'Signed in as ${profile.handle}',
-                    style: context.texts.heading,
+            PlayerAuthSignedIn(:final profile) => _buildCenteredCard(
+              context,
+              child: Column(
+                mainAxisSize: .min,
+                crossAxisAlignment: .stretch,
+                spacing: 12,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Signed in as ${profile.handle}',
+                      style: context.texts.heading,
+                    ),
                   ),
-                ),
-                Text(
-                  'Your player session is active.',
-                  style: context.texts.body,
-                ),
-              ],
+                  Text(
+                    'Your player session is active.',
+                    style: context.texts.body,
+                  ),
+                ],
+              ),
             ),
-          ),
-          final PlayerAuthSignedOut signedOut => _buildCenteredCard(
-            context,
-            child: _buildForm(context, signedOut),
-          ),
-        },
+            final PlayerAuthSignedOut signedOut => _buildCenteredCard(
+              context,
+              child: _buildForm(context, signedOut),
+            ),
+          },
+        ),
       ),
     ),
   );

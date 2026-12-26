@@ -31,7 +31,7 @@ flutter pub get
 | :--- | :--- | :--- |
 | `repositories/` | An interface, its real implementation, and a hand-written `Fake<Name>Repository` for tests and previews | The only place that does IO. Returns `Result`; expected failures never throw |
 | `cubit/` | One Cubit per screen | Sealed states (`Initial` if needed, `Loading`, `Ready`, `Failure`), no nullable flags. After each `await`, check `isClosed` and drop stale results |
-| `ui/` | Widgets | Colors from `Theme.of(context)`. Each control gets a `ValueKey` and `Semantics(identifier: ...)` with the same name. Design loading, empty, and error states too |
+| `ui/` | Widgets | Built from `realm_ui`, never Material: colors from `context.colors`, text from `context.texts`. Each control gets a `ValueKey` and `Semantics(identifier: ...)` with the same name. Design loading, empty, and error states too |
 
 Rows of a list that can change need `key: ValueKey(<id>)` on the row widget itself, or an open menu acts on another row. A dialog with a form gets `barrierDismissible: false`, or a stray tap loses what was typed. A refusal (401 or 403) is reported to the app also after the Cubit has closed.
 

@@ -16,7 +16,7 @@
 
 ## Fit & Boundaries for Realm
 
-1. **White-Label Branding**: Because A2UI renders through a client-owned native catalog, every generated card, table, or action form automatically inherits the instance's `AppBranding` / `VenueBranding` and `realm_ui` Material theme—avoiding unstyled or inconsistent webviews.
+1. **White-Label Branding**: Because A2UI renders through a client-owned native catalog, every generated card, table, or action form automatically inherits the instance's `AppBranding` / `VenueBranding` and the forest look of `realm_ui`—avoiding unstyled or inconsistent webviews.
 2. **BYOK API Keys & Privacy Gating**: Generative UI surfaces must remain **optional and gracefully gated** behind the operator's BYOK LLM configuration (or local private LLM). When AI is disabled, all core workflows continue normally.
 3. **Package Isolation**: Isolate A2UI integration into `packages/realm_a2ui` (`resolution: workspace`) rather than coupling `realm_core` or `realm_ui` to agent/LLM dependencies.
 4. **Tavern Use Cases** ([Tavern Architecture](apps/TAVERN.md)):

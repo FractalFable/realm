@@ -2,7 +2,7 @@
 
 Scoped rules for creating or modifying shared Flutter UI primitives and white-label theming in `packages/realm_ui`.
 
-1. **Our own look, not Material**: Build on `package:flutter/widgets.dart`. Only `theme/material_theme.dart` (which dresses the screens that still use Material), the lookup in `RealmStyle.of`, and code from before may import `package:material_ui/material_ui.dart`.
+1. **Our own look, not Material**: Build on `package:flutter/widgets.dart`. Nothing here, in a feature package, or in an app imports `material_ui` or Cupertino; hygiene stops it. The one exception is `realm_a2ui`, whose catalog is made of Material's widgets.
 2. **One theme**: a quiet forest, misty by day and moonlit at night. Take colors from `context.colors`, text from `context.texts`, corners from `Leaf`, icons from `RealmIcons`. Never write a color, font, or radius anywhere else, nor `http(s)://` URLs in `lib/`.
    - The operator's `AppBranding` (Tavern: `VenueBranding`) gives only `brand` and `brandSoft`; `RealmColors` keeps them readable whatever they pick. Everything else is the same for all.
    - The calligraphy (`RealmTexts.hand`) is for titles of 20 pixels and more. `ForestScene` and `SleepingDragon` are for pages with little on them, never behind work.
