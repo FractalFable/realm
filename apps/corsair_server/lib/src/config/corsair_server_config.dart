@@ -1,6 +1,6 @@
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:meta/meta.dart';
-import 'package:realm_core/realm_core.dart' show parseHttpUri;
+import 'package:realm_core/realm_core.dart' show AppBranding, parseHttpUri;
 import 'package:realm_server_kit/realm_server_kit.dart' show readSecret;
 
 /// Runtime configuration parsed from process environment variables.
@@ -9,6 +9,8 @@ class const CorsairServerConfig({
   final RegistrationMode registrationMode = .open,
   final String? cardPackUrl,
   final String resourceLabel = 'Energy',
+  final String name = 'Corsair',
+  final int primaryColorArgb = 0xFF1D4ED8,
   final String? databaseUrl,
   final Uri? publicUrl,
   final bool trustProxy = false,
@@ -35,6 +37,8 @@ class const CorsairServerConfig({
 
     final resourceLabel =
         _setting(environment, 'CORSAIR_RESOURCE_LABEL') ?? 'Energy';
+    final name = _readName(environment);
+    final primaryColorArgb = _readColor(environment);
     final databaseUrl = readSecret(environment, 'DATABASE_URL');
     final publicUrl = _readPublicUrl(environment);
     final trustProxy = _readSwitch(environment, 'TRUST_PROXY', ifUnset: false);
@@ -45,6 +49,8 @@ class const CorsairServerConfig({
       registrationMode: registrationMode,
       cardPackUrl: cardPackUrl,
       resourceLabel: resourceLabel,
+      name: name,
+      primaryColorArgb: primaryColorArgb,
       databaseUrl: databaseUrl,
       publicUrl: publicUrl,
       trustProxy: trustProxy,
@@ -52,6 +58,10 @@ class const CorsairServerConfig({
       host: host,
     );
   }
+
+  /// What players see as the name and color of this instance.
+  AppBranding get branding =>
+      AppBranding(name: name, primaryColorArgb: primaryColorArgb);
 
   /// Builds the public [CorsairConfigDto] served by `/api/v1/corsair/config`.
   CorsairConfigDto toConfigDto({String? packVersion}) => CorsairConfigDto(
@@ -65,6 +75,25 @@ class const CorsairServerConfig({
 String? _setting(Map<String, String> environment, String name) {
   final value = environment[name]?.trim() ?? '';
   return value.isEmpty ? null : value;
+}
+
+String _readName(Map<String, String> environment) {
+  final name = _setting(environment, 'CORSAIR_NAME') ?? 'Corsair';
+  if (name.length > 60 || name.contains(RegExp(r'[\x00-\x1F\x7F]'))) {
+    throw StateError('CORSAIR_NAME must be one line of at most 60 characters.');
+  }
+  return name;
+}
+
+int _readColor(Map<String, String> environment) {
+  final text = _setting(environment, 'CORSAIR_COLOR') ?? '1D4ED8';
+  final match = RegExp(r'^#?([0-9a-fA-F]{6})$').firstMatch(text);
+  if (match == null) {
+    throw StateError(
+      'CORSAIR_COLOR must be a color such as 1D4ED8, not "$text".',
+    );
+  }
+  return 0xFF000000 | int.parse(match[1]!, radix: 16);
 }
 
 bool _readSwitch(

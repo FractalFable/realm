@@ -24,6 +24,7 @@ export 'offline_repositories.dart'
         OfflineFallbackDeckRepository,
         OfflineFallbackLobbyRepository,
         defaultCorsairBranding,
+        loadServerBranding,
         loadServerCatalog;
 export 'routes.dart'
     show CorsairNavigation, CorsairRoutes, CorsairTab, SoloMatchLaunchArgs;

@@ -210,7 +210,6 @@ If the owner has cards of their own, add them as [Your own cards](deploy/corsair
 
 Tell the owner what does not work yet, and do not try to work around it:
 
-- **The name and color** are always Corsair's own.
 - **There is no page for admins.** The server's log still has a link for an admin account, and its code works for whoever has it, so do not show it or pass it on.
 
 ## 5. Grimoire

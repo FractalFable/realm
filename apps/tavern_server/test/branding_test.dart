@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -70,6 +71,36 @@ void main() {
     expect(after.branding.name, 'Second Venue');
     expect(after.branding.logoUrl, url);
   });
+
+  test(
+    'a home screen shows the name and the square logo of the venue',
+    () async {
+      Future<Map<String, Object?>> manifest() async {
+        final file = await venue.guest.download('/api/v1/staff/manifest.json');
+        expect(file.status, 200);
+        expect(file.headers.contentType?.mimeType, 'application/manifest+json');
+        return jsonDecode(utf8.decode(file.body)) as Map<String, Object?>;
+      }
+
+      await venue.boss.call(saveBranding, _branding(name: 'Second "Venue"'));
+      final plain = await manifest();
+      expect(plain['name'], 'Second "Venue"');
+      expect((plain['start_url'], plain['scope']), ('/staff/', '/staff/'));
+      expect(plain, isNot(contains('icons')));
+
+      await upload(samplePng());
+      expect(await manifest(), isNot(contains('icons')), reason: 'not square');
+
+      await upload(samplePng(width: 256, height: 256));
+      expect((await manifest())['icons'], [
+        {
+          'src': (await seen()).logoPath,
+          'sizes': '256x256',
+          'type': 'image/png',
+        },
+      ]);
+    },
+  );
 
   test('guests get the logo without anything but the picture', () async {
     expect((await seen()).logoPath, isNull);

@@ -105,6 +105,8 @@ Future<RunningCorsairServer> openCorsairServer(
   CardPackManifest? cardPack,
   String? databaseName,
   String resourceLabel = 'Energy',
+  String name = 'Corsair',
+  int primaryColorArgb = 0xFF1D4ED8,
   Duration disconnectGrace = const Duration(seconds: 90),
   Duration emoteCooldown = const Duration(seconds: 2),
   int maxInboundBytes = 16 * 1024,
@@ -120,6 +122,8 @@ Future<RunningCorsairServer> openCorsairServer(
     registrationMode: registrationMode,
     cardPackUrl: cardPackUrl,
     resourceLabel: resourceLabel,
+    name: name,
+    primaryColorArgb: primaryColorArgb,
     databaseUrl: databaseUrl,
   );
   final database = (await CorsairDatabase.open(

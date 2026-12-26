@@ -306,6 +306,21 @@ void main() {
     addTearDown(api.close);
     final catalog = await tester.runAsync(() => loadServerCatalog(api));
     expect(catalog?.byId.keys, buildDefaultCorsairCatalog().byId.keys);
+    expect(await tester.runAsync(() => loadServerBranding(api)), isNull);
+  });
+
+  testWidgets('has the name that the operator chose', (tester) async {
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: CorsairDependencies.offline(
+          branding: AppBranding(name: 'Example', primaryColorArgb: 0xFF0A0B0C),
+        ),
+        initialLocation: CorsairRoutes.auth,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Example'), findsWidgets);
+    expect(find.textContaining('Corsair'), findsNothing);
   });
 
   testWidgets('starts with the cards of the server', (tester) async {

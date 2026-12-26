@@ -56,6 +56,14 @@ class BrandingService(final PostgresVenueRepository _venue) {
   /// have it (any more).
   Future<Uint8List?> logoFile(String id) => _venue.logoFile(id);
 
+  /// How wide and high the logo with this [id] is, if it can be the icon of an
+  /// app: browsers take only a square one.
+  Future<int?> iconSide(String id) async {
+    final file = await logoFile(id);
+    final logo = file == null ? null : cleanPng(file);
+    return logo != null && logo.width == logo.height ? logo.width : null;
+  }
+
   static ApiResult<void> _refuse(Map<String, String> errors) => Err(
     ApiError(
       code: .validationFailed,

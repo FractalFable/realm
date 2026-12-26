@@ -17,6 +17,7 @@ Players open `https://<DOMAIN>/`. All REST API calls and real-time match WebSock
 
 Settings live in `.env` (non-secret) and `secrets/` (mounted into containers under `/run/secrets/` via [`compose.yaml`](compose.yaml)):
 
+- **`CORSAIR_NAME`** and **`CORSAIR_COLOR`**: what players see as the name of the game, also on a phone's home screen, and its main color, such as `1D4ED8`.
 - **`CORSAIR_REGISTRATION_MODE`**: `open` (default) lets anyone create an account; with `inviteOnly`, each new player needs an invite link. Players who have an account do not notice the difference.
 - **Invite links**: `docker compose exec corsair_server /app/bin/corsair_server invite` prints a link that lets one new player create an account, once, within 7 days. `invite 5` prints five. Send each link only to the person it is for.
 - **`CORSAIR_CARD_PACK_URL`**: optional address of a JSON file with your own cards. See [Your own cards](#your-own-cards).

@@ -41,6 +41,8 @@ services:
       PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}
       # Right because only Caddy can reach this service.
       TRUST_PROXY: "true"
+      CORSAIR_NAME: ${CORSAIR_NAME:-}
+      CORSAIR_COLOR: ${CORSAIR_COLOR:-}
       CORSAIR_REGISTRATION_MODE: ${CORSAIR_REGISTRATION_MODE:-open}
       CORSAIR_CARD_PACK_URL: ${CORSAIR_CARD_PACK_URL:-}
       # For a card pack at https://<DOMAIN>/branding/.
