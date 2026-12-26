@@ -140,7 +140,19 @@ void main() {
           findsOneWidget,
         );
 
-        // Navigate Decks -> Catalog.
+        // Navigate Decks -> Meta, which offers the saved decks.
+        await tester.tap(find.byKey(const ValueKey('corsair_nav_meta')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('corsair_meta_simulate')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_meta_include_starter-red')),
+          findsOneWidget,
+        );
+
+        // Navigate Meta -> Catalog.
         await tester.tap(find.byKey(const ValueKey('corsair_nav_catalog')));
         await tester.pumpAndSettle();
         expect(

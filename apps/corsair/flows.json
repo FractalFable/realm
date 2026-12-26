@@ -237,6 +237,25 @@
         "--expect",
         "Standings unavailable offline or no rated matches recorded yet."
       ]
+    },
+    {
+      "name": "meta_simulation",
+      "args": [
+        "--tap",
+        "corsair_nav_meta",
+        "--tap",
+        "corsair_meta_games_50",
+        "--tap",
+        "corsair_meta_simulate",
+        "--expect",
+        "Results",
+        "--tap",
+        "corsair_meta_stop",
+        "--expect",
+        "Improve decks",
+        "--absent",
+        "Stop"
+      ]
     }
   ]
 }
