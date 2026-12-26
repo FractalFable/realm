@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
@@ -56,7 +58,9 @@ class StaffShell extends StatefulWidget {
 
 class _StaffShellState extends State<StaffShell> {
   String _selected = _forEveryone.first.key;
-  final _more = MenuController();
+
+  /// Where the menu with the other sections opens.
+  final _more = GlobalKey();
 
   /// Keeps what is on the screen when song requests are turned on or off, which
   /// changes what is around it.
@@ -66,133 +70,142 @@ class _StaffShellState extends State<StaffShell> {
   static const _maxButtons = 5;
 
   static const _forEveryone = <_Section>[
-    (key: 'orders', label: 'Orders', icon: Icons.receipt_long_outlined),
-    (key: 'floor', label: 'Floor', icon: Icons.map_outlined),
-    (key: 'bills', label: 'Bills', icon: Icons.point_of_sale_outlined),
-    (key: 'menu', label: 'Menu', icon: Icons.restaurant_menu_outlined),
-    (key: 'shifts', label: 'Shifts', icon: Icons.calendar_month_outlined),
-    (key: 'checklists', label: 'Checklists', icon: Icons.checklist_outlined),
-    (key: 'recipes', label: 'Recipes', icon: Icons.menu_book_outlined),
-    (key: 'cash', label: 'Cash up', icon: Icons.payments_outlined),
-    (key: 'stock', label: 'Stock', icon: Icons.inventory_2_outlined),
+    (key: 'orders', label: 'Orders', icon: RealmIcons.receipt),
+    (key: 'floor', label: 'Floor', icon: RealmIcons.map),
+    (key: 'bills', label: 'Bills', icon: RealmIcons.cashRegister),
+    (key: 'menu', label: 'Menu', icon: RealmIcons.forkKnife),
+    (key: 'shifts', label: 'Shifts', icon: RealmIcons.calendarMonth),
+    (key: 'checklists', label: 'Checklists', icon: RealmIcons.listChecks),
+    (key: 'recipes', label: 'Recipes', icon: RealmIcons.bookOpen),
+    (key: 'cash', label: 'Cash up', icon: RealmIcons.coins),
+    (key: 'stock', label: 'Stock', icon: RealmIcons.package),
   ];
 
   /// Only if guests can ask for a table.
   static const _Section _reservations = (
     key: 'reservations',
     label: 'Reservations',
-    icon: Icons.event_seat_outlined,
+    icon: RealmIcons.armchair,
   );
 
   /// Only if the venue takes song requests.
   static const _Section _songs = (
     key: 'songs',
     label: 'Songs',
-    icon: Icons.queue_music_outlined,
+    icon: RealmIcons.musicNotes,
   );
 
   /// Only if the venue has a key for a language model.
   static const _Section _assistant = (
     key: 'assistant',
     label: 'Assistant',
-    icon: Icons.auto_awesome_outlined,
+    icon: RealmIcons.magicWand,
   );
 
   /// Only if the venue has a use for a quiz.
   static const _Section _quiz = (
     key: 'quiz',
     label: 'Quiz',
-    icon: Icons.quiz_outlined,
+    icon: RealmIcons.question,
   );
 
   static const _Section _settings = (
     key: 'settings',
     label: 'Settings',
-    icon: Icons.tune_outlined,
+    icon: RealmIcons.sliders,
   );
 
   static const _forAdmins = <_Section>[
-    (key: 'tables', label: 'Tables', icon: Icons.table_bar_outlined),
-    (key: 'staff', label: 'Staff', icon: Icons.groups_outlined),
-    (key: 'statistics', label: 'Statistics', icon: Icons.bar_chart_outlined),
+    (key: 'tables', label: 'Tables', icon: RealmIcons.picnicTable),
+    (key: 'staff', label: 'Staff', icon: RealmIcons.usersThree),
+    (key: 'statistics', label: 'Statistics', icon: RealmIcons.chartBar),
   ];
 
   /// Only if the venue publishes events.
   static const _Section _events = (
     key: 'events',
     label: 'Events',
-    icon: Icons.celebration_outlined,
+    icon: RealmIcons.confetti,
   );
 
   /// Only if the till makes receipts, or has made some.
   static const _Section _receipts = (
     key: 'receipts',
     label: 'Receipts',
-    icon: Icons.receipt_outlined,
+    icon: RealmIcons.receipt,
   );
 
   void _select(_Section section) => setState(() => _selected = section.key);
 
-  static Widget _icon(_Section section) => Semantics(
-    identifier: 'tavern_staff_nav_${section.key}',
-    child: switch (section.key) {
-      'orders' => OrdersIcon(icon: section.icon),
-      'songs' => SongsIcon(icon: section.icon),
-      'checklists' => ChecklistsIcon(icon: section.icon),
-      'reservations' => ReservationsIcon(icon: section.icon),
-      _ => Icon(section.icon),
-    },
-  );
+  static String _id(_Section section) => 'tavern_staff_nav_${section.key}';
+
+  static Widget _icon(_Section section) => switch (section.key) {
+    'orders' => OrdersIcon(icon: section.icon),
+    'songs' => SongsIcon(icon: section.icon),
+    'checklists' => ChecklistsIcon(icon: section.icon),
+    'reservations' => ReservationsIcon(icon: section.icon),
+    _ => Icon(section.icon),
+  };
 
   /// The buttons at the bottom of a phone. What does not fit is behind "More".
   Widget _bottomBar(List<_Section> sections, int selected) {
     final direct = sections.length <= _maxButtons
         ? sections.length
         : _maxButtons - 1;
-    // In one group with the menu, or a second tap on "More" would close the menu
-    // and open it again.
-    return TapRegion(
-      groupId: _more,
-      child: NavigationBar(
-        key: const ValueKey('tavern_staff_nav_bar'),
-        selectedIndex: min(selected, direct),
-        onDestinationSelected: (index) {
-          if (index < direct) {
-            _more.close();
-            _select(sections[index]);
-          } else {
-            _more.isOpen ? _more.close() : _more.open();
-          }
-        },
-        destinations: [
-          for (final section in sections.take(direct))
-            NavigationDestination(
-              icon: _icon(section),
-              label: context.staffText(section.label),
-            ),
-          if (direct < sections.length)
-            NavigationDestination(
-              icon: MenuAnchor(
-                controller: _more,
-                menuChildren: [
-                  for (final section in sections.skip(direct))
-                    MenuItemButton(
-                      key: ValueKey('tavern_staff_more_${section.key}'),
-                      leadingIcon: _icon(section),
-                      onPressed: () => _select(section),
-                      child: Text(context.staffText(section.label)),
-                    ),
-                ],
-                child: Semantics(
-                  identifier: 'tavern_staff_nav_more',
-                  child: MoreIcon(hasSongs: sections.contains(_songs)),
-                ),
-              ),
-              label: context.staffText('More'),
-            ),
-        ],
-      ),
+    return RealmNavBar(
+      key: const ValueKey('tavern_staff_nav_bar'),
+      selected: min(selected, direct),
+      onSelected: (index) => index < direct
+          ? _select(sections[index])
+          : unawaited(_openMore(sections.skip(direct))),
+      destinations: [
+        for (final section in sections.take(direct))
+          RealmDestination(
+            identifier: _id(section),
+            icon: _icon(section),
+            label: context.staffText(section.label),
+          ),
+        if (direct < sections.length)
+          RealmDestination(
+            identifier: 'tavern_staff_nav_more',
+            icon: MoreIcon(key: _more, hasSongs: sections.contains(_songs)),
+            label: context.staffText('More'),
+          ),
+      ],
     );
+  }
+
+  Future<void> _openMore(Iterable<_Section> sections) async {
+    final context = _more.currentContext!;
+    // The menu lies above the page, where the counts are not known.
+    final checklists = context.read<ChecklistsCubit>();
+    final songs = sections.contains(_songs)
+        ? context.read<SongRequestsCubit>()
+        : null;
+    final reservations = context.read<StaffReservationsCubit>();
+    final choice = await showRealmMenu(
+      context: context,
+      options: [
+        for (final section in sections)
+          RealmOption(
+            identifier: _id(section),
+            key: ValueKey('tavern_staff_more_${section.key}'),
+            value: section,
+            icon: MultiBlocProvider(
+              providers: [
+                BlocProvider.value(value: checklists),
+                if (songs != null) BlocProvider.value(value: songs),
+                BlocProvider.value(value: reservations),
+              ],
+              child: _icon(section),
+            ),
+            child: Text(context.staffText(section.label)),
+          ),
+      ],
+    );
+    if (choice != null && mounted) {
+      _select(choice.value);
+    }
   }
 
   @override
@@ -265,10 +278,9 @@ class _StaffShellState extends State<StaffShell> {
             overflow: .ellipsis,
           ),
         );
-        return Scaffold(
+        return RealmPage(
           key: const ValueKey('tavern_staff_scaffold'),
-          appBar: AppBar(
-            toolbarHeight: isLow ? 48 : null,
+          topBar: RealmTopBar(
             title: isLow
                 ? Row(
                     children: [
@@ -281,7 +293,7 @@ class _StaffShellState extends State<StaffShell> {
                       Expanded(
                         // Not as large as the title.
                         child: DefaultTextStyle(
-                          style: Theme.of(context).textTheme.bodyMedium!,
+                          style: context.texts.body,
                           child: const SignedInBar(),
                         ),
                       ),
@@ -290,7 +302,11 @@ class _StaffShellState extends State<StaffShell> {
                 : title,
             bottom: isLow ? null : const SignedInBar(),
           ),
-          body: Column(
+          // A small phone has no room for it above the keyboard.
+          bottomBar: hasRail || MediaQuery.viewInsetsOf(context).bottom > 0
+              ? null
+              : _bottomBar(sections, selected),
+          child: Column(
             children: [
               if (active != _receipts)
                 FiscalNotice(onOpen: () => _select(_receipts)),
@@ -298,18 +314,16 @@ class _StaffShellState extends State<StaffShell> {
                 child: Row(
                   children: [
                     if (hasRail)
-                      NavigationRail(
+                      RealmNavRail(
                         key: const ValueKey('tavern_staff_rail'),
-                        selectedIndex: selected,
-                        onDestinationSelected: (index) =>
-                            _select(sections[index]),
-                        labelType: .all,
-                        scrollable: true,
+                        selected: selected,
+                        onSelected: (index) => _select(sections[index]),
                         destinations: [
                           for (final section in sections)
-                            NavigationRailDestination(
+                            RealmDestination(
+                              identifier: _id(section),
                               icon: _icon(section),
-                              label: Text(context.staffText(section.label)),
+                              label: context.staffText(section.label),
                             ),
                         ],
                       ),
@@ -358,7 +372,7 @@ class _StaffShellState extends State<StaffShell> {
                           ),
                           _ => Text(
                             context.staffText(active.label),
-                            style: Theme.of(context).textTheme.headlineSmall,
+                            style: context.texts.heading,
                           ),
                         },
                       ),
@@ -368,7 +382,6 @@ class _StaffShellState extends State<StaffShell> {
               ),
             ],
           ),
-          bottomNavigationBar: hasRail ? null : _bottomBar(sections, selected),
         );
       },
     );

@@ -1,8 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_order_board/tavern_order_board.dart' show playChime;
@@ -38,11 +39,11 @@ class StationDisplay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final muted = context.watch<MutedSounds>();
-    return Scaffold(
-      appBar: AppBar(
+    return RealmPage(
+      topBar: RealmTopBar(
         leading: Semantics(
           identifier: 'tavern_staff_back_button',
-          child: BackButton(
+          child: RealmBackButton(
             key: const ValueKey('tavern_staff_back_button'),
             onPressed: () => context.go('/'),
           ),
@@ -50,7 +51,7 @@ class StationDisplay extends StatelessWidget {
         title: Text('$venueName — ${context.staffText('Staff')}'),
         bottom: const SignedInBar(),
       ),
-      body: Padding(
+      child: Padding(
         padding: const EdgeInsets.all(16),
         child: BlocProvider(
           create: (context) {

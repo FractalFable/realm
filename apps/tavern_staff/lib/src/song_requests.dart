@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_songs_admin/tavern_songs_admin.dart';
 
@@ -46,10 +47,9 @@ class SongsIcon extends StatelessWidget {
   Widget build(BuildContext context) =>
       BlocSelector<SongRequestsCubit, SongRequestsState, int>(
         selector: (state) => state.waiting,
-        builder: (_, count) => Badge.count(
+        builder: (_, count) => RealmBadge(
           key: const ValueKey('tavern_staff_waiting_songs'),
           count: count,
-          isLabelVisible: count > 0,
           child: Icon(icon),
         ),
       );

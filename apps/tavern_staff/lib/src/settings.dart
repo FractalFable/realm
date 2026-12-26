@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_branding/tavern_branding.dart';
 import 'package:tavern_health/tavern_health.dart';
@@ -52,10 +53,10 @@ class _SettingsSectionState extends State<SettingsSection> {
         children: [
           Semantics(
             identifier: 'tavern_staff_settings_back',
-            child: TextButton.icon(
+            child: RealmButton.quiet(
               key: const ValueKey('tavern_staff_settings_back'),
-              icon: const Icon(Icons.arrow_back),
-              label: Text(context.staffText('Settings')),
+              icon: const Icon(RealmIcons.arrowLeft),
+              child: Text(context.staffText('Settings')),
               onPressed: () => setState(() => _page = null),
             ),
           ),
@@ -74,52 +75,49 @@ class _SettingsSectionState extends State<SettingsSection> {
     }
     return ListView(
       children: [
-        Text(
-          context.staffText('Settings'),
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
+        Text(context.staffText('Settings'), style: context.texts.heading),
         const SizedBox(height: 12),
         const NotificationsCard(),
         if (widget.isAdmin) ...[
           _link(
             .features,
             id: 'tavern_staff_features',
-            icon: Icons.toggle_on_outlined,
+            icon: RealmIcons.toggleRight,
             title: 'Features',
             subtitle: 'Ordering, takeaway, events, quiz and more',
           ),
           _link(
             .branding,
             id: 'tavern_staff_branding',
-            icon: Icons.palette_outlined,
+            icon: RealmIcons.palette,
             title: 'Branding',
             subtitle: 'Name, colors and logo of the venue',
           ),
           _link(
             .hours,
             id: 'tavern_staff_hours',
-            icon: Icons.schedule,
+            icon: RealmIcons.clock,
             title: 'Opening hours',
             subtitle: 'Normal week, holidays and other special days',
           ),
           _link(
             .keys,
             id: 'tavern_staff_api_keys',
-            icon: Icons.key_outlined,
+            icon: RealmIcons.key,
             title: 'API keys',
             subtitle: 'For payments, AI and other services',
           ),
           _link(
             .till,
             id: 'tavern_staff_till',
-            icon: Icons.receipt_outlined,
+            icon: RealmIcons.receipt,
             title: 'Till',
             subtitle: 'Fiscal receipts for paid bills',
           ),
           _link(
             .health,
             id: 'tavern_staff_health',
-            icon: Icons.monitor_heart_outlined,
+            icon: RealmIcons.heartbeat,
             title: 'Server health',
             subtitle: 'Database, backups and outside services',
           ),
@@ -136,13 +134,13 @@ class _SettingsSectionState extends State<SettingsSection> {
     required String subtitle,
   }) => Semantics(
     identifier: id,
-    child: ListTile(
+    child: RealmTile(
       key: ValueKey(id),
       leading: Icon(icon),
       title: Text(context.staffText(title)),
       subtitle: Text(context.staffText(subtitle)),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => setState(() => _page = page),
+      trailing: const Icon(RealmIcons.chevronRight),
+      onPressed: () => setState(() => _page = page),
     ),
   );
 }

@@ -10,13 +10,9 @@ import 'auth_strings.dart';
 
 /// Says who is signed in, and signs them out with one tap. It belongs on every
 /// staff screen, because several people share one tablet.
-class SignedInBar extends StatelessWidget implements PreferredSizeWidget {
+class SignedInBar extends StatelessWidget {
   /// Creates a bar for the bottom of a [RealmTopBar].
   const SignedInBar({super.key});
-
-  // Until the staff app has a bar of our own.
-  @override
-  Size get preferredSize => const .fromHeight(56);
 
   @override
   Widget build(BuildContext context) {

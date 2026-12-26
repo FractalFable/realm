@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
@@ -80,7 +80,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.triviaHostRepository,
     required this.triviaQuestionRepository,
     super.key,
-    this.themeMode = .system,
+    this.brightness,
   });
 
   /// Runtime venue branding and capability flags.
@@ -186,14 +186,15 @@ class TavernStaffApp extends StatefulWidget {
   /// Reads and changes the questions of the quiz.
   final TriviaQuestionRepository triviaQuestionRepository;
 
-  /// Theme brightness mode used by [MaterialApp].
-  final ThemeMode themeMode;
+  /// Light or dark, or `null` to follow the device.
+  final Brightness? brightness;
 
   @override
   State<TavernStaffApp> createState() => _TavernStaffAppState();
 }
 
-class _TavernStaffAppState extends State<TavernStaffApp> {
+class _TavernStaffAppState extends State<TavernStaffApp>
+    with WidgetsBindingObserver {
   late final GoRouter _router = GoRouter(
     // A mistyped address opens the app.
     onException: (_, _, router) => router.go('/'),
@@ -250,7 +251,18 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
       Builder(builder: (context) => build(context.watch<VenueBootstrap>()));
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// The browser has other languages now.
+  @override
+  void didChangeLocales(List<Locale>? locales) => setState(() {});
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _router.dispose();
     super.dispose();
   }
@@ -279,6 +291,7 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
   @override
   Widget build(BuildContext context) {
     final branding = widget.bootstrap.branding;
+    final locale = staffLocale(context);
     return MultiRepositoryProvider(
       providers: [
         RepositoryProvider.value(value: widget.bootstrap),
@@ -339,23 +352,12 @@ class _TavernStaffAppState extends State<TavernStaffApp> {
           listenWhen: (before, now) => _person(before) != _person(now),
           listener: _followSession,
           child: AssistantKeeper(
-            child: MaterialApp.router(
-              debugShowCheckedModeBanner: false,
-              onGenerateTitle: (context) =>
-                  '${branding.name} — ${context.staffText('Staff')}',
-              theme: buildRealmTheme(branding),
-              darkTheme: buildRealmTheme(branding, brightness: .dark),
-              themeMode: widget.themeMode,
-              // Screen readers pick the voice by the language, which is that of
-              // the texts: the browser's first one, or else English.
+            child: RealmApp.router(
+              title: '${branding.name} — ${staffTextIn(locale, 'Staff')}',
+              branding: branding,
+              brightness: widget.brightness,
+              locale: locale, // Screen readers pick the voice by it.
               supportedLocales: staffLocales,
-              localeResolutionCallback: (wanted, supported) =>
-                  supported.firstWhere(
-                    (locale) => locale.languageCode == wanted?.languageCode,
-                    orElse: () => supported.first,
-                  ),
-              localizationsDelegates: GlobalMaterialLocalizations.delegates,
-              builder: (_, child) => FocusRing(child: child!),
               routerConfig: _router,
             ),
           ),

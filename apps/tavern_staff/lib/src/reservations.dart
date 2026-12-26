@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_reservations_admin/tavern_reservations_admin.dart';
 
@@ -45,10 +46,9 @@ class ReservationsIcon extends StatelessWidget {
     final count = context.select<StaffReservationsCubit, int>(
       (cubit) => cubit.state.waiting,
     );
-    return Badge.count(
+    return RealmBadge(
       key: const ValueKey('tavern_staff_waiting_reservations'),
       count: count,
-      isLabelVisible: count > 0,
       child: Icon(icon),
     );
   }
