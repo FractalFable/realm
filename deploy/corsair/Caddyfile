@@ -24,7 +24,7 @@
 		# artwork hosted on another HTTPS origin, append that specific origin to
 		# `img-src` below (never use `*`), e.g.:
 		#   img-src 'self' data: blob: https://cards.example.com;
-		# Then rebuild Caddy with `docker compose up --detach --build caddy`.
+		# README.md, under Configuration, says how to use a changed copy of this file.
 		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://{$DOMAIN}; font-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
 		Cross-Origin-Opener-Policy same-origin
 		Cross-Origin-Resource-Policy same-origin
