@@ -38,6 +38,11 @@ trap 'echo "DEPLOY_FAILED: line $LINENO" >&2' ERR
 
 ./init.sh
 
+# The owner's own cards, as the README says.
+sed -n '/^   ```json$/,/^   ```$/p' README.md | sed '1d;$d' > branding/cards.json
+chmod -R a+rX branding
+export CORSAIR_CARD_PACK_URL=https://localhost/branding/cards.json
+
 # The ports that compose.yaml opens, but only on 127.0.0.1: GitHub's own proxy
 # has port 443 of 127.0.0.2, so all addresses at once are no longer free there.
 docker compose config --format json | python3 -c '
@@ -54,6 +59,9 @@ docker compose up --detach --no-build --wait --wait-timeout 120
 
 player=(node ../../scripts/play_corsair_match.mjs)
 played="$("${player[@]}" play https://localhost)"
+
+cards="$(curl -fksS https://localhost/api/v1/corsair/card-pack)"
+grep -q '"OWN-002"' <<< "$cards" || fail "the owner's cards are missing"
 
 # An invite link, as the README says to make one.
 invite="$(docker compose exec -T corsair_server /app/bin/corsair_server invite)"

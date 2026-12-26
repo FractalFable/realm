@@ -149,6 +149,19 @@ WHERE account_id = @id:uuid AND matched_match_id IS NULL'''),
     );
   }
 
+  /// The decks of everyone who still waits for an opponent, by account ID.
+  Future<Map<String, DeckList>> waitingDecks() async {
+    final rows = await _pool.execute('''
+SELECT account_id::text, deck_jsonb FROM matchmaking_queue
+WHERE matched_match_id IS NULL''');
+    return {
+      for (final row in rows)
+        row[0]! as String: DeckList.fromJson(
+          Map<String, Object?>.from(row[1]! as Map),
+        ),
+    };
+  }
+
   /// Returns the current matchmaking status for [accountId].
   Future<MatchmakingStatusDto> status(String accountId) async {
     if (!isUuid(accountId)) {

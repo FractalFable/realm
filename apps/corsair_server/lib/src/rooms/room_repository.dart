@@ -230,6 +230,27 @@ WHERE id = @id:uuid'''),
     });
   }
 
+  /// The host's deck in every room that waits for a guest, by room ID.
+  Future<Map<String, DeckList>> waitingDecks() async {
+    final rows = await _pool.execute(
+      "SELECT id::text, host_deck_jsonb FROM rooms WHERE status = 'waiting'",
+    );
+    return {
+      for (final row in rows)
+        row[0]! as String: DeckList.fromJson(
+          Map<String, Object?>.from(row[1]! as Map),
+        ),
+    };
+  }
+
+  /// Closes a room that still waits for a guest.
+  Future<void> closeWaiting(String roomId) => _pool.execute(
+    Sql.named('''
+UPDATE rooms SET status = 'finished'
+WHERE id = @id:uuid AND status = 'waiting' '''),
+    parameters: {'id': roomId},
+  );
+
   /// Marks waiting rooms created before [cutoff] as finished and returns the
   /// number of expired rooms.
   Future<int> expireWaitingOlderThan(DateTime cutoff) async {

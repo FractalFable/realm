@@ -23,7 +23,8 @@ export 'offline_repositories.dart'
         OfflineFallbackAuthRepository,
         OfflineFallbackDeckRepository,
         OfflineFallbackLobbyRepository,
-        defaultCorsairBranding;
+        defaultCorsairBranding,
+        loadServerCatalog;
 export 'routes.dart'
     show CorsairNavigation, CorsairRoutes, CorsairTab, SoloMatchLaunchArgs;
 
@@ -60,7 +61,8 @@ class CorsairApp extends StatefulWidget {
 
 class _CorsairAppState extends State<CorsairApp> {
   late Brightness? _brightness = widget.brightness;
-  late CardCatalog _activeCatalog = buildDefaultCorsairCatalog();
+  late CardCatalog _activeCatalog =
+      widget.dependencies.initialCatalog ?? buildDefaultCorsairCatalog();
   late final CatalogCubit _catalogCubit;
   late final PlayerAuthCubit _authCubit;
   late final LobbyCubit _lobbyCubit;

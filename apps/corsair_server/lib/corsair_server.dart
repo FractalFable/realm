@@ -4,6 +4,7 @@ library;
 export 'src/auth/player_auth_endpoints.dart';
 export 'src/auth/player_invite_repository.dart';
 export 'src/auth/player_registration_service.dart';
+export 'src/config/card_pack_loader.dart';
 export 'src/config/corsair_server_config.dart';
 export 'src/db/corsair_database.dart';
 export 'src/decks/deck_endpoints.dart';

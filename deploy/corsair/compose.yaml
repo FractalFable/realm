@@ -43,8 +43,11 @@ services:
       TRUST_PROXY: "true"
       CORSAIR_REGISTRATION_MODE: ${CORSAIR_REGISTRATION_MODE:-open}
       CORSAIR_CARD_PACK_URL: ${CORSAIR_CARD_PACK_URL:-}
+      # For a card pack at https://<DOMAIN>/branding/.
+      BRANDING_DIR: /srv/branding
     networks: [edge, database]
     secrets: [database_url, realm_master_key]
+    volumes: ["./branding:/srv/branding:ro"]
     depends_on:
       postgres: { condition: service_healthy }
     read_only: true

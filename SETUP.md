@@ -206,9 +206,10 @@ docker compose exec corsair_server /app/bin/corsair_server invite 5   # 5 links,
 
 Then the owner opens `https://<DOMAIN>/`, or the first of the links, and creates an account as a player. Set up the copies of the backups as in §3.7, in `deploy/corsair`.
 
+If the owner has cards of their own, add them as [Your own cards](deploy/corsair/README.md#your-own-cards) says.
+
 Tell the owner what does not work yet, and do not try to work around it:
 
-- **`CORSAIR_CARD_PACK_URL`** has no effect yet: the app shows the built-in cards.
 - **The name and color** are always Corsair's own.
 - **There is no page for admins.** The server's log still has a link for an admin account, and its code works for whoever has it, so do not show it or pass it on.
 

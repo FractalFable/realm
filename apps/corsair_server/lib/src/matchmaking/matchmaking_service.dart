@@ -15,6 +15,17 @@ class MatchmakingService(
   final DateTime Function() clock = DateTime.now,
   final void Function()? onUpdated,
 }) {
+  /// Takes everyone out of the queue whose deck is not legal any more, because
+  /// nobody could be matched with them. See `CorsairDatabase.adaptToCards`.
+  Future<void> dropIllegalDecks() async {
+    final waiting = await _repository.waitingDecks();
+    for (final MapEntry(key: accountId, value: deck) in waiting.entries) {
+      if (!_decks.isLegal(deck)) {
+        await _repository.cancel(accountId);
+      }
+    }
+  }
+
   /// Validates the player's deck and enters the matchmaking queue, pairing
   /// immediately if a compatible opponent is waiting in the same mode.
   Future<ApiResult<MatchmakingStatusDto>> enqueue({

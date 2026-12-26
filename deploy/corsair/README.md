@@ -19,7 +19,7 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
 
 - **`CORSAIR_REGISTRATION_MODE`**: `open` (default) lets anyone create an account; with `inviteOnly`, each new player needs an invite link. Players who have an account do not notice the difference.
 - **Invite links**: `docker compose exec corsair_server /app/bin/corsair_server invite` prints a link that lets one new player create an account, once, within 7 days. `invite 5` prints five. Send each link only to the person it is for.
-- **`CORSAIR_CARD_PACK_URL`**: optional HTTPS URL to an operator-configured external card catalog manifest JSON. Leave empty to serve the built-in neutral starter card pack.
+- **`CORSAIR_CARD_PACK_URL`**: optional address of a JSON file with your own cards. See [Your own cards](#your-own-cards).
 - **External card artwork CDN & CSP**: by default, [`Caddyfile`](Caddyfile) enforces a strict `Content-Security-Policy` that allows only same-origin resources (`'self'`) and same-origin WebSockets (`wss://{$DOMAIN}`). You have two ways to serve custom card artwork or branding:
   1. **Self-hosted (recommended, no CSP change)**: place files in `branding/`, run `chmod -R a+rX branding`, and point your pack's `imageBaseUrl` or logo at `https://<DOMAIN>/branding/`.
   2. **External artwork host**: if `CORSAIR_CARD_PACK_URL` references card images on a separate HTTPS CDN (for example `https://cards.example.com`), append that exact origin to `img-src` in [`Caddyfile`](Caddyfile):
@@ -30,6 +30,30 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
      ```bash
      docker compose up --detach --build caddy
      ```
+
+## Your own cards
+
+Your cards join the built-in ones, which stay because the starter decks and the solo opponents use them. The server reads the file when it starts, and gives it to every player.
+
+1. Write the file, for example `branding/cards.json`, and run `chmod -R a+rX branding`:
+   ```json
+   {
+     "packId": "example-pack",
+     "name": "Example Pack",
+     "version": "1",
+     "imageBaseUrl": "https://corsair.example.com/branding/cards/",
+     "cards": [
+       {"id": "OWN-001", "name": "Example Leader", "type": "leader", "colors": ["green"], "power": 5000, "life": 5},
+       {"id": "OWN-002", "name": "Example Scout", "type": "character", "colors": ["green"], "cost": 1, "power": 2000,
+        "counter": 1000, "keywords": ["rush"], "imagePath": "002.png"}
+     ]
+   }
+   ```
+   `imageBaseUrl` and `imagePath` are optional. No card may have the `id` of a built-in card, which start with `EX01-` and `EX02-`. [`card_catalog.dart`](../../packages/corsair_core/lib/src/card_catalog.dart) and [`ability.dart`](../../packages/corsair_core/lib/src/ability.dart) have all the fields and abilities.
+2. Set `CORSAIR_CARD_PACK_URL=https://<DOMAIN>/branding/cards.json` in `.env`. A file on another server works too, if this server can reach it.
+3. `docker compose up --detach --wait`, and after a later change of the file `docker compose restart corsair_server`. `docker compose logs corsair_server` says how many cards were added.
+
+If the file is missing or has a mistake, the server does not start, and its log says why. When a card changes or goes, matches that can no longer continue end without a winner, and decks with a missing card can no longer be played. Players who have the page open need to reload it.
 
 ## Update
 
@@ -96,6 +120,7 @@ You need the backup file and your copies of `realm_master_key`, `.env`, and `bra
 
 - **"Cannot read IPv6 setup"**: set `IPV6=false` in `.env`.
 - **Card artwork fails to load**: the browser's console will report a CSP `img-src` violation if your card pack uses an external host not listed in [`Caddyfile`](Caddyfile). Add the host as described under Configuration and rebuild `caddy`.
+- **`corsair_server` keeps restarting after you set `CORSAIR_CARD_PACK_URL`**: `docker compose logs --tail 20 corsair_server` says what is wrong with the file. Leave the setting empty to start without it, but matches that use your cards then end.
 - **Match WebSockets fail to connect**: verify that any upstream CDN or firewall passes HTTP/1.1 `Upgrade: websocket` headers to `/api/v1/ws` and `/api/v1/matches/*/ws`, and that `DOMAIN` in `.env` matches the hostname players open in the browser.
 - **Logs**: `docker compose logs --tail 100 <service>`.
 - `docker compose down` keeps database data. **`docker compose down --volumes` deletes the database**, but not `BACKUP_DIR`.

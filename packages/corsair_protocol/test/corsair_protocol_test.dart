@@ -3,6 +3,21 @@ import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('CardPackResponse round trips with and without a pack', () {
+    final pack = buildEx02PackManifest();
+    final json = getCardPack.encodeResponse(CardPackResponse(pack: pack));
+    expect(getCardPack.decodeResponse(json).pack?.toJson(), pack.toJson());
+    const none = CardPackResponse(pack: null);
+    expect(
+      getCardPack.decodeResponse(getCardPack.encodeResponse(none)).pack,
+      isNull,
+    );
+    expect(
+      () => getCardPack.decodeResponse(const {'pack': 'x'}),
+      throwsArgumentError,
+    );
+  });
+
   test('CorsairConfigDto round-trips JSON cleanly', () {
     const dto = CorsairConfigDto(
       registrationMode: .open,

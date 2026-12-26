@@ -93,6 +93,9 @@ class DeckService(
     return const Ok(EmptyPayload());
   }
 
+  /// Whether [deck] can be played with the server's active [CardCatalog].
+  bool isLegal(DeckList deck) => validateDeck(deck, _catalog).isEmpty;
+
   /// Loads a deck owned by [accountId] and verifies it is currently legal
   /// against the server's active [CardCatalog].
   Future<ApiResult<DeckList>> loadValidOwnedDeck(

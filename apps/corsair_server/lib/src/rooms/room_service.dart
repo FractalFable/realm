@@ -19,6 +19,17 @@ class RoomService(
   static const _activeMatchMessage =
       'Finish or rejoin your active match before starting another.';
 
+  /// Closes the waiting rooms whose host has a deck that is not legal any more.
+  /// See `CorsairDatabase.adaptToCards`.
+  Future<void> closeIllegalDecks() async {
+    final waiting = await _repository.waitingDecks();
+    for (final MapEntry(key: roomId, value: deck) in waiting.entries) {
+      if (!_decks.isLegal(deck)) {
+        await _repository.closeWaiting(roomId);
+      }
+    }
+  }
+
   Future<void> _expireStaleRooms() async {
     final expired = await _repository.expireWaitingOlderThan(
       clock().toUtc().subtract(staleRoomTtl),

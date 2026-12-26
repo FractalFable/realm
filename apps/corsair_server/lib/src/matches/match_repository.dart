@@ -253,6 +253,23 @@ WHERE id = @id:uuid AND status = 'active' '''),
     return result.affectedRows == 1;
   }
 
+  /// The IDs of all matches that are still being played.
+  Future<List<String>> listActiveIds() async {
+    final rows = await _pool.execute(
+      "SELECT id::text FROM matches WHERE status = 'active'",
+    );
+    return [for (final row in rows) row[0]! as String];
+  }
+
+  /// Ends an active match that nobody won.
+  Future<void> abandonMatch(String matchId, {required DateTime endedAt}) =>
+      _pool.execute(
+        Sql.named('''
+UPDATE matches SET status = 'finished', ended_at = @endedAt:timestamptz
+WHERE id = @id:uuid AND status = 'active' '''),
+        parameters: {'id': matchId, 'endedAt': endedAt.toUtc()},
+      );
+
   /// Lists recent finished matches participated in by [accountId].
   Future<List<ReplaySummaryDto>> listCompletedForPlayer(
     String accountId, {

@@ -1,3 +1,4 @@
+import 'package:corsair_core/corsair_core.dart';
 import 'package:meta/meta.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
@@ -68,5 +69,34 @@ const getCorsairConfig = Endpoint<EmptyPayload, CorsairConfigDto>.get(
   requiresAuth: false,
 );
 
+/// The cards that whoever runs the server adds to the built-in ones.
+@immutable
+class const CardPackResponse({required final CardPackManifest? pack}) {
+  /// Decodes a [CardPackResponse] from JSON.
+  factory CardPackResponse.fromJson(Map<String, Object?> json) =>
+      CardPackResponse(
+        pack: switch (json['pack']) {
+          null => null,
+          final Map<String, Object?> pack => CardPackManifest.fromJson(pack),
+          final other => throw ArgumentError.value(other, 'pack'),
+        },
+      );
+
+  /// Encodes this response to JSON.
+  Map<String, Object?> toJson() => {'pack': pack?.toJson()};
+}
+
+/// Fetches the server's custom card pack. The server reads it from where the
+/// owner keeps it, so that the client needs to reach only the server.
+const getCardPack = Endpoint<EmptyPayload, CardPackResponse>.get(
+  '/api/v1/corsair/card-pack',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: _encodeEmpty,
+  decodeResponse: CardPackResponse.fromJson,
+  encodeResponse: _encodeCardPack,
+  requiresAuth: false,
+);
+
+Map<String, Object?> _encodeCardPack(CardPackResponse value) => value.toJson();
 Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
 Map<String, Object?> _encodeConfig(CorsairConfigDto value) => value.toJson();
