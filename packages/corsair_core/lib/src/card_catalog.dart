@@ -147,6 +147,7 @@ class CardDefinition {
     if (counter < 0) {
       throw ArgumentError.value(counter, 'counter', 'Counter must be >= 0.');
     }
+    _checkAbilities(cleanId, type, abilities);
     return CardDefinition._(
       id: cleanId,
       baseCardId: normalizeBaseCardId(cleanId),
@@ -277,6 +278,16 @@ class CardDefinition {
   bool get isUnscripted =>
       effectText.trim().isNotEmpty && abilities.isEmpty && keywords.isEmpty;
 
+  /// Whether this card may do something when it is lost as Life.
+  bool get hasLifeTrigger =>
+      triggerText.trim().isNotEmpty || abilitiesFor(.lifeTrigger).isNotEmpty;
+
+  /// Whether this card has any rules text besides a life trigger.
+  bool get hasEffect =>
+      effectText.trim().isNotEmpty ||
+      keywords.isNotEmpty ||
+      abilities.any((a) => a.trigger != .lifeTrigger);
+
   /// Returns whether this card has [keyword].
   bool hasKeyword(CardKeyword keyword) => keywords.contains(keyword);
 
@@ -285,6 +296,113 @@ class CardDefinition {
     for (final ability in abilities)
       if (ability.trigger == trigger) ability,
   ];
+
+  /// [conditions] and those within them.
+  static Iterable<AbilityCondition> _flatten(
+    List<AbilityCondition> conditions,
+  ) => conditions.expand(
+    (c) => [c, if (c is AnyOfCondition) ..._flatten(c.conditions)],
+  );
+
+  /// Refuses abilities that the engine could only play wrong.
+  static void _checkAbilities(
+    String cardId,
+    CardType type,
+    List<CardAbility> abilities,
+  ) {
+    final ids = <String>{};
+    for (final ability in abilities) {
+      Never refuse(String problem) => throw ArgumentError.value(
+        ability.id,
+        'abilities',
+        'Ability "${ability.id}" of card "$cardId" $problem',
+      );
+      if (!ids.add(ability.id)) {
+        refuse('has the same id as another one of that card.');
+      }
+      for (final condition in _flatten(ability.conditions)) {
+        switch (condition) {
+          case MatchingCardsCondition(:final filter)
+              when filter.zone == .hand ||
+                  filter.zone == .life ||
+                  filter.zone == .deckTop:
+            refuse('has a condition on cards that players cannot see.');
+          case TurnCondition(min: null, max: null) ||
+              CountCondition(min: null, max: null) ||
+              CompareCountCondition(minDifference: null, maxDifference: null):
+            refuse('has a condition without a limit.');
+          case AnyOfCondition(conditions: []):
+            refuse('has a choice of conditions without any.');
+          case PlayedThisTurnCondition()
+              when type == .event ||
+                  type == .leader ||
+                  ability.effects.any((e) => _reach(e)?.$2.zone == .hand) ||
+                  ability.trigger == .onKO ||
+                  ability.trigger == .counter ||
+                  ability.trigger == .lifeTrigger:
+            refuse('asks when the card was played, but it is not in play.');
+          default:
+            break;
+        }
+      }
+      if (ability.trigger == .continuous) {
+        if (_continuousProblem(type, ability) case final problem?) {
+          refuse('is continuous, so it $problem');
+        }
+      } else if (ability.effects.any((e) => _reach(e)?.$1 == .continuous)) {
+        refuse('needs a duration for its effects.');
+      }
+    }
+  }
+
+  /// How long and where [effect] changes cards, if it does.
+  static (ModifierDuration, TargetFilter)? _reach(EffectStep effect) =>
+      switch (effect) {
+        ModifyPowerEffect(:final duration, :final target) ||
+        ModifyCostEffect(:final duration, :final target) ||
+        GrantKeywordEffect(
+          :final duration,
+          :final target,
+        ) => (duration, target),
+        _ => null,
+      };
+
+  static String? _continuousProblem(CardType type, CardAbility ability) {
+    if (ability.costs.isNotEmpty || ability.oncePerTurn || ability.optional) {
+      return 'cannot have costs or limits.';
+    }
+    for (final effect in ability.effects) {
+      final reach = _reach(effect);
+      if (reach == null || reach.$1 != .continuous) {
+        return 'can only change power or cost, or give keywords, without a '
+            'duration.';
+      }
+      final target = reach.$2;
+      if (target.onlySelf && target.owner == .opponent) {
+        return 'cannot mean itself among the cards of the opponent.';
+      }
+      if (target.zone == .hand) {
+        if (effect is! ModifyCostEffect ||
+            !target.onlySelf ||
+            type == .leader ||
+            ability.energyRequired > 0) {
+          return 'can change nothing in hand but its own cost, without '
+              'attached Energy.';
+        }
+        continue;
+      }
+      final reachable = switch (target.zone) {
+        .leader => !target.onlySelf || type == .leader,
+        .character => !target.onlySelf || type == .character,
+        .leaderOrCharacter => !target.onlySelf || type != .stage,
+        .hand || .trash || .life || .deckTop => false,
+      };
+      if (!reachable || type == .event) {
+        return 'cannot reach these cards.';
+      }
+    }
+    return null;
+  }
 
   /// Encodes this definition to JSON.
   Map<String, Object?> toJson() => {
@@ -672,6 +790,14 @@ class CardCatalog {
   final Map<String, CardDefinition> byId;
 
   final Map<String, CardPackManifest> _packByCardId;
+
+  static final _continuous = Expando<bool>();
+
+  /// Whether any card has a continuous ability. Matches without one skip the
+  /// search for them.
+  bool get hasContinuousAbilities => _continuous[this] ??= byId.values.any(
+    (card) => card.abilities.any((a) => a.trigger == .continuous),
+  );
 
   /// Looks up a card by exact printing ID (case-insensitive).
   CardDefinition? operator [](String cardId) =>

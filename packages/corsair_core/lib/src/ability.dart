@@ -12,7 +12,13 @@ enum AbilityTrigger {
   counter,
   lifeTrigger,
   endOfTurn,
-  yourTurnAura;
+
+  /// Resolves once, at the start of the controller's turn.
+  yourTurnAura,
+
+  /// Never resolves: its effects hold for as long as the card is in play and
+  /// the ability's conditions are met. See [CardAbility.trigger].
+  continuous;
 
   /// Parses an [AbilityTrigger] from its wire [name].
   static AbilityTrigger fromName(String name) {
@@ -67,7 +73,20 @@ enum TargetZone {
 enum ModifierDuration {
   thisBattle,
   thisTurn,
-  untilStartOfNextTurn;
+  untilStartOfNextTurn,
+
+  /// Until the opponent's turn ends: the one that comes next, or the one
+  /// going on.
+  untilEndOfOpponentTurn,
+
+  /// For the effects of [AbilityTrigger.continuous] abilities, and only those.
+  continuous;
+
+  static ModifierDuration _of(Map<String, Object?> json) =>
+      switch (_optString(json, 'duration')) {
+        final String name => fromName(name),
+        null => .continuous,
+      };
 
   /// Parses a [ModifierDuration] from its wire [name].
   static ModifierDuration fromName(String name) {
@@ -93,6 +112,26 @@ class const TargetFilter({
   final bool mustBeRested = false,
   final bool mustBeActive = false,
   final bool excludeSelf = false,
+
+  /// Only the card that has the ability.
+  final bool onlySelf = false,
+  final int? minCost,
+  final int? minPower,
+
+  /// Any one of these traits is enough.
+  final Set<String> anyTraits = const {},
+
+  /// Any one of these card names is enough.
+  final Set<String> names = const {},
+  final Set<String> excludedNames = const {},
+  final CardAttribute? requiredAttribute,
+  final CardKeyword? requiredKeyword,
+
+  /// Whether the card must have a life trigger, or must not have one.
+  final bool? hasLifeTrigger,
+
+  /// Only cards without rules text of their own.
+  final bool withoutEffect = false,
 }) {
   /// Decodes a [TargetFilter] from JSON.
   factory TargetFilter.fromJson(Map<String, Object?> json) => TargetFilter(
@@ -112,6 +151,24 @@ class const TargetFilter({
     mustBeRested: _optBool(json, 'mustBeRested'),
     mustBeActive: _optBool(json, 'mustBeActive'),
     excludeSelf: _optBool(json, 'excludeSelf'),
+    onlySelf: _optBool(json, 'onlySelf'),
+    minCost: _optInt(json, 'minCost'),
+    minPower: _optInt(json, 'minPower'),
+    anyTraits: _optStringList(json, 'anyTraits').toSet(),
+    names: _optStringList(json, 'names').toSet(),
+    excludedNames: _optStringList(json, 'excludedNames').toSet(),
+    requiredAttribute: switch (_optString(json, 'requiredAttribute')) {
+      final String attribute => CardAttribute.fromName(attribute),
+      null => null,
+    },
+    requiredKeyword: switch (_optString(json, 'requiredKeyword')) {
+      final String keyword => CardKeyword.fromName(keyword),
+      null => null,
+    },
+    hasLifeTrigger: json['hasLifeTrigger'] == null
+        ? null
+        : _optBool(json, 'hasLifeTrigger'),
+    withoutEffect: _optBool(json, 'withoutEffect'),
   );
 
   /// Encodes this filter to JSON.
@@ -126,6 +183,16 @@ class const TargetFilter({
     if (mustBeRested) 'mustBeRested': true,
     if (mustBeActive) 'mustBeActive': true,
     if (excludeSelf) 'excludeSelf': true,
+    if (onlySelf) 'onlySelf': true,
+    if (minCost != null) 'minCost': minCost,
+    if (minPower != null) 'minPower': minPower,
+    if (anyTraits.isNotEmpty) 'anyTraits': anyTraits.toList(),
+    if (names.isNotEmpty) 'names': names.toList(),
+    if (excludedNames.isNotEmpty) 'excludedNames': excludedNames.toList(),
+    if (requiredAttribute != null) 'requiredAttribute': requiredAttribute!.name,
+    if (requiredKeyword != null) 'requiredKeyword': requiredKeyword!.name,
+    if (hasLifeTrigger != null) 'hasLifeTrigger': hasLifeTrigger,
+    if (withoutEffect) 'withoutEffect': true,
   };
 }
 
@@ -210,13 +277,13 @@ sealed class EffectStep {
         'modifyPower' => ModifyPowerEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           delta: _reqInt(json, 'delta'),
-          duration: ModifierDuration.fromName(_reqString(json, 'duration')),
+          duration: ModifierDuration._of(json),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
         ),
         'modifyCost' => ModifyCostEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           delta: _reqInt(json, 'delta'),
-          duration: ModifierDuration.fromName(_reqString(json, 'duration')),
+          duration: ModifierDuration._of(json),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
         ),
         'koTarget' => KoTargetEffect(
@@ -262,7 +329,7 @@ sealed class EffectStep {
         'grantKeyword' => GrantKeywordEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           keyword: CardKeyword.fromName(_reqString(json, 'keyword')),
-          duration: ModifierDuration.fromName(_reqString(json, 'duration')),
+          duration: ModifierDuration._of(json),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
         ),
         'returnFromTrash' => ReturnFromTrashEffect(
@@ -540,6 +607,30 @@ final class const DrawThenTrashEffect({
   };
 }
 
+/// Something of a player that a condition can count.
+enum Countable {
+  life,
+  hand,
+  deck,
+  trash,
+  characters,
+
+  /// All Energy a player has, attached or not, but not the Energy Deck.
+  energy,
+  activeEnergy,
+  restedEnergy;
+
+  /// Parses a [Countable] from its wire [name].
+  static Countable fromName(String name) {
+    for (final value in values) {
+      if (value.name == name) {
+        return value;
+      }
+    }
+    throw ArgumentError.value(name, 'of', 'Unknown Countable.');
+  }
+}
+
 /// Condition that must hold for a [CardAbility] to trigger or activate.
 @immutable
 sealed class AbilityCondition {
@@ -557,6 +648,37 @@ sealed class AbilityCondition {
         'opponentCharactersAtLeast' => OpponentCharactersAtLeastCondition(
           _reqInt(json, 'count'),
         ),
+        'yourTurn' => const YourTurnCondition(),
+        'opponentTurn' => const OpponentTurnCondition(),
+        'playedThisTurn' => const PlayedThisTurnCondition(),
+        'turn' => TurnCondition(
+          min: _optInt(json, 'min'),
+          max: _optIntWith(json, 'max', other: 'min'),
+        ),
+        'count' => CountCondition(
+          of: Countable.fromName(_reqString(json, 'of')),
+          owner: TargetOwner.fromName(_optString(json, 'owner') ?? 'self'),
+          min: _optInt(json, 'min'),
+          max: _optIntWith(json, 'max', other: 'min'),
+        ),
+        'compareCount' => CompareCountCondition(
+          of: Countable.fromName(_reqString(json, 'of')),
+          minDifference: _optInt(json, 'minDifference'),
+          maxDifference: _optIntWith(
+            json,
+            'maxDifference',
+            other: 'minDifference',
+          ),
+        ),
+        'matching' => MatchingCardsCondition(
+          filter: TargetFilter.fromJson(_reqMap(json, 'filter')),
+          min: _optInt(json, 'min'),
+          max: _optInt(json, 'max'),
+        ),
+        'anyOf' => AnyOfCondition([
+          for (final raw in _reqList(json, 'conditions'))
+            AbilityCondition.fromJson(_asMap(raw, 'conditions')),
+        ]),
         final other => throw ArgumentError.value(
           other,
           'kind',
@@ -609,7 +731,114 @@ final class const OpponentCharactersAtLeastCondition(final int count)
   };
 }
 
+/// Holds during the controller's own turn.
+@immutable
+final class const YourTurnCondition() extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'yourTurn'};
+}
+
+/// Holds during the opponent's turn.
+@immutable
+final class const OpponentTurnCondition() extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'opponentTurn'};
+}
+
+/// Holds on the turn on which the card with the ability came into play.
+@immutable
+final class const PlayedThisTurnCondition() extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'playedThisTurn'};
+}
+
+/// Holds from turn [min] to turn [max] of the match, counting both players'
+/// turns.
+@immutable
+final class const TurnCondition({final int? min, final int? max})
+    extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'turn',
+    if (min != null) 'min': min,
+    if (max != null) 'max': max,
+  };
+}
+
+/// Holds when [owner] has at least [min] and at most [max] of something. With
+/// [TargetOwner.any], both players' numbers are added up.
+@immutable
+final class const CountCondition({
+  required final Countable of,
+  final TargetOwner owner = .self,
+  final int? min,
+  final int? max,
+}) extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'count',
+    'of': of.name,
+    if (owner != .self) 'owner': owner.name,
+    if (min != null) 'min': min,
+    if (max != null) 'max': max,
+  };
+}
+
+/// Compares the controller's number with the opponent's: holds when the
+/// controller has at least [minDifference] and at most [maxDifference] more.
+/// Fewer than the opponent is a [maxDifference] of -1.
+@immutable
+final class const CompareCountCondition({
+  required final Countable of,
+  final int? minDifference,
+  final int? maxDifference,
+}) extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'compareCount',
+    'of': of.name,
+    if (minDifference != null) 'minDifference': minDifference,
+    if (maxDifference != null) 'maxDifference': maxDifference,
+  };
+}
+
+/// Holds when at least [min] and at most [max] cards match [filter], which
+/// sees only what every player can see: cards in play and in the trash.
+@immutable
+final class MatchingCardsCondition extends AbilityCondition {
+  /// Creates a [MatchingCardsCondition]. Without [min] and [max], one matching
+  /// card is enough.
+  const MatchingCardsCondition({required this.filter, int? min, this.max})
+    : min = min ?? (max == null ? 1 : null);
+
+  final TargetFilter filter;
+  final int? min;
+  final int? max;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'matching',
+    'filter': filter.toJson(),
+    if (min != null) 'min': min,
+    if (max != null) 'max': max,
+  };
+}
+
+/// Holds when at least one of [conditions] does.
+@immutable
+final class const AnyOfCondition(final List<AbilityCondition> conditions)
+    extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'anyOf',
+    'conditions': [for (final c in conditions) c.toJson()],
+  };
+}
+
 /// Structured, serializable ability attached to a [CardDefinition].
+///
+/// The effects of an [AbilityTrigger.continuous] ability can only change power
+/// or cost, or give keywords, and reach every card that matches.
 @immutable
 class const CardAbility({
   required final String id,
@@ -693,6 +922,19 @@ int? _optInt(Map<String, Object?> json, String key) {
     return value;
   }
   throw ArgumentError.value(value, key, 'Expected int or null.');
+}
+
+/// The number at [key], which only may be missing if there is one at [other].
+int? _optIntWith(
+  Map<String, Object?> json,
+  String key, {
+  required String other,
+}) {
+  final value = _optInt(json, key);
+  if (value == null && json[other] == null) {
+    throw ArgumentError.value(value, key, 'Expected "$key" or "$other".');
+  }
+  return value;
 }
 
 bool _optBool(Map<String, Object?> json, String key) {
