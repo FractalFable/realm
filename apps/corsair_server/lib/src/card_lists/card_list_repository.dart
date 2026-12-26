@@ -2,18 +2,6 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:postgres/postgres.dart';
 
-/// What happened to the changes of a player.
-enum CardListOutcome {
-  /// All of them are in place.
-  saved,
-
-  /// A card has other counts than the player saw. Nothing was changed.
-  conflict,
-
-  /// The player would have too many different cards. Nothing was changed.
-  tooManyCards,
-}
-
 /// Stores the cards that players own, want, and plan to buy.
 class CardListRepository(final Pool<void> _pool) {
   /// The lists of [accountId], by card number.
@@ -38,10 +26,16 @@ ORDER BY card_id'''),
     });
   }
 
-  /// Makes all of [changes], or none, and returns the lists after that.
-  Future<(CardListOutcome, CardLists)> change(
+  /// How long an answer can be missing until its request may count again.
+  static const _requestsKept = Duration(days: 180);
+
+  /// Makes the steps of [request] once, and returns the lists after that.
+  ///
+  /// Returns `null`, and changes nothing, if the player would have too many
+  /// different cards.
+  Future<CardLists?> change(
     String accountId,
-    List<CardCountsChange> changes,
+    ChangeCardListsRequest request,
   ) => _pool.runTx((tx) async {
     // One at a time for each player. A row that is not there yet can't be
     // locked.
@@ -52,23 +46,36 @@ ORDER BY card_id'''),
       parameters: {'account': accountId},
     );
     final lists = await _load(tx, accountId);
-    if (changes.any((change) {
-      final current = lists[change.cardId];
-      return current != change.before && current != change.after;
-    })) {
-      return (CardListOutcome.conflict, lists);
+    final isNew = await tx.execute(
+      Sql.named('''
+INSERT INTO card_list_requests (account_id, request_id)
+VALUES (@account:uuid, @id)
+ON CONFLICT DO NOTHING'''),
+      parameters: {'account': accountId, 'id': request.id},
+    );
+    if (isNew.affectedRows == 0) {
+      return lists;
     }
-    final next = lists.withCounts({
-      for (final change in changes) change.cardId: change.after,
-    });
+    final next = lists.plus(request.steps);
     if (next.counts.length > maxListedCards &&
         next.counts.length > lists.counts.length) {
-      return (CardListOutcome.tooManyCards, lists);
+      await tx.rollback();
+      return null;
     }
+    await tx.execute(
+      Sql.named('''
+DELETE FROM card_list_requests
+WHERE account_id = @account:uuid AND made_at < now() - @kept:interval'''),
+      parameters: {
+        'account': accountId,
+        'kept': Interval.duration(_requestsKept),
+      },
+    );
 
+    final changed = {for (final step in request.steps) step.cardId};
     final kept = [
-      for (final change in changes)
-        if (!change.after.isEmpty) change,
+      for (final MapEntry(:key, :value) in next.counts.entries)
+        if (changed.contains(key)) (cardId: key, counts: value),
     ];
     await tx.execute(
       Sql.named('''
@@ -77,8 +84,8 @@ WHERE account_id = @account:uuid AND card_id = ANY(@cards:_text)'''),
       parameters: {
         'account': accountId,
         'cards': [
-          for (final change in changes)
-            if (change.after.isEmpty) change.cardId,
+          for (final cardId in changed)
+            if (!next.counts.containsKey(cardId)) cardId,
         ],
       },
     );
@@ -94,12 +101,12 @@ SET owned = excluded.owned,
   to_buy = excluded.to_buy'''),
       parameters: {
         'account': accountId,
-        'cards': [for (final change in kept) change.cardId],
-        'owned': [for (final change in kept) change.after.owned],
-        'wanted': [for (final change in kept) change.after.wanted],
-        'toBuy': [for (final change in kept) change.after.toBuy],
+        'cards': [for (final card in kept) card.cardId],
+        'owned': [for (final card in kept) card.counts.owned],
+        'wanted': [for (final card in kept) card.counts.wanted],
+        'toBuy': [for (final card in kept) card.counts.toBuy],
       },
     );
-    return (CardListOutcome.saved, next);
+    return next;
   });
 }

@@ -33,67 +33,52 @@ class const CardListsDto({required final CardLists lists}) {
   int get hashCode => lists.hashCode;
 }
 
-/// New counts for one card, with those that the player saw [before].
+/// Changes the lists by [steps] for up to [maxCardListChanges] cards, all or
+/// none.
+///
+/// The server makes the steps of one [id] once, however often they arrive. So a
+/// request whose answer got lost can be sent again, exactly as it was.
 @immutable
-class const CardCountsChange({
-  required final String cardId,
-  required final CardCounts before,
-  required final CardCounts after,
-}) {
-  /// Decodes a [CardCountsChange] from JSON.
-  factory CardCountsChange.fromJson(Map<String, Object?> json) =>
-      CardCountsChange(
-        cardId: json['cardId']! as String,
-        before: CardCounts.fromJson(json['before']! as Map<String, Object?>),
-        after: CardCounts.fromJson(json['after']! as Map<String, Object?>),
+class ChangeCardListsRequest {
+  /// Creates a [ChangeCardListsRequest].
+  ChangeCardListsRequest({required this.id, required List<CardStep> steps})
+    : steps = List.unmodifiable(steps);
+
+  /// Decodes a [ChangeCardListsRequest] from JSON.
+  factory ChangeCardListsRequest.fromJson(Map<String, Object?> json) =>
+      ChangeCardListsRequest(
+        id: json['id']! as String,
+        steps: [
+          for (final raw in json['steps']! as List<Object?>)
+            CardStep.fromJson(raw! as Map<String, Object?>),
+        ],
       );
 
-  /// Encodes this change to JSON.
+  /// What an [id] looks like: 32 random hexadecimal digits.
+  static final RegExp idPattern = RegExp(r'^[0-9a-f]{32}$');
+
+  /// Tells this request from every other one of the player.
+  final String id;
+
+  /// The steps, at most one for each card.
+  final List<CardStep> steps;
+
+  /// Encodes this request to JSON.
   Map<String, Object?> toJson() => {
-    'cardId': cardId,
-    'before': before.toJson(),
-    'after': after.toJson(),
+    'id': id,
+    'steps': [for (final step in steps) step.toJson()],
   };
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is CardCountsChange &&
-          other.cardId == cardId &&
-          other.before == before &&
-          other.after == after);
+      (other is ChangeCardListsRequest &&
+          other.id == id &&
+          other.steps.length == steps.length &&
+          other.steps.indexed.every((e) => e.$2 == steps[e.$1]));
 
   @override
-  int get hashCode => Object.hash(cardId, before, after);
-}
-
-/// Changes the counts of up to [maxCardListChanges] cards, all or none.
-///
-/// The server answers with a conflict if a card no longer has the counts from
-/// `before`. It takes a change that is already in place, so a request whose
-/// answer got lost can be sent again.
-@immutable
-class ChangeCardListsRequest {
-  /// Creates a [ChangeCardListsRequest].
-  ChangeCardListsRequest({required List<CardCountsChange> changes})
-    : changes = List.unmodifiable(changes);
-
-  /// Decodes a [ChangeCardListsRequest] from JSON.
-  factory ChangeCardListsRequest.fromJson(Map<String, Object?> json) =>
-      ChangeCardListsRequest(
-        changes: [
-          for (final raw in json['changes']! as List<Object?>)
-            CardCountsChange.fromJson(raw! as Map<String, Object?>),
-        ],
-      );
-
-  /// The changes, at most one for each card.
-  final List<CardCountsChange> changes;
-
-  /// Encodes this request to JSON.
-  Map<String, Object?> toJson() => {
-    'changes': [for (final change in changes) change.toJson()],
-  };
+  int get hashCode => Object.hash(id, Object.hashAll(steps));
 }
 
 /// Returns the card lists of the signed-in player.

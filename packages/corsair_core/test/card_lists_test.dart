@@ -26,19 +26,42 @@ void main() {
     expect(lists['MISSING'], const CardCounts());
   });
 
-  test('a step is repeated on counts that have changed meanwhile', () {
+  test('steps add up on whatever is there, and stay in range', () {
+    const step = CardStep('A', owned: 3, toBuy: -3);
     expect(
-      const CardCounts(owned: 4, wanted: 1, toBuy: 1).withStep(
+      CardStep.between(
+        'A',
         const CardCounts(owned: 1, toBuy: 3),
         const CardCounts(owned: 4),
       ),
-      const CardCounts(owned: 7, wanted: 1),
+      step,
     );
+    expect(
+      CardLists({'A': const CardCounts(owned: 4, wanted: 1, toBuy: 1)}).plus([
+        step,
+        const CardStep('A', wanted: 1),
+        const CardStep('B', owned: 2),
+        const CardStep('B', owned: -5),
+      ]),
+      CardLists({'A': const CardCounts(owned: 7, wanted: 2)}),
+    );
+    expect(CardStep.fromJson(step.toJson()), step);
+    expect(const CardStep('A').isEmpty, isTrue);
+    expect(const CardStep('A', owned: -1000).isValid, isFalse);
   });
 
   test('card numbers are checked without a catalog', () {
     expect(checkListedCardId('SET99-123_P1'), isNull);
-    for (final bad in ['', ' A', 'a', 'A\u0000', 'A' * 65]) {
+    expect(checkListedCardId('\u{1F3F4}-1'), isNull);
+    for (final bad in [
+      '',
+      ' A',
+      'a',
+      'A\u0000',
+      '\uD800',
+      '\uDC00A',
+      'A' * 65,
+    ]) {
       expect(checkListedCardId(bad), isNotNull, reason: '"$bad"');
     }
   });
