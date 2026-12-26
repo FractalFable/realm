@@ -311,6 +311,24 @@ class BillsCubit extends Cubit<BillsState> {
     ),
   );
 
+  /// Takes [percentOff] off [lines] of [bill], as it is on the screen, or
+  /// nothing with 0. Returns why that failed, or `null`.
+  Future<ApiError?> discount(
+    BillDto bill,
+    List<BillLine> lines,
+    int percentOff,
+  ) => _change(
+    bill.id,
+    () => _repository.discount(
+      DiscountBillRequest(
+        billId: bill.id,
+        lines: lines,
+        percentOff: percentOff,
+        seenTotal: bill.total,
+      ),
+    ),
+  );
+
   /// Says that [payment] of [bill] never happened. Returns why that failed, or
   /// `null`.
   Future<ApiError?> undo(BillDto bill, PaymentDto payment) =>

@@ -20,6 +20,10 @@ abstract interface class BillRepository {
   /// Takes something off an order. The same request never removes twice.
   Future<ApiResult<void>> removeItem(RemoveOrderItemRequest request);
 
+  /// Sets the discount on some of a bill. The same request changes nothing
+  /// twice.
+  Future<ApiResult<void>> discount(DiscountBillRequest request);
+
   /// Says that a guest has got back the money with this [id].
   Future<ApiResult<void>> finishMoneyBack(String id);
 
@@ -76,6 +80,10 @@ final class ApiBillRepository implements BillRepository {
   @override
   Future<ApiResult<void>> removeItem(RemoveOrderItemRequest request) =>
       _api.call(removeOrderItem, request);
+
+  @override
+  Future<ApiResult<void>> discount(DiscountBillRequest request) =>
+      _api.call(discountBill, request);
 
   @override
   Future<ApiResult<void>> finishMoneyBack(String id) =>

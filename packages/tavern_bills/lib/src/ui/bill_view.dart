@@ -10,6 +10,7 @@ import '../cubit/bills_cubit.dart';
 import 'bill_controls.dart';
 import 'bill_dialogs.dart';
 import 'bills_strings.dart';
+import 'discount_dialog.dart';
 import 'part_choice.dart';
 import 'payment_controls.dart';
 import 'remove_dialog.dart';
@@ -176,6 +177,28 @@ class _BillViewState extends State<BillView> {
         text: error == null
             ? strings.removed(line.withQuantity(quantity))
             : strings.explainRemoval(error),
+        isError: error != null,
+        closes: false,
+      );
+    });
+  }
+
+  /// Takes something off the price of the bill, or of a part of it.
+  Future<void> _discount() async {
+    final bill = _bill;
+    final choice = await askForDiscount(context, bill);
+    if (choice == null || !mounted) {
+      return;
+    }
+    final strings = BillsStrings.of(context);
+    final (:lines, :percentOff) = choice;
+    await _run((bills) async {
+      // With what the waiter saw, so that nobody changes a newer bill unseen.
+      final error = await bills.discount(bill, lines, percentOff);
+      return (
+        text: error == null
+            ? strings.discounted(percentOff)
+            : strings.explainDiscount(error),
         isError: error != null,
         closes: false,
       );
@@ -385,6 +408,21 @@ class _BillViewState extends State<BillView> {
           ),
       ],
       const SizedBox(height: 16),
+      if (discountableLines(_bill).isNotEmpty) ...[
+        control(
+          'discount_button',
+          (key) => RealmButton.outline(
+            key: key,
+            // A payment that may have arrived is about the bill as it was.
+            onPressed: _isActing || state.unanswered.containsKey(_bill.id)
+                ? null
+                : () => unawaited(_discount()),
+            icon: const Icon(RealmIcons.coins),
+            child: Text(strings.discount),
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
       if (_canMove)
         control(
           'move_button',
