@@ -1,7 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -21,15 +21,14 @@ void main() {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: Builder(
+      RealmApp(
+        title: 'Example Realm',
+        branding: VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: Builder(
             builder: (context) => Center(
-              child: FilledButton(
+              child: RealmButton(
                 key: const ValueKey('open_sim'),
                 onPressed: () => showOpeningHandDialog(
                   context,
@@ -145,7 +144,7 @@ void main() {
       );
       expect(
         tester
-            .widget<OutlinedButton>(
+            .widget<RealmButton>(
               find.byKey(const ValueKey('corsair_decks_hand_mulligan_button')),
             )
             .onPressed,
@@ -153,7 +152,7 @@ void main() {
       );
       expect(
         tester
-            .widget<FilledButton>(
+            .widget<RealmButton>(
               find.byKey(const ValueKey('corsair_decks_hand_draw_button')),
             )
             .onPressed,
@@ -172,7 +171,7 @@ void main() {
       expect(find.textContaining('Drawn: 2/2'), findsOneWidget);
       expect(
         tester
-            .widget<FilledButton>(
+            .widget<RealmButton>(
               find.byKey(const ValueKey('corsair_decks_hand_draw_button')),
             )
             .onPressed,

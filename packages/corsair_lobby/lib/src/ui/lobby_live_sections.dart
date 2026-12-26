@@ -1,5 +1,6 @@
 import 'package:corsair_protocol/corsair_protocol.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Prominent banner offering to rejoin a signed-in player's ongoing match.
 class ActiveMatchRejoinBanner extends StatelessWidget {
@@ -18,18 +19,19 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     final modeLabel = _formatMatchMode(activeMatch.mode);
     final seatLabel = activeMatch.seat == .p1 ? 'Seat 1' : 'Seat 2';
 
     return Semantics(
       liveRegion: true,
       label: 'Active match in progress',
-      child: Material(
+      child: DecoratedBox(
         key: const ValueKey('corsair_lobby_rejoin_banner'),
-        color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(12),
+        decoration: BoxDecoration(
+          color: colors.brandSoft,
+          borderRadius: BorderRadius.circular(12),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Wrap(
@@ -42,10 +44,7 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
                 mainAxisSize: .min,
                 spacing: 12,
                 children: [
-                  Icon(
-                    Icons.sports_esports_outlined,
-                    color: scheme.onPrimaryContainer,
-                  ),
+                  Icon(RealmIcons.gameController, color: colors.onBrandSoft),
                   Flexible(
                     child: Column(
                       crossAxisAlignment: .start,
@@ -53,15 +52,15 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
                       children: [
                         Text(
                           'Active Match in Progress',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: scheme.onPrimaryContainer,
+                          style: context.texts.name.copyWith(
+                            color: colors.onBrandSoft,
                           ),
                         ),
                         Text(
                           'vs ${activeMatch.opponentHandle} · '
                           '$modeLabel · $seatLabel',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onPrimaryContainer,
+                          style: context.texts.small.copyWith(
+                            color: colors.onBrandSoft,
                           ),
                           overflow: .ellipsis,
                         ),
@@ -72,11 +71,11 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
               ),
               Semantics(
                 identifier: 'corsair_lobby_rejoin_match_button',
-                child: FilledButton.icon(
+                child: RealmButton(
                   key: const ValueKey('corsair_lobby_rejoin_match_button'),
                   onPressed: () => onRejoin(activeMatch.matchId),
-                  icon: const Icon(Icons.login_rounded),
-                  label: const Text('Rejoin Match'),
+                  icon: const Icon(RealmIcons.signIn),
+                  child: const Text('Rejoin Match'),
                 ),
               ),
             ],
@@ -104,8 +103,7 @@ class LiveMatchesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
+    return RealmCard(
       key: const ValueKey('corsair_lobby_live_matches_card'),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -113,15 +111,15 @@ class LiveMatchesSection extends StatelessWidget {
           crossAxisAlignment: .stretch,
           spacing: 12,
           children: [
-            Text('Live Matches', style: theme.textTheme.titleMedium),
+            Text('Live Matches', style: context.texts.name),
             if (matches.isEmpty)
               Padding(
                 key: const ValueKey('corsair_lobby_live_matches_empty'),
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
                   'No live matches open for spectating right now.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: context.texts.body.copyWith(
+                    color: context.colors.inkSoft,
                   ),
                 ),
               )
@@ -149,8 +147,7 @@ class _LiveMatchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     final actionText = match.actionCount == 1
         ? '1 action'
         : '${match.actionCount} actions';
@@ -158,9 +155,9 @@ class _LiveMatchRow extends StatelessWidget {
     return DecoratedBox(
       key: ValueKey('corsair_lobby_live_match_${match.matchId}'),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: scheme.outlineVariant),
+        border: Border.all(color: colors.line),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -176,24 +173,22 @@ class _LiveMatchRow extends StatelessWidget {
               children: [
                 Text(
                   '${match.p1Handle} vs ${match.p2Handle}',
-                  style: theme.textTheme.titleSmall,
+                  style: context.texts.name,
                 ),
                 Text(
                   '${_formatMatchMode(match.mode)} · $actionText',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: context.texts.small.copyWith(color: colors.inkSoft),
                 ),
               ],
             ),
             Semantics(
               identifier: 'corsair_lobby_spectate_live_${match.matchId}',
               label: 'Spectate ${match.p1Handle} vs ${match.p2Handle}',
-              child: OutlinedButton.icon(
+              child: RealmButton.outline(
                 key: ValueKey('corsair_lobby_spectate_live_${match.matchId}'),
                 onPressed: () => onSpectate(match.matchId),
-                icon: const Icon(Icons.visibility_outlined),
-                label: const Text('Spectate'),
+                icon: const Icon(RealmIcons.eye),
+                child: const Text('Spectate'),
               ),
             ),
           ],
@@ -228,10 +223,9 @@ class LeaderboardSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
 
-    return Card(
+    return RealmCard(
       key: const ValueKey('corsair_lobby_leaderboard_card'),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -242,12 +236,7 @@ class LeaderboardSection extends StatelessWidget {
             Row(
               spacing: 8,
               children: [
-                Expanded(
-                  child: Text(
-                    'Leaderboard',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
+                Expanded(child: Text('Leaderboard', style: context.texts.name)),
                 if (loading && entries.isNotEmpty)
                   Semantics(
                     label: 'Loading leaderboard',
@@ -255,7 +244,7 @@ class LeaderboardSection extends StatelessWidget {
                       key: ValueKey('corsair_lobby_leaderboard_spinner'),
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: RealmSpinner(),
                     ),
                   ),
               ],
@@ -268,17 +257,17 @@ class LeaderboardSection extends StatelessWidget {
                 for (final candidate in QueueMode.values)
                   Semantics(
                     identifier: 'corsair_lobby_leaderboard_${candidate.name}',
-                    child: ChoiceChip(
+                    child: RealmChip(
                       key: ValueKey(
                         'corsair_lobby_leaderboard_${candidate.name}',
                       ),
-                      label: Text(candidate == .casual ? 'Casual' : 'Ranked'),
                       selected: mode == candidate,
                       onSelected: (_) {
                         if (mode != candidate) {
                           onSelectMode(candidate);
                         }
                       },
+                      child: Text(candidate == .casual ? 'Casual' : 'Ranked'),
                     ),
                   ),
               ],
@@ -287,7 +276,7 @@ class LeaderboardSection extends StatelessWidget {
               const Padding(
                 key: ValueKey('corsair_lobby_leaderboard_loading'),
                 padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: CircularProgressIndicator()),
+                child: Center(child: RealmSpinner()),
               )
             else if (entries.isEmpty)
               Padding(
@@ -296,9 +285,7 @@ class LeaderboardSection extends StatelessWidget {
                 child: Text(
                   'Standings unavailable offline or no rated matches '
                   'recorded yet.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: context.texts.body.copyWith(color: colors.inkSoft),
                 ),
               )
             else
@@ -323,15 +310,14 @@ class _LeaderboardRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
 
     return DecoratedBox(
       key: ValueKey('corsair_lobby_leaderboard_row_${entry.accountId}'),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: scheme.outlineVariant),
+        border: Border.all(color: colors.line),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -342,15 +328,13 @@ class _LeaderboardRow extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 34),
               child: Text(
                 '#${entry.rank}',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: scheme.primary,
-                ),
+                style: context.texts.label.copyWith(color: colors.brand),
               ),
             ),
             Expanded(
               child: Text(
                 entry.handle,
-                style: theme.textTheme.titleSmall,
+                style: context.texts.name,
                 overflow: .ellipsis,
               ),
             ),
@@ -358,12 +342,10 @@ class _LeaderboardRow extends StatelessWidget {
               crossAxisAlignment: .end,
               spacing: 1,
               children: [
-                Text('${entry.mmr} MMR', style: theme.textTheme.labelLarge),
+                Text('${entry.mmr} MMR', style: context.texts.label),
                 Text(
                   '${entry.wins}W–${entry.losses}L',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: context.texts.small.copyWith(color: colors.inkSoft),
                 ),
               ],
             ),

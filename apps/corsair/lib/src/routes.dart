@@ -1,7 +1,8 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Hand-written typed route paths for the Corsair web app shell.
 abstract final class CorsairRoutes {
@@ -47,8 +48,8 @@ enum CorsairTab {
     key: 'lobby',
     label: 'Lobby',
     path: CorsairRoutes.lobby,
-    icon: Icons.sports_esports_outlined,
-    selectedIcon: Icons.sports_esports,
+    icon: RealmIcons.gameController,
+    selectedIcon: RealmIcons.gameControllerFilled,
   ),
 
   /// Deck builder and saved deck management.
@@ -56,8 +57,8 @@ enum CorsairTab {
     key: 'decks',
     label: 'Decks',
     path: CorsairRoutes.decks,
-    icon: Icons.style_outlined,
-    selectedIcon: Icons.style,
+    icon: RealmIcons.cards,
+    selectedIcon: RealmIcons.cards,
   ),
 
   /// Card catalog and runtime JSON pack import.
@@ -65,8 +66,8 @@ enum CorsairTab {
     key: 'catalog',
     label: 'Catalog',
     path: CorsairRoutes.catalog,
-    icon: Icons.menu_book_outlined,
-    selectedIcon: Icons.menu_book,
+    icon: RealmIcons.bookOpen,
+    selectedIcon: RealmIcons.bookOpenFilled,
   ),
 
   /// Player sign-in and profile.
@@ -74,8 +75,8 @@ enum CorsairTab {
     key: 'account',
     label: 'Account',
     path: CorsairRoutes.profile,
-    icon: Icons.person_outline,
-    selectedIcon: Icons.person,
+    icon: RealmIcons.user,
+    selectedIcon: RealmIcons.userFilled,
   );
 
   const CorsairTab({

@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'deck_color_visuals.dart';
 
@@ -79,14 +80,14 @@ class DeckStatsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final counterKeys = stats.counterCounts.keys.toList()..sort();
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colorScheme.outlineVariant),
+        border: Border.all(color: colors.line),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -97,15 +98,13 @@ class DeckStatsPanel extends StatelessWidget {
             Row(
               mainAxisAlignment: .spaceBetween,
               children: [
-                Text('Deck Stats', style: textTheme.titleSmall),
+                Text('Deck Stats', style: texts.name),
                 Semantics(
                   identifier: 'corsair_decks_trigger_count',
                   child: Text(
                     'Triggers: ${stats.triggerCount}',
                     key: const ValueKey('corsair_decks_trigger_count'),
-                    style: textTheme.labelMedium?.copyWith(
-                      color: colorScheme.primary,
-                    ),
+                    style: texts.small.copyWith(color: colors.brand),
                   ),
                 ),
               ],
@@ -122,9 +121,7 @@ class DeckStatsPanel extends StatelessWidget {
                   Text(
                     '${cardTypeLabel(type)}: ${stats.typeCounts[type] ?? 0}',
                     key: ValueKey('corsair_decks_stat_type_${type.name}'),
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                    style: texts.small.copyWith(color: colors.inkSoft),
                   ),
               ],
             ),
@@ -146,7 +143,7 @@ class DeckStatsPanel extends StatelessWidget {
                             key: ValueKey(
                               'corsair_decks_stat_color_${color.name}',
                             ),
-                            style: textTheme.bodySmall,
+                            style: texts.small,
                           ),
                         ],
                       ),
@@ -163,9 +160,7 @@ class DeckStatsPanel extends StatelessWidget {
                           ? 'No Counter: ${stats.counterCounts[value]}'
                           : '+$value Counter: ${stats.counterCounts[value]}',
                       key: ValueKey('corsair_decks_stat_counter_$value'),
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                      style: texts.small.copyWith(color: colors.inkSoft),
                     ),
                 ],
               ),

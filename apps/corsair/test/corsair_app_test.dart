@@ -8,11 +8,12 @@ import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 CorsairDependencies _testDependencies({
   FakePlayerAuthRepository? authRepository,
@@ -45,7 +46,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        CorsairApp(dependencies: deps, themeMode: .light),
+        CorsairApp(dependencies: deps, brightness: .light),
       );
       await tester.pumpAndSettle();
 
@@ -57,10 +58,10 @@ void main() {
       expect(find.byKey(const ValueKey('corsair_nav_bar')), findsNothing);
       expect(find.text('Example Corsair'), findsOneWidget);
 
-      final lightScheme = Theme.of(
+      final lightStyle = RealmStyle.of(
         tester.element(find.byKey(const ValueKey('corsair_shell_scaffold'))),
-      ).colorScheme;
-      expect(lightScheme.brightness, Brightness.light);
+      );
+      expect(lightStyle.brightness, Brightness.light);
 
       // Toggle to dark theme interactively from the AppBar.
       await tester.tap(
@@ -68,10 +69,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final darkScheme = Theme.of(
+      final darkStyle = RealmStyle.of(
         tester.element(find.byKey(const ValueKey('corsair_shell_scaffold'))),
-      ).colorScheme;
-      expect(darkScheme.brightness, Brightness.dark);
+      );
+      expect(darkStyle.brightness, Brightness.dark);
 
       // Toggle back to light theme.
       await tester.tap(
@@ -79,10 +80,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final restoredScheme = Theme.of(
+      final restoredStyle = RealmStyle.of(
         tester.element(find.byKey(const ValueKey('corsair_shell_scaffold'))),
-      ).colorScheme;
-      expect(restoredScheme.brightness, Brightness.light);
+      );
+      expect(restoredStyle.brightness, Brightness.light);
     },
   );
 
@@ -95,7 +96,7 @@ void main() {
         // Compact phone viewport (< 600): uses NavigationBar.
         await tester.binding.setSurfaceSize(const Size(390, 844));
         await tester.pumpWidget(
-          CorsairApp(dependencies: _testDependencies(), themeMode: .light),
+          CorsairApp(dependencies: _testDependencies(), brightness: .light),
         );
         await tester.pumpAndSettle();
 
@@ -190,7 +191,7 @@ void main() {
     await tester.pumpWidget(
       CorsairApp(
         dependencies: _testDependencies(matchRepository: matchRepo),
-        themeMode: .dark,
+        brightness: .dark,
       ),
     );
     await tester.pumpAndSettle();
@@ -389,7 +390,7 @@ void main() {
                 initialCatalog: buildDefaultCorsairCatalog(),
               ),
             ),
-            themeMode: .light,
+            brightness: .light,
           ),
         );
         await tester.pumpAndSettle();

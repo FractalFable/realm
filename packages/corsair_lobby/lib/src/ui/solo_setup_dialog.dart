@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// User choices collected by [showSoloSetupDialog].
 @immutable
@@ -31,7 +32,7 @@ Future<SoloSetupDraft?> showSoloSetupDialog(
   CardCatalog? catalog,
   DeckList? initialOpponentDeck,
   BotDifficulty initialDifficulty = .standard,
-}) => showDialog<SoloSetupDraft>(
+}) => showRealmDialog<SoloSetupDraft>(
   context: context,
   builder: (_) => _SoloSetupDialog(
     catalog: catalog,
@@ -91,11 +92,9 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final hasOpponentDecks = _opponentDecks.isNotEmpty;
-    return AlertDialog(
+    return RealmDialog(
       key: const ValueKey('corsair_solo_setup_dialog'),
-      scrollable: true,
       title: const Text('Solo Setup'),
       content: Column(
         mainAxisSize: .min,
@@ -106,7 +105,7 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
             crossAxisAlignment: .start,
             spacing: 8,
             children: [
-              Text('Bot Difficulty', style: theme.textTheme.labelLarge),
+              Text('Bot Difficulty', style: context.texts.label),
               Wrap(
                 key: const ValueKey('corsair_solo_setup_difficulty'),
                 spacing: 8,
@@ -116,14 +115,14 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
                     Semantics(
                       identifier:
                           'corsair_solo_setup_difficulty_${difficulty.name}',
-                      child: ChoiceChip(
+                      child: RealmChip(
                         key: ValueKey(
                           'corsair_solo_setup_difficulty_${difficulty.name}',
                         ),
-                        label: Text(soloDifficultyLabel(difficulty)),
                         selected: _difficulty == difficulty,
                         onSelected: (_) =>
                             setState(() => _difficulty = difficulty),
+                        child: Text(soloDifficultyLabel(difficulty)),
                       ),
                     ),
                 ],
@@ -135,37 +134,23 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
               'No built-in opponent decks are legal for the active card '
               'catalog.',
               key: const ValueKey('corsair_solo_setup_no_decks'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: context.texts.body.copyWith(color: context.colors.danger),
             )
           else
             Semantics(
               identifier: 'corsair_solo_setup_opponent_deck',
-              label: 'Opponent deck',
-              child: DropdownButtonFormField<String>(
+              child: RealmSelect(
                 key: const ValueKey('corsair_solo_setup_opponent_deck'),
-                initialValue: _opponentLeaderId,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Opponent Deck',
-                  border: OutlineInputBorder(),
-                ),
-                items: [
+                label: 'Opponent Deck',
+                value: _opponentLeaderId,
+                options: [
                   for (final deck in _opponentDecks)
-                    DropdownMenuItem<String>(
+                    RealmOption(
                       value: deck.leaderId,
-                      child: Text(
-                        '${deck.name} (${deck.leaderId})',
-                        overflow: .ellipsis,
-                      ),
+                      child: Text('${deck.name} (${deck.leaderId})'),
                     ),
                 ],
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() => _opponentLeaderId = value);
-                  }
-                },
+                onChanged: (value) => setState(() => _opponentLeaderId = value),
               ),
             ),
         ],
@@ -173,7 +158,7 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
       actions: [
         Semantics(
           identifier: 'corsair_solo_setup_cancel_button',
-          child: TextButton(
+          child: RealmButton.quiet(
             key: const ValueKey('corsair_solo_setup_cancel_button'),
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Cancel'),
@@ -181,7 +166,7 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
         ),
         Semantics(
           identifier: 'corsair_solo_setup_start_button',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('corsair_solo_setup_start_button'),
             onPressed: hasOpponentDecks ? _submit : null,
             child: const Text('Start Match'),

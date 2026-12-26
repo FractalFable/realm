@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Compact vertical bar chart visualizing the Energy cost distribution of a
 /// deck (`0` through `6`, plus `7+`).
@@ -20,7 +21,7 @@ class DeckCostCurveChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     var peak = 1;
     for (var cost = 0; cost <= 7; cost++) {
       peak = math.max(peak, costCounts[cost] ?? 0);
@@ -40,9 +41,9 @@ class DeckCostCurveChart extends StatelessWidget {
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerLow,
+            color: colors.surface,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colorScheme.outlineVariant),
+            border: Border.all(color: colors.line),
           ),
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -53,12 +54,10 @@ class DeckCostCurveChart extends StatelessWidget {
                 Row(
                   mainAxisAlignment: .spaceBetween,
                   children: [
-                    Text('Cost Curve', style: textTheme.titleSmall),
+                    Text('Cost Curve', style: texts.name),
                     Text(
                       '$totalCards cards',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                      style: texts.small.copyWith(color: colors.inkSoft),
                     ),
                   ],
                 ),
@@ -101,7 +100,7 @@ class _CostBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final fraction = count == 0 ? 0.0 : (count / peak).clamp(0.12, 1.0);
     return Column(
       mainAxisAlignment: .end,
@@ -109,10 +108,8 @@ class _CostBar extends StatelessWidget {
       children: [
         Text(
           '$count',
-          style: textTheme.labelSmall?.copyWith(
-            color: count > 0
-                ? colorScheme.onSurface
-                : colorScheme.onSurfaceVariant,
+          style: texts.tiny.copyWith(
+            color: count > 0 ? colors.ink : colors.inkSoft,
           ),
         ),
         Expanded(
@@ -123,9 +120,7 @@ class _CostBar extends StatelessWidget {
               widthFactor: 0.72,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: count > 0
-                      ? colorScheme.primary
-                      : colorScheme.outlineVariant,
+                  color: count > 0 ? colors.brand : colors.line,
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(4),
                   ),
@@ -134,12 +129,7 @@ class _CostBar extends StatelessWidget {
             ),
           ),
         ),
-        Text(
-          label,
-          style: textTheme.labelSmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
+        Text(label, style: texts.tiny.copyWith(color: colors.inkSoft)),
       ],
     );
   }

@@ -1,7 +1,7 @@
 # packages/corsair_table
 
 - **Purpose**: Responsive interactive card battle playmat, solo bot, goldfish, online match, and replay UI.
-- **Allowed deps**: `corsair_core`, `corsair_protocol`, `flutter_bloc`, `material_ui`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`, `web_socket`. Do not import any other `corsair_<feature>` package.
+- **Allowed deps**: `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`, `web_socket`. Do not import any other `corsair_<feature>` package.
 - **Public API**: `lib/corsair_table.dart` exports:
   - `MatchSessionRepository`, `WebSocketMatchRepository`, `FakeMatchSessionRepository`
   - `TableMode`, `TableState`, `TableIdle`, `TableConnecting`, `TableActive`, `TableError`, `ProjectedGameStateMetrics`
