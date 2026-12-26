@@ -12,6 +12,7 @@ const builtInRulesJson = '''
   "board": {"characters": 5, "whenFull": "replace"},
   "life": {"lose": "nextHit"},
   "combat": {"firstTurn": 3, "targets": ["leader", "restedCharacters"], "tieHits": true},
+  "choices": {"takeOnlyTarget": true},
   "turn": {
     "start": "refresh",
     "phases": {

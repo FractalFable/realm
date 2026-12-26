@@ -1,0 +1,974 @@
+import 'dart:math' as math;
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+import '../cubit/table_state.dart';
+import 'card_tile.dart';
+import 'table_zones.dart';
+
+/// A place on the table from which, or to which, something can move.
+extension type const TablePlace._(String id) {
+  /// Where a card is, in play or in a hand that can be seen.
+  new card(String instanceId) : id = 'card:$instanceId';
+
+  new life(PlayerSeat seat) : id = 'life:${seat.name}';
+  new deck(PlayerSeat seat) : id = 'deck:${seat.name}';
+  new trash(PlayerSeat seat) : id = 'trash:${seat.name}';
+
+  /// A hand whose cards cannot be seen.
+  new hand(PlayerSeat seat) : id = 'hand:${seat.name}';
+  new energy(PlayerSeat seat) : id = 'energy:${seat.name}';
+
+  bool get isCard => id.startsWith('card:');
+}
+
+/// Something that happened on the table, and that is worth showing.
+@immutable
+sealed class const TableEffect();
+
+/// How a card moves.
+enum CardMoveStyle {
+  /// Straight to its new place.
+  plain,
+
+  /// Large in the middle for a moment, because it would be gone unread.
+  shown,
+
+  /// Shaken, and then thrown off the board.
+  knockedOut,
+}
+
+/// A card went from one place to another.
+final class const CardMoved({
+  /// Whose card it is.
+  required final PlayerSeat seat,
+  required final TablePlace from,
+  required final TablePlace to,
+
+  /// The card, or `null` if only its back can be seen.
+  required final CardInstance? card,
+  final CardMoveStyle style = .plain,
+
+  /// Whether it was face down before.
+  final bool turnsUp = false,
+}) extends TableEffect;
+
+/// Energy was attached to a card.
+final class const EnergyAttached({
+  required final PlayerSeat seat,
+  required final TablePlace to,
+}) extends TableEffect;
+
+/// An attack ended at [target]: it [landed], or it was fended off.
+final class const AttackEnded({
+  /// Who was attacked.
+  required final PlayerSeat seat,
+  required final TablePlace target,
+  required final bool landed,
+}) extends TableEffect;
+
+/// It is now the turn of [seat].
+final class const TurnPassed(final PlayerSeat seat) extends TableEffect;
+
+/// What happened between [before] and [after], in the order to show it.
+List<TableEffect> tableEffectsBetween(
+  ProjectedGameState before,
+  ProjectedGameState after,
+) => [
+  ?_blowBetween(before, after),
+  for (final seat in PlayerSeat.values)
+    ..._movesOf(
+      before.boardOf(seat),
+      after.boardOf(seat),
+      asked: before.pendingPrompt,
+      damaged: before.battle?.step == .damage,
+    ),
+  if (before.activePlayer != after.activePlayer && !after.isGameOver)
+    TurnPassed(after.activePlayer),
+];
+
+AttackEnded? _blowBetween(ProjectedGameState before, ProjectedGameState after) {
+  final battle = before.battle;
+  if (battle == null) return null;
+  final target = battle.targetInstanceId;
+  final seat = battle.defenderSeat;
+  final landed =
+      after.findInPlay(target) == null ||
+      after.boardOf(seat).life.length < before.boardOf(seat).life.length ||
+      after.winner == seat.opponent;
+  // A Life card can ask its owner something before the battle is over. By then
+  // the blow has been seen.
+  final fendedOff = after.battle == null && before.pendingPrompt == null;
+  return landed || fendedOff
+      ? AttackEnded(seat: seat, target: .card(target), landed: landed)
+      : null;
+}
+
+List<CardInstance> _inPlay(ProjectedPlayerBoard board) => [
+  board.leader,
+  ?board.stage,
+  ...board.characters,
+];
+
+Iterable<TableEffect> _movesOf(
+  ProjectedPlayerBoard before,
+  ProjectedPlayerBoard after, {
+  required ProjectedPrompt? asked,
+  required bool damaged,
+}) sync* {
+  final seat = after.seat;
+  final wasInPlay = {for (final card in _inPlay(before)) card.instanceId: card};
+  final wasInHand = {
+    for (final card in before.visibleHand ?? const <CardInstance>[])
+      card.instanceId,
+  };
+  final wasLife = {for (final slot in before.life) slot.instanceId};
+  final wasTrash = {for (final card in before.trash) card.instanceId};
+  // Cards that left a hidden hand.
+  var played = 0;
+  TablePlace origin(String id) {
+    if (wasInPlay.containsKey(id) || wasInHand.contains(id)) return .card(id);
+    if (wasLife.contains(id)) return .life(seat);
+    if (wasTrash.contains(id)) return .trash(seat);
+    // While its owner decides on its Trigger, a Life card is in no zone.
+    final wasTurnedUp = switch (asked) {
+      VisiblePrompt(prompt: LifeTriggerPrompt(:final lifeCard)) =>
+        lifeCard.instanceId == id,
+      WaitingOnOpponentPrompt(:final player) => damaged && player == seat,
+      _ => false,
+    };
+    if (wasTurnedUp) return .life(seat);
+    if (before.visibleHand == null && before.deckCount == after.deckCount) {
+      played++;
+      return .hand(seat);
+    }
+    return .deck(seat);
+  }
+
+  final binned = [
+    for (final card in after.trash)
+      if (!wasTrash.contains(card.instanceId)) card,
+  ];
+  final fromHand = <CardInstance>[];
+  for (final card in binned) {
+    final id = card.instanceId;
+    final from = origin(id);
+    if (wasInPlay.containsKey(id)) {
+      yield CardMoved(
+        seat: seat,
+        from: from,
+        to: .trash(seat),
+        card: wasInPlay[id],
+        style: .knockedOut,
+      );
+    } else if (wasInHand.contains(id) || from == TablePlace.hand(seat)) {
+      fromHand.add(card);
+    } else {
+      yield CardMoved(
+        seat: seat,
+        from: from,
+        to: .trash(seat),
+        card: card,
+        turnsUp: true,
+      );
+    }
+  }
+  for (final card in fromHand) {
+    final id = card.instanceId;
+    yield CardMoved(
+      seat: seat,
+      from: wasInHand.contains(id) ? .card(id) : .hand(seat),
+      to: .trash(seat),
+      card: card,
+      // Several at once were discarded. One was used, and does something.
+      style: fromHand.length == 1 ? .shown : .plain,
+      turnsUp: !wasInHand.contains(id),
+    );
+  }
+
+  // Taken back from play, to where it cannot be seen any more.
+  final seen = {
+    for (final card in [
+      ...after.trash,
+      ..._inPlay(after),
+      ...?after.visibleHand,
+    ])
+      card.instanceId,
+    for (final slot in after.life) slot.instanceId,
+  };
+  for (final MapEntry(key: id, value: card) in wasInPlay.entries) {
+    if (seen.contains(id)) continue;
+    yield CardMoved(
+      seat: seat,
+      from: .card(id),
+      to: after.visibleHand == null && after.handCount > before.handCount
+          ? .hand(seat)
+          : .deck(seat),
+      card: card,
+    );
+  }
+
+  for (final card in _inPlay(after)) {
+    final id = card.instanceId;
+    final earlier = wasInPlay[id];
+    if (earlier == null) {
+      yield CardMoved(
+        seat: seat,
+        from: origin(id),
+        to: .card(id),
+        card: card,
+        turnsUp: !wasInHand.contains(id),
+      );
+    } else if (card.attachedEnergy > earlier.attachedEnergy) {
+      yield EnergyAttached(seat: seat, to: .card(id));
+    }
+  }
+
+  if (after.visibleHand case final hand?) {
+    for (final card in hand) {
+      if (wasInHand.contains(card.instanceId)) continue;
+      yield CardMoved(
+        seat: seat,
+        from: origin(card.instanceId),
+        to: .card(card.instanceId),
+        card: card,
+        turnsUp: true,
+      );
+    }
+    return;
+  }
+  // Of a hidden hand, only how many cards it has got can be seen.
+  final gained = after.handCount - before.handCount + played;
+  final stillLife = {for (final slot in after.life) slot.instanceId};
+  final shown = {
+    for (final card in [...binned, ..._inPlay(after)]) card.instanceId,
+  };
+  final taken = wasLife.difference(stillLife).difference(shown).length;
+  final drawn = before.deckCount - after.deckCount;
+  for (var i = 0; i < math.min(gained, taken + drawn); i++) {
+    yield CardMoved(
+      seat: seat,
+      from: i < taken ? .life(seat) : .deck(seat),
+      to: .hand(seat),
+      card: null,
+    );
+  }
+}
+
+/// Shows on top of [child] what happens in the match: cards that move, attacks,
+/// and whose turn it is. It never takes a tap, and nothing waits for it.
+class const TableEffects({
+  required final TableActive active,
+  required final CardCatalog catalog,
+  required final Widget child,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<TableEffects> createState() => _TableEffectsState();
+}
+
+class _TableEffectsState extends State<TableEffects> {
+  final Map<TablePlace, _EffectAnchorState> _anchors = {};
+  final ValueNotifier<int> _scrolled = ValueNotifier(0);
+  final List<Widget> _running = [];
+
+  /// Cards that are still on their way to where they already are.
+  Set<TablePlace> _arriving = const {};
+
+  @override
+  void dispose() {
+    _scrolled.dispose();
+    super.dispose();
+  }
+
+  Rect? _rectOf(TablePlace place) {
+    final box = _anchors[place]?.context.findRenderObject();
+    final table = context.findRenderObject();
+    if (box is! RenderBox ||
+        table is! RenderBox ||
+        !box.attached ||
+        !box.hasSize) {
+      return null;
+    }
+    final rect = MatrixUtils.transformRect(
+      box.getTransformTo(table),
+      Offset.zero & box.size,
+    );
+    // A card that has just come is still growing to its size.
+    return place.isCard
+        ? Rect.fromCenter(
+            center: rect.center,
+            width: box.size.width,
+            height: box.size.height,
+          )
+        : rect;
+  }
+
+  bool _follows(TableActive before, TableActive after) {
+    final from = before.projectedState;
+    final to = after.projectedState;
+    return from.matchId == to.matchId &&
+        from.viewer == to.viewer &&
+        before.mode == after.mode &&
+        (after.mode == .replay
+            // Not while somebody looks for a place in the replay.
+            ? after.replayStep == (before.replayStep ?? 0) + 1
+            : to.sequence > from.sequence);
+  }
+
+  @override
+  void didUpdateWidget(TableEffects oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final before = oldWidget.active;
+    final after = widget.active;
+    if (MediaQuery.disableAnimationsOf(context) || !_follows(before, after)) {
+      return;
+    }
+    final effects = tableEffectsBetween(
+      before.projectedState,
+      after.projectedState,
+    );
+    if (effects.isEmpty) return;
+    // The places as they are before this update, and those that are new after.
+    final places = {
+      for (final effect in effects)
+        ...switch (effect) {
+          CardMoved(:final from, :final to) => [from, to],
+          EnergyAttached(:final seat, :final to) => [
+            TablePlace.energy(seat),
+            to,
+          ],
+          AttackEnded(:final target) => [target],
+          TurnPassed() => const <TablePlace>[],
+        },
+    };
+    final rects = {
+      for (final place in places) place: ?_rectOf(place),
+      for (final seat in PlayerSeat.values)
+        TablePlace.life(seat): ?_rectOf(.life(seat)),
+    };
+    _arriving = {
+      ..._arriving,
+      for (final effect in effects)
+        if (effect case CardMoved(:final to)) to,
+    };
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _start(effects, rects));
+    });
+  }
+
+  void _start(List<TableEffect> effects, Map<TablePlace, Rect> before) {
+    // The blow comes first, and then what follows from it.
+    var delay = effects.any((effect) => effect is AttackEnded)
+        ? const Duration(milliseconds: 180)
+        : Duration.zero;
+    final shown = <TablePlace>{};
+    // The boards move when the banner between them gets lower or higher, and
+    // take with them the place that a card has just left.
+    Rect? onBoard(PlayerSeat seat, TablePlace place) {
+      final was = before[TablePlace.life(seat)];
+      final now = _rectOf(.life(seat));
+      return before[place]?.shift(
+        was == null || now == null ? Offset.zero : now.center - was.center,
+      );
+    }
+
+    for (final effect in effects) {
+      switch (effect) {
+        case CardMoved(:final seat, :final from, :final to, :final style):
+          final start = style == .knockedOut
+              ? onBoard(seat, from)
+              : before[from] ?? _rectOf(from);
+          final end = _rectOf(to) ?? before[to];
+          if (start == null || end == null) continue;
+          shown.add(to);
+          final flight = _Flight(
+            key: UniqueKey(),
+            move: effect,
+            from: start,
+            to: end,
+            delay: delay,
+            definition: widget.catalog[effect.card?.cardId ?? ''],
+            resourceLabel: widget.catalog.manifest.resourceLabel,
+            onDone: _onDone,
+          );
+          _running.add(flight);
+          delay += const Duration(milliseconds: 70);
+        case EnergyAttached(:final seat, :final to):
+          final start = before[TablePlace.energy(seat)];
+          final end = _rectOf(to);
+          if (start == null || end == null) continue;
+          _running.add(
+            _FlyingEnergy(
+              key: UniqueKey(),
+              from: start.center,
+              to: end.center,
+              onDone: _onDone,
+            ),
+          );
+        case AttackEnded(:final seat, :final target, :final landed):
+          final place = onBoard(seat, target);
+          if (place == null) continue;
+          _running.add(
+            _Blow(
+              key: UniqueKey(),
+              place: place,
+              landed: landed,
+              onDone: _onDone,
+            ),
+          );
+        case TurnPassed(:final seat):
+          final own =
+              widget.active.mode != .replay &&
+              seat == widget.active.projectedState.viewer.seat;
+          _running.add(
+            _TurnBanner(
+              key: UniqueKey(),
+              text: own
+                  ? 'Your turn'
+                  : "${widget.active.handleOf(seat)}'s turn",
+              own: own,
+              onDone: _onDone,
+            ),
+          );
+      }
+    }
+    // Where nothing can be seen to move, the card is simply there.
+    _arriving = {
+      for (final place in _arriving)
+        if (shown.contains(place) || _isFlyingTo(place)) place,
+    };
+  }
+
+  bool _isFlyingTo(TablePlace place) =>
+      _running.any((widget) => widget is _Flight && widget.move.to == place);
+
+  void _onDone(Widget done) {
+    if (!mounted) return;
+    setState(() {
+      _running.removeWhere((widget) => widget.key == done.key);
+      _arriving = {
+        for (final place in _arriving)
+          if (_isFlyingTo(place)) place,
+      };
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final battle = widget.active.projectedState.battle;
+    return Stack(
+      fit: .expand,
+      children: [
+        _EffectScope(
+          table: this,
+          arriving: _arriving,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (_) {
+              _scrolled.value++;
+              return false;
+            },
+            child: widget.child,
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: ClipRect(
+                child: Stack(
+                  fit: .expand,
+                  children: [
+                    if (battle != null)
+                      _AttackLine(
+                        key: ValueKey(
+                          '${battle.attackerInstanceId}>'
+                          '${battle.targetInstanceId}',
+                        ),
+                        table: this,
+                        battle: battle,
+                      ),
+                    ..._running,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class const _EffectScope({
+  required final _TableEffectsState table,
+  required final Set<TablePlace> arriving,
+  required super.child,
+}) extends InheritedWidget {
+  @override
+  bool updateShouldNotify(_EffectScope oldWidget) =>
+      !identical(arriving, oldWidget.arriving);
+}
+
+/// Tells [TableEffects] where [place] is. While a card is on its way there,
+/// [child] cannot be seen yet.
+class const EffectAnchor({
+  required final TablePlace place,
+  required final Widget child,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<EffectAnchor> createState() => _EffectAnchorState();
+}
+
+class _EffectAnchorState extends State<EffectAnchor> {
+  _TableEffectsState? _table;
+
+  void _leave(TablePlace place) {
+    if (_table?._anchors[place] == this) _table?._anchors.remove(place);
+  }
+
+  @override
+  void didUpdateWidget(EffectAnchor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.place == widget.place) return;
+    _leave(oldWidget.place);
+    _table?._anchors[widget.place] = this;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final table = context
+        .dependOnInheritedWidgetOfExactType<_EffectScope>()
+        ?.table;
+    if (table == _table) return;
+    _leave(widget.place);
+    _table = table?.._anchors[widget.place] = this;
+  }
+
+  @override
+  void dispose() {
+    _leave(widget.place);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Piles and hidden hands stay: only a card is not there yet.
+    final arrives =
+        widget.place.isCard &&
+        (context
+                .dependOnInheritedWidgetOfExactType<_EffectScope>()
+                ?.arriving
+                .contains(widget.place) ??
+            false);
+    return Opacity(opacity: arrives ? 0 : 1, child: widget.child);
+  }
+}
+
+/// Plays [builder] once, and then calls [onDone].
+class const _Once({
+  required final Duration duration,
+  required final VoidCallback onDone,
+  required final Widget Function(BuildContext context, double t) builder,
+  final Duration delay = Duration.zero,
+}) extends StatefulWidget {
+  @override
+  State<_Once> createState() => _OnceState();
+}
+
+class _OnceState extends State<_Once> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.delay + widget.duration,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addStatusListener((status) {
+      if (status.isCompleted) widget.onDone();
+    });
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (context, _) {
+      final total = _controller.duration!.inMicroseconds;
+      final start = widget.delay.inMicroseconds / total;
+      return widget.builder(
+        context,
+        ((_controller.value - start) / (1 - start)).clamp(0, 1),
+      );
+    },
+  );
+}
+
+/// How far a part of an animation is, from [begin] to [end] of the whole.
+double _part(
+  double t,
+  double begin,
+  double end, [
+  Curve curve = Curves.linear,
+]) => curve.transform(((t - begin) / (end - begin)).clamp(0, 1));
+
+class const _Flight({
+  required final CardMoved move,
+  required final Rect from,
+  required final Rect to,
+  required final Duration delay,
+  required final CardDefinition? definition,
+  required final String resourceLabel,
+  required final ValueChanged<Widget> onDone,
+  super.key,
+}) extends StatelessWidget {
+  /// The width of a card that is as large as it can be in [place].
+  static double _widthIn(Rect place) =>
+      math.max(18, math.min(place.width, place.height / BoardCardTile.ratio));
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final middle = screen.center(Offset.zero);
+    final large = math.min(
+      220,
+      math.min(screen.width * 0.42, screen.height * 0.5 / BoardCardTile.ratio),
+    );
+    final start = _widthIn(from);
+    final end = _widthIn(to);
+    final tileWidth = switch (move.style) {
+      .shown => large.toDouble(),
+      _ => math.max(start, end),
+    };
+    final card = move.card;
+    final face = definition == null || card == null
+        ? null
+        : BoardCardTile(
+            definition: definition!,
+            resourceLabel: resourceLabel,
+            instance: card,
+            width: tileWidth,
+          );
+    final back = CardBackTile(
+      width: tileWidth,
+      height: BoardCardTile.heightFor(tileWidth),
+    );
+    final danger = context.colors.danger;
+    return _Once(
+      delay: delay,
+      duration: Duration(
+        milliseconds: switch (move.style) {
+          .plain => 340,
+          .shown => 1050,
+          .knockedOut => 520,
+        },
+      ),
+      onDone: () => onDone(this),
+      builder: (context, t) {
+        final double width;
+        final Offset center;
+        var opacity = 1.0;
+        var red = 0.0;
+        // From -1, its back, to 1, its face.
+        var turn = 1.0;
+        switch (move.style) {
+          case .plain:
+            final p = Curves.easeInOutCubic.transform(t);
+            width = start + (end - start) * p;
+            center = Offset.lerp(from.center, to.center, p)!;
+            if (move.turnsUp) turn = _part(t, 0.15, 0.75) * 2 - 1;
+          case .shown:
+            final up = _part(t, 0, 0.25, Curves.easeOutCubic);
+            final off = _part(t, 0.78, 1, Curves.easeInCubic);
+            width = start + (large - start) * up - (large - end) * off;
+            center = Offset.lerp(
+              Offset.lerp(from.center, middle, up),
+              to.center,
+              off,
+            )!;
+            if (move.turnsUp) turn = _part(t, 0.02, 0.18) * 2 - 1;
+          case .knockedOut:
+            final off = _part(t, 0.5, 1, Curves.easeInCubic);
+            final shake = 1 - _part(t, 0, 0.5);
+            width = start + (end - start) * off;
+            center =
+                Offset.lerp(from.center, to.center, off)! +
+                Offset(math.sin(t * math.pi * 12) * 7 * shake, 0);
+            red = 0.5 * (1 - off);
+            opacity = 1 - 0.4 * off;
+        }
+        if (move.card == null) turn = -1;
+        final visible = turn >= 0 ? face ?? back : back;
+        return Stack(
+          children: [
+            Positioned.fromRect(
+              rect: Rect.fromCenter(
+                center: center,
+                width: width,
+                height: width * BoardCardTile.ratio,
+              ),
+              child: Opacity(
+                opacity: opacity,
+                child: FittedBox(
+                  child: Transform.scale(
+                    scaleX: math.max(0.05, turn.abs()),
+                    child: DecoratedBox(
+                      position: .foreground,
+                      decoration: BoxDecoration(
+                        color: danger.withValues(alpha: red),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: visible,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class const _FlyingEnergy({
+  required final Offset from,
+  required final Offset to,
+  required final ValueChanged<Widget> onDone,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => _Once(
+    duration: const Duration(milliseconds: 420),
+    onDone: () => onDone(this),
+    builder: (context, t) {
+      final p = _part(t, 0, 0.75, Curves.easeInOutCubic);
+      final size = 26 + 30 * _part(t, 0.75, 1);
+      return Stack(
+        children: [
+          Positioned.fromRect(
+            rect: Rect.fromCenter(
+              center: Offset.lerp(from, to, p)!,
+              width: size,
+              height: size,
+            ),
+            child: Opacity(
+              opacity: 1 - _part(t, 0.75, 1),
+              child: EnergyToken(active: true, size: size),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// A ring that bursts where an attack landed, or a shield where it did not.
+class const _Blow({
+  required final Rect place,
+  required final bool landed,
+  required final ValueChanged<Widget> onDone,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final color = landed ? colors.danger : colors.leaf;
+    return _Once(
+      duration: const Duration(milliseconds: 480),
+      onDone: () => onDone(this),
+      builder: (context, t) {
+        final p = Curves.easeOutCubic.transform(t);
+        final size = place.shortestSide * (landed ? 0.4 + p : 0.8);
+        return Stack(
+          children: [
+            Positioned.fromRect(
+              rect: Rect.fromCenter(
+                center: place.center,
+                width: size,
+                height: size,
+              ),
+              child: Opacity(
+                opacity: 1 - _part(t, 0.4, 1),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: .circle,
+                    color: color.withValues(alpha: 0.25),
+                    border: Border.all(
+                      color: color,
+                      width: landed ? 10 * (1 - p) + 2 : 3,
+                    ),
+                  ),
+                  child: Icon(
+                    landed ? RealmIcons.sword : RealmIcons.shieldCheck,
+                    size: place.shortestSide * 0.4,
+                    color: color,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class const _TurnBanner({
+  required final String text,
+  required final bool own,
+  required final ValueChanged<Widget> onDone,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return _Once(
+      duration: const Duration(milliseconds: 1000),
+      onDone: () => onDone(this),
+      builder: (context, t) => Opacity(
+        opacity: _part(t, 0, 0.15) - _part(t, 0.75, 1),
+        child: Center(
+          child: Transform.scale(
+            scale: 0.8 + 0.2 * _part(t, 0, 0.25, Curves.easeOutBack),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: own ? colors.brand : colors.raised,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: own ? colors.brand : colors.lineStrong,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 32,
+                  vertical: 14,
+                ),
+                child: Text(
+                  text,
+                  style: context.texts.heading.copyWith(
+                    color: own ? colors.onBrand : colors.ink,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An arrow from the attacker to its target, for as long as the battle goes on.
+class const _AttackLine({
+  required final _TableEffectsState table,
+  required final ActiveBattle battle,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<_AttackLine> createState() => _AttackLineState();
+}
+
+class _AttackLineState extends State<_AttackLine>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 350),
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _AttackLinePainter(
+      table: widget.table,
+      battle: widget.battle,
+      progress: _controller,
+      color: context.colors.danger,
+      edge: context.colors.raised,
+    ),
+  );
+}
+
+class _AttackLinePainter({
+  required final _TableEffectsState table,
+  required final ActiveBattle battle,
+  required final Animation<double> progress,
+  required final Color color,
+  required final Color edge,
+}) extends CustomPainter {
+  // Where the cards are is only asked while painting, when they have a place.
+  this : super(repaint: Listenable.merge([progress, table._scrolled]));
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final from = table._rectOf(.card(battle.attackerInstanceId));
+    final to = table._rectOf(.card(battle.targetInstanceId));
+    if (from == null || to == null) return;
+    final down = to.center.dy > from.center.dy;
+    // From edge to edge, so that it covers neither name nor power.
+    final start = down ? from.bottomCenter : from.topCenter;
+    final goal = down ? to.topCenter : to.bottomCenter;
+    final way = goal - start;
+    if (way.distance < 1) return;
+    final tip = start + way * Curves.easeOutCubic.transform(progress.value);
+    final along = way / way.distance;
+    final across = Offset(-along.dy, along.dx);
+    const head = 20.0;
+    final neck = tip - along * head;
+    final arrow = Path()
+      ..moveTo(tip.dx, tip.dy)
+      ..lineTo(
+        neck.dx + across.dx * head * 0.7,
+        neck.dy + across.dy * head * 0.7,
+      )
+      ..lineTo(
+        neck.dx - across.dx * head * 0.7,
+        neck.dy - across.dy * head * 0.7,
+      )
+      ..close();
+    for (final (color, extra) in [(edge, 4.0), (this.color, 0.0)]) {
+      final paint = Paint()
+        ..color = color
+        ..strokeWidth = 6 + extra
+        ..strokeCap = .round
+        ..strokeJoin = .round
+        ..style = .stroke;
+      canvas
+        ..drawLine(start, neck, paint)
+        ..drawPath(arrow, paint..strokeWidth = extra)
+        ..drawPath(arrow, Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_AttackLinePainter oldDelegate) => true;
+}

@@ -355,6 +355,7 @@ class GameRules {
     required this.attacksWhenPlayed,
     required this.tieHits,
     required this.weakerAttackerFalls,
+    required this.takesOnlyTarget,
     required this.turn,
     required this.attack,
   });
@@ -373,6 +374,7 @@ class GameRules {
     final board = fields.object('board');
     final life = fields.object('life');
     final combat = fields.object('combat');
+    final choices = fields.object('choices');
     final minSize = deck.number('minSize', min: 1);
     final rules = GameRules._(
       id: fields.text('id'),
@@ -402,6 +404,7 @@ class GameRules {
       attacksWhenPlayed: combat.flag('whenPlayed'),
       tieHits: combat.flag('tieHits'),
       weakerAttackerFalls: combat.flag('weakerAttackerFalls'),
+      takesOnlyTarget: choices.flag('takeOnlyTarget'),
       turn: PhaseGraph.fromJson(fields.object('turn'), inAttack: false),
       attack: PhaseGraph.fromJson(fields.object('attack'), inAttack: true),
     );
@@ -417,7 +420,16 @@ class GameRules {
     if (rules.attackTargets.isEmpty) {
       combat.refuse('targets', 'is missing.');
     }
-    for (final part in [deck, setup, energy, board, life, combat, fields]) {
+    for (final part in [
+      deck,
+      setup,
+      energy,
+      board,
+      life,
+      combat,
+      choices,
+      fields,
+    ]) {
       part.done();
     }
     return rules;
@@ -478,6 +490,10 @@ class GameRules {
   /// have the same power.
   final bool weakerAttackerFalls;
 
+  /// Whether an effect on up to one card takes the only one that fits without
+  /// asking. If not, the player may always choose none.
+  final bool takesOnlyTarget;
+
   final PhaseGraph turn;
   final PhaseGraph attack;
 
@@ -516,6 +532,7 @@ class GameRules {
       if (tieHits) 'tieHits': true,
       if (weakerAttackerFalls) 'weakerAttackerFalls': true,
     },
+    if (takesOnlyTarget) 'choices': {'takeOnlyTarget': true},
     'turn': turn.toJson(),
     'attack': attack.toJson(),
   };

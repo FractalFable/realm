@@ -118,6 +118,80 @@ void main() {
     },
   );
 
+  testWidgets('asks whether to use an optional ability, and names hand cards', (
+    tester,
+  ) async {
+    final repo = FakeMatchSessionRepository();
+    addTearDown(repo.dispose);
+    final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+    addTearDown(cubit.close);
+    await cubit.joinOnlineMatch(matchId: 'optional-test');
+    final initial = GameEngine(catalog)
+        .createMatch(
+          matchId: 'optional-test',
+          p1Deck: redDeck,
+          p2Deck: blueDeck,
+          seed: 5,
+        )
+        .valueOrNull!;
+    const inHand = TargetFilter(owner: .self, zone: .hand);
+    final card = initial.p1.deck.first;
+    Future<void> show(PendingPrompt prompt) async {
+      final state = initial
+          .withBoard(.p1, initial.p1.copyWith(hand: [card]))
+          .copyWith(pendingPrompt: prompt);
+      repo.emit(
+        MatchSnapshotMessage(
+          state: projectGameState(state, .p1),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show(
+      ConfirmAbilityPrompt(
+        PendingTrigger(
+          controller: .p1,
+          sourceInstanceId: initial.p1.leader.instanceId,
+          sourceCardId: initial.p1.leader.cardId,
+          abilityId: 'a',
+          trigger: .endOfTurn,
+          effects: const [DrawCardsEffect(1)],
+        ),
+      ),
+    );
+    await pumpTable(tester, cubit);
+    final leader = catalog.require(initial.p1.leader.cardId).name;
+    expect(find.text('Use the ability of $leader?'), findsOneWidget);
+    await tester.tap(_key('corsair_use_ability'));
+    await tester.pumpAndSettle();
+    expect(
+      repo.sentMessages.whereType<SubmitMatchActionMessage>().last.action,
+      isA<ConfirmAbilityAction>().having((a) => a.use, 'use', isTrue),
+    );
+
+    await show(
+      SelectTargetsPrompt(
+        player: .p1,
+        sourceInstanceId: initial.p1.leader.instanceId,
+        abilityId: 'a',
+        candidateInstanceIds: [card.instanceId],
+        minTargets: 1,
+        maxTargets: 1,
+        pendingEffect: const MoveCardsEffect(target: inHand, to: .trash),
+      ),
+    );
+    expect(
+      find.descendant(
+        of: _key('corsair_target_${card.instanceId}'),
+        matching: find.text(catalog.require(card.cardId).name),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('supports drag-and-drop for Energy, hand card, and attacker', (
     tester,
   ) async {

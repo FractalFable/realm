@@ -17,6 +17,7 @@ import 'card_art.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
 import 'table_dialogs.dart';
+import 'table_effects.dart';
 import 'table_zones.dart';
 
 /// Drag payload for playmat drag-and-drop gestures.
@@ -339,7 +340,14 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         const SingleActivator(LogicalKeyboardKey.keyP):
             _onReplayPlayPauseShortcut,
       },
-      child: Focus(autofocus: true, child: _buildScaffold(context)),
+      child: Focus(
+        autofocus: true,
+        child: TableEffects(
+          active: widget.active,
+          catalog: widget.catalog,
+          child: _buildScaffold(context),
+        ),
+      ),
     );
   }
 
@@ -764,7 +772,7 @@ class _TopBar extends StatelessWidget {
         ),
       ),
       // What is rarely needed waits in a menu where there is little room.
-      if (compact && (isOnline || active.isInteractive))
+      if (compact && (isOnline || active.isPlaying))
         Semantics(
           identifier: 'corsair_table_menu',
           child: RealmMenuButton<VoidCallback>(
@@ -781,7 +789,7 @@ class _TopBar extends StatelessWidget {
                     active.emotesMuted ? 'Unmute emotes' : 'Mute emotes',
                   ),
                 ),
-              if (active.isInteractive)
+              if (active.isPlaying)
                 RealmOption(
                   key: const ValueKey('corsair_concede'),
                   identifier: 'corsair_concede',
@@ -791,7 +799,7 @@ class _TopBar extends StatelessWidget {
             ],
           ),
         )
-      else if (active.isInteractive)
+      else if (active.isPlaying)
         Semantics(
           identifier: 'corsair_concede',
           child: RealmIconButton(
@@ -1103,41 +1111,51 @@ class _BoardZoneSection extends StatelessWidget {
     final isActiveSeat = projected.activePlayer == board.seat;
 
     final TableMetrics(:stacked, :gap, :sideWidth, :cardHeight) = metrics;
-    final life = _LifeColumn(
-      life: board.life,
-      catalog: catalog,
-      width: sideWidth,
-      height: cardHeight,
-      onInspectFaceUp: (def) => unawaited(
-        showCardInspectorDialog(
-          context,
-          definition: def,
-          resourceLabel: resourceLabel,
+    final seat = board.seat;
+    final life = EffectAnchor(
+      place: .life(seat),
+      child: _LifeColumn(
+        life: board.life,
+        catalog: catalog,
+        width: sideWidth,
+        height: cardHeight,
+        onInspectFaceUp: (def) => unawaited(
+          showCardInspectorDialog(
+            context,
+            definition: def,
+            resourceLabel: resourceLabel,
+          ),
         ),
       ),
     );
     final pileHeight = stacked ? cardHeight : (cardHeight - gap) / 2;
     final piles = [
-      CardPile(
-        label: 'Deck',
-        count: board.deckCount,
-        width: sideWidth,
-        height: pileHeight,
+      EffectAnchor(
+        place: .deck(seat),
+        child: CardPile(
+          label: 'Deck',
+          count: board.deckCount,
+          width: sideWidth,
+          height: pileHeight,
+        ),
       ),
-      CardPile(
-        key: ValueKey('corsair_trash_${board.seat.name}'),
-        label: 'Trash',
-        count: board.trash.length,
-        width: sideWidth,
-        height: pileHeight,
-        top: catalog[board.trash.lastOrNull?.cardId ?? ''],
-        onPressed: () => unawaited(
-          showTrashViewerDialog(
-            context,
-            title: '$handle Trash',
-            cards: board.trash,
-            catalog: catalog,
-            artBuilder: CardArtScope.maybeOf(context),
+      EffectAnchor(
+        place: .trash(seat),
+        child: CardPile(
+          key: ValueKey('corsair_trash_${board.seat.name}'),
+          label: 'Trash',
+          count: board.trash.length,
+          width: sideWidth,
+          height: pileHeight,
+          top: catalog[board.trash.lastOrNull?.cardId ?? ''],
+          onPressed: () => unawaited(
+            showTrashViewerDialog(
+              context,
+              title: '$handle Trash',
+              cards: board.trash,
+              catalog: catalog,
+              artBuilder: CardArtScope.maybeOf(context),
+            ),
           ),
         ),
       ),
@@ -1323,39 +1341,42 @@ class _BoardZoneSection extends StatelessWidget {
                   GameEngine(catalog)
                       .canActivate(projected, board.seat, card, ability),
             );
-    final tile = BoardCardTile(
-      key: ValueKey('corsair_card_${card.instanceId}'),
-      definition: def,
-      resourceLabel: catalog.manifest.resourceLabel,
-      instance: card,
-      effectivePower: power,
-      effectiveCost: cost,
-      grantedKeywords: grantedKeywords,
-      width: metrics.cardWidth,
-      inPlay: true,
-      cue: _cueFor(card),
-      selected: isSelected,
-      highlighted: isHighlighted,
-      inBattle: inBattle,
-      onTap: active.isInteractive ? () => onBoardTap(card.instanceId) : null,
-      onInspect: () => unawaited(
-        showCardInspectorDialog(
-          context,
-          definition: def,
-          resourceLabel: catalog.manifest.resourceLabel,
-          instance: card,
-          effectivePower: power,
-          effectiveCost: cost,
-          grantedKeywords: grantedKeywords,
-          canActivateAbilities: canActivate,
-          onActivateAbility: canActivate
-              ? (abilityId) => unawaited(
-                  context.read<TableCubit>().activateAbility(
-                    card.instanceId,
-                    abilityId,
-                  ),
-                )
-              : null,
+    final tile = EffectAnchor(
+      place: .card(card.instanceId),
+      child: BoardCardTile(
+        key: ValueKey('corsair_card_${card.instanceId}'),
+        definition: def,
+        resourceLabel: catalog.manifest.resourceLabel,
+        instance: card,
+        effectivePower: power,
+        effectiveCost: cost,
+        grantedKeywords: grantedKeywords,
+        width: metrics.cardWidth,
+        inPlay: true,
+        cue: _cueFor(card),
+        selected: isSelected,
+        highlighted: isHighlighted,
+        inBattle: inBattle,
+        onTap: active.isInteractive ? () => onBoardTap(card.instanceId) : null,
+        onInspect: () => unawaited(
+          showCardInspectorDialog(
+            context,
+            definition: def,
+            resourceLabel: catalog.manifest.resourceLabel,
+            instance: card,
+            effectivePower: power,
+            effectiveCost: cost,
+            grantedKeywords: grantedKeywords,
+            canActivateAbilities: canActivate,
+            onActivateAbility: canActivate
+                ? (abilityId) => unawaited(
+                    context.read<TableCubit>().activateAbility(
+                      card.instanceId,
+                      abilityId,
+                    ),
+                  )
+                : null,
+          ),
         ),
       ),
     );
@@ -1497,15 +1518,25 @@ class const _PlayerLine({
                 : null,
           ),
         ),
-        Row(
-          spacing: 3,
-          children: [
-            for (var i = 0; !compact && i < board.handCount.clamp(0, 7); i++)
-              const CardBackTile(width: 16, height: 22),
-            Text('Hand: ${board.handCount}', style: context.texts.small),
-          ],
+        EffectAnchor(
+          place: .hand(board.seat),
+          child: Row(
+            spacing: 3,
+            children: [
+              for (var i = 0; !compact && i < board.handCount.clamp(0, 7); i++)
+                const CardBackTile(width: 16, height: 22),
+              Text('Hand: ${board.handCount}', style: context.texts.small),
+            ],
+          ),
         ),
-        EnergyTokens(board: board, label: resourceLabel, compact: compact),
+        EffectAnchor(
+          place: .energy(board.seat),
+          child: EnergyTokens(
+            board: board,
+            label: resourceLabel,
+            compact: compact,
+          ),
+        ),
       ],
     ),
   );
@@ -2063,6 +2094,9 @@ class _PromptBanner extends StatelessWidget {
             ),
           ],
         ),
+        ConfirmAbilityPrompt(:final trigger) => _ConfirmAbilityPromptBody(
+          card: catalog.require(trigger.sourceCardId),
+        ),
         LifeTriggerPrompt(:final lifeCard) => _LifeTriggerPromptBody(
           lifeCard: lifeCard,
           catalog: catalog,
@@ -2164,6 +2198,48 @@ class _PromptHeader extends StatelessWidget {
           key: const ValueKey('corsair_prompt_instructions'),
           style: context.texts.small.copyWith(color: colors.onEmberSoft),
           textAlign: .center,
+        ),
+      ],
+    );
+  }
+}
+
+class _ConfirmAbilityPromptBody extends StatelessWidget {
+  const _ConfirmAbilityPromptBody({required this.card});
+
+  final CardDefinition card;
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<TableCubit>();
+    return Column(
+      crossAxisAlignment: .stretch,
+      spacing: 8,
+      children: [
+        _PromptHeader(
+          title: 'Use the ability of ${card.name}?',
+          instructions: card.effectText,
+        ),
+        Wrap(
+          alignment: .center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            RealmButton(
+              key: const ValueKey('corsair_use_ability'),
+              onPressed: () => unawaited(
+                cubit.submitAction(const ConfirmAbilityAction(use: true)),
+              ),
+              child: const Text('Use It'),
+            ),
+            RealmButton.outline(
+              key: const ValueKey('corsair_skip_ability'),
+              onPressed: () => unawaited(
+                cubit.submitAction(const ConfirmAbilityAction(use: false)),
+              ),
+              child: const Text('Skip'),
+            ),
+          ],
         ),
       ],
     );
@@ -2323,10 +2399,18 @@ class _TargetCandidateButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final found = active.projectedState.findInPlay(candidateId);
-    final label = found == null
+    final state = active.projectedState;
+    final card =
+        state.findInPlay(candidateId)?.$2 ??
+        [
+          for (final board in [state.p1, state.p2]) ...[
+            ...?board.visibleHand,
+            ...board.trash,
+          ],
+        ].where((c) => c.instanceId == candidateId).firstOrNull;
+    final label = card == null
         ? candidateId
-        : catalog.require(found.$2.cardId).name;
+        : catalog.require(card.cardId).name;
     return selected
         ? RealmButton(
             key: ValueKey('corsair_target_$candidateId'),
@@ -2645,8 +2729,17 @@ class const _PlayerHandAndControlsDock({
     final cubit = context.read<TableCubit>();
     final resourceLabel = catalog.manifest.resourceLabel;
     final attach = Semantics(
-      identifier: 'corsair_attach_energy',
-      child: active.attachingEnergy
+      identifier: active.opponentActing
+          ? 'corsair_skip_opponent'
+          : 'corsair_attach_energy',
+      // Not in the place of End Turn, which a late tap would then press.
+      child: active.opponentActing
+          ? RealmButton.soft(
+              key: const ValueKey('corsair_skip_opponent'),
+              onPressed: cubit.skipOpponentSteps,
+              child: const Text('Skip'),
+            )
+          : active.attachingEnergy
           ? RealmButton.soft(
               key: const ValueKey('corsair_attach_energy'),
               onPressed: cubit.toggleAttachEnergyMode,
@@ -2684,12 +2777,15 @@ class const _PlayerHandAndControlsDock({
     final hand = active.bottomBoard.visibleHand == null
         ? const SizedBox.shrink()
         : _HandCards(active: active, catalog: catalog, metrics: metrics);
-    EnergyTokens energy({bool large = false}) => EnergyTokens(
-      board: active.bottomBoard,
-      label: resourceLabel,
-      compact: compact,
-      stacked: !compact,
-      large: large,
+    Widget energy({bool large = false}) => EffectAnchor(
+      place: .energy(active.bottomSeat),
+      child: EnergyTokens(
+        board: active.bottomBoard,
+        label: resourceLabel,
+        compact: compact,
+        stacked: !compact,
+        large: large,
+      ),
     );
     if (compact) {
       return Padding(
@@ -2860,26 +2956,29 @@ class const _HandCards({
         hints.counterHandIds.contains(card.instanceId);
     final tile = PreviewOnHover(
       card: PreviewedCard(definition: def, cost: cost),
-      child: BoardCardTile(
-        key: ValueKey('corsair_hand_${card.instanceId}'),
-        definition: def,
-        resourceLabel: resourceLabel,
-        instance: card,
-        effectiveCost: cost,
-        width: metrics.handCardWidth,
-        cue: canCounter ? .counter : .play,
-        selected: active.selectedHandInstanceId == card.instanceId,
-        highlighted: canCounter || canPlay,
-        onTap: active.isInteractive
-            ? () => cubit.selectHandCard(card.instanceId)
-            : null,
-        onInspect: () => unawaited(
-          showCardInspectorDialog(
-            context,
-            definition: def,
-            resourceLabel: resourceLabel,
-            instance: card,
-            effectiveCost: cost,
+      child: EffectAnchor(
+        place: .card(card.instanceId),
+        child: BoardCardTile(
+          key: ValueKey('corsair_hand_${card.instanceId}'),
+          definition: def,
+          resourceLabel: resourceLabel,
+          instance: card,
+          effectiveCost: cost,
+          width: metrics.handCardWidth,
+          cue: canCounter ? .counter : .play,
+          selected: active.selectedHandInstanceId == card.instanceId,
+          highlighted: canCounter || canPlay,
+          onTap: active.isInteractive
+              ? () => cubit.selectHandCard(card.instanceId)
+              : null,
+          onInspect: () => unawaited(
+            showCardInspectorDialog(
+              context,
+              definition: def,
+              resourceLabel: resourceLabel,
+              instance: card,
+              effectiveCost: cost,
+            ),
           ),
         ),
       ),

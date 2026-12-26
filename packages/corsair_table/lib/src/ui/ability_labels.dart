@@ -85,12 +85,13 @@ String _countableLabel(Countable of, String resourceLabel) => switch (of) {
   .energy => resourceLabel,
   .activeEnergy => 'Active $resourceLabel',
   .restedEnergy => 'Rested $resourceLabel',
+  .attachedEnergy => 'Attached $resourceLabel',
 };
 
 String _filterLabel(TargetFilter filter) {
   final names = filter.names.isNotEmpty
       ? filter.names
-      : {?filter.requiredTrait, ...filter.anyTraits};
+      : {?filter.requiredTrait, ...filter.anyTraits, ?filter.traitContains};
   return [
     if (filter.owner == .opponent) 'Opp',
     if (filter.mustBeRested) 'Rested',

@@ -222,6 +222,11 @@ sealed class ProjectedPrompt {
           lifeCard: CardInstance.fromJson(_castMap(json['lifeCard'])),
         ),
       ),
+      'confirmAbility' => VisiblePrompt(
+        ConfirmAbilityPrompt(
+          PendingTrigger.fromJson(_castMap(json['trigger'])),
+        ),
+      ),
       'selectTargets' => VisiblePrompt(
         SelectTargetsPrompt(
           player: player,
@@ -589,6 +594,14 @@ ProjectedPlayerBoard _projectBoard(PlayerBoardState board, ViewerRole viewer) =>
       visibleHand: viewer.seat == board.seat ? board.hand : null,
     );
 
+/// Whether the choice for [effect] tells which cards are in a hand.
+bool _choosesFromHand(EffectStep effect) => switch (effect) {
+  DrawThenTrashEffect() => true,
+  PlayCardEffect(:final chosenId) when chosenId != null => true,
+  TargetedEffect(:final target) => target.zones.contains(TargetZone.hand),
+  _ => false,
+};
+
 ProjectedPrompt? _projectPrompt(PendingPrompt? prompt, ViewerRole viewer) {
   if (prompt == null) {
     return null;
@@ -597,10 +610,12 @@ ProjectedPrompt? _projectPrompt(PendingPrompt? prompt, ViewerRole viewer) {
   return switch (prompt) {
     ChooseTurnOrderPrompt() || MulliganPrompt() => VisiblePrompt(prompt),
     SelectTargetsPrompt(:final pendingEffect) =>
-      pendingEffect is DrawThenTrashEffect && prompt.player != viewerSeat
+      prompt.player != viewerSeat && _choosesFromHand(pendingEffect)
           ? WaitingOnOpponentPrompt(player: prompt.player)
           : VisiblePrompt(prompt),
-    SelectFromRevealedPrompt() || LifeTriggerPrompt() =>
+    SelectFromRevealedPrompt() ||
+    LifeTriggerPrompt() ||
+    ConfirmAbilityPrompt() =>
       prompt.player == viewerSeat
           ? VisiblePrompt(prompt)
           : WaitingOnOpponentPrompt(player: prompt.player),
