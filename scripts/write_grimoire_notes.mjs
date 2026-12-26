@@ -177,7 +177,11 @@ async function write() {
   await phone.shoot('7-phone-note');
 
   // Written without a connection, and the page is closed before it comes back.
-  await phone.page.waitForFunction(async () => (await caches.open('realm-app')).match('current').then(Boolean), null, { timeout: 60_000 });
+  // Not waitForFunction, which takes the promise of an async check for a yes.
+  const isKept = () => phone.page.evaluate(async () => Boolean(await (await caches.open('realm-app')).match('current')));
+  for (const end = Date.now() + 60_000; !(await isKept()); await phone.page.waitForTimeout(100)) {
+    if (Date.now() > end) throw new Error('the app is not kept on the device');
+  }
   await phone.context.setOffline(true);
   await phone.type('grimoire_text_todo-2', 'Buy soil, gloves and seeds');
   await phone.see('No connection');

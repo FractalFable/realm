@@ -61,6 +61,12 @@ try {
     return { seconds: (Date.now() - start) / 1000, rules: response.headers()['x-rules'] };
   };
   const has = (path) => page.evaluate(async (path) => Boolean(await caches.match(path)), path);
+  // Not page.waitForFunction, which takes the promise of an async check for a yes.
+  const until = async (check, problem) => {
+    for (const end = Date.now() + 30000; !(await check()); await page.waitForTimeout(50)) {
+      assert(Date.now() < end, problem);
+    }
+  };
   const load = (path) => page.evaluate((path) => fetch(path).then((r) => r.text(), () => 'failed'), path);
 
   await open('start one main one');
@@ -82,12 +88,12 @@ try {
   assert(seconds < 6, `a server that hangs took ${seconds} s`);
 
   // Ends the update that waits. The next page would still share it.
+  state = 'up';
   server.closeAllConnections();
-  await page.waitForFunction(async () => !(await navigator.locks.query()).held.length);
+  await until(() => page.evaluate(async () => !(await navigator.locks.query()).held.length), 'an update never ends');
   await page.waitForTimeout(100);
 
   // A new version is there at once, and so are new rules without one.
-  state = 'up';
   const [old] = Object.keys(files);
   files = build('two');
   await open('start two main two');
@@ -110,7 +116,7 @@ try {
   files = build('four');
   slow = Object.keys(files)[0];
   await open('start three main three');
-  await page.waitForFunction(async (file) => Boolean(await caches.match(file)), slow, { timeout: 9000 });
+  await until(() => has(slow), 'an update that takes long never ends');
   await page.waitForTimeout(300);
   assert.equal(await load('canvaskit/canvaskit.wasm'), 'renderer three', 'the page mixes two versions');
   await open('start four main four');
@@ -132,7 +138,7 @@ try {
   files = build('six', `${worker}\n// Changed.`);
   slow = Object.keys(files)[0];
   await open('start four main four');
-  while ((await current()) === before) await page.waitForTimeout(50);
+  await until(async () => (await current()) !== before, 'the old worker does not update');
   state = 'gone';
   server.closeAllConnections();
   await open('start six main six');
@@ -147,10 +153,7 @@ try {
     const { installing, waiting } = await navigator.serviceWorker.getRegistration();
     return Boolean(!installing && waiting);
   });
-  for (let tries = 0; (await current()) === six || !(await waits()); tries++) {
-    assert(tries < 300, 'no new worker waits: it took over while a page was open');
-    await page.waitForTimeout(50);
-  }
+  await until(async () => (await current()) !== six && (await waits()), 'no new worker waits: it took over while a page was open');
   assert.equal(await load('canvaskit/canvaskit.wasm'), 'renderer six', 'a new worker mixes two versions');
   slow = null;
   await open('start seven main seven');
