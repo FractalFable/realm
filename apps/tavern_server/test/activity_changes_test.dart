@@ -464,6 +464,65 @@ void main() {
     ]);
   });
 
+  test('staff accounts, and never an invite', () async {
+    Future<void> update(UpdateStaffRequest request) async => expect(
+      (await venue.boss.call(updateStaff, request)).errorOrNull,
+      isNull,
+    );
+    final members = (await venue.boss.call(getStaff, _none)).valueOrNull!;
+    final ana = members.members
+        .firstWhere((member) => member.displayName == 'Ana')
+        .accountId;
+    final self = members.members
+        .firstWhere((member) => member.displayName == null)
+        .accountId;
+    for (var i = 0; i < 2; i++) {
+      await update(.rename(ana, 'Ana K.'));
+      await update(.setRole(ana, .admin));
+      await update(.setDisabled(ana, isDisabled: true));
+    }
+    await update(.setDisabled(ana, isDisabled: false));
+    final invite = await venue.boss.call(inviteStaffAgain, StaffIdRequest(ana));
+    await boss(setIdleLimit, const IdleLimitRequest(60));
+    await update(.rename(self, 'Boss'));
+    // The only admin cannot stop being one, and nothing says that they did.
+    final refused = await venue.boss.call(
+      updateStaff,
+      UpdateStaffRequest.setRole(self, .member),
+    );
+    expect(refused.errorOrNull?.code, ApiErrorCode.conflict);
+    final now = ActivityChangeDto(name: 'Ana K.');
+    expect(await since(const [], .staff), [
+      for (final (kind, change) in [
+        (
+          ActivityKind.staffAdded,
+          ActivityChangeDto(name: 'Ana', role: .member),
+        ),
+        (
+          ActivityKind.staffRenamed,
+          ActivityChangeDto(name: 'Ana K.', oldName: 'Ana'),
+        ),
+        (
+          ActivityKind.staffRoleChanged,
+          ActivityChangeDto(name: 'Ana K.', role: .admin),
+        ),
+        (ActivityKind.staffDisabled, now),
+        (ActivityKind.staffEnabled, now),
+        (ActivityKind.staffInvitedAgain, now),
+        (ActivityKind.idleLimitChanged, ActivityChangeDto(minutes: 60)),
+        (
+          ActivityKind.staffRenamed,
+          ActivityChangeDto(name: 'Boss', oldName: admin),
+        ),
+      ])
+        (kind, 'Boss', change), // As they are called now.
+    ]);
+    final pool = openDatabase(venue.databaseUrl);
+    addTearDown(pool.close);
+    final rows = await pool.execute('SELECT s::text FROM staff_changes s');
+    expect(rows.join(), isNot(contains(invite.valueOrNull!.token)));
+  });
+
   test('leaves out what only a newer server knows', () async {
     final pool = openDatabase(venue.databaseUrl);
     addTearDown(pool.close);
@@ -477,7 +536,7 @@ INSERT INTO staff_changes (kind, details) VALUES ('danced', '{}'),
     expect(
       [
         for (final entry in all.valueOrNull!.entries)
-          if (entry.change case final change?) (entry.kind, change),
+          if (entry.kind.group != .staff) (entry.kind, entry.change),
       ],
       [
         (ActivityKind.featureOn, ActivityChangeDto(parts: const {.color})),

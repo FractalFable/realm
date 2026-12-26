@@ -1156,13 +1156,26 @@ async function lookAtMenuChanges(staff) {
   await staff.page.screenshot({ path: join(outDir, 'activity_menu.png') });
 }
 
-/** So is what the admin did in the settings. */
+/** So is what the admin did in the settings, and to the accounts. */
 async function lookAtOtherChanges(staff) {
+  const status = await staff.page.evaluate(() =>
+    fetch('/api/v1/staff', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ displayName: 'Bor', email: 'bor@example.com', role: 'member' }),
+    }).then((r) => r.status),
+  );
+  if (status !== 200) throw new Error(`staff: adding somebody gave ${status}`);
   await staff.tap('tavern_activity_group_field');
   await staff.tap('tavern_activity_group_settings');
   await staff.sees('Turned off: Reservations');
   await staff.sees('Turned on: Reservations');
   await staff.page.screenshot({ path: join(outDir, 'activity_settings.png') });
+  await staff.tap('tavern_activity_group_field');
+  await staff.tap('tavern_activity_group_staff');
+  await staff.sees('Account added: Bor');
+  await staff.sees('Not an admin');
+  await staff.page.screenshot({ path: join(outDir, 'activity_staff.png') });
 }
 
 /** Everything costs half all day, for guests too, until the admin deletes that. */

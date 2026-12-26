@@ -15,6 +15,27 @@ class const NewInvite({
   required final DateTime expiresAt,
 });
 
+/// What an admin did to an account, or to all of them.
+enum AccountChange {
+  created,
+  invitedAgain,
+  roleChanged,
+  disabled,
+  enabled,
+
+  /// Sessions end after another time without use. This is about everyone.
+  idleMinutesChanged,
+}
+
+/// Hears about an [AccountChange] that the account [by] made, as part of its
+/// transaction. The [accountId] is `null` if it is about everyone.
+typedef AccountChangeListener = Future<void> Function(
+  TxSession tx,
+  AccountChange change, {
+  required String by,
+  required String? accountId,
+});
+
 /// Manages other people's accounts, by the rules in `docs/ARCHITECTURE.md` §12.
 ///
 /// Every change names the admin who asks for it, whom
@@ -24,6 +45,11 @@ class const NewInvite({
 class AccountService(
   final Pool<void> _database, {
   final DateTime Function() _clock = DateTime.now,
+
+  /// Called for every change that an admin makes here, such as for a log. Not
+  /// for [updateProfile], where the app itself makes the change, and not for
+  /// commands on the server.
+  final AccountChangeListener? _onChanged,
 }) {
   /// How long an invite works.
   static const inviteLife = Duration(hours: 24);
@@ -54,6 +80,7 @@ ON CONFLICT (email) DO NOTHING RETURNING id::text'''),
       }
       final id = rows.single[0]! as String;
       await addProfile?.call(tx, id);
+      await _tell(tx, .created, admin, id);
       return Ok(await _invite(tx, id));
     });
   }
@@ -75,6 +102,7 @@ WHERE id = @account:uuid AND disabled_at IS NULL RETURNING 1'''),
       return Err(_isDisabled);
     }
     await signOutEverywhere(tx, accountId);
+    await _tell(tx, .invitedAgain, admin, accountId);
     return Ok(await _invite(tx, accountId));
   });
 
@@ -144,6 +172,7 @@ UPDATE accounts SET role = @role WHERE id = @account:uuid AND role <> @role'''),
         Sql.named('DELETE FROM sessions WHERE account_id = @account:uuid'),
         parameters: {'account': accountId},
       );
+      await _tell(tx, .roleChanged, admin, accountId);
     }
     return const Ok(null);
   });
@@ -155,11 +184,11 @@ UPDATE accounts SET role = @role WHERE id = @account:uuid AND role <> @role'''),
     String accountId, {
     required bool isDisabled,
   }) => _change(admin, accountId, (tx) async {
-    await tx.execute(
+    final changed = await tx.execute(
       Sql.named('''
 UPDATE accounts SET disabled_at = CASE WHEN @disabled:boolean
-  THEN coalesce(disabled_at, @now:timestamptz) END
-WHERE id = @account:uuid'''),
+  THEN @now:timestamptz END
+WHERE id = @account:uuid AND (disabled_at IS NOT NULL) <> @disabled:boolean'''),
       parameters: {
         'account': accountId,
         'disabled': isDisabled,
@@ -168,6 +197,9 @@ WHERE id = @account:uuid'''),
     );
     if (isDisabled) {
       await signOutEverywhere(tx, accountId);
+    }
+    if (changed.affectedRows > 0) {
+      await _tell(tx, isDisabled ? .disabled : .enabled, admin, accountId);
     }
     return const Ok(null);
   });
@@ -183,8 +215,10 @@ WHERE id = @account:uuid'''),
   });
 
   /// After how many unused minutes a session ends.
-  Future<int> idleMinutes() async {
-    final rows = await _database.execute(
+  Future<int> idleMinutes() => _idleMinutes(_database);
+
+  static Future<int> _idleMinutes(Session session) async {
+    final rows = await session.execute(
       'SELECT idle_minutes FROM auth_settings',
     );
     return rows.firstOrNull?[0] as int? ?? 30;
@@ -205,12 +239,16 @@ WHERE id = @account:uuid'''),
       );
     }
     return await _asAdmin(admin, (tx) async {
+      final before = await _idleMinutes(tx);
       await tx.execute(
         Sql.named('''
 INSERT INTO auth_settings (idle_minutes) VALUES (@minutes:int4)
 ON CONFLICT (only_row) DO UPDATE SET idle_minutes = excluded.idle_minutes'''),
         parameters: {'minutes': minutes},
       );
+      if (minutes != before) {
+        await _tell(tx, .idleMinutesChanged, admin, null);
+      }
       return const Ok(null);
     });
   }
@@ -258,6 +296,18 @@ WHERE s.id_hash = @id:bytea AND s.elevated_at IS NOT NULL
     );
     return rows.isEmpty ? Err(sessionEnded) : await change(tx);
   });
+
+  Future<void> _tell(
+    TxSession tx,
+    AccountChange change,
+    CurrentSession admin,
+    String? accountId,
+  ) async => await _onChanged?.call(
+    tx,
+    change,
+    by: admin.details.accountId,
+    accountId: accountId,
+  );
 
   Future<NewInvite> _invite(TxSession tx, String accountId) async {
     final token = newSecretToken();

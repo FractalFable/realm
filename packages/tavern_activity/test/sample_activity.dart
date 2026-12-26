@@ -207,5 +207,12 @@ List<(ActivityKind, ActivityChangeDto)> _changes(LocalizedText lager) {
     (.floorPlanChanged, ActivityChangeDto()),
     (.venueCodeRenewed, ActivityChangeDto()),
     (.tillChanged, ActivityChangeDto()),
+    (.staffAdded, ActivityChangeDto(name: 'Cene', role: .member)),
+    (.staffRenamed, ActivityChangeDto(name: 'Cene K.', oldName: 'Cene')),
+    (.staffRoleChanged, ActivityChangeDto(name: 'Cene K.', role: .admin)),
+    (.staffDisabled, ActivityChangeDto(name: 'Cene K.')),
+    (.staffEnabled, ActivityChangeDto(name: 'Cene K.')),
+    (.staffInvitedAgain, ActivityChangeDto(name: 'Cene K.')),
+    (.idleLimitChanged, ActivityChangeDto(minutes: 60)),
   ];
 }
