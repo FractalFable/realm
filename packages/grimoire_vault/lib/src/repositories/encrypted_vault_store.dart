@@ -346,14 +346,21 @@ class EncryptedVaultStore(
     }
   });
 
-  /// Ends the use of the key, once the saves so far are done.
-  Future<void> close() => _turn = _turn.then((_) {
+  /// Ends the use of the key, once the saves so far are done, and those that
+  /// come right after one of them: text that was typed while it was on its way.
+  Future<void> close() async {
+    Future<void> last;
+    do {
+      last = _turn;
+      await last;
+      await Future<void>.delayed(Duration.zero);
+    } while (last != _turn);
     if (!_isClosed) {
       _isClosed = true;
       _notes.clear();
       _key.destroy();
     }
-  });
+  }
 
   T _valueOf<T>(ApiResult<T> result) => switch (result) {
     Ok(:final value) => value,

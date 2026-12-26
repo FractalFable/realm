@@ -100,14 +100,6 @@ class _GrimoireAppState extends State<GrimoireApp> {
           'app': 'grimoire',
           'brandingName': active._resolvedBootstrap.branding.name,
           'status': 'loading',
-          'locked': false,
-        },
-        GrimoireWorkspaceLocked(:final noteCount) => {
-          'app': 'grimoire',
-          'brandingName': active._resolvedBootstrap.branding.name,
-          'status': 'locked',
-          'locked': true,
-          'noteCount': noteCount,
         },
         GrimoireWorkspaceReady(
           :final notes,
@@ -118,7 +110,6 @@ class _GrimoireAppState extends State<GrimoireApp> {
             'app': 'grimoire',
             'brandingName': active._resolvedBootstrap.branding.name,
             'status': 'ready',
-            'locked': false,
             'selectedNoteId': selectedNoteId,
             'noteCount': notes.length,
             'aiTrustTier': aiTrustTier.name,
@@ -127,7 +118,6 @@ class _GrimoireAppState extends State<GrimoireApp> {
           'app': 'grimoire',
           'brandingName': active._resolvedBootstrap.branding.name,
           'status': 'failure',
-          'locked': false,
         },
       };
       return developer.ServiceExtensionResponse.result(jsonEncode(payload));

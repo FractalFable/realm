@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:grimoire_core/grimoire_core.dart';
 import 'package:meta/meta.dart';
@@ -21,28 +23,22 @@ final class GrimoireWorkspaceLoading extends GrimoireWorkspaceState {
   int get hashCode => (GrimoireWorkspaceLoading).hashCode;
 }
 
-/// Session-locked state requiring a non-empty passphrase to resume.
-@immutable
-final class GrimoireWorkspaceLocked extends GrimoireWorkspaceState {
-  /// Creates a [GrimoireWorkspaceLocked] state.
-  const GrimoireWorkspaceLocked({required this.noteCount, this.errorMessage});
+/// Where the last changes are.
+enum NoteSaving {
+  /// Everything is saved.
+  saved,
 
-  /// Count of notes held in the locked vault.
-  final int noteCount;
+  /// Something is about to be saved, or on its way.
+  saving,
 
-  /// Optional validation feedback from the last unlock attempt.
-  final String? errorMessage;
+  /// Something waits on this device until the server can be reached.
+  unsent,
 
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is GrimoireWorkspaceLocked &&
-          other.noteCount == noteCount &&
-          other.errorMessage == errorMessage;
+  /// Something would be lost with this page.
+  unstored,
 
-  @override
-  int get hashCode =>
-      Object.hash(GrimoireWorkspaceLocked, noteCount, errorMessage);
+  /// The server does not take a note, such as one that is too long.
+  refused,
 }
 
 /// Unlocked interactive workspace state holding notes, GraphRAG hits, and
@@ -59,6 +55,8 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     required this.aiTrustTier,
     Map<String, ScriptExecutionResult> scriptResults = const {},
     this.statusMessage,
+    this.saving = .saved,
+    this.unreadableCount = 0,
   }) : notes = List.unmodifiable(notes),
        searchHits = List.unmodifiable(searchHits),
        scriptResults = Map.unmodifiable(scriptResults);
@@ -86,6 +84,12 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
 
   /// Optional transient status or conflict feedback message.
   final String? statusMessage;
+
+  /// Where the last changes are.
+  final NoteSaving saving;
+
+  /// How many notes are in the vault, but cannot be read.
+  final int unreadableCount;
 
   /// Currently active [NoteDocument], or `null` when the vault has no notes.
   NoteDocument? get activeNote {
@@ -123,6 +127,8 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     Map<String, ScriptExecutionResult>? scriptResults,
     String? statusMessage,
     bool clearStatusMessage = false,
+    NoteSaving? saving,
+    int? unreadableCount,
   }) => GrimoireWorkspaceReady(
     notes: notes ?? this.notes,
     graph: graph ?? this.graph,
@@ -134,6 +140,8 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     statusMessage: clearStatusMessage
         ? null
         : (statusMessage ?? this.statusMessage),
+    saving: saving ?? this.saving,
+    unreadableCount: unreadableCount ?? this.unreadableCount,
   );
 
   @override
@@ -146,6 +154,8 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
         other.searchQuery != searchQuery ||
         other.aiTrustTier != aiTrustTier ||
         other.statusMessage != statusMessage ||
+        other.saving != saving ||
+        other.unreadableCount != unreadableCount ||
         other.notes.length != notes.length ||
         other.searchHits.length != searchHits.length ||
         other.scriptResults.length != scriptResults.length) {
@@ -181,6 +191,8 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
       for (final e in scriptResults.entries) Object.hash(e.key, e.value),
     ]),
     statusMessage,
+    saving,
+    unreadableCount,
   );
 }
 
@@ -202,8 +214,11 @@ final class GrimoireWorkspaceFailure extends GrimoireWorkspaceState {
   int get hashCode => Object.hash(GrimoireWorkspaceFailure, message);
 }
 
-/// Manages note loading, editing, local GraphRAG search, script execution, and
-/// session lock state for Grimoire.
+/// Manages note loading, editing, local GraphRAG search, and script execution
+/// for Grimoire.
+///
+/// A change is on the screen at once, and goes to the store when the person
+/// stops typing for [saveDelay], or on [flush].
 class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   /// Creates a [GrimoireWorkspaceCubit].
   GrimoireWorkspaceCubit({
@@ -214,49 +229,63 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   }) : _now = now ?? DateTime.now,
        super(const GrimoireWorkspaceLoading());
 
+  /// How long the person has to stop typing before a change is saved.
+  static const saveDelay = Duration(seconds: 1);
+
+  /// How long to wait before trying again what could not be sent.
+  static const retryDelay = Duration(seconds: 10);
+
   final LocalVaultStore _vaultStore;
   final ScriptRuntime _scriptRuntime;
   final LocalNoteSearchIndex _searchIndex;
   final DateTime Function() _now;
 
-  int _lastKnownNoteCount = 0;
   int _sessionEpoch = 0;
+
+  /// The version of each note that the next change builds on.
+  final Map<String, NoteDocument> _stored = {};
+
+  /// Notes with changes that the store does not have yet.
+  final Set<String> _changed = {};
+
+  /// Notes that the server does not take as they are.
+  final Set<String> _refused = {};
+
+  /// Notes that the person wants gone. They are not saved meanwhile.
+  final Set<String> _deleting = {};
+
+  /// Goes up when a conflict of a note is found, and again when it is resolved.
+  final Map<String, int> _conflicts = {};
+
+  /// Copies that a conflict made after this was closed, so no state has them.
+  final Map<String, NoteDocument> _lateCopies = {};
+  Timer? _saveTimer;
+  Timer? _retryTimer;
+  Future<void>? _saving;
 
   /// Loads all notes from the vault and emits [GrimoireWorkspaceReady].
   Future<void> load({String? selectNoteId}) async {
     final epoch = ++_sessionEpoch;
-    final previous = state;
-    final query = previous is GrimoireWorkspaceReady
-        ? previous.searchQuery
-        : '';
-    final trustTier = previous is GrimoireWorkspaceReady
-        ? previous.aiTrustTier
-        : AiTrustTier.strictLocal;
-
     emit(const GrimoireWorkspaceLoading());
     try {
       final notes = await _vaultStore.listNotes();
       if (isClosed || epoch != _sessionEpoch) {
         return;
       }
-      _lastKnownNoteCount = notes.length;
-      final selectedId = _resolveSelectedId(notes, selectNoteId);
-      final graph = NoteGraph(notes);
-      final hits = _searchIndex.search(
-        notes: notes,
-        query: query,
-        trustTier: trustTier,
-      );
-      emit(
+      _stored
+        ..clear()
+        ..addAll({for (final note in notes) note.id: note});
+      _show(
         GrimoireWorkspaceReady(
           notes: notes,
-          graph: graph,
-          selectedNoteId: selectedId,
-          searchQuery: query,
-          searchHits: hits,
-          aiTrustTier: trustTier,
+          graph: NoteGraph(notes),
+          selectedNoteId: _resolveSelectedId(notes, selectNoteId),
+          searchQuery: '',
+          searchHits: const [],
+          aiTrustTier: .strictLocal,
         ),
       );
+      _retryLater();
     } on Exception catch (error) {
       if (!isClosed && epoch == _sessionEpoch) {
         emit(GrimoireWorkspaceFailure(message: error.toString()));
@@ -264,21 +293,57 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     }
   }
 
+  /// Emits [state] with everything that follows from its notes.
+  void _show(GrimoireWorkspaceReady state) {
+    if (isClosed) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        graph: NoteGraph(state.notes),
+        searchHits: _searchIndex.search(
+          notes: state.notes,
+          query: state.searchQuery,
+          trustTier: state.aiTrustTier,
+        ),
+        saving: _savingNow,
+        unreadableCount: _vaultStore.unreadableCount,
+      ),
+    );
+  }
+
+  NoteSaving get _savingNow => switch (_vaultStore) {
+    _ when _changed.isNotEmpty || _saving != null => .saving,
+    LocalVaultStore(:final unstoredNoteIds) when unstoredNoteIds.isNotEmpty =>
+      .unstored,
+    _ when _refused.isNotEmpty => .refused,
+    LocalVaultStore(:final unsentNoteIds) when unsentNoteIds.isNotEmpty =>
+      .unsent,
+    _ => .saved,
+  };
+
+  NoteDocument? _note(String id) => switch (state) {
+    GrimoireWorkspaceReady(:final notes) =>
+      notes.where((note) => note.id == id).firstOrNull,
+    _ => null,
+  };
+
   /// Selects the note identified by [noteId] when it exists in the vault.
   void selectNote(String noteId) {
     final current = state;
     if (current is! GrimoireWorkspaceReady) {
       return;
     }
-    final exists = current.notes.any((note) => note.id == noteId);
-    if (!exists) {
-      emit(current.copyWith(statusMessage: 'Linked note "$noteId" not found.'));
+    if (_note(noteId) == null) {
+      emit(
+        current.copyWith(statusMessage: 'This note does not exist anymore.'),
+      );
       return;
     }
     emit(current.copyWith(selectedNoteId: noteId, clearStatusMessage: true));
   }
 
-  /// Creates and persists a new [NoteDocument], selecting it upon save.
+  /// Creates a new [NoteDocument], selects it, and saves it.
   Future<void> createNote({
     required String title,
     Set<String> tags = const {},
@@ -288,106 +353,380 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     if (current is! GrimoireWorkspaceReady) {
       return;
     }
-    final trimmedTitle = title.trim();
-    if (trimmedTitle.isEmpty) {
+    if (title.trim().isEmpty) {
       emit(current.copyWith(statusMessage: 'Note title must not be empty.'));
       return;
     }
-
-    final nowUtc = _now().toUtc();
-    final existingIds = {for (final note in current.notes) note.id};
-    final newId = _generateUniqueNoteId(trimmedTitle, existingIds, nowUtc);
-
-    final newNote = NoteDocument(
-      id: newId,
-      title: trimmedTitle,
-      createdAt: nowUtc,
-      updatedAt: nowUtc,
+    final now = _now().toUtc();
+    final note = NoteDocument(
+      // The server sees it, so it says nothing about the note.
+      id: newBlobId(),
+      title: title,
+      createdAt: now,
+      updatedAt: now,
       tags: tags,
       excludeFromCloudAi: excludeFromCloudAi,
-      blocks: [RichTextBlock(id: 'b1', text: 'New encrypted note.')],
+      blocks: [RichTextBlock(id: 'b1', text: '')],
     );
-
-    final epoch = _sessionEpoch;
-    try {
-      final saved = await _vaultStore.saveNote(newNote);
-      if (isClosed || epoch != _sessionEpoch) {
-        return;
-      }
-      await _reloadReady(selectNoteId: saved.id, epoch: epoch);
-    } on Exception catch (error) {
-      final latest = state;
-      if (!isClosed &&
-          epoch == _sessionEpoch &&
-          latest is GrimoireWorkspaceReady) {
-        emit(latest.copyWith(statusMessage: error.toString()));
-      }
-    }
-  }
-
-  /// Toggles `excludeFromCloudAi` on the active note and persists it.
-  Future<void> toggleExcludeFromCloudAi() async {
-    final current = state;
-    if (current is! GrimoireWorkspaceReady) {
-      return;
-    }
-    final active = current.activeNote;
-    if (active == null) {
-      return;
-    }
-    await _saveUpdatedNote(
-      active.copyWith(excludeFromCloudAi: !active.excludeFromCloudAi),
+    _changed.add(note.id);
+    _show(
+      current.copyWith(
+        notes: [note, ...current.notes],
+        selectedNoteId: note.id,
+        clearStatusMessage: true,
+      ),
     );
+    await flush();
   }
 
-  /// Appends [block] to the active note and persists it.
-  Future<void> addBlock(NoteBlock block) async {
-    final current = state;
-    if (current is! GrimoireWorkspaceReady) {
-      return;
-    }
-    final active = current.activeNote;
-    if (active == null) {
-      return;
-    }
-    await _saveUpdatedNote(active.copyWith(blocks: [...active.blocks, block]));
-  }
+  /// Renames the active note. Without a title, it is called [untitled].
+  void setTitle(String title) => _edit(
+    (note) => note.copyWith(title: title.trim().isEmpty ? untitled : title),
+  );
+
+  /// The title of a note that has none.
+  static const untitled = 'Untitled';
+
+  /// Toggles `excludeFromCloudAi` on the active note.
+  void toggleExcludeFromCloudAi() => _edit(
+    (note) => note.copyWith(excludeFromCloudAi: !note.excludeFromCloudAi),
+  );
+
+  /// Appends [block] to the active note.
+  void addBlock(NoteBlock block) =>
+      _edit((note) => note.copyWith(blocks: [...note.blocks, block]));
 
   /// Replaces the matching block in the active note using [updatedBlock].
-  Future<void> updateBlock(NoteBlock updatedBlock) async {
-    final current = state;
-    if (current is! GrimoireWorkspaceReady) {
-      return;
-    }
-    final active = current.activeNote;
-    if (active == null) {
-      return;
-    }
-    final updatedBlocks = [
-      for (final block in active.blocks)
-        if (block.id == updatedBlock.id) updatedBlock else block,
-    ];
-    await _saveUpdatedNote(active.copyWith(blocks: updatedBlocks));
-  }
+  void updateBlock(NoteBlock updatedBlock) => _edit(
+    (note) => note.copyWith(
+      blocks: [
+        for (final block in note.blocks)
+          if (block.id == updatedBlock.id) updatedBlock else block,
+      ],
+    ),
+  );
 
   /// Removes the block identified by [blockId] from the active note.
-  Future<void> deleteBlock(String blockId) async {
+  void deleteBlock(String blockId) => _edit(
+    (note) => note.copyWith(
+      blocks: [
+        for (final block in note.blocks)
+          if (block.id != blockId) block,
+      ],
+    ),
+  );
+
+  void _edit(NoteDocument Function(NoteDocument note) change) {
     final current = state;
     if (current is! GrimoireWorkspaceReady) {
       return;
     }
-    final active = current.activeNote;
-    if (active == null) {
+    final before = current.activeNote;
+    if (before == null) {
       return;
     }
-    final remaining = [
-      for (final block in active.blocks)
-        if (block.id != blockId) block,
-    ];
-    await _saveUpdatedNote(
-      active.copyWith(blocks: remaining),
-      removedScriptBlockId: blockId,
+    final after = change(before);
+    if (after == before) {
+      return;
+    }
+    _changed.add(after.id);
+    // Search and backlinks follow once it is saved, not with every letter.
+    emit(
+      current.copyWith(
+        notes: [
+          for (final note in current.notes)
+            if (note.id == after.id) after else note,
+        ],
+        saving: .saving,
+        clearStatusMessage: true,
+      ),
     );
+    _saveTimer?.cancel();
+    _saveTimer = Timer(saveDelay, () => unawaited(flush()));
+  }
+
+  /// Saves what was changed, without waiting for a pause. It is done when the
+  /// store has everything, or cannot take it now.
+  Future<void> flush() => _run(_saveAll);
+
+  /// Only one of these runs at a time. Each ends with [_saveAll], so whoever
+  /// waits for it knows that what was typed meanwhile is saved as well.
+  Future<void> _run(Future<void> Function() job) {
+    _saveTimer?.cancel();
+    return _saving ??= job().whenComplete(() {
+      _saving = null;
+      _retryLater();
+      if (state case final GrimoireWorkspaceReady ready) {
+        _show(ready);
+      }
+    });
+  }
+
+  Future<void> _saveAll() async {
+    while (true) {
+      final id = _changed.difference(_deleting).firstOrNull;
+      if (id == null) {
+        return;
+      }
+      _changed.remove(id);
+      final note = _note(id) ?? _lateCopies.remove(id);
+      if (note != null && !await _save(note)) {
+        _changed.add(id);
+        return;
+      }
+    }
+  }
+
+  /// Returns whether the store has [note] now, or a copy of it.
+  Future<bool> _save(NoteDocument note) async {
+    final base = _stored[note.id];
+    try {
+      final saved = await _vaultStore.saveNote(
+        base == null
+            ? note
+            : note.copyWith(revision: base.revision, updatedAt: base.updatedAt),
+        expectedRevision: base?.revision,
+      );
+      _refused.remove(note.id);
+      _follow(saved);
+      return true;
+    } on VaultRevisionConflictException catch (conflict) {
+      _refused.remove(note.id);
+      await _resolve(conflict, sent: note);
+      return true;
+    } on VaultUnavailableException catch (error) {
+      if (!_vaultStore.unsentNoteIds.contains(note.id)) {
+        return false;
+      }
+      error.canRetry ? _refused.remove(note.id) : _refused.add(note.id);
+      if (await _vaultStore.getNote(note.id) case final kept?) {
+        _follow(kept);
+      }
+      return true;
+    } on Exception catch (error) {
+      if (state case final GrimoireWorkspaceReady ready when !isClosed) {
+        emit(ready.copyWith(statusMessage: error.toString()));
+      }
+      return false;
+    }
+  }
+
+  /// Builds the next change on [saved], and leaves newer text as it is.
+  void _follow(NoteDocument saved) {
+    _stored[saved.id] = saved;
+    if (state case final GrimoireWorkspaceReady ready) {
+      _show(
+        ready.copyWith(
+          notes: [
+            for (final note in ready.notes)
+              if (note.id == saved.id)
+                note.copyWith(
+                  revision: saved.revision,
+                  updatedAt: saved.updatedAt,
+                )
+              else
+                note,
+          ],
+        ),
+      );
+    }
+  }
+
+  /// Another device was faster. Its version takes the place of the note, and
+  /// the person goes on in the copy that has their own text, [sent] and later.
+  Future<void> _resolve(
+    VaultRevisionConflictException conflict, {
+    NoteDocument? sent,
+  }) async {
+    final id = conflict.noteId;
+    _countConflict(id);
+    final theirs = await _vaultStore.getNote(id);
+    var mine = switch (conflict.copyId) {
+      null => null,
+      final copyId => await _vaultStore.getNote(copyId),
+    };
+    final ready = state;
+    if (ready is! GrimoireWorkspaceReady) {
+      return;
+    }
+    final draft = _note(id);
+    final isNewer = _changed.remove(id);
+    final sentTitle = (sent ?? _stored[id])?.title;
+    _stored.remove(id);
+    if (theirs != null) {
+      _stored[id] = theirs;
+    }
+    if (mine != null) {
+      _stored[mine.id] = mine;
+    }
+    if (isNewer && draft != null) {
+      // Typed while the save was on its way.
+      mine = NoteDocument(
+        id: mine?.id ?? newBlobId(),
+        title: mine != null && draft.title == sentTitle
+            ? mine.title
+            : theirs?.title == draft.title
+            ? '${draft.title} (copy)'
+            : draft.title,
+        blocks: draft.blocks,
+        tags: draft.tags,
+        excludeFromCloudAi: draft.excludeFromCloudAi,
+        createdAt: draft.createdAt,
+        updatedAt: mine?.updatedAt ?? draft.updatedAt,
+        revision: mine?.revision ?? 0,
+      );
+      _changed.add(mine.id);
+      if (isClosed) {
+        _lateCopies[mine.id] = mine;
+      }
+    }
+    final title = theirs?.title ?? draft?.title ?? 'This note';
+    _countConflict(id);
+    _show(
+      ready.copyWith(
+        notes: [
+          ?mine,
+          for (final note in ready.notes)
+            if (note.id != id) note else ?theirs,
+        ],
+        selectedNoteId: ready.selectedNoteId == id && mine != null
+            ? mine.id
+            : ready.selectedNoteId,
+        statusMessage: switch ((mine, theirs)) {
+          (null, _) =>
+            '"$title" was changed on another device. Look at it again before '
+                'you delete it.',
+          (final mine?, null) =>
+            '"$title" was deleted on another device. Your text is kept in '
+                '"${mine.title}".',
+          (final mine?, _) =>
+            '"$title" was changed on another device too, and now shows that '
+                'text. Yours is in "${mine.title}".',
+        },
+      ),
+    );
+  }
+
+  void _countConflict(String id) =>
+      _conflicts.update(id, (count) => count + 1, ifAbsent: () => 1);
+
+  void _retryLater() {
+    if (isClosed ||
+        _changed.isEmpty && _vaultStore.unsentNoteIds.isEmpty ||
+        (_retryTimer?.isActive ?? false)) {
+      return;
+    }
+    _retryTimer = Timer(retryDelay, () => unawaited(_retry()));
+  }
+
+  Future<void> _retry() async {
+    await flush();
+    final waiting = _vaultStore.unsentNoteIds;
+    if (isClosed || waiting.isEmpty) {
+      return;
+    }
+    await _run(() async {
+      await _sendUnsent(waiting);
+      await _saveAll();
+    });
+  }
+
+  Future<void> _sendUnsent(Set<String> waiting) async {
+    try {
+      for (final conflict in await _vaultStore.sendUnsent()) {
+        await _resolve(conflict);
+      }
+    } on Exception {
+      // The next try may work. Until then, the screen says that it waits.
+    }
+    for (final id in waiting) {
+      if (await _vaultStore.getNote(id) case final note?) {
+        _follow(note);
+      }
+    }
+    _refused.removeWhere((id) => !_vaultStore.unsentNoteIds.contains(id));
+  }
+
+  /// Shows what other devices have changed. What was changed here stays.
+  Future<void> refresh() async {
+    if (state is! GrimoireWorkspaceReady) {
+      return;
+    }
+    await flush();
+    try {
+      await _vaultStore.refresh();
+      final notes = await _vaultStore.listNotes();
+      final ready = state;
+      if (isClosed || ready is! GrimoireWorkspaceReady || _saving != null) {
+        return;
+      }
+      final merged = [
+        for (final note in notes)
+          if (_changed.contains(note.id)) ?_note(note.id) else note,
+      ];
+      for (final note in notes) {
+        if (!_changed.contains(note.id)) {
+          _stored[note.id] = note;
+        }
+      }
+      _show(
+        ready.copyWith(
+          notes: [
+            ...merged,
+            // Deleted elsewhere while the person types here. Saving it tells.
+            for (final note in ready.notes)
+              if (_changed.contains(note.id) &&
+                  !merged.any((other) => other.id == note.id))
+                note,
+          ],
+          selectedNoteId: _resolveSelectedId(notes, ready.selectedNoteId),
+        ),
+      );
+    } on Exception {
+      // Offline for a moment. What is here can still be read.
+    }
+  }
+
+  /// Deletes a note for good.
+  Future<void> deleteNote(String noteId) async {
+    if (!_deleting.add(noteId)) {
+      return;
+    }
+    final conflicts = _conflicts[noteId];
+    try {
+      await _saving; // It may be on its way.
+      if (_conflicts[noteId] != conflicts) {
+        return; // It is not what the person saw. They have been told.
+      }
+      await _vaultStore.deleteNote(noteId);
+      _changed.remove(noteId);
+      _refused.remove(noteId);
+      _stored.remove(noteId);
+      if (state case final GrimoireWorkspaceReady ready) {
+        final notes = [
+          for (final note in ready.notes)
+            if (note.id != noteId) note,
+        ];
+        _show(
+          ready.copyWith(
+            notes: notes,
+            selectedNoteId: _resolveSelectedId(notes, ready.selectedNoteId),
+            clearStatusMessage: true,
+          ),
+        );
+      }
+    } on VaultRevisionConflictException catch (conflict) {
+      await _resolve(conflict);
+    } on Exception catch (error) {
+      if (state case final GrimoireWorkspaceReady ready when !isClosed) {
+        emit(ready.copyWith(statusMessage: 'The note is still here. $error'));
+      }
+    } finally {
+      _deleting.remove(noteId);
+      if (_changed.isNotEmpty) {
+        await flush();
+      }
+    }
   }
 
   /// Updates the local search query and refreshes ranked GraphRAG hits.
@@ -476,116 +815,13 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     emit(latest.copyWith(scriptResults: nextResults, clearStatusMessage: true));
   }
 
-  /// Locks the active workspace session.
-  void lockVault() {
-    _sessionEpoch++;
-    final current = state;
-    if (current is GrimoireWorkspaceReady) {
-      _lastKnownNoteCount = current.notes.length;
-    }
-    emit(GrimoireWorkspaceLocked(noteCount: _lastKnownNoteCount));
-  }
-
-  /// Unlocks the vault session when a non-empty [passphrase] is supplied.
-  Future<void> unlockVault({required String passphrase}) async {
-    final current = state;
-    final noteCount = current is GrimoireWorkspaceLocked
-        ? current.noteCount
-        : _lastKnownNoteCount;
-
-    if (passphrase.trim().isEmpty) {
-      emit(
-        GrimoireWorkspaceLocked(
-          noteCount: noteCount,
-          errorMessage: 'Passphrase is required to unlock the vault.',
-        ),
-      );
-      return;
-    }
-
-    await load();
-  }
-
-  Future<void> _saveUpdatedNote(
-    NoteDocument updated, {
-    String? removedScriptBlockId,
-  }) async {
-    final epoch = _sessionEpoch;
-    try {
-      final saved = await _vaultStore.saveNote(
-        updated,
-        expectedRevision: updated.revision,
-      );
-      if (isClosed || epoch != _sessionEpoch) {
-        return;
-      }
-      await _reloadReady(
-        selectNoteId: saved.id,
-        epoch: epoch,
-        removedScriptBlockId: removedScriptBlockId,
-      );
-    } on VaultRevisionConflictException catch (conflict) {
-      final latest = state;
-      if (!isClosed &&
-          epoch == _sessionEpoch &&
-          latest is GrimoireWorkspaceReady) {
-        await _reloadReady(
-          selectNoteId: latest.selectedNoteId,
-          epoch: epoch,
-          statusMessage:
-              'Revision conflict on "${conflict.noteId}" '
-              '(expected ${conflict.expectedRevision}, '
-              'found ${conflict.actualRevision}).',
-        );
-      }
-    } on Exception catch (error) {
-      final latest = state;
-      if (!isClosed &&
-          epoch == _sessionEpoch &&
-          latest is GrimoireWorkspaceReady) {
-        emit(latest.copyWith(statusMessage: error.toString()));
-      }
-    }
-  }
-
-  Future<void> _reloadReady({
-    required String selectNoteId,
-    required int epoch,
-    String? removedScriptBlockId,
-    String? statusMessage,
-  }) async {
-    final notes = await _vaultStore.listNotes();
-    if (isClosed || epoch != _sessionEpoch) {
-      return;
-    }
-    final latest = state;
-    if (latest is! GrimoireWorkspaceReady) {
-      return;
-    }
-    _lastKnownNoteCount = notes.length;
-    final selectedId = _resolveSelectedId(notes, selectNoteId);
-    final graph = NoteGraph(notes);
-    final hits = _searchIndex.search(
-      notes: notes,
-      query: latest.searchQuery,
-      trustTier: latest.aiTrustTier,
-    );
-    final nextResults = removedScriptBlockId == null
-        ? latest.scriptResults
-        : (Map<String, ScriptExecutionResult>.from(latest.scriptResults)
-            ..remove(removedScriptBlockId));
-    emit(
-      GrimoireWorkspaceReady(
-        notes: notes,
-        graph: graph,
-        selectedNoteId: selectedId,
-        searchQuery: latest.searchQuery,
-        searchHits: hits,
-        aiTrustTier: latest.aiTrustTier,
-        scriptResults: nextResults,
-        statusMessage: statusMessage,
-      ),
-    );
+  @override
+  Future<void> close() async {
+    _retryTimer?.cancel();
+    // Before anything else, so that the store gets it before it is closed too.
+    final last = flush();
+    await super.close();
+    await last;
   }
 
   String _resolveSelectedId(List<NoteDocument> notes, String? preferredId) {
@@ -596,28 +832,5 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       return preferredId;
     }
     return notes.first.id;
-  }
-
-  String _generateUniqueNoteId(
-    String title,
-    Set<String> existingIds,
-    DateTime timestamp,
-  ) {
-    final baseSlug = title
-        .toLowerCase()
-        .replaceAll(RegExp('[^a-z0-9]+'), '-')
-        .replaceAll(RegExp(r'^-+|-+$'), '');
-    final prefix = baseSlug.isEmpty ? 'note' : baseSlug;
-    var candidate = prefix;
-    if (!existingIds.contains(candidate)) {
-      return candidate;
-    }
-    candidate = '$prefix-${timestamp.microsecondsSinceEpoch}';
-    var counter = 1;
-    while (existingIds.contains(candidate)) {
-      candidate = '$prefix-${timestamp.microsecondsSinceEpoch}-$counter';
-      counter++;
-    }
-    return candidate;
   }
 }

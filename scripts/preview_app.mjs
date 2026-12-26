@@ -144,19 +144,28 @@ try {
         if (text === undefined) await target.click({ timeout: 5000 });
         else {
           await target.click({ timeout: 5000 });
+          await page.waitForTimeout(150); // Flutter empties the field once it has the focus.
           await page.keyboard.insertText(text);
         }
         await page.waitForTimeout(300);
       }
       await page.waitForTimeout(500);
-      const tree = await page.evaluate(() => {
-        const host = document.querySelector('flt-semantics-host') ?? document.body;
-        const labels = [...host.querySelectorAll('[aria-label]')].map((n) => n.getAttribute('aria-label'));
-        const ids = [...host.querySelectorAll('[flt-semantics-identifier]')].map((n) =>
-          n.getAttribute('flt-semantics-identifier'),
-        );
-        return { text: [host.textContent, ...labels].join('\n'), ids };
-      });
+      const readTree = () =>
+        page.evaluate(() => {
+          const host = document.querySelector('flt-semantics-host') ?? document.body;
+          const labels = [...host.querySelectorAll('[aria-label]')].map((n) => n.getAttribute('aria-label'));
+          const ids = [...host.querySelectorAll('[flt-semantics-identifier]')].map((n) =>
+            n.getAttribute('flt-semantics-identifier'),
+          );
+          const values = [...host.querySelectorAll('input, textarea')].map((n) => n.value);
+          return { text: [host.textContent, ...labels, ...values].join('\n'), ids };
+        });
+      let tree = await readTree();
+      // A result may take a moment, such as an answer of the server.
+      for (let i = 0; i < 10 && !opts.expect.every((text) => tree.text.includes(text)); i++) {
+        await page.waitForTimeout(300);
+        tree = await readTree();
+      }
       for (const text of opts.expect) {
         if (!tree.text.includes(text)) problems.push(`${label}: text not found: ${text}`);
       }

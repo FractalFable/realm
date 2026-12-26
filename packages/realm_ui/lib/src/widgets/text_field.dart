@@ -35,6 +35,8 @@ class RealmTextField extends StatefulWidget {
     this.validator,
     this.onChanged,
     this.onSubmitted,
+    this.style,
+    this.isPlain = false,
   });
 
   /// Holds the text, or `null` if only [onChanged] matters.
@@ -111,6 +113,13 @@ class RealmTextField extends StatefulWidget {
 
   /// Gets the text when people press Enter.
   final ValueChanged<String>? onSubmitted;
+
+  /// How the text looks, if not as in a form.
+  final TextStyle? style;
+
+  /// Whether there is no frame, as for the text of a page that people write.
+  /// Then only screen readers get the [label], and nothing shows an error.
+  final bool isPlain;
 
   @override
   State<RealmTextField> createState() => _RealmTextFieldState();
@@ -237,17 +246,28 @@ class _RealmTextFieldState extends State<RealmTextField>
             behavior: .translucent,
             excludeFromSemantics: true,
             onTap: widget.enabled ? _type : null,
-            child: FieldFrame(
-              label: widget.label,
-              helper: widget.helper,
-              error: widget.error ?? form.errorText,
-              prefix: widget.prefix,
-              suffix: widget.suffix,
-              isFocused: _focus.hasFocus,
-              isEnabled: widget.enabled,
-              wrapBox: _name,
-              child: _text(context),
-            ),
+            child: widget.isPlain
+                ? _name(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        heightFactor: 1,
+                        child: _text(context),
+                      ),
+                    ),
+                  )
+                : FieldFrame(
+                    label: widget.label,
+                    helper: widget.helper,
+                    error: widget.error ?? form.errorText,
+                    prefix: widget.prefix,
+                    suffix: widget.suffix,
+                    isFocused: _focus.hasFocus,
+                    isEnabled: widget.enabled,
+                    wrapBox: _name,
+                    child: _text(context),
+                  ),
           ),
         ),
       ),
@@ -271,7 +291,7 @@ class _RealmTextFieldState extends State<RealmTextField>
 
   Widget _text(BuildContext context) {
     final RealmStyle(:colors, :texts, :brightness) = RealmStyle.of(context);
-    final style = texts.body.copyWith(
+    final style = (widget.style ?? texts.body).copyWith(
       color: widget.enabled ? null : colors.inkSoft,
     );
     final isMultiline = widget.maxLines != 1;
