@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
@@ -12,13 +12,7 @@ const goodPassword = 'kava ob petih';
 
 const _orders = AuthGate(
   heading: Text('Example Venue'),
-  child: Scaffold(
-    appBar: PreferredSize(
-      preferredSize: Size.fromHeight(56),
-      child: SignedInBar(),
-    ),
-    body: Text('Orders'),
-  ),
+  child: RealmPage(topBar: SignedInBar(), child: Text('Orders')),
 );
 
 /// Shows [home] in a small app, the way the staff app does.
@@ -43,10 +37,16 @@ Future<SessionCubit> pumpStaffApp(
       value: repository,
       child: BlocProvider.value(
         value: cubit,
-        child: MaterialApp(
-          theme: buildRealmTheme(
-            AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-            brightness: brightness,
+        child: WidgetsApp(
+          color: Color(seed),
+          pageRouteBuilder: <T>(settings, builder) =>
+              RealmPageRoute<T>(settings: settings, builder: builder),
+          builder: (_, child) => RealmTheme(
+            style: RealmStyle(
+              AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+              brightness: brightness,
+            ),
+            child: child!,
           ),
           routes: {'/': (_) => home, ...pages},
           initialRoute: initialRoute,

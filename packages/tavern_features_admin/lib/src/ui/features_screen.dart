@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -34,16 +35,16 @@ class FeaturesScreen extends StatelessWidget {
                         header: true,
                         child: Text(
                           strings.title,
-                          style: Theme.of(context).textTheme.headlineSmall,
+                          style: context.texts.heading,
                         ),
                       ),
                     ),
                     featuresControl(
                       'refresh_button',
-                      (key) => IconButton(
+                      (key) => RealmIconButton(
                         key: key,
                         tooltip: strings.refresh,
-                        icon: const Icon(Icons.refresh),
+                        icon: const Icon(RealmIcons.refresh),
                         onPressed: cubit.load,
                       ),
                     ),
@@ -54,9 +55,7 @@ class FeaturesScreen extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.all(48),
                       child: Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: strings.loading,
-                        ),
+                        child: RealmSpinner(semanticsLabel: strings.loading),
                       ),
                     ),
                   ],
@@ -66,7 +65,7 @@ class FeaturesScreen extends StatelessWidget {
                       alignment: .centerStart,
                       child: featuresControl(
                         'retry_button',
-                        (key) => FilledButton(
+                        (key) => RealmButton(
                           key: key,
                           onPressed: cubit.load,
                           child: Text(strings.retry),
@@ -122,14 +121,13 @@ class _FeatureCard extends StatelessWidget {
       },
       _ => null,
     };
-    return Card.outlined(
-      clipBehavior: .antiAlias,
+    return RealmCard(
       child: Column(
         crossAxisAlignment: .stretch,
         children: [
           featuresControl(
             '${feature.name}_switch',
-            (key) => SwitchListTile(
+            (key) => RealmSwitchTile(
               key: key,
               title: Text(strings.names[feature]!),
               subtitle: Text(
@@ -142,11 +140,11 @@ class _FeatureCard extends StatelessWidget {
             ),
           ),
           if (features.isOn(feature) && details != null)
-            ListTile(
+            RealmTile(
               title: Text(details),
               trailing: featuresControl(
                 '${feature.name}_change_button',
-                (key) => TextButton(
+                (key) => RealmButton.quiet(
                   key: key,
                   onPressed: isIdle ? () => unawaited(_ask(context)) : null,
                   child: Text(strings.change),
@@ -163,14 +161,12 @@ class _FeatureCard extends StatelessWidget {
       return await _ask(context);
     }
     final strings = FeaturesStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final error = await context.read<FeaturesCubit>().change(
       ChangeFeatureRequest(feature: feature, isOn: isOn),
     );
     if (error != null && !isRefusal(error)) {
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(strings.explain(error))));
+      toasts.show(strings.explain(error));
     }
   }
 
@@ -178,9 +174,9 @@ class _FeatureCard extends StatelessWidget {
   Future<void> _ask(BuildContext context) {
     // Before, because the form can outlast this card.
     final send = context.read<FeaturesCubit>().change;
-    return showDialog(
+    return showRealmDialog(
       context: context,
-      barrierDismissible: false, // A stray tap would lose what is typed.
+      canDismiss: false, // A stray tap would lose what is typed.
       builder: (_) =>
           FeatureDialog(feature: feature, features: state.features, send: send),
     );

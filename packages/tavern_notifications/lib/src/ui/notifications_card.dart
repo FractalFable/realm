@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/notifications_cubit.dart';
 import 'notifications_strings.dart';
@@ -14,7 +15,7 @@ class NotificationsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = NotificationsStrings.of(context);
     final cubit = context.read<NotificationsCubit>();
-    return Card.outlined(
+    return RealmCard(
       child: BlocBuilder<NotificationsCubit, NotificationsState>(
         builder: (context, state) => Column(
           mainAxisSize: .min,
@@ -22,9 +23,9 @@ class NotificationsCard extends StatelessWidget {
           children: [
             Semantics(
               identifier: 'tavern_notifications_switch',
-              child: SwitchListTile(
+              child: RealmSwitchTile(
                 key: const ValueKey('tavern_notifications_switch'),
-                secondary: const Icon(Icons.notifications_outlined),
+                leading: const Icon(RealmIcons.bell),
                 title: Text(strings.title),
                 subtitle: Text(strings.intro),
                 value: switch (state) {
@@ -56,7 +57,7 @@ class NotificationsCard extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 child: Semantics(
                   identifier: 'tavern_notifications_retry_button',
-                  child: OutlinedButton(
+                  child: RealmButton.outline(
                     key: const ValueKey('tavern_notifications_retry_button'),
                     onPressed: cubit.start,
                     child: Text(strings.retry),

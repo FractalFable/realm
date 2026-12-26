@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -113,9 +114,8 @@ class _FeatureDialogState extends State<FeatureDialog> {
     final strings = FeaturesStrings.of(context);
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_features_admin_dialog'),
-        scrollable: true,
         title: Text(strings.names[widget.feature]!),
         content: SizedBox(
           width: 480,
@@ -135,24 +135,18 @@ class _FeatureDialogState extends State<FeatureDialog> {
                     Text(_isWeather ? strings.placeHelp : strings.timeZoneHelp),
                     featuresControl(
                       _isWeather ? 'place_field' : 'time_zone_field',
-                      (key) => TextFormField(
+                      (key) => RealmTextField(
                         key: key,
                         controller: _text,
                         autofocus: true,
                         autocorrect: false,
                         maxLength: 64,
-                        decoration: InputDecoration(
-                          labelText: _isWeather
-                              ? strings.place
-                              : strings.timeZone,
-                          hintText: _isWeather
-                              ? strings.placeHint
-                              : strings.timeZoneHint,
-                          errorMaxLines: 3,
-                          counterText: '',
-                        ),
+                        label: _isWeather ? strings.place : strings.timeZone,
+                        hint: _isWeather
+                            ? strings.placeHint
+                            : strings.timeZoneHint,
                         validator: _check,
-                        onFieldSubmitted: (_) => _save(),
+                        onSubmitted: (_) => _save(),
                       ),
                     ),
                     if (_isWeather && _sources.length > 1) ...[
@@ -164,12 +158,12 @@ class _FeatureDialogState extends State<FeatureDialog> {
                           for (final source in _sources)
                             featuresControl(
                               'source_${source.name}',
-                              (key) => ChoiceChip(
+                              (key) => RealmChip(
                                 key: key,
-                                label: Text(strings.sourceName(source)),
                                 selected: _source == source,
                                 onSelected: (_) =>
                                     setState(() => _source = source),
+                                child: Text(strings.sourceName(source)),
                               ),
                             ),
                         ],
@@ -181,9 +175,7 @@ class _FeatureDialogState extends State<FeatureDialog> {
                         child: Text(
                           problem,
                           key: const ValueKey('tavern_features_admin_error'),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: TextStyle(color: context.colors.danger),
                         ),
                       ),
                   ],
@@ -195,7 +187,7 @@ class _FeatureDialogState extends State<FeatureDialog> {
         actions: [
           featuresControl(
             'cancel_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: _isBusy ? null : () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -203,7 +195,7 @@ class _FeatureDialogState extends State<FeatureDialog> {
           ),
           featuresControl(
             'save_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: _isBusy ? null : _save,
               child: Text(

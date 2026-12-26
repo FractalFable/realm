@@ -1,7 +1,8 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 
 import '../sample_session.dart';
@@ -118,11 +119,11 @@ void main() {
       staff,
       home: const AuthGate(
         heading: Text('Example Venue'),
-        child: Scaffold(body: TextField()),
+        child: RealmPage(child: RealmTextField()),
       ),
       pages: {'/orders': (_) => const Text('Orders')},
     );
-    await tester.enterText(find.byType(TextField), 'Table 4');
+    await tester.enterText(find.byType(RealmTextField), 'Table 4');
     tester.state<NavigatorState>(find.byType(Navigator)).pushNamed('/orders');
     await tester.pumpAndSettle();
     expect(find.text('Orders'), findsOneWidget);
@@ -135,7 +136,7 @@ void main() {
     await session.refresh();
     await tester.pumpAndSettle();
     expect(find.text('Orders'), findsNothing);
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(RealmTextField), findsOneWidget);
     expect(find.text('Table 4'), findsNothing);
   });
 
