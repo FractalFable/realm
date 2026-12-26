@@ -89,7 +89,7 @@ You need the backup file and your copies of `realm_master_key`, `.env`, and `bra
 - Sign in at `https://<DOMAIN>/` with the same email and password as before, and look at your decks and replays.
 - Everything after the backup is missing: accounts, decks, and matches, and what those matches did to the ratings. Passwords changed since then are the old ones again.
 - Matches that were being played at the time of the backup are open again, at the move they had reached. Until such a match ends, its players cannot start another one. Either of them can open it and concede. Who opens it and then leaves for 90 seconds loses it, but nobody loses it by never opening it.
-- Nobody is waiting for an opponent any more. Players who were have to look for a match again.
+- The queue for casual and ranked matches is empty, so players who waited in it have to look for a match again. Rooms that waited for a guest are open again, and close 30 minutes after they were created.
 
 ## Problems
 

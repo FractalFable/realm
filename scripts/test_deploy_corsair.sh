@@ -93,6 +93,7 @@ cp "$kept/$file" backups/
 touch -d '40 days ago' "backups/$file" # As a copy may be that keeps its time.
 restore "$file"
 [[ "$before" == "$(data | sha256sum)" ]] || fail "the data on the new server differs"
+[[ "$(waiting)" == 0 ]] || fail "players could be matched with somebody from the old server"
 docker compose up --detach --no-build --wait --wait-timeout 120
 "${player[@]}" check https://localhost "$played" || fail "players miss something on the new server"
 sleep 2 # It deletes old backups just after the first new one.
