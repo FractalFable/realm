@@ -85,6 +85,19 @@ void main() {
     expect((await seen()).isEmpty, isTrue);
   });
 
+  test('two months can have a long reason in every language', () async {
+    final note = LocalizedText({
+      for (final language in GuestLanguage.values)
+        language.name: 'č' * maxMenuNameLength,
+    });
+    final days = [
+      for (var i = 0; i < maxSpecialDaysAtOnce; i++)
+        SpecialDayDto(date: DateTime.utc(2027, 7, 1 + i), note: note),
+    ];
+    expect(await change(add: days), isNull);
+    expect((await seen()).specialDays, days);
+  });
+
   test('refuses what does not fit, and then changes nothing', () async {
     final before = [_day(24, opens: '20:00', closes: '04:00'), _day(26)];
     await change(add: before);

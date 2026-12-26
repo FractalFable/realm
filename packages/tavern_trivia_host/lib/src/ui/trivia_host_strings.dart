@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_texts/tavern_texts.dart';
 
 /// This package's texts. They move to `realm_l10n` once that package exists.
 enum TriviaHostStrings {
@@ -44,10 +45,10 @@ enum TriviaHostStrings {
     'The question is gone for good after this. A quiz that is on keeps it.',
     'Vprašanje bo trajno izbrisano. Kviz, ki že poteka, ga obdrži.',
   );
-  String get twoLanguages => _pick(
-    'Write in one language or in both. Answers need the same languages as the '
+  String get sameLanguages => _pick(
+    'Write in one language or in more. Answers need the same languages as the '
         'question.',
-    'Pišite v enem jeziku ali v obeh. Odgovori potrebujejo iste jezike kot '
+    'Pišite v enem jeziku ali v več. Odgovori potrebujejo iste jezike kot '
         'vprašanje.',
   );
   String get markCorrect =>
@@ -70,17 +71,15 @@ enum TriviaHostStrings {
   );
 
   /// The label for a question in [language].
-  String question(String language) =>
+  String question(GuestLanguage language) =>
       '${_pick('Question', 'Vprašanje')} ${_in(language)}';
 
   /// The label for the answer at [place], from 1, in [language].
-  String answer(int place, String language) =>
+  String answer(int place, GuestLanguage language) =>
       '${_pick('Answer', 'Odgovor')} $place ${_in(language)}';
 
-  String _in(String language) => switch (language) {
-    'en' => _pick('in English', 'v angleščini'),
-    _ => _pick('in Slovenian', 'v slovenščini'),
-  };
+  String _in(GuestLanguage language) =>
+      LanguageStrings.values.byName(name).within(language);
 
   /// Says that the answer at [place], from 1, is the right one.
   String isCorrect(int place) =>

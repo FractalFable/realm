@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_hours_admin/src/ui/special_days_section.dart';
 import 'package:tavern_hours_admin/tavern_hours_admin.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
@@ -113,7 +114,41 @@ void main() {
     expect(repository.hours.specialDays.single.date, DateTime.utc(2050, 6, 4));
   });
 
-  testWidgets('keeps a note in another language', (tester) async {
+  testWidgets('keeps a note in a language that no form has', (tester) async {
+    repository.hours = OpeningHoursDto(
+      specialDays: [
+        december(24, note: const {'en': 'Christmas Eve', 'fr': 'Réveillon'}),
+      ],
+    );
+    await pumpHours(tester, repository);
+    await tap(tester, 'special_2026-12-24');
+    await enter(tester, 'note_en_field', '');
+    await tap(tester, 'save_button');
+    expect(repository.hours.specialDays.single.note?.translations, {
+      'fr': 'Réveillon',
+    });
+  });
+
+  testWidgets('takes a note in more languages', (tester) async {
+    await pumpHours(tester, repository);
+    await tap(tester, 'special_2026-12-25');
+    // Another day has German already.
+    expect(find.text('Reason in German (optional)'), findsOneWidget);
+    expect(control('note_it_field'), findsNothing);
+    await tap(tester, 'add_it');
+    await enter(tester, 'note_it_field', 'a' * 1000);
+    await tap(tester, 'save_button');
+    expect(find.textContaining('Use one line'), findsOneWidget);
+    await enter(tester, 'note_it_field', 'Natale');
+    await tap(tester, 'save_button');
+    expect(control('dialog'), findsNothing);
+    expect(
+      repository.hours.specialDays[2].note,
+      LocalizedText(const {..._holiday, 'it': 'Natale'}),
+    );
+  });
+
+  testWidgets('can empty a note', (tester) async {
     await pumpHours(tester, repository);
     await tap(tester, 'special_2026-12-24');
     await enter(tester, 'note_en_field', '');

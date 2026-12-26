@@ -121,6 +121,72 @@ void main() {
     });
   });
 
+  testWidgets('takes a question in more languages', (tester) async {
+    await pump(tester);
+    await tap(tester, 'open_legs');
+    expect(control('question_de_field'), findsNothing);
+    await tap(tester, 'add_de');
+    await type(tester, 'question_de', 'Wie viele Beine hat eine Spinne?');
+    await type(tester, 'answer_0_de', 'Acht');
+    await tap(tester, 'save_button');
+    // Only the second answer lacks one, because the others are empty.
+    expect(find.text('Enter an answer.'), findsOneWidget);
+    await type(tester, 'answer_1_de', 'acht');
+    await tap(tester, 'save_button');
+    expect(find.text('This answer is there twice.'), findsOneWidget);
+    await type(tester, 'answer_0_de', 'Sechs');
+    await tap(tester, 'save_button');
+    expect(control('question_dialog'), findsNothing);
+    final TriviaQuestionDto(:text, :answers) = repository.questions.first;
+    expect(text.resolve('de'), 'Wie viele Beine hat eine Spinne?');
+    expect(areTriviaAnswers(answers, text), isTrue);
+    expect(answers.map((answer) => answer.resolve('de')), ['Sechs', 'acht']);
+
+    // The next one can stay without it.
+    await tap(tester, 'open_ocean');
+    expect(find.text('Question in German'), findsOneWidget);
+    await tap(tester, 'save_button');
+    expect(control('question_dialog'), findsNothing);
+    expect(repository.questions.last, ocean);
+  });
+
+  testWidgets('keeps a language that it does not show, if it can', (
+    tester,
+  ) async {
+    LocalizedText both(String text) =>
+        LocalizedText({'en': text, 'fr': '$text (fr)'});
+    final french = TriviaQuestionDto(
+      id: 'french',
+      text: both('Which one is a color?'),
+      answers: [both('Red'), both('Two'), both('Tuesday')],
+      correct: 0,
+    );
+    repository.questions = [french];
+    await pump(tester);
+    await tap(tester, 'open_french');
+    await tap(tester, 'save_button');
+    expect(repository.questions.single, french);
+
+    // An answer without any words that somebody sees is gone.
+    await tap(tester, 'open_french');
+    await type(tester, 'answer_2_en', '');
+    await tap(tester, 'save_button');
+    expect(control('question_dialog'), findsNothing);
+    var saved = repository.questions.single;
+    expect(saved.text, french.text);
+    expect(saved.answers, french.answers.take(2));
+
+    // The new answer has no French, so nobody could play in French.
+    await tap(tester, 'open_french');
+    await type(tester, 'answer_2_en', 'Loud');
+    await tap(tester, 'save_button');
+    expect(control('question_dialog'), findsNothing);
+    saved = repository.questions.single;
+    expect(saved.text.translations, {'en': 'Which one is a color?'});
+    expect(saved.answers, hasLength(3));
+    expect(areTriviaAnswers(saved.answers, saved.text), isTrue);
+  });
+
   testWidgets('says which text the server would refuse', (tester) async {
     await pump(tester);
     await tap(tester, 'open_ocean');

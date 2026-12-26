@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_texts/tavern_texts.dart';
 
 import '../cubit/hours_admin_cubit.dart';
 import 'hours_admin_strings.dart';
@@ -120,6 +121,7 @@ class SpecialDaysSection extends StatelessWidget {
       builder: (_) => _SpecialDaysForm(
         days: days,
         today: today,
+        hours: hours,
         send: cubit.changeSpecialDays,
       ),
     );
@@ -149,12 +151,16 @@ class _SpecialDaysForm extends StatefulWidget {
   const _SpecialDaysForm({
     required this.days,
     required this.today,
+    required this.hours,
     required this.send,
   });
 
   /// What to change. Empty for new ones.
   final SpecialDays days;
   final DateTime today;
+
+  /// All days, which say what languages the venue uses.
+  final OpeningHoursDto hours;
   final Future<ApiResult<void>> Function(ChangeSpecialDaysRequest request) send;
 
   @override
@@ -167,36 +173,19 @@ class _SpecialDaysFormState extends State<_SpecialDaysForm> {
   late final _periods = PeriodEditors(
     widget.days.firstOrNull?.periods ?? const [],
   );
-  late final Map<String, String> _otherNotes = {
-    ...?widget.days.firstOrNull?.note?.translations,
-  }..removeWhere((language, _) => _notes.containsKey(language));
-  late final Map<String, TextEditingController> _notes = {
-    for (final language in ['en', 'sl'])
-      language: TextEditingController(
-        text: widget.days.firstOrNull?.note?.translations[language],
-      ),
-  };
+  late final _note = TextEditors(widget.days.firstOrNull?.note);
+  late final _languages = languagesOf([
+    for (final day in widget.hours.specialDays) ?day.note,
+  ]);
 
   @override
   void dispose() {
     _periods.dispose();
-    for (final note in _notes.values) {
-      note.dispose();
-    }
+    _note.dispose();
     super.dispose();
   }
 
   int get _length => _last.difference(_first).inDays + 1;
-
-  LocalizedText? get _note {
-    final texts = {
-      ..._otherNotes,
-      for (final MapEntry(key: language, value: note) in _notes.entries)
-        if (note.text.trim() case final text when text.isNotEmpty)
-          language: text,
-    };
-    return texts.isEmpty ? null : LocalizedText(texts);
-  }
 
   Future<void> _pick({required bool isFirst}) async {
     final earliest = isFirst ? widget.today : _first;
@@ -244,7 +233,7 @@ class _SpecialDaysFormState extends State<_SpecialDaysForm> {
           SpecialDayDto(
             date: _first.add(Duration(days: i)),
             periods: _periods.value,
-            note: _note,
+            note: _note.value,
           ),
       ],
     ),
@@ -274,26 +263,31 @@ class _SpecialDaysFormState extends State<_SpecialDaysForm> {
             ),
           ),
         PeriodsField(periods: _periods),
-        for (final MapEntry(key: language, value: note) in _notes.entries)
+        for (final language in GuestLanguage.values.where(_languages.contains))
           hoursControl(
-            'note_${language}_field',
+            'note_${language.name}_field',
             (key) => TextFormField(
               key: key,
-              controller: note,
+              controller: _note.byLanguage[language],
               textCapitalization: .sentences,
               decoration: InputDecoration(
                 border: const OutlineInputBorder(),
-                labelText: language == 'en' ? strings.noteEn : strings.noteSl,
+                labelText: strings.noteIn(language),
                 errorMaxLines: 3,
               ),
               validator: (text) =>
                   text == null ||
                       text.trim().isEmpty ||
-                      isMenuName(LocalizedText({language: text}))
+                      isMenuName(LocalizedText({language.name: text}))
                   ? null
                   : strings.invalidNote,
             ),
           ),
+        MoreLanguages(
+          prefix: 'tavern_hours_admin',
+          shown: _languages,
+          onAdd: (language) => setState(() => _languages.add(language)),
+        ),
       ],
     );
   }
