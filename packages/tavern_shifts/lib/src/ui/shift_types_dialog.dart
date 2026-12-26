@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/shifts_cubit.dart';
@@ -13,7 +14,7 @@ import 'shifts_strings.dart';
 /// Needs a [ShiftsCubit] above [context].
 Future<void> showShiftTypes(BuildContext context) {
   final cubit = context.read<ShiftsCubit>();
-  return showDialog(
+  return showRealmDialog(
     context: context,
     builder: (_) =>
         BlocProvider.value(value: cubit, child: const _TypesDialog()),
@@ -32,9 +33,8 @@ class _TypesDialogState extends State<_TypesDialog> {
   Widget build(BuildContext context) {
     final strings = ShiftsStrings.of(context);
     final state = context.watch<ShiftsCubit>().state;
-    return AlertDialog(
+    return RealmDialog(
       key: const ValueKey('tavern_shifts_types_dialog'),
-      scrollable: true,
       title: Text(strings.types),
       content: SizedBox(
         width: 400,
@@ -56,7 +56,7 @@ class _TypesDialogState extends State<_TypesDialog> {
       actions: [
         shiftControl(
           'close_types_button',
-          (key) => TextButton(
+          (key) => RealmButton.quiet(
             key: key,
             onPressed: () => Navigator.pop(context),
             child: Text(strings.close),
@@ -64,7 +64,7 @@ class _TypesDialogState extends State<_TypesDialog> {
         ),
         shiftControl(
           'add_type_button',
-          (key) => FilledButton(
+          (key) => RealmButton(
             key: key,
             onPressed: () => _edit(null),
             child: Text(strings.addType),
@@ -83,7 +83,7 @@ class _TypesDialogState extends State<_TypesDialog> {
               child: Column(
                 crossAxisAlignment: .start,
                 children: [
-                  Text(type.name, style: Theme.of(context).textTheme.bodyLarge),
+                  Text(type.name, style: context.texts.body),
                   Text(strings.hours(type.hours)),
                 ],
               ),

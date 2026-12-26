@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import '../cubit/checklists_cubit.dart';
@@ -34,39 +35,36 @@ class RoundCard extends StatelessWidget {
     required bool isDone,
   }) async {
     final strings = ChecklistsStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final error = await context.read<ChecklistsCubit>().tick(
       round,
       task,
       isDone: isDone,
     );
     // The app checks who is signed in after a refusal.
-    if (error != null && !isRefusal(error) && messenger.mounted) {
-      say(messenger, strings.explain(error));
+    if (error != null && !isRefusal(error)) {
+      say(toasts, strings.explain(error));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final strings = ChecklistsStrings.of(context);
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final name = round.checklist.name;
-    return Card.outlined(
+    return RealmCard(
       margin: const EdgeInsets.only(bottom: 8),
-      clipBehavior: .antiAlias,
       child: checklistControl(
         'open_$name',
-        (key) => ExpansionTile(
+        (key) => RealmExpansion(
           key: key,
           // What is done takes no space, but can still be taken back.
-          initiallyExpanded: !round.isDone,
-          controlAffinity: .leading,
+          isOpen: !round.isDone,
           trailing: menu,
-          shape: const Border(),
-          title: Text(name, style: textTheme.titleMedium),
+          title: Text(name, style: texts.name),
           subtitle: Text(
             strings.progress(round, now: ready.now),
-            style: round.isLate ? TextStyle(color: colorScheme.error) : null,
+            style: round.isLate ? TextStyle(color: colors.danger) : null,
           ),
           children: [
             for (final task in round.checklist.tasks)
@@ -88,9 +86,8 @@ class RoundCard extends StatelessWidget {
     final isDone = sending ?? tick != null;
     return checklistControl(
       'task_${name}_$task',
-      (key) => CheckboxListTile(
+      (key) => RealmCheckTile(
         key: key,
-        controlAffinity: .leading,
         value: isDone,
         title: Text(task),
         subtitle: tick == null

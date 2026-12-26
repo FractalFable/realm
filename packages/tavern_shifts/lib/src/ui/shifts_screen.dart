@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -55,9 +56,7 @@ class ShiftsScreen extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.all(48),
                       child: Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: strings.loading,
-                        ),
+                        child: RealmSpinner(semanticsLabel: strings.loading),
                       ),
                     ),
                   ],
@@ -68,7 +67,7 @@ class ShiftsScreen extends StatelessWidget {
                     Center(
                       child: shiftControl(
                         'retry_button',
-                        (key) => FilledButton(
+                        (key) => RealmButton(
                           key: key,
                           onPressed: context.read<ShiftsCubit>().load,
                           child: Text(strings.retry),
@@ -109,10 +108,7 @@ class ShiftsScreen extends StatelessWidget {
     children: [
       Semantics(
         header: true,
-        child: Text(
-          strings.title,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
+        child: Text(strings.title, style: context.texts.heading),
       ),
       Wrap(
         spacing: 8,
@@ -120,17 +116,17 @@ class ShiftsScreen extends StatelessWidget {
         children: [
           shiftControl(
             'refresh_button',
-            (key) => IconButton(
+            (key) => RealmIconButton(
               key: key,
               tooltip: strings.refresh,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(RealmIcons.refresh),
               onPressed: () => _refresh(context),
             ),
           ),
           if (isAdmin && state is ShiftsReady) ...[
             shiftControl(
               'types_button',
-              (key) => OutlinedButton(
+              (key) => RealmButton.outline(
                 key: key,
                 onPressed: () => showShiftTypes(context),
                 child: Text(strings.types),
@@ -138,10 +134,10 @@ class ShiftsScreen extends StatelessWidget {
             ),
             shiftControl(
               'add_button',
-              (key) => FilledButton.icon(
+              (key) => RealmButton(
                 key: key,
-                icon: const Icon(Icons.add),
-                label: Text(strings.add),
+                icon: const Icon(RealmIcons.add),
+                child: Text(strings.add),
                 onPressed: () => _add(context, state.schedule, null),
               ),
             ),
@@ -161,7 +157,7 @@ class ShiftsScreen extends StatelessWidget {
     Widget arrow(String id, String label, IconData icon, int days) =>
         shiftControl(
           id,
-          (key) => IconButton(
+          (key) => RealmIconButton(
             key: key,
             tooltip: label,
             icon: Icon(icon),
@@ -172,7 +168,12 @@ class ShiftsScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          arrow('previous_button', strings.previous, Icons.chevron_left, -7),
+          arrow(
+            'previous_button',
+            strings.previous,
+            RealmIcons.chevronLeft,
+            -7,
+          ),
           Expanded(
             child: Semantics(
               liveRegion: true,
@@ -180,20 +181,20 @@ class ShiftsScreen extends StatelessWidget {
                 strings.week(monday),
                 key: const ValueKey('tavern_shifts_week'),
                 textAlign: .center,
-                style: Theme.of(context).textTheme.titleMedium,
+                style: context.texts.name,
               ),
             ),
           ),
           if (monday != thisMonday)
             shiftControl(
               'this_week_button',
-              (key) => TextButton(
+              (key) => RealmButton.quiet(
                 key: key,
                 onPressed: () => cubit.show(thisMonday),
                 child: Text(strings.thisWeek),
               ),
             ),
-          arrow('next_button', strings.next, Icons.chevron_right, 7),
+          arrow('next_button', strings.next, RealmIcons.chevronRight, 7),
         ],
       ),
     );
@@ -205,12 +206,11 @@ class ShiftsScreen extends StatelessWidget {
     ScheduleDto schedule,
     DateTime day,
   ) {
-    final theme = Theme.of(context);
     final now = clock();
     final isToday = day == DateTime.utc(now.year, now.month, now.day);
     final shifts = schedule.shifts.where((shift) => shift.day == day).toList();
     return [
-      const Divider(height: 8),
+      const RealmDivider(space: 8),
       ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
@@ -227,8 +227,8 @@ class ShiftsScreen extends StatelessWidget {
                       isToday
                           ? '${strings.dayName(day)} · ${strings.today}'
                           : strings.dayName(day),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: isToday ? theme.colorScheme.primary : null,
+                      style: context.texts.name.copyWith(
+                        color: isToday ? context.colors.brand : null,
                         fontWeight: isToday ? .bold : null,
                       ),
                     ),
@@ -240,10 +240,10 @@ class ShiftsScreen extends StatelessWidget {
             if (isAdmin)
               shiftControl(
                 'add_${day.weekday}',
-                (key) => IconButton(
+                (key) => RealmIconButton(
                   key: key,
                   tooltip: '${strings.add}: ${strings.dayName(day)}',
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(RealmIcons.add),
                   onPressed: () => _add(context, schedule, day),
                 ),
               ),
@@ -255,9 +255,7 @@ class ShiftsScreen extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 12),
           child: Text(
             strings.nobody,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+            style: context.texts.body.copyWith(color: context.colors.inkSoft),
           ),
         ),
       for (final shift in shifts) _row(context, strings, schedule, shift),
@@ -270,17 +268,16 @@ class ShiftsScreen extends StatelessWidget {
     ScheduleDto schedule,
     ShiftDto shift,
   ) {
-    final theme = Theme.of(context);
     final isOwn = shift.accountId == ownId;
-    final color = isOwn ? theme.colorScheme.onPrimaryContainer : null;
+    final color = isOwn ? context.colors.onBrandSoft : null;
     final person = strings.personName(
       schedule.person(shift.accountId),
       isOwn: isOwn,
     );
-    return Card.filled(
+    return RealmCard(
       key: ValueKey('shift ${shift.id}'),
       margin: const EdgeInsets.only(bottom: 8),
-      color: isOwn ? theme.colorScheme.primaryContainer : null,
+      color: isOwn ? context.colors.brandSoft : null,
       child: Padding(
         padding: const EdgeInsetsDirectional.only(start: 16, end: 4),
         child: ConstrainedBox(
@@ -295,9 +292,7 @@ class ShiftsScreen extends StatelessWidget {
                     children: [
                       Text(
                         strings.hours(shift.hours),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: color,
-                        ),
+                        style: context.texts.name.copyWith(color: color),
                       ),
                       Expanded(
                         child: Column(
@@ -305,14 +300,12 @@ class ShiftsScreen extends StatelessWidget {
                           children: [
                             Text(
                               person,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: color,
-                              ),
+                              style: context.texts.body.copyWith(color: color),
                             ),
                             if (shift.name case final name?)
                               Text(
                                 name,
-                                style: theme.textTheme.bodySmall?.copyWith(
+                                style: context.texts.small.copyWith(
                                   color: color,
                                 ),
                               ),
@@ -353,13 +346,10 @@ class ShiftsScreen extends StatelessWidget {
       );
     }
     return [
-      const Divider(height: 24),
+      const RealmDivider(space: 24),
       Semantics(
         header: true,
-        child: Text(
-          strings.hoursPerPerson,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
+        child: Text(strings.hoursPerPerson, style: context.texts.name),
       ),
       for (final person in schedule.people)
         if (minutes[person.accountId] case final total?)
@@ -422,9 +412,9 @@ class ShiftsScreen extends StatelessWidget {
 
   Future<void> _refresh(BuildContext context) async {
     final strings = ShiftsStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     if (await context.read<ShiftsCubit>().refresh() case final error?) {
-      sayShiftText(messenger, strings.explain(error));
+      sayShiftText(toasts, strings.explain(error));
     }
   }
 }

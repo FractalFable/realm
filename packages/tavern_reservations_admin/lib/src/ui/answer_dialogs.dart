@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/staff_reservations_cubit.dart';
@@ -20,7 +21,7 @@ Future<({String? tableId})?> chooseTable(
   ReservationDto reservation,
   StaffReservationsReady known,
   StaffReservationsCubit cubit,
-) => showDialog(
+) => showRealmDialog(
   context: context,
   builder: (_) => BlocBuilder<StaffReservationsCubit, StaffReservationsState>(
     bloc: cubit,
@@ -38,10 +39,9 @@ Future<bool> confirmDecline(
   required DateTime now,
 }) async {
   final strings = StaffReservationsStrings.of(context);
-  final isSure = await showDialog<bool>(
+  final isSure = await showRealmDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      scrollable: true,
+    builder: (context) => RealmDialog(
       title: Text(strings.declineTitle),
       content: Text(
         '${_describe(reservation, strings, now)}\n${strings.declineHint}',
@@ -49,7 +49,7 @@ Future<bool> confirmDecline(
       actions: [
         control(
           'back_button',
-          (key) => TextButton(
+          (key) => RealmButton.quiet(
             key: key,
             onPressed: () => Navigator.pop(context, false),
             child: Text(strings.back),
@@ -57,7 +57,7 @@ Future<bool> confirmDecline(
         ),
         control(
           'decline_yes',
-          (key) => FilledButton(
+          (key) => RealmButton(
             key: key,
             onPressed: () => Navigator.pop(context, true),
             child: Text(strings.decline),
@@ -103,8 +103,7 @@ class _TableDialogState extends State<_TableDialog> {
   Widget build(BuildContext context) {
     final strings = StaffReservationsStrings.of(context);
     final _TableDialog(:reservation, :known) = widget;
-    return AlertDialog(
-      scrollable: true,
+    return RealmDialog(
       title: Text(strings.whichTable),
       content: RadioGroup<String?>(
         groupValue: _tableId,
@@ -132,7 +131,7 @@ class _TableDialogState extends State<_TableDialog> {
       actions: [
         control(
           'back_button',
-          (key) => TextButton(
+          (key) => RealmButton.quiet(
             key: key,
             onPressed: () => Navigator.pop(context),
             child: Text(strings.back),
@@ -140,7 +139,7 @@ class _TableDialogState extends State<_TableDialog> {
         ),
         control(
           'save_button',
-          (key) => FilledButton(
+          (key) => RealmButton(
             key: key,
             onPressed: () => Navigator.pop(context, (tableId: _tableId)),
             child: Text(
@@ -154,17 +153,14 @@ class _TableDialogState extends State<_TableDialog> {
 
   Widget _choice(String? id, String label, {String? hint}) => control(
     'table_${id ?? 'none'}',
-    (key) => RadioListTile<String?>(
+    (key) => RealmRadioTile<String?>(
       key: key,
       value: id,
-      contentPadding: .zero,
+      padding: .zero,
       title: Text(label),
       subtitle: hint == null
           ? null
-          : Text(
-              hint,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+          : Text(hint, style: TextStyle(color: context.colors.danger)),
     ),
   );
 }

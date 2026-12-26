@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import '../cubit/checklist_day_cubit.dart';
@@ -14,35 +15,34 @@ import 'checklists_strings.dart';
 /// [context].
 Future<void> showHistory(BuildContext context) {
   final checklists = context.read<ChecklistsCubit>();
-  return showDialog(
+  return showRealmPage(
     context: context,
+    canDismiss: true,
     builder: (context) {
       final strings = ChecklistsStrings.of(context);
-      return Dialog.fullscreen(
+      return RealmPage(
         key: const ValueKey('tavern_checklists_history_dialog'),
-        child: Scaffold(
-          appBar: AppBar(
-            title: Text(strings.history),
-            leading: checklistControl(
-              'close_history_button',
-              (key) => IconButton(
-                key: key,
-                tooltip: strings.close,
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(context),
-              ),
+        topBar: RealmTopBar(
+          title: Text(strings.history),
+          leading: checklistControl(
+            'close_history_button',
+            (key) => RealmIconButton(
+              key: key,
+              tooltip: strings.close,
+              icon: const Icon(RealmIcons.close),
+              onPressed: () => Navigator.pop(context),
             ),
           ),
-          body: Padding(
-            padding: const EdgeInsets.all(16),
-            child: BlocProvider(
-              create: (_) {
-                final history = checklists.history();
-                unawaited(history.show());
-                return history;
-              },
-              child: const ChecklistDayView(),
-            ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: BlocProvider(
+            create: (_) {
+              final history = checklists.history();
+              unawaited(history.show());
+              return history;
+            },
+            child: const ChecklistDayView(),
           ),
         ),
       );
@@ -62,7 +62,7 @@ class ChecklistDayView extends StatelessWidget {
     Widget arrow(String id, String label, IconData icon, int days, bool isOn) =>
         checklistControl(
           '${id}_day_button',
-          (key) => IconButton(
+          (key) => RealmIconButton(
             key: key,
             tooltip: label,
             icon: Icon(icon),
@@ -77,7 +77,7 @@ class ChecklistDayView extends StatelessWidget {
             arrow(
               'previous',
               strings.previousDay,
-              Icons.chevron_left,
+              RealmIcons.chevronLeft,
               -1,
               cubit.hasPrevious,
             ),
@@ -87,14 +87,14 @@ class ChecklistDayView extends StatelessWidget {
                 container: true,
                 child: Text(
                   strings.date(cubit.state.day),
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: context.texts.name,
                 ),
               ),
             ),
             arrow(
               'next',
               strings.nextDayButton,
-              Icons.chevron_right,
+              RealmIcons.chevronRight,
               1,
               cubit.hasNext,
             ),
@@ -103,7 +103,7 @@ class ChecklistDayView extends StatelessWidget {
         Expanded(
           child: switch (cubit.state) {
             ChecklistDayLoading() => Center(
-              child: CircularProgressIndicator(semanticsLabel: strings.loading),
+              child: RealmSpinner(semanticsLabel: strings.loading),
             ),
             ChecklistDayFailure(:final error) => Center(
               child: Column(
@@ -117,7 +117,7 @@ class ChecklistDayView extends StatelessWidget {
                   ),
                   checklistControl(
                     'retry_day_button',
-                    (key) => FilledButton(
+                    (key) => RealmButton(
                       key: key,
                       onPressed: cubit.show,
                       child: Text(strings.retry),
@@ -148,24 +148,24 @@ class ChecklistDayView extends StatelessWidget {
     DateTime day,
     PastRound round,
   ) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     return Align(
       alignment: .topLeft,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
-        child: Card.outlined(
+        child: RealmCard(
           margin: const EdgeInsets.only(bottom: 8),
           child: Column(
             children: [
-              ListTile(
-                title: Text(round.name, style: textTheme.titleMedium),
+              RealmTile(
+                title: Text(round.name, style: texts.name),
                 subtitle: Text(strings.from(round.startsAt, now: day)),
               ),
               for (final (task, tick) in round.tasks)
-                ListTile(
+                RealmTile(
                   leading: tick == null
-                      ? Icon(Icons.close, color: colorScheme.error)
-                      : const Icon(Icons.check),
+                      ? Icon(RealmIcons.close, color: colors.danger)
+                      : const Icon(RealmIcons.check),
                   title: Text(task),
                   subtitle: Text(
                     tick == null

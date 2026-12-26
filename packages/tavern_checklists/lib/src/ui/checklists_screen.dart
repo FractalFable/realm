@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/checklists_cubit.dart';
 import '../cubit/checklists_state.dart';
@@ -35,10 +36,7 @@ class ChecklistsScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
-              child: Text(
-                strings.title,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
+              child: Text(strings.title, style: context.texts.heading),
             ),
             if (cubit.state is ChecklistsReady)
               Wrap(
@@ -46,20 +44,20 @@ class ChecklistsScreen extends StatelessWidget {
                 children: [
                   checklistControl(
                     'history_button',
-                    (key) => TextButton.icon(
+                    (key) => RealmButton.quiet(
                       key: key,
-                      icon: const Icon(Icons.history),
-                      label: Text(strings.history),
+                      icon: const Icon(RealmIcons.hourglass),
+                      child: Text(strings.history),
                       onPressed: () => showHistory(context),
                     ),
                   ),
                   if (isAdmin)
                     checklistControl(
                       'add_button',
-                      (key) => FilledButton.icon(
+                      (key) => RealmButton(
                         key: key,
-                        icon: const Icon(Icons.add),
-                        label: Text(strings.add),
+                        icon: const Icon(RealmIcons.add),
+                        child: Text(strings.add),
                         onPressed: () => editChecklist(context),
                       ),
                     ),
@@ -70,7 +68,7 @@ class ChecklistsScreen extends StatelessWidget {
         Expanded(
           child: switch (cubit.state) {
             ChecklistsLoading() => Center(
-              child: CircularProgressIndicator(semanticsLabel: strings.loading),
+              child: RealmSpinner(semanticsLabel: strings.loading),
             ),
             ChecklistsFailure(:final error) => Center(
               child: Column(
@@ -83,7 +81,7 @@ class ChecklistsScreen extends StatelessWidget {
                   ),
                   checklistControl(
                     'retry_button',
-                    (key) => FilledButton(
+                    (key) => RealmButton(
                       key: key,
                       onPressed: cubit.retry,
                       child: Text(strings.retry),
@@ -104,7 +102,7 @@ class ChecklistsScreen extends StatelessWidget {
     ChecklistsReady ready,
     ChecklistsStrings strings,
   ) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final due = [...ready.current.where((round) => !round.isDone)];
     final done = [...ready.current.where((round) => round.isDone)];
     Widget card(CurrentRound round) => RoundCard(
@@ -116,10 +114,7 @@ class ChecklistsScreen extends StatelessWidget {
     );
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 8),
-      child: Semantics(
-        header: true,
-        child: Text(text, style: textTheme.titleMedium),
-      ),
+      child: Semantics(header: true, child: Text(text, style: texts.name)),
     );
     return Align(
       alignment: .topLeft,
@@ -135,7 +130,7 @@ class ChecklistsScreen extends StatelessWidget {
                   liveRegion: true,
                   child: Text(
                     strings.outdated,
-                    style: TextStyle(color: colorScheme.error),
+                    style: TextStyle(color: colors.danger),
                   ),
                 ),
               ),
@@ -153,7 +148,7 @@ class ChecklistsScreen extends StatelessWidget {
             ...done.map(card),
             if (ready.later.isNotEmpty) heading(strings.later),
             for (final (checklist, round) in ready.later)
-              ListTile(
+              RealmTile(
                 key: ValueKey('later ${checklist.id}'),
                 title: Text(checklist.name),
                 subtitle: Text(strings.from(round.startsAt, now: ready.now)),

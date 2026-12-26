@@ -1,5 +1,5 @@
+import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 
@@ -208,9 +208,9 @@ enum ChecklistsStrings {
   /// are [wallClock] times.
   String time(DateTime time, {required DateTime now}) {
     final clock = DateFormat('HH:mm').format(time);
-    return DateUtils.isSameDay(time, now)
-        ? clock
-        : '${days[time.weekday - 1]} $clock';
+    final isToday =
+        (time.year, time.month, time.day) == (now.year, now.month, now.day);
+    return isToday ? clock : '${days[time.weekday - 1]} $clock';
   }
 
   /// How far [round] is, such as `By 17:00 · 1 of 3`.

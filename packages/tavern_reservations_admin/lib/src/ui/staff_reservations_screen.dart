@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -25,15 +26,12 @@ class StaffReservationsScreen extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(
-            strings.title,
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
+          child: Text(strings.title, style: context.texts.heading),
         ),
         Expanded(
           child: switch (cubit.state) {
             StaffReservationsLoading() => Center(
-              child: CircularProgressIndicator(semanticsLabel: strings.loading),
+              child: RealmSpinner(semanticsLabel: strings.loading),
             ),
             StaffReservationsFailure(:final error) => Center(
               child: Column(
@@ -46,7 +44,7 @@ class StaffReservationsScreen extends StatelessWidget {
                   ),
                   control(
                     'retry_button',
-                    (key) => FilledButton(
+                    (key) => RealmButton(
                       key: key,
                       onPressed: () => unawaited(cubit.retry()),
                       child: Text(strings.retry),
@@ -71,7 +69,7 @@ class StaffReservationsScreen extends StatelessWidget {
     StaffReservationsReady ready,
     StaffReservationsStrings strings,
   ) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final now = ready.list.now;
     // Those that nobody has answered in time are with the others of that day.
     bool isWaiting(ReservationDto one) =>
@@ -92,10 +90,7 @@ class StaffReservationsScreen extends StatelessWidget {
     );
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 8),
-      child: Semantics(
-        header: true,
-        child: Text(text, style: textTheme.titleMedium),
-      ),
+      child: Semantics(header: true, child: Text(text, style: texts.name)),
     );
     return Align(
       alignment: .topLeft,
@@ -109,7 +104,7 @@ class StaffReservationsScreen extends StatelessWidget {
                 liveRegion: true,
                 child: Text(
                   strings.outdated,
-                  style: TextStyle(color: colorScheme.error),
+                  style: TextStyle(color: colors.danger),
                 ),
               ),
             if (ready.current.isEmpty)
@@ -153,7 +148,7 @@ class _Card extends StatelessWidget {
     ReservationStatus status,
     Future<({String? tableId})?> Function() ask,
   ) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final cubit = context.read<StaffReservationsCubit>();
     final answer = await ask();
     // They may have signed out while the dialog was open.
@@ -165,14 +160,8 @@ class _Card extends StatelessWidget {
       status,
       tableId: answer.tableId,
     );
-    if (error != null && messenger.mounted) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text('${reservation.name}: ${strings.explain(error)}'),
-          ),
-        );
+    if (error != null) {
+      toasts.show('${reservation.name}: ${strings.explain(error)}');
     }
   }
 
@@ -197,7 +186,7 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     final ReservationDto(:id, :at, :name, :note, :status, :tableId) =
         reservation;
     final isSending = known.sending.contains(id);
@@ -213,12 +202,12 @@ class _Card extends StatelessWidget {
       return Semantics(
         identifier: 'tavern_reservations_admin_${action}_$name',
         child: isMain
-            ? FilledButton(
+            ? RealmButton(
                 key: ValueKey('tavern_reservations_admin_${action}_$id'),
                 onPressed: onTap,
                 child: text,
               )
-            : TextButton(
+            : RealmButton.quiet(
                 key: ValueKey('tavern_reservations_admin_${action}_$id'),
                 onPressed: onTap,
                 child: text,
@@ -232,7 +221,7 @@ class _Card extends StatelessWidget {
         .firstOrNull;
     // A table that is gone counts as none.
     Future<({String? tableId})?> keepTable() async => (tableId: table?.id);
-    return Card.outlined(
+    return RealmCard(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -247,9 +236,9 @@ class _Card extends StatelessWidget {
                 strings.people(reservation.guests),
                 name,
               ].join(' · '),
-              style: textTheme.titleMedium,
+              style: texts.name,
             ),
-            SelectableText(reservation.phone),
+            RealmSelectableText(reservation.phone),
             if (note != null) Text(note),
             Text(
               [
@@ -260,7 +249,7 @@ class _Card extends StatelessWidget {
                   else
                     strings.table(table.table),
               ].join(' · '),
-              style: textTheme.bodySmall,
+              style: texts.small,
             ),
             if (status != .cancelled)
               Wrap(

@@ -1,8 +1,9 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -14,9 +15,9 @@ import 'checklists_strings.dart';
 /// above [context].
 Future<void> editChecklist(BuildContext context, [ChecklistDto? checklist]) {
   final cubit = context.read<ChecklistsCubit>();
-  return showDialog(
+  return showRealmDialog(
     context: context,
-    barrierDismissible: false, // A stray tap would lose what is typed.
+    canDismiss: false, // A stray tap would lose what is typed.
     builder: (_) => _ChecklistForm(checklist: checklist, send: cubit.save),
   );
 }
@@ -114,9 +115,8 @@ class _ChecklistFormState extends State<_ChecklistForm> {
     final error = _error;
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_checklists_edit_dialog'),
-        scrollable: true,
         title: Text(widget.checklist == null ? strings.add : strings.edit),
         content: SizedBox(
           width: 560,
@@ -178,9 +178,7 @@ class _ChecklistFormState extends State<_ChecklistForm> {
                         child: Text(
                           strings.explain(error),
                           key: const ValueKey('tavern_checklists_error'),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: TextStyle(color: context.colors.danger),
                         ),
                       ),
                   ],
@@ -192,7 +190,7 @@ class _ChecklistFormState extends State<_ChecklistForm> {
         actions: [
           checklistControl(
             'cancel_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: _isBusy ? null : () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -200,7 +198,7 @@ class _ChecklistFormState extends State<_ChecklistForm> {
           ),
           checklistControl(
             'save_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: _isBusy ? null : _save,
               child: Text(_isBusy ? strings.saving : strings.save),
@@ -213,48 +211,48 @@ class _ChecklistFormState extends State<_ChecklistForm> {
 
   Widget _daysField(ChecklistsStrings strings) => FormField<void>(
     validator: (_) => _days.isEmpty ? strings.noDays : null,
-    builder: (field) => InputDecorator(
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: strings.onDays,
-        errorText: field.errorText,
-      ),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final day in Weekday.values)
-            checklistControl(
-              'day_${day.name}',
-              (key) => FilterChip(
-                key: key,
-                label: Text(strings.days[day.index]),
-                selected: _days.contains(day),
-                onSelected: (isOn) =>
-                    setState(() => isOn ? _days.add(day) : _days.remove(day)),
+    builder: (field) => Column(
+      crossAxisAlignment: .stretch,
+      spacing: 8,
+      children: [
+        Text(strings.onDays, style: context.texts.label),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final day in Weekday.values)
+              checklistControl(
+                'day_${day.name}',
+                (key) => RealmChip(
+                  key: key,
+                  selected: _days.contains(day),
+                  onSelected: (isOn) =>
+                      setState(() => isOn ? _days.add(day) : _days.remove(day)),
+                  child: Text(strings.days[day.index]),
+                ),
               ),
-            ),
-        ],
-      ),
+          ],
+        ),
+        if (field.errorText case final error?)
+          Semantics(
+            liveRegion: true,
+            child: Text(error, style: TextStyle(color: context.colors.danger)),
+          ),
+      ],
     ),
   );
 
   Widget _repeatField(ChecklistsStrings strings) => checklistControl(
     'repeat_field',
-    (key) => DropdownButtonFormField<int?>(
+    (key) => RealmSelect<int?>(
       key: key,
-      initialValue: _every,
-      isExpanded: true,
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: strings.repeat,
-        errorMaxLines: 3,
-      ),
-      items: [
+      value: _every,
+      label: strings.repeat,
+      options: [
         for (final minutes in {null, ..._intervals, _old?.everyMinutes})
-          DropdownMenuItem(value: minutes, child: Text(strings.every(minutes))),
+          RealmOption(value: minutes, child: Text(strings.every(minutes))),
       ],
-      onChanged: (minutes) => _every = minutes,
+      onChanged: (minutes) => setState(() => _every = minutes),
       validator: (minutes) {
         final length = _hours?.length;
         return minutes != null && length != null && minutes >= length
@@ -273,21 +271,15 @@ class _ChecklistFormState extends State<_ChecklistForm> {
     bool isLong = false,
   }) => checklistControl(
     '${id}_field',
-    (key) => TextFormField(
+    (key) => RealmTextField(
       key: key,
       controller: controller,
       minLines: isLong ? 4 : 1,
       maxLines: isLong ? 12 : 1,
       keyboardType: isLong ? .multiline : null,
       textCapitalization: .sentences,
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: label,
-        helperText: hint,
-        helperMaxLines: 2,
-        errorMaxLines: 3,
-        alignLabelWithHint: true,
-      ),
+      label: label,
+      helper: hint,
       onChanged: (_) => setState(() {}), // Shows whether it ends the next day.
       validator: (text) => check(text ?? ''),
     ),

@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Builds a control whose key is also its identifier for tests and previews.
 Widget checklistControl(String id, Widget Function(Key key) build) => Semantics(
@@ -7,6 +8,4 @@ Widget checklistControl(String id, Widget Function(Key key) build) => Semantics(
 );
 
 /// Shows [text] at the bottom, instead of what was there.
-void say(ScaffoldMessengerState messenger, String text) => messenger
-  ..clearSnackBars()
-  ..showSnackBar(SnackBar(content: Text(text)));
+void say(RealmToasts toasts, String text) => toasts.show(text);

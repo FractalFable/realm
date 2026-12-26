@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_reservations_admin/src/ui/answer_dialogs.dart';
 import 'package:tavern_reservations_admin/src/ui/staff_reservations_strings.dart';
@@ -30,7 +31,7 @@ void main() {
     await pumpVenue(
       tester,
       Builder(
-        builder: (context) => TextButton(
+        builder: (context) => RealmButton.quiet(
           onPressed: () async => answers.add(await ask(context)),
           child: const Text('Ask'),
         ),
