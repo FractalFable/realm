@@ -260,6 +260,14 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(
+      tester.getSemantics(_key('corsair_energy_p1_0')),
+      isSemantics(
+        tooltip:
+            'Energy: 3 active, 2 rested, 3 attached to cards, '
+            '2 left in its deck',
+      ),
+    );
     expect(find.text('Your turn'), findsOneWidget);
     semantics.dispose();
   });

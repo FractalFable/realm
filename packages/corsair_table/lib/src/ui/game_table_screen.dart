@@ -407,7 +407,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   @override
   void didUpdateWidget(covariant _ActivePlaymat oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final seq = widget.active.projectedState.sequence;
+    final ProjectedGameState(:matchId, sequence: seq) =
+        widget.active.projectedState;
+    if (matchId != oldWidget.active.projectedState.matchId) {
+      _handSheetExpanded = null;
+    }
     if (_lastPromptSequence != seq) {
       _lastPromptSequence = seq;
       _pendingMultiTargets.clear();
