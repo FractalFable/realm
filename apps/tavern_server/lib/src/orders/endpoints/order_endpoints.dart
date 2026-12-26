@@ -13,7 +13,8 @@ import '../services/order_service.dart';
 /// also without a table while [takeaway] allows it, with the venue's code at a
 /// table while there is a [venueCodeGate], with choices and extras while the
 /// venue [hasOptions], and look at their own at any time. Everyone who works
-/// here takes orders for guests at a table, sees them all, and moves them on.
+/// here takes orders for guests at a table, sees them all, moves them on,
+/// and takes off what was a mistake.
 void registerOrderEndpoints(
   RelicApp app,
   OrderService orders,
@@ -89,6 +90,14 @@ void registerOrderEndpoints(
       setOrderStatus,
       anyone,
       (_, current, body) async => (await orders.setStatus(
+        body,
+        accountId: current.details.accountId,
+      )).map((_) => const EmptyPayload()),
+    )
+    ..handleAs(
+      removeOrderItem,
+      anyone,
+      (_, current, body) async => (await orders.removeItem(
         body,
         accountId: current.details.accountId,
       )).map((_) => const EmptyPayload()),

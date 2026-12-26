@@ -196,6 +196,10 @@ class const OrderLineDto({
 
   /// What the guest picked, in the order of the menu.
   final List<LocalizedText> options = const [],
+
+  /// Which line of its order this is, for [RemoveOrderItemRequest]. It stays the
+  /// same when other lines go away. `null` for what is not on the order.
+  final int? position,
 }) {
   /// Decodes an [OrderLineDto] from JSON.
   factory OrderLineDto.fromJson(Map<String, Object?> json) => OrderLineDto(
@@ -203,6 +207,7 @@ class const OrderLineDto({
     quantity: field(json, 'quantity'),
     unitPrice: Money.fromJson(field(json, 'unitPrice')),
     options: listFieldOrEmpty(json, 'options', LocalizedText.fromJson),
+    position: field(json, 'position'),
   );
 
   /// Serializes this line to JSON.
@@ -211,6 +216,7 @@ class const OrderLineDto({
     'quantity': quantity,
     'unitPrice': unitPrice.toJson(),
     'options': [for (final option in options) option.toJson()],
+    'position': ?position,
   };
 
   @override
@@ -219,11 +225,12 @@ class const OrderLineDto({
       other.name == name &&
       other.quantity == quantity &&
       other.unitPrice == unitPrice &&
+      other.position == position &&
       listEquals(other.options, options);
 
   @override
   int get hashCode =>
-      Object.hash(name, quantity, unitPrice, Object.hashAll(options));
+      Object.hash(name, quantity, unitPrice, position, Object.hashAll(options));
 }
 
 /// An order, as staff and the guest who placed it see it.
@@ -248,6 +255,7 @@ class OrderDto({
   /// they have none. It is `null` if a guest placed it, or if the account is
   /// gone.
   final String? takenBy,
+  List<OrderLineDto> removed = const [],
 }) {
   /// Decodes an [OrderDto] from JSON.
   factory OrderDto.fromJson(Map<String, Object?> json) => OrderDto(
@@ -266,10 +274,15 @@ class OrderDto({
     note: field(json, 'note'),
     total: Money.fromJson(field(json, 'total')),
     takenBy: field(json, 'takenBy'),
+    removed: listFieldOrEmpty(json, 'removed', OrderLineDto.fromJson),
   );
 
   /// In the order in which the guest saw them.
   final List<OrderLineDto> lines = List.unmodifiable(lines);
+
+  /// What staff have taken off the order since it came in. It is not in [lines]
+  /// or [total] any more. Empty for an order that was cancelled as a whole.
+  final List<OrderLineDto> removed = List.unmodifiable(removed);
 
   /// Serializes this order to JSON.
   Map<String, Object?> toJson() => {
@@ -282,6 +295,8 @@ class OrderDto({
     'note': ?note,
     'total': total.toJson(),
     'takenBy': ?takenBy,
+    if (removed.isNotEmpty)
+      'removed': [for (final line in removed) line.toJson()],
   };
 
   /// Copies this order with another status.
@@ -295,6 +310,7 @@ class OrderDto({
     note: note,
     total: total,
     takenBy: takenBy,
+    removed: removed,
   );
 
   @override
@@ -308,7 +324,8 @@ class OrderDto({
       listEquals(other.lines, lines) &&
       other.note == note &&
       other.total == total &&
-      other.takenBy == takenBy;
+      other.takenBy == takenBy &&
+      listEquals(other.removed, removed);
 
   @override
   int get hashCode => Object.hash(id, status, Object.hashAll(lines));
@@ -380,4 +397,52 @@ class const SetOrderStatusRequest(
 
   /// Serializes this request to JSON.
   Map<String, Object?> toJson() => {'id': id, 'status': status.name};
+}
+
+/// Takes pieces of one item off an order, such as after a mistake.
+///
+/// If nothing is left then, the order is cancelled, also if it was served.
+/// Sending the same one again removes nothing more.
+@immutable
+class RemoveOrderItemRequest({
+  required final String orderId,
+
+  /// The [OrderLineDto.position].
+  required final int position,
+
+  /// How many to remove.
+  required final int quantity,
+
+  /// How many there were on the screen, so that two people who correct the same
+  /// mistake do not remove it twice.
+  required final int seen,
+}) {
+  this {
+    if (seen < 1 || seen > maxOrderQuantity) {
+      throw ArgumentError.value(seen, 'seen', 'Out of range.');
+    }
+    if (quantity < 1 || quantity > seen) {
+      throw ArgumentError.value(quantity, 'quantity', 'Out of range.');
+    }
+    if (position < 0 || position >= maxOrderLines) {
+      throw ArgumentError.value(position, 'position', 'Out of range.');
+    }
+  }
+
+  /// Decodes a [RemoveOrderItemRequest] from JSON.
+  factory RemoveOrderItemRequest.fromJson(Map<String, Object?> json) =>
+      RemoveOrderItemRequest(
+        orderId: field(json, 'orderId'),
+        position: field(json, 'position'),
+        quantity: field(json, 'quantity'),
+        seen: field(json, 'seen'),
+      );
+
+  /// Serializes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'orderId': orderId,
+    'position': position,
+    'quantity': quantity,
+    'seen': seen,
+  };
 }

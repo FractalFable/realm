@@ -347,6 +347,23 @@ VALUES (@id:uuid, @status, @account:uuid)'''),
       order,
   ];
 
+  /// What staff have taken off the order `o`, or `NULL`. If they took off all
+  /// that was left, its last line stays, and the order is cancelled instead.
+  static const _removed = '''
+(SELECT jsonb_agg(jsonb_build_object('name', name, 'quantity', quantity,
+    'price', price, 'options', options) ORDER BY position)
+  FROM (
+    SELECT r.position, (array_agg(r.name))[1] AS name,
+      sum(r.quantity) AS quantity, min(r.unit_price_minor_units) AS price,
+      (array_agg(r.options))[1] AS options
+    FROM order_removals r
+    WHERE r.order_id = o.id AND NOT EXISTS (
+      SELECT FROM order_lines l WHERE l.order_id = r.order_id
+        AND l.position = r.position AND l.quantity >= r.seen
+    )
+    GROUP BY r.position
+  ) removed)''';
+
   /// Reads the orders that match [where], oldest first, each with the id of its
   /// bill.
   static Future<List<({String billId, OrderDto order})>> read(
@@ -360,7 +377,8 @@ VALUES (@id:uuid, @status, @account:uuid)'''),
 SELECT o.id::text, o.number, o.status, o.note::text, o.placed_at,
   o.table_name::text, o.table_zone::text, b.currency_code,
   l.name, l.quantity, l.unit_price_minor_units, b.id::text, l.options,
-  b.is_takeaway, coalesce(p.display_name::text, a.email)
+  b.is_takeaway, coalesce(p.display_name::text, a.email), l.position,
+  $_removed
 FROM (SELECT * FROM orders WHERE $where) o
 JOIN bills b ON b.id = o.bill_id
 LEFT JOIN accounts a ON a.id = o.taken_by
@@ -390,6 +408,7 @@ ORDER BY o.number, l.position'''),
           quantity: row[9]! as int,
           unitPrice: money(row[10]! as int),
           options: optionNames(row[12]),
+          position: row[15]! as int,
         ),
     ];
     return OrderDto(
@@ -404,6 +423,21 @@ ORDER BY o.number, l.position'''),
         isTakeaway: first[13]! as bool,
       ),
       takenBy: first[14] as String?,
+      removed: [
+        for (final json in first[16] as List<Object?>? ?? const [])
+          if (json case {
+            'name': final Object name,
+            'quantity': final int quantity,
+            'price': final int price,
+            'options': final Object options,
+          })
+            OrderLineDto(
+              name: _text(name),
+              quantity: quantity,
+              unitPrice: money(price),
+              options: optionNames(options),
+            ),
+      ],
       lines: lines,
       total: money(
         lines.fold(

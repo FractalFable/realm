@@ -96,6 +96,7 @@ void main() {
     );
     final lines = [
       OrderLineDto(
+        position: 0,
         name: _en('Coffee'),
         quantity: 2,
         unitPrice: _eur(370),
@@ -103,12 +104,18 @@ void main() {
         options: [_en('oat'), _en('shot'), _en('syrup')],
       ),
       OrderLineDto(
+        position: 1,
         name: _en('Coffee'),
         quantity: 1,
         unitPrice: _eur(200),
         options: [_en('cow')],
       ),
-      OrderLineDto(name: _en('Water'), quantity: 1, unitPrice: _eur(100)),
+      OrderLineDto(
+        position: 2,
+        name: _en('Water'),
+        quantity: 1,
+        unitPrice: _eur(100),
+      ),
     ];
     expect(placed.errorOrNull, isNull);
     expect(placed.valueOrNull!.lines, lines);

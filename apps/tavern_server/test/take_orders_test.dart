@@ -94,8 +94,18 @@ void main() {
     expect(order.note, 'No ice');
     expect(order.total, body.expectedTotal);
     expect(order.lines, [
-      OrderLineDto(name: other.name, quantity: 1, unitPrice: other.price),
-      OrderLineDto(name: drink.name, quantity: 2, unitPrice: drink.price),
+      OrderLineDto(
+        name: other.name,
+        quantity: 1,
+        unitPrice: other.price,
+        position: 0,
+      ),
+      OrderLineDto(
+        name: drink.name,
+        quantity: 2,
+        unitPrice: drink.price,
+        position: 1,
+      ),
     ]);
     expect(await board(), [order]);
     final bills = (await venue.waiter.call(getOpenBills, _none)).valueOrNull!;

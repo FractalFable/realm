@@ -228,4 +228,51 @@ void main() {
     expect(old.options, isEmpty);
     expect(old, isNot(line));
   });
+
+  test('an order says what staff have removed', () {
+    final beer = OrderLineDto(
+      name: LocalizedText({'en': 'Beer'}),
+      quantity: 1,
+      unitPrice: Money(minorUnits: 380, currencyCode: 'EUR'),
+      position: 3,
+    );
+    expect(OrderLineDto.fromJson(_wire(beer.toJson())), beer);
+    final order = OrderDto.fromJson({
+      ..._order.toJson(),
+      'removed': [beer.toJson()],
+    });
+    expect(order.removed, [beer]);
+    expect(order, isNot(_order));
+    expect(order.total, _order.total);
+    expect(
+      OrderDto.fromJson(_wire(order.withStatus(.ready).toJson())),
+      order.withStatus(.ready),
+    );
+    // Older apps and servers know nothing of it.
+    expect(_order.toJson(), isNot(contains('removed')));
+    expect(_order.removed, isEmpty);
+  });
+
+  test('a removal is never more than there was', () {
+    RemoveOrderItemRequest remove(int quantity, int seen, [int position = 0]) =>
+        RemoveOrderItemRequest(
+          orderId: 'a',
+          position: position,
+          quantity: quantity,
+          seen: seen,
+        );
+    final json = _wire(remove(2, 3, 1).toJson());
+    expect(json, {'orderId': 'a', 'position': 1, 'quantity': 2, 'seen': 3});
+    expect(RemoveOrderItemRequest.fromJson(json).toJson(), json);
+    expect(() => remove(0, 3), _refuses('quantity'));
+    expect(() => remove(4, 3), _refuses('quantity'));
+    expect(() => remove(1, 0), _refuses('seen'));
+    expect(() => remove(1, maxOrderQuantity + 1), _refuses('seen'));
+    expect(() => remove(1, 1, -1), _refuses('position'));
+    expect(() => remove(1, 1, maxOrderLines), _refuses('position'));
+    expect(
+      () => RemoveOrderItemRequest.fromJson({...json, 'seen': '3'}),
+      throwsArgumentError,
+    );
+  });
 }
