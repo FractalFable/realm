@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_texts/tavern_texts.dart';
@@ -19,9 +20,9 @@ Future<void> editEvent(
   EventDto? event,
 }) {
   final cubit = context.read<EventsAdminCubit>();
-  return showDialog(
+  return showRealmDialog(
     context: context,
-    barrierDismissible: false, // A stray tap would lose what is typed.
+    canDismiss: false, // A stray tap would lose what is typed.
     builder: (_) => _EventForm(
       event: event,
       now: now,
@@ -67,11 +68,11 @@ class _EventFormState extends State<_EventForm> {
   }
 
   Future<void> _pickDay() async {
-    final day = await showDatePicker(
+    final day = await showRealmDatePicker(
       context: context,
-      initialDate: _day,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(widget.now.year + 10, 12, 31),
+      initial: _day,
+      first: DateTime(2000),
+      last: DateTime(widget.now.year + 10, 12, 31),
     );
     if (day != null && mounted) {
       setState(() => _day = day);
@@ -107,11 +108,11 @@ class _EventFormState extends State<_EventForm> {
         ),
         eventsControl(
           'day_button',
-          (key) => OutlinedButton.icon(
+          (key) => RealmButton.outline(
             key: key,
-            icon: const Icon(Icons.calendar_today_outlined),
-            label: Text('${strings.day}: ${strings.date(_day)}'),
+            icon: const Icon(RealmIcons.calendar),
             onPressed: _pickDay,
+            child: Text('${strings.day}: ${strings.date(_day)}'),
           ),
         ),
         for (final (id, label, controller, isOptional) in [
@@ -157,9 +158,9 @@ class PublishedSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) => eventsControl(
     'published_switch',
-    (key) => SwitchListTile(
+    (key) => RealmSwitchTile(
       key: key,
-      contentPadding: EdgeInsets.zero,
+      padding: EdgeInsets.zero,
       title: Text(EventsAdminStrings.of(context).isPublished),
       value: value,
       onChanged: onChanged,

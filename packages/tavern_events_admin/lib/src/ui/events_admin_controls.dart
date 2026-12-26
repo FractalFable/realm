@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/events_admin_cubit.dart';
@@ -14,9 +15,7 @@ Widget eventsControl(String id, Widget Function(Key key) build) => Semantics(
 );
 
 /// Says [text] at the bottom of the screen, instead of what is there.
-void say(ScaffoldMessengerState messenger, String text) => messenger
-  ..clearSnackBars()
-  ..showSnackBar(SnackBar(content: Text(text)));
+void say(RealmToasts toasts, String text) => toasts.show(text);
 
 /// Deletes what is called [name] with [delete], if the person is sure. Says in
 /// [text] what that does. Returns whether it is gone.
@@ -29,7 +28,7 @@ Future<bool> deleteAfterAsking(
   required Future<ApiResult<void>> Function(EventAdminRepository events) delete,
 }) async {
   final strings = EventsAdminStrings.of(context);
-  final messenger = ScaffoldMessenger.of(context);
+  final toasts = RealmToasts.of(context);
   final cubit = context.read<EventsAdminCubit>();
   if (!await _confirmDelete(context, name: name, text: text)) {
     return false;
@@ -37,7 +36,7 @@ Future<bool> deleteAfterAsking(
   final result = await cubit.change(delete);
   // The app checks who is signed in after a refusal, and these buttons go.
   if (result.errorOrNull case final error? when !isRefusal(error)) {
-    say(messenger, strings.explain(error));
+    say(toasts, strings.explain(error));
   }
   return result.isOk;
 }
@@ -49,19 +48,18 @@ Future<bool> _confirmDelete(
   required String name,
   required String text,
 }) async {
-  final isSure = await showDialog<bool>(
+  final isSure = await showRealmDialog<bool>(
     context: context,
     builder: (context) {
       final strings = EventsAdminStrings.of(context);
-      return AlertDialog(
+      return RealmDialog(
         key: const ValueKey('tavern_events_admin_delete_dialog'),
-        scrollable: true,
         title: Text('${strings.delete}: $name'),
         content: Text(text),
         actions: [
           eventsControl(
             'cancel_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -69,7 +67,7 @@ Future<bool> _confirmDelete(
           ),
           eventsControl(
             'confirm_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: () => Navigator.pop(context, true),
               child: Text(strings.delete),
@@ -95,7 +93,7 @@ class EventsLoaded extends StatelessWidget {
     final strings = EventsAdminStrings.of(context);
     return switch (context.watch<EventsAdminCubit>().state) {
       EventsAdminLoading() => Center(
-        child: CircularProgressIndicator(semanticsLabel: strings.loading),
+        child: RealmSpinner(semanticsLabel: strings.loading),
       ),
       EventsAdminFailure(:final error) => Center(
         child: Column(
@@ -105,7 +103,7 @@ class EventsLoaded extends StatelessWidget {
             Text(strings.explain(error), textAlign: .center),
             eventsControl(
               'retry_button',
-              (key) => FilledButton(
+              (key) => RealmButton(
                 key: key,
                 onPressed: context.read<EventsAdminCubit>().load,
                 child: Text(strings.retry),

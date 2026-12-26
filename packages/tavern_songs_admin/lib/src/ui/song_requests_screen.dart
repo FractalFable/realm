@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -23,15 +24,12 @@ class SongRequestsScreen extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(
-            strings.title,
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
+          child: Text(strings.title, style: context.texts.heading),
         ),
         Expanded(
           child: switch (cubit.state) {
             SongRequestsLoading() => Center(
-              child: CircularProgressIndicator(semanticsLabel: strings.loading),
+              child: RealmSpinner(semanticsLabel: strings.loading),
             ),
             SongRequestsFailure(:final error) => _Failure(
               text: strings.explain(error),
@@ -58,7 +56,7 @@ class SongRequestsScreen extends StatelessWidget {
       for (final request in ready.requests.reversed)
         if (request.status != .waiting) request,
     ];
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     Widget card(SongRequestDto request) => _RequestCard(
       key: ValueKey('tavern_songs_${request.id}'),
       request: request,
@@ -79,7 +77,7 @@ class SongRequestsScreen extends StatelessWidget {
                   liveRegion: true,
                   child: Text(
                     strings.outdated,
-                    style: TextStyle(color: colorScheme.error),
+                    style: TextStyle(color: colors.danger),
                   ),
                 ),
               ),
@@ -96,7 +94,7 @@ class SongRequestsScreen extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 16, bottom: 8),
                 child: Semantics(
                   header: true,
-                  child: Text(strings.decided, style: textTheme.titleMedium),
+                  child: Text(strings.decided, style: texts.name),
                 ),
               ),
             ...decided.map(card),
@@ -120,21 +118,19 @@ class _RequestCard extends StatelessWidget {
   final SongRequestsStrings strings;
 
   Future<void> _decide(BuildContext context, SongRequestStatus status) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final error = await context.read<SongRequestsCubit>().setStatus(
       request.id,
       status,
     );
-    if (error != null && messenger.mounted) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(strings.explain(error))));
+    if (error != null) {
+      toasts.show(strings.explain(error));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     final SongDto(:title, :artist) = request.song;
     final isWaiting = request.status == .waiting;
     Widget button(
@@ -149,12 +145,12 @@ class _RequestCard extends StatelessWidget {
       return Semantics(
         identifier: id,
         child: isMain
-            ? FilledButton(
+            ? RealmButton(
                 key: ValueKey('${status.name} ${request.id}'),
                 onPressed: onPressed,
                 child: text,
               )
-            : TextButton(
+            : RealmButton.quiet(
                 key: ValueKey('${status.name} ${request.id}'),
                 onPressed: onPressed,
                 child: text,
@@ -162,7 +158,7 @@ class _RequestCard extends StatelessWidget {
       );
     }
 
-    return Card.outlined(
+    return RealmCard(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -176,14 +172,14 @@ class _RequestCard extends StatelessWidget {
               mainAxisSize: .min,
               crossAxisAlignment: .start,
               children: [
-                Text(title, style: textTheme.titleMedium),
+                Text(title, style: texts.name),
                 if (artist != null) Text(artist),
                 Text(
                   [
                     if (!isWaiting) strings.status(request.status),
                     strings.origin(request),
                   ].join(' · '),
-                  style: textTheme.bodySmall,
+                  style: texts.small,
                 ),
               ],
             ),
@@ -224,7 +220,7 @@ class _Failure extends StatelessWidget {
         Semantics(liveRegion: true, child: Text(text, textAlign: .center)),
         Semantics(
           identifier: 'tavern_songs_retry_button',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('tavern_songs_retry_button'),
             onPressed: onRetry,
             child: Text(retry),

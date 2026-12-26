@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -46,12 +46,12 @@ class GameView extends StatelessWidget {
                         question == null
                             ? strings.quiz
                             : strings.progress(game.number, game.count),
-                        style: Theme.of(context).textTheme.headlineSmall,
+                        style: context.texts.heading,
                       ),
                     ),
                     triviaControl(
                       'end_button',
-                      (key) => TextButton(
+                      (key) => RealmButton.quiet(
                         key: key,
                         onPressed: isBusy ? null : () => _end(context, strings),
                         child: Text(strings.end),
@@ -80,7 +80,7 @@ class GameView extends StatelessWidget {
         const SizedBox(height: 8),
         triviaControl(
           'advance_button',
-          (key) => FilledButton(
+          (key) => RealmButton(
             key: key,
             onPressed: isBusy
                 ? null
@@ -120,13 +120,13 @@ class _QuestionView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = TriviaHostStrings.of(context);
-    final texts = Theme.of(context).textTheme;
+    final texts = context.texts;
     final isOpen = game.phase == .question;
     return Column(
       crossAxisAlignment: .stretch,
       children: [
         const SizedBox(height: 8),
-        Text(question.text.resolve(strings.name), style: texts.titleLarge),
+        Text(question.text.resolve(strings.name), style: texts.heading),
         const SizedBox(height: 16),
         if (isOpen) ...[
           Countdown(
@@ -136,9 +136,8 @@ class _QuestionView extends StatelessWidget {
               spacing: 8,
               children: [
                 ExcludeSemantics(
-                  child: LinearProgressIndicator(
+                  child: RealmProgressBar(
                     value: left.inMilliseconds / question.limit.inMilliseconds,
-                    minHeight: 8,
                   ),
                 ),
                 Text(
@@ -154,16 +153,16 @@ class _QuestionView extends StatelessWidget {
         ],
         Text(strings.answered(game.answered, game.teams)),
         for (final (index, answer) in question.answers.indexed)
-          ListTile(
+          RealmTile(
             key: ValueKey('tavern_trivia_host_answer_$index'),
-            contentPadding: EdgeInsets.zero,
+            padding: EdgeInsets.zero,
             leading: index == question.correct
                 ? Icon(
-                    Icons.check_circle,
-                    color: Theme.of(context).colorScheme.primary,
+                    RealmIcons.checkCircleFilled,
+                    color: context.colors.brand,
                     semanticLabel: strings.rightAnswer,
                   )
-                : const Icon(Icons.circle_outlined),
+                : const Icon(RealmIcons.circle),
             title: Text(answer.resolve(strings.name)),
             // Not before, or whoever looks over a shoulder sees the favorite.
             trailing: isOpen
@@ -172,7 +171,7 @@ class _QuestionView extends StatelessWidget {
                     strings.teams(question.picks.elementAtOrNull(index) ?? 0),
                   ),
           ),
-        if (isOpen) Text(strings.onlyYou, style: texts.bodySmall),
+        if (isOpen) Text(strings.onlyYou, style: texts.small),
       ],
     );
   }
@@ -195,14 +194,10 @@ class ScoreList extends StatelessWidget {
     return Column(
       crossAxisAlignment: .stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
-        ),
+        Semantics(header: true, child: Text(title, style: context.texts.name)),
         for (final score in scores)
-          ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
+          RealmTile(
+            padding: EdgeInsets.zero,
             leading: Text('${score.place}.'),
             title: Text(strings.table(score.table)),
             trailing: Text(strings.points(score.points)),

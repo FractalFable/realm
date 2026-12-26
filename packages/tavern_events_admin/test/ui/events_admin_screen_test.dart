@@ -1,7 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_events_admin/src/ui/events_admin_strings.dart';
@@ -45,7 +45,7 @@ void main() {
     await tester.enterText(control('ends_field'), '1.30');
     await tap(tester, 'day_button');
     await tester.tap(find.text('31'));
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Choose'));
     await tester.pumpAndSettle();
     await tap(tester, 'published_switch');
     repository.errors.add(full);
@@ -225,7 +225,7 @@ void main() {
     repository.errors.add(forbidden);
     await tap(tester, 'save_button');
     expect(control('save_dialog'), findsNothing);
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byKey(const ValueKey('realm_toast')), findsNothing);
   });
 
   testWidgets('can retry, and speaks Slovenian', (tester) async {
