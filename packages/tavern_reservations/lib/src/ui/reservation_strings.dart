@@ -107,6 +107,174 @@ enum ReservationStrings {
         'Strežnik ni dosegljiv. Pošljite znova; rezervacije ne bomo dobili '
         'dvakrat.',
     failed: 'Nekaj je šlo narobe. Poskusite znova.',
+  ),
+  de(
+    open: 'Tisch reservieren',
+    title: 'Reservierungen',
+    back: 'Zurück',
+    waitingShort: 'Reservierung gesendet',
+    acceptedShort: 'Tisch reserviert',
+    yours: 'Ihre Reservierungen',
+    requested: 'Wartet auf die Antwort unseres Personals',
+    accepted: 'Bestätigt. Bis dann!',
+    declined: 'Leider haben wir zu dieser Zeit keinen Tisch frei',
+    cancelled: 'Storniert',
+    arrived: 'Sie sind da. Willkommen!',
+    lost:
+        'Ihre Reservierung ist vielleicht nicht angekommen. Bitte senden Sie '
+        'sie noch einmal, oder rufen Sie uns an.',
+    follow:
+        'Die Antwort erscheint hier, in diesem Browser. Wenn etwas unklar '
+        'ist, rufen wir Sie an.',
+    cancel: 'Stornieren',
+    cancelTitle: 'Diese Reservierung stornieren?',
+    cancelYes: 'Stornieren',
+    cancelNo: 'Behalten',
+    another: 'Noch einen Tisch reservieren',
+    loading: 'Zeiten werden geladen',
+    noDays:
+        'Sie können gerade keinen Tisch reservieren. Bitte rufen Sie uns an.',
+    day: 'Tag',
+    time: 'Uhrzeit',
+    guests: 'Anzahl der Personen',
+    more: 'Mehr als $maxReservationGuests? Bitte rufen Sie uns an.',
+    name: 'Ihr Name',
+    phone: 'Telefonnummer',
+    note: 'Sollten wir noch etwas wissen?',
+    noteHelp: 'Zum Beispiel ein Hochstuhl. Sie können das Feld leer lassen.',
+    privacy:
+        'Nur unser Personal sieht Ihren Namen und Ihre Telefonnummer. Wir '
+        'löschen beides bald nach Ihrem Besuch.',
+    choose: 'Bitte auswählen.',
+    badName: 'Bitte geben Sie einen kurzen Namen ein.',
+    badPhone:
+        'Bitte geben Sie eine Telefonnummer ein, zum Beispiel '
+        '+1 555 010 0123.',
+    badNote: 'Bitte schreiben Sie höchstens $maxOrderNoteLength Zeichen.',
+    send: 'Reservierung senden',
+    sending: 'Wird gesendet',
+    retry: 'Noch einmal versuchen',
+    notThen: 'Diese Zeit ist nicht mehr frei. Bitte wählen Sie eine andere.',
+    busy:
+        'Wir nehmen hier gerade keine weiteren Reservierungen an. Bitte rufen '
+        'Sie uns an.',
+    tooOften:
+        'Das war sehr viel auf einmal. Bitte versuchen Sie es in einer Minute '
+        'noch einmal.',
+    cannotCancel:
+        'Sie können hier nicht mehr stornieren. Bitte rufen Sie uns an.',
+    cancelUnreachable:
+        'Der Server ist nicht erreichbar. Bitte versuchen Sie es noch einmal.',
+    unreachable:
+        'Der Server ist nicht erreichbar. Senden Sie die Reservierung noch '
+        'einmal; wir bekommen sie nie doppelt.',
+    failed: 'Etwas ist schiefgegangen. Bitte versuchen Sie es noch einmal.',
+  ),
+  it(
+    open: 'Prenota un tavolo',
+    title: 'Prenotazioni',
+    back: 'Indietro',
+    waitingShort: 'Prenotazione inviata',
+    acceptedShort: 'Tavolo prenotato',
+    yours: 'Le tue prenotazioni',
+    requested: 'In attesa di risposta dal nostro personale',
+    accepted: 'Confermata. A presto!',
+    declined: 'Purtroppo per quell’ora non abbiamo un tavolo',
+    cancelled: 'Annullata',
+    arrived: 'Sei qui. Ti diamo il benvenuto!',
+    lost:
+        'Forse la tua prenotazione non ci è arrivata. Inviala di nuovo o '
+        'chiamaci.',
+    follow:
+        'La risposta appare qui, in questo browser. Se qualcosa non è chiaro, '
+        'ti chiamiamo noi.',
+    cancel: 'Annulla',
+    cancelTitle: 'Annullare questa prenotazione?',
+    cancelYes: 'Annulla la prenotazione',
+    cancelNo: 'Mantienila',
+    another: 'Prenota un altro tavolo',
+    loading: 'Caricamento degli orari',
+    noDays: 'Al momento non puoi prenotare un tavolo. Chiamaci.',
+    day: 'Giorno',
+    time: 'Ora',
+    guests: 'Numero di persone',
+    more: 'Più di $maxReservationGuests persone? Chiamaci.',
+    name: 'Il tuo nome',
+    phone: 'Numero di telefono',
+    note: 'C’è altro che dobbiamo sapere?',
+    noteHelp: 'Per esempio un seggiolone. Puoi lasciarlo vuoto.',
+    privacy:
+        'Solo il nostro personale vede il tuo nome e il tuo numero di '
+        'telefono. Li cancelliamo poco dopo la tua visita.',
+    choose: 'Scegli un’opzione.',
+    badName: 'Inserisci un nome breve.',
+    badPhone: 'Inserisci un numero di telefono, per esempio +1 555 010 0123.',
+    badNote: 'Scrivi al massimo $maxOrderNoteLength caratteri.',
+    send: 'Invia la prenotazione',
+    sending: 'Invio in corso',
+    retry: 'Riprova',
+    notThen: 'Questo orario non è più libero. Scegline un altro.',
+    busy: 'Al momento non accettiamo altre prenotazioni qui. Chiamaci.',
+    tooOften: 'Troppe richieste in poco tempo. Riprova tra un minuto.',
+    cannotCancel: 'Qui non puoi più annullare. Chiamaci.',
+    cancelUnreachable: 'Il server non è raggiungibile. Riprova.',
+    unreachable:
+        'Il server non è raggiungibile. Invia di nuovo la prenotazione; non '
+        'la riceveremo due volte.',
+    failed: 'Qualcosa è andato storto. Riprova.',
+  ),
+  hr(
+    open: 'Rezervirajte stol',
+    title: 'Rezervacije',
+    back: 'Natrag',
+    waitingShort: 'Rezervacija poslana',
+    acceptedShort: 'Stol rezerviran',
+    yours: 'Vaše rezervacije',
+    requested: 'Čeka odgovor našeg osoblja',
+    accepted: 'Potvrđeno. Vidimo se!',
+    declined: 'Nažalost, tada nemamo stol za vas',
+    cancelled: 'Otkazano',
+    arrived: 'Tu ste. Dobro došli!',
+    lost:
+        'Vaša rezervacija možda nije stigla do nas. Pošaljite je ponovno ili '
+        'nas nazovite.',
+    follow:
+        'Odgovor će se pojaviti ovdje, u ovom pregledniku. Ako nešto bude '
+        'nejasno, nazvat ćemo vas.',
+    cancel: 'Otkaži',
+    cancelTitle: 'Želite li otkazati ovu rezervaciju?',
+    cancelYes: 'Otkaži',
+    cancelNo: 'Zadrži',
+    another: 'Rezervirajte još jedan stol',
+    loading: 'Učitavanje termina',
+    noDays: 'Stol trenutačno nije moguće rezervirati. Nazovite nas.',
+    day: 'Dan',
+    time: 'Vrijeme',
+    guests: 'Broj osoba',
+    more: 'Ima vas više od $maxReservationGuests? Nazovite nas.',
+    name: 'Vaše ime',
+    phone: 'Telefonski broj',
+    note: 'Trebamo li znati još nešto?',
+    noteHelp: 'Na primjer dječja stolica. Možete ostaviti prazno.',
+    privacy:
+        'Vaše ime i telefonski broj vidi samo naše osoblje. Brišemo ih ubrzo '
+        'nakon vašeg posjeta.',
+    choose: 'Odaberite.',
+    badName: 'Unesite kratko ime.',
+    badPhone: 'Unesite telefonski broj, na primjer +1 555 010 0123.',
+    badNote: 'Najveći broj znakova je $maxOrderNoteLength.',
+    send: 'Pošalji rezervaciju',
+    sending: 'Slanje',
+    retry: 'Pokušaj ponovno',
+    notThen: 'Ovaj termin više nije slobodan. Odaberite drugi.',
+    busy: 'Ovdje trenutačno ne primamo nove rezervacije. Nazovite nas.',
+    tooOften: 'To je bilo previše odjednom. Pokušajte ponovno za minutu.',
+    cannotCancel: 'Ovdje više ne možete otkazati. Nazovite nas.',
+    cancelUnreachable: 'Poslužitelj nije dostupan. Pokušajte ponovno.',
+    unreachable:
+        'Poslužitelj nije dostupan. Pošaljite ponovno; rezervaciju nećemo '
+        'dobiti dvaput.',
+    failed: 'Nešto je pošlo po zlu. Pokušajte ponovno.',
   );
 
   const ReservationStrings({
@@ -206,6 +374,9 @@ enum ReservationStrings {
   static const _days = {
     en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     sl: ['pon.', 'tor.', 'sre.', 'čet.', 'pet.', 'sob.', 'ned.'],
+    de: ['Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.', 'So.'],
+    it: ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'],
+    hr: ['pon.', 'uto.', 'sri.', 'čet.', 'pet.', 'sub.', 'ned.'],
   };
   static const _months = [
     ...['January', 'February', 'March', 'April', 'May', 'June', 'July'],
@@ -218,6 +389,9 @@ enum ReservationStrings {
     return switch (this) {
       en => '$day ${date.day} ${_months[date.month - 1]}',
       sl => '$day ${date.day}. ${date.month}.',
+      de => '$day, ${date.day}.${date.month}.',
+      it => '$day ${date.day}/${date.month}',
+      hr => '$day, ${date.day}. ${date.month}.',
     };
   }
 
@@ -233,6 +407,13 @@ enum ReservationStrings {
       2 => '$count osebi',
       3 || 4 => '$count osebe',
       _ => '$count oseb',
+    },
+    de => count == 1 ? '1 Person' : '$count Personen',
+    it => count == 1 ? '1 persona' : '$count persone',
+    hr => switch ((count % 10, count % 100)) {
+      (_, 12 || 13 || 14) => '$count osoba',
+      (2 || 3 || 4, _) => '$count osobe',
+      _ => '$count osoba',
     },
   };
 

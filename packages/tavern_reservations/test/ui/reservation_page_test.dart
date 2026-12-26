@@ -8,6 +8,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_reservations/src/ui/reservation_strings.dart';
 import 'package:tavern_reservations/tavern_reservations.dart';
 
 void main() {
@@ -303,16 +304,44 @@ void main() {
     expect(find.textContaining('Please call us'), findsOneWidget);
   });
 
-  testWidgets('speaks Slovenian', (tester) async {
-    await pump(tester, language: 'sl');
-    await tap(tester, key('button'));
-    await choose(tester, 'day', 'pet. 19. 6.');
-    await choose(tester, 'time', '19:00');
-    await tester.enterText(key('name_field'), 'Ana');
-    await tester.enterText(key('phone_field'), '555 010 0123');
-    await tap(tester, key('send_button'));
-    expect(find.text('pet. 19. 6., 19:00 · 2 osebi'), findsOneWidget);
-    await leave(tester);
+  for (final (GuestLanguage(name: language), day, people) in const [
+    (GuestLanguage.en, 'Fri 19 June', '2 people'),
+    (GuestLanguage.sl, 'pet. 19. 6.', '2 osebi'),
+    (GuestLanguage.de, 'Fr., 19.6.', '2 Personen'),
+    (GuestLanguage.it, 'ven 19/6', '2 persone'),
+    (GuestLanguage.hr, 'pet., 19. 6.', '2 osobe'),
+  ]) {
+    testWidgets('speaks $language on a small phone', (tester) async {
+      await pump(tester, language: language, size: const Size(320, 568));
+      await tap(tester, key('button'));
+      await tap(tester, key('send_button'));
+      await choose(tester, 'day', day);
+      await choose(tester, 'time', '19:00');
+      await tester.enterText(key('name_field'), 'Ana');
+      await tester.enterText(key('phone_field'), '555 010 0123');
+      await tap(tester, key('send_button'));
+      expect(find.text('$day, 19:00 · $people'), findsOneWidget);
+      await leave(tester);
+    });
+  }
+
+  test('has texts for every language, and counts people in it', () {
+    expect(ReservationStrings.values.asNameMap().keys, [
+      for (final language in GuestLanguage.values) language.name,
+    ]);
+    String people(GuestLanguage language, int count) =>
+        ReservationStrings.fromCode(language.name).people(count);
+    expect(people(.de, 1), '1 Person');
+    expect(people(.it, 1), '1 persona');
+    expect(
+      [
+        for (final count in const [1, 2, 4, 5, 12, 21, 22]) people(.hr, count),
+      ],
+      [
+        ...['1 osoba', '2 osobe', '4 osobe', '5 osoba'],
+        ...['12 osoba', '21 osoba', '22 osobe'],
+      ],
+    );
   });
 
   for (final (brightness, seed, size) in const [
