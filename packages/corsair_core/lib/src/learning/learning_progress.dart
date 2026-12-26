@@ -161,13 +161,20 @@ class LearningCourse {
   /// If two packs have a path with the same ID, the first one counts.
   LearningCourse(CardCatalog catalog, Iterable<LearningPath> paths)
     : _catalog = catalog,
-      plans = List.unmodifiable(
-        {
-          for (final path in paths.toList().reversed)
-            if (path.problems(catalog).isEmpty)
-              path.id: LearningPlan(path, catalog),
-        }.values.toList().reversed,
-      );
+      plans = List.unmodifiable(_plansOf(catalog, paths));
+
+  static Iterable<LearningPlan> _plansOf(
+    CardCatalog catalog,
+    Iterable<LearningPath> paths,
+  ) {
+    final plans = <String, LearningPlan>{};
+    for (final path in paths) {
+      if (!plans.containsKey(path.id) && path.problems(catalog).isEmpty) {
+        plans[path.id] = LearningPlan(path, catalog);
+      }
+    }
+    return plans.values;
+  }
 
   final CardCatalog _catalog;
 

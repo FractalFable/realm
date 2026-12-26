@@ -629,10 +629,7 @@ class CardPackManifest {
         for (final raw in (rawFormats as List<Object?>?) ?? const [])
           GameFormat.fromJson(_castMap(raw)),
       ],
-      learning: [
-        for (final raw in json['learning'] as List<Object?>? ?? const [])
-          LearningPath.fromJson(_castMap(raw)),
-      ],
+      learning: LearningPath.listFromJson(json),
     );
   }
 

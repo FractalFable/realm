@@ -324,7 +324,7 @@ class _CorsairAppState extends State<CorsairApp> {
 
   LearningCubit _newLearningCubit(CardCatalog catalog) => LearningCubit(
     course: LearningCourse(catalog, learningPathsOf(catalog)),
-    store: LearningStore(_modeStorage),
+    store: LearningStore(_modeStorage, packId: learningPackOf(catalog)),
   );
 
   List<SoloMode> get _soloModes => [

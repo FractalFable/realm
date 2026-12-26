@@ -15,6 +15,39 @@ const int maxNewCardsPerStep = 3;
 /// Fewest different cards to start with.
 const int _firstCards = 3;
 
+/// Runs [read], and says that [field] is wrong if it fails. The names of nested
+/// fields add up, as in `learning[0].deck`.
+T _read<T>(String field, T Function() read) {
+  try {
+    return read();
+  } on _WrongField catch (error) {
+    throw _WrongField('$field.${error.field}');
+    // The casts of the decoders fail with a TypeError.
+    // ignore: avoid_catching_errors
+  } on TypeError {
+    throw _WrongField(field);
+  }
+}
+
+List<T> _readList<T, J extends Object>(
+  Map<String, Object?> json,
+  String field,
+  T Function(J json) decode,
+) {
+  final raw = _read(field, () => json[field] as List<Object?>? ?? const []);
+  return [
+    for (final (index, item) in raw.indexed)
+      _read('$field[$index]', () => decode(item! as J)),
+  ];
+}
+
+class _WrongField extends FormatException {
+  const _WrongField(this.field)
+    : super('"$field" is missing or has the wrong type.');
+
+  final String field;
+}
+
 /// A trade that makes a finished deck better.
 @immutable
 class LearningUpgrade {
@@ -28,8 +61,8 @@ class LearningUpgrade {
   /// Decodes what [toJson] wrote.
   factory LearningUpgrade.fromJson(Map<String, Object?> json) =>
       LearningUpgrade(
-        cards: _entries(json['cards']),
-        replaces: _entries(json['replaces']),
+        cards: _read('cards', () => _entries(json['cards'])),
+        replaces: _read('replaces', () => _entries(json['replaces'])),
       );
 
   /// What comes in.
@@ -89,25 +122,30 @@ class LearningPath {
        rivals = List.unmodifiable(rivals),
        notes = Map.unmodifiable(notes);
 
-  /// Decodes what [toJson] wrote.
+  /// Decodes what [toJson] wrote. Throws a [FormatException] that names the
+  /// wrong field, because people write paths by hand.
   factory LearningPath.fromJson(Map<String, Object?> json) => LearningPath(
-    id: json['id']! as String,
-    deck: DeckList.fromJson(json['deck']! as Map<String, Object?>),
-    summary: json['summary'] as String? ?? '',
-    upgrades: [
-      for (final raw in json['upgrades'] as List<Object?>? ?? const [])
-        LearningUpgrade.fromJson(raw! as Map<String, Object?>),
-    ],
-    rivals: [
-      for (final raw in json['rivals'] as List<Object?>? ?? const [])
-        raw! as String,
-    ],
-    notes: {
-      for (final MapEntry(:key, :value)
-          in (json['notes'] as Map<String, Object?>? ?? const {}).entries)
-        key.trim().toUpperCase(): value! as String,
-    },
+    id: _read('id', () => json['id']! as String),
+    deck: _read(
+      'deck',
+      () => DeckList.fromJson(json['deck']! as Map<String, Object?>),
+    ),
+    summary: _read('summary', () => json['summary'] as String? ?? ''),
+    upgrades: _readList(json, 'upgrades', LearningUpgrade.fromJson),
+    rivals: _readList<String, String>(json, 'rivals', (id) => id),
+    notes: _read(
+      'notes',
+      () => {
+        for (final MapEntry(:key, :value)
+            in (json['notes'] as Map<String, Object?>? ?? const {}).entries)
+          key.trim().toUpperCase(): value! as String,
+      },
+    ),
   );
+
+  /// Decodes the `learning` of a card pack [json].
+  static List<LearningPath> listFromJson(Map<String, Object?> json) =>
+      _readList(json, 'learning', LearningPath.fromJson);
 
   /// Name in the saved progress, so it must not change.
   final String id;

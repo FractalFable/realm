@@ -10,6 +10,12 @@ List<LearningPath> learningPathsOf(CardCatalog catalog) =>
     ? buildLearningPaths()
     : catalog.manifest.learning;
 
+/// The pack that [learningPathsOf] takes the paths from, or `null` for the
+/// built-in ones. Two packs can both call a path `red`, so progress is kept for
+/// each on its own.
+String? learningPackOf(CardCatalog catalog) =>
+    catalog.packs.where((pack) => pack.learning.isNotEmpty).firstOrNull?.packId;
+
 /// A path for each color, which grows its starter deck and then improves it
 /// with the second built-in pack.
 ///

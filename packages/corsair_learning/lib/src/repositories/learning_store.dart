@@ -4,8 +4,11 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:realm_client/realm_client.dart';
 
 /// Keeps how far the player is on this device.
-class const LearningStore(final AppStorage _storage) {
-  static const String _name = 'learning_progress';
+///
+/// Each card pack with paths of its own, [packId], has progress of its own.
+class const LearningStore(final AppStorage _storage, {final String? packId}) {
+  String get _name =>
+      packId == null ? 'learning_progress' : 'learning_progress.$packId';
 
   /// What was kept, or a fresh start if there is nothing that this version can
   /// read.

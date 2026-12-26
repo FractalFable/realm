@@ -120,6 +120,15 @@ void main() {
     expect(onPath(cubit).stepIndex, 1);
   });
 
+  test('a card pack with the same path has progress of its own', () {
+    final cubit = open()..choosePath('red');
+    play(cubit, won: true);
+    final pack = LearningStore(storage, packId: 'mine');
+    expect(pack.load().hasStarted('red'), isFalse);
+    pack.save(LearningProgress(pathId: 'blue'));
+    expect(LearningStore(storage).load()['red'].stepsWon, 1);
+  });
+
   test('two tabs do not undo each other', () {
     final one = open()..choosePath('red');
     final two = open();

@@ -302,7 +302,7 @@ void main() {
           ],
           rivals: rivals,
         );
-    CardPackManifest parse(List<Object?> learning) => CardPackManifest.parse(
+    CardPackManifest parse(Object? learning) => CardPackManifest.parse(
       jsonEncode({
         ...buildStarterPackManifest().toJson(),
         'learning': learning,
@@ -310,7 +310,7 @@ void main() {
     );
 
     test('takes the place of the built-in ones', () {
-      final pack = parse([path('mine').toJson()]);
+      final pack = parse([path('mine').toJson(), path('last').toJson()]);
       final merged = CardCatalog.merge([
         pack,
         CardPackManifest(
@@ -318,16 +318,18 @@ void main() {
           name: 'More',
           version: '1',
           cards: const [],
-          learning: [path('mine'), path('other')],
+          learning: [path('other'), path('mine')],
         ),
       ]);
+      expect(learningPackOf(merged), pack.packId);
+      expect(learningPackOf(catalog), isNull);
       expect(learningPathsOf(CardCatalog.fromManifest(pack)), pack.learning);
       expect(
         LearningCourse(
           merged,
           learningPathsOf(merged),
         ).plans.map((plan) => plan.path.id),
-        ['mine', 'other'],
+        ['mine', 'last', 'other'],
       );
       expect(
         jsonEncode(CardPackManifest.fromJson(pack.toJson()).toJson()),
@@ -337,16 +339,31 @@ void main() {
     });
 
     test('says what is wrong with them', () {
-      final wrong = <String, List<Object?>>{
+      final wrong = <String, Object?>{
+        '"learning" is missing': <String, Object?>{},
         'Two learning paths': [path('a').toJson(), path('a').toJson()],
         'Learning path "a/b"': [path('a/b').toJson()],
         'no rival "gone"': [
           path('a', rivals: ['gone']).toJson(),
         ],
-        'field type': [
+        '"learning[0].deck"': [
           {'id': 'a'},
         ],
-        'manifest': [3],
+        '"learning[1]"': [path('a').toJson(), 3],
+        '"learning[0].upgrades[0].replaces"': [
+          {
+            ...path('a').toJson(),
+            'upgrades': [
+              {'cards': <Object?>[]},
+            ],
+          },
+        ],
+        '"learning[0].rivals[0]"': [
+          {
+            ...path('a').toJson(),
+            'rivals': [1],
+          },
+        ],
       };
       for (final MapEntry(key: message, value: learning) in wrong.entries) {
         expect(
