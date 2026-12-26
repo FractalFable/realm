@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -29,26 +29,22 @@ void main() {
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(
       BlocProvider(
         key: UniqueKey(),
         create: (_) =>
             cubit = OrderEntryCubit(repository, onRefused: () {})
               ..updateTables(tables),
-        child: MaterialApp(
-          theme: buildRealmTheme(
-            AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-            brightness: brightness,
-          ),
+        child: RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+          brightness: brightness,
           locale: Locale(language),
           supportedLocales: const [Locale('en'), Locale('sl')],
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          builder: (_, child) => MediaQuery.withClampedTextScaling(
-            minScaleFactor: scale,
-            child: child!,
-          ),
-          home: Scaffold(
-            body: Center(child: OrderEntryButton(table: table)),
+          home: RealmPage(
+            child: Center(child: OrderEntryButton(table: table)),
           ),
         ),
       ),
@@ -65,7 +61,7 @@ void main() {
   }
 
   bool isEnabled(WidgetTester tester, String name) =>
-      tester.widget<FilledButton>(key(name)).onPressed != null;
+      tester.widget<RealmButton>(key(name)).onPressed != null;
 
   testWidgets('takes an order next to the menu', (tester) async {
     await pump(tester);
@@ -324,7 +320,7 @@ void main() {
     expect(key('back_button'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(RealmDialog), findsNothing);
     expect(key('item_lager'), findsOneWidget);
     menu.complete();
     await tester.pumpAndSettle();

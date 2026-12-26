@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/order_entry_cubit.dart';
@@ -39,15 +40,15 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
       return;
     }
     if (progress is! EntryUnsure && !cart.isEmpty) {
-      final isSure = await showDialog<bool>(
+      final isSure = await showRealmDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => RealmDialog(
           title: Text(strings.discardTitle),
           content: Text(strings.discardText),
           actions: [
             entryControl(
               'keep_button',
-              (key) => TextButton(
+              (key) => RealmButton.quiet(
                 key: key,
                 onPressed: () => Navigator.pop(context, false),
                 child: Text(strings.keep),
@@ -55,7 +56,7 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
             ),
             entryControl(
               'discard_button',
-              (key) => FilledButton(
+              (key) => RealmButton(
                 key: key,
                 onPressed: () => Navigator.pop(context, true),
                 child: Text(strings.discard),
@@ -109,14 +110,14 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
               unawaited(_leave());
             }
           },
-          child: Scaffold(
-            appBar: AppBar(
+          child: RealmPage(
+            topBar: RealmTopBar(
               leading: entryControl(
                 'close_button',
-                (key) => IconButton(
+                (key) => RealmIconButton(
                   key: key,
                   tooltip: strings.close,
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(RealmIcons.close),
                   onPressed: state.progress is EntrySending
                       ? null
                       : () => unawaited(_leave()),
@@ -127,7 +128,25 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
                 final table => strings.tableName(table.table),
               }),
             ),
-            body: SafeArea(
+            bottomBar: showsOrder || state.cart.isEmpty
+                ? null
+                : SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: entryControl(
+                        'order_button',
+                        (key) => RealmButton(
+                          key: key,
+                          onPressed: () => setState(() => _showsOrder = true),
+                          child: Text(
+                            strings.openOrder(state.cart),
+                            textAlign: .center,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+            child: SafeArea(
               child: Column(
                 crossAxisAlignment: .stretch,
                 children: [
@@ -140,9 +159,7 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
                             child: Text(
                               strings.tableGone,
                               key: const ValueKey('tavern_entry_table_gone'),
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
+                              style: TextStyle(color: context.colors.danger),
                             ),
                           )
                         : const SizedBox.shrink(),
@@ -155,7 +172,7 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
                           Expanded(
                             child: _menu(state, strings, isWide: isWide),
                           ),
-                        if (isWide) const VerticalDivider(width: 1),
+                        if (isWide) const RealmDivider.vertical(space: 1),
                         if (showsOrder)
                           Expanded(
                             child: EntryOrder(
@@ -170,24 +187,6 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
                 ],
               ),
             ),
-            bottomNavigationBar: showsOrder || state.cart.isEmpty
-                ? null
-                : SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: entryControl(
-                        'order_button',
-                        (key) => FilledButton(
-                          key: key,
-                          onPressed: () => setState(() => _showsOrder = true),
-                          child: Text(
-                            strings.openOrder(state.cart),
-                            textAlign: .center,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
           ),
         );
       },
@@ -204,7 +203,7 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
       header: isWide ? null : _table(state, strings),
     ),
     OrderEntry(isLoading: true) => Center(
-      child: CircularProgressIndicator(semanticsLabel: strings.loading),
+      child: RealmSpinner(semanticsLabel: strings.loading),
     ),
     _ => Center(
       child: SingleChildScrollView(
@@ -215,7 +214,7 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
             Text(strings.failed, textAlign: .center),
             entryControl(
               'menu_retry_button',
-              (key) => FilledButton(
+              (key) => RealmButton(
                 key: key,
                 onPressed: () =>
                     unawaited(context.read<OrderEntryCubit>().loadMenu()),
@@ -241,10 +240,10 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
           alignment: .centerLeft,
           child: entryControl(
             'back_button',
-            (key) => TextButton.icon(
+            (key) => RealmButton.quiet(
               key: key,
-              icon: const Icon(Icons.arrow_back),
-              label: Text(strings.back),
+              icon: const Icon(RealmIcons.arrowLeft),
+              child: Text(strings.back),
               onPressed: () => setState(() => _showsOrder = false),
             ),
           ),
@@ -263,31 +262,21 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
         .firstOrNull;
     return entryControl(
       'table_field',
-      (key) => InputDecorator(
-        decoration: InputDecoration(
-          labelText: strings.table,
-          enabled: state.canChange,
-          border: const OutlineInputBorder(),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-        ),
-        child: DropdownButton<BillTableDto>(
-          key: key,
-          value: chosen,
-          hint: Text(strings.chooseTable),
-          isExpanded: true,
-          itemHeight: null,
-          underline: const SizedBox.shrink(),
-          items: [
-            for (final table in tables)
-              DropdownMenuItem(
-                value: table,
-                child: Text(strings.tableName(table.table)),
-              ),
-          ],
-          onChanged: state.canChange
-              ? (table) => context.read<OrderEntryCubit>().chooseTable(table!)
-              : null,
-        ),
+      (key) => RealmSelect<BillTableDto>(
+        key: key,
+        value: chosen,
+        label: strings.table,
+        hint: strings.chooseTable,
+        options: [
+          for (final table in tables)
+            RealmOption(
+              value: table,
+              child: Text(strings.tableName(table.table)),
+            ),
+        ],
+        onChanged: state.canChange
+            ? (table) => context.read<OrderEntryCubit>().chooseTable(table)
+            : null,
       ),
     );
   }

@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/order_entry_cubit.dart';
@@ -26,29 +27,27 @@ class const OrderEntryButton({
     );
     return entryControl(
       'open_button',
-      (key) => FilledButton.icon(
+      (key) => RealmButton(
         key: key,
-        icon: Icon(isUnsure ? Icons.help_outline : Icons.add),
-        label: Text(isUnsure ? strings.check : strings.enter),
+        icon: Icon(isUnsure ? RealmIcons.question : RealmIcons.add),
         onPressed: hasTables ? () => unawaited(_open(context, strings)) : null,
+        child: Text(isUnsure ? strings.check : strings.enter),
       ),
     );
   }
 
   Future<void> _open(BuildContext context, OrderEntryStrings strings) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final cubit = context.read<OrderEntryCubit>()..open(table);
     // The page is above everything that this button can look things up in.
     final order = await Navigator.of(context).push(
-      MaterialPageRoute<OrderDto>(
+      RealmPageRoute<OrderDto>(
         builder: (_) =>
             BlocProvider.value(value: cubit, child: const OrderEntryPage()),
       ),
     );
-    if (order != null && messenger.mounted) {
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(strings.taken(order))));
+    if (order != null) {
+      toasts.show(strings.taken(order));
     }
   }
 }

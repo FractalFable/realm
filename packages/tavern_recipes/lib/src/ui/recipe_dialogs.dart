@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -10,19 +11,18 @@ Future<void> readRecipe(
   BuildContext context,
   RecipeDto recipe,
   MenuItemDto? item,
-) => showDialog(
+) => showRealmDialog(
   context: context,
   builder: (context) {
     final strings = RecipesStrings.of(context);
-    return AlertDialog(
+    return RealmDialog(
       key: const ValueKey('tavern_recipes_read_dialog'),
-      scrollable: true,
       title: Text(recipe.name),
       content: SizedBox(width: 560, child: RecipeText(recipe, item)),
       actions: [
         recipeControl(
           'close_button',
-          (key) => TextButton(
+          (key) => RealmButton.quiet(
             key: key,
             onPressed: () => Navigator.pop(context),
             child: Text(strings.close),
@@ -56,7 +56,7 @@ class RecipeText extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = RecipesStrings.of(context);
     // Large, because people read this while they work.
-    final text = Theme.of(context).textTheme.bodyLarge;
+    final text = context.texts.body;
     final allergens = [
       for (final allergen in Allergen.values)
         if (item?.allergens.contains(allergen) ?? false)
@@ -102,26 +102,25 @@ class RecipeText extends StatelessWidget {
     padding: const EdgeInsets.only(top: 16, bottom: 4),
     child: Semantics(
       header: true,
-      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+      child: Text(text, style: context.texts.name),
     ),
   );
 }
 
 /// Asks whether to delete the recipe called [name].
 Future<bool> confirmDelete(BuildContext context, String name) async {
-  final isSure = await showDialog<bool>(
+  final isSure = await showRealmDialog<bool>(
     context: context,
     builder: (context) {
       final strings = RecipesStrings.of(context);
-      return AlertDialog(
+      return RealmDialog(
         key: const ValueKey('tavern_recipes_delete_dialog'),
-        scrollable: true,
         title: Text('${strings.delete}: $name'),
         content: Text(strings.deleteQuestion),
         actions: [
           recipeControl(
             'cancel_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -129,7 +128,7 @@ Future<bool> confirmDelete(BuildContext context, String name) async {
           ),
           recipeControl(
             'confirm_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: () => Navigator.pop(context, true),
               child: Text(strings.delete),
