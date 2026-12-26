@@ -22,6 +22,7 @@ mkdirSync(pictures, { recursive: true });
 const email = 'ana@example.com';
 const password = 'seven calm harbors';
 const passphrase = 'quiet lanterns over moss';
+const emoji = 'Tomatoes 🍅 and 🌻, 👩‍🌾 ✓ 日本 Привет';
 const problems = [];
 
 const browser = await chromium.launch({
@@ -34,11 +35,16 @@ async function open(who, path = '', viewport = { width: 1280, height: 800 }) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: 'en-GB', ignoreHTTPSErrors: true });
   const page = await context.newPage();
   const sent = [];
+  const fonts = [];
   page.on('request', (request) => sent.push(request.postData() ?? ''));
+  page.on('response', (response) => {
+    const [, folder, font] = new URL(response.url()).pathname.split('/');
+    if (folder === 'fonts') fonts.push(`${response.status()} ${font}`);
+  });
   page.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
   page.on('console', (m) => {
     // Without a connection the browser says so, which is what that part tests.
-    if (m.type() === 'error' && !m.text().includes('ERR_INTERNET_DISCONNECTED')) problems.push(`${who}: ${m.text().slice(0, 600)}`);
+    if ((m.type() === 'error' || m.text().includes('Noto fonts')) && !m.text().includes('ERR_INTERNET_DISCONNECTED')) problems.push(`${who}: ${m.text().slice(0, 600)}`);
   });
   const start = async () => {
     const enable = page.locator('flt-semantics-placeholder');
@@ -79,7 +85,7 @@ async function open(who, path = '', viewport = { width: 1280, height: 800 }) {
     await page.waitForTimeout(100);
   };
   return {
-    page, context, sent, find, see, seeIn, tap, type,
+    page, context, sent, fonts, find, see, seeIn, tap, type,
     reload: async () => {
       await page.reload();
       await start();
@@ -122,8 +128,16 @@ async function write() {
   await desk.type('grimoire_text_b1', 'Plant čebulice in autumn');
   await desk.tap('grimoire_add_checklist_block');
   await desk.type('grimoire_text_todo-2', 'Buy soil');
+  await desk.tap('grimoire_add_text_block');
+  const font = desk.page.waitForResponse((r) => r.url().includes('/fonts/notocoloremoji/'), { timeout: 20_000 });
+  await desk.type('grimoire_text_note-3', emoji);
+  await font;
   await desk.see('Saved');
+  // Their fonts come from this server, and only those that the text needs.
+  await desk.page.waitForTimeout(1000); // For the picture: the first font is here, the others follow.
   await desk.shoot('4-note');
+  assert(desk.fonts.includes('200 notocoloremoji'), `no font for emoji: ${desk.fonts}`);
+  assert(desk.fonts.every((font) => font.startsWith('200 ')) && desk.fonts.length < 10, `fonts: ${desk.fonts}`);
 
   // Another device sees it, and what it changes is there on this one.
   const phone = await open('phone', '', { width: 390, height: 844 });

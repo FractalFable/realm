@@ -21,6 +21,7 @@ RUN for file in /realm/LICENSE /flutter/bin/cache/dart-sdk/LICENSE /root/.pub-ca
     printf '\n==== %s ====\n\n' "$(basename "$(dirname "$file")")" && cat "$file" || exit 1; \
   done > /out/LICENSES
 # Everything comes from this server, as the Caddyfile demands: no CDN.
+RUN apps/grimoire/tool/fetch_fonts.sh
 RUN (cd apps/grimoire && flutter build web --release --no-web-resources-cdn --no-wasm-dry-run --base-href /) \
   && find apps/grimoire/build/web \( -name '*.symbols' -o -name '*.map' \) -delete
 

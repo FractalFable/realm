@@ -38,3 +38,6 @@ config.local.json
 deploy/*/secrets/
 deploy/*/backups/
 deploy/*/branding/
+
+# Fonts that apps/grimoire/tool/fetch_fonts.sh loads
+apps/grimoire/web/fonts/*/
