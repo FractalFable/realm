@@ -314,4 +314,397 @@ void main() {
       expect(_key('corsair_hand_sheet'), findsNothing);
     },
   );
+
+  group('battle banner combat HUD', () {
+    ProjectedPlayerBoard boardWith(
+      ProjectedPlayerBoard base, {
+      List<CardInstance>? characters,
+      List<ProjectedLifeSlot>? life,
+    }) => ProjectedPlayerBoard(
+      seat: base.seat,
+      leader: base.leader,
+      characters: characters ?? base.characters,
+      stage: base.stage,
+      activeEnergy: base.activeEnergy,
+      restedEnergy: base.restedEnergy,
+      energyDeck: base.energyDeck,
+      trash: base.trash,
+      deckCount: base.deckCount,
+      handCount: base.handCount,
+      life: life ?? base.life,
+      visibleHand: base.visibleHand,
+    );
+
+    ProjectedGameState baseState(String matchId) {
+      final initial = GameEngine(catalog)
+          .createMatch(
+            matchId: matchId,
+            p1Deck: redDeck,
+            p2Deck: blueDeck,
+            seed: 17,
+          )
+          .valueOrNull!;
+      return projectGameState(initial, .p1);
+    }
+
+    testWidgets(
+      'shows counter math, lethal badge, and printed plus granted keywords',
+      (tester) async {
+        final repo = FakeMatchSessionRepository();
+        addTearDown(repo.dispose);
+        final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+        addTearDown(cubit.close);
+        await cubit.joinOnlineMatch(matchId: 'battle-hud-test');
+
+        final base = baseState('battle-hud-test');
+        final p2Titan = CardInstance(
+          instanceId: 'p2_titan',
+          cardId: 'EX01-049',
+        );
+        final p1Board = boardWith(base.p1, life: const []);
+        final p2Board = boardWith(base.p2, characters: [p2Titan]);
+
+        ProjectedGameState battleState({
+          required int sequence,
+          required int counterBonus,
+        }) => ProjectedGameState(
+          matchId: base.matchId,
+          turnNumber: 4,
+          firstPlayer: base.firstPlayer,
+          activePlayer: .p2,
+          phase: .main,
+          viewer: base.viewer,
+          p1: p1Board,
+          p2: p2Board,
+          sequence: sequence,
+          battle: ActiveBattle(
+            attackerSeat: .p2,
+            attackerInstanceId: 'p2_titan',
+            defenderSeat: .p1,
+            targetInstanceId: p1Board.leader.instanceId,
+            step: .counter,
+            counterPowerBonus: counterBonus,
+          ),
+          keywordModifiers: const [
+            KeywordModifier(
+              targetInstanceId: 'p2_titan',
+              keyword: .banish,
+              duration: .thisTurn,
+              sourceSeat: .p2,
+            ),
+          ],
+        );
+
+        repo.emit(
+          MatchSnapshotMessage(
+            state: battleState(sequence: base.sequence + 1, counterBonus: 0),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await pumpTable(tester, cubit);
+
+        expect(_key('corsair_battle_banner'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: _key('corsair_battle_outcome_badge'),
+            matching: find.text('Need +4000 to defend'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: _key('corsair_battle_lethal_badge'),
+            matching: find.text('LETHAL'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: _key('corsair_battle_kw_doubleAttack'),
+            matching: find.text('2x Attack'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: _key('corsair_battle_kw_banish'),
+            matching: find.text('Banish'),
+          ),
+          findsOneWidget,
+        );
+        expect(_key('corsair_battle_kw_evasive'), findsNothing);
+
+        // Tied at 8000 vs 8000 still hits.
+        repo.emit(
+          MatchSnapshotMessage(
+            state: battleState(sequence: base.sequence + 2, counterBonus: 3000),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: _key('corsair_battle_outcome_badge'),
+            matching: find.text('Need +1000 to defend'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: _key('corsair_battle_counter_badge'),
+            matching: find.text('+3000 Counter'),
+          ),
+          findsOneWidget,
+        );
+
+        // Ahead at 9000 vs 8000 defends.
+        repo.emit(
+          MatchSnapshotMessage(
+            state: battleState(sequence: base.sequence + 3, counterBonus: 4000),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: _key('corsair_battle_outcome_badge'),
+            matching: find.text('Defending (+1000)'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'shows blocker power and granted blockers, dispatches block, and suppresses on Evasive',
+      (tester) async {
+        final repo = FakeMatchSessionRepository();
+        addTearDown(repo.dispose);
+        final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+        addTearDown(cubit.close);
+        await cubit.joinOnlineMatch(matchId: 'battle-block-test');
+
+        final base = baseState('battle-block-test');
+        final p1Board = boardWith(
+          base.p1,
+          characters: [
+            CardInstance(instanceId: 'p1_blocker', cardId: 'EX01-010'),
+            CardInstance(instanceId: 'p1_granted', cardId: 'EX01-061'),
+          ],
+          life: const [
+            ProjectedLifeSlot(instanceId: 'p1_life_0', faceUp: false),
+          ],
+        );
+
+        ProjectedGameState blockState({
+          required int sequence,
+          required bool evasiveAttacker,
+        }) => ProjectedGameState(
+          matchId: base.matchId,
+          turnNumber: 3,
+          firstPlayer: base.firstPlayer,
+          activePlayer: .p2,
+          phase: .main,
+          viewer: base.viewer,
+          p1: p1Board,
+          p2: base.p2,
+          sequence: sequence,
+          battle: ActiveBattle(
+            attackerSeat: .p2,
+            attackerInstanceId: base.p2.leader.instanceId,
+            defenderSeat: .p1,
+            targetInstanceId: p1Board.leader.instanceId,
+            step: .block,
+          ),
+          keywordModifiers: [
+            const KeywordModifier(
+              targetInstanceId: 'p1_granted',
+              keyword: .blocker,
+              duration: .untilStartOfNextTurn,
+              sourceSeat: .p1,
+            ),
+            if (evasiveAttacker)
+              KeywordModifier(
+                targetInstanceId: base.p2.leader.instanceId,
+                keyword: .evasive,
+                duration: .thisTurn,
+                sourceSeat: .p2,
+              ),
+          ],
+        );
+
+        repo.emit(
+          MatchSnapshotMessage(
+            state: blockState(
+              sequence: base.sequence + 1,
+              evasiveAttacker: false,
+            ),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await pumpTable(tester, cubit);
+
+        expect(_key('corsair_battle_lethal_badge'), findsNothing);
+        expect(
+          find.descendant(
+            of: _key('corsair_block_p1_blocker'),
+            matching: find.text('Block: Shielded Cutlass (2000)'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: _key('corsair_block_p1_granted'),
+            matching: find.text('Block: Dusk Reaver (6000)'),
+          ),
+          findsOneWidget,
+        );
+
+        await tapKey(tester, 'corsair_block_p1_granted');
+        expect(repo.sentMessages, hasLength(1));
+        final sent = repo.sentMessages.single as SubmitMatchActionMessage;
+        expect(
+          sent.action,
+          isA<DeclareBlockerAction>().having(
+            (a) => a.blockerInstanceId,
+            'blockerInstanceId',
+            'p1_granted',
+          ),
+        );
+
+        // Evasive attacker suppresses all blocker buttons while keeping No Block.
+        repo.emit(
+          MatchSnapshotMessage(
+            state: blockState(
+              sequence: base.sequence + 2,
+              evasiveAttacker: true,
+            ),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: _key('corsair_battle_kw_evasive'),
+            matching: find.text('Evasive'),
+          ),
+          findsOneWidget,
+        );
+        expect(_key('corsair_block_p1_blocker'), findsNothing);
+        expect(_key('corsair_block_p1_granted'), findsNothing);
+        expect(_key('corsair_no_block'), findsOneWidget);
+      },
+    );
+
+    for (final (brightness, seed, size, label) in const [
+      (Brightness.light, 0xFF6B2D5C, Size(390, 844), 'light compact'),
+      (Brightness.dark, 0xFF0B6E4F, Size(1280, 800), 'dark expanded'),
+    ]) {
+      testWidgets('meets accessibility guidelines ($label)', (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final repo = FakeMatchSessionRepository();
+          addTearDown(repo.dispose);
+          final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+          addTearDown(cubit.close);
+          await cubit.joinOnlineMatch(matchId: 'battle-a11y-$label');
+
+          final base = baseState('battle-a11y-$label');
+          final p2Titan = CardInstance(
+            instanceId: 'p2_titan',
+            cardId: 'EX01-049',
+          );
+          final p1Board = boardWith(base.p1, life: const []);
+          final p2Board = boardWith(base.p2, characters: [p2Titan]);
+
+          ProjectedGameState battleState({
+            required int sequence,
+            required int counterBonus,
+          }) => ProjectedGameState(
+            matchId: base.matchId,
+            turnNumber: 4,
+            firstPlayer: base.firstPlayer,
+            activePlayer: .p2,
+            phase: .main,
+            viewer: base.viewer,
+            p1: p1Board,
+            p2: p2Board,
+            sequence: sequence,
+            battle: ActiveBattle(
+              attackerSeat: .p2,
+              attackerInstanceId: 'p2_titan',
+              defenderSeat: .p1,
+              targetInstanceId: p1Board.leader.instanceId,
+              step: .counter,
+              counterPowerBonus: counterBonus,
+            ),
+            keywordModifiers: const [
+              KeywordModifier(
+                targetInstanceId: 'p2_titan',
+                keyword: .banish,
+                duration: .thisTurn,
+                sourceSeat: .p2,
+              ),
+            ],
+          );
+
+          repo.emit(
+            MatchSnapshotMessage(
+              state: battleState(sequence: base.sequence + 1, counterBonus: 0),
+              p1Handle: 'Alpha',
+              p2Handle: 'Bravo',
+            ),
+          );
+          await pumpTable(
+            tester,
+            cubit,
+            brightness: brightness,
+            seed: seed,
+            size: size,
+          );
+          await tester.ensureVisible(_key('corsair_battle_banner'));
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+          // Verify Defending (+1000) leafSoft badge contrast as well.
+          repo.emit(
+            MatchSnapshotMessage(
+              state: battleState(
+                sequence: base.sequence + 2,
+                counterBonus: 4000,
+              ),
+              p1Handle: 'Alpha',
+              p2Handle: 'Bravo',
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.descendant(
+              of: _key('corsair_battle_outcome_badge'),
+              matching: find.text('Defending (+1000)'),
+            ),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+        } finally {
+          semantics.dispose();
+        }
+      });
+    }
+  });
 }

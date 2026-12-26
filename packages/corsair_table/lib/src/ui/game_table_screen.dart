@@ -2297,27 +2297,59 @@ class _BattleBanner extends StatelessWidget {
 
     final attackerFound = projected.findInPlay(battle.attackerInstanceId);
     final targetFound = projected.findInPlay(battle.targetInstanceId);
-    final attackerName = attackerFound == null
-        ? 'Attacker'
-        : catalog.require(attackerFound.$2.cardId).name;
-    final targetName = targetFound == null
-        ? 'Defender'
-        : catalog.require(targetFound.$2.cardId).name;
+    final attackerDef = attackerFound == null
+        ? null
+        : catalog.require(attackerFound.$2.cardId);
+    final targetDef = targetFound == null
+        ? null
+        : catalog.require(targetFound.$2.cardId);
+    final attackerName = attackerDef?.name ?? 'Attacker';
+    final targetName = targetDef?.name ?? 'Defender';
     final attackerPower = attackerFound == null
         ? 0
         : projected.effectivePower(attackerFound.$1, attackerFound.$2, catalog);
     final defenderPower = targetFound == null
         ? 0
         : projected.effectivePower(targetFound.$1, targetFound.$2, catalog);
+    final hasCombatants = attackerFound != null && targetFound != null;
+
+    final attackerKeywords = {
+      ...?attackerDef?.keywords,
+      if (attackerFound != null)
+        ...projected.grantedKeywordsFor(attackerFound.$2.instanceId),
+    };
+    final attackerCombatKeywords = [
+      for (final keyword in const <CardKeyword>[
+        .doubleAttack,
+        .banish,
+        .evasive,
+      ])
+        if (attackerKeywords.contains(keyword)) keyword,
+    ];
+    final isEvasiveAttack = attackerKeywords.contains(CardKeyword.evasive);
 
     final defenderBoard = projected.boardOf(battle.defenderSeat);
-    final blockers = [
-      for (final character in defenderBoard.characters)
-        if (!character.rested &&
-            character.instanceId != battle.targetInstanceId &&
-            catalog.require(character.cardId).hasKeyword(.blocker))
-          character,
-    ];
+    final isLethalAttack =
+        targetDef?.type == .leader && defenderBoard.life.isEmpty;
+    final blockers = isEvasiveAttack
+        ? const <CardInstance>[]
+        : [
+            for (final character in defenderBoard.characters)
+              if (!character.rested &&
+                  character.instanceId != battle.targetInstanceId &&
+                  (catalog.require(character.cardId).hasKeyword(.blocker) ||
+                      projected
+                          .grantedKeywordsFor(character.instanceId)
+                          .contains(CardKeyword.blocker)))
+                character,
+          ];
+
+    final isDefending = defenderPower > attackerPower;
+    final powerGap = attackerPower - defenderPower;
+    final neededCounter = powerGap % 1000 == 0 ? powerGap + 1000 : powerGap + 1;
+    final outcomeLabel = isDefending
+        ? 'Defending (+${defenderPower - attackerPower})'
+        : 'Need +$neededCounter to defend';
 
     return _BannerCard(
       key: const ValueKey('corsair_battle_banner'),
@@ -2346,11 +2378,35 @@ class _BattleBanner extends StatelessWidget {
                 background: colors.ground,
                 foreground: colors.ink,
               ),
+              if (hasCombatants)
+                _HeaderBadge(
+                  key: const ValueKey('corsair_battle_outcome_badge'),
+                  label: outcomeLabel,
+                  background: isDefending ? colors.leafSoft : colors.emberSoft,
+                  foreground: isDefending
+                      ? colors.onLeafSoft
+                      : colors.onEmberSoft,
+                ),
+              if (isLethalAttack)
+                _HeaderBadge(
+                  key: const ValueKey('corsair_battle_lethal_badge'),
+                  label: 'LETHAL',
+                  background: colors.danger,
+                  foreground: colors.onDanger,
+                ),
               if (battle.counterPowerBonus > 0)
                 _HeaderBadge(
+                  key: const ValueKey('corsair_battle_counter_badge'),
                   label: '+${battle.counterPowerBonus} Counter',
                   background: colors.emberSoft,
                   foreground: colors.onEmberSoft,
+                ),
+              for (final keyword in attackerCombatKeywords)
+                _HeaderBadge(
+                  key: ValueKey('corsair_battle_kw_${keyword.name}'),
+                  label: cardKeywordLabel(keyword),
+                  background: colors.brandSoft,
+                  foreground: colors.onBrandSoft,
                 ),
             ],
           ),
@@ -2361,17 +2417,21 @@ class _BattleBanner extends StatelessWidget {
               runSpacing: 8,
               children: [
                 for (final blocker in blockers)
-                  RealmButton.soft(
-                    key: ValueKey('corsair_block_${blocker.instanceId}'),
-                    onPressed: () => unawaited(
-                      cubit.submitAction(
-                        DeclareBlockerAction(
-                          blockerInstanceId: blocker.instanceId,
+                  Semantics(
+                    identifier: 'corsair_block_${blocker.instanceId}',
+                    child: RealmButton.soft(
+                      key: ValueKey('corsair_block_${blocker.instanceId}'),
+                      onPressed: () => unawaited(
+                        cubit.submitAction(
+                          DeclareBlockerAction(
+                            blockerInstanceId: blocker.instanceId,
+                          ),
                         ),
                       ),
-                    ),
-                    child: Text(
-                      'Block: ${catalog.require(blocker.cardId).name}',
+                      child: Text(
+                        'Block: ${catalog.require(blocker.cardId).name} '
+                        '(${projected.effectivePower(battle.defenderSeat, blocker, catalog)})',
+                      ),
                     ),
                   ),
                 Semantics(
