@@ -139,6 +139,53 @@ void main() {
     }
   });
 
+  test('upgrades are played against the rivals, with a better bot', () {
+    final plan = course.planOf('green')!;
+    expect(plan.path.rivals, hasLength(plan.path.upgrades.length));
+    for (var i = 0; i < plan.steps.length; i++) {
+      final upgrade = i - plan.growingSteps;
+      expect(
+        plan.steps[i].difficulty,
+        upgrade < 0 ? BotDifficulty.novice : BotDifficulty.standard,
+      );
+      if (upgrade >= 0) {
+        expect(course.opponentOf(plan, i).path.id, plan.path.rivals[upgrade]);
+      }
+    }
+    // The last one has the complete deck.
+    final last = course.matchOf(plan, plan.steps.length - 1, PathProgress());
+    expect(validateDeck(last.opponentDeck, catalog), isEmpty);
+    // A pack without that rival lets the others play.
+    final two = LearningCourse(catalog, [paths[1], paths[2]]);
+    final green = two.planOf('green')!;
+    expect(two.opponentOf(green, green.growingSteps).path.id, 'blue');
+  });
+
+  test('a bot as good as the opponent can win every step', () {
+    const games = 24;
+    for (final plan in course.plans) {
+      for (var i = 0; i < plan.steps.length; i++) {
+        final match = course.matchOf(plan, i, PathProgress());
+        var wins = 0;
+        for (var game = 0; game < games; game++) {
+          final isFirst = game.isEven;
+          final result = simulateMatch(
+            catalog,
+            first: isFirst ? match.deck : match.opponentDeck,
+            second: isFirst ? match.opponentDeck : match.deck,
+            seed: simulationSeed(i, game),
+            difficulty: match.difficulty,
+            terms: const MatchTerms(freeDecks: true),
+          );
+          wins += result.winner == (isFirst ? PlayerSeat.p1 : PlayerSeat.p2)
+              ? 1
+              : 0;
+        }
+        expect(wins / games, greaterThan(0.15), reason: match.name);
+      }
+    }
+  });
+
   test('what only the opponent does is told once, before that match', () {
     for (final plan in course.plans) {
       final known = <LearningIdea>{};
@@ -184,6 +231,11 @@ void main() {
           ),
         ],
       ),
+      LearningPath(
+        id: 'red',
+        deck: buildStarterDeck(.red),
+        rivals: const ['blue'],
+      ),
       redWith(
         deck: DeckList(name: '', leaderId: 'EX01-001', mainDeck: const []),
       ),
@@ -205,6 +257,7 @@ void main() {
       deck: buildStarterDeck(.red),
       summary: 'Attack early.',
       upgrades: [trade('EX02-003', 'EX01-009')],
+      rivals: const ['blue'],
       notes: const {'EX02-003': 'Attack with it early.'},
     );
     final json = jsonEncode(path.toJson());

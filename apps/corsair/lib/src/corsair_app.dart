@@ -4,6 +4,7 @@ import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_learning/corsair_learning.dart';
 import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_meta/corsair_meta.dart';
@@ -12,9 +13,11 @@ import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'mode_match.dart';
 import 'offline_repositories.dart';
 import 'page_exit/ask_before_page_exit.dart'
     if (dart.library.js_interop) 'page_exit/ask_before_page_exit_web.dart';
@@ -38,6 +41,9 @@ export 'routes.dart'
 /// How wide a window is at least for a [RealmNavRail] instead of a
 /// [RealmNavBar].
 const double corsairMediumBreakpoint = 600;
+
+/// Where the unfinished match of the learning path is kept.
+const String _learningSlot = 'learning';
 
 /// Root Flutter shell for the Corsair online card battle simulator.
 ///
@@ -77,6 +83,9 @@ class _CorsairAppState extends State<CorsairApp> {
   late DeckBuilderCubit _deckBuilderCubit;
   late TableCubit _tableCubit;
   late MetaCubit _metaCubit;
+  late LearningCubit _learningCubit;
+  late final AppStorage _modeStorage =
+      widget.dependencies.storage ?? MemoryAppStorage();
   StreamSubscription<DeckBuilderState>? _decksSubscription;
 
   StreamSubscription<CatalogState>? _catalogSubscription;
@@ -129,6 +138,18 @@ class _CorsairAppState extends State<CorsairApp> {
                   _router.go(CorsairRoutes.replay, extra: replay),
               onOpenDeckBuilder: () => _router.go(CorsairRoutes.decks),
               onOpenSignIn: () => _router.go(CorsairRoutes.auth),
+              soloModes: _soloModes,
+            ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.learn,
+            builder: (context, _) => LearningScreen(
+              catalog: _activeCatalog,
+              cardBuilder: _learningCard,
+              unfinishedMatch: unfinishedModeMatch(_modeStorage, _learningSlot),
+              onPlay: (match) =>
+                  _router.go(CorsairRoutes.learnMatch, extra: match),
+              onSaveDeck: (deck) => unawaited(_saveDeck(context, deck)),
             ),
           ),
           GoRoute(
@@ -209,6 +230,13 @@ class _CorsairAppState extends State<CorsairApp> {
         },
       ),
       GoRoute(
+        path: CorsairRoutes.learnMatch,
+        // Without a chosen Leader there is nothing to play.
+        redirect: (_, _) =>
+            _learningCubit.match() == null ? CorsairRoutes.learn : null,
+        builder: (_, state) => _learningTable(state.extra),
+      ),
+      GoRoute(
         path: CorsairRoutes.playGoldfish,
         builder: (_, state) => _TableRouteScreen(
           launch: switch (state.extra) {
@@ -274,6 +302,7 @@ class _CorsairAppState extends State<CorsairApp> {
       localMatches: deps.localMatches,
     );
     _metaCubit = _newMetaCubit(_deckBuilderCubit);
+    _learningCubit = _newLearningCubit(_activeCatalog);
 
     _lifecycle = AppLifecycleListener(
       onResume: () => unawaited(_cardListsCubit.refresh()),
@@ -289,6 +318,72 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_deckBuilderCubit.load());
     unawaited(_lobbyCubit.load());
     unawaited(_cardListsCubit.load());
+  }
+
+  LearningCubit _newLearningCubit(CardCatalog catalog) => LearningCubit(
+    course: LearningCourse(catalog, buildLearningPaths()),
+    store: LearningStore(_modeStorage),
+  );
+
+  List<SoloMode> get _soloModes => [
+    if (_learningCubit.course.plans.isNotEmpty)
+      SoloMode(
+        name: 'learn',
+        icon: RealmIcons.compass,
+        label: 'Learning Path',
+        hint: 'New here? Learn the cards step by step and build your deck.',
+        onOpen: () => _router.go(CorsairRoutes.learn),
+      ),
+  ];
+
+  Widget _learningCard(CardDefinition card) => Builder(
+    builder: (context) => CorsairCardFrame(
+      card: card,
+      catalog: _activeCatalog,
+      compact: true,
+      onTap: () => unawaited(
+        CardDetailSheet.show(context, card: card, catalog: _activeCatalog),
+      ),
+    ),
+  );
+
+  /// The table for the match that the learning screen chose, which is [extra].
+  /// It is missing after the page was loaded again, and is an old one if the
+  /// player comes back to it with the browser.
+  Widget _learningTable(Object? extra) {
+    final open = _learningCubit.match()!;
+    final match = extra is LearningMatch ? extra : open;
+    return ModeMatchScreen(
+      storage: _modeStorage,
+      playerHandle: _resolvePlayerHandle(),
+      onlyContinues: extra == null || match.name != open.name,
+      match: ModeMatch(
+        name: match.name,
+        slot: _learningSlot,
+        catalog: _activeCatalog,
+        deck: match.deck,
+        opponentDeck: match.opponentDeck,
+        opponentName: _activeCatalog.require(match.opponentDeck.leaderId).name,
+        difficulty: match.difficulty,
+        terms: MatchTerms(
+          freeDecks: true,
+          p1: SeatTerms(extraCards: match.extraCards),
+        ),
+      ),
+      onEnded: (_, {required won}) =>
+          _learningCubit.matchEnded(match.name, won: won),
+      onLeave: () => _router.go(CorsairRoutes.learn),
+    );
+  }
+
+  Future<void> _saveDeck(BuildContext context, DeckList deck) async {
+    final toasts = RealmToasts.of(context);
+    final problem = await _deckBuilderCubit.addDeck(deck);
+    toasts.show(
+      problem == null
+          ? '"${deck.name}" is in your decks.'
+          : 'The deck was not saved. $problem',
+    );
   }
 
   /// A simulator that follows the saved decks of [decks].
@@ -329,6 +424,7 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_deckBuilderCubit.close());
     unawaited(_tableCubit.close());
     unawaited(_metaCubit.close());
+    unawaited(_learningCubit.close());
     widget.dependencies.onDispose?.call();
     super.dispose();
   }
@@ -348,6 +444,7 @@ class _CorsairAppState extends State<CorsairApp> {
     final oldDecks = _deckBuilderCubit;
     final oldTable = _tableCubit;
     final oldMeta = _metaCubit;
+    final oldLearning = _learningCubit;
     final deps = widget.dependencies;
     final nextCatalog = state.catalog;
     final nextDecks = DeckBuilderCubit(
@@ -365,10 +462,12 @@ class _CorsairAppState extends State<CorsairApp> {
       _deckBuilderCubit = nextDecks;
       _tableCubit = nextTable;
       _metaCubit = _newMetaCubit(nextDecks);
+      _learningCubit = _newLearningCubit(nextCatalog);
     });
     unawaited(oldDecks.close());
     unawaited(oldTable.close());
     unawaited(oldMeta.close());
+    unawaited(oldLearning.close());
     unawaited(nextDecks.load());
   }
 
@@ -501,6 +600,7 @@ class _CorsairAppState extends State<CorsairApp> {
           BlocProvider<DeckBuilderCubit>.value(value: _deckBuilderCubit),
           BlocProvider<TableCubit>.value(value: _tableCubit),
           BlocProvider<MetaCubit>.value(value: _metaCubit),
+          BlocProvider<LearningCubit>.value(value: _learningCubit),
         ],
         child: RealmApp.router(
           title: branding.name,
@@ -627,8 +727,10 @@ class _LobbyTabView extends StatefulWidget {
     required this.onOpenReplay,
     required this.onOpenDeckBuilder,
     required this.onOpenSignIn,
+    required this.soloModes,
   });
 
+  final List<SoloMode> soloModes;
   final void Function({DeckList? deck}) onPlaySolo;
   final void Function({
     required DeckList opponentDeck,
@@ -716,6 +818,7 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
       onPlayGoldfish: (deck) => widget.onPlayGoldfish(deck: _cardsOf(deck)),
       onContinueSolo: _hasSolo ? widget.onContinueSolo : null,
       onContinueGoldfish: _hasGoldfish ? widget.onContinueGoldfish : null,
+      soloModes: widget.soloModes,
     );
   }
 }

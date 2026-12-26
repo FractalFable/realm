@@ -55,8 +55,10 @@ class LearningPath {
     required this.deck,
     this.summary = '',
     List<LearningUpgrade> upgrades = const [],
+    List<String> rivals = const [],
     Map<String, String> notes = const {},
   }) : upgrades = List.unmodifiable(upgrades),
+       rivals = List.unmodifiable(rivals),
        notes = Map.unmodifiable(notes);
 
   /// Decodes what [toJson] wrote.
@@ -67,6 +69,10 @@ class LearningPath {
     upgrades: [
       for (final raw in json['upgrades'] as List<Object?>? ?? const [])
         LearningUpgrade.fromJson(raw! as Map<String, Object?>),
+    ],
+    rivals: [
+      for (final raw in json['rivals'] as List<Object?>? ?? const [])
+        raw! as String,
     ],
     notes: {
       for (final MapEntry(:key, :value)
@@ -88,6 +94,10 @@ class LearningPath {
   /// Upgrades of [deck], one per step.
   final List<LearningUpgrade> upgrades;
 
+  /// IDs of the paths that play against each of the [upgrades], in order. If
+  /// empty, all paths take turns, whether their decks are strong or weak.
+  final List<String> rivals;
+
   /// Advice on single cards, by card ID.
   final Map<String, String> notes;
 
@@ -98,6 +108,7 @@ class LearningPath {
     if (summary.isNotEmpty) 'summary': summary,
     if (upgrades.isNotEmpty)
       'upgrades': [for (final upgrade in upgrades) upgrade.toJson()],
+    if (rivals.isNotEmpty) 'rivals': rivals,
     if (notes.isNotEmpty) 'notes': notes,
   };
 
@@ -126,6 +137,9 @@ class LearningPath {
           problems.add('Upgrades take more ${entry.cardId} than there are.');
         }
       }
+    }
+    if (rivals.isNotEmpty && rivals.length != upgrades.length) {
+      problems.add('A path needs a rival for each upgrade, or none.');
     }
     for (final cardId in notes.keys) {
       if (catalog[cardId] == null) {
@@ -271,19 +285,15 @@ class LearningPlan {
       if (index == 2 && leader.abilities.isNotEmpty) LearningIdea.leaderAbility,
       for (final card in cards) ...learningIdeasOf(card),
     };
-    final isLast =
-        upgrade != null && index - growingSteps >= path.upgrades.length - 2;
     steps.add(
       LearningStep._(
         topic: topic,
         newCards: List.unmodifiable(cards),
         newIdeas: Set.unmodifiable(ideas.difference(_known)),
         upgrade: upgrade,
-        difficulty: isLast
-            ? .tactical
-            : index < 3
-            ? .novice
-            : .standard,
+        // Even two equal decks are far from equal if one of the players is a
+        // better bot, so that comes only when the deck is complete.
+        difficulty: upgrade == null ? .novice : .standard,
       ),
     );
     _known.addAll(ideas);
@@ -307,8 +317,11 @@ class LearningPlan {
   /// The deck of somebody else who learns this path and knows as much as a
   /// player at [index] of [other].
   DeckList deckLike(LearningPlan other, int index) {
-    if (index >= other.growingSteps) {
-      return deckAt(growingSteps + index - other.growingSteps);
+    final upgrade = index - other.growingSteps;
+    if (upgrade >= 0) {
+      // The bot has just become better, so its deck starts simple again.
+      final upgrades = other.path.upgrades.length;
+      return deckAt((upgrade + 1) * (growingSteps - 1) ~/ upgrades);
     }
     final topic = other.steps[index].topic;
     return _growingDeck({

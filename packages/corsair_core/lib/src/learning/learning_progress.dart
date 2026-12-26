@@ -167,8 +167,15 @@ class LearningCourse {
   LearningPlan? planOf(String? pathId) =>
       plans.where((plan) => plan.path.id == pathId).firstOrNull;
 
-  /// Who plays against [plan] at step [index]: the other paths take turns.
+  /// Who plays against [plan] at step [index]: its rival, or the other paths
+  /// take turns.
   LearningPlan opponentOf(LearningPlan plan, int index) {
+    final upgrade = index - plan.growingSteps;
+    if (upgrade >= 0 && plan.path.rivals.isNotEmpty) {
+      if (planOf(plan.path.rivals[upgrade]) case final rival?) {
+        return rival;
+      }
+    }
     if (plans.length == 1) {
       return plan;
     }

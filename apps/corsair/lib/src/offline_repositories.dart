@@ -61,6 +61,7 @@ final class CorsairDependencies {
     this.initialCatalog,
     this.matchRepository,
     this.localMatches,
+    this.storage,
     this.branding,
     this.sessionStatus,
     this.onDispose,
@@ -76,6 +77,7 @@ final class CorsairDependencies {
     CardListRepository? cardListRepository,
     MatchSessionRepository? matchRepository,
     LocalMatchStore? localMatches,
+    AppStorage? storage,
     AppBranding? branding,
   }) {
     final defaultCatalog = buildDefaultCorsairCatalog();
@@ -95,6 +97,7 @@ final class CorsairDependencies {
       cardListRepository: cardListRepository ?? FakeCardListRepository(),
       matchRepository: fakeMatch,
       localMatches: localMatches,
+      storage: storage,
       branding: branding,
       onDispose: () {
         if (lobbyRepository == null && fakeLobby is FakeLobbyRepository) {
@@ -165,6 +168,7 @@ final class CorsairDependencies {
       cardListRepository: cardLists,
       matchRepository: matchRepository,
       localMatches: localMatches,
+      storage: storage,
       branding: branding,
       sessionStatus: sessionStatus,
       onDispose: () {
@@ -200,6 +204,10 @@ final class CorsairDependencies {
   /// Where an unfinished solo match stays when the page closes, or `null` to
   /// forget it.
   final LocalMatchStore? localMatches;
+
+  /// Where the solo modes keep their progress and their unfinished matches, or
+  /// `null` to forget both with the page.
+  final AppStorage? storage;
 
   /// Optional white-label branding override (defaults to neutral Corsair).
   final AppBranding? branding;
