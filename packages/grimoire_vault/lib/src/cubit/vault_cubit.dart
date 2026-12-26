@@ -1,0 +1,404 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:grimoire_core/grimoire_core.dart';
+import 'package:grimoire_protocol/grimoire_protocol.dart';
+import 'package:meta/meta.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+
+import '../crypto/vault_crypto.dart';
+import '../repositories/encrypted_vault_store.dart';
+import '../repositories/outbox.dart';
+import '../repositories/vault_repository.dart';
+
+/// Why a form of the vault was refused.
+enum VaultProblem {
+  /// The passphrase does not open the vault.
+  wrongPassphrase,
+
+  /// The recovery key does not open the vault.
+  wrongRecoveryKey,
+
+  /// The new passphrase is too short.
+  tooShort,
+
+  /// The new passphrase is too long.
+  tooLong,
+
+  /// Everybody knows the new passphrase.
+  tooCommon,
+
+  /// The keys were changed somewhere else meanwhile.
+  changedElsewhere,
+
+  /// The server did not answer.
+  unreachable,
+
+  /// The server did not say whether it has the new keys. Until it does, either
+  /// the old or the new ones may count.
+  unsure,
+}
+
+/// How far the vault is open.
+@immutable
+sealed class VaultState {
+  const VaultState();
+}
+
+/// The server has not said yet whether there is a vault.
+final class VaultLoading extends VaultState {
+  /// Creates a loading state.
+  const VaultLoading();
+}
+
+/// The server could not say.
+final class VaultFailure extends VaultState {
+  /// Creates a failure.
+  const VaultFailure();
+}
+
+/// There is no vault yet.
+final class VaultMissing extends VaultState {
+  /// Creates a state that asks for a first passphrase.
+  const VaultMissing({this.isBusy = false, this.problem});
+
+  /// Whether the vault is being made.
+  final bool isBusy;
+
+  /// Why the last try failed.
+  final VaultProblem? problem;
+}
+
+/// The vault needs its passphrase or recovery key.
+final class VaultLocked extends VaultState {
+  /// Creates a locked state.
+  const VaultLocked({this.isBusy = false, this.problem});
+
+  /// Whether the vault is being opened.
+  final bool isBusy;
+
+  /// Why the last try failed.
+  final VaultProblem? problem;
+}
+
+/// The person has to write down the recovery key.
+///
+/// It is the only secret in a state, because the screen has to show it.
+final class VaultRecoveryKeyShown extends VaultState {
+  /// Creates a state that shows [recoveryKey].
+  const VaultRecoveryKeyShown(this.recoveryKey);
+
+  /// The key, in groups of 4 characters.
+  final String recoveryKey;
+
+  @override
+  String toString() => 'VaultRecoveryKeyShown';
+}
+
+/// The notes can be read.
+final class VaultOpen extends VaultState {
+  /// Creates an open state.
+  const VaultOpen(this.store);
+
+  /// The notes.
+  final LocalVaultStore store;
+}
+
+/// Sets up, opens, and locks the vault of whoever is signed in.
+///
+/// Passphrases and keys go through its methods and never into a log. The key
+/// lives until [lock] or [close].
+class VaultCubit(
+  final VaultRepository _repository,
+  final DeviceStorage _storage, {
+
+  /// Called when the server says that nobody is signed in.
+  final void Function()? _onSignedOut,
+  final DateTime Function() _now = DateTime.now,
+}) extends Cubit<VaultState> {
+  this : super(const VaultLoading());
+
+  VaultKeysDto? _keys;
+  EncryptedVaultStore? _store;
+
+  /// A vault that was sent, but got no answer. The server may have it, and then
+  /// only this one still knows its recovery key.
+  NewVaultKeys? _unanswered;
+
+  /// Asks the server whether there is a vault.
+  Future<void> load() async {
+    emit(const VaultLoading());
+    final result = await _repository.fetchKeys();
+    if (isClosed) {
+      return;
+    }
+    switch (result) {
+      case Ok(value: final keys):
+        _keys = keys;
+        emit(keys == null ? const VaultMissing() : const VaultLocked());
+      case Err(:final error):
+        _noteSignedOut(error);
+        emit(const VaultFailure());
+    }
+  }
+
+  /// Makes a new vault with [passphrase], and shows its recovery key.
+  Future<void> create(String passphrase) async {
+    if (state case VaultMissing(isBusy: false)) {
+      final weak = checkPassphrase(passphrase);
+      if (weak != null) {
+        emit(VaultMissing(problem: weak));
+        return;
+      }
+      emit(const VaultMissing(isBusy: true));
+      await _letTheScreenDraw();
+      final before = _unanswered;
+      final stored = before == null
+          ? const Ok<VaultKeysDto?, ApiError>(null)
+          : await _repository.fetchKeys();
+      final NewVaultKeys made;
+      switch (stored) {
+        case Err(:final error):
+          if (!isClosed) {
+            _noteSignedOut(error);
+            emit(VaultMissing(problem: _problem(error)));
+          }
+          return;
+        case Ok(value: null):
+          made = await VaultKey.create(passphrase);
+        case Ok(value: final keys?) when keys.vaultId == before?.keys.vaultId:
+          // It did arrive. The person may have picked another passphrase since.
+          made = (
+            keys: await before!.key.withPassphrase(keys, passphrase),
+            key: before.key,
+            recoveryKey: before.recoveryKey,
+          );
+        case Ok():
+          await load();
+          return;
+      }
+      final result = await _repository.saveKeys(made.keys);
+      if (isClosed) {
+        made.key.destroy();
+        return;
+      }
+      switch (result) {
+        case Err(:final error):
+          _noteSignedOut(error);
+          if (error.code == .conflict) {
+            await load(); // Another tab was faster, so that vault counts.
+          } else {
+            _unanswered = made;
+            emit(VaultMissing(problem: _problem(error)));
+          }
+        case Ok(value: final keys):
+          _unanswered = null;
+          _enter(keys, made.key, recoveryKey: made.recoveryKey);
+      }
+    }
+  }
+
+  /// Opens the vault.
+  Future<void> unlock(String passphrase) => _openWith(
+    (keys) async => passphrase.isEmpty
+        ? null
+        : await VaultKey.openWithPassphrase(keys, passphrase),
+    ifWrong: .wrongPassphrase,
+  );
+
+  /// Opens the vault with the recovery key, and gives it a new passphrase.
+  ///
+  /// The recovery key keeps working.
+  Future<void> recover(String recoveryKey, String newPassphrase) async {
+    final weak = checkPassphrase(newPassphrase);
+    if (weak != null) {
+      if (state is VaultLocked) {
+        emit(VaultLocked(problem: weak));
+      }
+      return;
+    }
+    await _openWith(
+      (keys) => VaultKey.openWithRecoveryKey(keys, recoveryKey),
+      ifWrong: .wrongRecoveryKey,
+      renew: (key, keys) => key.withPassphrase(keys, newPassphrase),
+    );
+  }
+
+  Future<void> _openWith(
+    Future<VaultKey?> Function(VaultKeysDto keys) open, {
+    required VaultProblem ifWrong,
+    Future<VaultKeysDto> Function(VaultKey key, VaultKeysDto keys)? renew,
+  }) async {
+    if (state is! VaultLocked || (state as VaultLocked).isBusy) {
+      return;
+    }
+    emit(const VaultLocked(isBusy: true));
+    await _letTheScreenDraw();
+    // The passphrase may have changed on another device since the page loaded.
+    switch (await _repository.fetchKeys()) {
+      case Ok(value: final keys?):
+        _keys = keys;
+      case Ok():
+        if (!isClosed) {
+          await load(); // The operator has deleted the vault.
+        }
+        return;
+      case Err(:final error):
+        if (!isClosed) {
+          _noteSignedOut(error);
+          emit(VaultLocked(problem: _problem(error)));
+        }
+        return;
+    }
+    var keys = _keys!;
+    final key = await open(keys);
+    if (key == null) {
+      if (!isClosed) {
+        emit(VaultLocked(problem: ifWrong));
+      }
+      return;
+    }
+    if (renew != null) {
+      final result = await _repository.saveKeys(await renew(key, keys));
+      switch (result) {
+        case Ok(:final value):
+          keys = value;
+        case Err(:final error):
+          key.destroy();
+          if (!isClosed) {
+            _noteSignedOut(error);
+            emit(VaultLocked(problem: _problem(error)));
+          }
+          return;
+      }
+    }
+    _enter(keys, key);
+  }
+
+  void _enter(VaultKeysDto keys, VaultKey key, {String? recoveryKey}) {
+    if (isClosed) {
+      key.destroy();
+      return;
+    }
+    _keys = keys;
+    _store = EncryptedVaultStore(
+      key,
+      _repository,
+      Outbox(_storage, keys.vaultId),
+      now: _now,
+      onSignedOut: _onSignedOut,
+    );
+    emit(
+      recoveryKey == null
+          ? VaultOpen(_store!)
+          : VaultRecoveryKeyShown(recoveryKey),
+    );
+  }
+
+  /// Goes on to the notes, once the recovery key is written down.
+  void confirmRecoveryKey() {
+    if (state is VaultRecoveryKeyShown) {
+      emit(VaultOpen(_store!));
+    }
+  }
+
+  /// Gives the open vault a [newPassphrase], or keeps the [current] one, and
+  /// with [newRecoveryKey] another recovery key, which it then shows.
+  ///
+  /// Returns why it was refused, or `null`. Asks for the current passphrase, so
+  /// that nobody at a device that was left open can take the vault over.
+  Future<VaultProblem?> changeKeys({
+    required String current,
+    String? newPassphrase,
+    bool newRecoveryKey = false,
+  }) async {
+    final weak = newPassphrase == null ? null : checkPassphrase(newPassphrase);
+    if (weak != null) {
+      return weak;
+    }
+    final fetched = await _repository.fetchKeys();
+    if (fetched case Err(:final error)) {
+      _noteSignedOut(error);
+      return _problem(error);
+    }
+    final keys = fetched.valueOrNull;
+    if (keys == null) {
+      return .changedElsewhere;
+    }
+    final key = current.isEmpty
+        ? null
+        : await VaultKey.openWithPassphrase(keys, current);
+    if (key == null) {
+      return .wrongPassphrase;
+    }
+    try {
+      final passphrase = newPassphrase ?? current;
+      String? recoveryKey;
+      final VaultKeysDto next;
+      if (newRecoveryKey) {
+        final renewed = await key.withNewRecoveryKey(keys, passphrase);
+        next = renewed.keys;
+        recoveryKey = renewed.recoveryKey;
+      } else {
+        next = await key.withPassphrase(keys, passphrase);
+      }
+      switch (await _repository.saveKeys(next)) {
+        case Err(:final error)
+            when error.code == .conflict || error.code == .unauthorized:
+          _noteSignedOut(error);
+          return _problem(error);
+        case Err() when (await _repository.fetchKeys()).valueOrNull != next:
+          return .unsure;
+        case Err() || Ok():
+          _keys = next;
+          if (recoveryKey != null && !isClosed && state is VaultOpen) {
+            emit(VaultRecoveryKeyShown(recoveryKey));
+          }
+          return null;
+      }
+    } finally {
+      key.destroy();
+    }
+  }
+
+  /// Forgets the key. What was not sent yet stays on this device, encrypted.
+  Future<void> lock() async {
+    if (_store case final store?) {
+      _store = null;
+      emit(const VaultLocked());
+      await store.close();
+    }
+  }
+
+  void _noteSignedOut(ApiError error) {
+    if (error.code == .unauthorized) {
+      _onSignedOut?.call();
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    final store = _store;
+    _store = null;
+    await super.close();
+    await store?.close();
+  }
+
+  static VaultProblem _problem(ApiError error) =>
+      error.code == .conflict ? .changedElsewhere : .unreachable;
+
+  /// Argon2id keeps the browser busy, so the screen first has to show that.
+  static Future<void> _letTheScreenDraw() =>
+      Future<void>.delayed(const Duration(milliseconds: 50));
+}
+
+/// Why [passphrase] is too weak for a vault, or `null`. The same rules as for
+/// the password of an account.
+VaultProblem? checkPassphrase(String passphrase) =>
+    switch (checkNewPassword(passphrase)) {
+      null => null,
+      .tooShort => .tooShort,
+      .tooLong => .tooLong,
+      .tooCommon => .tooCommon,
+    };

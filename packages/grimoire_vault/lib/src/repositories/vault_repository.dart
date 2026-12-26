@@ -98,6 +98,9 @@ final class FakeVaultRepository implements VaultRepository {
   /// See [savesFail].
   ApiErrorCode saveError = .networkError;
 
+  /// Whether the next [saveKeys] gets no answer, and if the keys were stored.
+  LostSave? keySaveFails;
+
   /// Runs after each [saveBlob], before its answer arrives.
   Future<void> Function()? afterSave;
 
@@ -132,10 +135,18 @@ final class FakeVaultRepository implements VaultRepository {
 
   @override
   Future<ApiResult<VaultKeysDto>> saveKeys(VaultKeysDto next) => _answer(() {
+    final lost = keySaveFails;
+    keySaveFails = null;
+    if (lost == .before) {
+      return Err(ApiError(code: .networkError, message: 'No answer.'));
+    }
     if (next != keys && next.revision != (keys?.revision ?? -1) + 1) {
       return Err(_conflict);
     }
-    return Ok(keys = next);
+    keys = next;
+    return lost == .afterwards
+        ? Err(ApiError(code: .networkError, message: 'No answer.'))
+        : Ok(next);
   });
 
   @override
@@ -182,4 +193,13 @@ final class FakeVaultRepository implements VaultRepository {
         }
         return const Ok(EmptyPayload());
       });
+}
+
+/// When the connection of a [FakeVaultRepository] breaks.
+enum LostSave {
+  /// Nothing has arrived.
+  before,
+
+  /// The server has stored it, but the answer got lost.
+  afterwards,
 }
