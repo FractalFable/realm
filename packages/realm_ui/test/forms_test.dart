@@ -19,7 +19,7 @@ Future<void> pump(
       title: 'Example Venue',
       locale: locale,
       supportedLocales: [?locale, const Locale('en')],
-      home: Center(child: child),
+      home: RealmPage(child: Center(child: child)),
     ),
   );
   await tester.pump();
@@ -456,5 +456,152 @@ void main() {
     toasts.show('Third');
     await tester.pumpWidget(const SizedBox()); // The app is gone.
     toasts.show('Fourth');
+  });
+
+  testWidgets('a page that was opened goes back', (tester) async {
+    await pump(tester, const Text('First'), locale: const Locale('sl'));
+    final navigator = Navigator.of(tester.element(find.text('First')));
+    expect(find.byType(RealmBackButton), findsNothing);
+    navigator
+        .push(
+          RealmPageRoute<void>(
+            builder: (_) => const RealmPage(
+              topBar: RealmTopBar(title: Text('Second')),
+              child: SizedBox.shrink(),
+            ),
+          ),
+        )
+        .ignore();
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Second'), findsOneWidget);
+    await tap(tester, find.byTooltip('Nazaj'));
+    expect(find.text('Second'), findsNothing);
+  });
+
+  testWidgets('a page and its rail stay clear of the edges and the keyboard', (
+    tester,
+  ) async {
+    final picked = <int>[];
+    late MediaQueryData media;
+    tester.view
+      ..physicalSize = const Size(800, 400)
+      ..devicePixelRatio = 1
+      ..padding = const FakeViewPadding(left: 40, right: 40, top: 20)
+      ..viewInsets = const FakeViewPadding(bottom: 100);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Venue',
+        home: RealmPage(
+          child: Row(
+            children: [
+              RealmNavRail(
+                destinations: const [
+                  RealmDestination(icon: Icon(RealmIcons.leaf), label: 'One'),
+                  RealmDestination(icon: Icon(RealmIcons.scroll), label: 'Two'),
+                ],
+                selected: 0,
+                onSelected: picked.add,
+              ),
+              Expanded(
+                child: Builder(
+                  builder: (context) {
+                    media = MediaQuery.of(context);
+                    return const SizedBox.expand(key: ValueKey('content'));
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final rect = tester.getRect(find.byKey(const ValueKey('content')));
+    expect((rect.top, rect.right, rect.bottom), (20, 760, 300));
+    expect(tester.getRect(find.byType(RealmNavRail)).left, 40);
+    expect(
+      (media.padding, media.viewInsets),
+      (EdgeInsets.zero, EdgeInsets.zero),
+    );
+    await tap(tester, find.text('Two'));
+    expect(picked, [1]);
+  });
+
+  group('showRealmDatePicker', () {
+    Future<({Future<DateTime?> day})> open(
+      WidgetTester tester, {
+      DateTime? initial,
+      Locale? locale,
+    }) async {
+      await pump(tester, const Text('Page'), locale: locale);
+      final day = showRealmDatePicker(
+        context: tester.element(find.text('Page')),
+        first: DateTime(2026, 11, 10),
+        last: DateTime(2027, 2, 3),
+        initial: initial,
+      );
+      await tester.pumpAndSettle();
+      return (day: day);
+    }
+
+    Finder key(String name) => find.byKey(ValueKey('realm_date_picker$name'));
+
+    testWidgets('picks a day in another month', (tester) async {
+      final (:day) = await open(tester, initial: DateTime(2026, 12, 25, 18));
+      expect(find.text('December 2026'), findsOneWidget);
+      await tap(tester, key('_next'));
+      await tap(tester, key('_next'));
+      expect(find.text('February 2027'), findsOneWidget);
+      await tap(tester, key('_next')); // There is nothing after it.
+      await tap(tester, key('_4')); // Too late.
+      await tap(tester, key('_3'));
+      await tap(tester, key('_choose'));
+      expect(await day, DateTime(2027, 2, 3));
+    });
+
+    testWidgets('names its days, with room for a finger on a small phone', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await open(tester, initial: DateTime(2026, 12, 25));
+      tester.view.physicalSize = const Size(320, 600);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(key('_25')),
+        isSemantics(
+          label: '25. December 2026',
+          isButton: true,
+          isSelected: true,
+          hasTapAction: true,
+        ),
+      );
+      expect(tester.getSize(key('_25')).width, greaterThanOrEqualTo(39));
+      semantics.dispose();
+    });
+
+    testWidgets('starts within what is possible', (tester) async {
+      final (:day) = await open(tester, initial: DateTime(2020));
+      expect(find.text('November 2026'), findsOneWidget);
+      await tap(tester, key('_previous'));
+      await tap(tester, key('_choose'));
+      expect(await day, DateTime(2026, 11, 10));
+    });
+
+    testWidgets('puts the first of the month below its weekday', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        initial: DateTime(2026, 12, 25),
+        locale: const Locale('sl'),
+      );
+      expect(find.text('december 2026'), findsOneWidget);
+      expect(
+        tester.getCenter(find.text('1')).dx,
+        moreOrLessEquals(tester.getCenter(find.text('tor')).dx, epsilon: 1),
+      );
+      await tap(tester, find.text('Prekliči'));
+    });
   });
 }

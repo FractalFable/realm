@@ -339,6 +339,27 @@ void main() {
     expect(find.text('Here'), findsNothing);
   });
 
+  testWidgets('a bar of nothing is empty', (tester) async {
+    await pump(
+      tester,
+      const RealmProgressBar(value: 0 / 0, semanticsLabel: 'Keg'),
+    );
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSemantics(find.byType(RealmProgressBar)),
+      isSemantics(label: 'Keg', value: '0%'),
+    );
+  });
+
+  testWidgets('a badge hides without a number, and stays short', (
+    tester,
+  ) async {
+    await pump(tester, const RealmBadge(count: 0, child: Text('Orders')));
+    expect(find.text('0'), findsNothing);
+    await pump(tester, const RealmBadge(count: 120, child: Text('Orders')));
+    expect(find.text('99+'), findsOneWidget);
+  });
+
   testWidgets('the app follows the device to the dark', (tester) async {
     late RealmStyle style;
     await pump(
