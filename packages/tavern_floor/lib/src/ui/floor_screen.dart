@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../floor_table.dart';
@@ -82,24 +83,16 @@ class _FloorScreenState extends State<FloorScreen> {
   });
 
   Future<void> _finish(TableCallDto call, FloorStrings strings) async {
-    final messenger = ScaffoldMessenger.of(context);
-    if (!await widget.onFinishCall(call) && messenger.mounted) {
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              '${strings.table(call.table)}: ${strings.callFailed}',
-            ),
-          ),
-        );
+    final toasts = RealmToasts.of(context);
+    if (!await widget.onFinishCall(call)) {
+      toasts.show('${strings.table(call.table)}: ${strings.callFailed}');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final strings = FloorStrings.of(context);
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final open = widget.open;
     final calls = widget.calls;
     // Without the calls, a table could look as if nobody there waits.
@@ -109,7 +102,7 @@ class _FloorScreenState extends State<FloorScreen> {
       children: [
         Semantics(
           header: true,
-          child: Text(strings.title, style: textTheme.headlineSmall),
+          child: Text(strings.title, style: texts.heading),
         ),
         const SizedBox(height: 8),
         if (isLoaded && (widget.hasFailed || !widget.isLive))
@@ -120,7 +113,7 @@ class _FloorScreenState extends State<FloorScreen> {
               child: Text(
                 widget.hasFailed ? strings.outdated : strings.offline,
                 key: const ValueKey('tavern_floor_connection'),
-                style: TextStyle(color: colorScheme.error),
+                style: TextStyle(color: colors.danger),
               ),
             ),
           ),
@@ -145,7 +138,7 @@ class _FloorScreenState extends State<FloorScreen> {
             Text(strings.unreachable, textAlign: .center),
             control(
               'retry_button',
-              (key) => FilledButton(
+              (key) => RealmButton(
                 key: key,
                 onPressed: widget.onRetry,
                 child: Text(strings.retry),
@@ -153,7 +146,7 @@ class _FloorScreenState extends State<FloorScreen> {
             ),
           ],
         )
-      : CircularProgressIndicator(semanticsLabel: strings.loading);
+      : RealmSpinner(semanticsLabel: strings.loading);
 
   Widget _floor(
     List<FloorTable> tables,
@@ -226,16 +219,16 @@ class _FloorScreenState extends State<FloorScreen> {
       child: Row(
         spacing: 8,
         children: [
-          Text(strings.calling, style: Theme.of(context).textTheme.titleSmall),
+          Text(strings.calling, style: context.texts.name),
           for (final table in {for (final call in calls) call.table})
             KeyedSubtree(
               key: ValueKey(table),
               child: control(
                 'calling_${known[table]?.id ?? table.name}',
-                (key) => ActionChip(
+                (key) => RealmChip.action(
                   key: key,
-                  avatar: Icon(TableLook.calling.icon),
-                  label: Text(strings.table(table)),
+                  icon: Icon(TableLook.calling.icon),
+                  child: Text(strings.table(table)),
                   // The calls can know a new or renamed table sooner.
                   onPressed: () => switch (known[table]) {
                     null => widget.onRetry(),
@@ -258,14 +251,14 @@ class _FloorScreenState extends State<FloorScreen> {
             for (final (index, zone) in zones.indexed)
               control(
                 'zone_$index',
-                (key) => ChoiceChip(
+                (key) => RealmChip(
                   key: key,
-                  label: Text(zone ?? strings.noZone),
                   selected: zone == shown,
                   onSelected: (_) => setState(() {
                     _zone = zone;
                     _selectedId = null;
                   }),
+                  child: Text(zone ?? strings.noZone),
                 ),
               ),
           ],
@@ -299,10 +292,7 @@ class _FloorScreenState extends State<FloorScreen> {
                 onSelect: _select,
               ),
             if (placed.isNotEmpty && others.isNotEmpty)
-              Text(
-                strings.notOnPlan,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
+              Text(strings.notOnPlan, style: context.texts.name),
             if (others.isNotEmpty)
               Wrap(
                 spacing: 8,

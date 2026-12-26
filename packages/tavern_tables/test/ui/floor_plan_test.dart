@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -45,13 +45,12 @@ void main() {
     addTearDown(cubit.close);
     unawaited(cubit.load());
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: BlocProvider.value(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider.value(
             value: cubit,
             child: TablesScreen(
               venueName: 'Example Venue',
@@ -76,7 +75,7 @@ void main() {
   }
 
   bool canSave(WidgetTester tester) =>
-      tester.widget<FilledButton>(_key('plan_save_button')).enabled;
+      tester.widget<RealmButton>(_key('plan_save_button')).onPressed != null;
 
   testWidgets('a finger drags a table on a phone, cell by cell', (
     tester,
@@ -104,7 +103,10 @@ void main() {
       await tap(tester, 'plan_$button');
     }
     // It cannot get any smaller.
-    expect(tester.widget<IconButton>(_key('plan_shorter')).onPressed, isNull);
+    expect(
+      tester.widget<RealmIconButton>(_key('plan_shorter')).onPressed,
+      isNull,
+    );
     await tap(tester, 'plan_zone_1');
     expect(_key('spot_t2'), findsNothing);
     await tap(tester, 'plan_place_t3');

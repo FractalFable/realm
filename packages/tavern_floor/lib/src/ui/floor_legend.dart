@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'floor_strings.dart';
 import 'table_look.dart';
@@ -14,7 +15,7 @@ class FloorLegend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = FloorStrings.of(context);
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     return Wrap(
       spacing: 16,
       runSpacing: 8,
@@ -30,8 +31,8 @@ class FloorLegend extends StatelessWidget {
                   width: 24,
                   height: 24,
                   decoration: BoxDecoration(
-                    color: look.colors(colorScheme).$1,
-                    border: .all(color: colorScheme.outline),
+                    color: look.colorsIn(colors).$1,
+                    border: .all(color: colors.lineStrong),
                     borderRadius: .circular(6),
                   ),
                   child: look.icon == null
@@ -39,7 +40,7 @@ class FloorLegend extends StatelessWidget {
                       : Icon(
                           look.icon,
                           size: 16,
-                          color: look.colors(colorScheme).$2,
+                          color: look.colorsIn(colors).$2,
                         ),
                 ),
                 Flexible(
@@ -48,11 +49,11 @@ class FloorLegend extends StatelessWidget {
                     .hasBill => strings.hasBill,
                     .reserved => strings.reserved,
                     .free => strings.free,
-                  }, style: textTheme.bodySmall),
+                  }, style: texts.small),
                 ),
               ],
             ),
-        Text(strings.hint, style: textTheme.bodySmall),
+        Text(strings.hint, style: texts.small),
       ],
     );
   }

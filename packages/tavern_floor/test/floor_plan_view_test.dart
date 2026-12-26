@@ -1,5 +1,5 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -60,7 +60,8 @@ void main() {
     final semantics = tester.ensureSemantics();
     var taps = 0;
     await tester.pumpWidget(
-      MaterialApp(
+      RealmApp(
+        title: 'Example Realm',
         home: Center(
           child: SizedBox.square(
             dimension: 60,
@@ -77,13 +78,16 @@ void main() {
       tester.getSemantics(_tile('bar')),
       isSemantics(
         label: 'Table 1, Bar. Calls the waiter. No open bill',
-        identifier: 'tavern_floor_table_bar',
         isButton: true,
         isSelected: true,
         isFocusable: true,
         hasFocusAction: true,
         hasTapAction: true,
       ),
+    );
+    expect(
+      find.bySemanticsIdentifier('tavern_floor_table_bar'),
+      findsOneWidget,
     );
     tester.semantics.tap(find.semantics.byLabel(RegExp('Table 1')));
     expect(taps, 1);
@@ -94,7 +98,8 @@ void main() {
     'a small table shows its whole name in large text, and its focus',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
+        RealmApp(
+          title: 'Example Realm',
           home: MediaQuery.withClampedTextScaling(
             minScaleFactor: 2,
             child: Center(
@@ -117,9 +122,6 @@ void main() {
       expect(name.top, greaterThanOrEqualTo(tile.top));
       expect(name.bottom, lessThanOrEqualTo(icon.top + 0.01));
       expect(icon.bottom, lessThanOrEqualTo(tile.bottom));
-      // Nothing opaque is between the ink and the color of the table.
-      final ink = Material.of(tester.element(find.text('1')));
-      expect(ink.color, isNotNull);
     },
   );
 
@@ -135,13 +137,12 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final chosen = <String>[];
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildRealmTheme(
-            AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-            brightness: brightness,
-          ),
-          home: Scaffold(
-            body: ListView(
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+          brightness: brightness,
+          home: RealmPage(
+            child: ListView(
               children: [
                 FloorPlanView(
                   tables: FloorTable.all(_open, [_call]),

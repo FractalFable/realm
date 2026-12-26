@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:qr/qr.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'staff_strings.dart';
 
@@ -24,9 +25,9 @@ class InviteDialog extends StatefulWidget {
     BuildContext context, {
     required String name,
     required Uri link,
-  }) => showDialog(
+  }) => showRealmDialog(
     context: context,
-    barrierDismissible: false,
+    canDismiss: false,
     builder: (_) => InviteDialog(name: name, link: link),
   );
 
@@ -53,9 +54,8 @@ class _InviteDialogState extends State<InviteDialog> {
     final strings = StaffStrings.of(context);
     return PopScope(
       canPop: false,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_staff_admin_invite_dialog'),
-        scrollable: true,
         title: Text('${strings.inviteTitle}: ${widget.name}'),
         content: Column(
           mainAxisSize: .min,
@@ -71,7 +71,7 @@ class _InviteDialogState extends State<InviteDialog> {
                 painter: _QrPainter('${widget.link}'),
               ),
             ),
-            SelectableText('${widget.link}'),
+            RealmSelectableText('${widget.link}'),
             if (_isCopied)
               Semantics(liveRegion: true, child: Text(strings.copied)),
           ],
@@ -79,16 +79,16 @@ class _InviteDialogState extends State<InviteDialog> {
         actions: [
           Semantics(
             identifier: 'tavern_staff_admin_copy_button',
-            child: TextButton.icon(
+            child: RealmButton.quiet(
               key: const ValueKey('tavern_staff_admin_copy_button'),
-              icon: const Icon(Icons.copy),
-              label: Text(strings.copy),
+              icon: const Icon(RealmIcons.copy),
               onPressed: _copy,
+              child: Text(strings.copy),
             ),
           ),
           Semantics(
             identifier: 'tavern_staff_admin_invite_done_button',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_staff_admin_invite_done_button'),
               onPressed: () => Navigator.pop(context),
               child: Text(strings.done),
@@ -108,9 +108,12 @@ class _QrPainter(final String _text) extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const border = 4;
     final side = size.width / (_image.moduleCount + 2 * border);
-    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFFFFFFFF),
+    );
     final dark = Paint()
-      ..color = Colors.black
+      ..color = const Color(0xFF000000)
       ..isAntiAlias = false;
     for (var row = 0; row < _image.moduleCount; row++) {
       for (var column = 0; column < _image.moduleCount; column++) {

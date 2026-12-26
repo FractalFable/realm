@@ -1,9 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -20,7 +21,7 @@ Future<ApiResult<T>?> confirmStaffChange<T>(
   required String title,
   required String text,
   required Future<ApiResult<T>> Function() send,
-}) => showDialog(
+}) => showRealmDialog(
   context: context,
   builder: (_) => _ConfirmDialog<T>(title: title, text: text, send: send),
 );
@@ -59,9 +60,8 @@ class _ConfirmDialogState<T> extends State<_ConfirmDialog<T>> {
     final strings = StaffStrings.of(context);
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_staff_admin_confirm_dialog'),
-        scrollable: true,
         title: Text(widget.title),
         content: Text(widget.text),
         actions: [
@@ -70,7 +70,7 @@ class _ConfirmDialogState<T> extends State<_ConfirmDialog<T>> {
           ),
           Semantics(
             identifier: 'tavern_staff_admin_confirm_button',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_staff_admin_confirm_button'),
               onPressed: _isBusy ? null : _send,
               child: Text(_isBusy ? strings.loading : strings.next),
@@ -92,7 +92,7 @@ void _close<T>(BuildContext context, T result) {
 
 /// Asks for a new name. Returns `null` if the admin changed their mind.
 Future<String?> askStaffName(BuildContext context, {String? current}) =>
-    showDialog(
+    showRealmDialog(
       context: context,
       builder: (_) => _RenameDialog(current: current),
     );
@@ -125,8 +125,7 @@ class _RenameDialogState extends State<_RenameDialog> {
   @override
   Widget build(BuildContext context) {
     final strings = StaffStrings.of(context);
-    return AlertDialog(
-      scrollable: true,
+    return RealmDialog(
       title: Text(strings.rename),
       content: Form(
         key: _formKey,
@@ -136,7 +135,7 @@ class _RenameDialogState extends State<_RenameDialog> {
         _CancelButton(onPressed: () => Navigator.pop(context)),
         Semantics(
           identifier: 'tavern_staff_admin_save_button',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('tavern_staff_admin_save_button'),
             onPressed: _submit,
             child: Text(strings.save),
@@ -155,7 +154,7 @@ typedef AddedStaff = ({String name, StaffInviteDto invite});
 Future<AddedStaff?> askNewStaff(
   BuildContext context,
   Future<ApiResult<StaffInviteDto>> Function(AddStaffRequest request) send,
-) => showDialog(
+) => showRealmDialog(
   context: context,
   builder: (_) => BlocProvider(
     create: (_) => AddStaffCubit(send),
@@ -219,9 +218,8 @@ class _AddDialogState extends State<_AddDialog> {
         };
         return PopScope(
           canPop: !isBusy, // Closing would lose the link.
-          child: AlertDialog(
+          child: RealmDialog(
             key: const ValueKey('tavern_staff_admin_add_dialog'),
-            scrollable: true,
             title: Text(strings.add),
             content: Form(
               key: _formKey,
@@ -233,29 +231,25 @@ class _AddDialogState extends State<_AddDialog> {
                   _NameField(controller: _name, isEnabled: !isBusy),
                   Semantics(
                     identifier: 'tavern_staff_admin_email_field',
-                    child: TextFormField(
+                    child: RealmTextField(
                       key: const ValueKey('tavern_staff_admin_email_field'),
                       controller: _email,
                       enabled: !isBusy,
                       autocorrect: false,
                       keyboardType: .emailAddress,
-                      decoration: InputDecoration(
-                        border: const OutlineInputBorder(),
-                        labelText: strings.email,
-                        errorText: emailError,
-                        errorMaxLines: 3,
-                      ),
+                      label: strings.email,
+                      error: emailError,
                       validator: (text) => normalizeEmail(text ?? '') == null
                           ? strings.invalidEmail
                           : null,
-                      onFieldSubmitted: (_) => _submit(),
+                      onSubmitted: (_) => _submit(),
                     ),
                   ),
                   Semantics(
                     identifier: 'tavern_staff_admin_role_switch',
-                    child: SwitchListTile(
+                    child: RealmSwitchTile(
                       key: const ValueKey('tavern_staff_admin_role_switch'),
-                      contentPadding: .zero,
+                      padding: .zero,
                       title: Text(strings.admin),
                       subtitle: Text(strings.adminHint),
                       value: _isAdmin,
@@ -269,9 +263,7 @@ class _AddDialogState extends State<_AddDialog> {
                       liveRegion: true,
                       child: Text(
                         strings.explain(error),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
+                        style: TextStyle(color: context.colors.danger),
                       ),
                     ),
                 ],
@@ -283,7 +275,7 @@ class _AddDialogState extends State<_AddDialog> {
               ),
               Semantics(
                 identifier: 'tavern_staff_admin_save_button',
-                child: FilledButton(
+                child: RealmButton(
                   key: const ValueKey('tavern_staff_admin_save_button'),
                   onPressed: isBusy ? null : _submit,
                   child: Text(isBusy ? strings.loading : strings.next),
@@ -314,22 +306,18 @@ class _NameField extends StatelessWidget {
     final onSubmitted = this.onSubmitted;
     return Semantics(
       identifier: 'tavern_staff_admin_name_field',
-      child: TextFormField(
+      child: RealmTextField(
         key: const ValueKey('tavern_staff_admin_name_field'),
         controller: controller,
         enabled: isEnabled,
         autofocus: true,
         textCapitalization: .words,
         textInputAction: onSubmitted == null ? .next : .done,
-        decoration: InputDecoration(
-          border: const OutlineInputBorder(),
-          labelText: strings.name,
-          errorMaxLines: 3,
-        ),
+        label: strings.name,
         validator: (text) => normalizeDisplayName(text ?? '') == null
             ? strings.invalidName
             : null,
-        onFieldSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
+        onSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
       ),
     );
   }
@@ -343,7 +331,7 @@ class _CancelButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     identifier: 'tavern_staff_admin_cancel_button',
-    child: TextButton(
+    child: RealmButton.quiet(
       key: const ValueKey('tavern_staff_admin_cancel_button'),
       onPressed: onPressed,
       child: Text(StaffStrings.of(context).cancel),
