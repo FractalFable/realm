@@ -78,6 +78,56 @@ WHERE id = @account:uuid AND disabled_at IS NULL RETURNING 1'''),
     return Ok(await _invite(tx, accountId));
   });
 
+  /// Creates a member's account and an invite for it, without an admin.
+  ///
+  /// Only for someone with access to the server itself, like
+  /// `AuthService.resetAdmins`.
+  Future<ApiResult<NewInvite>> createFromHost(String email) async {
+    final address = normalizeEmail(email);
+    if (address == null) {
+      return Err(invalidEmail);
+    }
+    return await _database.runTx((tx) async {
+      await lockAccounts(tx);
+      final rows = await tx.execute(
+        Sql.named('''
+INSERT INTO accounts (email, role) VALUES (@email, 'member')
+ON CONFLICT (email) DO NOTHING RETURNING id::text'''),
+        parameters: {'email': address},
+      );
+      return rows.isEmpty
+          ? Err(_emailTaken)
+          : Ok(await _invite(tx, rows.single[0]! as String));
+    });
+  }
+
+  /// Like [inviteAgain], without an admin. For members only: whoever lost an
+  /// admin's password needs `AuthService.resetAdmins`.
+  ///
+  /// Only for someone with access to the server itself.
+  Future<ApiResult<NewInvite>> inviteAgainFromHost(String email) async {
+    final address = normalizeEmail(email);
+    if (address == null) {
+      return Err(invalidEmail);
+    }
+    return await _database.runTx((tx) async {
+      await lockAccounts(tx);
+      final rows = await tx.execute(
+        Sql.named('''
+UPDATE accounts SET password_hash = NULL
+WHERE email = @email AND role = 'member' AND disabled_at IS NULL
+RETURNING id::text'''),
+        parameters: {'email': address},
+      );
+      if (rows.isEmpty) {
+        return Err(_notFound);
+      }
+      final id = rows.single[0]! as String;
+      await signOutEverywhere(tx, id);
+      return Ok(await _invite(tx, id));
+    });
+  }
+
   /// Changes what the account may do, which ends its sessions.
   Future<ApiResult<void>> setRole(
     CurrentSession admin,

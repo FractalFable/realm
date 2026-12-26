@@ -142,6 +142,46 @@ void main() {
     expect(back.isOk, isTrue);
   });
 
+  test('the host can invite members without an admin', () async {
+    final ana = await accounts.createFromHost(' Ana@Example.com');
+    final started = await accept(ana.valueOrNull!);
+    expect(started.valueOrNull!.session.role, AccountRole.member);
+    expect(
+      code(await accounts.createFromHost('ana@example.com')),
+      ApiErrorCode.conflict,
+    );
+    expect(
+      code(await accounts.createFromHost('ana')),
+      ApiErrorCode.validationFailed,
+    );
+    expect((await signIn('ana@example.com')).isOk, isTrue);
+
+    final again = await accounts.inviteAgainFromHost('ANA@example.com');
+    expect(again.valueOrNull!.accountId, ana.valueOrNull!.accountId);
+    expect(await auth.resume(started.valueOrNull!.token), isNull);
+    expect(code(await signIn('ana@example.com')), ApiErrorCode.unauthorized);
+    expect((await accept(again.valueOrNull!)).isOk, isTrue);
+  });
+
+  test('the host invites neither admins, disabled people, nor nobody '
+      'again', () async {
+    final ana = await invite();
+    await accept(ana);
+    await accounts.setDisabled(admin, ana.accountId, isDisabled: true);
+    for (final email in [
+      'boss@example.com',
+      'ana@example.com',
+      'nobody@example.com',
+    ]) {
+      expect(
+        code(await accounts.inviteAgainFromHost(email)),
+        ApiErrorCode.notFound,
+        reason: email,
+      );
+    }
+    expect((await signIn('boss@example.com')).isOk, isTrue);
+  });
+
   test('a disabled account cannot be used until it is enabled', () async {
     final ana = await invite();
     final started = (await accept(ana)).valueOrNull!;

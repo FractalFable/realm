@@ -6,6 +6,8 @@ import 'package:realm_core/realm_core.dart';
 import 'package:relic/relic.dart';
 import 'package:test/test.dart';
 
+import 'test_server.dart';
+
 Future<({int statusCode, Map<String, Object?> body})> _getJson(
   HttpClient client,
   int port,
@@ -26,17 +28,7 @@ void main() {
   test(
     'grimoire_server serves health, bootstrap, and zero-knowledge status',
     () async {
-      final bootstrap = AppBootstrap(
-        branding: AppBranding(
-          name: 'Example Grimoire',
-          primaryColorArgb: 0xFF283593,
-        ),
-        capabilities: AppCapabilities(
-          aiAssistantEnabled: true,
-          enabledModules: const {'grimoire'},
-        ),
-      );
-      final app = createGrimoireServerApp(bootstrap);
+      final app = createGrimoireServerApp(config);
       final server = await app.serve(
         address: InternetAddress.loopbackIPv4,
         port: 0,
@@ -53,7 +45,11 @@ void main() {
 
       final boot = await _getJson(client, server.port, '/api/v1/bootstrap');
       expect(boot.statusCode, 200);
-      expect(AppBootstrap.fromJson(boot.body), equals(bootstrap));
+      final bootstrap = AppBootstrap.fromJson(boot.body);
+      expect(bootstrap.branding, config.branding);
+      expect(bootstrap.capabilities.enabledModules, {
+        'grimoire',
+      }, reason: 'without a database it keeps no notes, and has to say so');
 
       final status = await _getJson(
         client,
@@ -62,11 +58,37 @@ void main() {
       );
       expect(status.statusCode, 200);
       expect(status.body['app'], 'grimoire');
-      expect(status.body['zeroKnowledgeSync'], isTrue);
+      expect(status.body['zeroKnowledgeSync'], isFalse);
       expect(
         status.body['supportedCiphers'],
         equals(['xchacha20Poly1305', 'aes256Gcm']),
       );
     },
   );
+
+  test('settings are read, and wrong ones are explained', () {
+    final read = GrimoireServerConfig.fromEnvironment(const {
+      'GRIMOIRE_NAME': 'Example Notes',
+      'GRIMOIRE_COLOR': '#0A5C36',
+      'PUBLIC_URL': 'https://notes.example.com',
+      'TRUST_PROXY': 'true',
+      'PORT': '9090',
+    });
+    expect(read.branding.name, 'Example Notes');
+    expect(read.branding.primaryColorArgb, 0xFF0A5C36);
+    expect(read.publicUrl, Uri.parse('https://notes.example.com'));
+    expect(read.trustProxy, isTrue);
+    expect(read.port, 9090);
+    for (final wrong in const [
+      {'GRIMOIRE_COLOR': 'green'},
+      {'PUBLIC_URL': 'https://example.com/notes'},
+      {'TRUST_PROXY': 'yes'},
+      {'PORT': '99999'},
+    ]) {
+      expect(
+        () => GrimoireServerConfig.fromEnvironment(wrong),
+        throwsStateError,
+      );
+    }
+  });
 }
