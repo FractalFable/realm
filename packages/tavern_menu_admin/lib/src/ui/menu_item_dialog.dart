@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_texts/tavern_texts.dart';
@@ -20,9 +21,9 @@ Future<void> editMenuItem(
   MenuItemDto? item,
 }) {
   final cubit = context.read<MenuAdminCubit>();
-  return showDialog(
+  return showRealmDialog(
     context: context,
-    barrierDismissible: false, // A stray tap would lose what is typed.
+    canDismiss: false, // A stray tap would lose what is typed.
     builder: (_) => _ItemDialog(
       menu: menu,
       categoryId: categoryId,
@@ -134,17 +135,13 @@ class _ItemDialogState extends State<_ItemDialog> {
           ),
         Semantics(
           identifier: 'tavern_menu_admin_category_field',
-          child: DropdownButtonFormField<String>(
+          child: RealmSelect<String>(
             key: const ValueKey('tavern_menu_admin_category_field'),
-            initialValue: _categoryId,
-            isExpanded: true,
-            decoration: InputDecoration(
-              border: const OutlineInputBorder(),
-              labelText: strings.category,
-            ),
-            items: [
+            value: _categoryId,
+            label: strings.category,
+            options: [
               for (final category in widget.menu.categories)
-                DropdownMenuItem(
+                RealmOption(
                   value: category.id,
                   child: Text(
                     category.name.resolve(strings.name),
@@ -152,7 +149,7 @@ class _ItemDialogState extends State<_ItemDialog> {
                   ),
                 ),
             ],
-            onChanged: (id) => _categoryId = id ?? _categoryId,
+            onChanged: (id) => setState(() => _categoryId = id),
           ),
         ),
       ],
@@ -163,7 +160,7 @@ class _ItemDialogState extends State<_ItemDialog> {
     crossAxisAlignment: .start,
     spacing: 8,
     children: [
-      Text(strings.options, style: Theme.of(context).textTheme.titleSmall),
+      Text(strings.options, style: context.texts.name),
       Wrap(
         spacing: 8,
         runSpacing: 4,
@@ -171,9 +168,8 @@ class _ItemDialogState extends State<_ItemDialog> {
           for (final group in widget.menu.optionGroups)
             Semantics(
               identifier: 'tavern_menu_admin_group_${group.id}',
-              child: FilterChip(
+              child: RealmChip(
                 key: ValueKey('tavern_menu_admin_group_${group.id}'),
-                label: Text(group.name.resolve(strings.name)),
                 selected: _groupIds.contains(group.id),
                 onSelected:
                     _groupIds.length >= maxOptionGroupsPerItem &&
@@ -184,6 +180,7 @@ class _ItemDialogState extends State<_ItemDialog> {
                             ? _groupIds.add(group.id)
                             : _groupIds.remove(group.id),
                       ),
+                child: Text(group.name.resolve(strings.name)),
               ),
             ),
         ],

@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'branding_strings.dart';
 
@@ -40,21 +41,31 @@ class ColorChoice extends StatelessWidget {
           Semantics(
             identifier: 'tavern_branding_color_$index',
             selected: color == selected,
-            child: IconButton(
+            child: RealmPressable.builder(
               key: ValueKey('tavern_branding_color_$index'),
-              tooltip: names[index],
-              style: IconButton.styleFrom(
-                backgroundColor: Color(color),
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: Color(color),
-                disabledForegroundColor: Colors.white,
-                side: BorderSide(color: Theme.of(context).colorScheme.outline),
-              ),
               onPressed: switch (onSelected) {
                 null => null,
                 final select => () => select(color),
               },
-              icon: Icon(color == selected ? Icons.check : null),
+              builder: (context, states) => RealmTooltip(
+                message: names[index],
+                child: PressTint(
+                  states: states,
+                  corners: Leaf.control,
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: Color(color),
+                      borderRadius: Leaf.control,
+                      border: Border.all(color: context.colors.lineStrong),
+                    ),
+                    child: color == selected
+                        ? const Icon(RealmIcons.check, color: Color(0xFFFFFFFF))
+                        : null,
+                  ),
+                ),
+              ),
             ),
           ),
       ],

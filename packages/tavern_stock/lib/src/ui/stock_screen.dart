@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/stock_cubit.dart';
@@ -36,9 +37,7 @@ class StockScreen extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.all(48),
                       child: Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: strings.loading,
-                        ),
+                        child: RealmSpinner(semanticsLabel: strings.loading),
                       ),
                     ),
                   ],
@@ -49,7 +48,7 @@ class StockScreen extends StatelessWidget {
                     Center(
                       child: stockControl(
                         'retry_button',
-                        (key) => FilledButton(
+                        (key) => RealmButton(
                           key: key,
                           onPressed: context.read<StockCubit>().retry,
                           child: Text(strings.retry),
@@ -66,9 +65,7 @@ class StockScreen extends StatelessWidget {
                           child: Text(
                             strings.stale,
                             key: const ValueKey('tavern_stock_stale'),
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
+                            style: TextStyle(color: context.colors.danger),
                           ),
                         ),
                       ),
@@ -111,18 +108,15 @@ class StockScreen extends StatelessWidget {
     children: [
       Semantics(
         header: true,
-        child: Text(
-          strings.title,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
+        child: Text(strings.title, style: context.texts.heading),
       ),
       if (isAdmin && state is StockReady)
         stockControl(
           'add_button',
-          (key) => FilledButton.icon(
+          (key) => RealmButton(
             key: key,
-            icon: const Icon(Icons.add),
-            label: Text(strings.add),
+            icon: const Icon(RealmIcons.add),
+            child: Text(strings.add),
             onPressed: () => editStockItem(context, null),
           ),
         ),
@@ -161,9 +155,8 @@ class _StockCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = StockStrings.of(context);
-    final theme = Theme.of(context);
     final containerMl = item.containerMl;
-    return Card.outlined(
+    return RealmCard(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -186,25 +179,23 @@ class _StockCard extends StatelessWidget {
                           spacing: 12,
                           runSpacing: 4,
                           children: [
-                            Text(item.name, style: theme.textTheme.titleMedium),
+                            Text(item.name, style: context.texts.name),
                             if (need != .nothing)
-                              _badge(theme.colorScheme, strings),
+                              _badge(context.colors, strings),
                           ],
                         ),
                         Text(
                           strings.inStock(item),
-                          style: theme.textTheme.titleLarge,
+                          style: context.texts.figure,
                         ),
                         if (containerMl != null) ...[
                           Text(strings.open(item)),
                           ExcludeSemantics(
-                            child: LinearProgressIndicator(
+                            child: RealmProgressBar(
                               value: (item.level.openMl / containerMl).clamp(
                                 0,
                                 1,
                               ),
-                              minHeight: 8,
-                              borderRadius: BorderRadius.circular(4),
                             ),
                           ),
                         ],
@@ -240,19 +231,11 @@ class _StockCard extends StatelessWidget {
     );
   }
 
-  Widget _badge(ColorScheme colors, StockStrings strings) {
+  Widget _badge(RealmColors colors, StockStrings strings) {
     final (text, back, front) = switch (need) {
-      .out => (strings.out, colors.errorContainer, colors.onErrorContainer),
-      .next => (
-        strings.changeIt,
-        colors.primaryContainer,
-        colors.onPrimaryContainer,
-      ),
-      _ => (
-        strings.low,
-        colors.secondaryContainer,
-        colors.onSecondaryContainer,
-      ),
+      .out => (strings.out, colors.dangerSoft, colors.onDangerSoft),
+      .next => (strings.changeIt, colors.brandSoft, colors.onBrandSoft),
+      _ => (strings.low, colors.leafSoft, colors.onLeafSoft),
     };
     return DecoratedBox(
       decoration: ShapeDecoration(color: back, shape: const StadiumBorder()),
@@ -265,35 +248,31 @@ class _StockCard extends StatelessWidget {
 
   Widget _menu(BuildContext context, StockStrings strings) => stockControl(
     'menu_${item.id}',
-    (key) => PopupMenuButton<VoidCallback>(
+    (key) => RealmMenuButton<VoidCallback>(
       key: key,
       tooltip: '${strings.actions}: ${item.name}',
       onSelected: (run) => run(),
-      itemBuilder: (_) => [
+      options: [
         for (final (id, icon, text, run) in [
           (
             'edit',
-            Icons.edit_outlined,
+            RealmIcons.edit,
             strings.edit,
             () => editStockItem(context, item),
           ),
           (
             'delete',
-            Icons.delete_outlined,
+            RealmIcons.delete,
             strings.delete,
             () => _delete(context, strings),
           ),
         ])
-          PopupMenuItem(
+          RealmOption(
+            key: ValueKey('tavern_stock_$id'),
             value: run,
-            child: Semantics(
-              identifier: 'tavern_stock_$id',
-              child: Row(
-                key: ValueKey('tavern_stock_$id'),
-                spacing: 12,
-                children: [Icon(icon), Text(text)],
-              ),
-            ),
+            identifier: 'tavern_stock_$id',
+            icon: Icon(icon),
+            child: Text(text),
           ),
       ],
     ),
@@ -320,8 +299,8 @@ class _StockCard extends StatelessWidget {
     // Every card has the same buttons, so they also say what they are for.
     final text = Text(label, semanticsLabel: '$label: ${item.name}');
     return isMain
-        ? FilledButton(key: key, onPressed: onPressed, child: text)
-        : OutlinedButton(key: key, onPressed: onPressed, child: text);
+        ? RealmButton(key: key, onPressed: onPressed, child: text)
+        : RealmButton.outline(key: key, onPressed: onPressed, child: text);
   });
 
   Future<void> _openNext(BuildContext context, StockStrings strings) async {

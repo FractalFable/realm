@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -107,7 +108,7 @@ class _BrandingFormState extends State<BrandingForm> {
       );
       return;
     }
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final strings = BrandingStrings.of(context);
     final request = SaveBrandingRequest(
       name: normalizeVenueName(_name.text)!,
@@ -116,9 +117,7 @@ class _BrandingFormState extends State<BrandingForm> {
     );
     final cubit = context.read<BrandingCubit>();
     if (await _run(() => cubit.save(request), isLogo: false)) {
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(strings.saved)));
+      toasts.show(strings.saved);
     }
   }
 
@@ -145,7 +144,7 @@ class _BrandingFormState extends State<BrandingForm> {
   @override
   Widget build(BuildContext context) {
     final strings = BrandingStrings.of(context);
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     final hasLogo = widget.branding.logoUrl != null;
     return SingleChildScrollView(
       child: Align(
@@ -159,7 +158,7 @@ class _BrandingFormState extends State<BrandingForm> {
               crossAxisAlignment: .stretch,
               spacing: 16,
               children: [
-                Text(strings.title, style: textTheme.headlineSmall),
+                Text(strings.title, style: texts.heading),
                 Text(strings.intro),
                 _field(
                   'name',
@@ -178,7 +177,7 @@ class _BrandingFormState extends State<BrandingForm> {
                       ? strings.invalidTagline
                       : null,
                 ),
-                Text(strings.color, style: textTheme.titleMedium),
+                Text(strings.color, style: texts.name),
                 ColorChoice(
                   selected: parseVenueColor(_color.text),
                   onSelected: _isBusy
@@ -197,7 +196,7 @@ class _BrandingFormState extends State<BrandingForm> {
                       : null,
                   helper: strings.colorHint,
                 ),
-                Text(strings.logo, style: textTheme.titleMedium),
+                Text(strings.logo, style: texts.name),
                 Text(strings.logoHint),
                 Wrap(
                   spacing: 8,
@@ -205,11 +204,11 @@ class _BrandingFormState extends State<BrandingForm> {
                   children: [
                     brandingControl(
                       'choose_logo_button',
-                      (key) => OutlinedButton.icon(
+                      (key) => RealmButton.outline(
                         key: key,
-                        icon: const Icon(Icons.image_outlined),
+                        icon: const Icon(RealmIcons.image),
                         onPressed: _isBusy ? null : _chooseLogo,
-                        label: Text(
+                        child: Text(
                           hasLogo ? strings.changeLogo : strings.chooseLogo,
                         ),
                       ),
@@ -217,7 +216,7 @@ class _BrandingFormState extends State<BrandingForm> {
                     if (hasLogo)
                       brandingControl(
                         'remove_logo_button',
-                        (key) => TextButton(
+                        (key) => RealmButton.quiet(
                           key: key,
                           onPressed: _isBusy
                               ? null
@@ -232,7 +231,7 @@ class _BrandingFormState extends State<BrandingForm> {
                 ),
                 if (_error case (:final text, isLogo: true))
                   _BrandingError(text),
-                Text(strings.preview, style: textTheme.titleMedium),
+                Text(strings.preview, style: texts.name),
                 BrandingPreview(
                   branding: VenueBranding(
                     name:
@@ -249,7 +248,7 @@ class _BrandingFormState extends State<BrandingForm> {
                   alignment: .centerLeft,
                   child: brandingControl(
                     'save_button',
-                    (key) => FilledButton(
+                    (key) => RealmButton(
                       key: key,
                       onPressed: _isBusy ? null : _save,
                       child: Text(_isBusy ? strings.loading : strings.save),
@@ -272,17 +271,12 @@ class _BrandingFormState extends State<BrandingForm> {
     String? helper,
   }) => brandingControl(
     '${id}_field',
-    (key) => TextFormField(
+    (key) => RealmTextField(
       key: key,
       controller: controller,
       readOnly: _isBusy,
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: label,
-        helperText: helper,
-        helperMaxLines: 3,
-        errorMaxLines: 3,
-      ),
+      label: label,
+      helper: helper,
       onChanged: (_) => _redraw(),
       validator: (text) => validator(text ?? ''),
     ),
@@ -301,7 +295,7 @@ class _BrandingError extends StatelessWidget {
     child: Text(
       text,
       key: const ValueKey('tavern_branding_error'),
-      style: TextStyle(color: Theme.of(context).colorScheme.error),
+      style: TextStyle(color: context.colors.danger),
     ),
   );
 }

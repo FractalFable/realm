@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
@@ -42,8 +42,8 @@ class BrandingPreview extends StatelessWidget {
                   spacing: 4,
                   children: [
                     Text(label),
-                    Theme(
-                      data: buildRealmTheme(branding, brightness: brightness),
+                    RealmTheme(
+                      style: RealmStyle(branding, brightness: brightness),
                       child: _SmallApp(
                         heading: heading(branding),
                         strings: strings,
@@ -67,36 +67,33 @@ class _SmallApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
-    return Material(
-      color: colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: .circular(12),
-        side: BorderSide(color: colorScheme.outlineVariant),
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.ground,
+        borderRadius: Leaf.card,
+        border: Border.all(color: colors.line),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+      child: DefaultTextStyle(
+        style: texts.body,
         child: Column(
           crossAxisAlignment: .stretch,
           spacing: 12,
           children: [
             DefaultTextStyle(
-              style: textTheme.titleLarge!.copyWith(
-                color: colorScheme.onSurface,
-              ),
+              style: texts.heading.copyWith(color: colors.ink),
               child: heading,
             ),
             Row(
               spacing: 8,
               children: [
-                Expanded(
-                  child: Text(strings.sampleItem, style: textTheme.bodyLarge),
-                ),
+                Expanded(child: Text(strings.sampleItem, style: texts.body)),
                 // Looks like a button, but there is nothing to order here.
                 DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: colorScheme.primary,
-                    shape: const StadiumBorder(),
+                  decoration: BoxDecoration(
+                    color: colors.brand,
+                    borderRadius: Leaf.control,
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -105,9 +102,7 @@ class _SmallApp extends StatelessWidget {
                     ),
                     child: Text(
                       strings.sampleButton,
-                      style: textTheme.labelLarge!.copyWith(
-                        color: colorScheme.onPrimary,
-                      ),
+                      style: texts.label.copyWith(color: colors.onBrand),
                     ),
                   ),
                 ),

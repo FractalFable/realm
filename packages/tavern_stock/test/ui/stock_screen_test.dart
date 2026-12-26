@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -33,13 +33,12 @@ void main() {
     addTearDown(() => unawaited(cubit.close()));
     unawaited(cubit.refresh());
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: BlocProvider.value(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider.value(
             value: cubit,
             child: StockScreen(isAdmin: isAdmin),
           ),
@@ -176,8 +175,8 @@ void main() {
     await tap(tester, 'menu_lager');
     await tap(tester, 'edit');
     expect(_key('kind_pieces'), findsNothing);
-    expect(find.widgetWithText(TextFormField, '50'), findsOneWidget);
-    expect(find.widgetWithText(TextFormField, '0.5'), findsOneWidget);
+    expect(find.widgetWithText(RealmTextField, '50'), findsOneWidget);
+    expect(find.widgetWithText(RealmTextField, '0.5'), findsOneWidget);
     await tester.enterText(_key('name_field'), 'Lager 50');
     await tap(tester, 'save_button');
     expect(repository.items[1].name, 'Lager 50');
@@ -324,7 +323,7 @@ void main() {
 
     repository.menu = withOptions;
     await edit();
-    expect(find.widgetWithText(TextFormField, '0.2'), findsOneWidget);
+    expect(find.widgetWithText(RealmTextField, '0.2'), findsOneWidget);
     await tap(tester, 'remove_option_large');
     await tap(tester, 'save_button');
     expect(saved(), [lemon]);
@@ -482,7 +481,7 @@ void main() {
   testWidgets('nobody can type while it saves', (tester) async {
     await pump(tester);
     await tap(tester, 'receive_lager');
-    await tester.enterText(find.byType(TextFormField), '2');
+    await tester.enterText(find.byType(RealmTextField), '2');
     final answer = Completer<void>();
     repository.delay = answer.future;
     await tester.tap(_key('save_button'));

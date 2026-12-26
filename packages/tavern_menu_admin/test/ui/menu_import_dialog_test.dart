@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -48,13 +48,12 @@ void main() {
     addTearDown(cubit.close);
     unawaited(cubit.load());
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: BlocProvider.value(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider.value(
             value: cubit,
             child: MenuAdminScreen(isAdmin: isAdmin, files: files),
           ),
@@ -71,7 +70,8 @@ void main() {
   }
 
   bool canImport(WidgetTester tester) =>
-      tester.widget<FilledButton>(_key('import_confirm_button')).enabled;
+      tester.widget<RealmButton>(_key('import_confirm_button')).onPressed !=
+      null;
 
   testWidgets('only admins see it', (tester) async {
     await pump(tester, isAdmin: false);

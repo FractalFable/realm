@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -31,13 +31,12 @@ void main() {
     addTearDown(cubit.close);
     unawaited(cubit.load());
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: BlocProvider.value(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider.value(
             value: cubit,
             child: MenuAdminScreen(isAdmin: isAdmin, hasOptions: hasOptions),
           ),
@@ -69,7 +68,7 @@ void main() {
     expect(find.text('House lager'), findsOneWidget);
     expect(find.text('€3.80 · Gluten'), findsOneWidget);
     expect(find.text('Sold out'), findsOneWidget);
-    expect(find.byIcon(Icons.more_vert), findsNothing);
+    expect(find.byIcon(RealmIcons.moreVertical), findsNothing);
     expect(_key('add_category_button'), findsNothing);
 
     await tap(tester, 'available_lager');
@@ -84,7 +83,7 @@ void main() {
       ..errors.add(offline)
       ..delay = answer.future;
     await tap(tester, 'available_lager');
-    bool isOn() => tester.widget<Switch>(_key('available_lager')).value;
+    bool isOn() => tester.widget<RealmSwitch>(_key('available_lager')).value;
     expect(isOn(), isFalse);
     answer.complete();
     await tester.pumpAndSettle();
@@ -405,6 +404,10 @@ void main() {
     await tap(tester, 'max_field');
     await tester.tap(find.text('3').last);
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: _key('max_field'), matching: find.text('3')),
+      findsOneWidget,
+    );
     await tap(tester, 'min_field');
     await tester.tap(find.text('0').last);
     await tester.pumpAndSettle();
@@ -557,9 +560,14 @@ void main() {
       final semantics = tester.ensureSemantics();
       Future<void> check() async {
         await expectLater(tester, meetsGuideline(textContrastGuideline));
+        // High enough to cut off nothing, or half a chip counts as too small.
+        await tester.binding.setSurfaceSize(Size(size.width, 3000));
+        await tester.pumpAndSettle();
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpAndSettle();
       }
 
       repository.menu = milkMenu;
