@@ -1,9 +1,10 @@
 import 'dart:async';
 
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/player_auth_cubit.dart';
 import '../cubit/player_auth_state.dart';
@@ -95,12 +96,12 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
+  Widget build(BuildContext context) => RealmPage(
+    child: SafeArea(
       child: BlocBuilder<PlayerAuthCubit, PlayerAuthState>(
         builder: (context, state) => switch (state) {
           PlayerAuthLoading() => const Center(
-            child: CircularProgressIndicator(
+            child: RealmSpinner(
               key: ValueKey('corsair_auth_loading'),
               semanticsLabel: 'Loading player authentication',
             ),
@@ -116,12 +117,12 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
                   header: true,
                   child: Text(
                     'Signed in as ${profile.handle}',
-                    style: Theme.of(context).textTheme.headlineSmall,
+                    style: context.texts.heading,
                   ),
                 ),
                 Text(
                   'Your player session is active.',
-                  style: Theme.of(context).textTheme.bodyMedium,
+                  style: context.texts.body,
                 ),
               ],
             ),
@@ -146,7 +147,7 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
               padding: EdgeInsets.all(outerPadding),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
-                child: Card(
+                child: RealmCard(
                   child: Padding(
                     padding: EdgeInsets.all(innerPadding),
                     child: child,
@@ -159,8 +160,7 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
       );
 
   Widget _buildForm(BuildContext context, PlayerAuthSignedOut state) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     final registrationOpen = state.config.registrationMode == .open;
     final isRegistering = registrationOpen && _createAccountMode;
     final isBusy = state.busy;
@@ -177,7 +177,7 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
               header: true,
               child: Text(
                 widget.title,
-                style: theme.textTheme.headlineMedium,
+                style: context.texts.title,
                 textAlign: .center,
               ),
             ),
@@ -185,7 +185,7 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
               isRegistering
                   ? 'Create a player account to save decks and play online.'
                   : 'Sign in with your player account.',
-              style: theme.textTheme.bodyMedium,
+              style: context.texts.body,
               textAlign: .center,
             ),
             if (registrationOpen)
@@ -199,7 +199,7 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
               DecoratedBox(
                 key: const ValueKey('corsair_auth_invite_only_note'),
                 decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
+                  color: colors.sunken,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Padding(
@@ -208,18 +208,14 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
                     crossAxisAlignment: .start,
                     spacing: 10,
                     children: [
-                      Icon(
-                        Icons.lock_outline,
-                        color: scheme.onSurface,
-                        size: 20,
-                      ),
+                      Icon(RealmIcons.lock, color: colors.ink, size: 20),
                       Expanded(
                         child: Text(
                           'New accounts are invite-only on this server. '
                           'Sign in with an invited account or contact your '
                           'server operator.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurface,
+                          style: context.texts.small.copyWith(
+                            color: colors.ink,
                           ),
                         ),
                       ),
@@ -230,7 +226,7 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
             Semantics(
               identifier: 'corsair_auth_email_field',
               label: 'Email address',
-              child: TextFormField(
+              child: RealmTextField(
                 key: const ValueKey('corsair_auth_email_field'),
                 controller: _emailController,
                 focusNode: _emailFocus,
@@ -243,24 +239,21 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
                 validator: validatePlayerEmail,
                 onChanged: (_) =>
                     context.read<PlayerAuthCubit>().clearMessages(),
-                onFieldSubmitted: (_) {
+                onSubmitted: (_) {
                   if (isRegistering) {
                     _handleFocus.requestFocus();
                   } else {
                     _passwordFocus.requestFocus();
                   }
                 },
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  labelText: 'Email',
-                ),
+                label: 'Email',
               ),
             ),
             if (isRegistering)
               Semantics(
                 identifier: 'corsair_auth_handle_field',
                 label: 'Player handle',
-                child: TextFormField(
+                child: RealmTextField(
                   key: const ValueKey('corsair_auth_handle_field'),
                   controller: _handleController,
                   focusNode: _handleFocus,
@@ -271,18 +264,15 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
                   validator: validatePlayerHandle,
                   onChanged: (_) =>
                       context.read<PlayerAuthCubit>().clearMessages(),
-                  onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    labelText: 'Player handle',
-                    helperText: '$minHandleLength–$maxHandleLength characters',
-                  ),
+                  onSubmitted: (_) => _passwordFocus.requestFocus(),
+                  label: 'Player handle',
+                  helper: '$minHandleLength–$maxHandleLength characters',
                 ),
               ),
             Semantics(
               identifier: 'corsair_auth_password_field',
               label: 'Password',
-              child: TextFormField(
+              child: RealmTextField(
                 key: const ValueKey('corsair_auth_password_field'),
                 controller: _passwordController,
                 focusNode: _passwordFocus,
@@ -305,30 +295,23 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
                 ),
                 onChanged: (_) =>
                     context.read<PlayerAuthCubit>().clearMessages(),
-                onFieldSubmitted: (_) => _submit(state),
-                decoration: InputDecoration(
-                  border: const OutlineInputBorder(),
-                  labelText: 'Password',
-                  helperText:
-                      '$minPasswordLength–$maxPasswordLength characters',
-                  errorMaxLines: 2,
-                  suffixIcon: Semantics(
-                    identifier: 'corsair_auth_password_visibility_button',
-                    child: IconButton(
-                      key: const ValueKey(
-                        'corsair_auth_password_visibility_button',
-                      ),
-                      tooltip: _passwordVisible
-                          ? 'Hide password'
-                          : 'Show password',
-                      icon: Icon(
-                        _passwordVisible
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                      ),
-                      onPressed: () =>
-                          setState(() => _passwordVisible = !_passwordVisible),
+                onSubmitted: (_) => _submit(state),
+                label: 'Password',
+                helper: '$minPasswordLength–$maxPasswordLength characters',
+                suffix: Semantics(
+                  identifier: 'corsair_auth_password_visibility_button',
+                  child: RealmIconButton(
+                    key: const ValueKey(
+                      'corsair_auth_password_visibility_button',
                     ),
+                    tooltip: _passwordVisible
+                        ? 'Hide password'
+                        : 'Show password',
+                    icon: Icon(
+                      _passwordVisible ? RealmIcons.eyeSlash : RealmIcons.eye,
+                    ),
+                    onPressed: () =>
+                        setState(() => _passwordVisible = !_passwordVisible),
                   ),
                 ),
               ),
@@ -339,15 +322,15 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
                 child: DecoratedBox(
                   key: const ValueKey('corsair_auth_error_banner'),
                   decoration: BoxDecoration(
-                    color: scheme.errorContainer,
+                    color: colors.dangerSoft,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Text(
                       message,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onErrorContainer,
+                      style: context.texts.body.copyWith(
+                        color: colors.onDangerSoft,
                       ),
                     ),
                   ),
@@ -355,17 +338,13 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
               ),
             Semantics(
               identifier: 'corsair_auth_submit_button',
-              child: FilledButton(
+              child: RealmButton(
                 key: const ValueKey('corsair_auth_submit_button'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                ),
                 onPressed: isBusy ? null : () => _submit(state),
                 child: isBusy
                     ? const SizedBox.square(
                         dimension: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
+                        child: RealmSpinner(
                           semanticsLabel: 'Submitting authentication request',
                         ),
                       )
@@ -373,17 +352,14 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
               ),
             ),
             if (widget.onContinueSolo case final onContinueSolo?) ...[
-              const Divider(),
+              const RealmDivider(),
               Semantics(
                 identifier: 'corsair_auth_solo_button',
-                child: OutlinedButton.icon(
+                child: RealmButton.outline(
                   key: const ValueKey('corsair_auth_solo_button'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                  ),
                   onPressed: isBusy ? null : onContinueSolo,
-                  icon: const Icon(Icons.offline_bolt_outlined),
-                  label: const Text('Play Solo Offline'),
+                  icon: const Icon(RealmIcons.lightning),
+                  child: const Text('Play Solo Offline'),
                 ),
               ),
             ],
@@ -416,19 +392,13 @@ class _ModeToggle extends StatelessWidget {
           selected: !isRegistering,
           identifier: 'corsair_auth_mode_sign_in',
           child: !isRegistering
-              ? FilledButton.tonal(
+              ? RealmButton.soft(
                   key: const ValueKey('corsair_auth_mode_sign_in'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                  ),
                   onPressed: enabled ? onSelectSignIn : null,
                   child: const Text('Sign In'),
                 )
-              : OutlinedButton(
+              : RealmButton.outline(
                   key: const ValueKey('corsair_auth_mode_sign_in'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                  ),
                   onPressed: enabled ? onSelectSignIn : null,
                   child: const Text('Sign In'),
                 ),
@@ -439,19 +409,13 @@ class _ModeToggle extends StatelessWidget {
           selected: isRegistering,
           identifier: 'corsair_auth_mode_register',
           child: isRegistering
-              ? FilledButton.tonal(
+              ? RealmButton.soft(
                   key: const ValueKey('corsair_auth_mode_register'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                  ),
                   onPressed: enabled ? onSelectRegister : null,
                   child: const Text('Create Account'),
                 )
-              : OutlinedButton(
+              : RealmButton.outline(
                   key: const ValueKey('corsair_auth_mode_register'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                  ),
                   onPressed: enabled ? onSelectRegister : null,
                   child: const Text('Create Account'),
                 ),

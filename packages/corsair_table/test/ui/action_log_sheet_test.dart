@@ -1,7 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -50,13 +50,12 @@ void main() {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: ActionLogSheet(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: ActionLogSheet(
             entries: entries,
             p1Handle: 'Alpha',
             p2Handle: 'Beta',

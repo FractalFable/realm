@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -337,6 +338,119 @@ void main() {
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
     expect(find.text('Here'), findsNothing);
+  });
+
+  testWidgets('a dialog is wide enough for its buttons side by side', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      RealmDialog(
+        title: const Text('Sure?'),
+        content: const Text('Yes?'),
+        actions: [
+          RealmButton.quiet(onPressed: () {}, child: const Text('Keep it all')),
+          RealmButton(onPressed: () {}, child: const Text('Throw away')),
+        ],
+      ),
+    );
+    expect(
+      tester.getCenter(find.text('Keep it all')).dy,
+      tester.getCenter(find.text('Throw away')).dy,
+    );
+  });
+
+  testWidgets('a slider follows the finger, the keys, and screen readers', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    var step = 2;
+    await pump(
+      tester,
+      SizedBox(
+        width: 124,
+        child: StatefulBuilder(
+          builder: (_, setState) => RealmSlider(
+            label: 'Step',
+            value: step,
+            max: 5,
+            onChanged: (value) => setState(() => step = value),
+          ),
+        ),
+      ),
+    );
+    final slider = find.byType(RealmSlider);
+    final left = tester.getTopLeft(slider) + const Offset(12, 24);
+    await tester.tapAt(left + const Offset(80, 0));
+    await tester.pump();
+    expect(step, 4);
+    await tester.dragFrom(left + const Offset(80, 0), const Offset(-300, 0));
+    await tester.pump();
+    expect(step, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft); // Not below 0.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(step, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pump();
+    expect(step, 5);
+    expect(
+      tester.getSemantics(slider),
+      isSemantics(
+        label: 'Step',
+        value: '5',
+        isSlider: true,
+        isEnabled: true,
+        hasIncreaseAction: true,
+        hasDecreaseAction: true,
+      ),
+    );
+    tester.semantics.decrease(find.semantics.byLabel('Step'));
+    await tester.pump();
+    expect(step, 4);
+    semantics.dispose();
+  });
+
+  testWidgets('tabs open a page when it is needed, and keep it', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final built = <String>[];
+    Widget page(String name) => Builder(
+      builder: (_) {
+        built.add(name);
+        return RealmTextField(label: name);
+      },
+    );
+    await pump(
+      tester,
+      RealmTabs(
+        tabs: [
+          RealmTab(label: 'One', child: page('First')),
+          RealmTab(label: 'Two', child: page('Second')),
+        ],
+      ),
+    );
+    expect(built, ['First']);
+    await tester.enterText(find.byType(RealmTextField), 'Kept');
+    await tester.tap(find.text('Two'));
+    await tester.pumpAndSettle();
+    expect(built, contains('Second'));
+    expect(find.text('Kept'), findsNothing);
+    expect(
+      tester.getSemantics(find.text('Two')),
+      isSemantics(
+        label: 'Two',
+        isSelected: true,
+        hasTapAction: true,
+        role: SemanticsRole.tab,
+      ),
+    );
+    await tester.tap(find.text('One'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kept'), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('a bar of nothing is empty', (tester) async {

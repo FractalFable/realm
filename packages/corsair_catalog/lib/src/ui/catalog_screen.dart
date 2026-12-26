@@ -1,6 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/catalog_cubit.dart';
 import '../cubit/catalog_state.dart';
@@ -33,7 +34,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   Future<void> _openImportDialog(BuildContext context) async {
     final cubit = context.read<CatalogCubit>();
-    final jsonText = await showDialog<String>(
+    final jsonText = await showRealmDialog<String>(
       context: context,
       builder: (_) => const _ImportPackDialog(),
     );
@@ -55,9 +56,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         },
         builder: (context, state) => switch (state) {
           CatalogLoading() => const Center(
-            child: CircularProgressIndicator(
-              semanticsLabel: 'Loading card catalog',
-            ),
+            child: RealmSpinner(semanticsLabel: 'Loading card catalog'),
           ),
           CatalogReady() => _CatalogReadyView(
             state: state,
@@ -85,7 +84,7 @@ class _CatalogReadyView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<CatalogCubit>();
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final manifest = state.catalog.manifest;
     final totalCount = manifest.cards.length;
     final visibleCount = state.filteredCards.length;
@@ -127,7 +126,7 @@ class _CatalogReadyView extends StatelessWidget {
                                 key: const ValueKey(
                                   'corsair_catalog_pack_name',
                                 ),
-                                style: textTheme.headlineSmall,
+                                style: texts.heading,
                               ),
                             ),
                             Text(
@@ -135,8 +134,8 @@ class _CatalogReadyView extends StatelessWidget {
                               '$totalCount cards • '
                               'Resource: ${manifest.resourceLabel}',
                               key: const ValueKey('corsair_catalog_pack_meta'),
-                              style: textTheme.bodySmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
+                              style: texts.small.copyWith(
+                                color: colors.inkSoft,
                               ),
                             ),
                           ],
@@ -147,26 +146,28 @@ class _CatalogReadyView extends StatelessWidget {
                           children: [
                             Semantics(
                               identifier: 'corsair_catalog_import_button',
-                              child: FilledButton.icon(
+                              child: RealmButton(
                                 key: const ValueKey(
                                   'corsair_catalog_import_button',
                                 ),
                                 onPressed: onImportPressed,
-                                icon: const Icon(Icons.upload_file),
-                                label: const Text('Import Card Pack JSON'),
+                                icon: const Icon(RealmIcons.fileArrowUp),
+                                child: const Text('Import Card Pack JSON'),
                               ),
                             ),
                             Semantics(
                               identifier: 'corsair_catalog_reset_button',
-                              child: OutlinedButton.icon(
+                              child: RealmButton.outline(
                                 key: const ValueKey(
                                   'corsair_catalog_reset_button',
                                 ),
                                 onPressed: state.isBuiltInCatalog
                                     ? null
                                     : cubit.resetToStarter,
-                                icon: const Icon(Icons.restart_alt),
-                                label: const Text('Reset to Built-in Pack'),
+                                icon: const Icon(
+                                  RealmIcons.arrowCounterClockwise,
+                                ),
+                                child: const Text('Reset to Built-in Pack'),
                               ),
                             ),
                           ],
@@ -181,7 +182,7 @@ class _CatalogReadyView extends StatelessWidget {
                             'corsair_catalog_custom_pack_banner',
                           ),
                           decoration: BoxDecoration(
-                            color: colorScheme.secondaryContainer,
+                            color: colors.leafSoft,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Padding(
@@ -193,15 +194,15 @@ class _CatalogReadyView extends StatelessWidget {
                               spacing: 8,
                               children: [
                                 Icon(
-                                  Icons.inventory_2_outlined,
-                                  color: colorScheme.onSecondaryContainer,
+                                  RealmIcons.package,
+                                  color: colors.onLeafSoft,
                                 ),
                                 Expanded(
                                   child: Text(
                                     'Viewing custom pack (${manifest.packId}). '
                                     'Reset to restore the built-in catalog.',
-                                    style: textTheme.bodyMedium?.copyWith(
-                                      color: colorScheme.onSecondaryContainer,
+                                    style: texts.body.copyWith(
+                                      color: colors.onLeafSoft,
                                     ),
                                   ),
                                 ),
@@ -214,7 +215,7 @@ class _CatalogReadyView extends StatelessWidget {
                       DecoratedBox(
                         key: const ValueKey('corsair_catalog_import_error'),
                         decoration: BoxDecoration(
-                          color: colorScheme.errorContainer,
+                          color: colors.dangerSoft,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Padding(
@@ -223,28 +224,28 @@ class _CatalogReadyView extends StatelessWidget {
                             spacing: 8,
                             children: [
                               Icon(
-                                Icons.error_outline,
-                                color: colorScheme.onErrorContainer,
+                                RealmIcons.warningCircle,
+                                color: colors.onDangerSoft,
                               ),
                               Expanded(
                                 child: Text(
                                   error,
-                                  style: textTheme.bodyMedium?.copyWith(
-                                    color: colorScheme.onErrorContainer,
+                                  style: texts.body.copyWith(
+                                    color: colors.onDangerSoft,
                                   ),
                                 ),
                               ),
                               Semantics(
                                 identifier: 'corsair_catalog_dismiss_error',
-                                child: IconButton(
+                                child: RealmIconButton(
                                   key: const ValueKey(
                                     'corsair_catalog_dismiss_error',
                                   ),
                                   tooltip: 'Dismiss import error',
                                   onPressed: cubit.clearImportError,
                                   icon: Icon(
-                                    Icons.close,
-                                    color: colorScheme.onErrorContainer,
+                                    RealmIcons.close,
+                                    color: colors.onDangerSoft,
                                   ),
                                 ),
                               ),
@@ -254,29 +255,26 @@ class _CatalogReadyView extends StatelessWidget {
                       ),
                     Semantics(
                       identifier: 'corsair_catalog_search_field',
-                      child: TextField(
+                      child: RealmTextField(
                         key: const ValueKey('corsair_catalog_search_field'),
                         controller: searchController,
                         onChanged: cubit.setSearchQuery,
-                        decoration: InputDecoration(
-                          labelText: 'Search cards',
-                          hintText: 'Name, card ID, or trait',
-                          prefixIcon: const Icon(Icons.search),
-                          border: const OutlineInputBorder(),
-                          suffixIcon: state.query.isNotEmpty
-                              ? Semantics(
-                                  identifier: 'corsair_catalog_search_clear',
-                                  child: IconButton(
-                                    key: const ValueKey(
-                                      'corsair_catalog_search_clear',
-                                    ),
-                                    tooltip: 'Clear search query',
-                                    onPressed: () => cubit.setSearchQuery(''),
-                                    icon: const Icon(Icons.clear),
+                        label: 'Search cards',
+                        hint: 'Name, card ID, or trait',
+                        prefix: const Icon(RealmIcons.search),
+                        suffix: state.query.isNotEmpty
+                            ? Semantics(
+                                identifier: 'corsair_catalog_search_clear',
+                                child: RealmIconButton(
+                                  key: const ValueKey(
+                                    'corsair_catalog_search_clear',
                                   ),
-                                )
-                              : null,
-                        ),
+                                  tooltip: 'Clear search query',
+                                  onPressed: () => cubit.setSearchQuery(''),
+                                  icon: const Icon(RealmIcons.close),
+                                ),
+                              )
+                            : null,
                       ),
                     ),
                     _FilterBar(state: state),
@@ -297,13 +295,13 @@ class _CatalogReadyView extends StatelessWidget {
                         Text(
                           'No cards match the active filters.',
                           key: const ValueKey('corsair_catalog_empty_message'),
-                          style: textTheme.titleMedium,
+                          style: texts.name,
                           textAlign: .center,
                         ),
                         if (state.hasActiveFilters)
                           Semantics(
                             identifier: 'corsair_catalog_empty_clear_filters',
-                            child: OutlinedButton(
+                            child: RealmButton.outline(
                               key: const ValueKey(
                                 'corsair_catalog_empty_clear_filters',
                               ),
@@ -371,7 +369,7 @@ class _FilterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<CatalogCubit>();
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
 
     return Column(
       crossAxisAlignment: .start,
@@ -383,16 +381,16 @@ class _FilterBar extends StatelessWidget {
             runSpacing: 4,
             crossAxisAlignment: .center,
             children: [
-              Text('Pack', style: textTheme.labelLarge),
+              Text('Pack', style: texts.label),
               for (final packId in state.availablePackIds)
                 Semantics(
                   identifier: 'corsair_catalog_pack_$packId',
-                  child: FilterChip(
+                  child: RealmChip(
                     key: ValueKey('corsair_catalog_pack_$packId'),
-                    label: Text(_packLabel(state.catalog, packId)),
                     selected: state.selectedPackId == packId,
                     onSelected: (selected) =>
                         cubit.setPackFilter(selected ? packId : null),
+                    child: Text(_packLabel(state.catalog, packId)),
                   ),
                 ),
             ],
@@ -402,16 +400,16 @@ class _FilterBar extends StatelessWidget {
           runSpacing: 4,
           crossAxisAlignment: .center,
           children: [
-            Text('Color', style: textTheme.labelLarge),
+            Text('Color', style: texts.label),
             for (final color in CardColor.values)
               Semantics(
                 identifier: 'corsair_catalog_color_${color.name}',
-                child: FilterChip(
+                child: RealmChip(
                   key: ValueKey('corsair_catalog_color_${color.name}'),
-                  label: Text(formatCardColorLabel(color)),
                   selected: state.selectedColor == color,
                   onSelected: (selected) =>
                       cubit.setColorFilter(selected ? color : null),
+                  child: Text(formatCardColorLabel(color)),
                 ),
               ),
           ],
@@ -421,16 +419,16 @@ class _FilterBar extends StatelessWidget {
           runSpacing: 4,
           crossAxisAlignment: .center,
           children: [
-            Text('Type', style: textTheme.labelLarge),
+            Text('Type', style: texts.label),
             for (final type in CardType.values)
               Semantics(
                 identifier: 'corsair_catalog_type_${type.name}',
-                child: FilterChip(
+                child: RealmChip(
                   key: ValueKey('corsair_catalog_type_${type.name}'),
-                  label: Text(formatCardTypeLabel(type)),
                   selected: state.selectedType == type,
                   onSelected: (selected) =>
                       cubit.setTypeFilter(selected ? type : null),
+                  child: Text(formatCardTypeLabel(type)),
                 ),
               ),
           ],
@@ -441,16 +439,16 @@ class _FilterBar extends StatelessWidget {
             runSpacing: 4,
             crossAxisAlignment: .center,
             children: [
-              Text('Cost', style: textTheme.labelLarge),
+              Text('Cost', style: texts.label),
               for (final cost in state.availableCosts)
                 Semantics(
                   identifier: 'corsair_catalog_cost_$cost',
-                  child: FilterChip(
+                  child: RealmChip(
                     key: ValueKey('corsair_catalog_cost_$cost'),
-                    label: Text('$cost'),
                     selected: state.selectedCost == cost,
                     onSelected: (selected) =>
                         cubit.setCostFilter(selected ? cost : null),
+                    child: Text('$cost'),
                   ),
                 ),
             ],
@@ -461,16 +459,16 @@ class _FilterBar extends StatelessWidget {
             runSpacing: 4,
             crossAxisAlignment: .center,
             children: [
-              Text('Keyword', style: textTheme.labelLarge),
+              Text('Keyword', style: texts.label),
               for (final keyword in state.availableKeywords)
                 Semantics(
                   identifier: 'corsair_catalog_keyword_${keyword.name}',
-                  child: FilterChip(
+                  child: RealmChip(
                     key: ValueKey('corsair_catalog_keyword_${keyword.name}'),
-                    label: Text(formatCardKeywordLabel(keyword)),
                     selected: state.selectedKeyword == keyword,
                     onSelected: (selected) =>
                         cubit.setKeywordFilter(selected ? keyword : null),
+                    child: Text(formatCardKeywordLabel(keyword)),
                   ),
                 ),
             ],
@@ -482,21 +480,21 @@ class _FilterBar extends StatelessWidget {
             child: Row(
               spacing: 8,
               children: [
-                Text('Trait', style: textTheme.labelLarge),
+                Text('Trait', style: texts.label),
                 for (final (trait, chipId) in _traitChipEntries(
                   state.availableTraits,
                 ))
                   Semantics(
                     identifier: chipId,
-                    child: FilterChip(
+                    child: RealmChip(
                       key: ValueKey(chipId),
-                      label: Text(trait),
                       selected:
                           state.selectedTrait != null &&
                           state.selectedTrait!.trim().toLowerCase() ==
                               trait.trim().toLowerCase(),
                       onSelected: (selected) =>
                           cubit.setTraitFilter(selected ? trait : null),
+                      child: Text(trait),
                     ),
                   ),
               ],
@@ -505,11 +503,11 @@ class _FilterBar extends StatelessWidget {
         if (state.hasActiveFilters)
           Semantics(
             identifier: 'corsair_catalog_clear_filters',
-            child: TextButton.icon(
+            child: RealmButton.quiet(
               key: const ValueKey('corsair_catalog_clear_filters'),
               onPressed: cubit.clearFilters,
-              icon: const Icon(Icons.filter_alt_off),
-              label: const Text('Clear all filters'),
+              icon: const Icon(RealmIcons.funnelX),
+              child: const Text('Clear all filters'),
             ),
           ),
       ],
@@ -561,7 +559,7 @@ class _ImportPackDialogState extends State<_ImportPackDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => RealmDialog(
     key: const ValueKey('corsair_catalog_import_dialog'),
     title: const Text('Import Card Pack JSON'),
     content: SizedBox(
@@ -577,16 +575,13 @@ class _ImportPackDialogState extends State<_ImportPackDialog> {
           ),
           Semantics(
             identifier: 'corsair_catalog_import_input',
-            child: TextField(
+            child: RealmTextField(
               key: const ValueKey('corsair_catalog_import_input'),
               controller: _controller,
               maxLines: 8,
               minLines: 4,
-              decoration: const InputDecoration(
-                labelText: 'Card pack JSON',
-                hintText: '{"packId": "custom-01", "name": "...", ...}',
-                border: OutlineInputBorder(),
-              ),
+              label: 'Card pack JSON',
+              hint: '{"packId": "custom-01", "name": "...", ...}',
             ),
           ),
         ],
@@ -595,7 +590,7 @@ class _ImportPackDialogState extends State<_ImportPackDialog> {
     actions: [
       Semantics(
         identifier: 'corsair_catalog_import_cancel',
-        child: TextButton(
+        child: RealmButton.quiet(
           key: const ValueKey('corsair_catalog_import_cancel'),
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
@@ -603,7 +598,7 @@ class _ImportPackDialogState extends State<_ImportPackDialog> {
       ),
       Semantics(
         identifier: 'corsair_catalog_import_confirm',
-        child: FilledButton(
+        child: RealmButton(
           key: const ValueKey('corsair_catalog_import_confirm'),
           onPressed: () => Navigator.of(context).pop(_controller.text),
           child: const Text('Import Pack'),

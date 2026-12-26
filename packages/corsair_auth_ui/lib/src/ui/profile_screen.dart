@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/player_auth_cubit.dart';
 import '../cubit/player_auth_state.dart';
@@ -84,12 +85,12 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
+  Widget build(BuildContext context) => RealmPage(
+    child: SafeArea(
       child: BlocBuilder<PlayerAuthCubit, PlayerAuthState>(
         builder: (context, state) => switch (state) {
           PlayerAuthLoading() => const Center(
-            child: CircularProgressIndicator(
+            child: RealmSpinner(
               key: ValueKey('corsair_profile_loading'),
               semanticsLabel: 'Loading player profile',
             ),
@@ -100,7 +101,7 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
               child: Text(
                 'You are signed out.',
                 key: const ValueKey('corsair_profile_signed_out'),
-                style: Theme.of(context).textTheme.titleMedium,
+                style: context.texts.name,
               ),
             ),
           ),
@@ -115,8 +116,7 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
 
   Widget _buildSignedIn(BuildContext context, PlayerAuthSignedIn state) {
     _syncFromProfile(state.profile);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     final profile = state.profile;
     final isSaving = state.savingProfile;
 
@@ -135,7 +135,7 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                 crossAxisAlignment: .stretch,
                 spacing: 16,
                 children: [
-                  Card(
+                  RealmCard(
                     child: Padding(
                       padding: EdgeInsets.all(cardPadding),
                       child: Column(
@@ -167,14 +167,15 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                                         key: const ValueKey(
                                           'corsair_profile_handle_heading',
                                         ),
-                                        style: theme.textTheme.headlineSmall,
+                                        style: context.texts.heading,
                                         overflow: .ellipsis,
                                       ),
                                     ),
                                     Text(
                                       state.session.email,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(color: scheme.onSurface),
+                                      style: context.texts.body.copyWith(
+                                        color: colors.ink,
+                                      ),
                                       overflow: .ellipsis,
                                     ),
                                   ],
@@ -187,7 +188,7 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                       ),
                     ),
                   ),
-                  Card(
+                  RealmCard(
                     child: Padding(
                       padding: EdgeInsets.all(cardPadding),
                       child: Form(
@@ -200,13 +201,13 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                               header: true,
                               child: Text(
                                 'Edit Profile',
-                                style: theme.textTheme.titleLarge,
+                                style: context.texts.heading,
                               ),
                             ),
                             Semantics(
                               identifier: 'corsair_profile_handle_field',
                               label: 'Player handle',
-                              child: TextFormField(
+                              child: RealmTextField(
                                 key: const ValueKey(
                                   'corsair_profile_handle_field',
                                 ),
@@ -217,19 +218,16 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                                 onChanged: (_) => context
                                     .read<PlayerAuthCubit>()
                                     .clearMessages(),
-                                decoration: const InputDecoration(
-                                  border: OutlineInputBorder(),
-                                  labelText: 'Player handle',
-                                  helperText:
-                                      '$minHandleLength–$maxHandleLength '
-                                      'characters',
-                                ),
+                                label: 'Player handle',
+                                helper:
+                                    '$minHandleLength–$maxHandleLength '
+                                    'characters',
                               ),
                             ),
                             Semantics(
                               identifier: 'corsair_profile_avatar_seed_field',
                               label: 'Avatar seed',
-                              child: TextFormField(
+                              child: RealmTextField(
                                 key: const ValueKey(
                                   'corsair_profile_avatar_seed_field',
                                 ),
@@ -239,14 +237,11 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                                 textInputAction: .done,
                                 validator: validateAvatarSeed,
                                 onChanged: _onSeedTextChanged,
-                                onFieldSubmitted: (_) => _saveProfile(),
-                                decoration: const InputDecoration(
-                                  border: OutlineInputBorder(),
-                                  labelText: 'Avatar seed',
-                                  helperText:
-                                      'Pick a preset badge below or enter a '
-                                      'number',
-                                ),
+                                onSubmitted: (_) => _saveProfile(),
+                                label: 'Avatar seed',
+                                helper:
+                                    'Pick a preset badge below or enter a '
+                                    'number',
                               ),
                             ),
                             Wrap(
@@ -271,17 +266,16 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                                     'corsair_profile_error_banner',
                                   ),
                                   decoration: BoxDecoration(
-                                    color: scheme.errorContainer,
+                                    color: colors.dangerSoft,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Padding(
                                     padding: const EdgeInsets.all(12),
                                     child: Text(
                                       error,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            color: scheme.onErrorContainer,
-                                          ),
+                                      style: context.texts.body.copyWith(
+                                        color: colors.onDangerSoft,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -294,36 +288,31 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                                     'corsair_profile_success_banner',
                                   ),
                                   decoration: BoxDecoration(
-                                    color: scheme.secondaryContainer,
+                                    color: colors.leafSoft,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Padding(
                                     padding: const EdgeInsets.all(12),
                                     child: Text(
                                       success,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            color: scheme.onSecondaryContainer,
-                                          ),
+                                      style: context.texts.body.copyWith(
+                                        color: colors.onLeafSoft,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             Semantics(
                               identifier: 'corsair_profile_save_button',
-                              child: FilledButton(
+                              child: RealmButton(
                                 key: const ValueKey(
                                   'corsair_profile_save_button',
-                                ),
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(48),
                                 ),
                                 onPressed: isSaving ? null : _saveProfile,
                                 child: isSaving
                                     ? const SizedBox.square(
                                         dimension: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
+                                        child: RealmSpinner(
                                           semanticsLabel: 'Saving profile',
                                         ),
                                       )
@@ -337,18 +326,15 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                   ),
                   Semantics(
                     identifier: 'corsair_profile_sign_out_button',
-                    child: OutlinedButton.icon(
+                    child: RealmButton.outline(
                       key: const ValueKey('corsair_profile_sign_out_button'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                      ),
                       onPressed: isSaving
                           ? null
                           : () => unawaited(
                               context.read<PlayerAuthCubit>().signOut(),
                             ),
-                      icon: const Icon(Icons.logout_outlined),
-                      label: const Text('Sign Out'),
+                      icon: const Icon(RealmIcons.signOut),
+                      child: const Text('Sign Out'),
                     ),
                   ),
                 ],
@@ -411,14 +397,13 @@ class _StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final colors = context.colors;
     return Semantics(
       label: '$label: $value',
       child: DecoratedBox(
         key: tileKey,
         decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
+          color: colors.sunken,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Padding(
@@ -429,15 +414,11 @@ class _StatTile extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: scheme.onSurface,
-                ),
+                style: context.texts.small.copyWith(color: colors.ink),
               ),
               Text(
                 value,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: scheme.onSurface,
-                ),
+                style: context.texts.name.copyWith(color: colors.ink),
               ),
             ],
           ),
@@ -462,31 +443,32 @@ class _SeedChoiceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: 'Select avatar seed $seed',
-      child: InkWell(
-        key: ValueKey('corsair_profile_avatar_seed_$seed'),
-        borderRadius: BorderRadius.circular(28),
-        onTap: enabled ? onPressed : null,
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: .circle,
-              border: Border.all(
-                color: selected ? scheme.primary : scheme.outlineVariant,
-                width: selected ? 2.5 : 1,
+    final colors = context.colors;
+    return MergeSemantics(
+      child: Semantics(
+        label: 'Select avatar seed $seed',
+        child: RealmPressable(
+          key: ValueKey('corsair_profile_avatar_seed_$seed'),
+          corners: BorderRadius.circular(28),
+          selected: selected,
+          onPressed: enabled ? onPressed : null,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: .circle,
+                border: Border.all(
+                  color: selected ? colors.brand : colors.line,
+                  width: selected ? 2.5 : 1,
+                ),
               ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(2),
-              child: PlayerAvatarBadge(
-                avatarSeed: seed,
-                size: 40,
-                semanticsLabel: 'Avatar preset $seed',
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: PlayerAvatarBadge(
+                  avatarSeed: seed,
+                  size: 40,
+                  semanticsLabel: 'Avatar preset $seed',
+                ),
               ),
             ),
           ),

@@ -3,9 +3,9 @@ import 'dart:convert';
 
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -98,13 +98,12 @@ void main() {
       unawaited(cubit.load());
     }
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Corsair', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: BlocProvider.value(value: cubit, child: const CatalogScreen()),
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Corsair', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider.value(value: cubit, child: const CatalogScreen()),
         ),
       ),
     );
@@ -122,12 +121,14 @@ void main() {
       var tapped = false;
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildRealmTheme(
-            AppBranding(name: 'Example Corsair', primaryColorArgb: 0xFF1565C0),
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(
+            name: 'Example Corsair',
+            primaryColorArgb: 0xFF1565C0,
           ),
-          home: Scaffold(
-            body: SingleChildScrollView(
+          home: RealmPage(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Column(
                 spacing: 12,
@@ -190,12 +191,14 @@ void main() {
       unawaited(cubit.load());
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildRealmTheme(
-            AppBranding(name: 'Example Corsair', primaryColorArgb: 0xFF1565C0),
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(
+            name: 'Example Corsair',
+            primaryColorArgb: 0xFF1565C0,
           ),
-          home: Scaffold(
-            body: BlocProvider.value(
+          home: RealmPage(
+            child: BlocProvider.value(
               value: cubit,
               child: const CatalogScreen(),
             ),
@@ -203,7 +206,7 @@ void main() {
         ),
       );
 
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(RealmSpinner), findsOneWidget);
 
       completer.complete(_smallCatalog());
       await tester.pumpAndSettle();
@@ -317,7 +320,7 @@ void main() {
       );
       expect(
         tester
-            .widget<OutlinedButton>(
+            .widget<RealmButton>(
               find.byKey(const ValueKey('corsair_catalog_reset_button')),
             )
             .onPressed,
@@ -430,7 +433,7 @@ void main() {
       );
       expect(
         tester
-            .widget<OutlinedButton>(
+            .widget<RealmButton>(
               find.byKey(const ValueKey('corsair_catalog_reset_button')),
             )
             .onPressed,
@@ -520,7 +523,7 @@ void main() {
         );
         expect(
           tester
-              .widget<OutlinedButton>(
+              .widget<RealmButton>(
                 find.byKey(const ValueKey('corsair_catalog_reset_button')),
               )
               .onPressed,
@@ -605,13 +608,15 @@ void main() {
         unawaited(cubit.load());
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: buildRealmTheme(
-              VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
-              brightness: brightness,
+          RealmApp(
+            title: 'Example Realm',
+            branding: VenueBranding(
+              name: 'Example Venue',
+              primaryColorArgb: seed,
             ),
-            home: Scaffold(
-              body: BlocProvider.value(
+            brightness: brightness,
+            home: RealmPage(
+              child: BlocProvider.value(
                 value: cubit,
                 child: const CatalogScreen(),
               ),
