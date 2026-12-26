@@ -1,0 +1,102 @@
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+/// When the tests happen, in the time of the device.
+final now = DateTime(2026, 12, 30, 21, 15);
+
+final offline = ApiError(code: .networkError, message: 'Offline.');
+final refused = ApiError(code: .forbidden, message: 'No.');
+
+const people = [
+  ActivityPersonDto(accountId: 'a1', name: 'Ana'),
+  ActivityPersonDto(accountId: 'a2', name: 'Bor'),
+];
+
+Money eur(int cents) => Money(minorUnits: cents, currencyCode: 'EUR');
+
+const _table = GuestTableDto(name: '12', zone: 'Terrace');
+
+/// One of each kind, and a few variants, the newest first.
+List<ActivityDto> sampleEntries() {
+  final lager = LocalizedText(const {'en': 'Lager', 'sl': 'Pivo'});
+  var minutes = 0;
+  ActivityDto add(
+    ActivityKind kind, {
+    String? by = 'Ana',
+    GuestTableDto? table = _table,
+    int? orderNumber,
+    Money? amount,
+    int? percentOff,
+    int? quantity,
+    LocalizedText? item,
+    PaymentMethod? method,
+    String? reason,
+    String? stockName,
+    StockLevel? stockChange,
+    bool isPoured = false,
+    IntegrationProvider? provider,
+  }) => ActivityDto(
+    id: 'entry:${minutes += 97}',
+    kind: kind,
+    at: now.subtract(Duration(minutes: minutes)),
+    by: by,
+    table: table,
+    orderNumber: orderNumber,
+    amount: amount,
+    percentOff: percentOff,
+    quantity: quantity,
+    item: item,
+    method: method,
+    reason: reason,
+    stockName: stockName,
+    stockChange: stockChange,
+    isPoured: isPoured,
+    provider: provider,
+  );
+  return [
+    add(.discount, amount: eur(-440), percentOff: 20, quantity: 5),
+    add(
+      .discount,
+      amount: eur(76),
+      percentOff: 0,
+      quantity: 2,
+      item: lager,
+      by: 'Bor',
+    ),
+    add(
+      .itemRemoved,
+      amount: eur(-380),
+      quantity: 1,
+      item: lager,
+      orderNumber: 41,
+    ),
+    add(
+      .orderCancelled,
+      amount: eur(-1250),
+      orderNumber: 40,
+      table: const GuestTableDto(name: 'Eva', zone: null, isTakeaway: true),
+    ),
+    add(.paymentUndone, amount: eur(-1250), method: .card, by: 'Bor'),
+    add(.refund, amount: eur(-500), method: .cash, reason: 'Cold soup'),
+    add(.excessReturned, amount: eur(-900), by: null),
+    add(.receiptByHand, amount: eur(2200)),
+    add(.receiptCorrected, amount: eur(500)),
+    for (final (kind, level, isPoured) in <(ActivityKind, StockLevel, bool)>[
+      (.stockCounted, const StockLevel(inStock: -1, openMl: -4500), true),
+      (.stockCounted, const StockLevel(inStock: 0), true),
+      (.stockOpened, const StockLevel(inStock: -1, openMl: 50000), true),
+      (.stockReceived, const StockLevel(inStock: 24), false),
+    ])
+      add(
+        kind,
+        table: null,
+        stockName: isPoured ? 'Lager keg' : 'Cola bottles',
+        stockChange: level,
+        isPoured: isPoured,
+      ),
+    add(.keySaved, table: null, provider: .payments, by: 'Bor'),
+    add(.keyDeleted, table: null, provider: .aiLlm, by: 'Bor'),
+  ];
+}

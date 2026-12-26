@@ -15,8 +15,8 @@
 // logo, which the next guest sees, and turns events off and on again,
 // and lets a guest reserve a table. In between, a guest asks for a song, and a
 // waiter takes an order for a table, removes one item from it, and takes one by
-// name for somebody without a table. Real apps,
-// real server, an empty Postgres that is gone afterwards, and something that plays
+// name for somebody without a table. The admin then finds all of that in the
+// activity log. Real apps, real server, an empty Postgres that is gone afterwards, and something that plays
 // Besteron and the language model.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
@@ -309,28 +309,49 @@ async function open(browser, who, url, viewport, time) {
       await page.waitForTimeout(100);
     }
   };
+  // A list can end up scrolled so that a control is under the bar above it. What
+  // lies over it for a moment, such as a dialog that closes, goes away by itself.
+  const staysCovered = async (id) => {
+    for (let tries = 0; tries < 10; tries++) {
+      const isCovered = await find(id).evaluate((node) => {
+        const { left, top, width, height } = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+        return hit !== null && !node.contains(hit) && !hit.contains(node);
+      }).catch(() => false);
+      if (!isCovered) return false;
+      await page.waitForTimeout(100);
+    }
+    return true;
+  };
   const show = async (id) => {
     await find(id).scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
     const box = await rests(id);
     if (!box) return;
     const { width, height } = page.viewportSize();
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const x = box.x + box.width / 2;
     // All of it, or the browser scrolls again for the tap. Not all of a big one.
     const isShown = (b) => {
       const half = Math.min(b.height, height / 2) / 2;
       const middle = b.y + b.height / 2;
       return middle - half >= 0 && middle + half <= height;
     };
-    if (isShown(box)) return;
+    if (isShown(box) && !(await staysCovered(id))) return;
     // The browser forgets how far a list is scrolled when Flutter builds its
     // semantics again, and then cannot scroll back up. The wheel still can.
     await page.mouse.move(Math.min(Math.max(x, 1), width - 1), height / 2);
-    await page.mouse.wheel(0, y - height / 2);
-    // It slides there, and the semantics may stand still until it is there.
-    for (let tries = 0; tries < 30; tries++) {
-      const now = await rests(id);
-      if (!now || isShown(now)) return;
-      await page.waitForTimeout(100);
+    // A turn moves a list less than it asks for, so one may not be enough.
+    let from = box;
+    for (let turns = 0; turns < 6; turns++) {
+      await page.mouse.wheel(0, from.y + from.height / 2 - height / 2);
+      // It slides there, and the semantics may stand still until it is there.
+      let now = from;
+      for (let tries = 0; tries < 30 && now.y === from.y; tries++) {
+        await page.waitForTimeout(100);
+        now = await rests(id);
+        if (!now) return;
+      }
+      if (now.y === from.y || (isShown(now) && !(await staysCovered(id)))) return;
+      from = now;
     }
   };
   const act = async (id, run) => {
@@ -1107,6 +1128,21 @@ async function discountBill(staff) {
   await staff.tap('tavern_bills_close_button');
 }
 
+/** The admin sees all that, with who did it, and can look for one kind of thing. */
+async function lookAtActivity(staff) {
+  await staff.tap('tavern_staff_nav_activity');
+  await staff.sees('Discount taken back: 1 × House lager');
+  await staff.sees('50% off 1 × House lager');
+  await staff.sees('Removed 1 × House lager');
+  await staff.page.screenshot({ path: join(outDir, 'activity.png') });
+  await staff.tap('tavern_activity_group_field');
+  await staff.tap('tavern_activity_group_money');
+  await staff.sees('Reason: Warm beer');
+  await staff.sees('-€1.00');
+  await staff.seesNo('50% off');
+  await staff.page.screenshot({ path: join(outDir, 'activity_money.png') });
+}
+
 /** Everything costs half all day, for guests too, until the admin deletes that. */
 async function haveHappyHour(browser, guestUrl, staff) {
   const shoot = (who, name) => who.page.screenshot({ path: join(outDir, `happy_${name}.png`) });
@@ -1592,6 +1628,7 @@ try {
   await removeItem(staff, deployed ? 3 : 7);
   await takeOrderByName(staff);
   await discountBill(staff);
+  await lookAtActivity(staff);
   await importMenu(staff);
 
   // The server has seen how the calls to the other services went.

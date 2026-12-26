@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
+import 'package:tavern_activity/tavern_activity.dart';
 import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
@@ -58,6 +59,7 @@ void main() {
         recipeRepository: ApiRecipeRepository(api),
         checklistRepository: ApiChecklistRepository(api),
         statisticsRepository: ApiStatisticsRepository(api),
+        activityRepository: ApiActivityRepository(api),
         stockRepository: ApiStockRepository(api),
         songRequestRepository: ApiSongRequestRepository(api),
         reservationRepository: ApiStaffReservationRepository(api),

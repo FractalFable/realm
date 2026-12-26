@@ -41,6 +41,7 @@ const slovenianTexts = {
   'Tables': 'Mize',
   'Staff': 'Osebje',
   'Statistics': 'Statistika',
+  'Activity': 'Dejavnost',
   'Events': 'Dogodki',
   'Receipts': 'Davčni računi',
   'More': 'Več',

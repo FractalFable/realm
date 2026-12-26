@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_activity/tavern_activity.dart';
 import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
@@ -130,6 +131,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -205,6 +207,7 @@ void main() {
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
+          activityRepository: FakeActivityRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
           triviaHostRepository: FakeTriviaHostRepository(),
@@ -280,6 +283,7 @@ void main() {
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
+          activityRepository: FakeActivityRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
           triviaHostRepository: FakeTriviaHostRepository(),
@@ -356,6 +360,7 @@ void main() {
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
+          activityRepository: FakeActivityRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
           triviaHostRepository: FakeTriviaHostRepository(),
@@ -411,6 +416,7 @@ void main() {
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
+          activityRepository: FakeActivityRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
           fiscalRepository: FakeFiscalRepository(isOn: false),
@@ -498,6 +504,7 @@ void main() {
             notificationRepository: FakeNotificationRepository(),
             pushDevice: FakePushDevice(),
             statisticsRepository: FakeStatisticsRepository(),
+            activityRepository: FakeActivityRepository(),
             eventRepository: FakeEventAdminRepository(),
             photoPicker: FakePhotoPicker(),
             fiscalRepository: FakeFiscalRepository(isOn: false),
@@ -593,6 +600,7 @@ void main() {
     await tester.pumpWidget(
       TavernStaffApp(
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -660,6 +668,7 @@ void main() {
     await tester.pumpWidget(
       TavernStaffApp(
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -748,6 +757,7 @@ void main() {
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
+          activityRepository: FakeActivityRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
           triviaHostRepository: FakeTriviaHostRepository(),
@@ -815,6 +825,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -869,6 +880,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -960,6 +972,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -1028,6 +1041,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -1078,6 +1092,7 @@ void main() {
     await tester.pumpWidget(
       TavernStaffApp(
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -1152,6 +1167,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -1255,6 +1271,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
@@ -1309,6 +1326,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -1401,6 +1419,7 @@ void main() {
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
+          activityRepository: FakeActivityRepository(),
           fiscalRepository: FakeFiscalRepository(isOn: false),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
@@ -1495,6 +1514,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -1612,6 +1632,7 @@ void main() {
           cashReportRepository: FakeCashReportRepository(),
           fiscalRepository: fiscal,
           statisticsRepository: FakeStatisticsRepository(),
+          activityRepository: FakeActivityRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
           triviaHostRepository: FakeTriviaHostRepository(),
@@ -1756,6 +1777,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -1858,6 +1880,7 @@ void main() {
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
+          activityRepository: FakeActivityRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
           triviaHostRepository: FakeTriviaHostRepository(),
@@ -1958,6 +1981,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -2032,6 +2056,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -2108,6 +2133,7 @@ void main() {
         recipeRepository: FakeRecipeRepository(),
         checklistRepository: FakeChecklistRepository(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -2261,6 +2287,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -2500,6 +2527,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -2550,6 +2578,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -2604,6 +2633,7 @@ void main() {
           shiftRepository: FakeShiftRepository(),
           weatherRepository: FakeWeatherRepository(),
           statisticsRepository: FakeStatisticsRepository(),
+          activityRepository: FakeActivityRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
           triviaHostRepository: FakeTriviaHostRepository(),
@@ -2679,6 +2709,7 @@ void main() {
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
         statisticsRepository: statistics,
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -2698,6 +2729,71 @@ void main() {
     statistics.errors.add(ApiError(code: .forbidden, message: 'No.'));
     await tap(key('tavern_statistics_refresh_button'));
     expect(key('tavern_statistics_period'), findsNothing);
+    // They start again with the orders.
+    final bar = tester.widget<RealmNavBar>(find.byType(RealmNavBar));
+    expect(bar.selected, 0);
+  });
+
+  testWidgets('admins see the activity until the role is gone', (tester) async {
+    final auth = _signedIn();
+    auth.session = auth.session!.copyWith(role: .admin);
+    final activity = FakeActivityRepository();
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      TavernStaffApp(
+        fiscalRepository: FakeFiscalRepository(isOn: false),
+        cashReportRepository: FakeCashReportRepository(),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
+        bootstrap: _venue,
+        authRepository: auth,
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
+        ticketRepository: FakeTicketRepository(),
+        shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
+        recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
+        assistantRepository: FakeAssistantRepository(),
+        integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
+        brandingRepository: FakeBrandingRepository(_venue.branding),
+        featureRepository: FakeFeatureRepository(),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
+        logoPicker: FakeLogoPicker(),
+        onBrandingChanged: () {},
+        billRepository: FakeBillRepository(),
+        statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: activity,
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
+        stockRepository: FakeStockRepository(),
+        venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
+        reservationRepository: _reservations(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(find.text('More'));
+    await tap(find.text('Activity'));
+    expect(key('tavern_activity_empty'), findsOneWidget);
+
+    auth.session = auth.session!.copyWith(role: .member);
+    activity.errors.add(ApiError(code: .forbidden, message: 'No.'));
+    await tap(key('tavern_activity_refresh_button'));
+    expect(key('tavern_activity_person_field'), findsNothing);
     // They start again with the orders.
     final bar = tester.widget<RealmNavBar>(find.byType(RealmNavBar));
     expect(bar.selected, 0);
@@ -2748,6 +2844,7 @@ void main() {
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -2815,6 +2912,7 @@ void main() {
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: events,
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -2872,6 +2970,7 @@ void main() {
         onBrandingChanged: () {},
         billRepository: FakeBillRepository(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -2955,6 +3054,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -3019,6 +3119,7 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         statisticsRepository: FakeStatisticsRepository(),
+        activityRepository: FakeActivityRepository(),
         eventRepository: FakeEventAdminRepository(),
         photoPicker: FakePhotoPicker(),
         triviaHostRepository: FakeTriviaHostRepository(),
@@ -3116,6 +3217,7 @@ void main() {
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
+          activityRepository: FakeActivityRepository(),
           fiscalRepository: FakeFiscalRepository(isOn: false),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
@@ -3191,6 +3293,7 @@ void main() {
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
+          activityRepository: FakeActivityRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
           triviaHostRepository: FakeTriviaHostRepository(),
@@ -3276,6 +3379,7 @@ void main() {
           notificationRepository: FakeNotificationRepository(),
           pushDevice: FakePushDevice(),
           statisticsRepository: FakeStatisticsRepository(),
+          activityRepository: FakeActivityRepository(),
           eventRepository: FakeEventAdminRepository(),
           photoPicker: FakePhotoPicker(),
           triviaHostRepository: FakeTriviaHostRepository(),

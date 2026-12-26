@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_activity/tavern_activity.dart';
 import 'package:tavern_assistant/tavern_assistant.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_bills/tavern_bills.dart';
@@ -58,6 +59,7 @@ class TavernStaffApp extends StatefulWidget {
     required this.recipeRepository,
     required this.checklistRepository,
     required this.statisticsRepository,
+    required this.activityRepository,
     required this.stockRepository,
     required this.venueCodeRepository,
     required this.songRequestRepository,
@@ -121,6 +123,9 @@ class TavernStaffApp extends StatefulWidget {
 
   /// Reads how much the venue sells.
   final StatisticsRepository statisticsRepository;
+
+  /// Reads what staff did.
+  final ActivityRepository activityRepository;
 
   /// Reads and changes what is in stock.
   final StockRepository stockRepository;
@@ -307,6 +312,7 @@ class _TavernStaffAppState extends State<TavernStaffApp>
         RepositoryProvider.value(value: widget.recipeRepository),
         RepositoryProvider.value(value: widget.checklistRepository),
         RepositoryProvider.value(value: widget.statisticsRepository),
+        RepositoryProvider.value(value: widget.activityRepository),
         RepositoryProvider.value(value: widget.stockRepository),
         RepositoryProvider.value(value: widget.venueCodeRepository),
         RepositoryProvider.value(value: widget.songRequestRepository),
