@@ -428,6 +428,78 @@ void main() {
     });
   });
 
+  test(
+    'any answer about the account says whether the server is there',
+    () async {
+      final gone = ApiError(code: .networkError, message: 'No connection.');
+      final status = CorsairSessionStatus();
+      addTearDown(status.dispose);
+      final server = FakePlayerAuthRepository();
+      final auth = OfflineFallbackAuthRepository(
+        remote: server,
+        sessionStatus: status,
+      );
+      Future<void> signUp() => auth.register(
+        email: 'ana@example.com',
+        password: 'long enough password',
+        handle: 'Ana',
+      );
+      for (final (name, ask) in [
+        ('loadConfig', auth.loadConfig),
+        ('register', signUp),
+        ('resumeSession', auth.resumeSession),
+        ('signOut', auth.signOut),
+      ]) {
+        server.errors[name] = [gone];
+        await ask();
+        expect(status.isServerGone, isTrue, reason: name);
+        await ask();
+        expect(status.isServerGone, isFalse, reason: name);
+      }
+    },
+  );
+
+  testWidgets('the lobby says that the server is gone, and finds it again', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final status = CorsairSessionStatus();
+    addTearDown(status.dispose);
+    final offline = CorsairDependencies.offline(
+      lobbyRepository: FakeLobbyRepository.preview(),
+    );
+    final gone = ApiError(code: .networkError, message: 'No connection.');
+    final server = FakePlayerAuthRepository()
+      ..errors['loadConfig'] = [gone, gone]
+      ..errors['resumeSession'] = [gone, gone];
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: CorsairDependencies(
+          catalogRepository: offline.catalogRepository,
+          deckRepository: offline.deckRepository,
+          lobbyRepository: offline.lobbyRepository,
+          authRepository: OfflineFallbackAuthRepository(
+            remote: server,
+            sessionStatus: status,
+          ),
+          sessionStatus: status,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final again = find.byKey(const ValueKey('corsair_lobby_reconnect_button'));
+    final signIn = find.byKey(const ValueKey('corsair_lobby_sign_in_button'));
+    expect(signIn, findsNothing);
+    await tester.tap(again);
+    await tester.pumpAndSettle();
+    expect(again, findsOneWidget, reason: 'still gone');
+    await tester.tap(again);
+    await tester.pumpAndSettle();
+    expect(again, findsNothing);
+    expect(signIn, findsOneWidget);
+  });
+
   group('a solo match', () {
     Future<TableCubit> open(WidgetTester tester, String address) async {
       await tester.pumpWidget(
@@ -460,6 +532,40 @@ void main() {
           .read<TableCubit>()
           .localReplayRecord!;
       expect(next.seed, isNot(first.seed));
+    });
+
+    testWidgets('can be continued from the lobby, until it is over', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      for (final (path, name) in [
+        ('/play/solo', 'corsair_continue_solo_button'),
+        ('/play/goldfish', 'corsair_continue_goldfish_button'),
+      ]) {
+        final button = find.byKey(ValueKey(name));
+        final seed = (await open(tester, path)).localReplayRecord!.seed;
+        await tester.tap(find.byKey(const ValueKey('corsair_back')));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('replaces the unfinished one.'),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        final table = tester
+            .element(find.byType(GameTableScreen))
+            .read<TableCubit>();
+        expect(table.localReplayRecord!.seed, seed);
+
+        await table.concede();
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('corsair_back')));
+        await tester.pumpAndSettle();
+        expect(find.byType(CorsairLobbyScreen), findsOneWidget);
+        expect(button, findsNothing);
+      }
     });
 
     testWidgets('has the cards that the address asks for', (tester) async {

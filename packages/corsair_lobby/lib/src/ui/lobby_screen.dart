@@ -31,6 +31,9 @@ enum LobbyAccess {
   /// Nobody is signed in, so only solo play works.
   signedOut,
 
+  /// The server cannot be reached, so only solo play works.
+  offline,
+
   /// Rooms, the queue, and everything else is there.
   signedIn,
 }
@@ -49,7 +52,10 @@ class CorsairLobbyScreen extends StatefulWidget {
     this.onPlaySolo,
     this.onSoloSetup,
     this.onPlayGoldfish,
+    this.onContinueSolo,
+    this.onContinueGoldfish,
     this.onOpenSignIn,
+    this.onReconnect,
     this.access = .signedIn,
     super.key,
   });
@@ -76,6 +82,15 @@ class CorsairLobbyScreen extends StatefulWidget {
 
   /// Opens a table without an opponent.
   final void Function(SavedDeckDto? deck)? onPlayGoldfish;
+
+  /// Goes on with the unfinished solo match, or `null` if there is none.
+  final VoidCallback? onContinueSolo;
+
+  /// Goes on with the unfinished practice, or `null` if there is none.
+  final VoidCallback? onContinueGoldfish;
+
+  /// Looks for the server again, for [LobbyAccess.offline].
+  final VoidCallback? onReconnect;
 
   /// Opens the page to sign in, for [LobbyAccess.signedOut].
   final VoidCallback? onOpenSignIn;
@@ -248,6 +263,8 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
           onPlaySolo: onPlaySolo,
           onSoloSetup: withDeck(widget.onSoloSetup),
           onPlayGoldfish: withDeck(widget.onPlayGoldfish),
+          onContinueSolo: widget.onContinueSolo,
+          onContinueGoldfish: widget.onContinueGoldfish,
         ),
       if (widget.access == .signedOut)
         PlayWayCard(
@@ -264,6 +281,25 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                 onPressed: widget.onOpenSignIn,
                 icon: const Icon(RealmIcons.signIn),
                 child: const Text('Sign in to play online'),
+              ),
+            ),
+          ],
+        )
+      else if (widget.access == .offline)
+        PlayWayCard(
+          icon: RealmIcons.cloudSlash,
+          title: 'Online',
+          hint:
+              'The server cannot be reached. Solo play and your decks work '
+              'without it.',
+          children: [
+            Semantics(
+              identifier: 'corsair_lobby_reconnect_button',
+              child: RealmButton.soft(
+                key: const ValueKey('corsair_lobby_reconnect_button'),
+                onPressed: widget.onReconnect,
+                icon: const Icon(RealmIcons.refresh),
+                child: const Text('Try again'),
               ),
             ),
           ],
@@ -311,8 +347,10 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                 )
               else
                 ...ways,
-              _buildHeader(context, ready),
-              online,
+              if (widget.access != .offline) ...[
+                _buildHeader(context, ready),
+                online,
+              ],
             ],
           ),
         );

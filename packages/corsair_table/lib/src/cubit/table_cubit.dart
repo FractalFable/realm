@@ -185,29 +185,38 @@ class TableCubit extends Cubit<TableState> {
     );
   }
 
+  /// Whether [resumeLocalMatch] can go on with a match of [mode]. It plays that
+  /// match through to find out, so this is not for every frame.
+  bool canResumeLocalMatch(TableMode mode) => _keptMatch(mode) != null;
+
+  ({SavedLocalMatch saved, GameState state})? _keptMatch(TableMode mode) {
+    final saved = _localMatches?.load(mode);
+    if (saved == null ||
+        saved.record.packVersion != _catalog.manifest.version) {
+      return null;
+    }
+    final record = saved.record;
+    final replayed = replayToStep(_catalog, record, record.actions.length);
+    if (replayed is! EngineOk<GameState>) {
+      return null;
+    }
+    final state = replayed.value;
+    final isWhole =
+        record.actions.isEmpty || record.actions.last.seq == state.sequence;
+    return isWhole && !state.isGameOver ? (saved: saved, state: state) : null;
+  }
+
   /// Continues the match of [mode], solo or goldfish, that this device kept.
   ///
   /// Returns `false`, and changes nothing, if there is none or if it cannot go
   /// on with the current cards.
   Future<bool> resumeLocalMatch(TableMode mode) async {
-    final saved = _localMatches?.load(mode);
-    if (saved == null) {
+    final kept = _keptMatch(mode);
+    if (kept == null) {
       return false;
     }
+    final (:saved, state: restored) = kept;
     final record = saved.record;
-    if (record.packVersion != _catalog.manifest.version) {
-      return false;
-    }
-    final replayed = replayToStep(_catalog, record, record.actions.length);
-    if (replayed is! EngineOk<GameState>) {
-      return false;
-    }
-    final restored = replayed.value;
-    if (restored.isGameOver ||
-        (record.actions.isNotEmpty &&
-            record.actions.last.seq != restored.sequence)) {
-      return false;
-    }
     _stopSessionTimers();
     await _disconnectOnline();
     if (isClosed) {

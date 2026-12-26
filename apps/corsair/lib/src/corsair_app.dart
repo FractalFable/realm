@@ -102,6 +102,15 @@ class _CorsairAppState extends State<CorsairApp> {
               onPlaySolo: _openSoloPlay,
               onPlaySoloWithSetup: _openSoloPlay,
               onPlayGoldfish: _openGoldfishPlay,
+              // Without a deck, these go on with the match that was kept.
+              onContinueSolo: () => _router.go(CorsairRoutes.playSolo),
+              onContinueGoldfish: () => _router.go(CorsairRoutes.playGoldfish),
+              isServerGone: () =>
+                  widget.dependencies.sessionStatus?.isServerGone ?? false,
+              onReconnect: () {
+                unawaited(_authCubit.bootstrap());
+                unawaited(_lobbyCubit.load());
+              },
               onOpenMatch: (matchId) =>
                   _router.go(CorsairRoutes.match(matchId)),
               onOpenReplay: (replay) =>
@@ -532,11 +541,15 @@ class _CorsairShell extends StatelessWidget {
   }
 }
 
-class _LobbyTabView extends StatelessWidget {
+class _LobbyTabView extends StatefulWidget {
   const _LobbyTabView({
     required this.onPlaySolo,
     required this.onPlaySoloWithSetup,
     required this.onPlayGoldfish,
+    required this.onContinueSolo,
+    required this.onContinueGoldfish,
+    required this.isServerGone,
+    required this.onReconnect,
     required this.onOpenMatch,
     required this.onOpenReplay,
     required this.onOpenDeckBuilder,
@@ -551,18 +564,41 @@ class _LobbyTabView extends StatelessWidget {
   })
   onPlaySoloWithSetup;
   final void Function({DeckList? deck}) onPlayGoldfish;
+  final VoidCallback onContinueSolo;
+  final VoidCallback onContinueGoldfish;
+  final bool Function() isServerGone;
+  final VoidCallback onReconnect;
   final void Function(String matchId) onOpenMatch;
   final void Function(MatchReplayResponse replay) onOpenReplay;
   final VoidCallback onOpenDeckBuilder;
   final VoidCallback onOpenSignIn;
 
-  Future<void> _openSoloSetup(BuildContext context, DeckList? deck) async {
+  @override
+  State<_LobbyTabView> createState() => _LobbyTabViewState();
+}
+
+class _LobbyTabViewState extends State<_LobbyTabView> {
+  bool _hasSolo = false;
+  bool _hasGoldfish = false;
+
+  /// Runs again when the cards change, a table closes, or somebody signs out,
+  /// which can all take the kept matches away.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    context.watch<PlayerAuthCubit>();
+    final table = context.watch<TableCubit>();
+    _hasSolo = table.canResumeLocalMatch(.soloBot);
+    _hasGoldfish = table.canResumeLocalMatch(.goldfish);
+  }
+
+  Future<void> _openSoloSetup(DeckList? deck) async {
     final catalog = context.read<TableCubit>().catalog;
     final draft = await showSoloSetupDialog(context, catalog: catalog);
-    if (draft == null || !context.mounted) {
+    if (draft == null || !mounted) {
       return;
     }
-    onPlaySoloWithSetup(
+    widget.onPlaySoloWithSetup(
       opponentDeck: draft.opponentDeck,
       difficulty: draft.difficulty,
       deck: deck,
@@ -593,16 +629,20 @@ class _LobbyTabView extends StatelessWidget {
       catalog: catalog,
       access: switch (authState) {
         PlayerAuthLoading() => .checking,
+        PlayerAuthSignedOut() when widget.isServerGone() => .offline,
         PlayerAuthSignedOut() => .signedOut,
         PlayerAuthSignedIn() => .signedIn,
       },
-      onOpenMatch: onOpenMatch,
-      onOpenReplay: onOpenReplay,
-      onOpenDeckBuilder: onOpenDeckBuilder,
-      onOpenSignIn: onOpenSignIn,
-      onPlaySolo: (deck) => onPlaySolo(deck: _cardsOf(deck)),
-      onSoloSetup: (deck) => unawaited(_openSoloSetup(context, _cardsOf(deck))),
-      onPlayGoldfish: (deck) => onPlayGoldfish(deck: _cardsOf(deck)),
+      onOpenMatch: widget.onOpenMatch,
+      onOpenReplay: widget.onOpenReplay,
+      onOpenDeckBuilder: widget.onOpenDeckBuilder,
+      onOpenSignIn: widget.onOpenSignIn,
+      onReconnect: widget.onReconnect,
+      onPlaySolo: (deck) => widget.onPlaySolo(deck: _cardsOf(deck)),
+      onSoloSetup: (deck) => unawaited(_openSoloSetup(_cardsOf(deck))),
+      onPlayGoldfish: (deck) => widget.onPlayGoldfish(deck: _cardsOf(deck)),
+      onContinueSolo: _hasSolo ? widget.onContinueSolo : null,
+      onContinueGoldfish: _hasGoldfish ? widget.onContinueGoldfish : null,
     );
   }
 }
