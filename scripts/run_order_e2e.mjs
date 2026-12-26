@@ -296,7 +296,18 @@ async function open(browser, who, url, viewport, time) {
   await page.goto(url);
   await start();
   const find = (id) => page.locator(`[flt-semantics-identifier="${id}"]`).first();
+  // A sheet still slides on a slow machine, and a tap on it would hit its neighbor.
+  const rests = async (id) => {
+    let last;
+    for (let tries = 0; tries < 50; tries++) {
+      const box = JSON.stringify(await find(id).boundingBox({ timeout: 10000 }).catch(() => null));
+      if (box === 'null' || box === last) return;
+      last = box;
+      await page.waitForTimeout(100);
+    }
+  };
   const act = async (id, run) => {
+    await rests(id);
     await find(id).click({ timeout: 10000 }).catch(async ({ message }) => {
       await page.screenshot({ path: join(outDir, 'failed.png') }).catch(() => {});
       throw new Error(`${who}: cannot tap ${id}\n${message.slice(0, 1500)}`);
@@ -315,8 +326,11 @@ async function open(browser, who, url, viewport, time) {
         [text, isThere],
         { timeout },
       )
-      .catch(() => {
-        throw new Error(`${who}: ${isThere ? 'does not see' : 'still sees'} "${text}"`);
+      .catch(async () => {
+        const shown = await page.locator('flt-semantics-host').ariaSnapshot().catch(() => '');
+        throw new Error(
+          `${who}: ${isThere ? 'does not see' : 'still sees'} "${text}" in:\n${shown.replace(/\s+/g, ' ').slice(-1500)}`,
+        );
       });
   return {
     page,
