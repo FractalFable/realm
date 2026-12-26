@@ -143,7 +143,14 @@ void main() {
       return OrderDto.fromJson({
         ...order.toJson(),
         'lines': [lager.toJson()],
-        'removed': [soup.toJson()],
+        'removed': [
+          {
+            ...soup.toJson(),
+            'options': const [
+              {'en': 'No bread'},
+            ],
+          },
+        ],
         'total': lager.unitPrice.toJson(),
       });
     });
@@ -151,7 +158,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 × Lager'), findsOneWidget);
     expect(find.text('1 × Soup'), findsNothing);
-    expect(find.text('Removed: 1 × Soup'), findsOneWidget);
+    expect(find.text('Removed: 1 × Soup, No bread'), findsOneWidget);
     expect(find.text('Total: €1.00'), findsOneWidget);
   });
 

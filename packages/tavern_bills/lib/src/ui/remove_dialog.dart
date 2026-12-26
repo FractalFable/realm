@@ -34,7 +34,7 @@ class _RemoveDialogState extends State<_RemoveDialog> {
   Widget build(BuildContext context) {
     final strings = BillsStrings.of(context);
     final _RemoveDialog(:order, :line) = widget;
-    final name = line.name.resolve(strings.name);
+    final name = strings.item(line);
     final isLast = order.lines.length == 1 && _count == line.quantity;
     return RealmDialog(
       title: Text(strings.removeQuestion(name)),

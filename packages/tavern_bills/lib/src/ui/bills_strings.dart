@@ -487,6 +487,13 @@ enum BillsStrings {
       [for (final option in line.options) option.resolve(name)].join(', '),
   ].join('\n');
 
+  /// Names the item of [line] in a row, with its options, because the same item
+  /// can be there twice.
+  String item(OrderLineDto line) => [
+    line.name.resolve(name),
+    for (final option in line.options) option.resolve(name),
+  ].join(', ');
+
   /// Asks how many of [item] to remove.
   String removeQuestion(String item) => switch (this) {
     en => 'Remove $item?',

@@ -218,9 +218,13 @@ enum BoardStrings {
     sl => 'Naročilo $number',
   };
 
-  /// Says that staff have taken [line] off its order.
+  /// Says that staff have taken [line] off its order, with its options, because
+  /// the same item can be there twice.
   String removed(OrderLineDto line) {
-    final what = '${line.quantity} × ${line.name.resolve(name)}';
+    final what = [
+      '${line.quantity} × ${line.name.resolve(name)}',
+      for (final option in line.options) option.resolve(name),
+    ].join(', ');
     return switch (this) {
       en => 'Removed: $what',
       sl => 'Odstranjeno: $what',

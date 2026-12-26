@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_bills/src/ui/bills_strings.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -214,6 +215,49 @@ void main() {
     expect(find.text('1 × House lager'), findsOneWidget);
     // The notice, and what stays below the order.
     expect(find.text('Removed: 2 × House lager'), findsNWidgets(2));
+  });
+
+  testWidgets('says which of two variants it removes', (tester) async {
+    final OrderDto(:id, :number, :table, :status, :placedAt, :lines) =
+        sampleOrder(1);
+    repository.bills = [
+      sampleBill(
+        '1',
+        orders: [
+          OrderDto(
+            id: id,
+            number: number,
+            table: table,
+            status: status,
+            placedAt: placedAt,
+            lines: [
+              for (final (position, option) in ['Mint', 'Ginger'].indexed)
+                OrderLineDto(
+                  name: lines.first.name,
+                  quantity: 1,
+                  unitPrice: euros(380),
+                  options: [
+                    LocalizedText({'en': option}),
+                  ],
+                  position: position,
+                ),
+            ],
+            note: null,
+            total: euros(760),
+          ),
+        ],
+      ),
+    ];
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    expect(
+      tester.widget<RealmIconButton>(key('remove_1_0')).tooltip,
+      'Remove: House lager, Mint',
+    );
+    await tap(tester, 'remove_1_1');
+    expect(find.text('Remove House lager, Ginger?'), findsOneWidget);
+    await tap(tester, 'confirm_button');
+    expect(notice(tester), 'Removed: 1 × House lager\nGinger');
   });
 
   testWidgets('says that the last item cancels the order', (tester) async {

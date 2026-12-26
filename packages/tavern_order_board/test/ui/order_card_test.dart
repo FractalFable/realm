@@ -65,7 +65,14 @@ void main() {
           child: OrderCard(
             order: OrderDto.fromJson({
               ...order.toJson(),
-              'removed': [order.lines.single.toJson()],
+              'removed': [
+                {
+                  ...order.lines.single.toJson(),
+                  'options': const [
+                    {'en': 'No ice', 'sl': 'Brez ledu'},
+                  ],
+                },
+              ],
             }),
             age: .zero,
             isMoving: false,
@@ -76,7 +83,7 @@ void main() {
       ),
     );
     expect(find.text('2 × Hišno pivo'), findsOneWidget);
-    expect(find.text('Odstranjeno: 2 × Hišno pivo'), findsOneWidget);
+    expect(find.text('Odstranjeno: 2 × Hišno pivo, Brez ledu'), findsOneWidget);
   });
 
   test('says how long ago an order came in', () {

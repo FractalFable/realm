@@ -440,8 +440,7 @@ class _BillViewState extends State<BillView> {
                 'remove_${order.number}_$index',
                 (key) => RealmIconButton(
                   key: key,
-                  tooltip:
-                      '${strings.remove}: ${line.name.resolve(strings.name)}',
+                  tooltip: '${strings.remove}: ${strings.item(line)}',
                   onPressed: _isActing
                       ? null
                       : () => unawaited(_remove(order, line)),
