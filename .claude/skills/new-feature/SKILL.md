@@ -38,6 +38,7 @@ Rows of a list that can change need `key: ValueKey(<id>)` on the row widget itse
 Most first reviews that failed here failed on one of these. Settle them while you write the Cubit, not after:
 
 - **Answers come late, twice, out of order, or never.** One fetch runs at a time. An answer is dropped if it belongs to an earlier table, account, or request, and a final state cancels timers and requests in flight. A request without an answer may still have arrived, so ask the server before you say that it failed.
+- **What waits on the device can get lost.** Work done offline or before the sign-in leaves the device only once the server has accepted it, and comes back if it is refused. Send steps ("+1") with a request ID, not new totals. Test a refusal, a lost answer, two devices, and an app that started offline.
 - **Two people edit the same thing.** A save sends what it saw before, and the loser is told.
 - **Off means nothing new.** A venue can turn an optional feature off at any time, also while a screen is open. What has begun stays visible in every app and can be finished or cancelled, and personal data is still deleted on time.
 - **"Failed", "empty", and "not set" are three states**, each with its own text. A refusal while busy says so.
