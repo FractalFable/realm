@@ -57,13 +57,16 @@ played="$("${player[@]}" play https://localhost)"
 
 query() { docker compose exec -T postgres psql -U postgres -d corsair -XAtc "$1"; }
 restore() { docker compose run --rm -T backup restore "$@"; }
-data() { docker compose exec -T postgres pg_dump -U postgres --data-only --restrict-key=x corsair; }
+data() { docker compose exec -T postgres pg_dump -U postgres --data-only --exclude-table-data=matchmaking_queue --restrict-key=x corsair; }
 newest() { docker compose exec -T backup sh -c 'cd /backups && ls -t corsair-*.dump | head -1'; }
 for table in accounts player_profiles decks matches match_actions; do
   [[ "$(query "SELECT count(*) FROM $table")" != 0 ]] || fail "there is nothing in $table to restore"
 done
 
-# Back up, lose the decks, and get them back.
+# Back up while somebody waits for an opponent, lose the decks, and get them back.
+waiting() { query 'SELECT count(*) FROM matchmaking_queue WHERE matched_match_id IS NULL'; }
+query 'UPDATE matchmaking_queue SET matched_match_id = NULL' > /dev/null
+[[ "$(waiting)" != 0 ]] || fail "nobody is waiting for an opponent"
 docker compose exec -T backup sh /backup.sh now
 file="$(newest)"
 refusal="$(restore "$file" 2>&1)" && fail "restored while the server was running"
@@ -74,6 +77,7 @@ query 'SET ROLE corsair; DROP TABLE decks CASCADE; CREATE TABLE newer (id int)' 
 restore "$file"
 restore "$file" --discard # A restored database can be restored again.
 [[ "$before" == "$(data | sha256sum)" ]] || fail "the restored data differs"
+[[ "$(waiting)" == 0 ]] || fail "players could be matched with somebody who is gone"
 docker compose up --detach --no-build --wait --wait-timeout 60
 
 # Lose the whole server, but not the copies that the README asks for.

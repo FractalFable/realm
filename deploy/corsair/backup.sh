@@ -68,6 +68,15 @@ case "${1:-}" in
     sql=".restore-$$.partial"
     trap 'rm -f "$sql"' EXIT
     { echo 'DROP OWNED BY CURRENT_USER;'; pg_restore --no-owner --file=- "$file"; } > "$sql" || exit 1
+    # Who waited for an opponent then is no longer there. Without this, the next
+    # player would be matched with them. A backup can be older than the table.
+    cat >> "$sql" << 'SQL'
+DO $$ BEGIN
+  IF to_regclass('public.matchmaking_queue') IS NOT NULL THEN
+    DELETE FROM public.matchmaking_queue WHERE matched_match_id IS NULL;
+  END IF;
+END $$;
+SQL
     if [ "${3:-}" != --discard ] && ! save "before-restore-$(date -u +%Y-%m-%dT%H%M%SZ).dump"; then
       echo "Nothing was changed. To restore without saving what is there now, add --discard." >&2
       exit 1

@@ -127,7 +127,7 @@ jobs:
       - id: plan
         run: |
           files="$(git diff --name-only origin/develop...HEAD)" # its own line, so a failure stops the job
-          if grep -qE '^(deploy/corsair/|\.flutter-version|pubspec\.|apps/corsair_server/(bin|migrations|lib/src/db)/|apps/corsair/web/|packages/realm_auth/migrations/|packages/realm_server_kit/lib/src/(config|db)/|\.github/workflows/check\.yml|scripts/(test_deploy_corsair\.sh|play_corsair_match\.mjs))' <<< "$files"; then
+          if grep -qE '^(deploy/corsair/|\.flutter-version|pubspec\.|apps/corsair_server/(bin|migrations|lib)/|apps/corsair/web/|packages/corsair_(core|protocol)/lib/|packages/realm_auth/migrations/|packages/realm_server_kit/lib/src/(config|db)/|\.github/workflows/check\.yml|scripts/(test_deploy_corsair\.sh|play_corsair_match\.mjs))' <<< "$files"; then
             echo run=true >> "$GITHUB_OUTPUT"
           fi
       - if: steps.plan.outputs.run == 'true'
