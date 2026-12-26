@@ -4,6 +4,7 @@ import '../card_catalog.dart';
 import '../deck.dart';
 import '../game_engine.dart';
 import '../game_state.dart';
+import '../match_terms.dart';
 import '../solo_bot.dart';
 
 /// Result of one match that [simulateMatch] played.
@@ -22,7 +23,8 @@ const int maxSimulatedActions = 2000;
 
 /// Plays one match between two decks, with a [SoloBot] in both seats.
 ///
-/// [first] takes the first turn. The same arguments always give the same match.
+/// [first] takes the first turn. Both play at [difficulty], unless [second] has
+/// a [secondDifficulty]. The same arguments always give the same match.
 /// Throws [ArgumentError] if a deck is not legal in [catalog].
 SimulatedMatch simulateMatch(
   CardCatalog catalog, {
@@ -30,14 +32,20 @@ SimulatedMatch simulateMatch(
   required DeckList second,
   required int seed,
   BotDifficulty difficulty = .tactical,
+  BotDifficulty? secondDifficulty,
+  MatchTerms terms = .standard,
 }) {
   final engine = GameEngine(catalog);
   final bot = SoloBot(catalog, difficulty: difficulty);
+  final secondBot = secondDifficulty == null
+      ? bot
+      : SoloBot(catalog, difficulty: secondDifficulty);
   final created = engine.createMatch(
     matchId: 'simulation',
     p1Deck: first,
     p2Deck: second,
     seed: seed,
+    terms: terms,
   );
   var state = switch (created) {
     EngineOk(:final value) => value,
@@ -51,7 +59,7 @@ SimulatedMatch simulateMatch(
     // turns and the statistics don't depend on what the bot would choose.
     final action = prompt is ChooseTurnOrderPrompt
         ? ChooseTurnOrderAction(goFirst: seat == .p1)
-        : bot.chooseAction(state, seat);
+        : (seat == .p1 ? bot : secondBot).chooseAction(state, seat);
     state = switch (engine.applyAction(state, seat, action)) {
       // Nobody reads the log, and it would be copied with every new entry.
       EngineOk(:final value) => value.copyWith(log: const []),
