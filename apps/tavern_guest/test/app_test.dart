@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_guest/src/app.dart';
@@ -35,7 +36,7 @@ void main() {
     Key? key,
     String name = 'Example Venue',
     int color = 0xFF6B2D5C,
-    ThemeMode themeMode = .light,
+    Brightness brightness = .light,
     bool onlineOrdering = false,
     bool takeaway = false,
     bool venueCode = false,
@@ -131,33 +132,33 @@ void main() {
             reservationsEnabled: reservations,
           ),
         ),
-        themeMode: themeMode,
+        brightness: brightness,
       ),
     );
     await tester.pumpAndSettle();
   }
 
-  ColorScheme scheme(WidgetTester tester) => Theme.of(
+  RealmStyle style(WidgetTester tester) => RealmStyle.of(
     tester.element(find.byKey(const ValueKey('tavern_guest_scaffold'))),
-  ).colorScheme;
+  );
 
   testWidgets("uses the venue's name and color, light and dark", (
     tester,
   ) async {
     await pump(tester);
     expect(find.text('Example Venue'), findsOneWidget);
-    final light = scheme(tester);
+    final light = style(tester);
     expect(light.brightness, Brightness.light);
 
     await pump(
       tester,
       name: 'Second Venue',
       color: 0xFF1B5E20,
-      themeMode: .dark,
+      brightness: .dark,
     );
     expect(find.text('Second Venue'), findsOneWidget);
-    expect(scheme(tester).brightness, Brightness.dark);
-    expect(scheme(tester).primary, isNot(light.primary));
+    expect(style(tester).brightness, Brightness.dark);
+    expect(style(tester).colors.brand, isNot(light.colors.brand));
   });
 
   testWidgets('an open menu follows what the venue turns on and off', (
@@ -301,18 +302,11 @@ void main() {
         ),
       tokens: .inMemory()..add(.random()),
     );
-    // The color of a tile is painted by the Material below it. One that does not
-    // scroll leaves the color behind when something above the tile appears.
-    final paper = find
-        .ancestor(
-          of: find.byKey(const ValueKey('tavern_order_bill_button')),
-          matching: find.byType(Material),
-        )
-        .first;
+    // It scrolls with the menu, which needs the room on a small phone.
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('tavern_guest_scroll')),
-        matching: paper,
+        matching: find.byKey(const ValueKey('tavern_order_bill_button')),
       ),
       findsOneWidget,
     );
@@ -425,11 +419,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('tavern_order_cart_button')));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Nazaj'), findsOneWidget);
-    final labels = MaterialLocalizations.of(
-      tester.element(find.byTooltip('Nazaj')),
-    );
-    expect(labels.scrimLabel, 'Opusti');
-    expect(labels.scrimOnTapHint(labels.bottomSheetLabel), 'Zapri');
+    final labels = RealmLabels.of(tester.element(find.byTooltip('Nazaj')));
+    expect(labels.dismiss, 'Opusti');
+    expect(labels.close, 'Zapri');
   });
 
   testWidgets('offers every language, and keeps untranslated texts', (

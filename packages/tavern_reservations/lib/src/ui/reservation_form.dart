@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import '../cubit/my_reservations_cubit.dart';
@@ -89,9 +90,7 @@ class _ReservationFormState extends State<ReservationForm>
     return switch (cubit.state) {
       ReservationFormLoading() => Padding(
         padding: const EdgeInsets.all(32),
-        child: Center(
-          child: CircularProgressIndicator(semanticsLabel: strings.loading),
-        ),
+        child: Center(child: RealmSpinner(semanticsLabel: strings.loading)),
       ),
       ReservationFormFailure(:final error) => Column(
         spacing: 16,
@@ -106,7 +105,7 @@ class _ReservationFormState extends State<ReservationForm>
           ),
           Semantics(
             identifier: 'tavern_reservations_retry_button',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_reservations_retry_button'),
               onPressed: () => unawaited(cubit.load()),
               child: Text(strings.retry),
@@ -219,13 +218,13 @@ class _ReservationFormState extends State<ReservationForm>
               child: Text(
                 strings.explain(error),
                 key: const ValueKey('tavern_reservations_message'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                style: TextStyle(color: context.colors.danger),
               ),
             ),
           ),
         Semantics(
           identifier: 'tavern_reservations_send_button',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('tavern_reservations_send_button'),
             onPressed: canType ? () => unawaited(_send(at)) : null,
             child: Text(canType ? strings.send : strings.sending),
@@ -247,23 +246,21 @@ class _ReservationFormState extends State<ReservationForm>
     padding: const EdgeInsets.only(bottom: 16),
     child: Semantics(
       identifier: 'tavern_reservations_$name',
-      child: DropdownButtonFormField<T>(
+      child: RealmSelect<T>(
         key: ValueKey('tavern_reservations_$name'),
-        initialValue: value,
-        isExpanded: true,
-        menuMaxHeight: 400,
-        decoration: _decoration(label, help: help, error: error),
-        items: [
+        value: value,
+        label: label,
+        helper: help,
+        error: error,
+        options: [
           for (final MapEntry(:key, :value) in items.entries)
-            DropdownMenuItem(value: key, child: Text(value)),
+            RealmOption(value: key, child: Text(value)),
         ],
         onChanged: onChanged == null
             ? null
             : (value) {
-                if (value != null) {
-                  widget.onStarted();
-                  setState(() => onChanged(value));
-                }
+                widget.onStarted();
+                setState(() => onChanged(value));
               },
       ),
     ),
@@ -282,31 +279,20 @@ class _ReservationFormState extends State<ReservationForm>
     padding: const EdgeInsets.only(bottom: 16),
     child: Semantics(
       identifier: 'tavern_reservations_$name',
-      child: TextField(
+      child: RealmTextField(
         key: ValueKey('tavern_reservations_$name'),
         controller: controller,
         enabled: isEnabled,
         keyboardType: keyboard,
         autofillHints: [?autofill],
-        decoration: _decoration(label, help: help, error: error),
+        label: label,
+        helper: help,
+        error: error,
         onChanged: (_) {
           widget.onStarted();
           setState(() {});
         },
       ),
     ),
-  );
-
-  static InputDecoration _decoration(
-    String label, {
-    required String? help,
-    required String? error,
-  }) => InputDecoration(
-    labelText: label,
-    helperText: help,
-    helperMaxLines: 3,
-    errorText: error,
-    errorMaxLines: 3,
-    border: const OutlineInputBorder(),
   );
 }

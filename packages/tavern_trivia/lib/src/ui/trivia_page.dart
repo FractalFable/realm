@@ -223,15 +223,13 @@ class _Problem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Semantics(
-      liveRegion: true,
-      child: RealmCard(
-        key: const ValueKey('tavern_trivia_problem'),
-        color: colors.dangerSoft,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text(text, style: TextStyle(color: colors.onDangerSoft)),
-        ),
+    return RealmCard(
+      key: const ValueKey('tavern_trivia_problem'),
+      color: colors.dangerSoft,
+      padding: const EdgeInsets.all(12),
+      child: Semantics(
+        liveRegion: true,
+        child: Text(text, style: TextStyle(color: colors.onDangerSoft)),
       ),
     );
   }

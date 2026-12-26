@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/my_orders_cubit.dart';
@@ -17,26 +18,27 @@ class MyOrdersBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = OrderStrings.fromCode(languageCode);
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.colors;
     return BlocBuilder<MyOrdersCubit, List<OrderDto>>(
       builder: (context, orders) => orders.isEmpty
           ? const SizedBox.shrink()
           : Semantics(
               identifier: 'tavern_order_mine_button',
-              child: ListTile(
-                key: const ValueKey('tavern_order_mine_button'),
-                tileColor: colors.secondaryContainer,
-                textColor: colors.onSecondaryContainer,
-                iconColor: colors.onSecondaryContainer,
-                leading: const Icon(Icons.receipt_long),
-                title: Text(
-                  '${strings.order(orders.first.number)}: '
-                  '${strings.status(orders.first)}',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => MyOrdersPage(languageCode: languageCode),
+              child: ColoredBox(
+                color: colors.leafSoft,
+                child: RealmTile(
+                  key: const ValueKey('tavern_order_mine_button'),
+                  color: colors.onLeafSoft,
+                  leading: const Icon(RealmIcons.receiptFilled),
+                  title: Text(
+                    '${strings.order(orders.first.number)}: '
+                    '${strings.status(orders.first)}',
+                  ),
+                  trailing: const Icon(RealmIcons.chevronRight),
+                  onPressed: () => Navigator.of(context).push(
+                    RealmPageRoute<void>(
+                      builder: (_) => MyOrdersPage(languageCode: languageCode),
+                    ),
                   ),
                 ),
               ),
@@ -57,9 +59,9 @@ class MyOrdersPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = OrderStrings.fromCode(languageCode);
-    return Scaffold(
-      appBar: AppBar(title: Text(strings.myOrders)),
-      body: BlocBuilder<MyOrdersCubit, List<OrderDto>>(
+    return RealmPage(
+      topBar: RealmTopBar(title: Text(strings.myOrders)),
+      child: BlocBuilder<MyOrdersCubit, List<OrderDto>>(
         builder: (context, orders) => Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
@@ -90,8 +92,8 @@ class _OrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Card(
+    final texts = context.texts;
+    return RealmCard(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -103,10 +105,10 @@ class _OrderCard extends StatelessWidget {
               child: Text(
                 '${strings.order(order.number)}: '
                 '${strings.status(order)}',
-                style: textTheme.titleMedium,
+                style: texts.name,
               ),
             ),
-            Text(strings.table(order.table), style: textTheme.bodySmall),
+            Text(strings.table(order.table), style: texts.small),
             for (final line in order.lines) ...[
               Text('${line.quantity} × ${line.name.resolve(strings.name)}'),
               if (line.options.isNotEmpty)
@@ -117,12 +119,11 @@ class _OrderCard extends StatelessWidget {
                       for (final option in line.options)
                         option.resolve(strings.name),
                     ].join(', '),
-                    style: textTheme.bodySmall,
+                    style: texts.small,
                   ),
                 ),
             ],
-            if (order.note case final note?)
-              Text(note, style: textTheme.bodySmall),
+            if (order.note case final note?) Text(note, style: texts.small),
             Text('${strings.total}: ${strings.price(order.total)}'),
           ],
         ),

@@ -1,9 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
@@ -27,9 +28,10 @@ void main() {
     addTearDown(cubit.close);
     addTearDown(table.close);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: MultiBlocProvider(
+      RealmApp(
+        title: 'Example Realm',
+        home: RealmPage(
+          child: MultiBlocProvider(
             providers: [
               BlocProvider.value(value: cubit),
               BlocProvider.value(value: table),
@@ -44,7 +46,7 @@ void main() {
     expect(find.text('Dodaj'), findsNothing); // The table is not known.
     cubit.setQuantity(CartItem(lager), 1);
     await tester.pumpAndSettle();
-    expect(tester.widget<IconButton>(key('more_Lager')).onPressed, isNull);
+    expect(tester.widget<RealmIconButton>(key('more_Lager')).onPressed, isNull);
     await tester.tap(key('less_Lager'));
     expect(cubit.state.cart.isEmpty, isTrue);
     await table.load();
@@ -58,7 +60,7 @@ void main() {
 
     cubit.setQuantity(CartItem(lager), maxOrderQuantity);
     await tester.pump();
-    expect(tester.widget<IconButton>(key('more_Lager')).onPressed, isNull);
+    expect(tester.widget<RealmIconButton>(key('more_Lager')).onPressed, isNull);
     cubit.setQuantity(CartItem(lager), 1);
     await tester.pump();
     await tester.tap(key('less_Lager'));
@@ -74,9 +76,10 @@ void main() {
       addTearDown(cubit.close);
       unawaited(cubit.load());
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: BlocProvider.value(
+        RealmApp(
+          title: 'Example Realm',
+          home: RealmPage(
+            child: BlocProvider.value(
               value: cubit,
               child: const TableNotice(languageCode: 'en'),
             ),

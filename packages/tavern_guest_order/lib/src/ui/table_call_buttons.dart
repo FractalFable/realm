@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import '../cubit/table_calls_cubit.dart';
@@ -45,7 +46,7 @@ class TableCallButtons extends StatelessWidget {
                   strings.explainCall(error),
                   key: const ValueKey('tavern_order_call_message'),
                   textAlign: .center,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  style: TextStyle(color: context.colors.danger),
                 ),
               ),
           ],
@@ -60,32 +61,36 @@ class TableCallButtons extends StatelessWidget {
     TableCalls calls,
     OrderStrings strings,
   ) {
-    final colors = Theme.of(context).colorScheme;
     final isOpen = calls.open.contains(kind);
     final (id, icon) = switch (kind) {
-      .waiter => (
-        'tavern_order_call_waiter_button',
-        Icons.room_service_outlined,
-      ),
-      .bill => ('tavern_order_ask_bill_button', Icons.payments_outlined),
+      .waiter => ('tavern_order_call_waiter_button', RealmIcons.callBell),
+      .bill => ('tavern_order_ask_bill_button', RealmIcons.coins),
     };
+    final text = strings.call(kind, isOpen: isOpen);
+    if (isOpen) {
+      return Semantics(
+        identifier: id,
+        liveRegion: true,
+        child: RealmTag(
+          key: ValueKey(id),
+          tone: .good,
+          icon: const Icon(RealmIcons.check),
+          child: Text(
+            text,
+            style: TextStyle(fontSize: context.texts.label.fontSize),
+          ),
+        ),
+      );
+    }
     return Semantics(
       identifier: id,
-      liveRegion: isOpen,
-      child: OutlinedButton.icon(
+      child: RealmButton.outline(
         key: ValueKey(id),
-        // It cannot be pressed then, but what it says matters.
-        style: isOpen
-            ? OutlinedButton.styleFrom(
-                disabledForegroundColor: colors.onSecondaryContainer,
-                disabledBackgroundColor: colors.secondaryContainer,
-              )
-            : null,
-        onPressed: isOpen || calls.sending.contains(kind)
+        onPressed: calls.sending.contains(kind)
             ? null
             : () => unawaited(context.read<TableCallsCubit>().call(kind)),
-        icon: Icon(isOpen ? Icons.check : icon),
-        label: Text(strings.call(kind, isOpen: isOpen)),
+        icon: Icon(icon),
+        child: Text(text),
       ),
     );
   }

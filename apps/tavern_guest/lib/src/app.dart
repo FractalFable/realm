@@ -1,7 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_events/tavern_events.dart';
@@ -12,8 +12,6 @@ import 'package:tavern_reservations/tavern_reservations.dart';
 import 'package:tavern_songs/tavern_songs.dart';
 import 'package:tavern_trivia/tavern_trivia.dart';
 import 'package:tavern_venue/tavern_venue.dart';
-
-import 'system_labels.dart';
 
 /// The code of the table in [address], such as `/t/<code>` from a QR card, or
 /// `null` for a guest who did not scan one.
@@ -54,7 +52,7 @@ class TavernGuestApp extends StatefulWidget {
     super.key,
     this.showsQuizBoard = false,
     this.languageCode,
-    this.themeMode = .system,
+    this.brightness,
   });
 
   /// Runtime venue branding and capability flags.
@@ -106,8 +104,8 @@ class TavernGuestApp extends StatefulWidget {
   /// The language to start with, or `null` for the one of the browser.
   final String? languageCode;
 
-  /// Theme brightness mode used by [MaterialApp].
-  final ThemeMode themeMode;
+  /// Light or dark, or `null` to follow the device.
+  final Brightness? brightness;
 
   @override
   State<TavernGuestApp> createState() => _TavernGuestAppState();
@@ -247,19 +245,15 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
   bool get _canAskForSongs =>
       _venue.capabilities.songRequestsEnabled && widget.tableCode != null;
 
-  Widget _frame(VenueBranding branding, Widget home) => MaterialApp(
-    debugShowCheckedModeBanner: false,
+  Widget _frame(VenueBranding branding, Widget home) => RealmApp(
     title: branding.name,
-    theme: buildRealmTheme(branding),
-    darkTheme: buildRealmTheme(branding, brightness: .dark),
-    themeMode: widget.themeMode,
+    branding: branding,
+    brightness: widget.brightness,
     // Screen readers pick the voice by it.
     locale: Locale(_language.name),
     supportedLocales: [
       for (final language in MenuLanguage.values) Locale(language.name),
     ],
-    localizationsDelegates: SystemLabels.delegates,
-    builder: (_, child) => FocusRing(child: child!),
     home: home,
   );
 
@@ -267,9 +261,9 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
     final languageCode = _language.name;
     return _frame(
       branding,
-      Scaffold(
+      RealmPage(
         key: const ValueKey('tavern_guest_scaffold'),
-        appBar: AppBar(
+        topBar: RealmTopBar(
           title: VenueTitle(branding: branding),
           actions: [
             Padding(
@@ -284,7 +278,7 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
             ),
           ],
         ),
-        body: Column(
+        child: Column(
           children: [
             Expanded(
               // On a small phone, or one on its side, the menu needs the room of
@@ -293,60 +287,51 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                 key: const ValueKey('tavern_guest_scroll'),
                 headerSliverBuilder: (_, _) => [
                   SliverToBoxAdapter(
-                    // What the tiles paint has to move with them.
-                    child: Material(
-                      type: .transparency,
-                      child: Column(
-                        children: [
-                          Builder(
-                            builder: (context) {
-                              // From before the venue turned them off, also if staff
-                              // have declined it: the guest has to see that.
-                              final hasReservation = context
-                                  .select<MyReservationsCubit, bool>(
-                                    (cubit) =>
-                                        cubit.state.reservations.isNotEmpty,
-                                  );
-                              return Wrap(
-                                alignment: .center,
-                                children: [
-                                  OpeningHoursButton(
+                    child: Column(
+                      children: [
+                        Builder(
+                          builder: (context) {
+                            // From before the venue turned them off, also if staff
+                            // have declined it: the guest has to see that.
+                            final hasReservation = context
+                                .select<MyReservationsCubit, bool>(
+                                  (cubit) =>
+                                      cubit.state.reservations.isNotEmpty,
+                                );
+                            return Wrap(
+                              alignment: .center,
+                              children: [
+                                OpeningHoursButton(languageCode: languageCode),
+                                if (_venue.capabilities.eventsEnabled)
+                                  EventsButton(languageCode: languageCode),
+                                if (_venue.capabilities.reservationsEnabled ||
+                                    hasReservation)
+                                  ReservationButton(
+                                    takesNew:
+                                        _venue.capabilities.reservationsEnabled,
+                                    repository: widget.reservationRepository,
+                                    tokens: widget.reservationTokens,
                                     languageCode: languageCode,
+                                    onOpen: ({required isOpen}) => setState(() {
+                                      _isReserving = isOpen;
+                                      _follow();
+                                    }),
                                   ),
-                                  if (_venue.capabilities.eventsEnabled)
-                                    EventsButton(languageCode: languageCode),
-                                  if (_venue.capabilities.reservationsEnabled ||
-                                      hasReservation)
-                                    ReservationButton(
-                                      takesNew: _venue
-                                          .capabilities
-                                          .reservationsEnabled,
-                                      repository: widget.reservationRepository,
-                                      tokens: widget.reservationTokens,
-                                      languageCode: languageCode,
-                                      onOpen: ({required isOpen}) =>
-                                          setState(() {
-                                            _isReserving = isOpen;
-                                            _follow();
-                                          }),
-                                    ),
-                                  if (_canAskForSongs)
-                                    SongsButton(languageCode: languageCode),
-                                ],
-                              );
-                            },
-                          ),
-                          if (_canPlay)
-                            TriviaButton(languageCode: languageCode),
-                          if (canOrder) ...[
-                            TableNotice(languageCode: languageCode),
-                            TableCallButtons(languageCode: languageCode),
-                            MyOrdersBar(languageCode: languageCode),
-                            if (_venue.capabilities.paymentsEnabled)
-                              BillBar(languageCode: languageCode),
-                          ],
+                                if (_canAskForSongs)
+                                  SongsButton(languageCode: languageCode),
+                              ],
+                            );
+                          },
+                        ),
+                        if (_canPlay) TriviaButton(languageCode: languageCode),
+                        if (canOrder) ...[
+                          TableNotice(languageCode: languageCode),
+                          TableCallButtons(languageCode: languageCode),
+                          MyOrdersBar(languageCode: languageCode),
+                          if (_venue.capabilities.paymentsEnabled)
+                            BillBar(languageCode: languageCode),
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 ],
@@ -507,39 +492,41 @@ class _LanguageButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ownName = GuestLanguage.values.byName(language.name).ownName;
-    return MenuAnchor(
-      menuChildren: [
-        for (final GuestLanguage(:name, :ownName) in GuestLanguage.values)
-          Semantics(
-            // Or a screen reader reads it as if it were in the present one.
-            localeForSubtree: Locale(name),
-            container: true,
-            child: MergeSemantics(
-              child: Semantics(
-                identifier: 'tavern_guest_language_$name',
-                selected: name == language.name,
-                child: MenuItemButton(
-                  key: ValueKey('tavern_guest_language_$name'),
-                  leadingIcon: Icon(name == language.name ? Icons.check : null),
-                  onPressed: () => onChanged(MenuLanguage.fromCode(name)),
-                  child: Text(ownName),
-                ),
-              ),
-            ),
-          ),
-      ],
-      builder: (context, menu, _) => Semantics(
-        identifier: 'tavern_guest_language_button',
-        child: TextButton.icon(
+    return Semantics(
+      identifier: 'tavern_guest_language_button',
+      child: Builder(
+        // The menu opens next to the button.
+        builder: (context) => RealmButton.quiet(
           key: const ValueKey('tavern_guest_language_button'),
-          icon: const Icon(Icons.language),
-          label: Text(
+          icon: const Icon(RealmIcons.translate),
+          child: Text(
             ownName,
             semanticsLabel: '${language.language}: $ownName',
           ),
-          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          onPressed: () => unawaited(_choose(context)),
         ),
       ),
     );
+  }
+
+  Future<void> _choose(BuildContext context) async {
+    final chosen = await showRealmMenu<String>(
+      context: context,
+      selected: language.name,
+      options: [
+        for (final GuestLanguage(:name, :ownName) in GuestLanguage.values)
+          RealmOption(
+            key: ValueKey('tavern_guest_language_$name'),
+            identifier: 'tavern_guest_language_$name',
+            value: name,
+            // Or a screen reader reads it as if it were in the present one.
+            locale: Locale(name),
+            child: Text(ownName),
+          ),
+      ],
+    );
+    if (chosen != null) {
+      onChanged(MenuLanguage.fromCode(chosen.value));
+    }
   }
 }

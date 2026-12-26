@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -27,6 +27,7 @@ void main() {
     Brightness brightness = .light,
     bool isTakeaway = false,
     bool needsVenueCode = false,
+    bool onlyOptions = false,
   }) async {
     final tokens = OrderTokenStore.inMemory();
     final orders = MyOrdersCubit(repository, tokens);
@@ -44,6 +45,11 @@ void main() {
     addTearDown(orders.close);
     addTearDown(table.close);
     unawaited(table.load());
+    final options = OptionsButton(
+      item: coffee,
+      groups: [milk, extras],
+      languageCode: language,
+    );
     await tester.pumpWidget(
       MultiBlocProvider(
         key: UniqueKey(),
@@ -52,27 +58,33 @@ void main() {
           BlocProvider.value(value: orders),
           BlocProvider.value(value: table),
         ],
-        child: MaterialApp(
-          theme: buildRealmTheme(
-            VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
-            brightness: brightness,
+        child: RealmApp(
+          title: 'Example Realm',
+          branding: VenueBranding(
+            name: 'Example Venue',
+            primaryColorArgb: 0xFF6B2D5C,
           ),
-          home: Scaffold(
-            body: Column(
-              children: [
-                TableNotice(languageCode: language),
-                MyOrdersBar(languageCode: language),
-                QuantityButtons(item: CartItem(lager), languageCode: language),
-                QuantityButtons(item: CartItem(soup), languageCode: language),
-                OptionsButton(
-                  item: coffee,
-                  groups: [milk, extras],
-                  languageCode: language,
-                ),
-                const Spacer(),
-                CartBar(languageCode: language),
-              ],
-            ),
+          brightness: brightness,
+          home: RealmPage(
+            child: onlyOptions
+                ? SingleChildScrollView(child: options)
+                : Column(
+                    children: [
+                      TableNotice(languageCode: language),
+                      MyOrdersBar(languageCode: language),
+                      QuantityButtons(
+                        item: CartItem(lager),
+                        languageCode: language,
+                      ),
+                      QuantityButtons(
+                        item: CartItem(soup),
+                        languageCode: language,
+                      ),
+                      options,
+                      const Spacer(),
+                      CartBar(languageCode: language),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -151,11 +163,11 @@ void main() {
   testWidgets('an item is added only with what it needs', (tester) async {
     await pump(tester);
     await tap(tester, 'choose_Coffee');
-    FilledButton add() => tester.widget(key('options_add_button'));
+    RealmButton add() => tester.widget(key('options_add_button'));
     bool isOn(String id) =>
-        tester.widget<CheckboxListTile>(key('option_$id')).value!;
+        tester.widget<RealmCheckTile>(key('option_$id')).value;
     bool canTap(String id) =>
-        tester.widget<CheckboxListTile>(key('option_$id')).onChanged != null;
+        tester.widget<RealmCheckTile>(key('option_$id')).onChanged != null;
     expect(find.text('Pick 1'), findsOneWidget);
     expect(find.text('Up to 2'), findsOneWidget);
     expect(find.text('+ €0.40 · Contains: Gluten'), findsOneWidget);
@@ -178,6 +190,11 @@ void main() {
     expect(find.text('Choose (1)'), findsOneWidget);
 
     await tap(tester, 'choose_Coffee');
+    await tap(tester, 'options_close_button');
+    expect(key('options_add_button'), findsNothing);
+    expect(find.text('Choose (1)'), findsOneWidget);
+
+    await tap(tester, 'choose_Coffee');
     await tap(tester, 'option_Cow');
     await tap(tester, 'options_add_button');
     await tap(tester, 'cart_button');
@@ -188,6 +205,28 @@ void main() {
     await tap(tester, 'place_button');
     expect(repository.requests.single.items.single.optionIds, {'Oat', 'Shot'});
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('large text leaves room for the options', (tester) async {
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    await pump(tester, onlyOptions: true);
+    for (final size in const [Size(320, 640), Size(640, 320)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      await tap(tester, 'choose_Coffee');
+      await tester.ensureVisible(key('option_Oat'));
+      // In the middle, it may be behind the button below.
+      final corner = tester.getTopLeft(key('option_Oat'));
+      await tester.tapAt(corner + const Offset(24, 24));
+      await tester.pumpAndSettle();
+      final option = tester.widget<RealmCheckTile>(key('option_Oat'));
+      expect(option.value, isTrue);
+      await tap(tester, 'options_close_button');
+      expect(key('options_add_button'), findsNothing);
+    }
   });
 
   testWidgets('orders to take away', (tester) async {
@@ -255,7 +294,7 @@ void main() {
       expect(key('choose_Coffee'), findsNothing);
     }
     await tap(tester, 'cart_button');
-    expect(tester.widget<FilledButton>(key('place_button')).onPressed, isNull);
+    expect(tester.widget<RealmButton>(key('place_button')).onPressed, isNull);
   });
 
   testWidgets('names the options of an order', (tester) async {
@@ -302,7 +341,7 @@ void main() {
     await tap(tester, 'place_button');
     expect(key('message'), findsOneWidget);
     expect(key('place_button'), findsNothing);
-    expect(tester.widget<IconButton>(key('more_Lager')).onPressed, isNull);
+    expect(tester.widget<RealmIconButton>(key('more_Lager')).onPressed, isNull);
     await tap(tester, 'retry_button');
     expect(find.text('Order 1: Sent'), findsOneWidget);
     expect(repository.orders, hasLength(1));
@@ -402,7 +441,7 @@ void main() {
     await tap(tester, 'cart_button');
     await tester.enterText(key('note_field'), 'x' * (maxOrderNoteLength + 1));
     await tester.pump();
-    FilledButton place() => tester.widget(key('place_button'));
+    RealmButton place() => tester.widget(key('place_button'));
     expect(find.text('The note is too long.'), findsOneWidget);
     expect(place().onPressed, isNull);
     await tester.enterText(key('note_field'), '');
@@ -413,7 +452,7 @@ void main() {
     await tester.tap(key('place_button'));
     await tester.pump();
     expect(place().onPressed, isNull);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(RealmSpinner), findsOneWidget);
     // The guest goes on reading the menu, and stays there.
     await tester.pageBack();
     await tester.pump(const Duration(seconds: 1));
@@ -434,7 +473,7 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, 'cart_button');
     expect(find.textContaining('no longer valid'), findsOneWidget);
-    expect(tester.widget<FilledButton>(key('place_button')).onPressed, isNull);
+    expect(tester.widget<RealmButton>(key('place_button')).onPressed, isNull);
     await tap(tester, 'less_Lager');
     expect(find.textContaining('no longer valid'), findsOneWidget);
     expect(find.text('Your order is empty.'), findsOneWidget);
