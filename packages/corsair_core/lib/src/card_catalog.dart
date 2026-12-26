@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:meta/meta.dart';
 
 import 'ability.dart';
+import 'game_rules.dart';
 
 /// Official six colors of the card game.
 enum CardColor {
@@ -671,7 +672,10 @@ class CardPackManifest {
 @immutable
 class CardCatalog {
   /// Builds an indexed catalog from [manifest].
-  factory CardCatalog.fromManifest(CardPackManifest manifest) {
+  factory CardCatalog.fromManifest(
+    CardPackManifest manifest, {
+    GameRules? rules,
+  }) {
     final byId = <String, CardDefinition>{};
     final packByCardId = <String, CardPackManifest>{};
     for (final card in manifest.cards) {
@@ -680,6 +684,7 @@ class CardCatalog {
     }
     return CardCatalog._(
       manifest: manifest,
+      rules: rules ?? GameRules.builtIn,
       packs: List.unmodifiable([manifest]),
       formats: _mergeFormats([manifest]),
       byId: Map.unmodifiable(byId),
@@ -695,6 +700,7 @@ class CardCatalog {
   factory CardCatalog.merge(
     List<CardPackManifest> manifests, {
     String? resourceLabel,
+    GameRules? rules,
   }) {
     if (manifests.isEmpty) {
       throw ArgumentError.value(
@@ -745,6 +751,7 @@ class CardCatalog {
 
     return CardCatalog._(
       manifest: mergedManifest,
+      rules: rules ?? GameRules.builtIn,
       packs: List.unmodifiable(manifests),
       formats: formats,
       byId: Map.unmodifiable(byId),
@@ -754,6 +761,7 @@ class CardCatalog {
 
   const CardCatalog._({
     required this.manifest,
+    required this.rules,
     required this.packs,
     required this.formats,
     required this.byId,
@@ -779,6 +787,9 @@ class CardCatalog {
   /// Underlying pack manifest (synthetic aggregate when built via
   /// [CardCatalog.merge]).
   final CardPackManifest manifest;
+
+  /// How the game goes that these cards are for.
+  final GameRules rules;
 
   /// Source pack manifests contributing cards to this catalog.
   final List<CardPackManifest> packs;
@@ -838,7 +849,7 @@ class CardCatalog {
         (format?.bannedBaseIds.contains(normalized) ?? false)) {
       return 0;
     }
-    var limit = manifest.restrictedBaseIds[normalized] ?? 4;
+    var limit = manifest.restrictedBaseIds[normalized] ?? rules.copies;
     final formatLimit = format?.restrictedBaseIds[normalized];
     if (formatLimit != null && formatLimit < limit) {
       limit = formatLimit;
