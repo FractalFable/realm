@@ -1,4 +1,5 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_decks/src/ui/deck_color_visuals.dart';
 import 'package:flutter/widgets.dart';
@@ -96,6 +97,26 @@ void main() {
   });
 
   group('OpeningHandDialog interactions', () {
+    testWidgets('deals the hand of the rules', (tester) async {
+      final lanterns = buildDefaultCorsairCatalog(customPack: lanternPack());
+      await pumpDialog(
+        tester,
+        customCatalog: lanterns,
+        entries: lanterns.starterDecks.first.deck.mainDeck,
+      );
+      expect(find.textContaining('Drawn: 4/20'), findsOneWidget);
+      // This game has no second opening hand.
+      expect(
+        find.byKey(const ValueKey('corsair_decks_hand_mulligan_button')),
+        findsNothing,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_decks_hand_draw_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Draw #1'), findsOneWidget);
+    });
+
     testWidgets('supports Draw Card, Mulligan, New Seed, and Close', (
       tester,
     ) async {

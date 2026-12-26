@@ -129,7 +129,7 @@ void main() {
       expect(decks, hasLength(CardColor.values.length));
       for (final deck in decks) {
         expect(deck.isValid, isTrue, reason: '${deck.name} should be legal');
-        expect(deck.toDeckList().mainDeckCount, mainDeckRequiredSize);
+        expect(deck.toDeckList().mainDeckCount, GameRules.builtIn.minDeckSize);
       }
     });
 
@@ -644,7 +644,7 @@ void main() {
       final ex02 = decks.firstWhere((d) => d.id == 'starter-ex02-tidebreak');
       expect(ex02.name, buildEx02StarterDeck().name);
       expect(ex02.isValid, isTrue);
-      expect(ex02.toDeckList().mainDeckCount, mainDeckRequiredSize);
+      expect(ex02.toDeckList().mainDeckCount, GameRules.builtIn.minDeckSize);
     });
 
     test(

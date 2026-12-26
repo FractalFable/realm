@@ -35,9 +35,9 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
 `GameEngine` is a pure, immutable reducer shared identically by the server and the offline client. `applyAction(state, actor, action)` returns an `EngineResult<GameState>` (`EngineOk` or `EngineErr(RuleError)`) without throwing or reading wall-clock time.
 
 - **Turn & Match Phases (`TurnPhase`)**: `chooseTurnOrder`, `mulligan`, `refresh`, `draw`, `energy`, `main`, `end`, `gameOver`.
-  - Setup deals an `openingHandSize` of 5 cards per seat with a single keep-or-redraw mulligan prompt (`MulliganPrompt`).
+  - Setup deals `GameRules.openingHand` (5) cards per seat with a single keep-or-redraw mulligan prompt (`MulliganPrompt`).
   - On Turn 1, the first player skips the Draw Phase and receives `+1` Energy; every subsequent turn refreshes rested cards, detaches attached Energy back to the Cost Area, expires `untilStartOfNextTurn` modifiers for the active seat, draws 1 card, and adds `+2` Energy (capped by remaining `energyDeck`).
-- **Energy Economy**: Each seat has an Energy pool conserved at `energyDeckSize` (10) total across `activeEnergy`, `restedEnergy`, `energyDeck`, and `attachedEnergy` on the Leader and Characters (`PlayerBoardState.totalEnergy`).
+- **Energy Economy**: Each seat has an Energy pool conserved at `GameRules.maxEnergy` (10) total across `activeEnergy`, `restedEnergy`, `energyDeck`, and `attachedEnergy` on the Leader and Characters (`PlayerBoardState.totalEnergy`).
   - Active Energy pays card and ability costs or attaches via `AttachEnergyAction` (`attachEnergy`, granting `+1000` power during the owner's turn).
   - Ability costs use `RestEnergyCost` (`restEnergy`) and `ReturnEnergyCost` (`returnEnergy`), while effects use `AddEnergyEffect` (`addEnergy`) and `AttachRestedEnergyEffect` (`attachRestedEnergy`).
   - Insufficient resources return `RuleErrorCode.insufficientEnergy`.

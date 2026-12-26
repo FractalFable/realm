@@ -296,7 +296,7 @@ class _DeckPicker extends StatelessWidget {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final issues = state.validationIssues.length;
     final statusColor = state.isLegal ? colors.inkSoft : colors.danger;
-    final count = '${state.totalMainDeckCards}/$mainDeckRequiredSize';
+    final count = '${state.totalMainDeckCards}/${catalog.rules.deckSizeLabel}';
     final legality = switch (issues) {
       0 => '$count Legal',
       1 => '$count, 1 issue',

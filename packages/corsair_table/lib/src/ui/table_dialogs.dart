@@ -343,7 +343,7 @@ String _trashTypeSummary(List<CardInstance> cards, CardCatalog catalog) {
   return parts.join(' · ');
 }
 
-/// Prompts the player to choose one of their 5 Characters to trash when
+/// Prompts the player to choose one of their Characters to trash when
 /// playing a new Character onto a full board.
 Future<String?> showReplaceCharacterDialog(
   BuildContext context, {
@@ -478,15 +478,21 @@ Future<bool> confirmConcedeDialog(BuildContext context) async {
 /// playmat.
 Future<void> showShortcutsHelpDialog(
   BuildContext context, {
-  required String resourceLabel,
+  required CardCatalog catalog,
 }) => showRealmDialog<void>(
   context: context,
   builder: (dialogContext) {
     final colors = dialogContext.colors;
     final texts = dialogContext.texts;
+    final rules = catalog.rules;
+    final phases = rules.turn.phases.values.where((p) => p.actions.isNotEmpty);
+    final end = phases.length == 1
+        ? 'End Turn (${phases.single.name})'
+        : 'End Phase or Turn';
     final shortcuts = <(String, String)>[
-      ('Space', 'End Turn (Main) / Pass Counter (Defending)'),
-      ('E', 'Toggle Attach +1 $resourceLabel mode'),
+      ('Space', rules.uses(.counter) ? '$end / Pass Counter (Defending)' : end),
+      if (rules.uses(.attach))
+        ('E', 'Toggle Attach +1 ${catalog.manifest.resourceLabel} mode'),
       ('L', 'Toggle Action Log'),
       ('Esc', 'Cancel selection or attach mode'),
       ('← / →', 'Step Replay backward / forward'),

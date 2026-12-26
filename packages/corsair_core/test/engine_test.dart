@@ -2,6 +2,7 @@ import 'package:corsair_core/src/ability.dart';
 import 'package:corsair_core/src/card_catalog.dart';
 import 'package:corsair_core/src/deck.dart';
 import 'package:corsair_core/src/game_engine.dart';
+import 'package:corsair_core/src/game_rules.dart';
 import 'package:corsair_core/src/game_state.dart';
 import 'package:corsair_core/src/match_rules.dart';
 import 'package:test/test.dart';
@@ -501,9 +502,15 @@ GameState _buildScenarioState({
   final p2Attached =
       l2.attachedEnergy + p2Chars.fold<int>(0, (s, c) => s + c.attachedEnergy);
   final p1EnergyDeck =
-      energyDeckSize - p1ActiveEnergy - p1RestedEnergy - p1Attached;
+      GameRules.builtIn.maxEnergy -
+      p1ActiveEnergy -
+      p1RestedEnergy -
+      p1Attached;
   final p2EnergyDeck =
-      energyDeckSize - p2ActiveEnergy - p2RestedEnergy - p2Attached;
+      GameRules.builtIn.maxEnergy -
+      p2ActiveEnergy -
+      p2RestedEnergy -
+      p2Attached;
 
   return GameState(
     matchId: 'scenario',
@@ -2011,7 +2018,7 @@ void main() {
       characters: const [],
       activeEnergy: 0,
       restedEnergy: 0,
-      energyDeck: energyDeckSize,
+      energyDeck: GameRules.builtIn.maxEnergy,
       deck: const [],
       hand: hand,
       life: const [],

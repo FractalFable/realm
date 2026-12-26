@@ -94,13 +94,20 @@ final class const TableActive({
   /// Whether the viewer can currently submit gameplay actions.
   bool get isInteractive => isPlaying && !opponentActing;
 
-  /// Whether it is the viewer's open Main Phase (no pending prompt or battle).
+  /// Whether the viewer has to act in their turn, in any of its phases (no
+  /// pending prompt or battle).
   bool get isViewerMainPhase =>
       isInteractive &&
       projectedState.phase == .main &&
       projectedState.pendingPrompt == null &&
       projectedState.battle == null &&
       projectedState.activePlayer == projectedState.viewer.seat;
+
+  /// Whether the phase that the viewer's turn is in allows [action].
+  bool allows(RulesAction action, CardCatalog catalog) =>
+      isViewerMainPhase &&
+      (projectedState.turnPhase(catalog.rules)?.actions.contains(action) ??
+          false);
 
   /// Whether the viewer is currently the defender in an active battle step.
   bool get isViewerDefending =>
@@ -328,38 +335,47 @@ final class TableLegalHints {
       }
       return const TableLegalHints.empty();
     }
+    final rules = catalog.rules;
+    final phase = state.turnPhase(rules);
     if (state.phase != .main ||
+        phase == null ||
         state.activePlayer != seat ||
         state.pendingPrompt != null) {
       return const TableLegalHints.empty();
     }
     final targets = {
-      opp.leader.instanceId,
-      for (final c in opp.characters)
-        if (c.rested) c.instanceId,
+      for (final c in [opp.leader, ...opp.characters])
+        if (state.canBeAttacked(c, catalog)) c.instanceId,
     };
-    final canAtk = !(state.turnNumber == 1 && state.firstPlayer == seat);
+    final noRoom =
+        rules.fullBoard == .refuse &&
+        own.characters.length >= rules.maxCharacters;
+    final mayPlay = phase.actions.contains(RulesAction.play);
+    final mayAttach = phase.actions.contains(RulesAction.attach);
+    final mayAttack =
+        phase.actions.contains(RulesAction.attack) && targets.isNotEmpty;
     return TableLegalHints(
       playableHandIds: {
         for (final c in own.visibleHand ?? const <CardInstance>[])
-          if (state.effectiveCost(c, catalog) <= own.activeEnergy &&
-              catalog.require(c.cardId).type != .leader)
+          if (mayPlay &&
+              state.effectiveCost(c, catalog) <= own.activeEnergy &&
+              switch (catalog.require(c.cardId).type) {
+                .leader => false,
+                .character => !noRoom,
+                .event || .stage => true,
+              })
             c.instanceId,
       },
-      energyTargetIds: own.activeEnergy > 0
+      energyTargetIds: mayAttach && own.activeEnergy > 0
           ? {
               own.leader.instanceId,
               for (final c in own.characters) c.instanceId,
             }
           : const {},
       attackTargetsByAttacker: {
-        if (canAtk && !own.leader.rested) own.leader.instanceId: targets,
-        if (canAtk)
-          for (final c in own.characters)
-            if (!c.rested &&
-                (c.turnPlayed < state.turnNumber ||
-                    state.hasKeyword(c, .rush, catalog)))
-              c.instanceId: targets,
+        if (mayAttack)
+          for (final c in [own.leader, ...own.characters])
+            if (state.canAttack(c, catalog)) c.instanceId: targets,
       },
     );
   }

@@ -111,6 +111,8 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
   int _mulligans = 0;
   int? _selectedIndex;
 
+  int get _handSize => widget.catalog.rules.openingHand;
+
   @override
   void initState() {
     super.initState();
@@ -123,7 +125,7 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
     _mulligans = mulligans;
     _selectedIndex = null;
     _shuffled = shuffleDeckWithSeed(_expanded, seed);
-    _drawnCount = math.min(5, _shuffled.length);
+    _drawnCount = math.min(_handSize, _shuffled.length);
   }
 
   void _mulligan() => setState(
@@ -238,7 +240,8 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
       ),
       actions: [
         for (final (id, text, cb, style) in [
-          ('mulligan', 'Mulligan', hasCards ? _mulligan : null, 0),
+          if (widget.catalog.rules.canMulligan)
+            ('mulligan', 'Mulligan', hasCards ? _mulligan : null, 0),
           ('draw', 'Draw Card', canDraw ? _draw : null, 1),
           ('new_seed', 'New Seed', hasCards ? _newSeed : null, 2),
           ('close', 'Close', () => Navigator.of(context).pop(), 2),
@@ -275,7 +278,7 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
     bool isSelected,
   ) {
     final c = widget.catalog[id];
-    final drawTag = i >= 5 ? ' • Draw #${i - 4}' : '';
+    final drawTag = i >= _handSize ? ' • Draw #${i - _handSize + 1}' : '';
     final meta = c == null
         ? '$id$drawTag'
         : '${c.id} • ${cardTypeLabel(c.type)}$drawTag';

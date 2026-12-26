@@ -545,7 +545,7 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
-  /// Toggles attach-Energy targeting mode during the viewer's Main Phase.
+  /// Toggles attach-Energy targeting mode in a phase that allows it.
   void toggleAttachEnergyMode() {
     final current = state;
     if (current is! TableActive || !current.isInteractive) {
@@ -555,7 +555,7 @@ class TableCubit extends Cubit<TableState> {
       emit(current.copyWith(attachingEnergy: false, clearErrorBanner: true));
       return;
     }
-    if (!current.isViewerMainPhase) {
+    if (!current.allows(.attach, _catalog)) {
       return;
     }
     if (current.bottomBoard.activeEnergy <= 0) {
@@ -762,7 +762,7 @@ class TableCubit extends Cubit<TableState> {
         ActivateAbilityAction(sourceInstanceId: sourceId, abilityId: abilityId),
       );
 
-  /// Ends the viewer's Main Phase and passes the turn.
+  /// Ends the phase that the viewer's turn is in, which often ends the turn.
   Future<void> endTurn() => submitAction(const EndMainPhaseAction());
 
   /// Concedes the active match.
