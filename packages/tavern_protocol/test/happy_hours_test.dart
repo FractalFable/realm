@@ -50,10 +50,11 @@ void main() {
       ('categoryIds', const <Object>[]),
       ('categoryIds', const [1]),
       ('starts', '24:00'),
+      ('ends', '7 pm'),
     ]) {
       expect(
         () => HappyHourDto.fromJson(_wire({...json, field: value})),
-        throwsArgumentError,
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', field)),
         reason: '$field: $value',
       );
     }
@@ -136,7 +137,7 @@ void main() {
       ]),
       menu,
     );
-    expect(menu.during(const []), same(menu));
+    expect(now.during(const []), menu);
     expect(
       now.withoutOptions().categories.single.items.single.priceNow,
       _eur(190),

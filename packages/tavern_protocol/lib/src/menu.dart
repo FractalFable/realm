@@ -295,24 +295,21 @@ class const MenuDto._({
   bool canOrder(MenuItemDto item) =>
       item.isAvailable && groupsOf(item).every((group) => group.isAnswerable);
 
-  /// This menu while [happyHours] are on.
-  MenuDto during(Iterable<HappyHourDto> happyHours) => happyHours.isEmpty
-      ? this
-      : MenuDto(
-          categories: [
-            for (final category in categories)
-              category.copyWith(
-                items: [
-                  for (final item in category.items)
-                    item.copyWith(
-                      priceNow: () =>
-                          happyHours.priceNow(category.id, item.price),
-                    ),
-                ],
+  /// This menu while [happyHours] are on, and no others.
+  MenuDto during(Iterable<HappyHourDto> happyHours) => MenuDto(
+    categories: [
+      for (final category in categories)
+        category.copyWith(
+          items: [
+            for (final item in category.items)
+              item.copyWith(
+                priceNow: () => happyHours.priceNow(category.id, item.price),
               ),
           ],
-          optionGroups: optionGroups,
-        );
+        ),
+    ],
+    optionGroups: optionGroups,
+  );
 
   /// This menu for a venue that does not use options.
   MenuDto withoutOptions() => MenuDto(

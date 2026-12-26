@@ -44,7 +44,10 @@ class HappyHourDto({
           Weekday.values.asNameMap()[name] ??
           (throw ArgumentError.value(name, 'days', 'Unknown weekday.')),
     ).toSet(),
-    hours: .parse(opens: field(json, 'starts'), closes: field(json, 'ends')),
+    hours: OpeningPeriod(
+      opensAt: OpeningPeriod.parseTime(field(json, 'starts'), 'starts'),
+      closesAt: OpeningPeriod.parseTime(field(json, 'ends'), 'ends'),
+    ),
     percentOff: field(json, 'percentOff'),
     categoryIds: json['categoryIds'] == null
         ? null
