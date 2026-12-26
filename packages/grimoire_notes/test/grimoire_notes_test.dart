@@ -165,6 +165,30 @@ void main() {
       expect(ready.scriptResults['b4'], isA<ScriptA2uiResult>());
     });
 
+    test('finds only notes with every word, and what was just typed', () async {
+      final cubit = createCubit();
+      addTearDown(cubit.close);
+      await cubit.load(selectNoteId: 'script-playground');
+      List<String> found() => [
+        for (final hit in (cubit.state as GrimoireWorkspaceReady).searchHits)
+          hit.note.id,
+      ];
+
+      // The two notes link to each other, but only one has the word.
+      cubit.updateSearchQuery('cipher');
+      expect(found(), ['vault-overview']);
+      cubit.updateSearchQuery('cipher sandboxed');
+      expect(found(), isEmpty);
+
+      cubit.updateSearchQuery('šmarnica');
+      expect(found(), isEmpty);
+      cubit.updateBlock(RichTextBlock(id: 's1', text: 'Šmarnice v gozdu'));
+      await cubit.flush();
+      expect(found(), isEmpty);
+      cubit.updateSearchQuery('smarnic');
+      expect(found(), ['script-playground']);
+    });
+
     test('keeps the search and the tier while a save is on its way', () async {
       final saveGate = Completer<void>();
       final store = _TestStore(buildSampleNotes());
@@ -770,6 +794,101 @@ void main() {
         }
       },
     );
+
+    for (final (name, size, scale, brightness, color) in const [
+      ('a phone', Size(390, 844), 1.0, Brightness.light, 0xFF283593),
+      ('a desktop', Size(1280, 800), 1.0, Brightness.dark, 0xFF2E7D32),
+      ('a small phone', Size(320, 640), 1.0, Brightness.dark, 0xFF283593),
+      ('large text', Size(844, 390), 2.0, Brightness.light, 0xFF2E7D32),
+    ]) {
+      testWidgets('finds a note by a word in it, on $name', (tester) async {
+        final semantics = tester.ensureSemantics();
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.binding.setSurfaceSize(size);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final cubit = createCubit(
+          store: InMemoryVaultStore(
+            initialNotes: [
+              ...buildSampleNotes(),
+              NoteDocument(
+                id: 'jam',
+                title: 'Marmelada',
+                createdAt: sampleTime,
+                updatedAt: sampleTime,
+                blocks: [
+                  RichTextBlock(
+                    id: 'b1',
+                    text: 'Za zimo\nNajprej operi kozarce in kuhaj češnje eno uro',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+        addTearDown(cubit.close);
+        await cubit.load();
+        await tester.pumpWidget(
+          buildHarness(
+            cubit: cubit,
+            bootstrap: AppBootstrap(
+              branding: AppBranding(
+                name: 'Example Grimoire',
+                primaryColorArgb: color,
+              ),
+            ),
+            brightness: brightness,
+          ),
+        );
+        await tester.pumpAndSettle();
+        Finder byKey(String key) => find.byKey(ValueKey(key));
+
+        expect(byKey('grimoire_search_clear'), findsNothing);
+        await tester.enterText(byKey('grimoire_search_field'), 'cesnje kuhaj');
+        await tester.pumpAndSettle();
+        expect(find.text('1 note found'), findsOneWidget);
+        expect(byKey('grimoire_note_vault-overview'), findsNothing);
+        expect(
+          find.textContaining('kuhaj češnje eno uro', findRichText: true),
+          findsOneWidget,
+        );
+        for (final guideline in [
+          textContrastGuideline,
+          androidTapTargetGuideline,
+          iOSTapTargetGuideline,
+          labeledTapTargetGuideline,
+        ]) {
+          await expectLater(tester, meetsGuideline(guideline));
+        }
+
+        // The words are still there after a look at the note.
+        await tester.ensureVisible(byKey('grimoire_note_jam'));
+        await tester.pumpAndSettle();
+        await tester.tap(byKey('grimoire_note_jam'));
+        await tester.pumpAndSettle();
+        expect((cubit.state as GrimoireWorkspaceReady).activeNote?.id, 'jam');
+        if (size.width < 900) {
+          await tester.ensureVisible(byKey('grimoire_all_notes_button'));
+          await tester.pumpAndSettle();
+          await tester.tap(byKey('grimoire_all_notes_button'));
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('1 note found'), findsOneWidget);
+
+        await tester.enterText(byKey('grimoire_search_field'), 'zebra');
+        await tester.pumpAndSettle();
+        expect(find.text('No notes match.'), findsOneWidget);
+        await tester.ensureVisible(byKey('grimoire_search_clear'));
+        await tester.pumpAndSettle();
+        await tester.tap(byKey('grimoire_search_clear'));
+        await tester.pumpAndSettle();
+        expect(byKey('grimoire_note_vault-overview'), findsOneWidget);
+        expect(byKey('grimoire_search_count'), findsNothing);
+        expect(byKey('grimoire_search_clear'), findsNothing);
+        expect(tester.takeException(), isNull);
+        semantics.dispose();
+      });
+    }
 
     testWidgets(
       'shows what another device wrote, and goes on in a copy after a '

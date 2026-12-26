@@ -7,6 +7,15 @@
       "args": ["--type", "grimoire_search_field=zzz", "--expect", "No notes match"]
     },
     {
+      "name": "search_note_text",
+      "args": [
+        "--type", "grimoire_search_field=Capability SANDBOXED",
+        "--expect", "1 note found",
+        "--expect", "Sandboxed JS runs locally",
+        "--absent", "Vault Architecture"
+      ]
+    },
+    {
       "name": "write_note",
       "args": [
         "--tap", "grimoire_new_note_button",

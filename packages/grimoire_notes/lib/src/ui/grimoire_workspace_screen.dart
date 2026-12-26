@@ -9,6 +9,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/grimoire_workspace_cubit.dart';
 import 'leave_notes.dart';
+import 'note_list.dart';
 import 'note_text_fields.dart';
 
 /// Responsive, white-label workspace screen for Grimoire E2EE interactive
@@ -328,7 +329,7 @@ class _ReadyWorkspaceView extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final isWide = constraints.maxWidth >= 900;
-      final sidebar = _VaultSidebar(
+      final sidebar = NoteList(
         aiEnabled: aiEnabled,
         state: state,
         searchController: searchController,
@@ -479,97 +480,6 @@ class _SavingStatus extends StatelessWidget {
         tone: tone,
         child: Text(text),
       ),
-    );
-  }
-}
-
-class _VaultSidebar extends StatelessWidget {
-  const _VaultSidebar({
-    required this.aiEnabled,
-    required this.state,
-    required this.searchController,
-    required this.onSearchChanged,
-    required this.onSelectNote,
-    required this.onCreateNote,
-  });
-
-  final bool aiEnabled;
-  final GrimoireWorkspaceReady state;
-  final TextEditingController searchController;
-  final ValueChanged<String> onSearchChanged;
-  final ValueChanged<String> onSelectNote;
-  final VoidCallback onCreateNote;
-
-  static String _firstLine(NoteDocument note) => note.blocks
-      .whereType<RichTextBlock>()
-      .map((block) => block.text.trim())
-      .firstWhere((text) => text.isNotEmpty, orElse: () => '')
-      .split('\n')
-      .first;
-
-  @override
-  Widget build(BuildContext context) {
-    final activeId = state.activeNote?.id ?? '';
-    // A title changes while the person types, and the hits only once it is saved.
-    final titles = {for (final note in state.notes) note.id: note.title};
-    return Column(
-      mainAxisSize: .min,
-      crossAxisAlignment: .stretch,
-      children: [
-        Semantics(
-          identifier: 'grimoire_search_field',
-          child: RealmTextField(
-            key: const ValueKey('grimoire_search_field'),
-            controller: searchController,
-            label: 'Search notes',
-            prefix: const Icon(RealmIcons.search),
-            onChanged: onSearchChanged,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Semantics(
-          identifier: 'grimoire_new_note_button',
-          child: RealmButton.soft(
-            key: const ValueKey('grimoire_new_note_button'),
-            icon: const Icon(RealmIcons.filePlus),
-            onPressed: onCreateNote,
-            child: const Text('New note'),
-          ),
-        ),
-        const SizedBox(height: 10),
-        RealmCard(
-          child: state.searchHits.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('No notes match.'),
-                )
-              : Column(
-                  mainAxisSize: .min,
-                  children: [
-                    for (final hit in state.searchHits)
-                      RealmTile(
-                        key: ValueKey('grimoire_note_${hit.note.id}'),
-                        selected: hit.note.id == activeId,
-                        leading: Icon(
-                          aiEnabled && hit.note.excludeFromCloudAi
-                              ? RealmIcons.shield
-                              : RealmIcons.notePencil,
-                        ),
-                        title: Text(titles[hit.note.id] ?? hit.note.title),
-                        subtitle: switch (_firstLine(hit.note)) {
-                          '' => null,
-                          final line => Text(
-                            line,
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                          ),
-                        },
-                        onPressed: () => onSelectNote(hit.note.id),
-                      ),
-                  ],
-                ),
-        ),
-      ],
     );
   }
 }

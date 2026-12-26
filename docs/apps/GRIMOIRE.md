@@ -36,7 +36,8 @@ Every `NoteDocument` holds an ordered list of typed `NoteBlock`s (`grimoire_core
 ## 3. Local-First Hybrid RAG + A2UI
 
 Because the server cannot read E2EE notes, **indexing and retrieval run client-side**:
-- **Hybrid Index**: Local encrypted FTS5 full-text index + local vector embeddings + `NoteGraph` backlinks (GraphRAG pulls linked context alongside semantic matches). Encrypted vector index shards sync via `grimoire_server` so mobile devices reuse desktop-computed embeddings without leaking plaintext.
+- **Search** (built): `LocalNoteSearchIndex` goes through the open notes in memory, so it also works without a connection. The search field asks for every word, in any script, and in Latin, Greek, and Cyrillic also without the usual accents. It shows the place that matched. Neither the words nor an index is stored or sent.
+- **Hybrid Index** (planned): Local encrypted FTS5 full-text index + local vector embeddings + `NoteGraph` backlinks (GraphRAG pulls linked context alongside semantic matches). Encrypted vector index shards sync via `grimoire_server` so mobile devices reuse desktop-computed embeddings without leaking plaintext.
 - **Explicit AI Trust Tiers** (user-configurable):
   1. **Strict Private / Local AI (100% E2EE)**: On-device or user self-hosted LAN/VPS LLM (e.g., Ollama / vLLM). Plaintext never leaves user-controlled hardware.
   2. **Opt-In BYOK Cloud AI (Zero-Knowledge at Rest)**: Client runs RAG locally, strips notes marked `excludeFromCloudAi`, and sends only minimal retrieved snippets + tool declarations to the user's BYOK LLM (via zero-retention endpoints where available).
