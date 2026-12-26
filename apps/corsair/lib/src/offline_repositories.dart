@@ -179,6 +179,20 @@ Future<CardCatalog> loadServerCatalog(ApiClient api) async {
   return buildDefaultCorsairCatalog(customPack: result.valueOrNull?.pack);
 }
 
+/// The name and color that whoever runs the server has chosen, or `null` if it
+/// does not answer.
+Future<AppBranding?> loadServerBranding(ApiClient api) async =>
+    (await api.call(_bootstrap, const EmptyPayload())).valueOrNull?.branding;
+
+final _bootstrap = Endpoint<EmptyPayload, AppBootstrap>.get(
+  '/api/v1/bootstrap',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: (value) => value.toJson(),
+  decodeResponse: AppBootstrap.fromJson,
+  encodeResponse: (value) => value.toJson(),
+  requiresAuth: false,
+);
+
 bool _isBackendUnavailable(ApiError error) => switch (error.code) {
   .networkError || .serviceUnavailable || .notFound || .internalError => true,
   .badRequest ||

@@ -46,7 +46,7 @@ RelicApp createCorsairServerApp({
     RealmServerSpec(
       serviceName: 'corsair_server',
       bootstrapPayload: () => AppBootstrap(
-        branding: AppBranding(name: 'Corsair', primaryColorArgb: 0xFF1D4ED8),
+        branding: config.branding,
         capabilities: AppCapabilities(
           enabledModules: const {
             'corsair',
@@ -60,11 +60,17 @@ RelicApp createCorsairServerApp({
       bootstrapLimiter: reads(),
     ),
     configureRoutes: (app) {
-      app.handle(
-        getCorsairConfig,
-        (_, _) => Ok(config.toConfigDto(packVersion: packVersion)),
-        limiter: reads(),
-      );
+      app
+        ..serveManifest(
+          '/api/v1/manifest.json',
+          () async => WebAppManifest(name: config.name, path: '/'),
+          limiter: reads(),
+        )
+        ..handle(
+          getCorsairConfig,
+          (_, _) => Ok(config.toConfigDto(packVersion: packVersion)),
+          limiter: reads(),
+        );
       final cardPackResponse = CardPackResponse(pack: cardPack);
       app.handle(getCardPack, (_, _) => Ok(cardPackResponse), limiter: reads());
 

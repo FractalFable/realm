@@ -17,7 +17,7 @@ In install step 6, you can leave out both imports: the next two sections add the
 1. Open the link from the server's log (install step 4). It works once, within an hour. Enter your email and a password of at least 12 characters. You are now the admin.
 2. From then on, sign in at `https://<DOMAIN>/staff/`.
 3. Open **Settings → Server health**. **Backup** should show a recent time. If it says that there is none, do the last install step.
-4. Open **Settings → Branding**, enter the venue's name, pick its color, and choose your logo. The preview shows it in light and dark. Others see a change when they open the app again.
+4. Open **Settings → Branding**, enter the venue's name, pick its color, and choose your logo. The preview shows it in light and dark. A square logo, at least 192 pixels wide, is also the icon of the staff app when somebody adds it to a phone's home screen. Others see a change when they open the app again.
 5. Open **Settings → Opening hours**, and tap each day of the normal week to set its hours. A day can have several, and **Same hours on** copies them to other days. Closing at `02:00` means the next morning, and days that you leave out count as closed. Use **Add special day** for holidays, for one day or several in a row. Guests see changes when they open or reload the menu.
 
 On a phone, the sections that do not fit at the bottom are under **More**.

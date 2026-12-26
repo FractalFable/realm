@@ -1,7 +1,0 @@
-{
-  "name": "Corsair",
-  "short_name": "Corsair",
-  "start_url": "./",
-  "scope": "./",
-  "display": "standalone"
-}

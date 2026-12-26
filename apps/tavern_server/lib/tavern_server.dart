@@ -300,6 +300,15 @@ RelicApp createTavernServerApp({
             : jsonError(429, 'rateLimited', 'Too many requests.'),
       );
       registerVenueEndpoints(app, venues, limiter: reads());
+      app.serveManifest('/api/v1/staff/manifest.json', () async {
+        final Venue(branding: look, :logoId) = await venues.load();
+        final side = logoId == null ? null : await branding?.iconSide(logoId);
+        return WebAppManifest(
+          name: look.name,
+          path: '/staff/',
+          icon: side == null ? null : (path: logoPath(logoId!), side: side),
+        );
+      }, limiter: reads());
       registerMenuEndpoints(
         app,
         menu ?? InMemoryMenuRepository(),
