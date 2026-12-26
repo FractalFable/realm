@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -69,14 +70,14 @@ class _QuantityButtonsState extends State<QuantityButtons> {
           }
           return Semantics(
             identifier: 'tavern_order_add_${item.id}',
-            child: FilledButton.tonalIcon(
+            child: RealmButton.soft(
               key: ValueKey('tavern_order_add_${item.id}'),
               focusNode: _add,
               onPressed: state.cart.quantities.length < maxOrderLines
                   ? change(1)
                   : null,
-              icon: const Icon(Icons.add),
-              label: Text(strings.add, semanticsLabel: '${strings.add}: $name'),
+              icon: const Icon(RealmIcons.add),
+              child: Text(strings.add, semanticsLabel: '${strings.add}: $name'),
             ),
           );
         }
@@ -85,12 +86,12 @@ class _QuantityButtonsState extends State<QuantityButtons> {
           children: [
             Semantics(
               identifier: 'tavern_order_less_${item.id}',
-              child: IconButton(
+              child: RealmIconButton(
                 key: ValueKey('tavern_order_less_${item.id}'),
                 focusNode: _less,
                 tooltip: strings.less(name),
                 onPressed: change(-1),
-                icon: const Icon(Icons.remove),
+                icon: const Icon(RealmIcons.remove),
               ),
             ),
             ConstrainedBox(
@@ -100,18 +101,18 @@ class _QuantityButtonsState extends State<QuantityButtons> {
                 child: Text(
                   '$quantity',
                   textAlign: .center,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: context.texts.name,
                 ),
               ),
             ),
             Semantics(
               identifier: 'tavern_order_more_${item.id}',
-              child: IconButton(
+              child: RealmIconButton(
                 key: ValueKey('tavern_order_more_${item.id}'),
                 focusNode: _add,
                 tooltip: strings.more(name),
                 onPressed: change(1),
-                icon: const Icon(Icons.add),
+                icon: const Icon(RealmIcons.add),
               ),
             ),
           ],

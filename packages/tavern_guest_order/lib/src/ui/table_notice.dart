@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/table_cubit.dart';
@@ -45,7 +46,7 @@ class TableNotice extends StatelessWidget {
               if (state is TableFailure)
                 Semantics(
                   identifier: 'tavern_order_table_retry_button',
-                  child: TextButton(
+                  child: RealmButton.quiet(
                     key: const ValueKey('tavern_order_table_retry_button'),
                     onPressed: context.read<TableCubit>().load,
                     child: Text(strings.retry),

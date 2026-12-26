@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -36,12 +36,14 @@ void main() {
           BlocProvider.value(value: table),
           BlocProvider.value(value: calls),
         ],
-        child: MaterialApp(
-          theme: buildRealmTheme(
-            VenueBranding(name: 'Example Venue', primaryColorArgb: color),
-            brightness: brightness,
+        child: RealmApp(
+          title: 'Example Realm',
+          branding: VenueBranding(
+            name: 'Example Venue',
+            primaryColorArgb: color,
           ),
-          home: Scaffold(body: TableCallButtons(languageCode: language)),
+          brightness: brightness,
+          home: RealmPage(child: TableCallButtons(languageCode: language)),
         ),
       ),
     );
@@ -58,7 +60,12 @@ void main() {
     await tap(tester, waiter);
     expect(find.text('The waiter is on the way'), findsOneWidget);
     expect(find.text('Ask for the bill'), findsOneWidget);
-    expect(tester.widget<OutlinedButton>(waiter).onPressed, isNull);
+    // Nothing to press until staff are done.
+    expect(waiter, findsOneWidget);
+    expect(
+      find.widgetWithText(RealmButton, 'The waiter is on the way'),
+      findsNothing,
+    );
     await tap(tester, bill);
     expect(find.text('The bill is on the way'), findsOneWidget);
 

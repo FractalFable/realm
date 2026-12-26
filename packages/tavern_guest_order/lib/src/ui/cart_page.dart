@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import '../cubit/cart_cubit.dart';
@@ -32,10 +33,10 @@ class CartBar extends StatelessWidget {
         return _BottomBar(
           child: Semantics(
             identifier: 'tavern_order_cart_button',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_order_cart_button'),
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
+                RealmPageRoute<void>(
                   builder: (_) => CartPage(languageCode: languageCode),
                 ),
               ),
@@ -91,7 +92,7 @@ class _CartPageState extends State<CartPage> {
   Future<void> _finish(Future<bool> sending) async {
     if (await sending && mounted && (ModalRoute.isCurrentOf(context) ?? true)) {
       await Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
+        RealmPageRoute<void>(
           builder: (_) => MyOrdersPage(languageCode: widget.languageCode),
         ),
       );
@@ -101,9 +102,9 @@ class _CartPageState extends State<CartPage> {
   @override
   Widget build(BuildContext context) {
     final strings = OrderStrings.fromCode(widget.languageCode);
-    return Scaffold(
-      appBar: AppBar(title: Text(strings.cart)),
-      body: Column(
+    return RealmPage(
+      topBar: RealmTopBar(title: Text(strings.cart)),
+      child: Column(
         children: [
           TableNotice(languageCode: widget.languageCode),
           Expanded(
@@ -127,7 +128,7 @@ class _CartPageState extends State<CartPage> {
   }
 
   Widget _cart(CartState state, OrderStrings strings) {
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     final noteIsShort = isOrderNoteShort(normalizeOrderNote(_note.text) ?? '');
     final table = context.watch<TableCubit>();
     final hasBadName =
@@ -161,7 +162,7 @@ class _CartPageState extends State<CartPage> {
                               children: [
                                 Text(
                                   item.item.name.resolve(widget.languageCode),
-                                  style: textTheme.titleMedium,
+                                  style: texts.name,
                                 ),
                                 if (item.options.isNotEmpty)
                                   Text(
@@ -197,20 +198,15 @@ class _CartPageState extends State<CartPage> {
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Semantics(
                         identifier: 'tavern_order_name_field',
-                        child: TextField(
+                        child: RealmTextField(
                           key: const ValueKey('tavern_order_name_field'),
                           controller: _name,
                           enabled: state.canChange,
                           textCapitalization: .words,
                           autofillHints: const [AutofillHints.name],
-                          decoration: InputDecoration(
-                            labelText: strings.pickupName,
-                            helperText: strings.nameUse,
-                            helperMaxLines: 3,
-                            errorText: hasBadName ? strings.badName : null,
-                            errorMaxLines: 3,
-                            border: const OutlineInputBorder(),
-                          ),
+                          label: strings.pickupName,
+                          helper: strings.nameUse,
+                          error: hasBadName ? strings.badName : null,
                           onChanged: (text) =>
                               setState(() => _cubit.pickupName = text),
                         ),
@@ -221,21 +217,16 @@ class _CartPageState extends State<CartPage> {
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Semantics(
                         identifier: 'tavern_order_code_field',
-                        child: TextField(
+                        child: RealmTextField(
                           key: const ValueKey('tavern_order_code_field'),
                           controller: _code,
                           enabled: state.canChange,
                           textCapitalization: .characters,
                           autocorrect: false,
                           enableSuggestions: false,
-                          decoration: InputDecoration(
-                            labelText: strings.venueCode,
-                            helperText: strings.codeUse,
-                            helperMaxLines: 3,
-                            errorText: hasBadCode ? strings.badCode : null,
-                            errorMaxLines: 3,
-                            border: const OutlineInputBorder(),
-                          ),
+                          label: strings.venueCode,
+                          helper: strings.codeUse,
+                          error: hasBadCode ? strings.badCode : null,
                           onChanged: (text) =>
                               setState(() => _cubit.venueCode = text),
                         ),
@@ -243,19 +234,16 @@ class _CartPageState extends State<CartPage> {
                     ),
                   Semantics(
                     identifier: 'tavern_order_note_field',
-                    child: TextField(
+                    child: RealmTextField(
                       key: const ValueKey('tavern_order_note_field'),
                       controller: _note,
                       enabled: state.canChange,
                       minLines: 1,
                       maxLines: 4,
                       textCapitalization: .sentences,
-                      decoration: InputDecoration(
-                        labelText: strings.note,
-                        hintText: strings.noteHint,
-                        errorText: noteIsShort ? null : strings.noteTooLong,
-                        border: const OutlineInputBorder(),
-                      ),
+                      label: strings.note,
+                      hint: strings.noteHint,
+                      error: noteIsShort ? null : strings.noteTooLong,
                       onChanged: (text) => setState(() => _cubit.note = text),
                     ),
                   ),
@@ -288,7 +276,7 @@ class _CartPageState extends State<CartPage> {
     required bool noteIsShort,
     required String? missing,
   }) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
     final message = switch (state) {
       // The field may be out of sight, above a long order.
       _ when missing != null => missing,
@@ -307,18 +295,18 @@ class _CartPageState extends State<CartPage> {
             child: Text(
               message,
               key: const ValueKey('tavern_order_message'),
-              style: textTheme.bodyMedium?.copyWith(color: colorScheme.error),
+              style: texts.body.copyWith(color: colors.danger),
             ),
           ),
         if (state.cart.total case final total?)
           Text(
             '${strings.total}: ${strings.price(total)}',
-            style: textTheme.titleLarge,
+            style: texts.name.copyWith(fontSize: 21),
           ),
         if (state is CartUnsure)
           Semantics(
             identifier: 'tavern_order_retry_button',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_order_retry_button'),
               onPressed: () => unawaited(_finish(_cubit.retry())),
               child: Text(strings.sendAgain),
@@ -327,7 +315,7 @@ class _CartPageState extends State<CartPage> {
         else
           Semantics(
             identifier: 'tavern_order_place_button',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_order_place_button'),
               onPressed: state.canChange && noteIsShort && table.canOrder
                   ? () => _place(table)
@@ -335,10 +323,7 @@ class _CartPageState extends State<CartPage> {
               child: state is CartSending
                   ? SizedBox.square(
                       dimension: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        semanticsLabel: strings.sending,
-                      ),
+                      child: RealmSpinner(semanticsLabel: strings.sending),
                     )
                   : Text(strings.place),
             ),
@@ -355,8 +340,11 @@ class _BottomBar extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Material(
-    elevation: 3,
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.colors.surface,
+      border: Border(top: BorderSide(color: context.colors.line)),
+    ),
     child: SafeArea(
       top: false,
       child: Center(

@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -38,12 +38,14 @@ void main() {
       BlocProvider.value(
         key: UniqueKey(),
         value: cubit,
-        child: MaterialApp(
-          theme: buildRealmTheme(
-            VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
-            brightness: brightness,
+        child: RealmApp(
+          title: 'Example Realm',
+          branding: VenueBranding(
+            name: 'Example Venue',
+            primaryColorArgb: 0xFF6B2D5C,
           ),
-          home: Scaffold(body: BillBar(languageCode: language)),
+          brightness: brightness,
+          home: RealmPage(child: BillBar(languageCode: language)),
         ),
       ),
     );
@@ -117,6 +119,30 @@ void main() {
       expect(find.textContaining(text), findsOneWidget);
     }
     expect(pages, isEmpty);
+  });
+
+  testWidgets('screen readers hear news about a payment', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester);
+    for (final (next, text) in [
+      (bill(380), 'Pay online: €3.80'),
+      (bill(0, .paid), 'Your bill is paid. Thank you!'),
+    ]) {
+      repository.bill = next;
+      await cubit.refresh();
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(key('bill_button')),
+        isSemantics(
+          label: text,
+          identifier: 'tavern_order_bill_button',
+          isLiveRegion: true,
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+    }
+    semantics.dispose();
   });
 
   testWidgets('takes no space without a bill, or after cash', (tester) async {

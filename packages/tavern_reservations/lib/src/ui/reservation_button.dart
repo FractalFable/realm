@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/my_reservations_cubit.dart';
 import '../cubit/reservation_form_cubit.dart';
@@ -47,21 +48,21 @@ class ReservationButton extends StatelessWidget {
     final strings = ReservationStrings.fromCode(languageCode);
     return Semantics(
       identifier: 'tavern_reservations_button',
-      child: TextButton.icon(
+      child: RealmButton.quiet(
         key: const ValueKey('tavern_reservations_button'),
-        icon: const Icon(Icons.event_seat_outlined),
-        label: Text(switch (mine.state.next?.status) {
+        icon: const Icon(RealmIcons.armchair),
+        child: Text(switch (mine.state.next?.status) {
           .requested => strings.waitingShort,
           .accepted => strings.acceptedShort,
           _ => takesNew ? strings.open : strings.title,
         }),
         onPressed: () async {
           unawaited(mine.refresh());
-          final messenger = ScaffoldMessenger.of(context);
+          final toasts = RealmToasts.of(context);
           onOpen?.call(isOpen: true);
           await Navigator.push(
             context,
-            MaterialPageRoute<void>(
+            RealmPageRoute<void>(
               builder: (_) => BlocProvider(
                 create: (_) {
                   final cubit = ReservationFormCubit(
@@ -69,11 +70,7 @@ class ReservationButton extends StatelessWidget {
                     tokens,
                     onSent: mine.put,
                     onLost: () {
-                      if (messenger.mounted) {
-                        messenger.showSnackBar(
-                          SnackBar(content: Text(strings.lost)),
-                        );
-                      }
+                      toasts.show(strings.lost);
                       unawaited(mine.refresh()); // It may have arrived.
                     },
                   );

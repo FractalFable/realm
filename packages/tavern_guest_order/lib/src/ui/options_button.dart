@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -43,13 +44,13 @@ class OptionsButton extends StatelessWidget {
             : '${strings.choose} ($pieces)';
         return Semantics(
           identifier: id,
-          child: FilledButton.tonalIcon(
+          child: RealmButton.soft(
             key: ValueKey(id),
             onPressed: state.canChange
-                ? () => showModalBottomSheet<void>(
+                ? () => showRealmSheet<void>(
                     context: context,
-                    isScrollControlled: true,
-                    useSafeArea: true,
+                    label: item.name.resolve(languageCode),
+                    scrolls: false,
                     builder: (_) => _OptionsSheet(
                       item: item,
                       groups: groups,
@@ -57,8 +58,8 @@ class OptionsButton extends StatelessWidget {
                     ),
                   )
                 : null,
-            icon: const Icon(Icons.tune),
-            label: Text(
+            icon: const Icon(RealmIcons.sliders),
+            child: Text(
               label,
               semanticsLabel: '$label: ${item.name.resolve(languageCode)}',
             ),
@@ -112,15 +113,32 @@ class _OptionsSheetState extends State<_OptionsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:textTheme) = Theme.of(context);
+    final RealmStyle(:texts) = RealmStyle.of(context);
     final item = widget.item;
     return Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
       children: [
+        // Only the button stays in sight: a long name in large text would leave
+        // no room for the options.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 4, 0),
+          child: Align(
+            alignment: .centerEnd,
+            child: Semantics(
+              identifier: 'tavern_order_options_close_button',
+              child: RealmIconButton(
+                key: const ValueKey('tavern_order_options_close_button'),
+                icon: const Icon(RealmIcons.close),
+                tooltip: RealmLabels.of(context).close,
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
+          ),
+        ),
         Flexible(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(0, 24, 0, 8),
+            padding: const EdgeInsets.only(bottom: 8),
             child: Column(
               crossAxisAlignment: .stretch,
               children: [
@@ -130,7 +148,7 @@ class _OptionsSheetState extends State<_OptionsSheet> {
                     header: true,
                     child: Text(
                       item.name.resolve(widget.languageCode),
-                      style: textTheme.headlineSmall,
+                      style: texts.heading,
                     ),
                   ),
                 ),
@@ -141,16 +159,13 @@ class _OptionsSheetState extends State<_OptionsSheet> {
                       header: true,
                       child: Text(
                         group.name.resolve(widget.languageCode),
-                        style: textTheme.titleMedium,
+                        style: texts.name,
                       ),
                     ),
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      _strings.howMany(group),
-                      style: textTheme.bodySmall,
-                    ),
+                    child: Text(_strings.howMany(group), style: texts.small),
                   ),
                   for (final option in group.options) _option(group, option),
                 ],
@@ -158,7 +173,7 @@ class _OptionsSheetState extends State<_OptionsSheet> {
             ),
           ),
         ),
-        const Divider(height: 1),
+        const RealmDivider(space: 1),
         SafeArea(
           top: false,
           child: Padding(padding: const EdgeInsets.all(16), child: _button()),
@@ -187,11 +202,10 @@ class _OptionsSheetState extends State<_OptionsSheet> {
     ];
     return Semantics(
       identifier: id,
-      child: CheckboxListTile(
+      child: RealmCheckTile(
         key: ValueKey(id),
-        controlAffinity: .leading,
-        checkboxShape: group.max == 1 ? const CircleBorder() : null,
         value: isPicked,
+        isOneOfMany: group.max == 1,
         onChanged: canPick ? (_) => _toggle(group, option) : null,
         title: Text(option.name.resolve(widget.languageCode)),
         subtitle: details.isEmpty ? null : Text(details.join(' · ')),
@@ -209,7 +223,7 @@ class _OptionsSheetState extends State<_OptionsSheet> {
           : inCart < maxOrderQuantity;
       return Semantics(
         identifier: 'tavern_order_options_add_button',
-        child: FilledButton(
+        child: RealmButton(
           key: const ValueKey('tavern_order_options_add_button'),
           onPressed: options != null && hasRoom && state.canChange
               ? () => _add(entry)

@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/my_reservations_cubit.dart';
@@ -44,18 +45,17 @@ class _ReservationPageState extends State<ReservationPage> {
     MyReservationDto reservation,
     ReservationStrings strings,
   ) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final cubit = context.read<MyReservationsCubit>();
-    final isSure = await showDialog<bool>(
+    final isSure = await showRealmDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
+      builder: (context) => RealmDialog(
         title: Text(strings.cancelTitle),
         content: Text(strings.moment(reservation.at)),
         actions: [
           Semantics(
             identifier: 'tavern_reservations_cancel_no',
-            child: TextButton(
+            child: RealmButton.quiet(
               key: const ValueKey('tavern_reservations_cancel_no'),
               onPressed: () => Navigator.pop(context, false),
               child: Text(strings.cancelNo),
@@ -63,7 +63,7 @@ class _ReservationPageState extends State<ReservationPage> {
           ),
           Semantics(
             identifier: 'tavern_reservations_cancel_yes',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_reservations_cancel_yes'),
               onPressed: () => Navigator.pop(context, true),
               child: Text(strings.cancelYes),
@@ -74,10 +74,8 @@ class _ReservationPageState extends State<ReservationPage> {
     );
     if (isSure ?? false) {
       final error = await cubit.cancel(reservation.token);
-      if (error != null && messenger.mounted) {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(strings.explainCancel(error))));
+      if (error != null) {
+        toasts.show(strings.explainCancel(error));
       }
     }
   }
@@ -87,20 +85,20 @@ class _ReservationPageState extends State<ReservationPage> {
     final strings = ReservationStrings.fromCode(widget.languageCode);
     final mine = context.watch<MyReservationsCubit>().state;
     final hasForm = _isAsking || mine.next == null;
-    return Scaffold(
-      appBar: AppBar(
+    return RealmPage(
+      topBar: RealmTopBar(
         leading: Semantics(
           identifier: 'tavern_reservations_back_button',
-          child: IconButton(
+          child: RealmIconButton(
             key: const ValueKey('tavern_reservations_back_button'),
             tooltip: strings.back,
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(RealmIcons.arrowLeft),
             onPressed: () => Navigator.pop(context),
           ),
         ),
         title: Text(strings.title),
       ),
-      body: Center(
+      child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: ListView(
@@ -110,10 +108,7 @@ class _ReservationPageState extends State<ReservationPage> {
               if (mine.reservations.isNotEmpty) ...[
                 Semantics(
                   header: true,
-                  child: Text(
-                    strings.yours,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+                  child: Text(strings.yours, style: context.texts.name),
                 ),
                 const SizedBox(height: 8),
                 for (final reservation in mine.reservations)
@@ -140,7 +135,7 @@ class _ReservationPageState extends State<ReservationPage> {
                   alignment: .centerLeft,
                   child: Semantics(
                     identifier: 'tavern_reservations_another_button',
-                    child: OutlinedButton(
+                    child: RealmButton.outline(
                       key: const ValueKey('tavern_reservations_another_button'),
                       onPressed: () => _setAsking(true),
                       child: Text(strings.another),
@@ -158,17 +153,17 @@ class _ReservationPageState extends State<ReservationPage> {
     MyReservationDto reservation,
     ReservationStrings strings, {
     required bool isCancelling,
-  }) => Card.outlined(
+  }) => RealmCard(
     key: ValueKey(reservation.token),
     margin: const EdgeInsets.only(bottom: 8),
     child: Column(
       crossAxisAlignment: .stretch,
       children: [
-        ListTile(
+        RealmTile(
           leading: Icon(switch (reservation.status) {
-            .requested => Icons.schedule,
-            .accepted || .arrived => Icons.check_circle_outline,
-            .declined || .cancelled => Icons.cancel_outlined,
+            .requested => RealmIcons.clock,
+            .accepted || .arrived => RealmIcons.checkCircle,
+            .declined || .cancelled => RealmIcons.xCircle,
           }),
           title: Text(
             '${strings.moment(reservation.at)} · '
@@ -187,7 +182,7 @@ class _ReservationPageState extends State<ReservationPage> {
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
               child: Semantics(
                 identifier: 'tavern_reservations_cancel_button',
-                child: TextButton(
+                child: RealmButton.quiet(
                   key: ValueKey(('cancel', reservation.token)),
                   onPressed: isCancelling
                       ? null

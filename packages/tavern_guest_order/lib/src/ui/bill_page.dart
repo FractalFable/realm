@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/bill_cubit.dart';
@@ -20,7 +21,7 @@ class BillBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = OrderStrings.fromCode(languageCode);
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.colors;
     return BlocBuilder<BillCubit, BillState>(
       builder: (context, state) {
         final bill = state.bill;
@@ -29,30 +30,36 @@ class BillBar extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final payment = strings.payment(bill);
-        return Semantics(
-          identifier: 'tavern_order_bill_button',
-          liveRegion: true,
-          child: ListTile(
-            key: const ValueKey('tavern_order_bill_button'),
-            tileColor: colors.tertiaryContainer,
-            textColor: colors.onTertiaryContainer,
-            iconColor: colors.onTertiaryContainer,
-            leading: Icon(isDue ? Icons.credit_card : Icons.check_circle),
-            title: Text(
-              isDue
-                  ? '${strings.payOnline}: ${strings.price(bill.due)}'
-                  : payment!,
-            ),
-            subtitle: isDue && payment != null ? Text(payment) : null,
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              unawaited(context.read<BillCubit>().refresh());
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => BillPage(languageCode: languageCode),
+        return MergeSemantics(
+          // Without this, news would have no text of its own to read out.
+          child: Semantics(
+            identifier: 'tavern_order_bill_button',
+            liveRegion: true,
+            child: ColoredBox(
+              color: colors.emberSoft,
+              child: RealmTile(
+                key: const ValueKey('tavern_order_bill_button'),
+                color: colors.onEmberSoft,
+                leading: Icon(
+                  isDue ? RealmIcons.creditCard : RealmIcons.checkCircleFilled,
                 ),
-              );
-            },
+                title: Text(
+                  isDue
+                      ? '${strings.payOnline}: ${strings.price(bill.due)}'
+                      : payment!,
+                ),
+                subtitle: isDue && payment != null ? Text(payment) : null,
+                trailing: const Icon(RealmIcons.chevronRight),
+                onPressed: () {
+                  unawaited(context.read<BillCubit>().refresh());
+                  Navigator.of(context).push(
+                    RealmPageRoute<void>(
+                      builder: (_) => BillPage(languageCode: languageCode),
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
         );
       },
@@ -99,9 +106,9 @@ class _BillPageState extends State<BillPage> {
   @override
   Widget build(BuildContext context) {
     final strings = OrderStrings.fromCode(widget.languageCode);
-    return Scaffold(
-      appBar: AppBar(title: Text(strings.bill)),
-      body: BlocBuilder<BillCubit, BillState>(
+    return RealmPage(
+      topBar: RealmTopBar(title: Text(strings.bill)),
+      child: BlocBuilder<BillCubit, BillState>(
         builder: (context, state) => Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
@@ -120,7 +127,7 @@ class _BillPageState extends State<BillPage> {
   }
 
   List<Widget> _bill(GuestBillDto bill, BillState state, OrderStrings strings) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
     final payment = strings.payment(bill);
     final hasBadEmail = _hasTried && BillCubit.emailIn(_email.text) == null;
     return [
@@ -132,7 +139,7 @@ class _BillPageState extends State<BillPage> {
             child: Text(
               payment,
               key: const ValueKey('tavern_order_payment_status'),
-              style: textTheme.titleMedium,
+              style: texts.name,
             ),
           ),
         ),
@@ -144,25 +151,21 @@ class _BillPageState extends State<BillPage> {
         Text(
           '${strings.due}: ${strings.price(bill.due)}',
           key: const ValueKey('tavern_order_due'),
-          style: textTheme.headlineSmall,
+          style: texts.name.copyWith(fontSize: 21),
         ),
         const SizedBox(height: 16),
         Semantics(
           identifier: 'tavern_order_email_field',
-          child: TextField(
+          child: RealmTextField(
             key: const ValueKey('tavern_order_email_field'),
             controller: _email,
             enabled: !state.isStarting,
             keyboardType: .emailAddress,
             autofillHints: const [AutofillHints.email],
             autocorrect: false,
-            decoration: InputDecoration(
-              labelText: strings.email,
-              helperText: strings.emailUse,
-              helperMaxLines: 3,
-              errorText: hasBadEmail ? strings.badEmail : null,
-              border: const OutlineInputBorder(),
-            ),
+            label: strings.email,
+            helper: strings.emailUse,
+            error: hasBadEmail ? strings.badEmail : null,
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _pay(),
           ),
@@ -175,23 +178,20 @@ class _BillPageState extends State<BillPage> {
               child: Text(
                 strings.explainPayment(error),
                 key: const ValueKey('tavern_order_payment_message'),
-                style: TextStyle(color: colorScheme.error),
+                style: TextStyle(color: colors.danger),
               ),
             ),
           ),
         const SizedBox(height: 16),
         Semantics(
           identifier: 'tavern_order_pay_button',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('tavern_order_pay_button'),
             onPressed: state.canPay ? _pay : null,
             child: state.isStarting
                 ? SizedBox.square(
                     dimension: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      semanticsLabel: strings.openingPayment,
-                    ),
+                    child: RealmSpinner(semanticsLabel: strings.openingPayment),
                   )
                 : Text(state.isWaiting ? strings.payAgain : strings.payOnline),
           ),
