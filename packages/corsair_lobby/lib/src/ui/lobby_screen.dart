@@ -16,6 +16,13 @@ import 'play_card.dart';
 /// Material 3 expanded-window breakpoint for two-column lobby layout.
 const double _expandedBreakpoint = 840;
 
+extension on CardCatalog {
+  bool allows(SavedDeckDto deck) => validateDeck(
+    DeckList(name: deck.name, leaderId: deck.leaderId, mainDeck: deck.mainDeck),
+    this,
+  ).isEmpty;
+}
+
 /// Whether the player can play against other people now.
 enum LobbyAccess {
   /// The app does not know yet if somebody is signed in.
@@ -90,7 +97,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
 
   List<SavedDeckDto> get _validDecks => [
     for (final deck in widget.availableDecks)
-      if (deck.isValid) deck,
+      if (deck.isValid && (widget.catalog?.allows(deck) ?? true)) deck,
   ];
 
   @override

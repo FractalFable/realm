@@ -552,18 +552,14 @@ class _LobbyTabView extends StatelessWidget {
     );
   }
 
-  /// The cards of [saved], or `null` if the current catalog does not allow them.
-  static DeckList? _playable(SavedDeckDto? saved, CardCatalog catalog) {
-    if (saved == null) {
-      return null;
-    }
-    final deck = DeckList(
-      name: saved.name,
-      leaderId: saved.leaderId,
-      mainDeck: saved.mainDeck,
-    );
-    return validateDeck(deck, catalog).isEmpty ? deck : null;
-  }
+  /// The cards of [saved], or the starter deck that the lobby then promises.
+  static DeckList _cardsOf(SavedDeckDto? saved) => saved == null
+      ? buildStarterDeck(.red)
+      : DeckList(
+          name: saved.name,
+          leaderId: saved.leaderId,
+          mainDeck: saved.mainDeck,
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -587,10 +583,9 @@ class _LobbyTabView extends StatelessWidget {
       onOpenReplay: onOpenReplay,
       onOpenDeckBuilder: onOpenDeckBuilder,
       onOpenSignIn: onOpenSignIn,
-      onPlaySolo: (deck) => onPlaySolo(deck: _playable(deck, catalog)),
-      onSoloSetup: (deck) =>
-          unawaited(_openSoloSetup(context, _playable(deck, catalog))),
-      onPlayGoldfish: (deck) => onPlayGoldfish(deck: _playable(deck, catalog)),
+      onPlaySolo: (deck) => onPlaySolo(deck: _cardsOf(deck)),
+      onSoloSetup: (deck) => unawaited(_openSoloSetup(context, _cardsOf(deck))),
+      onPlayGoldfish: (deck) => onPlayGoldfish(deck: _cardsOf(deck)),
     );
   }
 }

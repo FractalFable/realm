@@ -196,6 +196,52 @@ void main() {
         .element(find.byType(GameTableScreen))
         .read<TableCubit>();
     expect(table.localReplayRecord?.p1Deck.leaderId, green.leaderId);
+    expect(
+      table.localReplayRecord?.p1Deck.mainDeck.map((e) => (e.cardId, e.count)),
+      unorderedEquals(green.mainDeck.map((e) => (e.cardId, e.count))),
+    );
+  });
+
+  testWidgets('a deck that the cards do not allow is not offered to play', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final green = buildStarterDeck(.green);
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: _testDependencies(
+          deckRepository: FakeDeckRepository(
+            initialDecks: [
+              SavedDeckDto(
+                id: 'stale',
+                name: 'Stale Deck',
+                leaderId: green.leaderId,
+                // The server called it legal, with a card that is gone now.
+                mainDeck: const [DeckEntry(cardId: 'EX99-001', count: 50)],
+                isValid: true,
+                updatedAt: DateTime.utc(2026, 12, 26),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Stale Deck'), findsNothing);
+    expect(
+      find.textContaining('Solo matches use a starter deck'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('corsair_quick_solo_button')));
+    await tester.pumpAndSettle();
+    final table = tester
+        .element(find.byType(GameTableScreen))
+        .read<TableCubit>();
+    expect(
+      table.localReplayRecord?.p1Deck.leaderId,
+      buildStarterDeck(.red).leaderId,
+    );
   });
 
   testWidgets('launches Goldfish, Online Match, and Replay routes cleanly', (
