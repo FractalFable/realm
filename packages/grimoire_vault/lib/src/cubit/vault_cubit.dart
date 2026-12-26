@@ -418,6 +418,8 @@ class VaultCubit(
     final last = _unansweredChange;
     if (last == null ||
         last.hasNewRecoveryKey != newRecoveryKey ||
+        // It has been shown since, so now the person wants yet another one.
+        newRecoveryKey && !_unseen.containsKey(last.keys.recoveryKey) ||
         last.keys != stored && last.keys.revision != stored.revision + 1) {
       return false;
     }
@@ -449,15 +451,9 @@ class VaultCubit(
     return problem;
   }
 
-  /// The recovery key of [keys], if nobody has seen it. The others do not count
-  /// any more, because the server has [keys].
-  String? _takeUnseen(VaultKeysDto keys) {
-    final recoveryKey = _unseen[keys.recoveryKey];
-    if (recoveryKey != null) {
-      _unseen.clear();
-    }
-    return recoveryKey;
-  }
+  /// The recovery key of [keys], if nobody has seen it. The others stay: one of
+  /// them may still arrive on top of [keys].
+  String? _takeUnseen(VaultKeysDto keys) => _unseen.remove(keys.recoveryKey);
 
   /// Forgets the key. What was not sent yet stays on this device, encrypted.
   ///

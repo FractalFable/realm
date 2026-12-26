@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grimoire_core/grimoire_core.dart';
+import 'package:grimoire_protocol/grimoire_protocol.dart';
 import 'package:grimoire_vault/grimoire_vault.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
@@ -235,6 +236,45 @@ void main() {
     await cubit.lock();
     await cubit.recover(key, _second);
     expect(cubit.state, isA<VaultOpen>());
+  });
+
+  test('after a late recovery key was shown, the next one is really '
+      'new', () async {
+    final (cubit, _) = await setUpVault();
+    server.keySaveFails = .late;
+    await cubit.changeKeys(current: _first, newRecoveryKey: true);
+    server.keys = server.late;
+    await cubit.lock();
+    await cubit.unlock(_first);
+    final late = (cubit.state as VaultRecoveryKeyShown).recoveryKey;
+    cubit.confirmRecoveryKey();
+    await cubit.changeKeys(current: _first, newRecoveryKey: true);
+    expect((cubit.state as VaultRecoveryKeyShown).recoveryKey, isNot(late));
+  });
+
+  test('two recovery keys that arrive late are both shown', () async {
+    final (cubit, _) = await setUpVault();
+    Future<String> arrive(VaultKeysDto? keys) async {
+      server.keys = keys;
+      await cubit.lock();
+      await cubit.unlock(_first);
+      final key = (cubit.state as VaultRecoveryKeyShown).recoveryKey;
+      cubit.confirmRecoveryKey();
+      return key;
+    }
+
+    server.keySaveFails = .late;
+    await cubit.changeKeys(current: _first, newRecoveryKey: true);
+    final a = server.late;
+    server.keySaveFails = .before;
+    await cubit.changeKeys(current: _first, newPassphrase: _second);
+    server
+      ..keys = a
+      ..keySaveFails = .late;
+    await cubit.changeKeys(current: _first, newRecoveryKey: true);
+    final b = server.late;
+    final shown = await arrive(a);
+    expect(await arrive(b), isNot(shown));
   });
 
   test('a conflict that nobody can look into does not lose the recovery '
