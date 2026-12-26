@@ -37,6 +37,32 @@ trap 'echo "INSTALL_FAILED: line $LINENO" >&2' ERR
 export HOME="$work/home"
 mkdir "$HOME"
 
+# As in test_deploy.sh: GitHub's own proxy may have port 443 of 127.0.0.2, so all
+# addresses at once are not always free there. For everything below, `docker compose`
+# opens the ports only on 127.0.0.1, and `ss` does not show that proxy.
+ports="$work/ports.yaml"
+echo 'services: { caddy: { ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443", "127.0.0.1:443:443/udp"] } }' > "$ports"
+mkdir "$work/bin"
+cat > "$work/bin/docker" << EOF
+#!/bin/sh
+case " \$* " in *" --project-directory "*) ;; *)
+  if [ "\$1" = compose ] && [ -e compose.yaml ]; then
+    COMPOSE_FILE="compose.yaml:\$([ ! -e compose.override.yaml ] || echo compose.override.yaml:)$ports"
+    export COMPOSE_FILE
+  fi ;;
+esac
+exec "$(command -v docker)" "\$@"
+EOF
+if command -v ss > /dev/null; then
+  cat > "$work/bin/ss" << EOF
+#!/bin/sh
+found="\$("$(command -v ss)" "\$@")" || exit
+echo "\$found" | grep -vF 127.0.0.2:443 | grep . || true
+EOF
+fi
+chmod +x "$work/bin"/*
+export PATH="$work/bin:$PATH"
+
 install() { sh "$release/install.sh" "$@" < /dev/null; }
 refused() { # <words that it has to say> <options>
   local wanted="$1" said
@@ -111,7 +137,7 @@ refused "did not start"
 first="$(cat .updating)"
 rm compose.override.yaml
 # The containers of the old version run and are healthy, but that is not the new one.
-DOMAIN=localhost docker compose --file "$first/compose.yaml" --project-directory . up --detach --no-build --wait 2> /dev/null
+DOMAIN=localhost docker compose --file "$first/compose.yaml" --file "$ports" --project-directory . up --detach --no-build --wait 2> /dev/null
 echo 'services: { caddy: { image: "example.invalid/none:1" } }' > compose.override.yaml
 refused "$first/GO_BACK.txt"
 rm compose.override.yaml
