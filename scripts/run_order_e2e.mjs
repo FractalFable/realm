@@ -299,17 +299,29 @@ async function open(browser, who, url, viewport, time) {
   // Flutter scrolls and slides a moment after its semantics are told to, and a tap
   // before it rests lands on a neighbor, such as the same field of another option.
   const rests = async (id) => {
-    await find(id).scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
     let last;
     for (let tries = 0; tries < 50; tries++) {
-      const box = JSON.stringify(await find(id).boundingBox({ timeout: 10000 }).catch(() => null));
-      if (box === 'null' || box === last) return;
-      last = box;
+      const box = await find(id).boundingBox({ timeout: 10000 }).catch(() => null);
+      if (!box || JSON.stringify(box) === last) return box;
+      last = JSON.stringify(box);
       await page.waitForTimeout(100);
     }
   };
-  const act = async (id, run) => {
+  const show = async (id) => {
+    await find(id).scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
+    const box = await rests(id);
+    if (!box) return;
+    const { width, height } = page.viewportSize();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    if (y >= 0 && y <= height) return;
+    // The browser forgets how far a list is scrolled when Flutter builds its
+    // semantics again, and then cannot scroll back up. The wheel still can.
+    await page.mouse.move(Math.min(Math.max(x, 1), width - 1), height / 2);
+    await page.mouse.wheel(0, y - height / 2);
     await rests(id);
+  };
+  const act = async (id, run) => {
+    await show(id);
     await find(id).click({ timeout: 10000 }).catch(async ({ message }) => {
       await page.screenshot({ path: join(outDir, 'failed.png') }).catch(() => {});
       throw new Error(`${who}: cannot tap ${id}\n${message.slice(0, 1500)}`);
