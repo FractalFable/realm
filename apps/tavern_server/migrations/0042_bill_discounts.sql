@@ -1,6 +1,7 @@
--- An older server may still run. It takes orders before their lines, so this has
--- to do that too, or both could wait for each other.
-LOCK TABLE orders IN SHARE ROW EXCLUSIVE MODE;
+-- An older server may still run. It locks orders before it reads their lines, and
+-- then changes the order, so nothing less than this keeps both from waiting for
+-- each other.
+LOCK TABLE orders IN ACCESS EXCLUSIVE MODE;
 
 -- What staff have taken off a line of an order, in percent. Then the line has
 -- what one piece cost before that, and unit_price_minor_units is what is left,

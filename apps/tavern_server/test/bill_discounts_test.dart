@@ -236,6 +236,23 @@ FROM order_discounts ORDER BY id'''),
     expect(await bills(), isEmpty);
   });
 
+  test('a served bill on the house closes, and stays closed', () async {
+    final placed = await order({'beer': 1}, total: 385);
+    for (final status in <OrderStatus>[.accepted, .ready, .served]) {
+      await venue.waiter.call(
+        setOrderStatus,
+        SetOrderStatusRequest(placed.id, status: status),
+      );
+    }
+    final now = await bill();
+    expect((await discount(now, 100)).isOk, isTrue);
+    expect(await bills(), isEmpty);
+    expectRefused(await discount(now, 0), {'bill': 'closed'});
+    expect(await given(), [
+      [0, 100, 1, 385, 0, true],
+    ]);
+  });
+
   test('it is off the price of a happy hour, or too small to see', () async {
     await venue.boss.call(
       saveHappyHour,

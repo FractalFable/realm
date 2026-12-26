@@ -120,6 +120,10 @@ const getPaidBills = Endpoint<PaidBillsRequest, PaidBillsDto>.post(
 
 /// Makes lines of an open bill cost less. Everyone who works here can.
 ///
+/// If nothing is due then, the bill closes: at once if guests have paid for the
+/// rest, else as soon as everything is served. One that cost nothing stays
+/// closed, because it has no payment to undo.
+///
 /// It is refused as a [ApiErrorCode.conflict] with a field error: `items` if the
 /// bill has changed since then, `bill` if it is closed, and `payments` if guests
 /// have already paid more than it would come to.
