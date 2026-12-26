@@ -84,6 +84,8 @@ final _log = ActivityLogDto(
         table: const GuestTableDto(name: '12', zone: 'Terrace'),
         oldTable: const GuestTableDto(name: '7', zone: null),
         days: [DateTime.utc(2026, 12, 26), DateTime.utc(2026, 12, 25)],
+        role: .admin,
+        minutes: 60,
       ),
     ),
   ],
@@ -148,6 +150,8 @@ void main() {
       ('item', 'Lager'),
       ('counts', {'added': 1}),
       ('days', ['2026-02-30']),
+      ('role', 'king'),
+      ('minutes', '60'),
     ]) {
       expect(
         () => ActivityChangeDto.fromJson({..._change.toJson(), field: value}),

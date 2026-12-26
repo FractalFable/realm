@@ -107,6 +107,11 @@ void main() {
       ],
       ...['Table deleted: 12, Terrace', 'New QR code for table 12, Terrace'],
       ...['New code for guests', 'Till settings changed'],
+      ...['Account added: Cene', 'Not an admin', 'Name changed: Cene K.'],
+      ...['Before: Cene', 'Rights changed: Cene K.', 'Admin'],
+      ...['Blocked from signing in: Cene K.', 'Can sign in again: Cene K.'],
+      ...['New invite link: Cene K.', 'Sign-out time changed'],
+      'After 60 minutes',
     ]) {
       expect(find.text(text), findsAtLeast(1), reason: text);
     }

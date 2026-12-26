@@ -1,6 +1,6 @@
 # packages/tavern_activity
 
-- **Purpose**: Who gave discounts, removed something, gave money back, or changed the menu or the settings, for Tavern's admins.
+- **Purpose**: Who gave discounts, removed something, gave money back, or changed the menu, the settings or staff accounts, for Tavern's admins.
 - **Allowed deps**: `flutter_bloc`, `intl`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`, `tavern_core`, `tavern_protocol`.
 - **Public API**: `lib/tavern_activity.dart` (`ActivityScreen`, `ActivityCubit`, `ActivityRepository`, `ApiActivityRepository`, `FakeActivityRepository`).
 - **Commands**: `./scripts/check.sh --quiet packages/tavern_activity`.

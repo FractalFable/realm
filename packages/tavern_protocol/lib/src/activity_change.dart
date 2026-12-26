@@ -1,4 +1,5 @@
 import 'package:meta/meta.dart';
+import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import 'happy_hours.dart';
@@ -64,10 +65,10 @@ class ActivityChangeDto({
   /// The feature that somebody turned on or off, or changed.
   final TavernFeature? feature,
 
-  /// The venue, as it is called since then.
+  /// The venue or the person, as they are called since then.
   final String? name,
 
-  /// What it was called before, if that changed.
+  /// What they were called before, if that changed.
   final String? oldName,
 
   /// The table, as it is called since then.
@@ -78,6 +79,12 @@ class ActivityChangeDto({
 
   /// The dates of special days that are new, different, or gone.
   List<DateTime> days = const [],
+
+  /// What the person may do since then.
+  final AccountRole? role,
+
+  /// After how many unused minutes people are signed out.
+  final int? minutes,
 }) {
   /// Decodes an [ActivityChangeDto] from JSON. Leaves out parts and features
   /// that only a newer server knows, so that the rest stays readable.
@@ -109,6 +116,8 @@ class ActivityChangeDto({
       table: optional('table', GuestTableDto.fromJson),
       oldTable: optional('oldTable', GuestTableDto.fromJson),
       days: listFieldOrEmpty(json, 'days', _dateOf),
+      role: optional('role', AccountRole.fromName),
+      minutes: field(json, 'minutes'),
     );
   }
 
@@ -146,6 +155,8 @@ class ActivityChangeDto({
     'table': ?table?.toJson(),
     'oldTable': ?oldTable?.toJson(),
     if (days.isNotEmpty) 'days': [for (final day in days) dateText(day)],
+    'role': ?role?.name,
+    'minutes': ?minutes,
   };
 
   @override
@@ -163,7 +174,9 @@ class ActivityChangeDto({
       other.oldName == oldName &&
       other.table == table &&
       other.oldTable == oldTable &&
-      listEquals(other.days, days);
+      listEquals(other.days, days) &&
+      other.role == role &&
+      other.minutes == minutes;
 
   @override
   int get hashCode => Object.hash(
@@ -178,6 +191,8 @@ class ActivityChangeDto({
     name,
     table,
     Object.hashAll(days),
+    role,
+    minutes,
   );
 
   @override

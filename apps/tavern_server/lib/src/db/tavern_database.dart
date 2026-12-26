@@ -183,7 +183,7 @@ final class TavernDatabase._(
   /// The people who work at the venue.
   late final StaffService staff = StaffService(
     auth,
-    AccountService(_pool),
+    AccountService(_pool, onChanged: StaffRepository.noteAccountChange),
     StaffRepository(_pool),
   );
 

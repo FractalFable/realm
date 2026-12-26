@@ -27,7 +27,10 @@ enum ActivityGroup {
   menu,
 
   /// The venue's settings and tables.
-  settings;
+  settings,
+
+  /// The accounts of people who work here.
+  staff;
 
   /// Parses an [ActivityGroup] from its [name].
   static ActivityGroup fromName(String name) =>
@@ -168,7 +171,28 @@ enum ActivityKind(
   venueCodeRenewed(.settings),
 
   /// Changed how sales go to the till.
-  tillChanged(.settings);
+  tillChanged(.settings),
+
+  /// Added an account for somebody.
+  staffAdded(.staff),
+
+  /// Changed somebody's name.
+  staffRenamed(.staff),
+
+  /// Changed what somebody may do.
+  staffRoleChanged(.staff),
+
+  /// Blocked somebody from signing in.
+  staffDisabled(.staff),
+
+  /// Let somebody sign in again.
+  staffEnabled(.staff),
+
+  /// Made another invite link, so that the old password no longer works.
+  staffInvitedAgain(.staff),
+
+  /// Changed when unused sessions end.
+  idleLimitChanged(.staff);
 
   /// Parses an [ActivityKind] from its [name].
   static ActivityKind fromName(String name) =>
@@ -227,7 +251,7 @@ class const ActivityDto({
   /// The service that a key is for.
   final IntegrationProvider? provider,
 
-  /// What changed on the menu or in the settings.
+  /// What changed on the menu, in the settings, or about an account.
   final ActivityChangeDto? change,
 }) {
   /// Decodes an [ActivityDto] from JSON.
