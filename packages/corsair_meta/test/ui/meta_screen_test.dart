@@ -229,6 +229,22 @@ void main() {
     expect(key('corsair_meta_save_blue'), findsNothing);
   });
 
+  testWidgets('offers improved decks only if one of them takes part', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      full.copyWith(
+        decks: [
+          for (final d in decks)
+            if (d.id == 'tides') d.copyWith(isIncluded: false) else d,
+        ],
+      ),
+    );
+    expect(key('corsair_meta_save_tides'), findsOneWidget);
+    expect(key('corsair_meta_simulate_improved'), findsNothing);
+  });
+
   testWidgets('while something runs, only stopping is possible', (
     tester,
   ) async {

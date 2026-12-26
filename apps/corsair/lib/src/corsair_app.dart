@@ -345,6 +345,7 @@ class _CorsairAppState extends State<CorsairApp> {
       // The invite is used up, so signing out should not lead back to it.
       _router.go(CorsairRoutes.profile);
     }
+    _metaCubit.reset();
     unawaited(_deckBuilderCubit.load());
     unawaited(_lobbyCubit.load());
   }

@@ -98,7 +98,7 @@ class _MetaImprovementsState extends State<MetaImprovements> {
             onSave: () => cubit.save(improvement),
           ),
         ],
-        if (state.improvements.any((i) => i.isBetter)) ...[
+        if (state.hasBetterDecks) ...[
           const RealmDivider(),
           MetaButton(
             name: 'corsair_meta_simulate_improved',
