@@ -257,6 +257,7 @@ class _Entry extends StatelessWidget {
     .money => RealmIcons.arrowCounterClockwise,
     .stock => RealmIcons.package,
     .keys => RealmIcons.key,
+    .menu => RealmIcons.forkKnife,
   };
 
   @override

@@ -211,9 +211,16 @@ void main() {
   test('a venue without options does not see or change any', () async {
     final plain = await openVenue(postgres, itemOptions: false);
     final example = await plain.database.menu.load();
-    await plain.database.menuEditing.saveOptionGroup(_group([_option('Lime')]));
+    final by = (await plain.database.staff.list()).members.first.accountId;
+    await plain.database.menuEditing.saveOptionGroup(
+      _group([_option('Lime')]),
+      by: by,
+    );
     final group = (await plain.database.menu.load()).optionGroups.single;
-    await plain.database.menuEditing.saveItem(_lager(groups: [group.id]));
+    await plain.database.menuEditing.saveItem(
+      _lager(groups: [group.id]),
+      by: by,
+    );
     final seen = await plain.guest.call(getMenu, const EmptyPayload());
     expect(seen.valueOrNull!.optionGroups, isEmpty);
     expect(

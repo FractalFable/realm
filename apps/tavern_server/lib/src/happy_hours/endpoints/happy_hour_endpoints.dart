@@ -23,13 +23,17 @@ void registerHappyHourEndpoints(
     ..handleAs(
       saveHappyHour,
       admin,
-      (_, _, body) async =>
-          (await happyHours.save(body)).map((_) => const EmptyPayload()),
+      (_, current, body) async => (await happyHours.save(
+        body,
+        by: current.details.accountId,
+      )).map((_) => const EmptyPayload()),
     )
     ..handleAs(
       deleteHappyHour,
       admin,
-      (_, _, body) async =>
-          (await happyHours.delete(body.id)).map((_) => const EmptyPayload()),
+      (_, current, body) async => (await happyHours.delete(
+        body.id,
+        by: current.details.accountId,
+      )).map((_) => const EmptyPayload()),
     );
 }

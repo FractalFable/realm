@@ -19,36 +19,64 @@ void registerMenuEditEndpoints(
   void handle<Req>(
     Endpoint<Req, EmptyPayload> endpoint,
     SessionAuthenticator who,
-    Future<ApiResult<void>> Function(Req body) run,
+    Future<ApiResult<void>> Function(Req body, String by) run,
   ) => app.handleAs(
     endpoint,
     who,
-    (_, _, body) async => (await run(body)).map((_) => const EmptyPayload()),
+    (_, current, body) async => (await run(
+      body,
+      current.details.accountId,
+    )).map((_) => const EmptyPayload()),
   );
 
   final admin = SessionAuthenticator.admin(auth);
   final anyone = SessionAuthenticator.anyone(auth);
-  handle(setMenuItemAvailability, anyone, menu.setAvailability);
+  handle(
+    setMenuItemAvailability,
+    anyone,
+    (body, by) => menu.setAvailability(body, by: by),
+  );
   handle(
     saveMenuItem,
     admin,
     // Nobody sees the options then, so nobody can mean to take them away.
-    (body) => menu.saveItem(hasOptions() ? body : body.withoutOptionGroups()),
+    (body, by) =>
+        menu.saveItem(hasOptions() ? body : body.withoutOptionGroups(), by: by),
   );
-  handle(moveMenuItem, admin, menu.moveItem);
-  handle(deleteMenuItem, admin, (body) => menu.deleteItem(body.id));
-  handle(saveMenuCategory, admin, menu.saveCategory);
-  handle(moveMenuCategory, admin, menu.moveCategory);
-  handle(deleteMenuCategory, admin, (body) => menu.deleteCategory(body.id));
+  handle(moveMenuItem, admin, (body, _) => menu.moveItem(body));
+  handle(deleteMenuItem, admin, (body, by) => menu.deleteItem(body.id, by: by));
+  handle(
+    saveMenuCategory,
+    admin,
+    (body, by) => menu.saveCategory(body, by: by),
+  );
+  handle(moveMenuCategory, admin, (body, _) => menu.moveCategory(body));
+  handle(
+    deleteMenuCategory,
+    admin,
+    (body, by) => menu.deleteCategory(body.id, by: by),
+  );
   app
     ..handleAs(
       importMenu,
       admin,
-      (_, _, body) => menu.import(body),
+      (_, current, body) => menu.import(body, by: current.details.accountId),
       maxBodyBytes: 1024 * 1024,
     )
     ..onlyWhile(hasOptions, '/api/v1/menu/options');
-  handle(setMenuOptionAvailability, anyone, menu.setOptionAvailability);
-  handle(saveOptionGroup, admin, menu.saveOptionGroup);
-  handle(deleteOptionGroup, admin, (body) => menu.deleteOptionGroup(body.id));
+  handle(
+    setMenuOptionAvailability,
+    anyone,
+    (body, by) => menu.setOptionAvailability(body, by: by),
+  );
+  handle(
+    saveOptionGroup,
+    admin,
+    (body, by) => menu.saveOptionGroup(body, by: by),
+  );
+  handle(
+    deleteOptionGroup,
+    admin,
+    (body, by) => menu.deleteOptionGroup(body.id, by: by),
+  );
 }

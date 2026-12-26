@@ -64,7 +64,7 @@ void main() {
   }
 
   testWidgets('says who did what, and what it cost', (tester) async {
-    await pump(tester, size: const Size(800, 3000));
+    await pump(tester, size: const Size(800, 6000));
     for (final text in [
       ...['Today', 'Yesterday', '20% off 5 items', '-€4.40'],
       ...['Discount taken back: 2 × Lager', '+€0.76', 'Removed 1 × Lager'],
@@ -75,6 +75,20 @@ void main() {
       ...['Opened the next: Lager keg', 'Delivery: Cola bottles'],
       ...['Pieces: +24', 'API key saved: Online payments'],
       ...['API key deleted: AI assistant', 'Ana, 19:38', 'Bor, 18:01'],
+      ...['Added to the menu: Lager', 'Price: €3.80', 'Before: Pale lager'],
+      ...['Changed on the menu: Lager', 'Price: €4.00, before: €3.80'],
+      'Changed: description, category, allergens, choices and extras',
+      ...['Deleted from the menu: Lager', 'Category added: Drinks'],
+      ...['Category changed: Drinks', 'Changed: who makes it'],
+      ...['Category deleted: Drinks', 'Choices added: Milk'],
+      ...['Choices changed: Milk', 'Choices deleted: Milk'],
+      'Changed: how many to pick, what to pick from',
+      ...['Sold out: Lager', 'Available again: Lager'],
+      ...['Menu imported from a spreadsheet', 'Changed: 3, removed: 1'],
+      ...['Happy hour added: 50% off', 'Happy hour changed: 50% off'],
+      ...['Mon, Fri, 17:00–19:00, the whole menu'],
+      ...['Mon, Fri, 17:00–19:00, some categories'],
+      'Happy hour deleted: 50% off',
     ]) {
       expect(find.text(text), findsAtLeast(1), reason: text);
     }
@@ -83,14 +97,17 @@ void main() {
   });
 
   testWidgets('in Slovenian too', (tester) async {
-    await pump(tester, size: const Size(800, 3000), locale: const Locale('sl'));
+    await pump(tester, size: const Size(800, 6000), locale: const Locale('sl'));
     for (final text in [
       ...['Dejavnost', 'Danes', 'Včeraj', '20 % popusta: 5 postavk'],
       ...['Odstranjeno: 1 × Pivo', 'Miza 12, Terrace, naročilo 41'],
       ...['Polnih: −1, v načetem: −4,5 l', 'Razlog: Cold soup'],
+      ...['Novo na meniju: Pivo', 'Spremenjeni: 3, odstranjeni: 1'],
     ]) {
       expect(find.text(text), findsAtLeast(1), reason: text);
     }
+    // Only the English name is another one.
+    expect(find.textContaining('ime v drugem jeziku, opis'), findsOneWidget);
   });
 
   testWidgets('shows one person, one kind of thing, or neither', (

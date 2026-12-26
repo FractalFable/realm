@@ -29,8 +29,11 @@ class HappyHourService(
     ];
   }
 
-  /// Adds or changes one.
-  Future<ApiResult<void>> save(HappyHourDto happyHour) async =>
+  /// Adds or changes one. The account [by] does it.
+  Future<ApiResult<void>> save(
+    HappyHourDto happyHour, {
+    required String by,
+  }) async =>
       // Postgres cannot store such a character.
       happyHour.categoryIds?.any((id) => id.contains('\u0000')) ?? false
       ? Err(
@@ -40,8 +43,9 @@ class HappyHourService(
             fieldErrors: const {'categoryIds': 'invalid'},
           ),
         )
-      : await _happyHours.save(happyHour);
+      : await _happyHours.save(happyHour, by: by);
 
-  /// Removes one.
-  Future<ApiResult<void>> delete(String id) => _happyHours.delete(id);
+  /// Removes one. The account [by] does it.
+  Future<ApiResult<void>> delete(String id, {required String by}) =>
+      _happyHours.delete(id, by: by);
 }

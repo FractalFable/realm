@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:tavern_core/tavern_core.dart';
 
+import 'activity_change.dart';
 import 'json_fields.dart';
 import 'tables.dart';
 
@@ -20,7 +21,10 @@ enum ActivityGroup {
   stock,
 
   /// API keys for outside services.
-  keys;
+  keys,
+
+  /// The menu and its happy hours.
+  menu;
 
   /// Parses an [ActivityGroup] from its [name].
   static ActivityGroup fromName(String name) =>
@@ -71,7 +75,52 @@ enum ActivityKind(
   keySaved(.keys),
 
   /// Deleted an API key.
-  keyDeleted(.keys);
+  keyDeleted(.keys),
+
+  /// Put an item on the menu.
+  menuItemAdded(.menu),
+
+  /// Changed an item.
+  menuItemChanged(.menu),
+
+  /// Took an item off the menu for good.
+  menuItemDeleted(.menu),
+
+  /// Added a category.
+  menuCategoryAdded(.menu),
+
+  /// Changed a category.
+  menuCategoryChanged(.menu),
+
+  /// Deleted a category.
+  menuCategoryDeleted(.menu),
+
+  /// Added a group of choices or extras.
+  optionGroupAdded(.menu),
+
+  /// Changed such a group.
+  optionGroupChanged(.menu),
+
+  /// Deleted such a group.
+  optionGroupDeleted(.menu),
+
+  /// Marked an item or an option as sold out.
+  soldOut(.menu),
+
+  /// Marked one as available again.
+  availableAgain(.menu),
+
+  /// Brought in the menu from a spreadsheet.
+  menuImported(.menu),
+
+  /// Added a happy hour.
+  happyHourAdded(.menu),
+
+  /// Changed a happy hour.
+  happyHourChanged(.menu),
+
+  /// Deleted a happy hour.
+  happyHourDeleted(.menu);
 
   /// Parses an [ActivityKind] from its [name].
   static ActivityKind fromName(String name) =>
@@ -129,6 +178,9 @@ class const ActivityDto({
 
   /// The service that a key is for.
   final IntegrationProvider? provider,
+
+  /// What changed on the menu.
+  final ActivityChangeDto? change,
 }) {
   /// Decodes an [ActivityDto] from JSON.
   factory ActivityDto.fromJson(Map<String, Object?> json) {
@@ -160,6 +212,7 @@ class const ActivityDto({
       ),
       isPoured: field<bool?>(json, 'isPoured') ?? false,
       provider: optional('provider', IntegrationProvider.fromName),
+      change: optional('change', ActivityChangeDto.fromJson),
     );
   }
 
@@ -182,6 +235,7 @@ class const ActivityDto({
     'openMl': ?stockChange?.openMl,
     if (isPoured) 'isPoured': true,
     'provider': ?provider?.name,
+    'change': ?change?.toJson(),
   };
 
   @override
@@ -202,10 +256,12 @@ class const ActivityDto({
       other.stockName == stockName &&
       other.stockChange == stockChange &&
       other.isPoured == isPoured &&
-      other.provider == provider;
+      other.provider == provider &&
+      other.change == change;
 
   @override
-  int get hashCode => Object.hash(id, kind, by, table, amount, stockChange);
+  int get hashCode =>
+      Object.hash(id, kind, by, table, amount, stockChange, change);
 
   @override
   String toString() => 'ActivityDto($id, ${kind.name})';

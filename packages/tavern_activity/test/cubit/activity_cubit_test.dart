@@ -10,10 +10,12 @@ import '../sample_activity.dart';
 void main() {
   late FakeActivityRepository repository;
   late int refusals;
+  // Three full parts.
+  final entries = sampleEntries().take(18).toList();
   setUp(() {
     refusals = 0;
     repository = FakeActivityRepository(
-      entries: sampleEntries(),
+      entries: entries,
       people: people,
       pageSize: 6,
     );
@@ -23,7 +25,7 @@ void main() {
   List<String> ids(ActivityCubit cubit) => [
     for (final entry in (cubit.state as ActivityReady).entries) entry.id,
   ];
-  final all = [for (final entry in sampleEntries()) entry.id];
+  final all = [for (final entry in entries) entry.id];
 
   blocTest<ActivityCubit, ActivityState>(
     'loads, fails, and can try again',
