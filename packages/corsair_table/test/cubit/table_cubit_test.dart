@@ -70,6 +70,8 @@ Future<void> _finishSetup(TableCubit cubit) async {
           );
         case SelectFromRevealedPrompt():
           await cubit.submitAction(const SelectRevealedCardAction());
+        case ConfirmAbilityPrompt():
+          await cubit.submitAction(const ConfirmAbilityAction(use: false));
       }
     }
   }

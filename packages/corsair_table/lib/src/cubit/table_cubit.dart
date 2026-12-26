@@ -983,6 +983,7 @@ class TableCubit extends Cubit<TableState> {
         LifeTriggerPrompt() => const ResolveLifeTriggerAction(
           activateTrigger: false,
         ),
+        ConfirmAbilityPrompt() => const ConfirmAbilityAction(use: false),
         SelectFromRevealedPrompt() => const SelectRevealedCardAction(),
         SelectTargetsPrompt(:final minTargets, :final candidateInstanceIds) =>
           SelectTargetsAction(

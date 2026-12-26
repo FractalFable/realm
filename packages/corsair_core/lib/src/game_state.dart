@@ -363,6 +363,23 @@ final class const MulliganPrompt({@override required final PlayerSeat player})
   Map<String, Object?> toJson() => {'kind': 'mulligan', 'player': player.name};
 }
 
+/// Player decides whether an optional ability resolves, before paying for it.
+@immutable
+final class const ConfirmAbilityPrompt(
+  /// The ability that waits for the answer.
+  final PendingTrigger trigger,
+) extends PendingPrompt {
+  @override
+  PlayerSeat get player => trigger.controller;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'confirmAbility',
+    'player': player.name,
+    'trigger': trigger.toJson(),
+  };
+}
+
 /// Player chooses up to [maxTargets] card instances to resolve [pendingEffect].
 @immutable
 final class SelectTargetsPrompt extends PendingPrompt {
@@ -625,6 +642,7 @@ class PendingTrigger {
     List<AbilityCondition> conditions = const [],
     this.energyRequired = 0,
     this.oncePerTurn = false,
+    this.optional = false,
   }) : effects = List.unmodifiable(effects),
        costs = List.unmodifiable(costs),
        conditions = List.unmodifiable(conditions);
@@ -650,6 +668,7 @@ class PendingTrigger {
     ],
     energyRequired: (json['energyRequired'] as int?) ?? 0,
     oncePerTurn: (json['oncePerTurn'] as bool?) ?? false,
+    optional: (json['optional'] as bool?) ?? false,
   );
 
   /// Seat controlling the triggered ability.
@@ -682,6 +701,9 @@ class PendingTrigger {
   /// Whether this trigger is marked `[Once Per Turn]`.
   final bool oncePerTurn;
 
+  /// Whether the player still has to be asked.
+  final bool optional;
+
   /// Encodes this trigger to JSON for authoritative snapshots.
   Map<String, Object?> toJson() => {
     'controller': controller.name,
@@ -695,6 +717,7 @@ class PendingTrigger {
       'conditions': [for (final c in conditions) c.toJson()],
     if (energyRequired > 0) 'energyRequired': energyRequired,
     if (oncePerTurn) 'oncePerTurn': true,
+    if (optional) 'optional': true,
   };
 }
 

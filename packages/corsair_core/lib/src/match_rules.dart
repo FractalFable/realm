@@ -155,19 +155,21 @@ extension MatchRules on MatchView {
       .opponent => [controller.opponent],
       .any => [controller, controller.opponent],
     };
-    return [
+    // The two zones may overlap.
+    return {
       for (final seat in seats)
-        for (final card in _pool(boardOf(seat), filter.zone))
-          if (_matches(
-            seat,
-            card,
-            filter,
-            catalog,
-            continuous,
-            sourceInstanceId,
-          ))
-            card.instanceId,
-    ];
+        for (final zone in filter.zones)
+          for (final card in _pool(boardOf(seat), zone))
+            if (_matches(
+              seat,
+              card,
+              filter,
+              catalog,
+              continuous,
+              sourceInstanceId,
+            ))
+              card.instanceId,
+    }.toList();
   }
 
   static List<CardInstance> _pool(BoardView board, TargetZone zone) =>
@@ -175,6 +177,7 @@ extension MatchRules on MatchView {
         .leader => [board.leader],
         .character => board.characters,
         .leaderOrCharacter => [board.leader, ...board.characters],
+        .field => [board.leader, ...board.characters, ?board.stage],
         .hand => board.knownHand,
         .trash => board.trash,
         .life => board is PlayerBoardState ? board.life : const [],
@@ -227,7 +230,18 @@ extension MatchRules on MatchView {
             !def.attributes.contains(filter.requiredAttribute) ||
         filter.hasLifeTrigger != null &&
             def.hasLifeTrigger != filter.hasLifeTrigger ||
-        filter.withoutEffect && def.hasEffect) {
+        filter.withoutEffect && def.hasEffect ||
+        filter.multicolored && def.colors.length < 2) {
+      return false;
+    }
+    if (filter.traitContains case final text?
+        when !def.traits.any((trait) => trait.contains(text))) {
+      return false;
+    }
+    bool within(int? value, int? min, int? max) =>
+        min == null && max == null || value != null && _within(value, min, max);
+    if (!within(def.cost, filter.minBaseCost, filter.maxBaseCost) ||
+        !within(def.power, filter.minBasePower, filter.maxBasePower)) {
       return false;
     }
     if (filter.requiredKeyword case final keyword?
@@ -342,10 +356,11 @@ extension MatchRules on MatchView {
       .trash => board.trash.length,
       .characters => board.characters.length,
       .energy =>
-        board.activeEnergy +
-            board.restedEnergy +
-            board.leader.attachedEnergy +
-            board.characters.fold<int>(0, (sum, c) => sum + c.attachedEnergy),
+        board.activeEnergy + board.restedEnergy + _count(seat, .attachedEnergy),
+      .attachedEnergy => [
+        board.leader,
+        ...board.characters,
+      ].fold<int>(0, (sum, c) => sum + c.attachedEnergy),
       .activeEnergy => board.activeEnergy,
       .restedEnergy => board.restedEnergy,
     };
