@@ -3,6 +3,7 @@ name: release
 # Builds an app's images for both kinds of servers, installs and tests them as
 # an owner would, and only then uploads them, with a draft of the release. Nothing
 # is public until somebody publishes the draft, and never without this button.
+# check.yml rehearses release_build.yml on every PR that could break a release.
 on:
   workflow_dispatch:
     inputs:
@@ -15,23 +16,12 @@ on:
         description: Its new version, such as 0.1.0
         type: string
         required: true
-  # A rehearsal without the upload, when a change could break a release.
-  pull_request:
-    branches: [develop]
-    paths:
-      - .github/workflows/release.yml
-      - deploy/*/Dockerfile
-      - deploy/install.sh
-      - scripts/release_bundle.py
-      - scripts/test_deploy*.sh
-      - scripts/test_install.sh
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event_name == 'pull_request' && github.ref || inputs.app }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: release-${{ inputs.app }}
 
 defaults:
   run:
@@ -42,85 +32,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      apps: ${{ steps.plan.outputs.apps }}
-      version: ${{ steps.plan.outputs.version }}
       images: ${{ steps.plan.outputs.images }}
     steps:
       - uses: actions/checkout@v7
       - id: plan
         env:
-          EVENT: ${{ github.event_name }}
           APP: ${{ inputs.app }}
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          apps='["tavern","corsair","grimoire"]'
-          if [[ "$EVENT" == workflow_dispatch ]]; then
-            [[ "$GITHUB_REF" == refs/heads/develop ]] || { echo "Releases come from develop only."; exit 1; }
-            # Also stops a version that is not one, before anything is built.
-            ./scripts/release_bundle.py "$APP" "$VERSION" --images example.com/check --address https://example.com --out "$RUNNER_TEMP"
-            # Ends with an empty list if there is none, and stops if GitHub does not answer.
-            taken="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$APP-v$VERSION" --jq '.[].ref')"
-            ! grep -qx "refs/tags/$APP-v$VERSION" <<< "$taken" || { echo "$APP $VERSION is released already."; exit 1; }
-            apps="[\"$APP\"]"
-          else
-            VERSION=0.0.0
-          fi
-          echo "apps=$apps" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          [[ "$GITHUB_REF" == refs/heads/develop ]] || { echo "Releases come from develop only."; exit 1; }
+          # Also stops a version that is not one, before anything is built.
+          ./scripts/release_bundle.py "$APP" "$VERSION" --images example.com/check --address https://example.com --out "$RUNNER_TEMP"
+          # Ends with an empty list if there is none, and stops if GitHub does not answer.
+          taken="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$APP-v$VERSION" --jq '.[].ref')"
+          ! grep -qx "refs/tags/$APP-v$VERSION" <<< "$taken" || { echo "$APP $VERSION is released already."; exit 1; }
           echo "images=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
-    strategy:
-      fail-fast: false
-      matrix:
-        app: ${{ fromJSON(needs.plan.outputs.apps) }}
-        arch: [amd64, arm64]
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
-    timeout-minutes: 40
-    env:
-      APP: ${{ matrix.app }}
-      ARCH: ${{ matrix.arch }}
-      IMAGES: ${{ needs.plan.outputs.images }}
-      VERSION: ${{ needs.plan.outputs.version }}
-      PLAYWRIGHT_VERSION: 1.63.0
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build the images
-        run: |
-          for target in server caddy; do
-            docker build --quiet --provenance=false --pull --target "$target" \
-              --file "deploy/$APP/Dockerfile" --tag "$IMAGES/$APP-$target:$VERSION" \
-              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-              --label "org.opencontainers.image.version=$VERSION" \
-              --label "org.opencontainers.image.licenses=Apache-2.0" .
-          done
-      - name: Install and test them
-        run: |
-          npm install --global "playwright@$PLAYWRIGHT_VERSION"
-          playwright install --with-deps chromium
-          bundle="$(./scripts/release_bundle.py "$APP" "$VERSION" --images "$IMAGES" --out "$RUNNER_TEMP" \
-            --address "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$APP-v$VERSION")"
-          tar -xzf "$bundle" -C "$RUNNER_TEMP"
-          test=scripts/test_deploy.sh
-          [[ "$APP" == tavern ]] || test="scripts/test_deploy_$APP.sh"
-          NODE_PATH="$(npm root -g)" "./$test" --release "$RUNNER_TEMP/$APP-$VERSION"
-          ./scripts/test_install.sh "$APP" "$VERSION" "$RUNNER_TEMP"
-      - name: Keep exactly these images
-        if: github.event_name == 'workflow_dispatch'
-        run: docker save "$IMAGES/$APP-server:$VERSION" "$IMAGES/$APP-caddy:$VERSION" | gzip > "$RUNNER_TEMP/$ARCH.tar.gz"
-      - if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v7
-        with:
-          name: images-${{ matrix.arch }}
-          path: ${{ runner.temp }}/${{ matrix.arch }}.tar.gz
-          compression-level: 0
-          retention-days: 3
+    uses: ./.github/workflows/release_build.yml
+    with:
+      apps: '["${{ inputs.app }}"]'
+      version: ${{ inputs.version }}
+      keep: true
 
   upload:
-    if: github.event_name == 'workflow_dispatch'
     needs: [plan, build]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -132,7 +69,7 @@ jobs:
     env:
       APP: ${{ inputs.app }}
       IMAGES: ${{ needs.plan.outputs.images }}
-      VERSION: ${{ needs.plan.outputs.version }}
+      VERSION: ${{ inputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7

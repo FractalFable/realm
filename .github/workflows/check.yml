@@ -178,13 +178,42 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
           ./scripts/pr_gate.py "$RUNNER_TEMP/body.md"
 
+  # Which apps' releases this change could break: a JSON list, often empty.
+  release_plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apps: ${{ steps.plan.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: plan
+        run: |
+          apps="$(./scripts/changes.py --releases)" # its own line, so a failure stops the job
+          echo "apps=$apps" | tee -a "$GITHUB_OUTPUT"
+
+  # Builds and tests those releases as release.yml does, without the upload.
+  release:
+    needs: release_plan
+    if: needs.release_plan.outputs.apps != '[]'
+    uses: ./.github/workflows/release_build.yml
+    with:
+      apps: ${{ needs.release_plan.outputs.apps }}
+      version: 0.0.0
+
   # The one status that branch rules require. Add every new job to `needs`.
+  # Only `release` may be skipped, and only if the plan says there is nothing to build.
   check:
     if: always()
-    needs: [tests, flows, deploy, deploy_corsair, deploy_grimoire, gate]
+    needs: [tests, flows, deploy, deploy_corsair, deploy_grimoire, gate, release_plan, release]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+      NEEDS: ${{ toJSON(needs) }}
     steps:
-      - run: test "$FAILED" = false
+      - run: |
+          jq 'map_values(.result)' <<< "$NEEDS"
+          jq -e '(.release_plan.outputs.apps == "[]") as $nothing | to_entries | all(
+            .value.result == "success" or (.key == "release" and .value.result == "skipped" and $nothing)
+          )' <<< "$NEEDS"

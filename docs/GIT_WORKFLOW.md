@@ -9,6 +9,8 @@
 
 Merging never releases anything. The owner starts [`release.yml`](../.github/workflows/release.yml) on GitHub (**Actions → release → Run workflow**) with an app and a version. It builds the images for Intel/AMD and ARM servers, installs and tests them with `scripts/test_deploy*.sh --release` and `scripts/test_install.sh`, and only then uploads them, with a draft release that holds the files for a server and [`install.sh`](../deploy/install.sh) ([`release_bundle.py`](../scripts/release_bundle.py)). Owners run that script to install, to update, and to switch over from a clone. The owner publishes the draft, which adds the tag, such as `tavern-v0.1.0`.
 
+A PR that could break a release (`./scripts/changes.py --releases`) builds and tests it the same way, without the upload, as part of the required `check` ([`release_build.yml`](../.github/workflows/release_build.yml)).
+
 - **Agents never start this workflow, publish a draft, or make an image public** unless the owner asks for that release.
 - GitHub makes the first images of an app private. Before the first draft is published, the owner makes both public: their profile or organization → **Packages** → the image → **Package settings → Change visibility**.
 
