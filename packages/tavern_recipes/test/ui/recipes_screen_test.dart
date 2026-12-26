@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -34,13 +34,12 @@ void main() {
     addTearDown(cubit.close);
     unawaited(cubit.load());
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: BlocProvider.value(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider.value(
             value: cubit,
             child: RecipesScreen(isAdmin: isAdmin),
           ),
@@ -107,6 +106,13 @@ void main() {
     await tap(tester, 'item_field');
     await tester.tap(find.text('Green salad').last);
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: _key('item_field'),
+        matching: find.text('Green salad'),
+      ),
+      findsOneWidget,
+    );
     await tester.enterText(_key('makes_field'), ' 2 bowls ');
     await tester.enterText(_key('ingredients_field'), '1 lettuce\n\n oil ');
     await tester.enterText(_key('steps_field'), 'Wash.\nMix.');
@@ -206,7 +212,7 @@ void main() {
     await tap(tester, 'delete');
     repository.errors.add(forbidden);
     await tap(tester, 'confirm_button');
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byKey(const ValueKey('realm_toast')), findsNothing);
     expect(refusals, 1);
   });
 

@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/recipes_cubit.dart';
 import '../repositories/recipe_repository.dart';
@@ -19,7 +20,7 @@ Future<void> readRecipesFor(
   required String itemName,
   required RecipeRepository repository,
   required void Function() onRefused,
-}) => showDialog(
+}) => showRealmDialog(
   context: context,
   builder: (_) => BlocProvider(
     create: (_) {
@@ -41,15 +42,14 @@ class _ItemRecipes extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = RecipesStrings.of(context);
     final state = context.watch<RecipesCubit>().state;
-    return AlertDialog(
+    return RealmDialog(
       key: const ValueKey('tavern_recipes_item_dialog'),
-      scrollable: true,
       title: Text(itemName),
       content: SizedBox(
         width: 560,
         child: switch (state) {
           RecipesLoading() => Center(
-            child: CircularProgressIndicator(semanticsLabel: strings.loading),
+            child: RealmSpinner(semanticsLabel: strings.loading),
           ),
           RecipesFailure(:final error) => Text(strings.explain(error)),
           RecipesReady(:final book) => _recipes(context, strings, book),
@@ -59,7 +59,7 @@ class _ItemRecipes extends StatelessWidget {
         if (state is RecipesFailure)
           recipeControl(
             'retry_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: context.read<RecipesCubit>().load,
               child: Text(strings.retry),
@@ -67,7 +67,7 @@ class _ItemRecipes extends StatelessWidget {
           ),
         recipeControl(
           'close_button',
-          (key) => TextButton(
+          (key) => RealmButton.quiet(
             key: key,
             onPressed: () => Navigator.pop(context),
             child: Text(strings.close),
@@ -90,14 +90,11 @@ class _ItemRecipes extends StatelessWidget {
       crossAxisAlignment: .start,
       children: [
         for (final (index, recipe) in recipes.indexed) ...[
-          if (index > 0) const Divider(height: 32),
+          if (index > 0) const RealmDivider(space: 32),
           if (recipes.length > 1 || recipe.name != itemName)
             Semantics(
               header: true,
-              child: Text(
-                recipe.name,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+              child: Text(recipe.name, style: context.texts.heading),
             ),
           RecipeText(recipe, book.itemOf(recipe), showsItemName: false),
         ],

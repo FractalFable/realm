@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/venue_code_cubit.dart';
 import 'venue_code_strings.dart';
@@ -11,7 +12,7 @@ class VenueCodeBar extends StatelessWidget {
   /// Creates the bar.
   const VenueCodeBar({super.key});
 
-  Future<void> _change(BuildContext context) => showDialog<void>(
+  Future<void> _change(BuildContext context) => showRealmDialog<void>(
     context: context,
     builder: (_) => _RenewDialog(cubit: context.read()),
   );
@@ -20,9 +21,8 @@ class VenueCodeBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = VenueCodeStrings.of(context);
     final cubit = context.watch<VenueCodeCubit>();
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
-    return Card.outlined(
-      margin: EdgeInsets.zero,
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
+    return RealmCard(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Wrap(
@@ -31,13 +31,10 @@ class VenueCodeBar extends StatelessWidget {
           spacing: 16,
           children: switch (cubit.state) {
             VenueCodeLoading() => [
-              Text(strings.title, style: textTheme.titleSmall),
+              Text(strings.title, style: texts.name),
               SizedBox.square(
                 dimension: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  semanticsLabel: strings.loading,
-                ),
+                child: RealmSpinner(semanticsLabel: strings.loading),
               ),
             ],
             VenueCodeFailure(:final error) => [
@@ -45,7 +42,7 @@ class VenueCodeBar extends StatelessWidget {
                 liveRegion: true,
                 child: Text(
                   '${strings.title}: ${strings.explain(error)}',
-                  style: TextStyle(color: colorScheme.error),
+                  style: TextStyle(color: colors.danger),
                 ),
               ),
               _button('retry_button', strings.retry, cubit.retry),
@@ -55,8 +52,8 @@ class VenueCodeBar extends StatelessWidget {
                 mainAxisSize: .min,
                 crossAxisAlignment: .start,
                 children: [
-                  Text(strings.title, style: textTheme.titleSmall),
-                  Text(strings.hint, style: textTheme.bodySmall),
+                  Text(strings.title, style: texts.name),
+                  Text(strings.hint, style: texts.small),
                 ],
               ),
               Row(
@@ -68,10 +65,7 @@ class VenueCodeBar extends StatelessWidget {
                     child: Text(
                       code.value,
                       key: const ValueKey('tavern_venue_code'),
-                      style: textTheme.headlineSmall?.copyWith(
-                        fontWeight: .bold,
-                        letterSpacing: 4,
-                      ),
+                      style: texts.figure.copyWith(letterSpacing: 4),
                     ),
                   ),
                   _button(
@@ -127,9 +121,8 @@ class _RenewDialogState extends State<_RenewDialog> {
   @override
   Widget build(BuildContext context) {
     final strings = VenueCodeStrings.of(context);
-    return AlertDialog(
+    return RealmDialog(
       key: const ValueKey('tavern_venue_code_dialog'),
-      scrollable: true,
       title: Text(strings.question),
       content: Column(
         mainAxisSize: .min,
@@ -142,7 +135,7 @@ class _RenewDialogState extends State<_RenewDialog> {
               liveRegion: true,
               child: Text(
                 strings.explain(error),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                style: TextStyle(color: context.colors.danger),
               ),
             ),
         ],
@@ -155,7 +148,7 @@ class _RenewDialogState extends State<_RenewDialog> {
         ),
         Semantics(
           identifier: 'tavern_venue_code_confirm_button',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('tavern_venue_code_confirm_button'),
             onPressed: _isSending ? null : _renew,
             child: Text(strings.confirm),
@@ -169,7 +162,7 @@ class _RenewDialogState extends State<_RenewDialog> {
 Widget _button(String name, String label, void Function() onPressed) =>
     Semantics(
       identifier: 'tavern_venue_code_$name',
-      child: TextButton(
+      child: RealmButton.quiet(
         key: ValueKey('tavern_venue_code_$name'),
         onPressed: onPressed,
         child: Text(label),

@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -36,7 +37,7 @@ class _EntryOrderState extends State<EntryOrder> {
   @override
   Widget build(BuildContext context) {
     final strings = OrderEntryStrings.of(context);
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
     final state = context.watch<OrderEntryCubit>().state;
     final OrderEntry(:cart, :progress, :canChange) = state;
     final isNoteShort = isOrderNoteShort(normalizeOrderNote(_note.text) ?? '');
@@ -65,18 +66,15 @@ class _EntryOrderState extends State<EntryOrder> {
         const SizedBox(height: 8),
         entryControl(
           'note_field',
-          (key) => TextField(
+          (key) => RealmTextField(
             key: key,
             controller: _note,
             enabled: canChange,
             minLines: 1,
             maxLines: 4,
             textCapitalization: .sentences,
-            decoration: InputDecoration(
-              labelText: strings.note,
-              errorText: isNoteShort ? null : strings.noteTooLong,
-              border: const OutlineInputBorder(),
-            ),
+            label: strings.note,
+            error: isNoteShort ? null : strings.noteTooLong,
             onChanged: (text) => setState(() => _cubit.note = text),
           ),
         ),
@@ -84,7 +82,7 @@ class _EntryOrderState extends State<EntryOrder> {
         if (cart.total case final total?)
           Text(
             '${strings.total}: ${strings.price(total)}',
-            style: textTheme.titleLarge,
+            style: texts.figure,
           ),
         Semantics(
           liveRegion: true,
@@ -95,14 +93,14 @@ class _EntryOrderState extends State<EntryOrder> {
                   child: Text(
                     message,
                     key: const ValueKey('tavern_entry_message'),
-                    style: TextStyle(color: colorScheme.error),
+                    style: TextStyle(color: colors.danger),
                   ),
                 ),
         ),
         if (progress is EntryUnsure)
           entryControl(
             'retry_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: () => widget.onSend(_cubit.retry()),
               child: Text(strings.sendAgain),
@@ -111,7 +109,7 @@ class _EntryOrderState extends State<EntryOrder> {
         else
           entryControl(
             'send_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed:
                   canChange &&
@@ -150,7 +148,7 @@ class _EntryOrderState extends State<EntryOrder> {
             child: Column(
               crossAxisAlignment: .start,
               children: [
-                Text(name, style: Theme.of(context).textTheme.titleSmall),
+                Text(name, style: context.texts.name),
                 if (item.options.isNotEmpty)
                   Text(
                     [
@@ -171,10 +169,10 @@ class _EntryOrderState extends State<EntryOrder> {
           ),
           entryControl(
             'less_${item.id}',
-            (key) => IconButton(
+            (key) => RealmIconButton(
               key: key,
               tooltip: strings.less(name),
-              icon: Icon(quantity == 1 ? Icons.delete_outline : Icons.remove),
+              icon: Icon(quantity == 1 ? RealmIcons.delete : RealmIcons.remove),
               onPressed: canChange
                   ? () => _cubit.setQuantity(item, quantity - 1)
                   : null,
@@ -189,10 +187,10 @@ class _EntryOrderState extends State<EntryOrder> {
           ),
           entryControl(
             'more_${item.id}',
-            (key) => IconButton(
+            (key) => RealmIconButton(
               key: key,
               tooltip: strings.more(name),
-              icon: const Icon(Icons.add),
+              icon: const Icon(RealmIcons.add),
               onPressed: canChange && quantity < maxOrderQuantity
                   ? () => _cubit.setQuantity(item, quantity + 1)
                   : null,

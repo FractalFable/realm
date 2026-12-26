@@ -1,8 +1,9 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -20,9 +21,9 @@ Future<void> editRecipe(
   RecipeDto? recipe,
 }) {
   final cubit = context.read<RecipesCubit>();
-  return showDialog(
+  return showRealmDialog(
     context: context,
-    barrierDismissible: false, // A stray tap would lose what is typed.
+    canDismiss: false, // A stray tap would lose what is typed.
     builder: (_) => _RecipeForm(
       book: book,
       recipe: recipe,
@@ -73,7 +74,7 @@ class _RecipeFormState extends State<_RecipeForm> {
   static List<String> _lines(String text) => const LineSplitter().convert(text);
 
   void _pickItem(String? id) {
-    _itemId = id;
+    setState(() => _itemId = id);
     final item = widget.book.items.where((item) => item.id == id).firstOrNull;
     if (item != null && _name.text.trim().isEmpty) {
       _name.text = item.name.resolve(RecipesStrings.of(context).language);
@@ -121,9 +122,8 @@ class _RecipeFormState extends State<_RecipeForm> {
     final error = _error;
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_recipes_edit_dialog'),
-        scrollable: true,
         title: Text(widget.recipe == null ? strings.add : strings.edit),
         content: SizedBox(
           width: 560,
@@ -186,9 +186,7 @@ class _RecipeFormState extends State<_RecipeForm> {
                         child: Text(
                           strings.explain(error),
                           key: const ValueKey('tavern_recipes_error'),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: TextStyle(color: context.colors.danger),
                         ),
                       ),
                   ],
@@ -200,7 +198,7 @@ class _RecipeFormState extends State<_RecipeForm> {
         actions: [
           recipeControl(
             'cancel_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: _isBusy ? null : () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -208,7 +206,7 @@ class _RecipeFormState extends State<_RecipeForm> {
           ),
           recipeControl(
             'save_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: _isBusy ? null : _save,
               child: Text(_isBusy ? strings.loading : strings.save),
@@ -224,24 +222,23 @@ class _RecipeFormState extends State<_RecipeForm> {
     final old = widget.recipe?.itemId;
     return recipeControl(
       'item_field',
-      (key) => DropdownButtonFormField<String?>(
+      (key) => RealmSelect<String?>(
         key: key,
-        initialValue: _itemId,
-        isExpanded: true,
-        decoration: InputDecoration(
-          border: const OutlineInputBorder(),
-          labelText: strings.menuItem,
-        ),
-        items: [
-          DropdownMenuItem(child: Text(strings.notOnMenu, overflow: .ellipsis)),
+        value: _itemId,
+        label: strings.menuItem,
+        options: [
+          RealmOption(
+            value: null,
+            child: Text(strings.notOnMenu, overflow: .ellipsis),
+          ),
           // Saving must not lose it, because an import can bring it back.
           if (old != null && items.every((item) => item.id != old))
-            DropdownMenuItem(
+            RealmOption(
               value: old,
               child: Text(strings.goneFromMenu, overflow: .ellipsis),
             ),
           for (final item in items)
-            DropdownMenuItem(
+            RealmOption(
               value: item.id,
               child: Text(
                 item.name.resolve(strings.language),
@@ -263,21 +260,15 @@ class _RecipeFormState extends State<_RecipeForm> {
     bool isLong = false,
   }) => recipeControl(
     '${id}_field',
-    (key) => TextFormField(
+    (key) => RealmTextField(
       key: key,
       controller: controller,
       minLines: isLong ? 4 : 1,
       maxLines: isLong ? 12 : 1,
       keyboardType: isLong ? .multiline : null,
       textCapitalization: .sentences,
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: label,
-        helperText: hint,
-        helperMaxLines: 2,
-        errorMaxLines: 3,
-        alignLabelWithHint: true,
-      ),
+      label: label,
+      helper: hint,
       validator: (text) => check(text ?? ''),
     ),
   );

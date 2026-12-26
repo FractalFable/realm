@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/recipes_cubit.dart';
@@ -38,7 +39,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
     final strings = RecipesStrings.of(context);
     return switch (context.watch<RecipesCubit>().state) {
       RecipesLoading() => Center(
-        child: CircularProgressIndicator(semanticsLabel: strings.loading),
+        child: RealmSpinner(semanticsLabel: strings.loading),
       ),
       RecipesFailure(:final error) => Center(
         child: Column(
@@ -48,7 +49,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
             Text(strings.explain(error), textAlign: .center),
             recipeControl(
               'retry_button',
-              (key) => FilledButton(
+              (key) => RealmButton(
                 key: key,
                 onPressed: context.read<RecipesCubit>().load,
                 child: Text(strings.retry),
@@ -112,10 +113,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
     children: [
       Semantics(
         header: true,
-        child: Text(
-          strings.title,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
+        child: Text(strings.title, style: context.texts.heading),
       ),
       Row(
         mainAxisSize: .min,
@@ -123,20 +121,20 @@ class _RecipesScreenState extends State<RecipesScreen> {
         children: [
           recipeControl(
             'refresh_button',
-            (key) => IconButton(
+            (key) => RealmIconButton(
               key: key,
               tooltip: strings.refresh,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(RealmIcons.refresh),
               onPressed: () => _refresh(context),
             ),
           ),
           if (widget.isAdmin)
             recipeControl(
               'add_button',
-              (key) => FilledButton.icon(
+              (key) => RealmButton(
                 key: key,
-                icon: const Icon(Icons.add),
-                label: Text(strings.add),
+                icon: const Icon(RealmIcons.add),
+                child: Text(strings.add),
                 onPressed: () => editRecipe(context, book: book),
               ),
             ),
@@ -149,42 +147,37 @@ class _RecipesScreenState extends State<RecipesScreen> {
     padding: const EdgeInsets.symmetric(vertical: 16),
     child: recipeControl(
       'search_field',
-      (key) => TextField(
+      (key) => RealmTextField(
         key: key,
         controller: _search,
-        decoration: InputDecoration(
-          border: const OutlineInputBorder(),
-          labelText: strings.search,
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: _search.text.isEmpty
-              ? null
-              : recipeControl(
-                  'clear_search_button',
-                  (key) => IconButton(
-                    key: key,
-                    tooltip: strings.clearSearch,
-                    icon: const Icon(Icons.clear),
-                    onPressed: _search.clear,
-                  ),
+        label: strings.search,
+        prefix: const Icon(RealmIcons.search),
+        suffix: _search.text.isEmpty
+            ? null
+            : recipeControl(
+                'clear_search_button',
+                (key) => RealmIconButton(
+                  key: key,
+                  tooltip: strings.clearSearch,
+                  icon: const Icon(RealmIcons.close),
+                  onPressed: _search.clear,
                 ),
-        ),
+              ),
       ),
     ),
   );
 
   Future<void> _refresh(BuildContext context) async {
     final strings = RecipesStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final error = await context.read<RecipesCubit>().refresh();
     if (error != null && !isRefusal(error)) {
-      _say(messenger, strings.explain(error));
+      _say(toasts, strings.explain(error));
     }
   }
 }
 
-void _say(ScaffoldMessengerState messenger, String text) => messenger
-  ..clearSnackBars()
-  ..showSnackBar(SnackBar(content: Text(text)));
+void _say(RealmToasts toasts, String text) => toasts.show(text);
 
 enum _Action { edit, delete }
 
@@ -214,40 +207,33 @@ class _Row extends StatelessWidget {
         Expanded(
           child: recipeControl(
             'open_${recipe.id}',
-            (key) => ListTile(
+            (key) => RealmTile(
               key: key,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               title: Text(recipe.name),
               subtitle: details.isEmpty ? null : Text(details),
-              onTap: () => readRecipe(context, recipe, item),
+              onPressed: () => readRecipe(context, recipe, item),
             ),
           ),
         ),
         if (isAdmin)
           recipeControl(
             'menu_${recipe.id}',
-            (key) => PopupMenuButton<_Action>(
+            (key) => RealmMenuButton<_Action>(
               key: key,
               tooltip: '${strings.actions}: ${recipe.name}',
               onSelected: (action) => _act(context, action),
-              itemBuilder: (_) => [
+              options: [
                 for (final (action, icon, label) in [
-                  (_Action.edit, Icons.edit_outlined, strings.edit),
-                  (_Action.delete, Icons.delete_outlined, strings.delete),
+                  (_Action.edit, RealmIcons.edit, strings.edit),
+                  (_Action.delete, RealmIcons.delete, strings.delete),
                 ])
-                  PopupMenuItem(
+                  RealmOption(
                     key: ValueKey('tavern_recipes_${action.name}'),
                     value: action,
-                    child: Semantics(
-                      identifier: 'tavern_recipes_${action.name}',
-                      child: Row(
-                        spacing: 12,
-                        children: [
-                          Icon(icon),
-                          Flexible(child: Text(label)),
-                        ],
-                      ),
-                    ),
+                    identifier: 'tavern_recipes_${action.name}',
+                    icon: Icon(icon),
+                    child: Text(label),
                   ),
               ],
             ),
@@ -261,7 +247,7 @@ class _Row extends StatelessWidget {
       return await editRecipe(context, book: book, recipe: recipe);
     }
     final strings = RecipesStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final cubit = context.read<RecipesCubit>();
     if (!await confirmDelete(context, recipe.name)) {
       return;
@@ -269,7 +255,7 @@ class _Row extends StatelessWidget {
     final result = await cubit.change((recipes) => recipes.delete(recipe.id));
     // The app checks who is signed in after a refusal, and these buttons go.
     if (result.errorOrNull case final error? when !isRefusal(error)) {
-      _say(messenger, strings.explain(error));
+      _say(toasts, strings.explain(error));
     }
   }
 }

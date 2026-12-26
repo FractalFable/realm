@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import 'entry_control.dart';
@@ -10,10 +11,10 @@ Future<List<MenuOptionDto>?> askForOptions(
   BuildContext context,
   MenuItemDto item,
   List<OptionGroupDto> groups,
-) => showModalBottomSheet(
+) => showRealmSheet(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
+  label: item.name.resolve(OrderEntryStrings.of(context).name),
+  scrolls: false,
   builder: (_) => _OptionsSheet(item: item, groups: groups),
 );
 
@@ -42,7 +43,7 @@ class _OptionsSheetState extends State<_OptionsSheet> {
   @override
   Widget build(BuildContext context) {
     final strings = OrderEntryStrings.of(context);
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     final options = pickOptions(widget.groups, _picked);
     return SafeArea(
       top: false,
@@ -61,7 +62,7 @@ class _OptionsSheetState extends State<_OptionsSheet> {
                     header: true,
                     child: Text(
                       widget.item.name.resolve(strings.name),
-                      style: textTheme.titleLarge,
+                      style: texts.heading,
                     ),
                   ),
                 ),
@@ -71,7 +72,7 @@ class _OptionsSheetState extends State<_OptionsSheet> {
                     child: Text(
                       '${group.name.resolve(strings.name)} · '
                       '${strings.howMany(group)}',
-                      style: textTheme.titleSmall,
+                      style: texts.name,
                     ),
                   ),
                   for (final option in group.options)
@@ -80,12 +81,12 @@ class _OptionsSheetState extends State<_OptionsSheet> {
               ],
             ),
           ),
-          const Divider(height: 1),
+          const RealmDivider(space: 1),
           Padding(
             padding: const EdgeInsets.all(16),
             child: entryControl(
               'options_add_button',
-              (key) => FilledButton(
+              (key) => RealmButton(
                 key: key,
                 onPressed: options == null
                     ? null
@@ -122,11 +123,10 @@ class _OptionsSheetState extends State<_OptionsSheet> {
     ];
     return entryControl(
       'option_${option.id}',
-      (key) => CheckboxListTile(
+      (key) => RealmCheckTile(
         key: key,
-        controlAffinity: .leading,
-        checkboxShape: group.max == 1 ? const CircleBorder() : null,
         value: isPicked,
+        isOneOfMany: group.max == 1,
         onChanged: canPick ? (_) => _toggle(group, option) : null,
         title: Text(option.name.resolve(strings.name)),
         subtitle: details.isEmpty ? null : Text(details.join(' · ')),

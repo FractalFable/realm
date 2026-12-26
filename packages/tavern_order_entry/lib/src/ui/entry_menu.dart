@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/order_entry_cubit.dart';
@@ -54,7 +55,7 @@ class _EntryMenuState extends State<EntryMenu> {
   @override
   Widget build(BuildContext context) {
     final strings = OrderEntryStrings.of(context);
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     final OrderEntry(:cart, :canChange) = context
         .watch<OrderEntryCubit>()
         .state;
@@ -91,7 +92,7 @@ class _EntryMenuState extends State<EntryMenu> {
               header: true,
               child: Text(
                 category.name.resolve(strings.name),
-                style: textTheme.titleMedium,
+                style: texts.name,
               ),
             ),
           ),
@@ -130,23 +131,20 @@ class _EntryMenuState extends State<EntryMenu> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: entryControl(
           'search_field',
-          (key) => TextField(
+          (key) => RealmTextField(
             key: key,
             controller: _search,
             textInputAction: .search,
-            decoration: InputDecoration(
-              labelText: strings.search,
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _search.text.isEmpty
-                  ? null
-                  : IconButton(
-                      key: const ValueKey('tavern_entry_clear_button'),
-                      tooltip: strings.clear,
-                      icon: const Icon(Icons.close),
-                      onPressed: () => setState(_search.clear),
-                    ),
-              border: const OutlineInputBorder(),
-            ),
+            label: strings.search,
+            prefix: const Icon(RealmIcons.search),
+            suffix: _search.text.isEmpty
+                ? null
+                : RealmIconButton(
+                    key: const ValueKey('tavern_entry_clear_button'),
+                    tooltip: strings.clear,
+                    icon: const Icon(RealmIcons.close),
+                    onPressed: () => setState(_search.clear),
+                  ),
             onChanged: (_) => setState(() {}),
           ),
         ),
@@ -165,14 +163,14 @@ class _EntryMenuState extends State<EntryMenu> {
               ])
                 entryControl(
                   'category_${id ?? 'all'}',
-                  (key) => ChoiceChip(
+                  (key) => RealmChip(
                     key: key,
-                    label: Text(name),
                     selected: id == chosen,
                     onSelected: (_) => setState(() {
                       _categoryId = id;
                       _search.clear();
                     }),
+                    child: Text(name),
                   ),
                 ),
             ],
@@ -191,10 +189,10 @@ class _EntryMenuState extends State<EntryMenu> {
     final allergens = strings.allergens(item.allergens);
     return entryControl(
       'item_${item.id}',
-      (key) => ListTile(
+      (key) => RealmTile(
         key: key,
-        enabled: canOrder && canChange,
-        onTap: () => unawaited(_add(item)),
+        isEnabled: canOrder && canChange,
+        onPressed: () => unawaited(_add(item)),
         title: Text(item.name.resolve(strings.name)),
         subtitle: Text(
           [
@@ -203,8 +201,8 @@ class _EntryMenuState extends State<EntryMenu> {
           ].join(' · '),
         ),
         trailing: pieces == 0
-            ? const Icon(Icons.add)
-            : Text('$pieces ×', style: Theme.of(context).textTheme.titleMedium),
+            ? const Icon(RealmIcons.add)
+            : Text('$pieces ×', style: context.texts.name),
       ),
     );
   }

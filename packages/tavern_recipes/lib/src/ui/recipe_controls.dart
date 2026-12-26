@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// Builds a control whose key is also its identifier for tests and previews.
 Widget recipeControl(String id, Widget Function(Key key) build) => Semantics(
