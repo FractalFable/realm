@@ -5,6 +5,8 @@ import 'package:relic/relic.dart' hide Result;
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import 'src/activity/endpoints/activity_endpoints.dart';
+import 'src/activity/repositories/activity_repository.dart';
 import 'src/assistant/endpoints/assistant_endpoints.dart';
 import 'src/assistant/services/assistant_service.dart';
 import 'src/bills/endpoints/bill_endpoints.dart';
@@ -73,6 +75,7 @@ import 'src/venue_code/services/venue_code_service.dart';
 import 'src/weather/endpoints/weather_endpoints.dart';
 import 'src/weather/services/weather_service.dart';
 
+export 'src/activity/repositories/activity_repository.dart';
 export 'src/assistant/llm/anthropic_llm.dart';
 export 'src/assistant/llm/chat_completions_llm.dart';
 export 'src/assistant/llm/llm_key.dart';
@@ -189,7 +192,8 @@ export 'src/weather/weather_provider.dart';
 /// orders and calls through [push].
 /// Admins publish [events] and photos, if [capabilities] has them turned on.
 /// Tables play against each other in the quiz of [trivia], if that is on too.
-/// Admins see in [statistics] how much the venue sells, and in [tillStatistics]
+/// Admins see in [activity] who gave discounts, removed something, or gave money
+/// back. They see in [statistics] how much the venue sells, and in [tillStatistics]
 /// what went through its till, with or without Tavern.
 /// Orders take from the [stock], if the venue counts any. Staff can ask the
 /// [assistant] once the venue has a key for a language model, and see the
@@ -226,6 +230,7 @@ RelicApp createTavernServerApp({
   FiscalService? fiscal,
   TableCallService? calls,
   StatisticsRepository? statistics,
+  ActivityRepository? activity,
   TillStatisticsService? tillStatistics,
   StockService? stock,
   OnlinePaymentService? onlinePayments,
@@ -400,6 +405,9 @@ RelicApp createTavernServerApp({
             tillStatistics,
             staff.auth,
           );
+        }
+        if (activity != null) {
+          registerActivityEndpoints(app, activity, staff.auth);
         }
         if (assistant != null) {
           registerAssistantEndpoints(app, assistant, staff.auth);

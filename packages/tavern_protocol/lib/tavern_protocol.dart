@@ -1,6 +1,8 @@
 /// Tavern DTOs and typed endpoints shared by the server and the apps.
 library;
 
+export 'src/activity.dart';
+export 'src/activity_endpoints.dart';
 export 'src/assistant.dart';
 export 'src/assistant_endpoints.dart';
 export 'src/bill_discounts.dart';

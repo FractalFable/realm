@@ -24,6 +24,7 @@ import 'package:tavern_protocol/tavern_protocol.dart'
         triviaChangedEvent,
         venueCodeChangedEvent;
 
+import '../activity/repositories/activity_repository.dart';
 import '../assistant/llm/llm_key.dart';
 import '../assistant/lookups/assistant_lookups.dart';
 import '../assistant/services/assistant_service.dart';
@@ -465,6 +466,9 @@ final class TavernDatabase._(
       }, table: table),
     ),
   );
+
+  /// What staff did that admins may want to look at.
+  late final ActivityRepository activity = ActivityRepository(_pool);
 
   /// How much the venue sells.
   late final StatisticsRepository statistics = StatisticsRepository(_pool);
