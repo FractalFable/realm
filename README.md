@@ -43,3 +43,7 @@ This repository uses **Dart Pub Workspaces** (`sdk: ^3.14.0`, Flutter `>=3.50.0`
 - [A2UI Architecture Note](docs/A2UI.md) — Declarative generative UI (`a2ui_flutter` / `a2ui_core`) evaluation.
 - [AI Efficiency & Autonomy](docs/AI_EFFICIENCY.md) — Deterministic gate, subagent budgets, and autonomous execution defaults.
 - [Git Workflow & Branching](docs/GIT_WORKFLOW.md) — **`develop`** is the main development branch (`staging` and `production` planned).
+
+## License
+
+Realm is licensed under the [Apache License 2.0](LICENSE). The fonts in [`packages/realm_ui/fonts`](packages/realm_ui/fonts) have their own licenses, which are next to them.
