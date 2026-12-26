@@ -1,8 +1,9 @@
 import 'package:corsair_core/corsair_core.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Decorative accent color for a [CardColor] (used for non-text dots and
-/// stripes; text always uses theme [ColorScheme] foregrounds for contrast).
+/// stripes; text always uses theme [RealmColors] foregrounds for contrast).
 Color cardColorAccent(CardColor color, Brightness brightness) =>
     switch ((color, brightness)) {
       (.red, .light) => const Color(0xFFC62828),
@@ -60,7 +61,7 @@ class CardColorDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final brightness = RealmStyle.of(context).brightness;
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: size,

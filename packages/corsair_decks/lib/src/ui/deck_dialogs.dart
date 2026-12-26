@@ -1,17 +1,17 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'deck_color_visuals.dart';
 
 /// Opens a color chooser dialog to create a new deck from one of the 6 starter
 /// colors.
 Future<CardColor?> showNewDeckDialog(BuildContext context) =>
-    showDialog<CardColor>(
+    showRealmDialog<CardColor>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => RealmDialog(
         key: const ValueKey('corsair_decks_new_deck_dialog'),
-        scrollable: true,
         title: const Text('New Deck'),
         content: Column(
           mainAxisSize: .min,
@@ -20,17 +20,17 @@ Future<CardColor?> showNewDeckDialog(BuildContext context) =>
             const Text('Choose a starter color to seed your new deck:'),
             const SizedBox(height: 12),
             for (final color in CardColor.values)
-              ListTile(
+              RealmTile(
                 key: ValueKey('corsair_decks_new_color_${color.name}'),
                 leading: CardColorDot(color: color, size: 14),
                 title: Text(cardColorLabel(color)),
                 subtitle: Text(buildStarterDeck(color).name),
-                onTap: () => Navigator.of(context).pop(color),
+                onPressed: () => Navigator.of(context).pop(color),
               ),
           ],
         ),
         actions: [
-          TextButton(
+          RealmButton.quiet(
             key: const ValueKey('corsair_decks_new_deck_cancel'),
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Cancel'),
@@ -51,11 +51,10 @@ Future<String?> showLeaderPickerDialog(
       if (card.type == .leader) card,
   ]..sort((a, b) => a.id.compareTo(b.id));
 
-  return showDialog<String>(
+  return showRealmDialog<String>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => RealmDialog(
       key: const ValueKey('corsair_decks_leader_dialog'),
-      scrollable: true,
       title: const Text('Select Leader'),
       content: SizedBox(
         width: 440,
@@ -63,7 +62,7 @@ Future<String?> showLeaderPickerDialog(
           mainAxisSize: .min,
           children: [
             for (final leader in leaders)
-              ListTile(
+              RealmTile(
                 key: ValueKey('corsair_decks_leader_option_${leader.id}'),
                 selected: leader.id == selectedLeaderId,
                 leading: Row(
@@ -80,15 +79,15 @@ Future<String?> showLeaderPickerDialog(
                   'Power ${leader.power ?? 0}',
                 ),
                 trailing: leader.id == selectedLeaderId
-                    ? const Icon(Icons.check, semanticLabel: 'Selected')
+                    ? const Icon(RealmIcons.check, semanticLabel: 'Selected')
                     : null,
-                onTap: () => Navigator.of(context).pop(leader.id),
+                onPressed: () => Navigator.of(context).pop(leader.id),
               ),
           ],
         ),
       ),
       actions: [
-        TextButton(
+        RealmButton.quiet(
           key: const ValueKey('corsair_decks_leader_cancel'),
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Close'),
@@ -105,7 +104,7 @@ Future<void> showImportExportDialog(
   required String initialText,
   required DeckParseResult Function(String text) onImport,
   String? initialShareCode,
-}) => showDialog<void>(
+}) => showRealmDialog<void>(
   context: context,
   builder: (context) => _ImportExportDialog(
     initialText: initialText,
@@ -172,10 +171,9 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
-    return AlertDialog(
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
+    return RealmDialog(
       key: const ValueKey('corsair_decks_import_export_dialog'),
-      scrollable: true,
       title: const Text('Import / Export Decklist'),
       content: SizedBox(
         width: 480,
@@ -187,14 +185,11 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
             if (widget.initialShareCode != null) ...[
               Semantics(
                 identifier: 'corsair_decks_share_code_field',
-                child: TextField(
+                child: RealmTextField(
                   key: const ValueKey('corsair_decks_share_code_field'),
                   controller: _shareCodeController,
                   maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Share Code (CSR1)',
-                    border: OutlineInputBorder(),
-                  ),
+                  label: 'Share Code (CSR1)',
                 ),
               ),
               Wrap(
@@ -203,7 +198,7 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
                 children: [
                   Semantics(
                     identifier: 'corsair_decks_copy_code_button',
-                    child: OutlinedButton(
+                    child: RealmButton.outline(
                       key: const ValueKey('corsair_decks_copy_code_button'),
                       onPressed: () => _copyToClipboard(
                         _shareCodeController.text,
@@ -214,7 +209,7 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
                   ),
                   Semantics(
                     identifier: 'corsair_decks_import_code_button',
-                    child: FilledButton.tonal(
+                    child: RealmButton.soft(
                       key: const ValueKey('corsair_decks_import_code_button'),
                       onPressed: () => _handleImport(_shareCodeController.text),
                       child: const Text('Import Code'),
@@ -226,36 +221,28 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
             Text(
               'Format: one card per line as <count>x<cardId> '
               '(e.g. 1xEX01-001 and 4xEX01-002), or a CSR1. share code.',
-              style: textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+              style: texts.small.copyWith(color: colors.inkSoft),
             ),
             Semantics(
               identifier: 'corsair_decks_import_export_field',
-              child: TextField(
+              child: RealmTextField(
                 key: const ValueKey('corsair_decks_import_export_field'),
                 controller: _controller,
                 maxLines: 12,
                 minLines: 6,
-                decoration: const InputDecoration(
-                  labelText: 'Decklist Text',
-                  border: OutlineInputBorder(),
-                  alignLabelWithHint: true,
-                ),
+                label: 'Decklist Text',
               ),
             ),
             if (_copiedNotice case final notice?)
               Text(
                 notice,
                 key: const ValueKey('corsair_decks_import_export_notice'),
-                style: textTheme.bodySmall?.copyWith(
-                  color: colorScheme.primary,
-                ),
+                style: texts.small.copyWith(color: colors.brand),
               ),
             if (_issues.isNotEmpty)
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: colorScheme.errorContainer,
+                  color: colors.dangerSoft,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Padding(
@@ -267,8 +254,8 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
                       for (final issue in _issues)
                         Text(
                           '• ${issue.message}',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onErrorContainer,
+                          style: texts.small.copyWith(
+                            color: colors.onDangerSoft,
                           ),
                         ),
                     ],
@@ -281,7 +268,7 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
       actions: [
         Semantics(
           identifier: 'corsair_decks_copy_text_button',
-          child: TextButton(
+          child: RealmButton.quiet(
             key: const ValueKey('corsair_decks_copy_text_button'),
             onPressed: () => _copyToClipboard(
               _controller.text,
@@ -292,7 +279,7 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
         ),
         Semantics(
           identifier: 'corsair_decks_import_export_close',
-          child: TextButton(
+          child: RealmButton.quiet(
             key: const ValueKey('corsair_decks_import_export_close'),
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Close'),
@@ -300,7 +287,7 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
         ),
         Semantics(
           identifier: 'corsair_decks_apply_import_button',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('corsair_decks_apply_import_button'),
             onPressed: () => _handleImport(_controller.text),
             child: const Text('Import'),

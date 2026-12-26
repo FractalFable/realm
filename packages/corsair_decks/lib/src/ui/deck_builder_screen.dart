@@ -1,7 +1,8 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/deck_builder_cubit.dart';
 import '../cubit/deck_builder_state.dart';
@@ -130,7 +131,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
         },
         builder: (context, state) => switch (state) {
           DeckBuilderLoading() => const Center(
-            child: CircularProgressIndicator(semanticsLabel: 'Loading decks'),
+            child: RealmSpinner(semanticsLabel: 'Loading decks'),
           ),
           DeckBuilderFailure(:final message) => _FailureView(
             message: message,
@@ -162,7 +163,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
               ),
               if (state.statusMessage case final message?)
                 _StatusBanner(message: message),
-              const Divider(height: 1),
+              const RealmDivider(space: 1),
               Expanded(
                 child: isExpanded
                     ? _ExpandedBody(
@@ -198,7 +199,7 @@ class _FailureView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -208,13 +209,13 @@ class _FailureView extends StatelessWidget {
           children: [
             Text(
               'Could not load decks.',
-              style: textTheme.titleMedium,
+              style: texts.name,
               textAlign: .center,
             ),
-            Text(message, style: textTheme.bodyMedium, textAlign: .center),
+            Text(message, style: texts.body, textAlign: .center),
             Semantics(
               identifier: 'corsair_decks_retry_button',
-              child: FilledButton(
+              child: RealmButton(
                 key: const ValueKey('corsair_decks_retry_button'),
                 onPressed: onRetry,
                 child: const Text('Retry'),
@@ -255,7 +256,7 @@ class _HeaderBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<DeckBuilderCubit>();
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     final activeFormat = state.selectedFormat(catalog);
     final savedActive = state.activeSavedDeck;
     final canPlaySolo = onPlaySolo != null && state.isLegal;
@@ -288,35 +289,45 @@ class _HeaderBar extends StatelessWidget {
                       ).isEmpty;
                       return Semantics(
                         identifier: 'corsair_decks_deck_chip_${deck.id}',
-                        child: ChoiceChip(
+                        child: RealmChip(
                           key: ValueKey('corsair_decks_deck_chip_${deck.id}'),
-                          avatar: Icon(
-                            isDeckLegal
-                                ? Icons.check_circle_outline
-                                : Icons.error_outline,
-                            size: 16,
-                            color: isDeckLegal
-                                ? colorScheme.primary
-                                : colorScheme.error,
-                            semanticLabel: isDeckLegal ? 'Legal' : 'Illegal',
-                          ),
-                          label: Text(deck.name),
                           selected: state.activeDeckId == deck.id,
                           onSelected: (_) => cubit.selectDeck(deck),
+                          // Not the icon of the chip, which goes away when the
+                          // deck is chosen.
+                          child: Row(
+                            mainAxisSize: .min,
+                            spacing: 6,
+                            children: [
+                              Icon(
+                                isDeckLegal
+                                    ? RealmIcons.checkCircle
+                                    : RealmIcons.warningCircle,
+                                size: 16,
+                                color: isDeckLegal
+                                    ? colors.brand
+                                    : colors.danger,
+                                semanticLabel: isDeckLegal
+                                    ? 'Legal'
+                                    : 'Illegal',
+                              ),
+                              Flexible(child: Text(deck.name)),
+                            ],
+                          ),
                         ),
                       );
                     },
                   ),
                 if (state.activeDeckId == null)
-                  ChoiceChip(
+                  RealmChip(
                     key: const ValueKey('corsair_decks_unsaved_chip'),
-                    label: Text(
+                    selected: true,
+                    onSelected: (_) {},
+                    child: Text(
                       state.draftName.trim().isEmpty
                           ? 'Unsaved Deck'
                           : '${state.draftName.trim()} (Draft)',
                     ),
-                    selected: true,
-                    onSelected: (_) {},
                   ),
               ],
             ),
@@ -329,21 +340,21 @@ class _HeaderBar extends StatelessWidget {
               children: [
                 Semantics(
                   identifier: 'corsair_decks_format_all',
-                  child: ChoiceChip(
+                  child: RealmChip(
                     key: const ValueKey('corsair_decks_format_all'),
-                    label: const Text('All Packs'),
                     selected: state.selectedFormatId == null,
                     onSelected: (_) => cubit.setFormat(null),
+                    child: const Text('All Packs'),
                   ),
                 ),
                 for (final format in catalog.formats)
                   Semantics(
                     identifier: 'corsair_decks_format_${format.id}',
-                    child: ChoiceChip(
+                    child: RealmChip(
                       key: ValueKey('corsair_decks_format_${format.id}'),
-                      label: Text(format.name),
                       selected: state.selectedFormatId == format.id,
                       onSelected: (_) => cubit.setFormat(format.id),
+                      child: Text(format.name),
                     ),
                   ),
               ],
@@ -356,79 +367,79 @@ class _HeaderBar extends StatelessWidget {
             children: [
               Semantics(
                 identifier: 'corsair_decks_new_button',
-                child: OutlinedButton.icon(
+                child: RealmButton.outline(
                   key: const ValueKey('corsair_decks_new_button'),
                   onPressed: state.isSaving ? null : onNewDeck,
-                  icon: const Icon(Icons.add),
-                  label: const Text('New Deck'),
+                  icon: const Icon(RealmIcons.add),
+                  child: const Text('New Deck'),
                 ),
               ),
               Semantics(
                 identifier: 'corsair_decks_clone_button',
-                child: OutlinedButton.icon(
+                child: RealmButton.outline(
                   key: const ValueKey('corsair_decks_clone_button'),
                   onPressed: state.isSaving ? null : onClone,
-                  icon: const Icon(Icons.copy_outlined),
-                  label: const Text('Clone'),
+                  icon: const Icon(RealmIcons.copy),
+                  child: const Text('Clone'),
                 ),
               ),
               Semantics(
                 identifier: 'corsair_decks_test_hand_button',
-                child: OutlinedButton.icon(
+                child: RealmButton.outline(
                   key: const ValueKey('corsair_decks_test_hand_button'),
                   onPressed: state.isSaving ? null : onTestHand,
-                  icon: const Icon(Icons.style_outlined),
-                  label: const Text('Test Hand'),
+                  icon: const Icon(RealmIcons.cards),
+                  child: const Text('Test Hand'),
                 ),
               ),
               Semantics(
                 identifier: 'corsair_decks_import_export_button',
-                child: OutlinedButton.icon(
+                child: RealmButton.outline(
                   key: const ValueKey('corsair_decks_import_export_button'),
                   onPressed: state.isSaving ? null : onImportExport,
-                  icon: const Icon(Icons.import_export),
-                  label: const Text('Import / Export'),
+                  icon: const Icon(RealmIcons.arrowsDownUp),
+                  child: const Text('Import / Export'),
                 ),
               ),
               Semantics(
                 identifier: 'corsair_decks_save_button',
-                child: FilledButton.tonalIcon(
+                child: RealmButton.soft(
                   key: const ValueKey('corsair_decks_save_button'),
                   onPressed: state.isSaving ? null : onSave,
-                  icon: const Icon(Icons.save_outlined),
-                  label: Text(state.isSaving ? 'Saving...' : 'Save'),
+                  icon: const Icon(RealmIcons.save),
+                  child: Text(state.isSaving ? 'Saving...' : 'Save'),
                 ),
               ),
               Semantics(
                 identifier: 'corsair_decks_delete_button',
-                child: TextButton.icon(
+                child: RealmButton.quiet(
                   key: const ValueKey('corsair_decks_delete_button'),
                   onPressed: state.isSaving ? null : onDelete,
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('Delete'),
+                  icon: const Icon(RealmIcons.delete),
+                  child: const Text('Delete'),
                 ),
               ),
               Semantics(
                 identifier: 'corsair_decks_play_solo_button',
-                child: FilledButton.icon(
+                child: RealmButton(
                   key: const ValueKey('corsair_decks_play_solo_button'),
                   onPressed: canPlaySolo
                       ? () => onPlaySolo!(state.toDeckList())
                       : null,
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Play Solo'),
+                  icon: const Icon(RealmIcons.play),
+                  child: const Text('Play Solo'),
                 ),
               ),
               if (onSelectForOnline != null)
                 Semantics(
                   identifier: 'corsair_decks_select_online_button',
-                  child: FilledButton.tonalIcon(
+                  child: RealmButton.soft(
                     key: const ValueKey('corsair_decks_select_online_button'),
                     onPressed: canSelectOnline
                         ? () => onSelectForOnline!(savedActive)
                         : null,
-                    icon: const Icon(Icons.public),
-                    label: const Text('Use Online'),
+                    icon: const Icon(RealmIcons.globe),
+                    child: const Text('Use Online'),
                   ),
                 ),
             ],
@@ -446,19 +457,17 @@ class _StatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     return Semantics(
       liveRegion: true,
       child: ColoredBox(
-        color: colorScheme.secondaryContainer,
+        color: colors.leafSoft,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Text(
             message,
             key: const ValueKey('corsair_decks_status_message'),
-            style: textTheme.bodyMedium?.copyWith(
-              color: colorScheme.onSecondaryContainer,
-            ),
+            style: texts.body.copyWith(color: colors.onLeafSoft),
           ),
         ),
       ),
@@ -483,45 +492,30 @@ class _CompactBody extends StatelessWidget {
   final VoidCallback onPickLeader;
 
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-    length: 2,
-    child: Column(
-      children: [
-        TabBar(
-          tabs: [
-            const Tab(
-              key: ValueKey('corsair_decks_tab_cards'),
-              text: 'Card Pool',
-            ),
-            Semantics(
-              identifier: 'corsair_decks_tab_deck',
-              child: Tab(
-                key: const ValueKey('corsair_decks_tab_deck'),
-                text:
-                    'Deck (${state.totalMainDeckCards}/$mainDeckRequiredSize)',
-              ),
-            ),
-          ],
+  Widget build(BuildContext context) => RealmTabs(
+    tabs: [
+      RealmTab(
+        key: const ValueKey('corsair_decks_tab_cards'),
+        identifier: 'corsair_decks_tab_cards',
+        label: 'Card Pool',
+        child: _CardPoolPane(
+          catalog: catalog,
+          state: state,
+          searchController: searchController,
         ),
-        Expanded(
-          child: TabBarView(
-            children: [
-              _CardPoolPane(
-                catalog: catalog,
-                state: state,
-                searchController: searchController,
-              ),
-              _DeckPanelPane(
-                catalog: catalog,
-                state: state,
-                nameController: nameController,
-                onPickLeader: onPickLeader,
-              ),
-            ],
-          ),
+      ),
+      RealmTab(
+        key: const ValueKey('corsair_decks_tab_deck'),
+        identifier: 'corsair_decks_tab_deck',
+        label: 'Deck (${state.totalMainDeckCards}/$mainDeckRequiredSize)',
+        child: _DeckPanelPane(
+          catalog: catalog,
+          state: state,
+          nameController: nameController,
+          onPickLeader: onPickLeader,
         ),
-      ],
-    ),
+      ),
+    ],
   );
 }
 
@@ -553,7 +547,7 @@ class _ExpandedBody extends StatelessWidget {
           searchController: searchController,
         ),
       ),
-      const VerticalDivider(width: 1),
+      const RealmDivider.vertical(space: 1),
       Expanded(
         flex: 2,
         child: _DeckPanelPane(
@@ -581,7 +575,7 @@ class _CardPoolPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<DeckBuilderCubit>();
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final pool = state.filteredPool(catalog);
     final leader = catalog[state.leaderId];
     final colorSummary = leader == null
@@ -605,59 +599,54 @@ class _CardPoolPane extends StatelessWidget {
                 children: [
                   Semantics(
                     header: true,
-                    child: Text('Card Pool', style: textTheme.titleMedium),
+                    child: Text('Card Pool', style: texts.name),
                   ),
                   Text(
                     'Leader colors: $colorSummary',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                    style: texts.small.copyWith(color: colors.inkSoft),
                   ),
                 ],
               ),
-              TextField(
+              RealmTextField(
                 key: const ValueKey('corsair_decks_search_field'),
                 controller: searchController,
                 onChanged: cubit.setSearchQuery,
-                decoration: InputDecoration(
-                  labelText: 'Search cards',
-                  hintText: 'Name, ID, trait, or effect',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: state.searchQuery.isEmpty
-                      ? null
-                      : IconButton(
-                          key: const ValueKey('corsair_decks_clear_search'),
-                          tooltip: 'Clear search',
-                          onPressed: () {
-                            searchController.clear();
-                            cubit.setSearchQuery('');
-                          },
-                          icon: const Icon(Icons.clear),
-                        ),
-                  border: const OutlineInputBorder(),
-                ),
+                label: 'Search cards',
+                hint: 'Name, ID, trait, or effect',
+                prefix: const Icon(RealmIcons.search),
+                suffix: state.searchQuery.isEmpty
+                    ? null
+                    : RealmIconButton(
+                        key: const ValueKey('corsair_decks_clear_search'),
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          searchController.clear();
+                          cubit.setSearchQuery('');
+                        },
+                        icon: const Icon(RealmIcons.close),
+                      ),
               ),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
                 children: [
-                  FilterChip(
+                  RealmChip(
                     key: const ValueKey('corsair_decks_type_all'),
-                    label: const Text('All'),
                     selected: state.typeFilter == null,
                     onSelected: (_) => cubit.setTypeFilter(null),
+                    child: const Text('All'),
                   ),
                   for (final type in const [
                     CardType.character,
                     CardType.event,
                     CardType.stage,
                   ])
-                    FilterChip(
+                    RealmChip(
                       key: ValueKey('corsair_decks_type_${type.name}'),
-                      label: Text(cardTypeLabel(type)),
                       selected: state.typeFilter == type,
                       onSelected: (selected) =>
                           cubit.setTypeFilter(selected ? type : null),
+                      child: Text(cardTypeLabel(type)),
                     ),
                 ],
               ),
@@ -704,9 +693,7 @@ class _CardPoolPane extends StatelessWidget {
                     padding: const EdgeInsets.all(24),
                     child: Text(
                       'No cards match the active filters.',
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                      style: texts.body.copyWith(color: colors.inkSoft),
                       textAlign: .center,
                     ),
                   ),
@@ -754,7 +741,7 @@ class _DeckPanelPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<DeckBuilderCubit>();
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final leader = catalog[state.leaderId];
     final activeFormat = state.selectedFormat(catalog);
     final sortedEntries = List<DeckEntry>.of(state.entries)
@@ -769,19 +756,13 @@ class _DeckPanelPane extends StatelessWidget {
       key: const ValueKey('corsair_decks_deck_panel'),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        Semantics(
-          header: true,
-          child: Text('Active Deck', style: textTheme.titleMedium),
-        ),
+        Semantics(header: true, child: Text('Active Deck', style: texts.name)),
         const SizedBox(height: 8),
-        TextField(
+        RealmTextField(
           key: const ValueKey('corsair_decks_name_field'),
           controller: nameController,
           onChanged: cubit.setDeckName,
-          decoration: const InputDecoration(
-            labelText: 'Deck Name',
-            border: OutlineInputBorder(),
-          ),
+          label: 'Deck Name',
         ),
         const SizedBox(height: 12),
         _LeaderCard(
@@ -807,7 +788,7 @@ class _DeckPanelPane extends StatelessWidget {
           header: true,
           child: Text(
             'Main Deck (${state.totalMainDeckCards}/$mainDeckRequiredSize)',
-            style: textTheme.titleSmall,
+            style: texts.name,
           ),
         ),
         const SizedBox(height: 8),
@@ -816,9 +797,7 @@ class _DeckPanelPane extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Text(
               'Add cards from the Card Pool to build your deck.',
-              style: textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+              style: texts.body.copyWith(color: colors.inkSoft),
             ),
           )
         else
@@ -851,12 +830,12 @@ class _LeaderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colorScheme.outlineVariant),
+        border: Border.all(color: colors.line),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -873,14 +852,14 @@ class _LeaderCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     leader?.name ?? 'Unknown Leader ($leaderId)',
-                    style: textTheme.titleSmall,
+                    style: texts.name,
                     maxLines: 1,
                     overflow: .ellipsis,
                   ),
                 ),
                 Semantics(
                   identifier: 'corsair_decks_leader_picker',
-                  child: OutlinedButton(
+                  child: RealmButton.outline(
                     key: const ValueKey('corsair_decks_leader_picker'),
                     onPressed: onPickLeader,
                     child: const Text('Change Leader'),
@@ -892,16 +871,12 @@ class _LeaderCard extends StatelessWidget {
               Text(
                 '${card.id} • Life ${card.life ?? 0} • Power ${card.power ?? 0}'
                 ' • ${card.colors.map(cardColorLabel).join(' / ')}',
-                style: textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
+                style: texts.small.copyWith(color: colors.inkSoft),
               ),
               if (card.effectText.trim().isNotEmpty)
                 Text(
                   card.effectText,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  style: texts.small.copyWith(color: colors.inkSoft),
                   maxLines: 3,
                   overflow: .ellipsis,
                 ),
@@ -921,14 +896,10 @@ class _LegalityBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final legal = state.isLegal;
-    final background = legal
-        ? colorScheme.primaryContainer
-        : colorScheme.errorContainer;
-    final foreground = legal
-        ? colorScheme.onPrimaryContainer
-        : colorScheme.onErrorContainer;
+    final background = legal ? colors.brandSoft : colors.dangerSoft;
+    final foreground = legal ? colors.onBrandSoft : colors.onDangerSoft;
     final baseLabel = legal
         ? '${state.totalMainDeckCards}/$mainDeckRequiredSize Legal'
         : '${state.totalMainDeckCards}/$mainDeckRequiredSize — '
@@ -953,13 +924,13 @@ class _LegalityBanner extends StatelessWidget {
                 spacing: 8,
                 children: [
                   Icon(
-                    legal ? Icons.check_circle_outline : Icons.error_outline,
+                    legal ? RealmIcons.checkCircle : RealmIcons.warningCircle,
                     color: foreground,
                   ),
                   Expanded(
                     child: Text(
                       heading,
-                      style: textTheme.titleSmall?.copyWith(color: foreground),
+                      style: texts.name.copyWith(color: foreground),
                     ),
                   ),
                 ],
@@ -967,7 +938,7 @@ class _LegalityBanner extends StatelessWidget {
               for (final issue in state.validationIssues)
                 Text(
                   '• ${issue.message}',
-                  style: textTheme.bodySmall?.copyWith(color: foreground),
+                  style: texts.small.copyWith(color: foreground),
                 ),
             ],
           ),
@@ -993,7 +964,7 @@ class _DeckEntryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final label = card?.name ?? entry.cardId;
     final subtitle = card == null
         ? 'Unknown card'
@@ -1001,9 +972,9 @@ class _DeckEntryRow extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colorScheme.outlineVariant),
+        border: Border.all(color: colors.line),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -1021,39 +992,37 @@ class _DeckEntryRow extends StatelessWidget {
                   children: [
                     Text(
                       label,
-                      style: textTheme.bodyMedium,
+                      style: texts.body,
                       maxLines: 1,
                       overflow: .ellipsis,
                     ),
                     Text(
                       subtitle,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                      style: texts.small.copyWith(color: colors.inkSoft),
                     ),
                   ],
                 ),
               ),
             ),
-            IconButton(
+            RealmIconButton(
               key: ValueKey('corsair_decks_deck_remove_${entry.cardId}'),
               tooltip: 'Remove one $label',
               onPressed: onRemove,
-              icon: const Icon(Icons.remove),
+              icon: const Icon(RealmIcons.remove),
             ),
             SizedBox(
               width: 28,
               child: Text(
                 '${entry.count}x',
                 textAlign: .center,
-                style: textTheme.labelLarge,
+                style: texts.label,
               ),
             ),
-            IconButton(
+            RealmIconButton(
               key: ValueKey('corsair_decks_deck_add_${entry.cardId}'),
               tooltip: 'Add one $label',
               onPressed: card != null ? onAdd : null,
-              icon: const Icon(Icons.add),
+              icon: const Icon(RealmIcons.add),
             ),
           ],
         ),
@@ -1077,21 +1046,21 @@ Widget _buildPoolChipRow<T>({
     children: [
       Semantics(
         identifier: allId,
-        child: FilterChip(
+        child: RealmChip(
           key: ValueKey(allId),
-          label: Text(allLabel),
           selected: selectedValue == null,
           onSelected: (_) => onSelected(null),
+          child: Text(allLabel),
         ),
       ),
       for (final (value, id, label) in options)
         Semantics(
           identifier: id,
-          child: FilterChip(
+          child: RealmChip(
             key: ValueKey(id),
-            label: Text(label),
             selected: selectedValue == value,
             onSelected: (selected) => onSelected(selected ? value : null),
+            child: Text(label),
           ),
         ),
     ],

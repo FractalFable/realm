@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'deck_color_visuals.dart';
 
@@ -65,7 +66,7 @@ Future<void> showOpeningHandDialog(
   required List<DeckEntry> entries,
   required String deckName,
   int initialSeed = defaultOpeningHandSeed,
-}) => showDialog<void>(
+}) => showRealmDialog<void>(
   context: context,
   builder: (_) => OpeningHandDialog(
     catalog: catalog,
@@ -129,7 +130,7 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(colorScheme: cs, textTheme: tt) = Theme.of(context);
+    final RealmStyle(colors: cs, texts: tt) = RealmStyle.of(context);
     final drawn = _shuffled.take(_drawnCount).toList(growable: false);
     final s = computeOpeningHandStats(drawn, widget.catalog);
     final name = widget.deckName.trim();
@@ -137,9 +138,8 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
     final canDraw = _drawnCount < _shuffled.length;
     final label = name.isEmpty ? 'Untitled Deck' : name;
 
-    return AlertDialog(
+    return RealmDialog(
       key: const ValueKey('corsair_decks_hand_dialog'),
-      scrollable: true,
       title: const Text('Opening Hand Simulator'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
@@ -151,7 +151,7 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
             Text(
               '$label • Drawn: $_drawnCount/${_shuffled.length} • Seed: $_seed • Mulligans: $_mulligans',
               key: const ValueKey('corsair_decks_hand_meta'),
-              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+              style: tt.small.copyWith(color: cs.inkSoft),
             ),
             Wrap(
               spacing: 8,
@@ -165,10 +165,9 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
                 ])
                   Semantics(
                     identifier: 'corsair_decks_hand_stat_$k',
-                    child: Chip(
+                    child: RealmTag(
                       key: ValueKey('corsair_decks_hand_stat_$k'),
-                      label: Text(t),
-                      visualDensity: .compact,
+                      child: Text(t),
                     ),
                   ),
               ],
@@ -177,7 +176,7 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
               Text(
                 'Add cards to your main deck to simulate an opening hand.',
                 key: const ValueKey('corsair_decks_hand_empty'),
-                style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                style: tt.body.copyWith(color: cs.inkSoft),
               )
             else
               Wrap(
@@ -201,17 +200,17 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
           Semantics(
             identifier: 'corsair_decks_hand_${id}_button',
             child: switch (style) {
-              0 => OutlinedButton(
+              0 => RealmButton.outline(
                 key: ValueKey('corsair_decks_hand_${id}_button'),
                 onPressed: cb,
                 child: Text(text),
               ),
-              1 => FilledButton.tonal(
+              1 => RealmButton.soft(
                 key: ValueKey('corsair_decks_hand_${id}_button'),
                 onPressed: cb,
                 child: Text(text),
               ),
-              _ => TextButton(
+              _ => RealmButton.quiet(
                 key: ValueKey('corsair_decks_hand_${id}_button'),
                 onPressed: cb,
                 child: Text(text),
@@ -222,7 +221,7 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
     );
   }
 
-  Widget _card(ColorScheme cs, TextTheme tt, int i, String id) {
+  Widget _card(RealmColors cs, RealmTexts tt, int i, String id) {
     final c = widget.catalog[id];
     final cost = c?.cost == null ? 'Cost —' : 'Cost ${c!.cost}';
     return Container(
@@ -230,9 +229,9 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
       constraints: const BoxConstraints(minWidth: 136, maxWidth: 162),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: cs.surfaceContainerLow,
+        color: cs.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: cs.outlineVariant),
+        border: Border.all(color: cs.line),
       ),
       child: Column(
         mainAxisSize: .min,
@@ -249,13 +248,13 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
                   c?.name ?? id,
                   maxLines: 1,
                   overflow: .ellipsis,
-                  style: tt.labelLarge,
+                  style: tt.label,
                 ),
               ),
             ],
           ),
-          Text(id, style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
-          Text('$cost • +${c?.counter ?? 0}', style: tt.bodySmall),
+          Text(id, style: tt.tiny.copyWith(color: cs.inkSoft)),
+          Text('$cost • +${c?.counter ?? 0}', style: tt.small),
         ],
       ),
     );

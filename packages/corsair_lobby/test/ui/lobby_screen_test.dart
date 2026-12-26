@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -61,13 +61,15 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Arena', primaryColorArgb: seedColorArgb),
-          brightness: brightness,
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(
+          name: 'Example Arena',
+          primaryColorArgb: seedColorArgb,
         ),
-        home: Scaffold(
-          body: BlocProvider<LobbyCubit>.value(
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider<LobbyCubit>.value(
             value: cubit,
             child: CorsairLobbyScreen(
               availableDecks: decks,
@@ -171,12 +173,14 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildRealmTheme(
-            AppBranding(name: 'Example Arena', primaryColorArgb: 0xFF0E6BA8),
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(
+            name: 'Example Arena',
+            primaryColorArgb: 0xFF0E6BA8,
           ),
-          home: Scaffold(
-            body: BlocProvider<LobbyCubit>.value(
+          home: RealmPage(
+            child: BlocProvider<LobbyCubit>.value(
               value: cubit,
               child: CorsairLobbyScreen(
                 availableDecks: sampleDecks(),
@@ -235,7 +239,7 @@ void main() {
           find.byKey(const ValueKey('corsair_lobby_no_valid_deck')),
           findsOneWidget,
         );
-        final enqueueButton = tester.widget<FilledButton>(
+        final enqueueButton = tester.widget<RealmButton>(
           find.byKey(const ValueKey('corsair_lobby_enqueue_button')),
         );
         expect(enqueueButton.onPressed, isNull);

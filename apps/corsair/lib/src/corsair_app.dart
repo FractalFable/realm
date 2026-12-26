@@ -7,9 +7,9 @@ import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -27,29 +27,29 @@ export 'offline_repositories.dart'
 export 'routes.dart'
     show CorsairNavigation, CorsairRoutes, CorsairTab, SoloMatchLaunchArgs;
 
-/// Material 3 medium-window breakpoint switching from [NavigationBar] to
-/// [NavigationRail].
+/// How wide a window is at least for a [RealmNavRail] instead of a
+/// [RealmNavBar].
 const double corsairMediumBreakpoint = 600;
 
 /// Root Flutter shell for the Corsair online card battle simulator.
 ///
-/// Wires shared repositories, feature cubits, adaptive Material 3 navigation,
-/// light/dark theming via [buildRealmTheme], and hand-written `go_router`
+/// Wires shared repositories, feature cubits, adaptive navigation,
+/// light and dark looks, and hand-written `go_router`
 /// routes without embedding domain or engine rules.
 class CorsairApp extends StatefulWidget {
   /// Creates a [CorsairApp] with injectable [dependencies].
   const CorsairApp({
     required this.dependencies,
     super.key,
-    this.themeMode = .system,
+    this.brightness,
     this.initialLocation,
   });
 
   /// Injectable repositories and optional branding/cleanup hooks.
   final CorsairDependencies dependencies;
 
-  /// Initial theme brightness mode used by [MaterialApp.router].
-  final ThemeMode themeMode;
+  /// Light or dark at the start, or `null` to follow the device.
+  final Brightness? brightness;
 
   /// Optional initial route path override, useful in widget tests.
   final String? initialLocation;
@@ -59,7 +59,7 @@ class CorsairApp extends StatefulWidget {
 }
 
 class _CorsairAppState extends State<CorsairApp> {
-  late ThemeMode _themeMode = widget.themeMode;
+  late Brightness? _brightness = widget.brightness;
   late CardCatalog _activeCatalog = buildDefaultCorsairCatalog();
   late final CatalogCubit _catalogCubit;
   late final PlayerAuthCubit _authCubit;
@@ -223,8 +223,8 @@ class _CorsairAppState extends State<CorsairApp> {
   @override
   void didUpdateWidget(covariant CorsairApp oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.themeMode != widget.themeMode) {
-      _themeMode = widget.themeMode;
+    if (oldWidget.brightness != widget.brightness) {
+      _brightness = widget.brightness;
     }
   }
 
@@ -308,7 +308,7 @@ class _CorsairAppState extends State<CorsairApp> {
 
   void _toggleTheme(Brightness currentBrightness) {
     setState(() {
-      _themeMode = currentBrightness == .dark ? .light : .dark;
+      _brightness = currentBrightness == .dark ? .light : .dark;
     });
   }
 
@@ -386,12 +386,10 @@ class _CorsairAppState extends State<CorsairApp> {
           BlocProvider<DeckBuilderCubit>.value(value: _deckBuilderCubit),
           BlocProvider<TableCubit>.value(value: _tableCubit),
         ],
-        child: MaterialApp.router(
-          debugShowCheckedModeBanner: false,
+        child: RealmApp.router(
           title: branding.name,
-          theme: buildRealmTheme(branding),
-          darkTheme: buildRealmTheme(branding, brightness: .dark),
-          themeMode: _themeMode,
+          branding: branding,
+          brightness: _brightness,
           routerConfig: _router,
         ),
       ),
@@ -414,27 +412,30 @@ class _CorsairShell extends StatelessWidget {
   final void Function(Brightness currentBrightness) onToggleTheme;
   final Widget child;
 
-  static Widget _tabIcon(CorsairTab tab, {required bool selected}) => Semantics(
-    identifier: 'corsair_nav_${tab.key}',
-    child: Icon(
-      selected ? tab.selectedIcon : tab.icon,
-      key: ValueKey('corsair_nav_${tab.key}'),
-    ),
-  );
+  static final List<RealmDestination> _destinations = [
+    for (final tab in CorsairTab.values)
+      RealmDestination(
+        key: ValueKey('corsair_nav_${tab.key}'),
+        identifier: 'corsair_nav_${tab.key}',
+        icon: Icon(tab.icon),
+        selectedIcon: Icon(tab.selectedIcon),
+        label: tab.label,
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final activeTab = CorsairTab.fromLocation(location);
     final selectedIndex = CorsairTab.values.indexOf(activeTab);
-    final brightness = Theme.of(context).brightness;
+    final brightness = RealmStyle.of(context).brightness;
     final authState = context.watch<PlayerAuthCubit>().state;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final useRail = constraints.maxWidth >= corsairMediumBreakpoint;
-        return Scaffold(
+        return RealmPage(
           key: const ValueKey('corsair_shell_scaffold'),
-          appBar: AppBar(
+          topBar: RealmTopBar(
             title: Text(
               branding.name,
               key: const ValueKey('corsair_app_title'),
@@ -445,70 +446,52 @@ class _CorsairShell extends StatelessWidget {
                   padding: const EdgeInsets.only(right: 4),
                   child: Semantics(
                     identifier: 'corsair_appbar_profile_button',
-                    child: TextButton.icon(
+                    child: RealmButton.quiet(
                       key: const ValueKey('corsair_appbar_profile_button'),
                       onPressed: () => onSelectTab(.account),
-                      icon: const Icon(Icons.person_outline, size: 18),
-                      label: Text(authState.profile.handle),
+                      icon: const Icon(RealmIcons.user, size: 18),
+                      child: Text(authState.profile.handle),
                     ),
                   ),
                 ),
               Semantics(
                 identifier: 'corsair_theme_toggle_button',
-                child: IconButton(
+                child: RealmIconButton(
                   key: const ValueKey('corsair_theme_toggle_button'),
                   tooltip: brightness == .dark
                       ? 'Switch to light theme'
                       : 'Switch to dark theme',
                   onPressed: () => onToggleTheme(brightness),
                   icon: Icon(
-                    brightness == .dark
-                        ? Icons.light_mode_outlined
-                        : Icons.dark_mode_outlined,
+                    brightness == .dark ? RealmIcons.sun : RealmIcons.moon,
                   ),
                 ),
               ),
             ],
           ),
-          body: useRail
+          bottomBar: useRail
+              ? null
+              : RealmNavBar(
+                  key: const ValueKey('corsair_nav_bar'),
+                  destinations: _destinations,
+                  selected: selectedIndex,
+                  onSelected: (index) => onSelectTab(CorsairTab.values[index]),
+                ),
+          child: useRail
               ? Row(
+                  crossAxisAlignment: .stretch,
                   children: [
-                    NavigationRail(
+                    RealmNavRail(
                       key: const ValueKey('corsair_nav_rail'),
-                      selectedIndex: selectedIndex,
-                      labelType: .all,
-                      onDestinationSelected: (index) =>
+                      destinations: _destinations,
+                      selected: selectedIndex,
+                      onSelected: (index) =>
                           onSelectTab(CorsairTab.values[index]),
-                      destinations: [
-                        for (final tab in CorsairTab.values)
-                          NavigationRailDestination(
-                            icon: _tabIcon(tab, selected: false),
-                            selectedIcon: _tabIcon(tab, selected: true),
-                            label: Text(tab.label),
-                          ),
-                      ],
                     ),
-                    const VerticalDivider(width: 1),
                     Expanded(child: child),
                   ],
                 )
               : child,
-          bottomNavigationBar: useRail
-              ? null
-              : NavigationBar(
-                  key: const ValueKey('corsair_nav_bar'),
-                  selectedIndex: selectedIndex,
-                  onDestinationSelected: (index) =>
-                      onSelectTab(CorsairTab.values[index]),
-                  destinations: [
-                    for (final tab in CorsairTab.values)
-                      NavigationDestination(
-                        icon: _tabIcon(tab, selected: false),
-                        selectedIcon: _tabIcon(tab, selected: true),
-                        label: tab.label,
-                      ),
-                  ],
-                ),
         );
       },
     );
@@ -558,14 +541,14 @@ class _LobbyTabView extends StatelessWidget {
       DeckBuilderReady(:final decks) => decks,
       DeckBuilderLoading() || DeckBuilderFailure() => const <SavedDeckDto>[],
     };
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final colors = context.colors;
+    final texts = context.texts;
 
     return Column(
       crossAxisAlignment: .stretch,
       children: [
         ColoredBox(
-          color: colorScheme.surfaceContainerLow,
+          color: colors.surface,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Wrap(
@@ -581,29 +564,29 @@ class _LobbyTabView extends StatelessWidget {
                   children: [
                     Semantics(
                       identifier: 'corsair_quick_solo_button',
-                      child: FilledButton.icon(
+                      child: RealmButton(
                         key: const ValueKey('corsair_quick_solo_button'),
                         onPressed: onPlaySolo,
-                        icon: const Icon(Icons.smart_toy_outlined),
-                        label: const Text('Quick Solo Bot'),
+                        icon: const Icon(RealmIcons.robot),
+                        child: const Text('Quick Solo Bot'),
                       ),
                     ),
                     Semantics(
                       identifier: 'corsair_solo_setup_button',
-                      child: OutlinedButton.icon(
+                      child: RealmButton.outline(
                         key: const ValueKey('corsair_solo_setup_button'),
                         onPressed: () => unawaited(_openSoloSetup(context)),
-                        icon: const Icon(Icons.tune),
-                        label: const Text('Solo Setup'),
+                        icon: const Icon(RealmIcons.sliders),
+                        child: const Text('Solo Setup'),
                       ),
                     ),
                     Semantics(
                       identifier: 'corsair_quick_goldfish_button',
-                      child: FilledButton.tonalIcon(
+                      child: RealmButton.soft(
                         key: const ValueKey('corsair_quick_goldfish_button'),
                         onPressed: onPlayGoldfish,
-                        icon: const Icon(Icons.science_outlined),
-                        label: const Text('Goldfish Practice'),
+                        icon: const Icon(RealmIcons.flask),
+                        child: const Text('Goldfish Practice'),
                       ),
                     ),
                   ],
@@ -611,21 +594,18 @@ class _LobbyTabView extends StatelessWidget {
                 if (authState is PlayerAuthSignedOut)
                   Semantics(
                     identifier: 'corsair_lobby_sign_in_button',
-                    child: OutlinedButton.icon(
+                    child: RealmButton.outline(
                       key: const ValueKey('corsair_lobby_sign_in_button'),
                       onPressed: onOpenSignIn,
-                      icon: const Icon(Icons.login),
-                      label: Text(
-                        'Sign in for Online',
-                        style: textTheme.labelLarge,
-                      ),
+                      icon: const Icon(RealmIcons.signIn),
+                      child: Text('Sign in for Online', style: texts.label),
                     ),
                   ),
               ],
             ),
           ),
         ),
-        const Divider(height: 1),
+        const RealmDivider(space: 1),
         Expanded(
           child: CorsairLobbyScreen(
             availableDecks: availableDecks,
@@ -673,7 +653,7 @@ class _AccountTabView extends StatelessWidget {
       BlocBuilder<PlayerAuthCubit, PlayerAuthState>(
         builder: (context, state) => switch (state) {
           PlayerAuthLoading() => const Center(
-            child: CircularProgressIndicator(
+            child: RealmSpinner(
               key: ValueKey('corsair_account_loading'),
               semanticsLabel: 'Checking player session',
             ),

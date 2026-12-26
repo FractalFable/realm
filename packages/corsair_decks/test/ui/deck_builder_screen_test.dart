@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -34,13 +34,12 @@ void main() {
     unawaited(cubit.load());
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Arena', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: BlocProvider.value(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Arena', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider.value(
             value: cubit,
             child: DeckBuilderScreen(
               catalog: catalog,
@@ -67,6 +66,20 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Crimson Lookout'), findsWidgets);
+  });
+
+  testWidgets('says whether the chosen deck is legal', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpBuilder(tester);
+    final chosen = find.byWidgetPredicate(
+      (widget) => widget is RealmChip && (widget.selected ?? false),
+    );
+    final deck = find.descendant(
+      of: chosen,
+      matching: find.bySemanticsLabel(RegExp('Legal')),
+    );
+    expect(deck, findsWidgets);
+    semantics.dispose();
   });
 
   testWidgets('renders compact tabbed layout on narrow screens', (
@@ -265,12 +278,14 @@ void main() {
       unawaited(cubit.load());
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildRealmTheme(
-            VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF3949AB),
+        RealmApp(
+          title: 'Example Realm',
+          branding: VenueBranding(
+            name: 'Example Venue',
+            primaryColorArgb: 0xFF3949AB,
           ),
-          home: Scaffold(
-            body: BlocProvider.value(
+          home: RealmPage(
+            child: BlocProvider.value(
               value: cubit,
               child: DeckBuilderScreen(catalog: merged),
             ),

@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'deck_color_visuals.dart';
 
@@ -38,7 +39,7 @@ class DeckCardTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme, :brightness) = Theme.of(context);
+    final RealmStyle(:colors, :texts, :brightness) = RealmStyle.of(context);
     final accent = cardColorAccent(card.colors.first, brightness);
     final stats = <String>[
       if (card.cost case final cost?) 'Cost $cost',
@@ -51,13 +52,9 @@ class DeckCardTile extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: count > 0
-            ? colorScheme.surfaceContainerHigh
-            : colorScheme.surfaceContainerLow,
+        color: count > 0 ? colors.raised : colors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: count > 0 ? colorScheme.primary : colorScheme.outlineVariant,
-        ),
+        border: Border.all(color: count > 0 ? colors.brand : colors.line),
       ),
       child: IntrinsicHeight(
         child: Row(
@@ -97,7 +94,7 @@ class DeckCardTile extends StatelessWidget {
                                 Expanded(
                                   child: Text(
                                     card.name,
-                                    style: textTheme.titleSmall,
+                                    style: texts.name,
                                     maxLines: 1,
                                     overflow: .ellipsis,
                                   ),
@@ -107,22 +104,20 @@ class DeckCardTile extends StatelessWidget {
                             Text(
                               '${card.id} • ${cardTypeLabel(card.type)}'
                               '${stats.isEmpty ? '' : ' • ${stats.join(' • ')}'}',
-                              style: textTheme.bodySmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
+                              style: texts.small.copyWith(
+                                color: colors.inkSoft,
                               ),
                             ),
                             if (keywords.isNotEmpty)
                               Text(
                                 keywords.join(' · '),
-                                style: textTheme.labelSmall?.copyWith(
-                                  color: colorScheme.primary,
-                                ),
+                                style: texts.tiny.copyWith(color: colors.brand),
                               ),
                             if (card.effectText.trim().isNotEmpty)
                               Text(
                                 card.effectText,
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
+                                style: texts.small.copyWith(
+                                  color: colors.inkSoft,
                                 ),
                                 maxLines: 2,
                                 overflow: .ellipsis,
@@ -136,11 +131,11 @@ class DeckCardTile extends StatelessWidget {
                       children: [
                         Semantics(
                           identifier: '${keyPrefix}_remove_${card.id}',
-                          child: IconButton(
+                          child: RealmIconButton(
                             key: ValueKey('${keyPrefix}_remove_${card.id}'),
                             tooltip: 'Remove ${card.name}',
                             onPressed: count > 0 ? onRemove : null,
-                            icon: const Icon(Icons.remove_circle_outline),
+                            icon: const Icon(RealmIcons.minusCircle),
                           ),
                         ),
                         SizedBox(
@@ -149,16 +144,16 @@ class DeckCardTile extends StatelessWidget {
                             '$count/$maxCopies',
                             key: ValueKey('${keyPrefix}_count_${card.id}'),
                             textAlign: .center,
-                            style: textTheme.labelLarge,
+                            style: texts.label,
                           ),
                         ),
                         Semantics(
                           identifier: '${keyPrefix}_add_${card.id}',
-                          child: IconButton(
+                          child: RealmIconButton(
                             key: ValueKey('${keyPrefix}_add_${card.id}'),
                             tooltip: 'Add ${card.name}',
                             onPressed: onAdd,
-                            icon: const Icon(Icons.add_circle_outline),
+                            icon: const Icon(RealmIcons.plusCircle),
                           ),
                         ),
                       ],

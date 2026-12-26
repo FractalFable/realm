@@ -1,5 +1,6 @@
 import 'package:corsair_protocol/corsair_protocol.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// User choices collected by [showCreateRoomDialog].
 @immutable
@@ -11,7 +12,7 @@ class const CreateRoomDraft({
 
 /// Opens the modal dialog for configuring a new multiplayer room.
 Future<CreateRoomDraft?> showCreateRoomDialog(BuildContext context) =>
-    showDialog<CreateRoomDraft>(
+    showRealmDialog<CreateRoomDraft>(
       context: context,
       builder: (_) => const _CreateRoomDialog(),
     );
@@ -49,9 +50,8 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => RealmDialog(
     key: const ValueKey('corsair_lobby_create_dialog'),
-    scrollable: true,
     title: const Text('Create Room'),
     content: Form(
       key: _formKey,
@@ -62,14 +62,11 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
         children: [
           Semantics(
             label: 'Room title',
-            child: TextFormField(
+            child: RealmTextField(
               key: const ValueKey('corsair_lobby_room_title_field'),
               controller: _titleController,
-              decoration: const InputDecoration(
-                labelText: 'Room title',
-                hintText: 'Friendly Skirmish',
-                border: OutlineInputBorder(),
-              ),
+              label: 'Room title',
+              hint: 'Friendly Skirmish',
               textInputAction: .done,
               maxLength: 48,
               validator: (value) {
@@ -78,42 +75,42 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
                 }
                 return null;
               },
-              onFieldSubmitted: (_) => _submit(),
+              onSubmitted: (_) => _submit(),
             ),
           ),
           Column(
             crossAxisAlignment: .start,
             spacing: 8,
             children: [
-              Text('Visibility', style: Theme.of(context).textTheme.labelLarge),
+              Text('Visibility', style: context.texts.label),
               Semantics(
                 label: 'Room visibility',
-                child: SegmentedButton<RoomVisibility>(
+                child: RealmSegments<RoomVisibility>(
                   key: const ValueKey('corsair_lobby_room_visibility'),
                   segments: const [
-                    ButtonSegment<RoomVisibility>(
+                    RealmSegment<RoomVisibility>(
                       value: .publicRoom,
-                      label: Text('Public'),
-                      icon: Icon(Icons.public),
+                      child: Text('Public'),
+                      icon: Icon(RealmIcons.globe),
                     ),
-                    ButtonSegment<RoomVisibility>(
+                    RealmSegment<RoomVisibility>(
                       value: .privateRoom,
-                      label: Text('Private'),
-                      icon: Icon(Icons.lock_outline),
+                      child: Text('Private'),
+                      icon: Icon(RealmIcons.lock),
                     ),
                   ],
-                  selected: {_visibility},
-                  onSelectionChanged: (selection) =>
-                      setState(() => _visibility = selection.first),
+                  selected: _visibility,
+                  onSelected: (selection) =>
+                      setState(() => _visibility = selection),
                 ),
               ),
             ],
           ),
           Semantics(
             label: 'Allow spectators',
-            child: SwitchListTile(
+            child: RealmSwitchTile(
               key: const ValueKey('corsair_lobby_allow_spectators_switch'),
-              contentPadding: EdgeInsets.zero,
+              padding: EdgeInsets.zero,
               title: const Text('Allow Spectators'),
               subtitle: const Text('Let other players watch this match live.'),
               value: _allowSpectators,
@@ -124,12 +121,12 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
       ),
     ),
     actions: [
-      TextButton(
+      RealmButton.quiet(
         key: const ValueKey('corsair_lobby_create_cancel_button'),
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('Cancel'),
       ),
-      FilledButton(
+      RealmButton(
         key: const ValueKey('corsair_lobby_create_confirm_button'),
         onPressed: _submit,
         child: const Text('Create'),

@@ -1,7 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -20,15 +20,17 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Arena', primaryColorArgb: seedColorArgb),
-          brightness: brightness,
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(
+          name: 'Example Arena',
+          primaryColorArgb: seedColorArgb,
         ),
-        home: Scaffold(
-          body: Builder(
+        brightness: brightness,
+        home: RealmPage(
+          child: Builder(
             builder: (context) => Center(
-              child: FilledButton(
+              child: RealmButton(
                 key: const ValueKey('open_solo_setup'),
                 onPressed: () async {
                   final draft = await showSoloSetupDialog(
@@ -148,7 +150,7 @@ void main() {
         find.byKey(const ValueKey('corsair_solo_setup_no_decks')),
         findsOneWidget,
       );
-      final startButton = tester.widget<FilledButton>(
+      final startButton = tester.widget<RealmButton>(
         find.byKey(const ValueKey('corsair_solo_setup_start_button')),
       );
       expect(startButton.onPressed, isNull);
