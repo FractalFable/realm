@@ -109,7 +109,7 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
 ## 4. Lobby, Playmat UX & Offline Fallback (`corsair_lobby`, `corsair_table`, `apps/corsair`)
 
 - **Lobby Live UI & Solo Setup (`corsair_lobby`, `apps/corsair`)**:
-  - The page starts with **Play**: the deck (its Leader and colors), then **Solo** (`SoloPlayCard`, always there) and **Online** next to each other. Solo play uses the deck shown. Signed out (`LobbyAccess.signedOut`), Online is only a sign-in button, and rooms, the queue, and replays are hidden.
+  - The page starts with **Play**: the deck (its Leader and colors), then **Solo** (`SoloPlayCard`, always there) and **Online** next to each other. Solo play uses the deck shown. Signed out (`LobbyAccess.signedOut`), Online is only a sign-in button, and rooms, the queue, and replays are hidden. When the server could not be reached (`LobbyAccess.offline`), it says so and offers to try again. While the device keeps an unfinished solo match or practice that still fits the cards (`TableCubit.canResumeLocalMatch`), the Solo card offers to continue it.
   - `LobbyCubit` loads rooms, queue status, replays, live spectatable matches, active match rejoin state, and leaderboard standings (ignoring stale out-of-order leaderboard responses and degrading gracefully on secondary endpoint errors).
   - **`ActiveMatchRejoinBanner`**: Appears when `LobbyReady.activeMatch != null` (`corsair_lobby_rejoin_match_button`), navigating to `/match/:matchId`.
   - **`LiveMatchesSection`**: Lists spectatable active matches with `Spectate` buttons (`corsair_lobby_spectate_live_<matchId>`) and a clean empty state.

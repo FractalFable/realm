@@ -30,6 +30,9 @@ final class CorsairSessionStatus extends ChangeNotifier {
   /// The account of the active session, or `null` when signed out.
   String? get accountId => _accountId;
 
+  /// Whether the server could not be reached when the app last looked for it.
+  bool isServerGone = false;
+
   /// Updates [accountId] and notifies listeners if the value changed.
   set accountId(String? value) {
     if (_accountId == value) {
@@ -146,6 +149,7 @@ final class CorsairDependencies {
         remote: ApiPlayerAuthRepository(api),
         accountDecks: accountDecks,
         localMatches: localMatches,
+        sessionStatus: sessionStatus,
       ),
       lobbyRepository: lobbyRepository,
       matchRepository: matchRepository,
@@ -337,10 +341,20 @@ final class const OfflineFallbackAuthRepository({
   required final PlayerAuthRepository remote,
   final AccountDeckCopy? accountDecks,
   final LocalMatchStore? localMatches,
+  final CorsairSessionStatus? sessionStatus,
 }) implements PlayerAuthRepository {
   void _forget() {
     accountDecks?.forget();
     localMatches?.forgetAll();
+  }
+
+  /// Remembers whether the server answered, whatever it said.
+  ApiResult<T> _note<T>(ApiResult<T> result) {
+    sessionStatus?.isServerGone = switch (result) {
+      Ok() => false,
+      Err(:final error) => _isBackendUnavailable(error),
+    };
+    return result;
   }
 
   ApiResult<SessionDto> _forgetOthers(ApiResult<SessionDto> result) {
@@ -354,7 +368,7 @@ final class const OfflineFallbackAuthRepository({
 
   @override
   Future<ApiResult<CorsairConfigDto>> loadConfig() async {
-    final result = await remote.loadConfig();
+    final result = _note(await remote.loadConfig());
     return switch (result) {
       Ok() => result,
       Err(:final error) when _isBackendUnavailable(error) => const Ok(
@@ -366,7 +380,7 @@ final class const OfflineFallbackAuthRepository({
 
   @override
   Future<ApiResult<SessionDto?>> resumeSession() async {
-    final result = await remote.resumeSession();
+    final result = _note(await remote.resumeSession());
     return switch (result) {
       Ok() => result,
       Err(:final error) when _isBackendUnavailable(error) => const Ok(null),
@@ -378,8 +392,9 @@ final class const OfflineFallbackAuthRepository({
   Future<ApiResult<SessionDto>> signIn({
     required String email,
     required String password,
-  }) async =>
-      _forgetOthers(await remote.signIn(email: email, password: password));
+  }) async => _forgetOthers(
+    _note(await remote.signIn(email: email, password: password)),
+  );
 
   @override
   Future<ApiResult<SessionDto>> register({
@@ -388,17 +403,19 @@ final class const OfflineFallbackAuthRepository({
     required String handle,
     String? inviteCode,
   }) async => _forgetOthers(
-    await remote.register(
-      email: email,
-      password: password,
-      handle: handle,
-      inviteCode: inviteCode,
+    _note(
+      await remote.register(
+        email: email,
+        password: password,
+        handle: handle,
+        inviteCode: inviteCode,
+      ),
     ),
   );
 
   @override
   Future<ApiResult<EmptyPayload>> signOut() async {
-    final result = await remote.signOut();
+    final result = _note(await remote.signOut());
     if (result.isOk) {
       _forget();
     }
@@ -406,7 +423,8 @@ final class const OfflineFallbackAuthRepository({
   }
 
   @override
-  Future<ApiResult<PlayerProfileDto>> loadProfile() => remote.loadProfile();
+  Future<ApiResult<PlayerProfileDto>> loadProfile() async =>
+      _note(await remote.loadProfile());
 
   @override
   Future<ApiResult<PlayerProfileDto>> updateProfile(

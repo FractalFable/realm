@@ -13,7 +13,16 @@ class SoloPlayCard extends StatelessWidget {
     super.key,
     this.onSoloSetup,
     this.onPlayGoldfish,
+    this.onContinueSolo,
+    this.onContinueGoldfish,
   });
+
+  /// Goes on with the unfinished match against the bot, if there is one. The
+  /// other ways to play then replace it.
+  final VoidCallback? onContinueSolo;
+
+  /// Goes on with the unfinished table without an opponent, if there is one.
+  final VoidCallback? onContinueGoldfish;
 
   /// Starts a match against the bot at once.
   final VoidCallback onPlaySolo;
@@ -30,15 +39,38 @@ class SoloPlayCard extends StatelessWidget {
     title: 'Solo',
     hint: 'Against the computer, right away. No account needed.',
     children: [
+      if (onContinueSolo != null)
+        Semantics(
+          identifier: 'corsair_continue_solo_button',
+          child: RealmButton(
+            key: const ValueKey('corsair_continue_solo_button'),
+            onPressed: onContinueSolo,
+            icon: const Icon(RealmIcons.play),
+            child: const Text('Continue Match'),
+          ),
+        ),
       Semantics(
         identifier: 'corsair_quick_solo_button',
-        child: RealmButton(
-          key: const ValueKey('corsair_quick_solo_button'),
-          onPressed: onPlaySolo,
-          icon: const Icon(RealmIcons.play),
-          child: const Text('Quick Solo Bot'),
-        ),
+        child: onContinueSolo == null
+            ? RealmButton(
+                key: const ValueKey('corsair_quick_solo_button'),
+                onPressed: onPlaySolo,
+                icon: const Icon(RealmIcons.play),
+                child: const Text('Quick Solo Bot'),
+              )
+            : RealmButton.soft(
+                key: const ValueKey('corsair_quick_solo_button'),
+                onPressed: onPlaySolo,
+                icon: const Icon(RealmIcons.robot),
+                child: const Text('New Solo Match'),
+              ),
       ),
+      if (onContinueSolo != null)
+        Text(
+          'A new match replaces the unfinished one.',
+          textAlign: .center,
+          style: context.texts.small,
+        ),
       if (onSoloSetup != null)
         Semantics(
           identifier: 'corsair_solo_setup_button',
@@ -49,6 +81,16 @@ class SoloPlayCard extends StatelessWidget {
             child: const Text('Solo Setup'),
           ),
         ),
+      if (onContinueGoldfish != null)
+        Semantics(
+          identifier: 'corsair_continue_goldfish_button',
+          child: RealmButton.outline(
+            key: const ValueKey('corsair_continue_goldfish_button'),
+            onPressed: onContinueGoldfish,
+            icon: const Icon(RealmIcons.flask),
+            child: const Text('Continue Practice'),
+          ),
+        ),
       if (onPlayGoldfish != null) ...[
         Semantics(
           identifier: 'corsair_quick_goldfish_button',
@@ -56,11 +98,15 @@ class SoloPlayCard extends StatelessWidget {
             key: const ValueKey('corsair_quick_goldfish_button'),
             onPressed: onPlayGoldfish,
             icon: const Icon(RealmIcons.flask),
-            child: const Text('Goldfish Practice'),
+            child: Text(
+              onContinueGoldfish == null ? 'Goldfish Practice' : 'New Practice',
+            ),
           ),
         ),
         Text(
-          'Goldfish: try your deck alone, without an opponent.',
+          onContinueGoldfish == null
+              ? 'Goldfish: try your deck alone, without an opponent.'
+              : 'A new practice replaces the unfinished one.',
           textAlign: .center,
           style: context.texts.small,
         ),

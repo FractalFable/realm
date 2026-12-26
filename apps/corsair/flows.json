@@ -60,6 +60,19 @@
       ]
     },
     {
+      "name": "continue_solo_match",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_back",
+        "--tap",
+        "corsair_continue_solo_button",
+        "--expect",
+        "Solo Bot"
+      ]
+    },
+    {
       "name": "action_log_and_mobile_layout",
       "args": [
         "--tap",
