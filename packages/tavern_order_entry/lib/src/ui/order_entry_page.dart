@@ -128,20 +128,45 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
               }),
             ),
             body: SafeArea(
-              child: Row(
+              child: Column(
                 crossAxisAlignment: .stretch,
                 children: [
-                  if (isWide || !showsOrder)
-                    Expanded(child: _menu(state, strings, isWide: isWide)),
-                  if (isWide) const VerticalDivider(width: 1),
-                  if (showsOrder)
-                    Expanded(
-                      child: EntryOrder(
-                        key: _order,
-                        header: _header(state, strings, isWide: isWide),
-                        onSend: (sending) => unawaited(_finish(sending)),
-                      ),
+                  // Above all that scrolls, so that nobody can miss it.
+                  Semantics(
+                    liveRegion: true,
+                    child: state.isTableGone
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                            child: Text(
+                              strings.tableGone,
+                              key: const ValueKey('tavern_entry_table_gone'),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: .stretch,
+                      children: [
+                        if (isWide || !showsOrder)
+                          Expanded(
+                            child: _menu(state, strings, isWide: isWide),
+                          ),
+                        if (isWide) const VerticalDivider(width: 1),
+                        if (showsOrder)
+                          Expanded(
+                            child: EntryOrder(
+                              key: _order,
+                              header: _header(state, strings, isWide: isWide),
+                              onSend: (sending) => unawaited(_finish(sending)),
+                            ),
+                          ),
+                      ],
                     ),
+                  ),
                 ],
               ),
             ),
@@ -242,17 +267,6 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
         decoration: InputDecoration(
           labelText: strings.table,
           enabled: state.canChange,
-          error: state.isTableGone
-              ? Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    strings.tableGone,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                )
-              : null,
           border: const OutlineInputBorder(),
           contentPadding: const EdgeInsets.symmetric(horizontal: 12),
         ),

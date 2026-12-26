@@ -271,7 +271,10 @@ void main() {
     await tap(tester, 'item_lager');
     cubit.updateTables([tables.first]);
     await tester.pumpAndSettle();
-    expect(gone, findsOneWidget); // Next to the menu.
+    expect(gone.hitTestable(), findsOneWidget); // Next to the menu.
+    cubit.updateTables(const []); // Also if it was the only one.
+    await tester.pumpAndSettle();
+    expect(gone.hitTestable(), findsOneWidget);
     cubit
       ..updateTables(tables)
       ..chooseTable(tables.last);
@@ -282,7 +285,7 @@ void main() {
     await tap(tester, 'send_button');
     cubit.updateTables([tables.first]);
     await tester.pumpAndSettle();
-    expect(gone, findsOneWidget);
+    expect(gone.hitTestable(), findsOneWidget);
     expect(find.textContaining('The menu has changed.'), findsOneWidget);
     cubit
       ..updateTables(tables)
@@ -294,6 +297,18 @@ void main() {
     cubit.updateTables([tables.first]);
     await tester.pumpAndSettle();
     expect(gone, findsOneWidget); // Once is enough.
+    // Also on a low screen, wherever it is scrolled to.
+    await tester.binding.setSurfaceSize(const Size(390, 400));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      key('send_button'),
+      100,
+      scrollable: find
+          .descendant(of: key('order'), matching: find.byType(Scrollable))
+          .first,
+    );
+    await tester.pumpAndSettle();
+    expect(gone.hitTestable(), findsOneWidget);
   });
 
   testWidgets('the way back leads to the menu, also while it loads', (

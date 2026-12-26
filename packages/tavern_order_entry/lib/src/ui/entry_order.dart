@@ -41,7 +41,7 @@ class _EntryOrderState extends State<EntryOrder> {
     final OrderEntry(:cart, :progress, :canChange) = state;
     final isNoteShort = isOrderNoteShort(normalizeOrderNote(_note.text) ?? '');
     final message = switch (progress) {
-      // The field for the table says that already.
+      // The top of the page says that already.
       EntryRefused(error: ApiError(code: .notFound)) when state.isTableGone =>
         null,
       EntryRefused(:final error) => strings.explain(error),
