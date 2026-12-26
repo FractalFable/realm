@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'action_log_sheet.dart';
 import 'card_tile.dart';
@@ -22,14 +23,13 @@ Future<void> showCardInspectorDialog(
     for (final keyword in grantedKeywords)
       if (!definition.keywords.contains(keyword)) keyword,
   ];
-  return showDialog<void>(
+  return showRealmDialog<void>(
     context: context,
     builder: (dialogContext) {
-      final theme = Theme.of(dialogContext);
-      final scheme = theme.colorScheme;
+      final colors = dialogContext.colors;
       final power = effectivePower ?? definition.power;
       final cost = effectiveCost ?? definition.cost;
-      return AlertDialog(
+      return RealmDialog(
         key: const ValueKey('corsair_card_inspector_dialog'),
         title: Column(
           crossAxisAlignment: .start,
@@ -39,9 +39,7 @@ Future<void> showCardInspectorDialog(
             Text(
               '${definition.id} · ${definition.type.name.toUpperCase()} · '
               '${definition.colors.map((c) => c.name).join('/')}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              style: context.texts.small.copyWith(color: colors.inkSoft),
             ),
           ],
         ),
@@ -55,26 +53,24 @@ Future<void> showCardInspectorDialog(
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  if (cost != null) Chip(label: Text('Cost: $cost')),
-                  if (power != null) Chip(label: Text('Power: $power')),
+                  if (cost != null) RealmTag(child: Text('Cost: $cost')),
+                  if (power != null) RealmTag(child: Text('Power: $power')),
                   if (definition.life != null)
-                    Chip(label: Text('Life: ${definition.life}')),
+                    RealmTag(child: Text('Life: ${definition.life}')),
                   if (definition.counter > 0)
-                    Chip(label: Text('Counter: +${definition.counter}')),
+                    RealmTag(child: Text('Counter: +${definition.counter}')),
                   if (instance != null && instance.attachedEnergy > 0)
-                    Chip(
-                      label: Text('+${instance.attachedEnergy} $resourceLabel'),
+                    RealmTag(
+                      child: Text('+${instance.attachedEnergy} $resourceLabel'),
                     ),
                   if (instance?.rested ?? false)
-                    const Chip(label: Text('Rested')),
+                    const RealmTag(child: Text('Rested')),
                 ],
               ),
               if (definition.traits.isNotEmpty)
                 Text(
                   'Traits: ${definition.traits.join(' / ')}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: context.texts.small.copyWith(color: colors.inkSoft),
                 ),
               if (definition.keywords.isNotEmpty || uniqueGranted.isNotEmpty)
                 Wrap(
@@ -82,39 +78,31 @@ Future<void> showCardInspectorDialog(
                   runSpacing: 6,
                   children: [
                     for (final keyword in definition.keywords)
-                      Chip(
-                        label: Text(cardKeywordLabel(keyword)),
-                        visualDensity: .compact,
-                      ),
+                      RealmTag(child: Text(cardKeywordLabel(keyword))),
                     for (final keyword in uniqueGranted)
-                      Chip(
+                      RealmTag(
                         key: ValueKey(
                           'corsair_inspector_granted_${keyword.name}',
                         ),
-                        label: Text('+${cardKeywordLabel(keyword)}'),
-                        visualDensity: .compact,
-                        backgroundColor: scheme.tertiaryContainer,
-                        labelStyle: TextStyle(
-                          color: scheme.onTertiaryContainer,
-                        ),
-                        side: BorderSide(color: scheme.tertiary),
+                        tone: .attention,
+                        child: Text('+${cardKeywordLabel(keyword)}'),
                       ),
                   ],
                 ),
               if (definition.effectText.isNotEmpty)
-                Text(definition.effectText, style: theme.textTheme.bodyMedium),
+                Text(definition.effectText, style: context.texts.body),
               if (definition.triggerText.isNotEmpty)
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
+                    color: colors.leafSoft,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(8),
                     child: Text(
                       '[Trigger] ${definition.triggerText}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSecondaryContainer,
+                      style: context.texts.small.copyWith(
+                        color: colors.onLeafSoft,
                       ),
                     ),
                   ),
@@ -122,10 +110,10 @@ Future<void> showCardInspectorDialog(
               if (canActivateAbilities &&
                   onActivateAbility != null &&
                   activateMainAbilities.isNotEmpty) ...[
-                const Divider(),
-                Text('Activate Abilities', style: theme.textTheme.titleSmall),
+                const RealmDivider(),
+                Text('Activate Abilities', style: context.texts.name),
                 for (final ability in activateMainAbilities)
-                  FilledButton.tonal(
+                  RealmButton.soft(
                     key: ValueKey('corsair_activate_${ability.id}'),
                     onPressed: () {
                       Navigator.of(dialogContext).pop();
@@ -138,7 +126,7 @@ Future<void> showCardInspectorDialog(
           ),
         ),
         actions: [
-          TextButton(
+          RealmButton.quiet(
             key: const ValueKey('corsair_inspector_close'),
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('Close'),
@@ -173,11 +161,11 @@ Future<void> showTrashViewerDialog(
   required String title,
   required List<CardInstance> cards,
   required CardCatalog catalog,
-}) => showDialog<void>(
+}) => showRealmDialog<void>(
   context: context,
   builder: (dialogContext) {
     final reversed = cards.reversed.toList();
-    return AlertDialog(
+    return RealmDialog(
       key: const ValueKey('corsair_trash_dialog'),
       title: Text('$title (${cards.length})'),
       content: SizedBox(
@@ -208,7 +196,7 @@ Future<void> showTrashViewerDialog(
               ),
       ),
       actions: [
-        TextButton(
+        RealmButton.quiet(
           onPressed: () => Navigator.of(dialogContext).pop(),
           child: const Text('Close'),
         ),
@@ -223,9 +211,9 @@ Future<String?> showReplaceCharacterDialog(
   BuildContext context, {
   required List<CardInstance> characters,
   required CardCatalog catalog,
-}) => showDialog<String>(
+}) => showRealmDialog<String>(
   context: context,
-  builder: (dialogContext) => AlertDialog(
+  builder: (dialogContext) => RealmDialog(
     key: const ValueKey('corsair_replace_character_dialog'),
     title: const Text('Board Full — Choose Character to Trash'),
     content: SingleChildScrollView(
@@ -233,17 +221,17 @@ Future<String?> showReplaceCharacterDialog(
         mainAxisSize: .min,
         children: [
           for (final character in characters)
-            ListTile(
+            RealmTile(
               title: Text(catalog.require(character.cardId).name),
               subtitle: Text(character.cardId),
-              onTap: () =>
+              onPressed: () =>
                   Navigator.of(dialogContext).pop(character.instanceId),
             ),
         ],
       ),
     ),
     actions: [
-      TextButton(
+      RealmButton.quiet(
         onPressed: () => Navigator.of(dialogContext).pop(),
         child: const Text('Cancel'),
       ),
@@ -253,21 +241,21 @@ Future<String?> showReplaceCharacterDialog(
 
 /// Confirms match concession before dispatching [ConcedeAction].
 Future<bool> confirmConcedeDialog(BuildContext context) async {
-  final result = await showDialog<bool>(
+  final result = await showRealmDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
+    builder: (dialogContext) => RealmDialog(
       key: const ValueKey('corsair_concede_dialog'),
       title: const Text('Concede Match?'),
       content: const Text('Are you sure you want to concede this match?'),
       actions: [
-        TextButton(
+        RealmButton.quiet(
           key: const ValueKey('corsair_concede_cancel'),
           onPressed: () => Navigator.of(dialogContext).pop(false),
           child: const Text('Cancel'),
         ),
         Semantics(
           identifier: 'corsair_concede_confirm',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('corsair_concede_confirm'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Concede'),
@@ -284,11 +272,10 @@ Future<bool> confirmConcedeDialog(BuildContext context) async {
 Future<void> showShortcutsHelpDialog(
   BuildContext context, {
   required String resourceLabel,
-}) => showDialog<void>(
+}) => showRealmDialog<void>(
   context: context,
   builder: (dialogContext) {
-    final theme = Theme.of(dialogContext);
-    final scheme = theme.colorScheme;
+    final colors = dialogContext.colors;
     final shortcuts = <(String, String)>[
       ('Space', 'End Turn (Main) / Pass Counter (Defending)'),
       ('E', 'Toggle Attach +1 $resourceLabel mode'),
@@ -297,7 +284,7 @@ Future<void> showShortcutsHelpDialog(
       ('← / →', 'Step Replay backward / forward'),
       ('P', 'Play / Pause Replay'),
     ];
-    return AlertDialog(
+    return RealmDialog(
       key: const ValueKey('corsair_shortcuts_dialog'),
       title: const Text('Keyboard Shortcuts'),
       content: Column(
@@ -312,9 +299,9 @@ Future<void> showShortcutsHelpDialog(
                   width: 64,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest,
+                      color: colors.sunken,
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: scheme.outlineVariant),
+                      border: Border.all(color: colors.line),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -324,20 +311,18 @@ Future<void> showShortcutsHelpDialog(
                       child: Text(
                         keys,
                         textAlign: .center,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontWeight: .w700,
-                        ),
+                        style: context.texts.tiny.copyWith(fontWeight: .w700),
                       ),
                     ),
                   ),
                 ),
-                Expanded(child: Text(desc, style: theme.textTheme.bodySmall)),
+                Expanded(child: Text(desc, style: context.texts.small)),
               ],
             ),
         ],
       ),
       actions: [
-        TextButton(
+        RealmButton.quiet(
           key: const ValueKey('corsair_shortcuts_close'),
           onPressed: () => Navigator.of(dialogContext).pop(),
           child: const Text('Close'),

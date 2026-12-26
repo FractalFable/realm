@@ -1,9 +1,9 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -23,14 +23,13 @@ void main() {
     Brightness brightness = .light,
     int seed = 0xFF6B2D5C,
     bool disableAnimations = false,
-  }) => MaterialApp(
-    theme: buildRealmTheme(
-      AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-      brightness: brightness,
-    ),
+  }) => RealmApp(
+    title: 'Example Realm',
+    branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+    brightness: brightness,
     home: MediaQuery(
       data: MediaQueryData(disableAnimations: disableAnimations),
-      child: Scaffold(body: child),
+      child: RealmPage(child: child),
     ),
   );
 
@@ -116,8 +115,9 @@ void main() {
         p1: withLife.p1.copyWith(life: [withLife.p1.life.first]),
       );
 
-      final theme = buildRealmTheme(
-        AppBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
+      final branding = AppBranding(
+        name: 'Example Venue',
+        primaryColorArgb: 0xFF6B2D5C,
       );
       repo.emit(
         MatchSnapshotMessage(
@@ -129,8 +129,9 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        MaterialApp(
-          theme: theme,
+        RealmApp(
+          title: 'Example Realm',
+          branding: branding,
           home: BlocProvider.value(
             value: cubit,
             child: const GameTableScreen(),
@@ -164,7 +165,7 @@ void main() {
         containers.any(
           (c) =>
               (c.decoration as BoxDecoration?)?.color ==
-              theme.colorScheme.errorContainer,
+              RealmStyle(branding).colors.dangerSoft,
         ),
         isTrue,
       );
@@ -187,11 +188,13 @@ void main() {
         await tester.binding.setSurfaceSize(size);
         addTearDown(() => tester.binding.setSurfaceSize(null));
         await tester.pumpWidget(
-          MaterialApp(
-            theme: buildRealmTheme(
-              AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-              brightness: brightness,
+          RealmApp(
+            title: 'Example Realm',
+            branding: AppBranding(
+              name: 'Example Venue',
+              primaryColorArgb: seed,
             ),
+            brightness: brightness,
             home: MediaQuery(
               data: const MediaQueryData(disableAnimations: true),
               child: BlocProvider.value(

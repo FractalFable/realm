@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -264,11 +264,13 @@ void main() {
             await tester.binding.setSurfaceSize(const Size(1280, 800));
             addTearDown(() => tester.binding.setSurfaceSize(null));
             await tester.pumpWidget(
-              MaterialApp(
-                theme: buildRealmTheme(
-                  VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
-                  brightness: brightness,
+              RealmApp(
+                title: 'Example Realm',
+                branding: VenueBranding(
+                  name: 'Example Venue',
+                  primaryColorArgb: seed,
                 ),
+                brightness: brightness,
                 home: MediaQuery(
                   data: MediaQueryData(
                     size: const Size(1280, 800),
@@ -429,9 +431,11 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        MaterialApp(
-          theme: buildRealmTheme(
-            VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
+        RealmApp(
+          title: 'Example Realm',
+          branding: VenueBranding(
+            name: 'Example Venue',
+            primaryColorArgb: 0xFF6B2D5C,
           ),
           home: BlocProvider.value(
             value: cubit,
@@ -455,10 +459,10 @@ void main() {
       repo.emitDisconnect();
       await tester.pump();
       await tester.pump();
-      final picker = tester.widget<PopupMenuButton<MatchEmote>>(
+      final picker = tester.widget<RealmMenuButton<MatchEmote>>(
         find.byKey(const ValueKey('corsair_emote_picker_button')),
       );
-      expect(picker.enabled, isFalse);
+      expect(picker.onSelected, isNull);
       expect(tester.takeException(), isNull);
     });
   });

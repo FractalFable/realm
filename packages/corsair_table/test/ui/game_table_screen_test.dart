@@ -1,9 +1,9 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -32,11 +32,10 @@ void main() {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
         home: BlocProvider.value(
           value: cubit,
           child: GameTableScreen(onBack: onBack),
@@ -152,6 +151,19 @@ void main() {
 
     await tapKey(tester, 'corsair_replay_viewer_p1');
     expect((cubit.state as TableActive).projectedState.viewer, ViewerRole.p1);
+
+    // A phone on its side still has room for the table.
+    tester.view
+      ..physicalSize = const Size(844, 390)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpTable(tester, cubit, size: const Size(844, 390));
+    expect(tester.takeException(), isNull);
+    final room = find.ancestor(
+      of: _key('corsair_replay_bar'),
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(tester.getSize(room).height, lessThanOrEqualTo(195));
   });
 
   testWidgets('renders online snapshot, rejection banner, and offline status', (

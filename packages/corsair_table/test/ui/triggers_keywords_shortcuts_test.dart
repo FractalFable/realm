@@ -2,9 +2,9 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -32,11 +32,10 @@ void main() {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
         home: BlocProvider.value(
           value: cubit,
           child: footerExtra == null
@@ -44,7 +43,7 @@ void main() {
               : Column(
                   children: [
                     const Expanded(child: GameTableScreen()),
-                    Material(child: footerExtra),
+                    footerExtra,
                   ],
                 ),
         ),
@@ -271,13 +270,15 @@ void main() {
           ),
         );
         await tester.pumpWidget(
-          MaterialApp(
-            theme: buildRealmTheme(
-              AppBranding(name: 'Example Venue', primaryColorArgb: 0xFF0B6E4F),
-              brightness: .dark,
+          RealmApp(
+            title: 'Example Realm',
+            branding: AppBranding(
+              name: 'Example Venue',
+              primaryColorArgb: 0xFF0B6E4F,
             ),
-            home: Scaffold(
-              body: Center(
+            brightness: .dark,
+            home: RealmPage(
+              child: Center(
                 child: BoardCardTile(
                   definition: def,
                   resourceLabel: 'Energy',
@@ -418,7 +419,7 @@ void main() {
       await pumpTable(
         tester,
         cubit,
-        footerExtra: const TextField(key: ValueKey('external_input')),
+        footerExtra: const RealmTextField(key: ValueKey('external_input')),
       );
 
       await tester.tap(_key('external_input'));
@@ -475,5 +476,44 @@ void main() {
         semantics.dispose();
       }
     });
+  });
+
+  testWidgets('a card says what it is where people tap it', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final definition = CardDefinition(
+      id: 'TEST-001',
+      name: 'Example Defender',
+      colors: const {.blue},
+      type: .character,
+      cost: 2,
+      power: 3000,
+      counter: 1000,
+      keywords: const {.blocker},
+    );
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        home: Center(
+          child: BoardCardTile(
+            definition: definition,
+            resourceLabel: 'Energy',
+            onTap: () {},
+            onInspect: () {},
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel(RegExp('Example Defender'))),
+      isSemantics(
+        label:
+            'Example Defender, character, cost 2, power 3000, counter 1000, '
+            'Blocker, TEST-001',
+        isButton: true,
+        hasTapAction: true,
+        hasLongPressAction: true,
+      ),
+    );
+    semantics.dispose();
   });
 }
