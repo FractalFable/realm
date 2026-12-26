@@ -68,7 +68,7 @@ class _LearningStepViewState extends State<LearningStepView> {
           icon: RealmIcons.bookOpen,
           title:
               'Step ${state.stepIndex + 1}: '
-              '${topicTitle(step.topic, resource: resource)}',
+              '${stepTitle(plan, state.stepIndex, resource: resource)}',
           children: [
             if (step.newIdeas.isEmpty)
               const Text(

@@ -102,6 +102,16 @@ void main() {
     }
   });
 
+  test('no two steps of a path have the same name', () {
+    for (final plan in course.plans) {
+      final titles = [
+        for (var i = 0; i < plan.steps.length; i++) stepTitle(plan, i),
+      ];
+      expect(titles.toSet(), hasLength(titles.length), reason: '$titles');
+      expect(plan.steps.map(stepSummary), everyElement(isNotEmpty));
+    }
+  });
+
   testWidgets('choosing a Leader shows the first step and its match', (
     tester,
   ) async {

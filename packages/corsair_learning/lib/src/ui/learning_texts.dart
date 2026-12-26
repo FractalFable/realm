@@ -16,6 +16,32 @@ String topicTitle(LearningTopic topic, {String resource = 'Energy'}) =>
       .tricks => 'Clever tricks',
     };
 
+/// What the step at [index] of [plan] is called. No two steps of a plan have
+/// the same name: an upgrade is named after its cards, and a topic with several
+/// steps has parts.
+String stepTitle(LearningPlan plan, int index, {String resource = 'Energy'}) {
+  final step = plan.steps[index];
+  if (step.upgrade != null) return 'Upgrade: ${_names(step)}';
+  final title = topicTitle(step.topic, resource: resource);
+  final part = plan.steps
+      .take(index + 1)
+      .where((other) => other.upgrade == null && other.topic == step.topic)
+      .length;
+  return part == 1 ? title : '$title, part $part';
+}
+
+/// What a player gets from [step], in one line below its [stepTitle].
+String stepSummary(LearningStep step, {String resource = 'Energy'}) {
+  if (step.upgrade == null) return _names(step);
+  if (step.newIdeas.isEmpty) return 'Stronger cards of a kind that you know';
+  return [
+    for (final idea in step.newIdeas) ideaText(idea, resource: resource).title,
+  ].join(', ');
+}
+
+String _names(LearningStep step) =>
+    step.newCards.map((card) => card.name).join(', ');
+
 /// Name and explanation of [idea], for somebody who has never heard of it.
 /// [resource] is what the cards call Energy.
 ({String title, String text}) ideaText(

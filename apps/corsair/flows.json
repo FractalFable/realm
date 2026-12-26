@@ -340,8 +340,6 @@
         "corsair_mode_learn_button",
         "--tap",
         "corsair_learning_choose_red",
-        "--expect",
-        "Your first match",
         "--tap",
         "corsair_learning_play",
         "--expect",

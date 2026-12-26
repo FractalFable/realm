@@ -269,9 +269,9 @@ class _Steps extends StatelessWidget {
                   : 'Locked',
             ),
             title: Text(
-              '${index + 1}. ${topicTitle(step.topic, resource: resource)}',
+              '${index + 1}. ${stepTitle(state.plan, index, resource: resource)}',
             ),
-            subtitle: Text(step.newCards.map((card) => card.name).join(', ')),
+            subtitle: Text(stepSummary(step, resource: resource)),
             selected: index == state.stepIndex,
             isEnabled: index <= state.openStep,
             onPressed: index <= state.openStep ? () => onShow(index) : null,
