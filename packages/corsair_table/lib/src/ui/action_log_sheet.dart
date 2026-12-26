@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -5,6 +7,120 @@ import 'package:realm_ui/realm_ui.dart';
 
 /// Filter mode for entries displayed in [ActionLogSheet].
 enum ActionLogFilter { all, mine, opponent }
+
+/// Category filter for entries displayed in [ActionLogSheet].
+enum ActionLogCategory { all, combat, plays, abilities }
+
+enum _LogTone { neutral, play, ability, combat, danger, result }
+
+const _combatKeys = <String>{
+  'attack',
+  'attackDeclared',
+  'block',
+  'blockerDeclared',
+  'counter',
+  'counterPlayed',
+  'counterEventPlayed',
+  'battle',
+  'attackBlockedOrDefended',
+  'damage',
+  'lifeTaken',
+  'lifeBanished',
+  'lifeTriggerRevealed',
+  'life',
+  'lifeAddedToHand',
+  'ko',
+  'characterKo',
+};
+
+const _playKeys = <String>{
+  'play',
+  'playCard',
+  'cardPlayed',
+  'energy',
+  'energyAttached',
+  'draw',
+};
+
+const _abilityKeys = <String>{
+  'ability',
+  'trigger',
+  'abilityActivated',
+  'abilityTriggered',
+  'lifeTriggerActivated',
+  'search',
+  'searchResolved',
+};
+
+String _entryKey(GameLogEntry entry) =>
+    (entry.kind != null && entry.kind!.isNotEmpty) ? entry.kind! : entry.type;
+
+String _turnLabel(int turn) => turn == 0 ? 'Setup' : 'Turn $turn';
+
+String _actorLabel(PlayerSeat? actor, String p1Handle, String p2Handle) =>
+    switch (actor) {
+      .p1 => p1Handle,
+      .p2 => p2Handle,
+      null => 'Match',
+    };
+
+List<(int, List<GameLogEntry>)> _groupEntriesByTurn(
+  List<GameLogEntry> entries,
+) {
+  final groups = <(int, List<GameLogEntry>)>[];
+  for (final e in entries) {
+    if (groups.isEmpty || groups.last.$1 != e.turnNumber) {
+      groups.add((e.turnNumber, [e]));
+    } else {
+      groups.last.$2.add(e);
+    }
+  }
+  return groups;
+}
+
+bool _matchesCategory(GameLogEntry entry, ActionLogCategory category) {
+  final key = _entryKey(entry);
+  return switch (category) {
+    .all => true,
+    .combat => _combatKeys.contains(key),
+    .plays => _playKeys.contains(key),
+    .abilities => _abilityKeys.contains(key),
+  };
+}
+
+/// Formats [entries] as a plain-text transcript grouped by turn.
+///
+/// Returns an empty string when [entries] is empty.
+String formatActionLogText({
+  required List<GameLogEntry> entries,
+  required String p1Handle,
+  required String p2Handle,
+}) {
+  if (entries.isEmpty) {
+    return '';
+  }
+  final groups = _groupEntriesByTurn(entries);
+  final buffer = StringBuffer();
+  for (var g = 0; g < groups.length; g++) {
+    final (turn, turnEntries) = groups[g];
+    if (g > 0) {
+      buffer.writeln();
+    }
+    buffer.writeln('=== ${_turnLabel(turn)} ===');
+    for (var i = 0; i < turnEntries.length; i++) {
+      final entry = turnEntries[i];
+      final (_, kindLabel, _) = _logEntryMeta(entry);
+      final actor = _actorLabel(entry.actor, p1Handle, p2Handle);
+      final line = '[#${entry.sequence}] $kindLabel ($actor): ${entry.message}';
+      if (g < groups.length - 1 || i < turnEntries.length - 1) {
+        buffer.writeln(line);
+      } else {
+        buffer.write(line);
+      }
+    }
+  }
+  return buffer.toString();
+}
 
 /// Opens a modal bottom sheet displaying the turn-grouped, filterable
 /// [ActionLogSheet].
@@ -50,7 +166,8 @@ Future<void> showActionLogSheet(
   ),
 );
 
-/// Turn-grouped, auto-scrolling action log with All / Mine / Opponent filters.
+/// Turn-grouped, auto-scrolling action log with actor/category filters,
+/// transcript copy, and jump-to-latest navigation.
 class ActionLogSheet extends StatefulWidget {
   /// Creates an [ActionLogSheet].
   const ActionLogSheet({
@@ -84,28 +201,49 @@ class ActionLogSheet extends StatefulWidget {
 class _ActionLogSheetState extends State<ActionLogSheet> {
   final ScrollController _scroll = ScrollController();
   ActionLogFilter _filter = .all;
+  ActionLogCategory _category = .all;
+  bool _copied = false;
+  Timer? _copiedTimer;
+  bool _showJumpToLatest = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToEnd(true));
+    _scroll.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollToEnd(force: true),
+    );
   }
 
   @override
   void didUpdateWidget(covariant ActionLogSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.entries.length > oldWidget.entries.length) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToEnd(false));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _scrollToEnd(force: false),
+      );
     }
   }
 
   @override
   void dispose() {
-    _scroll.dispose();
+    _copiedTimer?.cancel();
+    _scroll
+      ..removeListener(_onScroll)
+      ..dispose();
     super.dispose();
   }
 
-  void _scrollToEnd(bool force) {
+  void _onScroll() {
+    if (!mounted || !_scroll.hasClients) return;
+    final pos = _scroll.position;
+    final away = pos.maxScrollExtent - pos.pixels > 160;
+    if (away != _showJumpToLatest) {
+      setState(() => _showJumpToLatest = away);
+    }
+  }
+
+  void _scrollToEnd({required bool force}) {
     if (!mounted || !_scroll.hasClients) return;
     final pos = _scroll.position;
     if (!force && pos.maxScrollExtent - pos.pixels > 160) return;
@@ -118,32 +256,51 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
         curve: Curves.easeOut,
       );
     }
+    if (force && _showJumpToLatest) {
+      setState(() => _showJumpToLatest = false);
+    }
+  }
+
+  Future<void> _copyLog(List<GameLogEntry> entries) async {
+    await Clipboard.setData(
+      ClipboardData(
+        text: formatActionLogText(
+          entries: entries,
+          p1Handle: widget.p1Handle,
+          p2Handle: widget.p2Handle,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    _copiedTimer?.cancel();
+    setState(() => _copied = true);
+    _copiedTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) {
+        setState(() => _copied = false);
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final mine = widget.viewerSeat ?? PlayerSeat.p1;
-    final filtered = switch (_filter) {
-      .all => widget.entries,
-      .mine => [
-        for (final e in widget.entries)
-          if (e.actor == mine) e,
-      ],
-      .opponent => [
-        for (final e in widget.entries)
-          if (e.actor == mine.opponent) e,
-      ],
-    };
-    final groups = <(int, List<GameLogEntry>)>[];
-    for (final e in filtered) {
-      if (groups.isEmpty || groups.last.$1 != e.turnNumber) {
-        groups.add((e.turnNumber, [e]));
-      } else {
-        groups.last.$2.add(e);
-      }
-    }
+    final filtered = [
+      for (final e in widget.entries)
+        if (switch (_filter) {
+              .all => true,
+              .mine => e.actor == mine,
+              .opponent => e.actor == mine.opponent,
+            } &&
+            _matchesCategory(e, _category))
+          e,
+    ];
+    final groups = _groupEntriesByTurn(filtered);
     final spectator = widget.viewerSeat == null;
+    final isFiltered = _filter != .all || _category != .all;
+    final countLabel = isFiltered
+        ? '${filtered.length} of ${widget.entries.length}'
+        : '${filtered.length} ${filtered.length == 1 ? 'event' : 'events'}';
     final filters = [
       (ActionLogFilter.all, 'All', 'corsair_log_filter_all'),
       (
@@ -157,6 +314,16 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
         'corsair_log_filter_opponent',
       ),
     ];
+    const categories = [
+      (ActionLogCategory.all, 'All types', 'corsair_log_category_all'),
+      (ActionLogCategory.combat, 'Combat', 'corsair_log_category_combat'),
+      (ActionLogCategory.plays, 'Plays', 'corsair_log_category_plays'),
+      (
+        ActionLogCategory.abilities,
+        'Abilities',
+        'corsair_log_category_abilities',
+      ),
+    ];
 
     return SafeArea(
       child: Padding(
@@ -167,18 +334,39 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
           children: [
             Row(
               children: [
-                Text('Action Log', style: context.texts.name),
-                const Spacer(),
+                Expanded(
+                  child: Text(
+                    'Action Log',
+                    style: context.texts.name,
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
                 Text(
-                  '${filtered.length} events',
+                  countLabel,
                   style: context.texts.small.copyWith(color: colors.inkSoft),
                 ),
+                Semantics(
+                  identifier: 'corsair_log_copy_button',
+                  child: RealmIconButton(
+                    key: const ValueKey('corsair_log_copy_button'),
+                    tooltip: _copied ? 'Copied action log' : 'Copy action log',
+                    icon: Icon(_copied ? RealmIcons.check : RealmIcons.copy),
+                    onPressed: filtered.isEmpty
+                        ? null
+                        : () => unawaited(_copyLog(filtered)),
+                  ),
+                ),
                 if (widget.onClose case final onClose?)
-                  RealmIconButton(
-                    key: const ValueKey('corsair_action_log_close'),
-                    tooltip: 'Close',
-                    icon: const Icon(RealmIcons.close),
-                    onPressed: onClose,
+                  Semantics(
+                    identifier: 'corsair_action_log_close',
+                    child: RealmIconButton(
+                      key: const ValueKey('corsair_action_log_close'),
+                      tooltip: 'Close',
+                      icon: const Icon(RealmIcons.close),
+                      onPressed: onClose,
+                    ),
                   ),
               ],
             ),
@@ -195,9 +383,38 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                       key: ValueKey(id),
                       selected: _filter == mode,
                       onSelected: (_) {
-                        setState(() => _filter = mode);
+                        setState(() {
+                          _filter = mode;
+                          _showJumpToLatest = false;
+                        });
                         WidgetsBinding.instance.addPostFrameCallback(
-                          (_) => _scrollToEnd(true),
+                          (_) => _scrollToEnd(force: true),
+                        );
+                      },
+                      child: Text(label),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 0,
+              children: [
+                for (final (category, label, id) in categories)
+                  Semantics(
+                    identifier: id,
+                    selected: _category == category,
+                    child: RealmChip(
+                      key: ValueKey(id),
+                      selected: _category == category,
+                      onSelected: (_) {
+                        setState(() {
+                          _category = category;
+                          _showJumpToLatest = false;
+                        });
+                        WidgetsBinding.instance.addPostFrameCallback(
+                          (_) => _scrollToEnd(force: true),
                         );
                       },
                       child: Text(label),
@@ -209,21 +426,70 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
             Expanded(
               child: groups.isEmpty
                   ? Center(
-                      child: Text(
-                        widget.entries.isEmpty
-                            ? 'No events recorded yet.'
-                            : 'No matching events.',
-                        style: context.texts.body.copyWith(
-                          color: colors.inkSoft,
-                        ),
-                      ),
+                      child: widget.entries.isEmpty
+                          ? Text(
+                              'No events recorded yet.',
+                              style: context.texts.body.copyWith(
+                                color: colors.inkSoft,
+                              ),
+                            )
+                          : Column(
+                              mainAxisSize: .min,
+                              children: [
+                                Text(
+                                  'No matching events.',
+                                  style: context.texts.body.copyWith(
+                                    color: colors.inkSoft,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Semantics(
+                                  identifier: 'corsair_log_clear_filters',
+                                  child: RealmButton.quiet(
+                                    key: const ValueKey(
+                                      'corsair_log_clear_filters',
+                                    ),
+                                    onPressed: () {
+                                      setState(() {
+                                        _filter = .all;
+                                        _category = .all;
+                                        _showJumpToLatest = false;
+                                      });
+                                      WidgetsBinding.instance
+                                          .addPostFrameCallback(
+                                            (_) => _scrollToEnd(force: true),
+                                          );
+                                    },
+                                    child: const Text('Clear filters'),
+                                  ),
+                                ),
+                              ],
+                            ),
                     )
-                  : ListView.builder(
-                      key: const ValueKey('corsair_action_log_list'),
-                      controller: _scroll,
-                      itemCount: groups.length,
-                      itemBuilder: (ctx, i) =>
-                          _turnGroup(ctx, groups[i].$1, groups[i].$2),
+                  : Stack(
+                      children: [
+                        ListView.builder(
+                          key: const ValueKey('corsair_action_log_list'),
+                          controller: _scroll,
+                          itemCount: groups.length,
+                          itemBuilder: (ctx, i) =>
+                              _turnGroup(ctx, groups[i].$1, groups[i].$2),
+                        ),
+                        if (_showJumpToLatest)
+                          Positioned(
+                            right: 8,
+                            bottom: 8,
+                            child: Semantics(
+                              identifier: 'corsair_log_jump_latest',
+                              child: RealmButton.soft(
+                                key: const ValueKey('corsair_log_jump_latest'),
+                                icon: const Icon(RealmIcons.arrowDown),
+                                onPressed: () => _scrollToEnd(force: true),
+                                child: const Text('Latest'),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
             ),
           ],
@@ -253,7 +519,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                     vertical: 2,
                   ),
                   child: Text(
-                    turn == 0 ? 'Setup' : 'Turn $turn',
+                    _turnLabel(turn),
                     style: context.texts.small.copyWith(
                       color: colors.onBrandSoft,
                       fontWeight: .w700,
@@ -263,6 +529,12 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
               ),
               const SizedBox(width: 8),
               const Expanded(child: RealmDivider()),
+              const SizedBox(width: 8),
+              Text(
+                '${entries.length} ${entries.length == 1 ? 'event' : 'events'}',
+                key: ValueKey('corsair_log_turn_count_$turn'),
+                style: context.texts.small.copyWith(color: colors.inkSoft),
+              ),
             ],
           ),
         ),
@@ -276,15 +548,9 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
 
   Widget _entryRow(BuildContext ctx, GameLogEntry entry) {
     final colors = ctx.colors;
-    final rawKey = (entry.kind != null && entry.kind!.isNotEmpty)
-        ? entry.kind!
-        : entry.type;
-    final (icon, kindLabel) = _logTypeMeta(rawKey);
-    final actor = switch (entry.actor) {
-      .p1 => widget.p1Handle,
-      .p2 => widget.p2Handle,
-      null => 'Match',
-    };
+    final (icon, kindLabel, tone) = _logEntryMeta(entry);
+    final (bgColor, fgColor) = _toneColors(colors, tone);
+    final actor = _actorLabel(entry.actor, widget.p1Handle, widget.p2Handle);
     final targetsSuffix = entry.targetInstanceIds.isEmpty
         ? ''
         : ' · ${entry.targetInstanceIds.length} target'
@@ -292,13 +558,11 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
     return RealmTile(
       padding: EdgeInsets.zero,
       leading: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.leafSoft,
-          borderRadius: Leaf.small,
-        ),
+        key: ValueKey('corsair_log_icon_${entry.sequence}'),
+        decoration: BoxDecoration(color: bgColor, borderRadius: Leaf.small),
         child: Padding(
           padding: const EdgeInsets.all(7),
-          child: Icon(icon, size: 16, color: colors.onLeafSoft),
+          child: Icon(icon, size: 16, color: fgColor),
         ),
       ),
       title: Text(entry.message),
@@ -310,25 +574,65 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
   }
 }
 
-/// Maps a structured [GameLogEntry.kind] (or legacy `type`) to an icon and
-/// short label. Unknown values fall back to a neutral icon and raw label.
-(IconData, String) _logTypeMeta(String key) => switch (key) {
-  'matchLifecycle' || 'matchStarted' => (RealmIcons.flagPennant, 'Match'),
-  'turn' || 'turnStart' || 'phase' => (RealmIcons.clock, 'Turn'),
-  'turnEnd' => (RealmIcons.skipForward, 'End Turn'),
-  'draw' => (RealmIcons.cards, 'Draw'),
-  'mulligan' => (RealmIcons.shuffle, 'Mulligan'),
-  'play' || 'playCard' => (RealmIcons.plusSquare, 'Play'),
-  'energy' || 'energyAttached' => (RealmIcons.lightning, 'Energy'),
-  'attack' => (RealmIcons.crosshair, 'Attack'),
-  'block' => (RealmIcons.shield, 'Block'),
-  'counter' => (RealmIcons.magicWand, 'Counter'),
-  'battle' => (RealmIcons.arrowsLeftRight, 'Battle'),
-  'damage' => (RealmIcons.heartBreak, 'Damage'),
-  'life' => (RealmIcons.heart, 'Life'),
-  'ko' => (RealmIcons.close, 'KO'),
-  'ability' || 'trigger' => (RealmIcons.lightning, 'Ability'),
-  'search' => (RealmIcons.search, 'Search'),
-  'gameOver' => (RealmIcons.trophy, 'Result'),
-  _ => (RealmIcons.receipt, key.isEmpty ? 'Event' : key),
+(Color, Color) _toneColors(RealmColors colors, _LogTone tone) => switch (tone) {
+  .neutral => (colors.sunken, colors.ink),
+  .play => (colors.leafSoft, colors.onLeafSoft),
+  .ability => (colors.brandSoft, colors.onBrandSoft),
+  .combat => (colors.emberSoft, colors.onEmberSoft),
+  .danger => (colors.dangerSoft, colors.onDangerSoft),
+  .result => (colors.brand, colors.onBrand),
 };
+
+/// Maps a [GameLogEntry] to an icon, short label, and semantic tone.
+///
+/// Checks specific `type` values first where `GameEngine` groups distinct
+/// lifecycle events under `kind: 'matchLifecycle'`.
+(IconData, String, _LogTone) _logEntryMeta(GameLogEntry entry) {
+  if (entry.type == 'matchEnded' || entry.type == 'gameOver') {
+    return (RealmIcons.trophy, 'Result', .result);
+  }
+  if (entry.type == 'mulligan') {
+    return (RealmIcons.shuffle, 'Mulligan', .neutral);
+  }
+  final rawKey = _entryKey(entry);
+  return switch (rawKey) {
+    'matchLifecycle' ||
+    'matchStarted' ||
+    'turnOrderChosen' => (RealmIcons.flagPennant, 'Match', .neutral),
+    'turn' ||
+    'turnStart' ||
+    'turnStarted' ||
+    'phase' => (RealmIcons.clock, 'Turn', .neutral),
+    'turnEnd' => (RealmIcons.skipForward, 'End Turn', .neutral),
+    'draw' => (RealmIcons.cards, 'Draw', .neutral),
+    'mulligan' => (RealmIcons.shuffle, 'Mulligan', .neutral),
+    'play' ||
+    'playCard' ||
+    'cardPlayed' => (RealmIcons.plusSquare, 'Play', .play),
+    'energy' || 'energyAttached' => (RealmIcons.lightning, 'Energy', .ability),
+    'attack' || 'attackDeclared' => (RealmIcons.crosshair, 'Attack', .combat),
+    'block' || 'blockerDeclared' => (RealmIcons.shield, 'Block', .combat),
+    'counter' ||
+    'counterPlayed' ||
+    'counterEventPlayed' => (RealmIcons.magicWand, 'Counter', .combat),
+    'battle' || 'attackBlockedOrDefended' => (
+      RealmIcons.arrowsLeftRight,
+      'Battle',
+      .combat,
+    ),
+    'damage' ||
+    'lifeTaken' ||
+    'lifeBanished' ||
+    'lifeTriggerRevealed' => (RealmIcons.heartBreak, 'Damage', .danger),
+    'life' || 'lifeAddedToHand' => (RealmIcons.heart, 'Life', .play),
+    'ko' || 'characterKo' => (RealmIcons.close, 'KO', .danger),
+    'ability' ||
+    'trigger' ||
+    'abilityActivated' ||
+    'abilityTriggered' ||
+    'lifeTriggerActivated' => (RealmIcons.sparkle, 'Ability', .ability),
+    'search' || 'searchResolved' => (RealmIcons.search, 'Search', .ability),
+    'gameOver' || 'matchEnded' => (RealmIcons.trophy, 'Result', .result),
+    _ => (RealmIcons.receipt, rawKey.isEmpty ? 'Event' : rawKey, .neutral),
+  };
+}
