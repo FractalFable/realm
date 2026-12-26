@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
+import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_order_entry/tavern_order_entry.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
@@ -260,6 +261,39 @@ void main() {
     expect(find.textContaining('This table is gone.'), findsNothing);
     await tap(tester, 'send_button');
     expect(repository.sent.single.tableId, 't7');
+  });
+
+  testWidgets('says that the table is gone wherever somebody looks', (
+    tester,
+  ) async {
+    final gone = find.textContaining('This table is gone.');
+    await pump(tester, size: const Size(390, 844), table: tables.last);
+    await tap(tester, 'item_lager');
+    cubit.updateTables([tables.first]);
+    await tester.pumpAndSettle();
+    expect(gone, findsOneWidget); // Next to the menu.
+    cubit
+      ..updateTables(tables)
+      ..chooseTable(tables.last);
+    await tester.pumpAndSettle();
+    expect(gone, findsNothing);
+    await tap(tester, 'order_button');
+    repository.errors.add(menuChanged);
+    await tap(tester, 'send_button');
+    cubit.updateTables([tables.first]);
+    await tester.pumpAndSettle();
+    expect(gone, findsOneWidget);
+    expect(find.textContaining('The menu has changed.'), findsOneWidget);
+    cubit
+      ..updateTables(tables)
+      ..chooseTable(tables.last);
+    await tester.pumpAndSettle();
+    repository.errors.add(ApiError(code: .notFound, message: 'Gone.'));
+    await tap(tester, 'send_button');
+    expect(gone, findsOneWidget);
+    cubit.updateTables([tables.first]);
+    await tester.pumpAndSettle();
+    expect(gone, findsOneWidget); // Once is enough.
   });
 
   testWidgets('the way back leads to the menu, also while it loads', (

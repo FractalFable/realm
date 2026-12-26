@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -40,8 +41,10 @@ class _EntryOrderState extends State<EntryOrder> {
     final OrderEntry(:cart, :progress, :canChange) = state;
     final isNoteShort = isOrderNoteShort(normalizeOrderNote(_note.text) ?? '');
     final message = switch (progress) {
+      // The field for the table says that already.
+      EntryRefused(error: ApiError(code: .notFound)) when state.isTableGone =>
+        null,
       EntryRefused(:final error) => strings.explain(error),
-      EntryOpen() when state.isTableGone => strings.tableGone,
       EntryUnsure() => strings.unsure,
       EntryOpen() || EntrySending() => null,
     };

@@ -242,6 +242,17 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
         decoration: InputDecoration(
           labelText: strings.table,
           enabled: state.canChange,
+          error: state.isTableGone
+              ? Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    strings.tableGone,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                )
+              : null,
           border: const OutlineInputBorder(),
           contentPadding: const EdgeInsets.symmetric(horizontal: 12),
         ),
