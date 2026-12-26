@@ -158,12 +158,16 @@ typedef LearningMatch = ({
 /// All paths that can be learned with a catalog.
 class LearningCourse {
   /// Plans those of [paths] that have no problem with [catalog].
+  /// If two packs have a path with the same ID, the first one counts.
   LearningCourse(CardCatalog catalog, Iterable<LearningPath> paths)
     : _catalog = catalog,
-      plans = List.unmodifiable([
-        for (final path in paths)
-          if (path.problems(catalog).isEmpty) LearningPlan(path, catalog),
-      ]);
+      plans = List.unmodifiable(
+        {
+          for (final path in paths.toList().reversed)
+            if (path.problems(catalog).isEmpty)
+              path.id: LearningPlan(path, catalog),
+        }.values.toList().reversed,
+      );
 
   final CardCatalog _catalog;
 

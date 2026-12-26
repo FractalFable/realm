@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:meta/meta.dart';
 
 import 'ability.dart';
+import 'learning/learning_path.dart';
 
 /// Official six colors of the card game.
 enum CardColor {
@@ -405,6 +406,7 @@ class CardPackManifest {
     Set<String> bannedBaseIds = const {},
     Map<String, int> restrictedBaseIds = const {},
     List<GameFormat> formats = const [],
+    List<LearningPath> learning = const [],
   }) : cards = List.unmodifiable(cards),
        bannedBaseIds = Set.unmodifiable({
          for (final id in bannedBaseIds) normalizeBaseCardId(id),
@@ -413,7 +415,8 @@ class CardPackManifest {
          for (final entry in restrictedBaseIds.entries)
            normalizeBaseCardId(entry.key): entry.value,
        }),
-       formats = List.unmodifiable(formats);
+       formats = List.unmodifiable(formats),
+       learning = List.unmodifiable(learning);
 
   /// Reads a manifest that somebody outside this repository wrote.
   ///
@@ -453,6 +456,10 @@ class CardPackManifest {
       throw const FormatException(
         'Card pack manifest must contain at least one card.',
       );
+    }
+    if (learningProblem(manifest.learning, CardCatalog.fromManifest(manifest))
+        case final problem?) {
+      throw FormatException('Invalid card pack manifest: $problem');
     }
     return manifest;
   }
@@ -504,6 +511,10 @@ class CardPackManifest {
         for (final raw in (rawFormats as List<Object?>?) ?? const [])
           GameFormat.fromJson(_castMap(raw)),
       ],
+      learning: [
+        for (final raw in json['learning'] as List<Object?>? ?? const [])
+          LearningPath.fromJson(_castMap(raw)),
+      ],
     );
   }
 
@@ -535,6 +546,10 @@ class CardPackManifest {
   /// Optional constructed formats declared by this pack.
   final List<GameFormat> formats;
 
+  /// Ways to learn the game with the cards of this pack. They take the place of
+  /// the built-in ones.
+  final List<LearningPath> learning;
+
   /// Encodes this manifest to JSON.
   Map<String, Object?> toJson() => {
     'packId': packId,
@@ -546,6 +561,8 @@ class CardPackManifest {
     if (bannedBaseIds.isNotEmpty) 'bannedBaseIds': bannedBaseIds.toList(),
     if (restrictedBaseIds.isNotEmpty) 'restrictedBaseIds': restrictedBaseIds,
     if (formats.isNotEmpty) 'formats': [for (final f in formats) f.toJson()],
+    if (learning.isNotEmpty)
+      'learning': [for (final path in learning) path.toJson()],
   };
 }
 
@@ -623,6 +640,7 @@ class CardCatalog {
             bannedBaseIds: banned,
             restrictedBaseIds: restricted,
             formats: formats,
+            learning: [for (final pack in manifests) ...pack.learning],
           );
 
     return CardCatalog._(

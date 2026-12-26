@@ -271,6 +271,75 @@ void main() {
     expect(again.problems(catalog), isEmpty);
   });
 
+  group('a card pack with learning paths', () {
+    LearningPath path(String id, {List<String> rivals = const []}) =>
+        LearningPath(
+          id: id,
+          deck: buildStarterDeck(.red),
+          upgrades: [if (rivals.isNotEmpty) trade('EX01-010', 'EX01-009')],
+          rivals: rivals,
+        );
+    CardPackManifest parse(List<Object?> learning) => CardPackManifest.parse(
+      jsonEncode({
+        ...buildStarterPackManifest().toJson(),
+        'learning': learning,
+      }),
+    );
+
+    test('takes the place of the built-in ones', () {
+      final pack = parse([path('mine').toJson()]);
+      final merged = CardCatalog.merge([
+        pack,
+        CardPackManifest(
+          packId: 'more',
+          name: 'More',
+          version: '1',
+          cards: const [],
+          learning: [path('mine'), path('other')],
+        ),
+      ]);
+      expect(learningPathsOf(CardCatalog.fromManifest(pack)), pack.learning);
+      expect(
+        LearningCourse(
+          merged,
+          learningPathsOf(merged),
+        ).plans.map((plan) => plan.path.id),
+        ['mine', 'other'],
+      );
+      expect(
+        jsonEncode(CardPackManifest.fromJson(pack.toJson()).toJson()),
+        jsonEncode(pack.toJson()),
+      );
+      expect(learningPathsOf(catalog), hasLength(6));
+    });
+
+    test('says what is wrong with them', () {
+      final wrong = <String, List<Object?>>{
+        'Two learning paths': [path('a').toJson(), path('a').toJson()],
+        'Learning path "a/b"': [path('a/b').toJson()],
+        'no rival "gone"': [
+          path('a', rivals: ['gone']).toJson(),
+        ],
+        'field type': [
+          {'id': 'a'},
+        ],
+        'manifest': [3],
+      };
+      for (final MapEntry(key: message, value: learning) in wrong.entries) {
+        expect(
+          () => parse(learning),
+          throwsA(
+            isA<FormatException>().having(
+              (error) => error.message,
+              'message',
+              contains(message),
+            ),
+          ),
+        );
+      }
+    });
+  });
+
   group('progress', () {
     final red = course.planOf('red')!;
 

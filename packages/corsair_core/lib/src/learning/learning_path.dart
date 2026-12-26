@@ -52,6 +52,27 @@ class LearningUpgrade {
   };
 }
 
+/// What is wrong with [paths] for the cards of [catalog], or `null`.
+String? learningProblem(List<LearningPath> paths, CardCatalog catalog) {
+  final ids = <String>{};
+  for (final path in paths) {
+    if (!ids.add(path.id)) {
+      return 'Two learning paths are called "${path.id}".';
+    }
+    if (path.problems(catalog).firstOrNull case final problem?) {
+      return 'Learning path "${path.id}": $problem';
+    }
+  }
+  for (final path in paths) {
+    for (final rival in path.rivals) {
+      if (!ids.contains(rival)) {
+        return 'Learning path "${path.id}": There is no rival "$rival".';
+      }
+    }
+  }
+  return null;
+}
+
 /// A way to learn the game with one deck: which deck to grow, and how to
 /// improve it afterwards. [LearningPlan] splits it into steps.
 @immutable

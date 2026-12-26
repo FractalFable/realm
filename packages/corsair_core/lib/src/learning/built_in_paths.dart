@@ -3,6 +3,13 @@ import '../deck.dart';
 import '../starter_pack.dart';
 import 'learning_path.dart';
 
+/// How to learn with the cards of [catalog]: the paths of its packs, or the
+/// built-in ones if no pack brings any.
+List<LearningPath> learningPathsOf(CardCatalog catalog) =>
+    catalog.manifest.learning.isEmpty
+    ? buildLearningPaths()
+    : catalog.manifest.learning;
+
 /// A path for each color, which grows its starter deck and then improves it
 /// with the second built-in pack.
 ///

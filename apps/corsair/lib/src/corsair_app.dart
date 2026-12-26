@@ -42,8 +42,6 @@ export 'routes.dart'
 /// [RealmNavBar].
 const double corsairMediumBreakpoint = 600;
 
-/// Where the unfinished match of the learning path is kept.
-
 /// Root Flutter shell for the Corsair online card battle simulator.
 ///
 /// Wires shared repositories, feature cubits, adaptive navigation,
@@ -325,7 +323,7 @@ class _CorsairAppState extends State<CorsairApp> {
   }
 
   LearningCubit _newLearningCubit(CardCatalog catalog) => LearningCubit(
-    course: LearningCourse(catalog, buildLearningPaths()),
+    course: LearningCourse(catalog, learningPathsOf(catalog)),
     store: LearningStore(_modeStorage),
   );
 
