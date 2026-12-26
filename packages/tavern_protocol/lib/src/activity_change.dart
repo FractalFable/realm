@@ -3,6 +3,7 @@ import 'package:tavern_core/tavern_core.dart';
 
 import 'happy_hours.dart';
 import 'json_fields.dart';
+import 'tables.dart';
 
 /// What somebody changed about something.
 enum ChangedPart {
@@ -24,12 +25,14 @@ enum ChangedPart {
   range,
 
   /// What a group has in it, with prices.
-  options;
+  options,
 
-  /// Parses a [ChangedPart] from its [name].
-  static ChangedPart fromName(String name) =>
-      values.asNameMap()[name] ??
-      (throw ArgumentError.value(name, 'parts', 'Unknown ChangedPart.'));
+  /// The venue's main color.
+  color,
+  tagline,
+  timeZone,
+  weatherPlace,
+  weatherSource,
 }
 
 /// More about a change that somebody made. The server stores it as JSON and
@@ -57,11 +60,30 @@ class ActivityChangeDto({
 
   /// The happy hour as it is since then, or as it was before it went away.
   final HappyHourDto? happyHour,
+
+  /// The feature that somebody turned on or off, or changed.
+  final TavernFeature? feature,
+
+  /// The venue, as it is called since then.
+  final String? name,
+
+  /// What it was called before, if that changed.
+  final String? oldName,
+
+  /// The table, as it is called since then.
+  final GuestTableDto? table,
+
+  /// What it was called before, if that changed.
+  final GuestTableDto? oldTable,
+
+  /// The dates of special days that are new, different, or gone.
+  List<DateTime> days = const [],
 }) {
-  /// Decodes an [ActivityChangeDto] from JSON.
+  /// Decodes an [ActivityChangeDto] from JSON. Leaves out parts and features
+  /// that only a newer server knows, so that the rest stays readable.
   factory ActivityChangeDto.fromJson(Map<String, Object?> json) {
-    T? optional<T>(String key, T Function(Map<String, Object?> json) decode) =>
-        switch (field<Map<String, Object?>?>(json, key)) {
+    T? optional<S, T>(String key, T Function(S value) decode) =>
+        switch (field<S?>(json, key)) {
           null => null,
           final value => decode(value),
         };
@@ -70,23 +92,43 @@ class ActivityChangeDto({
       oldItem: optional('oldItem', LocalizedText.fromJson),
       price: optional('price', Money.fromJson),
       oldPrice: optional('oldPrice', Money.fromJson),
-      parts: listFieldOrEmpty(json, 'parts', ChangedPart.fromName).toSet(),
-      counts: optional(
-        'counts',
-        (counts) => (
-          added: field(counts, 'added'),
-          changed: field(counts, 'changed'),
-          removed: field(counts, 'removed'),
-        ),
-      ),
+      parts: {
+        for (final name in listFieldOrEmpty<String, String>(
+          json,
+          'parts',
+          (it) => it,
+        ))
+          ?ChangedPart.values.asNameMap()[name],
+      },
+      counts: optional('counts', _countsOf),
       happyHour: optional('happyHour', HappyHourDto.fromJson),
+      feature: TavernFeature.values
+          .asNameMap()[field<String?>(json, 'feature')],
+      name: field(json, 'name'),
+      oldName: field(json, 'oldName'),
+      table: optional('table', GuestTableDto.fromJson),
+      oldTable: optional('oldTable', GuestTableDto.fromJson),
+      days: listFieldOrEmpty(json, 'days', _dateOf),
     );
   }
+
+  static ({int added, int changed, int removed}) _countsOf(
+    Map<String, Object?> json,
+  ) => (
+    added: field(json, 'added'),
+    changed: field(json, 'changed'),
+    removed: field(json, 'removed'),
+  );
+
+  static DateTime _dateOf(String text) => dateField({'days': text}, 'days');
 
   /// What is different, in the order of [ChangedPart].
   final Set<ChangedPart> parts = Set.unmodifiable(
     ChangedPart.values.where(parts.contains),
   );
+
+  /// The first one first.
+  final List<DateTime> days = List.unmodifiable([...days]..sort());
 
   /// Serializes this to JSON.
   Map<String, Object?> toJson() => {
@@ -98,6 +140,12 @@ class ActivityChangeDto({
     if (counts case (:final added, :final changed, :final removed)?)
       'counts': {'added': added, 'changed': changed, 'removed': removed},
     'happyHour': ?happyHour?.toJson(),
+    'feature': ?feature?.name,
+    'name': ?name,
+    'oldName': ?oldName,
+    'table': ?table?.toJson(),
+    'oldTable': ?oldTable?.toJson(),
+    if (days.isNotEmpty) 'days': [for (final day in days) dateText(day)],
   };
 
   @override
@@ -109,7 +157,13 @@ class ActivityChangeDto({
       other.oldPrice == oldPrice &&
       listEquals([...other.parts], [...parts]) &&
       other.counts == counts &&
-      other.happyHour == happyHour;
+      other.happyHour == happyHour &&
+      other.feature == feature &&
+      other.name == name &&
+      other.oldName == oldName &&
+      other.table == table &&
+      other.oldTable == oldTable &&
+      listEquals(other.days, days);
 
   @override
   int get hashCode => Object.hash(
@@ -120,6 +174,10 @@ class ActivityChangeDto({
     Object.hashAll(parts),
     counts,
     happyHour,
+    feature,
+    name,
+    table,
+    Object.hashAll(days),
   );
 
   @override

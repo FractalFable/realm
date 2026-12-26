@@ -21,14 +21,25 @@ void registerBrandingEndpoints(
   Future<ApiResult<EmptyPayload>> done(Future<ApiResult<void>> change) async =>
       (await change).map((_) => const EmptyPayload());
   app
-    ..handleAs(saveBranding, admin, (_, _, body) => done(branding.save(body)))
+    ..handleAs(
+      saveBranding,
+      admin,
+      (_, current, body) =>
+          done(branding.save(body, by: current.details.accountId)),
+    )
     ..handleAs(
       setLogo,
       admin,
-      (_, _, body) => done(branding.setLogo(body)),
+      (_, current, body) =>
+          done(branding.setLogo(body, by: current.details.accountId)),
       maxBodyBytes: _maxUpload,
     )
-    ..handleAs(deleteLogo, admin, (_, _, _) => done(branding.deleteLogo()))
+    ..handleAs(
+      deleteLogo,
+      admin,
+      (_, current, _) =>
+          done(branding.deleteLogo(by: current.details.accountId)),
+    )
     ..get(logoRoute, (request) async {
       if (!logoReads.allow(request)) {
         return _noLogo(429, 'rateLimited', 'Too many requests.');

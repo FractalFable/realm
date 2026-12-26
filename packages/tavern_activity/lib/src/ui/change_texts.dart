@@ -1,3 +1,4 @@
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import 'activity_strings.dart';
@@ -13,6 +14,8 @@ extension ChangeTexts on ActivityStrings {
   String whatChanged(ActivityKind kind, ActivityChangeDto? change) {
     final item = change?.item?.resolve(name) ?? '?';
     final off = change?.happyHour?.percentOff ?? '?';
+    final feature = _feature(change?.feature);
+    final table = _table(change?.table);
     return switch (kind) {
       .menuItemAdded => _in(
         'Added to the menu: $item',
@@ -65,18 +68,55 @@ extension ChangeTexts on ActivityStrings {
         'Happy hour deleted: $off% off',
         'Srečne urice izbrisane: $off % popusta',
       ),
+      .featureOn => _in('Turned on: $feature', 'Vklopljeno: $feature'),
+      .featureOff => _in('Turned off: $feature', 'Izklopljeno: $feature'),
+      .featureChanged => _in('Changed: $feature', 'Spremenjeno: $feature'),
+      .brandingChanged => _in(
+        'Branding changed: ${change?.name ?? '?'}',
+        'Podoba lokala spremenjena: ${change?.name ?? '?'}',
+      ),
+      .logoChanged => _in('New logo', 'Nov logotip'),
+      .logoDeleted => _in('Logo removed', 'Logotip odstranjen'),
+      .weeklyHoursChanged => _in(
+        'Opening hours of the normal week changed',
+        'Delovni čas običajnega tedna spremenjen',
+      ),
+      .specialDaysChanged => _in(
+        'Opening hours of special days changed',
+        'Delovni čas posebnih dni spremenjen',
+      ),
+      .tableAdded => _in('Table added: $table', 'Miza dodana: $table'),
+      .tableChanged => _in('Table changed: $table', 'Miza spremenjena: $table'),
+      .tableDeleted => _in('Table deleted: $table', 'Miza izbrisana: $table'),
+      .tableCodeRenewed => _in(
+        'New QR code for table $table',
+        'Nova koda QR za mizo $table',
+      ),
+      .floorPlanChanged => _in('Floor plan changed', 'Tloris spremenjen'),
+      .venueCodeRenewed => _in('New code for guests', 'Nova koda za goste'),
+      .tillChanged => _in(
+        'Till settings changed',
+        'Nastavitve blagajne spremenjene',
+      ),
       _ => kind.name, // ActivityStrings.what has a text for the rest.
     };
   }
 
   /// Says more about [change], one line each.
   List<String> moreAbout(ActivityChangeDto change) {
-    final oldName = change.oldItem?.resolve(name);
-    // Only the name in another language may be different.
+    final oldName =
+        change.oldItem?.resolve(name) ??
+        change.oldName ??
+        (change.oldTable == null ? null : _table(change.oldTable));
+    // On the menu, only the name in another language may be different.
     final isRenamed = oldName != null && oldName != change.item?.resolve(name);
     final others = [
       for (final part in change.parts)
-        if (!(part == .name && isRenamed) && part != .price) _part(part),
+        if (!(part == .name && isRenamed) && part != .price)
+          if (part == .name && change.item == null)
+            _in('name', 'ime')
+          else
+            _part(part),
     ];
     return [
       if (isRenamed) _in('Before: $oldName', 'Prej: $oldName'),
@@ -91,6 +131,7 @@ extension ChangeTexts on ActivityStrings {
         ),
         (null, _) => null,
       },
+      if (change.days.isNotEmpty) _days(change.days),
       if (others.isNotEmpty)
         _in(
           'Changed: ${others.join(', ')}',
@@ -111,7 +152,42 @@ extension ChangeTexts on ActivityStrings {
     .station => _in('who makes it', 'kdo pripravi'),
     .range => _in('how many to pick', 'koliko jih gost izbere'),
     .options => _in('what to pick from', 'med čim gost izbira'),
+    .color => _in('color', 'barva'),
+    .tagline => _in('tagline', 'slogan'),
+    .timeZone => _in('time zone', 'časovni pas'),
+    .weatherPlace => _in('place', 'kraj'),
+    .weatherSource => _in('weather service', 'vremenska služba'),
   };
+
+  String _table(GuestTableDto? table) =>
+      [table?.name ?? '?', ?table?.zone].join(', ');
+
+  /// As the settings call it.
+  String _feature(TavernFeature? feature) => switch (feature) {
+    null => '?',
+    .onlineOrdering => _in('Ordering at the table', 'Naročanje pri mizi'),
+    .takeaway => _in('Takeaway', 'Za s seboj'),
+    .venueCode => _in('Venue code', 'Koda lokala'),
+    .reservations => _in('Reservations', 'Rezervacije'),
+    .songRequests => _in('Song requests', 'Glasbene želje'),
+    .itemOptions => _in('Choices and extras', 'Izbire in dodatki'),
+    .events => _in('Events and photos', 'Dogodki in fotografije'),
+    .trivia => _in('Quiz', 'Kviz'),
+    .weather => _in('Weather forecast', 'Vremenska napoved'),
+    .lateChecklists => _in('Late checklists', 'Zamujena opravila'),
+    .happyHour => _in('Happy hour', 'Srečne urice'),
+  };
+
+  /// The first few of [days], because an admin can change many at once.
+  String _days(List<DateTime> days) {
+    const most = 5;
+    final shown = [for (final date in days.take(most)) day(date, DateTime(0))]
+        .join(', ');
+    final more = days.length - most;
+    return more > 0
+        ? _in('$shown and $more more', '$shown in še $more')
+        : shown;
+  }
 
   String? _counts(({int added, int changed, int removed}) counts) {
     final parts = [

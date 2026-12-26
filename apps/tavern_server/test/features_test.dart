@@ -248,11 +248,15 @@ void main() {
     expect((await start()).now, _settings());
   });
 
+  Future<String> boss() async =>
+      (await venue.database.staff.list()).members.first.accountId;
+
   test('a decision keeps the details that the settings had then', () async {
     final before = await start(_settings(timeZone: 'UTC', place: _london));
     for (final feature in [TavernFeature.takeaway, TavernFeature.weather]) {
       final result = await before.change(
         ChangeFeatureRequest(feature: feature, isOn: true),
+        by: await boss(),
       );
       expect(result.isOk, isTrue);
     }
@@ -298,6 +302,36 @@ void main() {
     expect((await start()).now.weatherPlace, _london);
   });
 
+  test('the activity log says who changed what', () async {
+    Future<List<(ActivityKind, String?, ActivityChangeDto?)>> log() async => [
+      for (final entry in (await venue.boss.call(
+        getActivityLog,
+        const ActivityLogRequest(group: .settings),
+      )).valueOrNull!.entries)
+        (entry.kind, entry.by, entry.change),
+    ];
+    await change(.weather); // Refused, because it needs a place.
+    await change(.weather, place: _london);
+    await change(.weather, place: _london); // As it was.
+    await change(.weather, source: .arso);
+    await change(.weather, isOn: false);
+    ActivityChangeDto weather([Set<ChangedPart> parts = const {}]) =>
+        ActivityChangeDto(feature: .weather, parts: parts);
+    expect(await log(), [
+      (ActivityKind.featureOff, 'boss@example.com', weather()),
+      (
+        ActivityKind.featureChanged,
+        'boss@example.com',
+        weather(const {.weatherSource}),
+      ),
+      (
+        ActivityKind.featureOn,
+        'boss@example.com',
+        weather(const {.weatherPlace}),
+      ),
+    ]);
+  });
+
   test('a weather service that the server cannot use stays off', () async {
     await change(.weather, place: _london);
     final moved = await start(_settings(usable: {.arso}));
@@ -305,6 +339,7 @@ void main() {
     expect(moved.capabilities.weatherEnabled, isFalse);
     final refused = await moved.change(
       const ChangeFeatureRequest(feature: .weather, isOn: true),
+      by: await boss(),
     );
     expect(refused.errorOrNull!.fieldErrors, contains('weatherSource'));
     final result = await moved.change(
@@ -313,6 +348,7 @@ void main() {
         isOn: true,
         weatherSource: .arso,
       ),
+      by: await boss(),
     );
     expect(result.isOk, isTrue);
     expect(moved.weather, isNotNull);
@@ -370,7 +406,7 @@ void main() {
       ..loseAnswer = true
       ..isAway = true;
     await expectLater(
-      service.change(request),
+      service.change(request, by: 'ana'),
       throwsA(isA<StateError>().having((e) => e.message, 'why', 'lost')),
     );
     expect(service.capabilities.triviaEnabled, isFalse);
@@ -554,7 +590,11 @@ class _Flaky implements FeatureRepository {
   }
 
   @override
-  Future<void> save(ChangeFeatureRequest change) async {
+  Future<void> save(
+    ChangeFeatureRequest change, {
+    required (ActivityKind, ActivityChangeDto)? noted,
+    required String by,
+  }) async {
     _switches[change.feature] = change.isOn;
     if (loseAnswer) {
       throw StateError('lost');

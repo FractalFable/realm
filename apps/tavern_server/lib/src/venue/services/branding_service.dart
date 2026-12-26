@@ -7,10 +7,14 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import '../repositories/postgres_venue_repository.dart';
 import 'png.dart';
 
-/// Changes what the venue is called and how its apps look.
+/// Changes what the venue is called and how its apps look. The account `by` is
+/// who does it.
 class BrandingService(final PostgresVenueRepository _venue) {
   /// Changes the name, the color and the tagline.
-  Future<ApiResult<void>> save(SaveBrandingRequest request) async {
+  Future<ApiResult<void>> save(
+    SaveBrandingRequest request, {
+    required String by,
+  }) async {
     final name = normalizeVenueName(request.name);
     final tagline = switch (request.tagline) {
       null => null,
@@ -29,12 +33,16 @@ class BrandingService(final PostgresVenueRepository _venue) {
       name: name,
       primaryColorArgb: request.primaryColorArgb,
       tagline: tagline,
+      by: by,
     );
     return const Ok(null);
   }
 
   /// Gives the venue a logo, without what the file says besides the picture.
-  Future<ApiResult<void>> setLogo(SetLogoRequest request) async {
+  Future<ApiResult<void>> setLogo(
+    SetLogoRequest request, {
+    required String by,
+  }) async {
     final logo = cleanPng(request.logo);
     if (logo == null ||
         logo.width > maxLogoSide ||
@@ -42,13 +50,13 @@ class BrandingService(final PostgresVenueRepository _venue) {
         logo.file.length > maxLogoBytes) {
       return _refuse(const {'logo': 'invalid'});
     }
-    await _venue.setLogo(logo.file);
+    await _venue.setLogo(logo.file, by: by);
     return const Ok(null);
   }
 
   /// Leaves the venue without a logo.
-  Future<ApiResult<void>> deleteLogo() async {
-    await _venue.deleteLogo();
+  Future<ApiResult<void>> deleteLogo({required String by}) async {
+    await _venue.deleteLogo(by: by);
     return const Ok(null);
   }
 
