@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_texts/tavern_texts.dart';
 
 /// This package's texts. They move to `realm_l10n` once that package exists.
 enum EventsAdminStrings {
@@ -37,16 +38,19 @@ enum EventsAdminStrings {
   String get save => _pick('Save', 'Shrani');
   String get cancel => _pick('Cancel', 'Prekliči');
   String get hidden => _pick('Hidden from guests', 'Skrito gostom');
-  String get titleEn => _pick('Title in English', 'Naslov v angleščini');
-  String get titleSl => _pick('Title in Slovenian', 'Naslov v slovenščini');
-  String get descriptionEn => _pick(
-    'Description in English (optional)',
-    'Opis v angleščini (neobvezno)',
-  );
-  String get descriptionSl => _pick(
-    'Description in Slovenian (optional)',
-    'Opis v slovenščini (neobvezno)',
-  );
+
+  /// Label of the title in [language].
+  String titleIn(GuestLanguage language) =>
+      '${_pick('Title', 'Naslov')} ${_within(language)}';
+
+  /// Label of the description in [language].
+  String descriptionIn(GuestLanguage language) =>
+      '${_pick('Description', 'Opis')} ${_within(language)} '
+      '(${_pick('optional', 'neobvezno')})';
+
+  String _within(GuestLanguage language) =>
+      LanguageStrings.values.byName(name).within(language);
+
   String get day => _pick('Date', 'Datum');
   String get starts => _pick('Starts at', 'Začetek');
   String get ends => _pick('Ends at (optional)', 'Konec (neobvezno)');

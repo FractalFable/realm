@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_texts/tavern_texts.dart';
 
 import '../cubit/menu_admin_cubit.dart';
 import 'menu_admin_strings.dart';
@@ -56,7 +57,7 @@ class _GroupDialog extends StatefulWidget {
 }
 
 class _GroupDialogState extends State<_GroupDialog> {
-  late final _languages = languagesOf(widget.menu);
+  late final _languages = menuLanguages(widget.menu);
   late final _name = TextEditors(widget.group?.name);
   late final _currency = CurrencyEditor(widget.menu.currencyCode);
   late int _min = widget.group?.min ?? 1;
@@ -133,11 +134,11 @@ class _GroupDialogState extends State<_GroupDialog> {
       send: _send,
       fields: [
         ...nameFields(strings, _name, languages: _languages),
-        if (_languages.length < GuestLanguage.values.length)
-          MoreLanguages(
-            shown: _languages,
-            onAdd: (language) => setState(() => _languages.add(language)),
-          ),
+        MoreLanguages(
+          prefix: 'tavern_menu_admin',
+          shown: _languages,
+          onAdd: (language) => setState(() => _languages.add(language)),
+        ),
         _count(
           id: 'min',
           label: strings.atLeast,

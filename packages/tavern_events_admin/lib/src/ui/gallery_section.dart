@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_texts/tavern_texts.dart';
 
 import '../cubit/events_admin_cubit.dart';
 import '../photos/photo_picker.dart';
@@ -34,6 +35,7 @@ class _GalleryForm extends StatefulWidget {
 }
 
 class _GalleryFormState extends State<_GalleryForm> {
+  late final _languages = widget.cubit.languages;
   late final _title = TextEditors(widget.gallery?.title);
   late bool _isPublished = widget.gallery?.isPublished ?? true;
 
@@ -58,7 +60,12 @@ class _GalleryFormState extends State<_GalleryForm> {
         ),
       ),
       fields: [
-        ...titleFields(strings, _title),
+        ...titleFields(strings, _title, languages: _languages),
+        MoreLanguages(
+          prefix: 'tavern_events_admin',
+          shown: _languages,
+          onAdd: (language) => setState(() => _languages.add(language)),
+        ),
         PublishedSwitch(
           value: _isPublished,
           onChanged: (value) => setState(() => _isPublished = value),

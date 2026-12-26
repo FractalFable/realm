@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_texts/tavern_texts.dart';
 
 /// This package's texts. They move to `realm_l10n` once that package exists.
 enum MenuAdminStrings {
@@ -32,7 +33,6 @@ enum MenuAdminStrings {
         'switch instead.',
     deleteCategoryQuestion: 'The empty category disappears from the menu.',
     notEmpty: 'Delete the items in this category first, or edit them to move them to another one.',
-    moreLanguages: 'More languages for guests. Where a text is missing, they see it in English, or in another language that it has.',
     category: 'Category',
     station: 'Made by',
     bar: 'Bar',
@@ -126,7 +126,6 @@ enum MenuAdminStrings {
         'uporabite stikalo.',
     deleteCategoryQuestion: 'Prazna kategorija bo izginila z menija.',
     notEmpty: 'Najprej izbrišite izdelke v tej kategoriji ali jih z urejanjem prestavite v drugo.',
-    moreLanguages: 'Več jezikov za goste. Kjer besedilo manjka, ga vidijo v angleščini ali v drugem jeziku, v katerem obstaja.',
     category: 'Kategorija',
     station: 'Pripravi',
     bar: 'Točilnica',
@@ -219,7 +218,6 @@ enum MenuAdminStrings {
     required this.deleteQuestion,
     required this.deleteCategoryQuestion,
     required this.notEmpty,
-    required this.moreLanguages,
     required this.category,
     required this.station,
     required this.bar,
@@ -294,7 +292,6 @@ enum MenuAdminStrings {
   final String deleteQuestion;
   final String deleteCategoryQuestion;
   final String notEmpty;
-  final String moreLanguages;
   final String category;
 
   /// Asks who makes the items of a category.
@@ -359,38 +356,18 @@ enum MenuAdminStrings {
 
   /// Label of the name in [language].
   String nameIn(GuestLanguage language) => switch (this) {
-    en => 'Name in ${_english(language)}',
-    sl => 'Ime v ${_slovenian(language)}i',
+    en => 'Name ${_within(language)}',
+    sl => 'Ime ${_within(language)}',
   };
 
   /// Label of the description in [language].
   String descriptionIn(GuestLanguage language) => switch (this) {
-    en => 'Description in ${_english(language)} (optional)',
-    sl => 'Opis v ${_slovenian(language)}i (neobvezno)',
+    en => 'Description ${_within(language)} (optional)',
+    sl => 'Opis ${_within(language)} (neobvezno)',
   };
 
-  /// Label of the button that shows the fields for [language].
-  String addLanguage(GuestLanguage language) => switch (this) {
-    en => 'Add ${_english(language)}',
-    sl => 'Dodaj ${_slovenian(language)}o',
-  };
-
-  static String _english(GuestLanguage language) => switch (language) {
-    .en => 'English',
-    .sl => 'Slovenian',
-    .de => 'German',
-    .it => 'Italian',
-    .hr => 'Croatian',
-  };
-
-  /// Without its ending.
-  static String _slovenian(GuestLanguage language) => switch (language) {
-    .en => 'angleščin',
-    .sl => 'slovenščin',
-    .de => 'nemščin',
-    .it => 'italijanščin',
-    .hr => 'hrvaščin',
-  };
+  String _within(GuestLanguage language) =>
+      LanguageStrings.values.byName(name).within(language);
 
   /// Formats [money] the way this language writes it.
   String formatPrice(Money money) => NumberFormat.simpleCurrency(

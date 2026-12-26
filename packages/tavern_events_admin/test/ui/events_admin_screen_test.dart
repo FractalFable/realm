@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_events_admin/src/ui/events_admin_strings.dart';
 import 'package:tavern_events_admin/tavern_events_admin.dart';
 
@@ -79,6 +80,32 @@ void main() {
         photo: samplePhoto,
       ),
     );
+  });
+
+  testWidgets('takes texts in more languages, and offers those in use', (
+    tester,
+  ) async {
+    await pumpEvents(tester, repository);
+    await tap(tester, 'open_quiz');
+    expect(control('title_de_field'), findsNothing);
+    await tap(tester, 'add_de');
+    expect(control('add_de'), findsNothing);
+    await tester.enterText(control('title_de_field'), 'Quizabend');
+    await tester.enterText(control('description_de_field'), 'x' * 1001);
+    await tap(tester, 'save_button');
+    expect(find.text('Enter up to 1000 characters.'), findsOneWidget);
+    await tester.enterText(control('description_de_field'), 'Zu fünft.');
+    await tap(tester, 'save_button');
+    expect(
+      repository.events[1].title,
+      LocalizedText(const {'en': 'Pub quiz', 'sl': 'Kviz', 'de': 'Quizabend'}),
+    );
+    expect(repository.events[1].description?.resolve('de'), 'Zu fünft.');
+
+    // The venue writes German now, so the next form has it from the start.
+    await tap(tester, 'add_button');
+    expect(find.text('Title in German'), findsOneWidget);
+    expect(control('title_it_field'), findsNothing);
   });
 
   testWidgets('refuses what the server would', (tester) async {

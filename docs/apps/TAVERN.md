@@ -8,6 +8,7 @@
 
 - `packages/tavern_core` — Pure-Dart pub/restaurant domain primitives (re-exports `VenueBranding`, `VenueConfig`, `VenueCapabilities`, `VenueBootstrap`, `HostingMode` alongside `Money` integer minor units, `LocalizedText` for `en`/`sl`, and unguessable `TableCode`).
 - `packages/tavern_protocol` & `packages/tavern_<feature>` — Tavern pure-Dart shared DTOs, typed `Endpoint` constants, and feature modules (`lib/src/ui/`, `cubit/`, `repositories/`).
+- `packages/tavern_texts` — The form fields with which admins write a text in every guest language. Shared by the features that need them.
 - `apps/tavern_staff` — Responsive Flutter web app for venue staff and managers (live order board, bills, order status updates, menu management, venue branding & BYOK settings, optional A2UI staff copilot).
 - `apps/tavern_guest` — Responsive Flutter web app for guests (QR `/t/<table-code>` menu, cart, order placement, order status, table reservations, optional A2UI menu/pairing discovery).
 - `apps/tavern_server` — Relic 2 API built on `realm_server_kit`, PostgreSQL persistence, WebSocket live updates, Besteron online payments, `eBlagajna` (`posFiscal`) receipts, and BYOK LLM proxy.

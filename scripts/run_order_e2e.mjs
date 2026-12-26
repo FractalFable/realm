@@ -445,10 +445,13 @@ async function publishEvents(staff) {
   await staff.type('tavern_events_admin_title_sl_field', 'Kviz');
   await staff.type('tavern_events_admin_starts_field', '23:59');
   await staff.type('tavern_events_admin_description_en_field', 'Teams of up to six.');
+  await staff.tap('tavern_events_admin_add_de');
+  await staff.type('tavern_events_admin_title_de_field', 'Quizabend');
   await page.screenshot({ path: join(outDir, 'event_form.png') });
   await staff.tap('tavern_events_admin_save_button');
   await staff.sees('Quiz night');
-  const [{ id }] = (await events()).events;
+  const [{ id, title }] = (await events()).events;
+  if (title.de !== 'Quizabend') throw new Error(`staff: the event is called ${JSON.stringify(title)}`);
   await staff.tap(`tavern_events_admin_menu_${id}`);
   await (await choose('tavern_events_admin_choosePhoto')).setFiles(photo);
   await staff.tap('tavern_events_admin_add_gallery');

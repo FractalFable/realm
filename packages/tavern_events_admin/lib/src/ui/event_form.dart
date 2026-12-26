@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_texts/tavern_texts.dart';
 
 import '../cubit/events_admin_cubit.dart';
 import 'events_admin_controls.dart';
@@ -24,6 +25,7 @@ Future<void> editEvent(
     builder: (_) => _EventForm(
       event: event,
       now: now,
+      languages: cubit.languages,
       send: (request) => cubit.change((events) => events.saveEvent(request)),
     ),
   );
@@ -33,11 +35,13 @@ class _EventForm extends StatefulWidget {
   const _EventForm({
     required this.event,
     required this.now,
+    required this.languages,
     required this.send,
   });
 
   final EventDto? event;
   final DateTime now;
+  final Set<GuestLanguage> languages;
   final Future<ApiResult<void>> Function(SaveEventRequest request) send;
 
   @override
@@ -45,6 +49,7 @@ class _EventForm extends StatefulWidget {
 }
 
 class _EventFormState extends State<_EventForm> {
+  late final _languages = {...widget.languages};
   late final _title = TextEditors(widget.event?.title);
   late final _description = TextEditors(widget.event?.description);
   late final _starts = TextEditingController(text: widget.event?.time.starts);
@@ -94,7 +99,12 @@ class _EventFormState extends State<_EventForm> {
       title: widget.event == null ? strings.addEvent : strings.editEvent,
       send: _send,
       fields: [
-        ...titleFields(strings, _title),
+        ...titleFields(strings, _title, languages: _languages),
+        MoreLanguages(
+          prefix: 'tavern_events_admin',
+          shown: _languages,
+          onAdd: (language) => setState(() => _languages.add(language)),
+        ),
         eventsControl(
           'day_button',
           (key) => OutlinedButton.icon(
@@ -119,7 +129,7 @@ class _EventFormState extends State<_EventForm> {
                 ? null
                 : strings.invalidTime,
           ),
-        ...descriptionFields(strings, _description),
+        ...descriptionFields(strings, _description, languages: _languages),
         PublishedSwitch(
           value: _isPublished,
           onChanged: (value) => setState(() => _isPublished = value),
