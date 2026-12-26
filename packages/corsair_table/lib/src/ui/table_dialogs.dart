@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'action_log_sheet.dart';
+import 'card_art.dart';
 import 'card_tile.dart';
 
 /// Opens a dialog inspecting [definition] and optional live [instance] stats,
@@ -272,6 +273,7 @@ Future<void> showTrashViewerDialog(
   required String title,
   required List<CardInstance> cards,
   required CardCatalog catalog,
+  CardArtBuilder? artBuilder,
 }) => showRealmDialog<void>(
   context: context,
   builder: (dialogContext) {
@@ -309,6 +311,7 @@ Future<void> showTrashViewerDialog(
                             resourceLabel: catalog.manifest.resourceLabel,
                             instance: card,
                             compact: true,
+                            artBuilder: artBuilder,
                             onTap: () => showCardInspectorDialog(
                               dialogContext,
                               definition: def,

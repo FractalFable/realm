@@ -2,6 +2,8 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'card_art.dart';
+
 /// Maps a [CardColor] to a decorative banner accent color.
 Color cardColorAccent(CardColor color, Brightness brightness) {
   final isDark = brightness == .dark;
@@ -25,6 +27,25 @@ String cardKeywordLabel(CardKeyword keyword) => switch (keyword) {
   .steadfast => 'Steadfast',
 };
 
+/// What the player can do with a highlighted card. Shown as a sign and a word,
+/// so that nobody has to tell it from the color of the border alone.
+enum CardCue {
+  play('Play', RealmIcons.play, 'playable'),
+  counter('Counter', RealmIcons.shieldCheck, 'can counter'),
+  attack('Ready', RealmIcons.sword, 'can attack'),
+  target('Target', RealmIcons.crosshair, 'legal target'),
+  block('Block', RealmIcons.shield, 'can block'),
+  charge('Attach', RealmIcons.lightning, 'can take a token'),
+  chosen('Chosen', RealmIcons.check);
+
+  const CardCue(this.label, this.icon, [this.semantics]);
+
+  /// The word and the sign on the card, and what screen readers say.
+  final String label;
+  final IconData icon;
+  final String? semantics;
+}
+
 /// Self-contained board or hand card tile rendered directly from
 /// [CardDefinition] and [CardInstance].
 class BoardCardTile extends StatelessWidget {
@@ -37,6 +58,10 @@ class BoardCardTile extends StatelessWidget {
     this.effectiveCost,
     this.grantedKeywords = const {},
     this.compact = false,
+    this.width,
+    this.slotWidth,
+    this.cue,
+    this.artBuilder,
     this.selected = false,
     this.highlighted = false,
     this.inBattle = false,
@@ -68,6 +93,22 @@ class BoardCardTile extends StatelessWidget {
 
   /// Whether to use compact dimensions for narrow viewports.
   final bool compact;
+
+  /// Draws the artwork where no [CardArtScope] is above, as in a dialog.
+  final CardArtBuilder? artBuilder;
+
+  /// How wide the upright card is, instead of the usual size.
+  final double? width;
+
+  /// The room beside each other for this card. A rested card lies on its side
+  /// and gets smaller if it is too long for this. As wide as the card if null.
+  final double? slotWidth;
+
+  /// What the player can do with it, while it is [highlighted].
+  final CardCue? cue;
+
+  /// How tall a card is that is [width] wide.
+  static double heightFor(double width) => (width * 1.24).roundToDouble();
 
   /// Whether this tile is currently selected by the user.
   final bool selected;
@@ -118,8 +159,20 @@ class BoardCardTile extends StatelessWidget {
     ];
     final hasPrintedAndGranted =
         definition.keywords.isNotEmpty && uniqueGranted.isNotEmpty;
-    final width = compact ? 92.0 : 114.0;
-    final height = compact ? 114.0 : 136.0;
+    final width = this.width ?? (compact ? 92.0 : 114.0);
+    final height = heightFor(width);
+    // The words grow with the card, which grows with the size of text.
+    final scale = width < 70
+        ? (width / 70).clamp(0.85, 1.0)
+        : (width / 92).clamp(1.0, 1.5);
+    final tight =
+        hasPrintedAndGranted ||
+        width < 88 && definition.keywords.length + uniqueGranted.length > 0;
+    final cue = selected
+        ? CardCue.chosen
+        : highlighted
+        ? this.cue
+        : null;
 
     final borderColor = selected
         ? colors.brand
@@ -158,19 +211,17 @@ class BoardCardTile extends StatelessWidget {
         'granted ${cardKeywordLabel(keyword)}',
       if (rested) 'rested',
       if (inBattle) 'in battle',
+      ?cue?.semantics,
       definition.id,
     ];
 
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       label: semanticsParts.join(', '),
       selected: selected ? true : null,
-      child: AnimatedRotation(
-        turns: rested ? 0.25 : 0.0,
-        duration: reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
+      child: _InSlot(
+        rested: rested,
+        width: slotWidth ?? width,
+        height: height,
         child: SizedBox(
           width: width,
           height: height,
@@ -178,6 +229,9 @@ class BoardCardTile extends StatelessWidget {
             decoration: BoxDecoration(
               color: backgroundColor,
               borderRadius: BorderRadius.circular(10),
+              boxShadow: [
+                BoxShadow(color: borderColor, blurRadius: borderWidth * 2),
+              ],
             ),
             child: DecoratedBox(
               position: .foreground,
@@ -196,12 +250,15 @@ class BoardCardTile extends StatelessWidget {
                         brightness: RealmStyle.of(context).brightness,
                       ),
                       Expanded(
-                        child: Padding(
-                          padding: EdgeInsets.all(compact ? 4 : 6),
-                          child: Column(
-                            crossAxisAlignment: .start,
+                        child: MediaQuery(
+                          data: MediaQuery.of(context)
+                              .copyWith(textScaler: .linear(scale)),
+                          child: _CardFace(
+                            art: CardArt(card: definition, builder: artBuilder),
+                            cue: cue,
                             children: [
                               Row(
+                                mainAxisAlignment: .spaceBetween,
                                 children: [
                                   if (definition.type == .leader)
                                     _StatPill(
@@ -241,7 +298,6 @@ class BoardCardTile extends StatelessWidget {
                                                 ? colors.leaf
                                                 : colors.ember),
                                     ),
-                                  const Spacer(),
                                   if (rested)
                                     _StatPill(
                                       key: const ValueKey(
@@ -279,31 +335,15 @@ class BoardCardTile extends StatelessWidget {
                                     ),
                                 ],
                               ),
-                              const SizedBox(height: 3),
                               Text(
                                 definition.name,
-                                maxLines: hasPrintedAndGranted ? 1 : 2,
-                                overflow: .ellipsis,
-                                style:
-                                    (compact
-                                            ? context.texts.tiny
-                                            : context.texts.small)
-                                        .copyWith(
-                                          color: foregroundColor,
-                                          fontWeight: .w600,
-                                          height: 1.15,
-                                        ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                definition.id,
-                                maxLines: 1,
+                                maxLines: tight ? 1 : 2,
                                 overflow: .ellipsis,
                                 style: context.texts.tiny.copyWith(
-                                  color: selected
-                                      ? colors.onBrandSoft
-                                      : colors.inkSoft,
-                                  fontSize: compact ? 9 : 10,
+                                  color: foregroundColor,
+                                  fontWeight: .w600,
+                                  fontSize: 11,
+                                  height: 1.1,
                                 ),
                               ),
                               if (definition.keywords.isNotEmpty) ...[
@@ -319,7 +359,8 @@ class BoardCardTile extends StatelessWidget {
                                         ? colors.onBrandSoft
                                         : colors.brand,
                                     fontWeight: .w600,
-                                    fontSize: compact ? 9 : 10,
+                                    fontSize: 9.5,
+                                    height: 1.1,
                                   ),
                                 ),
                               ],
@@ -363,7 +404,7 @@ class BoardCardTile extends StatelessWidget {
                                                         ? colors.ink
                                                         : colors.onEmberSoft,
                                                     fontWeight: .w700,
-                                                    fontSize: compact ? 8 : 9,
+                                                    fontSize: 8.5,
                                                     height: 1.1,
                                                   ),
                                             ),
@@ -373,7 +414,6 @@ class BoardCardTile extends StatelessWidget {
                                   ),
                                 ),
                               ],
-                              const Spacer(),
                               Row(
                                 children: [
                                   if (power != null)
@@ -401,13 +441,17 @@ class BoardCardTile extends StatelessWidget {
                                       )
                                     else
                                       Flexible(
-                                        child: Text(
-                                          '$power',
-                                          maxLines: 1,
-                                          overflow: .ellipsis,
-                                          style: context.texts.small.copyWith(
-                                            color: foregroundColor,
-                                            fontWeight: .w700,
+                                        child: FittedBox(
+                                          fit: .scaleDown,
+                                          child: Text(
+                                            '$power',
+                                            maxLines: 1,
+                                            style: context.texts.small.copyWith(
+                                              fontSize: 12,
+                                              height: 1.1,
+                                              color: foregroundColor,
+                                              fontWeight: .w700,
+                                            ),
                                           ),
                                         ),
                                       )
@@ -428,6 +472,10 @@ class BoardCardTile extends StatelessWidget {
                                   if (attachedEnergy > 0) ...[
                                     const SizedBox(width: 4),
                                     _StatPill(
+                                      key: const ValueKey(
+                                        'corsair_tile_energy_pill',
+                                      ),
+                                      icon: RealmIcons.lightning,
                                       label: '+$attachedEnergy',
                                       background: colors.brand,
                                       foreground: colors.onBrand,
@@ -447,6 +495,101 @@ class BoardCardTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Keeps a card inside its place on the table, also while it lies on its side.
+class const _InSlot({
+  required final bool rested,
+  required final double width,
+  required final double height,
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: height,
+    child: OverflowBox(
+      minWidth: 0,
+      minHeight: 0,
+      maxWidth: height,
+      maxHeight: height,
+      child: AnimatedRotation(
+        turns: rested ? 0.25 : 0.0,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: Transform.scale(
+          scale: rested && width < height ? width / height : 1,
+          child: child,
+        ),
+      ),
+    ),
+  );
+}
+
+/// The artwork with the first of [children] on it, and the others below.
+class const _CardFace({
+  required final Widget art,
+  required final CardCue? cue,
+  required final List<Widget> children,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        Expanded(
+          child: Stack(
+            fit: .expand,
+            children: [
+              art,
+              Positioned(
+                top: 3,
+                left: 3,
+                right: 3,
+                child: LayoutBuilder(
+                  builder: (_, box) => FittedBox(
+                    fit: .scaleDown,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minWidth: box.maxWidth),
+                      child: children.first,
+                    ),
+                  ),
+                ),
+              ),
+              if (cue case final cue?)
+                Positioned(
+                  bottom: 3,
+                  left: 3,
+                  right: 3,
+                  child: FittedBox(
+                    fit: .scaleDown,
+                    child: _StatPill(
+                      key: const ValueKey('corsair_tile_cue'),
+                      icon: cue.icon,
+                      label: cue.label,
+                      background: cue == .chosen ? colors.brand : colors.ember,
+                      foreground: cue == .chosen
+                          ? colors.onBrand
+                          : colors.ground,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(5, 3, 4, 3),
+          child: Column(
+            crossAxisAlignment: .start,
+            children: children.sublist(1),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -509,6 +652,8 @@ class _ColorStrip extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     height: 5,
     child: Row(
+      // Without this, the boxes have no height, and nobody sees them.
+      crossAxisAlignment: .stretch,
       children: [
         for (final color in colors)
           Expanded(
@@ -528,12 +673,14 @@ class _StatPill extends StatelessWidget {
     required this.background,
     required this.foreground,
     this.prefix,
+    this.icon,
     this.borderColor,
     this.flexibleLabel = false,
     super.key,
   });
 
   final String? prefix;
+  final IconData? icon;
   final String label;
   final Color background;
   final Color foreground;
@@ -554,13 +701,21 @@ class _StatPill extends StatelessWidget {
       overflow: .ellipsis,
       style: style,
     );
-    final content = prefix == null
+    final content = prefix == null && icon == null
         ? labelText
         : Row(
             mainAxisSize: .min,
             children: [
-              Text(prefix!, style: style),
-              if (flexibleLabel) Flexible(child: labelText) else labelText,
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: MediaQuery.textScalerOf(context).scale(10),
+                  color: foreground,
+                ),
+                const SizedBox(width: 2),
+              ],
+              if (prefix != null) Text(prefix!, style: style),
+              labelText,
             ],
           );
     return DecoratedBox(
@@ -571,7 +726,9 @@ class _StatPill extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-        child: content,
+        child: flexibleLabel
+            ? FittedBox(fit: .scaleDown, child: content)
+            : content,
       ),
     );
   }

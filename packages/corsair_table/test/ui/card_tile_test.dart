@@ -466,6 +466,30 @@ void main() {
     expect(find.text('+10'), findsOneWidget);
   });
 
+  testWidgets('the strip in the colors of the card can be seen', (
+    tester,
+  ) async {
+    final twoColors = CardDefinition(
+      id: 'TEST-DUO',
+      name: 'Example Pair',
+      type: .character,
+      colors: const {.red, .blue},
+      cost: 1,
+    );
+    await _pumpTile(
+      tester,
+      BoardCardTile(definition: twoColors, resourceLabel: 'Energy'),
+    );
+    for (final color in twoColors.colors) {
+      final part = find.byWidgetPredicate(
+        (widget) =>
+            widget is ColoredBox &&
+            widget.color == cardColorAccent(color, .light),
+      );
+      expect(tester.getSize(part), const Size(57, 5));
+    }
+  });
+
   for (final (brightness, seed, size) in const [
     (Brightness.light, 0xFF6B2D5C, Size(390, 844)),
     (Brightness.dark, 0xFF1B5E20, Size(1280, 800)),

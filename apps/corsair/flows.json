@@ -67,6 +67,8 @@
         "--tap",
         "corsair_hand_sheet_toggle",
         "--tap",
+        "corsair_hand_sheet_toggle",
+        "--tap",
         "corsair_combat_log",
         "--expect",
         "Action Log",

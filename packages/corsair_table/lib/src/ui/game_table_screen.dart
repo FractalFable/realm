@@ -11,8 +11,10 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
 import 'action_log_sheet.dart';
+import 'card_art.dart';
 import 'card_tile.dart';
 import 'table_dialogs.dart';
+import 'table_zones.dart';
 
 /// Drag payload for playmat drag-and-drop gestures.
 sealed class TableDragPayload {
@@ -191,8 +193,9 @@ Widget _draggableCard({
   required CardDefinition definition,
   required String resourceLabel,
   required CardInstance instance,
-  required bool compact,
+  required double width,
   required Widget child,
+  double? slotWidth,
   int? effectivePower,
   int? effectiveCost,
   Set<CardKeyword> grantedKeywords = const {},
@@ -207,7 +210,7 @@ Widget _draggableCard({
       effectivePower: effectivePower,
       effectiveCost: effectiveCost,
       grantedKeywords: grantedKeywords,
-      compact: compact,
+      width: width,
       selected: true,
     ),
   ),
@@ -220,7 +223,8 @@ Widget _draggableCard({
       effectivePower: effectivePower,
       effectiveCost: effectiveCost,
       grantedKeywords: grantedKeywords,
-      compact: compact,
+      width: width,
+      slotWidth: slotWidth,
     ),
   ),
   child: child,
@@ -232,7 +236,15 @@ Widget _draggableCard({
 /// Expects a [TableCubit] above it in the widget tree.
 class GameTableScreen extends StatelessWidget {
   /// Creates a [GameTableScreen].
-  const GameTableScreen({this.onBack, this.nowMs, super.key});
+  const GameTableScreen({
+    this.onBack,
+    this.nowMs,
+    this.cardArtBuilder,
+    super.key,
+  });
+
+  /// Draws the artwork of a card, for an app that has some.
+  final CardArtBuilder? cardArtBuilder;
 
   /// Optional callback invoked when the user taps the Back button.
   final VoidCallback? onBack;
@@ -275,11 +287,14 @@ class GameTableScreen extends StatelessWidget {
         message: message,
         onBack: onBack,
       ),
-      final TableActive active => _ActivePlaymat(
-        active: active,
-        catalog: context.read<TableCubit>().catalog,
-        onBack: onBack,
-        nowMs: nowMs,
+      final TableActive active => CardArtScope(
+        builder: cardArtBuilder,
+        child: _ActivePlaymat(
+          active: active,
+          catalog: context.read<TableCubit>().catalog,
+          onBack: onBack,
+          nowMs: nowMs,
+        ),
       ),
     },
   );
@@ -384,13 +399,19 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   final List<String> _pendingMultiTargets = [];
   int? _lastPromptSequence;
   bool _opponentCollapsed = false;
-  bool _handSheetExpanded = false;
+  // Until the player decides, the hand is open where there is room for it and
+  // the match goes on.
+  bool? _handSheetExpanded;
   bool _actionLogOpen = false;
 
   @override
   void didUpdateWidget(covariant _ActivePlaymat oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final seq = widget.active.projectedState.sequence;
+    final ProjectedGameState(:matchId, sequence: seq) =
+        widget.active.projectedState;
+    if (matchId != oldWidget.active.projectedState.matchId) {
+      _handSheetExpanded = null;
+    }
     if (_lastPromptSequence != seq) {
       _lastPromptSequence = seq;
       _pendingMultiTargets.clear();
@@ -425,8 +446,14 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final isCompact = constraints.maxWidth < 600;
-            final isExpanded = constraints.maxWidth >= 840;
-            final contentMaxWidth = isExpanded ? 1120.0 : double.infinity;
+            final metrics = TableMetrics.fit(
+              constraints.biggest,
+              textScale: MediaQuery.textScalerOf(context).scale(10) / 10,
+            );
+            final handOpen =
+                _handSheetExpanded ??
+                constraints.maxHeight >= 600 &&
+                    !active.projectedState.isGameOver;
 
             return Column(
               crossAxisAlignment: .stretch,
@@ -448,7 +475,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                 Expanded(
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: contentMaxWidth),
+                      constraints: const BoxConstraints(
+                        maxWidth: TableMetrics.maxWidth,
+                      ),
                       child: SingleChildScrollView(
                         padding: EdgeInsets.symmetric(
                           horizontal: isCompact ? 8 : 16,
@@ -464,6 +493,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                               handle: active.topHandle,
                               catalog: catalog,
                               compact: isCompact,
+                              metrics: metrics,
                               isBottom: false,
                               collapsed: isCompact && _opponentCollapsed,
                               onToggleCollapse: isCompact
@@ -498,6 +528,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                               handle: active.bottomHandle,
                               catalog: catalog,
                               compact: isCompact,
+                              metrics: metrics,
                               isBottom: true,
                               pendingMultiTargets: _pendingMultiTargets,
                               onBoardTap: _handleBoardCardTap,
@@ -527,10 +558,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                     active: active,
                     catalog: catalog,
                     compact: isCompact,
-                    handSheetExpanded: _handSheetExpanded,
-                    onToggleHandSheet: () => setState(
-                      () => _handSheetExpanded = !_handSheetExpanded,
-                    ),
+                    metrics: metrics,
+                    handSheetExpanded: handOpen,
+                    onToggleHandSheet: () =>
+                        setState(() => _handSheetExpanded = !handOpen),
                   ),
               ],
             );
@@ -686,11 +717,22 @@ class _TopBar extends StatelessWidget {
             icon: const Icon(RealmIcons.arrowLeft),
             onPressed: onBack,
           );
+    final players = Text(
+      '${active.p1Handle} vs ${active.p2Handle}',
+      maxLines: 1,
+      overflow: .ellipsis,
+      style: context.texts.small.copyWith(color: colors.ink),
+    );
     final badges = Wrap(
       spacing: 6,
       runSpacing: 4,
       crossAxisAlignment: .center,
       children: [
+        if (!projected.isGameOver)
+          TurnMarker(
+            handle: activeHandle,
+            mine: projected.viewer.seat == projected.activePlayer,
+          ),
         _HeaderBadge(
           label: 'Turn ${projected.turnNumber}',
           background: colors.brandSoft,
@@ -714,13 +756,7 @@ class _TopBar extends StatelessWidget {
             background: statusColor,
             foreground: statusForeground,
           ),
-        Text(
-          compact
-              ? 'Active: $activeHandle'
-              : '${active.p1Handle} vs ${active.p2Handle} · '
-                    'Active: $activeHandle',
-          style: context.texts.small.copyWith(color: colors.ink),
-        ),
+        if (!compact) players,
       ],
     );
     final actions = <Widget>[
@@ -800,7 +836,7 @@ class _TopBar extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: compact ? 8 : 16,
-            vertical: 6,
+            vertical: compact ? 3 : 6,
           ),
           child: compact
               ? Column(
@@ -810,10 +846,11 @@ class _TopBar extends StatelessWidget {
                     Row(
                       children: [
                         ?backBtn,
-                        Expanded(child: badges),
+                        Expanded(child: players),
+                        ...actions,
                       ],
                     ),
-                    Row(mainAxisAlignment: .end, children: actions),
+                    badges,
                   ],
                 )
               : Row(
@@ -1070,6 +1107,7 @@ class _BoardZoneSection extends StatelessWidget {
     required this.handle,
     required this.catalog,
     required this.compact,
+    required this.metrics,
     required this.isBottom,
     required this.pendingMultiTargets,
     required this.onBoardTap,
@@ -1082,6 +1120,7 @@ class _BoardZoneSection extends StatelessWidget {
   final String handle;
   final CardCatalog catalog;
   final bool compact;
+  final TableMetrics metrics;
   final bool isBottom;
   final bool collapsed;
   final VoidCallback? onToggleCollapse;
@@ -1093,19 +1132,12 @@ class _BoardZoneSection extends StatelessWidget {
     final colors = context.colors;
     final projected = active.projectedState;
     final resourceLabel = catalog.manifest.resourceLabel;
-    final totalCostAreaEnergy = board.activeEnergy + board.restedEnergy;
-    final attachedTotal =
-        board.leader.attachedEnergy +
-        board.characters.fold<int>(0, (sum, c) => sum + c.attachedEnergy);
-    final totalDeployedEnergy = totalCostAreaEnergy + attachedTotal;
     final isActiveSeat = projected.activePlayer == board.seat;
 
     final statsStrip = _ZoneStatsRow(
       handle: handle,
       board: board,
-      catalog: catalog,
       resourceLabel: resourceLabel,
-      totalDeployedEnergy: totalDeployedEnergy,
       isActiveSeat: isActiveSeat,
       showHiddenHand: !isBottom || board.visibleHand == null,
       compact: compact,
@@ -1113,72 +1145,135 @@ class _BoardZoneSection extends StatelessWidget {
       onToggleCollapse: onToggleCollapse,
     );
 
-    final boardRow = SingleChildScrollView(
-      scrollDirection: .horizontal,
-      child: Row(
-        crossAxisAlignment: .start,
-        spacing: compact ? 6 : 10,
-        children: [
-          _LifeColumn(
-            life: board.life,
+    final TableMetrics(:stacked, :gap, :slotWidth, :cardHeight) = metrics;
+    final sideWidth = stacked
+        ? slotWidth
+        : MediaQuery.textScalerOf(context)
+              .clamp(maxScaleFactor: 1.6)
+              .scale(TableMetrics.sideWidth);
+    final life = _LifeColumn(
+      life: board.life,
+      catalog: catalog,
+      width: sideWidth,
+      height: cardHeight,
+      onInspectFaceUp: (def) => unawaited(
+        showCardInspectorDialog(
+          context,
+          definition: def,
+          resourceLabel: resourceLabel,
+        ),
+      ),
+    );
+    final pileHeight = stacked ? cardHeight : (cardHeight - gap) / 2;
+    final piles = [
+      CardPile(
+        label: 'Deck',
+        count: board.deckCount,
+        width: sideWidth,
+        height: pileHeight,
+      ),
+      CardPile(
+        key: ValueKey('corsair_trash_${board.seat.name}'),
+        label: 'Trash',
+        count: board.trash.length,
+        width: sideWidth,
+        height: pileHeight,
+        top: catalog[board.trash.lastOrNull?.cardId ?? ''],
+        onPressed: () => unawaited(
+          showTrashViewerDialog(
+            context,
+            title: '$handle Trash',
+            cards: board.trash,
             catalog: catalog,
-            compact: compact,
-            onInspectFaceUp: (def) => unawaited(
-              showCardInspectorDialog(
-                context,
-                definition: def,
-                resourceLabel: resourceLabel,
+            artBuilder: CardArtScope.maybeOf(context),
+          ),
+        ),
+      ),
+    ];
+    Widget place(
+      CardInstance? card,
+      String name,
+      String label,
+      IconData icon,
+    ) => _ZoneSlotSwitcher(
+      child: card == null
+          ? EmptySlot(
+              key: ValueKey('zone_empty_$name'),
+              label: label,
+              icon: icon,
+              metrics: metrics,
+            )
+          : KeyedSubtree(
+              key: ValueKey('zone_${name.split('_').first}_${card.instanceId}'),
+              child: _buildPlayCardTile(context, card),
+            ),
+    );
+    final leaderAndStage = [
+      _buildPlayCardTile(context, board.leader),
+      place(board.stage, 'stage', 'Stage', RealmIcons.castleTurret),
+    ];
+    final characters = [
+      for (var i = 0; i < maxCharactersInPlay; i++)
+        place(
+          board.characters.elementAtOrNull(i),
+          'char_$i',
+          'Character ${i + 1}',
+          RealmIcons.user,
+        ),
+    ];
+    // The Characters of both players face each other across the middle.
+    final rows = stacked
+        ? [
+            [life, ...leaderAndStage, ...piles],
+            characters,
+          ]
+        : [
+            [
+              life,
+              ...leaderAndStage,
+              ...characters,
+              Column(spacing: gap, children: piles),
+            ],
+          ];
+    // Fills the board, and scrolls only where that is not possible.
+    final boardRows = LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        scrollDirection: .horizontal,
+        child: Column(
+          spacing: gap,
+          children: [
+            for (final row in isBottom ? rows.reversed : rows)
+              ConstrainedBox(
+                constraints: BoxConstraints(minWidth: box.maxWidth),
+                child: Row(
+                  mainAxisAlignment: .spaceBetween,
+                  spacing: gap,
+                  children: row,
+                ),
               ),
-            ),
-          ),
-          _buildPlayCardTile(context, board.leader),
-          _ZoneSlotSwitcher(
-            child: board.stage != null
-                ? KeyedSubtree(
-                    key: ValueKey('zone_stage_${board.stage!.instanceId}'),
-                    child: _buildPlayCardTile(context, board.stage!),
-                  )
-                : _EmptySlot(
-                    key: const ValueKey('zone_empty_stage'),
-                    label: 'Stage',
-                    compact: compact,
-                  ),
-          ),
-          for (var i = 0; i < maxCharactersInPlay; i++)
-            _ZoneSlotSwitcher(
-              child: i < board.characters.length
-                  ? KeyedSubtree(
-                      key: ValueKey(
-                        'zone_char_${board.characters[i].instanceId}',
-                      ),
-                      child: _buildPlayCardTile(context, board.characters[i]),
-                    )
-                  : _EmptySlot(
-                      key: ValueKey('zone_empty_char_$i'),
-                      label: 'Char ${i + 1}',
-                      compact: compact,
-                    ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
 
     final zoneBox = DecoratedBox(
       decoration: BoxDecoration(
-        color: isActiveSeat ? colors.surface : colors.raised,
-        borderRadius: BorderRadius.circular(12),
+        color: isBottom
+            ? Color.lerp(colors.surface, colors.brandSoft, 0.35)
+            : colors.raised,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isActiveSeat ? colors.brand : colors.line,
-          width: isActiveSeat ? 1.5 : 1,
+          width: 2,
         ),
       ),
       child: Padding(
-        padding: EdgeInsets.all(compact ? 8 : 10),
+        padding: EdgeInsets.all(compact ? 5 : 8),
         child: Column(
           crossAxisAlignment: .stretch,
-          spacing: 8,
+          spacing: compact ? 4 : 6,
           children: isBottom
-              ? [boardRow, statsStrip]
+              ? [boardRows, statsStrip]
               : collapsed
               ? [
                   statsStrip,
@@ -1190,7 +1285,7 @@ class _BoardZoneSection extends StatelessWidget {
                     style: context.texts.small.copyWith(color: colors.inkSoft),
                   ),
                 ]
-              : [statsStrip, boardRow],
+              : [statsStrip, boardRows],
         ),
       ),
     );
@@ -1301,7 +1396,9 @@ class _BoardZoneSection extends StatelessWidget {
       effectivePower: power,
       effectiveCost: cost,
       grantedKeywords: grantedKeywords,
-      compact: compact,
+      width: metrics.cardWidth,
+      slotWidth: metrics.slotWidth,
+      cue: _cueFor(card),
       selected: isSelected,
       highlighted: isHighlighted,
       inBattle: inBattle,
@@ -1342,7 +1439,8 @@ class _BoardZoneSection extends StatelessWidget {
             effectivePower: power,
             effectiveCost: cost,
             grantedKeywords: grantedKeywords,
-            compact: compact,
+            width: metrics.cardWidth,
+            slotWidth: metrics.slotWidth,
             child: tile,
           )
         : tile;
@@ -1389,6 +1487,15 @@ class _BoardZoneSection extends StatelessWidget {
     );
   }
 
+  /// Why a card is highlighted, in the order of [_isCardHighlighted].
+  CardCue _cueFor(CardInstance card) {
+    final projected = active.projectedState;
+    if (projected.pendingPrompt != null) return .target;
+    if (projected.battle?.step == .block) return .block;
+    if (board.seat != projected.viewer.seat) return .target;
+    return active.attachingEnergy ? .charge : .attack;
+  }
+
   bool _isCardHighlighted(CardInstance card, TableLegalHints hints) {
     if (!active.isInteractive) return false;
     final projected = active.projectedState;
@@ -1427,9 +1534,7 @@ class _ZoneStatsRow extends StatelessWidget {
   const _ZoneStatsRow({
     required this.handle,
     required this.board,
-    required this.catalog,
     required this.resourceLabel,
-    required this.totalDeployedEnergy,
     required this.isActiveSeat,
     required this.showHiddenHand,
     required this.compact,
@@ -1439,9 +1544,7 @@ class _ZoneStatsRow extends StatelessWidget {
 
   final String handle;
   final ProjectedPlayerBoard board;
-  final CardCatalog catalog;
   final String resourceLabel;
-  final int totalDeployedEnergy;
   final bool isActiveSeat;
   final bool showHiddenHand;
   final bool compact;
@@ -1476,7 +1579,7 @@ class _ZoneStatsRow extends StatelessWidget {
                 mainAxisSize: .min,
                 spacing: 3,
                 children: [
-                  for (var i = 0; i < visibleBacks; i++)
+                  for (var i = 0; !compact && i < visibleBacks; i++)
                     const CardBackTile(width: 16, height: 22),
                   Text('Hand: ${board.handCount}', style: context.texts.small),
                 ],
@@ -1497,33 +1600,7 @@ class _ZoneStatsRow extends StatelessWidget {
               ),
           ],
         ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: .center,
-          children: [
-            _HeaderBadge(
-              label:
-                  '$resourceLabel: ${board.activeEnergy} / $totalDeployedEnergy '
-                  '(Deck ${board.energyDeck})',
-              background: colors.leafSoft,
-              foreground: colors.onLeafSoft,
-            ),
-            Text('Deck: ${board.deckCount}', style: context.texts.small),
-            RealmButton.quiet(
-              key: ValueKey('corsair_trash_${board.seat.name}'),
-              onPressed: () => unawaited(
-                showTrashViewerDialog(
-                  context,
-                  title: '$handle Trash',
-                  cards: board.trash,
-                  catalog: catalog,
-                ),
-              ),
-              child: Text('Trash: ${board.trash.length}'),
-            ),
-          ],
-        ),
+        EnergyTokens(board: board, label: resourceLabel, compact: compact),
       ],
     );
   }
@@ -1559,13 +1636,15 @@ class _LifeColumn extends StatefulWidget {
   const _LifeColumn({
     required this.life,
     required this.catalog,
-    required this.compact,
+    required this.width,
+    required this.height,
     required this.onInspectFaceUp,
   });
 
   final List<ProjectedLifeSlot> life;
   final CardCatalog catalog;
-  final bool compact;
+  final double width;
+  final double height;
   final ValueChanged<CardDefinition> onInspectFaceUp;
 
   @override
@@ -1599,7 +1678,9 @@ class _LifeColumnState extends State<_LifeColumn> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final height = widget.compact ? 114.0 : 136.0;
+    // The words grow with the box, as those on a card do.
+    final scale = (widget.width / 68).clamp(1.0, 1.6);
+    final mini = ((widget.width - 18) / 5).clamp(7.0, 12.0 * scale);
     final bg = _flashDelta < 0
         ? colors.dangerSoft
         : _flashDelta > 0
@@ -1622,22 +1703,28 @@ class _LifeColumnState extends State<_LifeColumn> {
         border: Border.all(color: borderColor, width: _flashDelta != 0 ? 2 : 1),
       ),
       child: SizedBox(
-        width: widget.compact ? 54 : 64,
-        height: height,
+        width: widget.width,
+        height: widget.height,
         child: Padding(
-          padding: const EdgeInsets.all(4),
+          padding: const EdgeInsets.all(3),
           child: Column(
             mainAxisAlignment: .spaceBetween,
             children: [
               Text(
                 'Life',
-                style: context.texts.tiny.copyWith(color: colors.inkSoft),
+                textScaler: .linear(scale),
+                style: context.texts.tiny.copyWith(
+                  color: colors.inkSoft,
+                  height: 1.1,
+                ),
               ),
               Text(
                 '${widget.life.length}',
+                textScaler: .linear(scale),
                 style: context.texts.name.copyWith(
-                  fontSize: 22,
-                  color: colors.brand,
+                  fontSize: 24,
+                  height: 1,
+                  color: colors.ink,
                 ),
               ),
               Wrap(
@@ -1653,45 +1740,17 @@ class _LifeColumnState extends State<_LifeColumn> {
                         onTap: () => widget.onInspectFaceUp(
                           widget.catalog[slot.cardId!]!,
                         ),
-                        child: const CardBackTile(
-                          width: 14,
-                          height: 18,
+                        child: CardBackTile(
+                          width: mini,
+                          height: mini * 1.45,
                           label: '▲',
                         ),
                       )
                     else
-                      const CardBackTile(width: 14, height: 18),
+                      CardBackTile(width: mini, height: mini * 1.45),
                 ],
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptySlot extends StatelessWidget {
-  const _EmptySlot({required this.label, required this.compact, super.key});
-
-  final String label;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colors.line),
-      ),
-      child: SizedBox(
-        width: compact ? 92 : 114,
-        height: compact ? 114 : 136,
-        child: Center(
-          child: Text(
-            label,
-            style: context.texts.tiny.copyWith(color: colors.inkSoft),
           ),
         ),
       ),
@@ -1832,7 +1891,9 @@ class _CenterBattlefieldBanner extends StatelessWidget {
       foreground: colors.ink,
       child: Text(
         hint,
-        style: context.texts.body.copyWith(color: colors.ink),
+        style: (compact ? context.texts.small : context.texts.body).copyWith(
+          color: colors.ink,
+        ),
         textAlign: .center,
       ),
     );
@@ -2653,6 +2714,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
     required this.active,
     required this.catalog,
     required this.compact,
+    required this.metrics,
     required this.handSheetExpanded,
     required this.onToggleHandSheet,
   });
@@ -2660,6 +2722,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
   final TableActive active;
   final CardCatalog catalog;
   final bool compact;
+  final TableMetrics metrics;
   final bool handSheetExpanded;
   final VoidCallback onToggleHandSheet;
 
@@ -2699,15 +2762,15 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
             compact ? 8 : 16,
             8,
           ),
-          child: Column(
-            crossAxisAlignment: .stretch,
-            mainAxisSize: .min,
-            spacing: 8,
+          child: _DockLayout(
+            compact: compact,
             children: [
               if (showHandCards)
                 SizedBox(
                   key: compact ? const ValueKey('corsair_hand_sheet') : null,
-                  height: compact ? 116 : 138,
+                  height: visibleHand.isEmpty
+                      ? null
+                      : BoardCardTile.heightFor(metrics.handCardWidth) + 6,
                   child: visibleHand.isEmpty
                       ? Center(
                           child: Text(
@@ -2718,6 +2781,8 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                           ),
                         )
                       : ListView.separated(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.all(3),
                           scrollDirection: .horizontal,
                           itemCount: visibleHand.length,
                           separatorBuilder: (_, _) =>
@@ -2739,7 +2804,8 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                               resourceLabel: resourceLabel,
                               instance: card,
                               effectiveCost: cost,
-                              compact: compact,
+                              width: metrics.handCardWidth,
+                              cue: canCounter ? .counter : .play,
                               selected:
                                   active.selectedHandInstanceId ==
                                   card.instanceId,
@@ -2767,7 +2833,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
                               resourceLabel: resourceLabel,
                               instance: card,
                               effectiveCost: cost,
-                              compact: compact,
+                              width: metrics.handCardWidth,
                               child: tile,
                             );
                           },
@@ -2776,7 +2842,7 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
-                alignment: .spaceBetween,
+                alignment: compact ? .spaceBetween : .end,
                 crossAxisAlignment: .center,
                 children: [
                   Wrap(
@@ -3056,6 +3122,35 @@ class _PlayerHandAndControlsDock extends StatelessWidget {
   }
 }
 
+/// The hand above its buttons on a phone, and beside them on a wider screen.
+class const _DockLayout({
+  required final bool compact,
+  required final List<Widget> children,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => compact
+      ? Column(
+          crossAxisAlignment: .stretch,
+          mainAxisSize: .min,
+          spacing: 6,
+          children: children,
+        )
+      : Row(
+          spacing: 16,
+          children: [
+            Expanded(
+              child: children.length > 1
+                  ? Center(child: children.first)
+                  : const SizedBox.shrink(),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 270),
+              child: children.last,
+            ),
+          ],
+        );
+}
+
 class _ReplayDock extends StatelessWidget {
   const _ReplayDock({
     required this.active,
@@ -3095,7 +3190,7 @@ class _ReplayDock extends StatelessWidget {
             children: [
               if (visibleHand != null && visibleHand.isNotEmpty)
                 SizedBox(
-                  height: compact ? 116 : 138,
+                  height: compact ? 116 : 144,
                   child: ListView.separated(
                     scrollDirection: .horizontal,
                     itemCount: visibleHand.length,

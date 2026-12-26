@@ -271,14 +271,14 @@ void main() {
   }
 
   testWidgets(
-    'collapses opponent zone and opens bottom hand sheet on compact width',
+    'collapses opponent zone and the open hand sheet on compact width',
     (tester) async {
       final cubit = TableCubit(catalog: catalog);
       addTearDown(cubit.close);
       await cubit.startGoldfish(playerDeck: redDeck);
 
       await pumpTable(tester, cubit, size: const Size(390, 844));
-      expect(_key('corsair_hand_sheet'), findsNothing);
+      expect(_key('corsair_hand_sheet'), findsOneWidget);
       expect(_key('corsair_hand_sheet_toggle'), findsOneWidget);
       expect(_key('corsair_opponent_collapsed_summary'), findsNothing);
 
@@ -298,8 +298,7 @@ void main() {
         await tapKey(tester, 'corsair_keep_hand');
       }
 
-      // Open bottom hand sheet and select a card.
-      await tapKey(tester, 'corsair_hand_sheet_toggle');
+      // The hand is open: select a card.
       expect(_key('corsair_hand_sheet'), findsOneWidget);
       final firstHandCard =
           (cubit.state as TableActive).bottomBoard.visibleHand!.first;
@@ -312,6 +311,10 @@ void main() {
       // Close bottom hand sheet.
       await tapKey(tester, 'corsair_hand_sheet_toggle');
       expect(_key('corsair_hand_sheet'), findsNothing);
+
+      // And open it again.
+      await tapKey(tester, 'corsair_hand_sheet_toggle');
+      expect(_key('corsair_hand_sheet'), findsOneWidget);
     },
   );
 
@@ -1153,6 +1156,13 @@ void main() {
             size: size,
           );
           await tapKey(tester, 'corsair_card_$leaderId');
+          // Back to the top, so that no control is cut off by the edge.
+          for (final board in _key(
+            'corsair_toggle_opponent_board',
+          ).evaluate()) {
+            Scrollable.of(board).position.jumpTo(0);
+          }
+          await tester.pumpAndSettle();
 
           expect(tester.takeException(), isNull);
           await expectLater(tester, meetsGuideline(textContrastGuideline));
@@ -1173,6 +1183,13 @@ void main() {
           );
           await tester.pumpAndSettle();
           await tapKey(tester, 'corsair_card_$leaderId');
+          // Back to the top, so that no control is cut off by the edge.
+          for (final board in _key(
+            'corsair_toggle_opponent_board',
+          ).evaluate()) {
+            Scrollable.of(board).position.jumpTo(0);
+          }
+          await tester.pumpAndSettle();
 
           expect(tester.takeException(), isNull);
           await expectLater(tester, meetsGuideline(textContrastGuideline));
