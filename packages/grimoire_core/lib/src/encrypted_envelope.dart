@@ -4,8 +4,13 @@ import 'package:meta/meta.dart';
 
 /// Supported AEAD cipher suites for client-side E2EE Grimoire sync blobs.
 enum CipherSuite {
-  xchacha20Poly1305,
-  aes256Gcm;
+  xchacha20Poly1305(nonceLength: 24),
+  aes256Gcm(nonceLength: 12);
+
+  const CipherSuite({required this.nonceLength});
+
+  /// How many bytes a nonce of this suite has.
+  final int nonceLength;
 
   /// Parses a [CipherSuite] from its JSON [name].
   static CipherSuite fromName(String name) {

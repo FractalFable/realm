@@ -7,6 +7,7 @@
 ## Packages & Apps
 
 - `packages/grimoire_core` — Pure-Dart note domain models (`NoteDocument`, sealed `NoteBlock` AST, `NoteGraph` backlinks/GraphRAG traversal, `EncryptedBlobEnvelope`). Zero `dart:io` or Flutter dependencies so it runs identically on Web, mobile, desktop, and server.
+- `packages/grimoire_protocol` — DTOs and `Endpoint`s between the client and the server: a vault's wrapped keys, and encrypted notes page by page.
 - `packages/realm_crypto` (**Tier 4**, app-neutral) — Pure-Dart client-side E2EE primitives (`XChaCha20-Poly1305` / `AES-256-GCM` AEAD with canonical AAD binding, HKDF-SHA256 subkeys, Argon2id master-key derivation).
 - `packages/realm_a2ui` (app-neutral) — Declarative A2UI surface renderer (`a2ui_core` + `a2ui_flutter`) shared with Tavern.
 - `apps/grimoire` — Multi-platform Flutter client (iOS, Android, macOS, Web). Local-first encrypted storage, client-side RAG, sandboxed script runner, and A2UI workspace.
@@ -23,9 +24,11 @@ Every `NoteDocument` holds an ordered list of typed `NoteBlock`s (`grimoire_core
 
 ## 2. End-to-End Encryption (Tier 4)
 
-- **Key Hierarchy**: Client derives a Vault Master Key locally from user passphrase/passkey + recovery key using Argon2id + HKDF-SHA256. Per-note/per-blob Data Encryption Keys (DEKs) are wrapped locally.
+- **Key Hierarchy**: The client makes a random Vault Master Key. It is stored on the server sealed twice: with a key that Argon2id derives from the passphrase, and with one from a random recovery key that the person writes down. HKDF-SHA256 derives a separate key per note from the master key, so a new passphrase re-seals only the master key. Passkeys may be added later as a third seal.
+- **The account's password is not the passphrase**: the password signs in, and the server checks it. The passphrase never leaves the device. An operator can reset a password (`reset-password`), but not a passphrase. Who loses both the passphrase and the recovery key can only start again (`delete-vault`).
 - **Authenticated Encryption**: Every synced note, attachment, and search index chunk is encrypted client-side with `XChaCha20-Poly1305` or `AES-256-GCM` via `realm_crypto` and bound via canonical AAD `(vault_id, blob_id, revision, key_version, cipher_suite)` to prevent cross-vault, cross-note, or rollback tampering.
-- **Zero-Knowledge Server**: `apps/grimoire_server` stores only `EncryptedBlobEnvelope` ciphertext and opaque revision metadata.
+- **Zero-Knowledge Server**: `apps/grimoire_server` stores only `EncryptedBlobEnvelope` ciphertext and opaque revision metadata. It still sees how many notes there are, how large each one is, and when it changed. Note ids are random, because the server sees them too.
+- **Revisions**: a new note has revision 0, and every save carries the next one. The server takes it only on top of the revision just before it, so a device whose copy is out of date is told instead of overwriting. A deleted note leaves its id behind, and never comes back. The revision is part of the AAD, so the server cannot pass an old text off as a newer revision. A device that opens the vault for the first time cannot notice a server that leaves a note out, or serves an old one with its old revision.
 
 ## 3. Local-First Hybrid RAG + A2UI
 

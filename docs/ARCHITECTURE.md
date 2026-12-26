@@ -114,7 +114,7 @@ packages/realm_ui   packages/realm_client   packages/realm_l10n   packages/realm
 packages/realm_core  ◄─────┘            (pure Dart, no Flutter, no IO)
 
 apps/tavern_server  ──► tavern_protocol, tavern_core, realm_server_kit, realm_auth, realm_vault, realm_core
-apps/grimoire_server ──► grimoire_core, realm_server_kit, realm_auth, realm_core
+apps/grimoire_server ──► grimoire_protocol, grimoire_core, realm_server_kit, realm_auth, realm_core
 packages/realm_vault                    (pure Dart server BYOK crypto, Tier 4)
 packages/realm_crypto                   (pure Dart AEAD and key derivation, app-neutral, Tier 4)
 packages/realm_web_push                 (Dart servers: notifications to browsers, app-neutral, Tier 4)
