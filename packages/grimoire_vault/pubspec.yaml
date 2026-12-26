@@ -1,0 +1,22 @@
+name: grimoire_vault
+description: "Grimoire's vault: opens it with a passphrase or a recovery key, and keeps encrypted notes on the server."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  grimoire_core: ^0.1.0
+  grimoire_protocol: ^0.1.0
+  realm_crypto: ^0.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  realm_lints: ^0.1.0
