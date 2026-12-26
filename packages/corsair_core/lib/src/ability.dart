@@ -150,6 +150,10 @@ class const TargetFilter({
 
   /// A second zone, such as for "from your hand or trash".
   final TargetZone? orZone,
+
+  /// Only these cards, whatever else the filter says. Set by the engine once a
+  /// cost is accepted, so that what is paid first cannot change what fits.
+  final Set<String>? onlyIds,
 }) {
   /// Decodes a [TargetFilter] from JSON.
   factory TargetFilter.fromJson(Map<String, Object?> json) => TargetFilter(
@@ -240,28 +244,43 @@ sealed class AbilityCost {
   const AbilityCost();
 
   /// Decodes an [AbilityCost] from JSON.
-  factory AbilityCost.fromJson(Map<String, Object?> json) => switch (_reqString(
-    json,
-    'kind',
-  )) {
-    'restEnergy' || 'restDon' => RestEnergyCost(_reqInt(json, 'amount')),
-    'restSelf' => const RestSelfCost(),
-    'trashFromHand' => TrashFromHandCost(
-      _reqInt(json, 'count'),
-      filter: switch (json['filter']) {
-        null => null,
-        final filter => TargetFilter.fromJson(_asMap(filter, 'filter')),
-      },
-    ),
-    'returnEnergy' || 'donMinus' => ReturnEnergyCost(_reqInt(json, 'amount')),
-    'trashSelf' => const TrashSelfCost(),
-    'takeLife' => TakeLifeCost(_reqInt(json, 'count')),
-    final other => throw ArgumentError.value(
-      other,
-      'kind',
-      'Unknown AbilityCost kind.',
-    ),
-  };
+  factory AbilityCost.fromJson(Map<String, Object?> json) =>
+      switch (_reqString(json, 'kind')) {
+        'restEnergy' || 'restDon' => RestEnergyCost(_reqInt(json, 'amount')),
+        'restSelf' => const RestSelfCost(),
+        'trashFromHand' => TrashFromHandCost(
+          _reqInt(json, 'count'),
+          filter: switch (json['filter']) {
+            null => null,
+            final filter => TargetFilter.fromJson(_asMap(filter, 'filter')),
+          },
+        ),
+        'returnEnergy' || 'donMinus' => ReturnEnergyCost(
+          _reqInt(json, 'amount'),
+          choice: _optBool(json, 'choice'),
+        ),
+        'moveCards' || 'restCards' || 'koCards' => CardsCost(
+          kind: CardsCostKind.fromName(_reqString(json, 'kind')),
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+          count: _reqInt(json, 'count'),
+          to: switch (_optString(json, 'to')) {
+            final String to => CardDestination.fromName(to),
+            null => null,
+          },
+        ),
+        'revealFromHand' => CardsCost(
+          kind: .revealFromHand,
+          target: TargetFilter.fromJson(_reqMap(json, 'filter')),
+          count: _reqInt(json, 'count'),
+        ),
+        'trashSelf' => const TrashSelfCost(),
+        'takeLife' => TakeLifeCost(_reqInt(json, 'count')),
+        final other => throw ArgumentError.value(
+          other,
+          'kind',
+          'Unknown AbilityCost kind.',
+        ),
+      };
 
   /// Encodes this cost to JSON.
   Map<String, Object?> toJson();
@@ -296,11 +315,80 @@ final class const TrashFromHandCost(
   };
 }
 
-/// Returns [amount] Energy cards from the Cost Area to the Energy Deck.
+/// Returns [amount] Energy cards to the Energy Deck.
 @immutable
-final class const ReturnEnergyCost(final int amount) extends AbilityCost {
+final class const ReturnEnergyCost(
+  final int amount, {
+
+  /// Whether the player chooses which, also among those attached to cards. If
+  /// not, rested ones go first, and attached ones stay.
+  final bool choice = false,
+}) extends AbilityCost {
   @override
-  Map<String, Object?> toJson() => {'kind': 'returnEnergy', 'amount': amount};
+  Map<String, Object?> toJson() => {
+    'kind': 'returnEnergy',
+    'amount': amount,
+    if (choice) 'choice': true,
+  };
+}
+
+/// What a [CardsCost] does with the cards.
+enum CardsCostKind {
+  moveCards,
+  restCards,
+  koCards,
+  revealFromHand;
+
+  /// Parses a [CardsCostKind] from its wire [name].
+  static CardsCostKind fromName(String name) => values.byName(name);
+}
+
+/// Does something with [count] cards that match [target], which the player
+/// chooses.
+@immutable
+final class const CardsCost({
+  required final CardsCostKind kind,
+  required final TargetFilter target,
+  required final int count,
+
+  /// Where [CardsCostKind.moveCards] puts them.
+  final CardDestination? to,
+}) extends AbilityCost {
+  /// The same as an effect, with a choice that has to be made.
+  TargetedEffect get step => stepOn(target);
+
+  /// [step] with another [target].
+  TargetedEffect stepOn(TargetFilter target) => switch (kind) {
+    .moveCards => MoveCardsEffect(
+      target: target,
+      to: to ?? .trash,
+      minTargets: count,
+      maxTargets: count,
+    ),
+    .restCards => RestTargetEffect(
+      target: target,
+      minTargets: count,
+      maxTargets: count,
+    ),
+    .koCards => KoTargetEffect(
+      target: target,
+      minTargets: count,
+      maxTargets: count,
+    ),
+    .revealFromHand => RevealFromHandEffect(
+      target: target,
+      minTargets: count,
+      maxTargets: count,
+    ),
+  };
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind.name,
+    kind == .revealFromHand ? 'filter' : 'target': target.toJson(),
+    'count': count,
+    if (to != null) 'to': to!.name,
+  };
 }
 
 /// Trashes the source card as part of the cost.
@@ -378,7 +466,26 @@ sealed class EffectStep {
         'searchTopDeck' => SearchTopDeckEffect(
           lookCount: _reqInt(json, 'lookCount'),
           filter: TargetFilter.fromJson(_reqMap(json, 'filter')),
+          maxPicks: _optInt(json, 'maxPicks') ?? 1,
+          play: switch (_optString(json, 'to')) {
+            null || 'hand' => false,
+            'play' => true,
+            final other => throw ArgumentError.value(
+              other,
+              'to',
+              'Must be "hand" or "play".',
+            ),
+          },
+          rest: CardDestination.fromName(
+            _optString(json, 'rest') ?? CardDestination.deckBottom.name,
+          ),
         ),
+        'revealFromHand' => RevealFromHandEffect(
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+          maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
+        ),
+        'returnEnergy' => ReturnEnergyEffect(_reqInt(json, 'amount')),
         'trashTopLife' => TrashTopLifeEffect(
           targetOwner: TargetOwner.fromName(_reqString(json, 'targetOwner')),
           count: _reqInt(json, 'count'),
@@ -722,19 +829,55 @@ final class const AttachRestedEnergyEffect({
   };
 }
 
-/// Looks at the top [lookCount] cards, lets controller pick up to 1 matching
-/// [filter] to add to hand, and puts the rest at the bottom of the deck.
+/// Looks at the top [lookCount] cards, lets the controller take up to
+/// [maxPicks] that match [filter], and puts the others where [rest] says.
 @immutable
 final class const SearchTopDeckEffect({
   required final int lookCount,
   required final TargetFilter filter,
+  final int maxPicks = 1,
+
+  /// Whether they come into play. If not, into the hand.
+  final bool play = false,
+
+  /// The bottom or the top of the deck, or the trash.
+  final CardDestination rest = .deckBottom,
 }) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'searchTopDeck',
     'lookCount': lookCount,
     'filter': filter.toJson(),
+    if (maxPicks != 1) 'maxPicks': maxPicks,
+    if (play) 'to': 'play',
+    if (rest != .deckBottom) 'rest': rest.name,
   };
+}
+
+/// Shows cards from the controller's hand to the opponent.
+@immutable
+final class const RevealFromHandEffect({
+  @override required final TargetFilter target,
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+}) extends TargetedEffect {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'revealFromHand',
+    'target': target.toJson(),
+    ..._reach,
+  };
+}
+
+/// Returns [amount] of the controller's Energy cards to the Energy Deck. They
+/// choose each: [active], [rested], or the ID of a card that has some.
+@immutable
+final class const ReturnEnergyEffect(final int amount) extends EffectStep {
+  static const active = 'energy_active';
+  static const rested = 'energy_rested';
+
+  @override
+  Map<String, Object?> toJson() => {'kind': 'returnEnergy', 'amount': amount};
 }
 
 /// Trashes [count] cards from the top of [targetOwner]'s Life Area.

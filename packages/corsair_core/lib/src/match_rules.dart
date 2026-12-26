@@ -208,6 +208,9 @@ extension MatchRules on MatchView {
     _Continuous continuous,
     String sourceInstanceId,
   ) {
+    if (filter.onlyIds case final ids?) {
+      return ids.contains(card.instanceId);
+    }
     final isSource = card.instanceId == sourceInstanceId;
     if (filter.excludeSelf && isSource || filter.onlySelf && !isSource) {
       return false;
