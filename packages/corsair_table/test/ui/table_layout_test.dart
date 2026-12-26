@@ -17,11 +17,11 @@ const _p2Characters = ['b1', 'b2', 'b3', 'b4', 'b5'];
 
 /// The middle of a match: five Characters each, of which some are rested, a
 /// Stage, Energy on cards, and cards in the trash.
-ProjectedGameState midGame(CardCatalog catalog) {
+ProjectedGameState midGame(CardCatalog catalog, String matchId) {
   final start = projectGameState(
     GameEngine(catalog)
         .createMatch(
-          matchId: 'layout',
+          matchId: matchId,
           p1Deck: buildStarterDeck(.red),
           p2Deck: buildStarterDeck(.blue),
           seed: 23,
@@ -111,15 +111,16 @@ void main() {
     Brightness brightness = .light,
     double textScale = 1,
     CardArtBuilder? cardArtBuilder,
+    String matchId = 'layout',
   }) async {
     final repo = FakeMatchSessionRepository();
     addTearDown(repo.dispose);
     final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
     addTearDown(cubit.close);
-    await cubit.joinOnlineMatch(matchId: 'layout');
+    await cubit.joinOnlineMatch(matchId: matchId);
     repo.emit(
       MatchSnapshotMessage(
-        state: midGame(catalog),
+        state: midGame(catalog, matchId),
         p1Handle: 'Alpha',
         p2Handle: 'Beta',
       ),
@@ -235,6 +236,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(_key('corsair_hand_sheet'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a hidden hand is open again in the next match', (tester) async {
+    await pump(tester, const Size(390, 844));
+    await tester.tap(_key('corsair_hand_sheet_toggle'));
+    await tester.pumpAndSettle();
+    expect(_key('corsair_hand_sheet'), findsNothing);
+    await pump(tester, const Size(390, 844), matchId: 'next');
+    expect(_key('corsair_hand_sheet'), findsOneWidget);
   });
 
   testWidgets('Energy can be counted, and is told to screen readers', (
