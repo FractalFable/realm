@@ -13,7 +13,7 @@ Operators deploy Realm apps on their own infrastructure and customize branding, 
 
 Give this repository to your AI agent and say: *"Read SETUP.md and set up Tavern for me."* [`SETUP.md`](SETUP.md) takes it from an empty server to a running app with your own name, menu, accounts, and backups, and says what only you can do. Your passwords and API keys never go through the chat.
 
-To do it by hand instead, follow [Deploying Tavern](deploy/tavern/README.md) and the [setup guide for owners](docs/apps/TAVERN_SETUP_GUIDE.md), or [Deploying Corsair](deploy/corsair/README.md).
+To do it by hand instead, follow [Deploying Tavern](deploy/tavern/README.md) and the [setup guide for owners](docs/apps/TAVERN_SETUP_GUIDE.md), [Deploying Corsair](deploy/corsair/README.md), or [Deploying Grimoire](deploy/grimoire/README.md).
 
 ## Core Principles
 

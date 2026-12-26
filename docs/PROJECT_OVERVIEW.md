@@ -11,7 +11,7 @@
 
 ## Scope-Based Package Naming
 
-- **`packages/realm_*`**: Strictly app-neutral platform packages safe for any app to depend on (`realm_core`, `realm_ui`, `realm_lints`, `realm_server_kit`, `realm_a2ui`, `realm_crypto`, `realm_protocol`, `realm_client`, `realm_auth`, `realm_vault`).
+- **`packages/realm_*`**: Strictly app-neutral platform packages safe for any app to depend on (`realm_core`, `realm_ui`, `realm_lints`, `realm_server_kit`, `realm_a2ui`, `realm_crypto`, `realm_protocol`, `realm_client`, `realm_auth`, `realm_auth_ui`, `realm_vault`).
 - **`packages/<app>_*`**: Product-specific domain, protocol, or feature libraries (`tavern_core`, `tavern_protocol`, `tavern_<feature>`, `grimoire_core`, `corsair_core`, `corsair_protocol`, `corsair_<feature>`).
 - **`apps/`**: Thin deployable client shells and per-app servers (`tavern_server`, `tavern_staff`, `tavern_guest`, `grimoire_server`, `grimoire`, `corsair_server`, `corsair`).
 
