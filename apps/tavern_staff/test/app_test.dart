@@ -1535,6 +1535,8 @@ void main() {
     expect(find.text('Normal week'), findsOneWidget);
     await tap(key('tavern_staff_settings_back'));
     await tester.scrollUntilVisible(key('tavern_staff_api_keys'), 100);
+    await tester.ensureVisible(key('tavern_staff_api_keys'));
+    await tester.pumpAndSettle();
     await tap(key('tavern_staff_api_keys'));
     await tester.enterText(key('tavern_auth_password_field'), 'kava ob petih');
     await tap(key('tavern_auth_submit_button'));
@@ -1555,6 +1557,8 @@ void main() {
     await tester.scrollUntilVisible(key('tavern_staff_api_keys'), 100);
     expect(key('tavern_staff_api_keys'), findsOneWidget);
     await tester.scrollUntilVisible(key('tavern_staff_health'), 100);
+    await tester.ensureVisible(key('tavern_staff_health'));
+    await tester.pumpAndSettle();
     await tap(key('tavern_staff_health'));
     expect(find.text('No known problems.'), findsOneWidget);
   });
@@ -1677,6 +1681,8 @@ void main() {
       await tap(find.text('More'));
       await tap(find.text('Settings'));
       await tester.scrollUntilVisible(key('tavern_staff_till'), 100);
+      await tester.ensureVisible(key('tavern_staff_till'));
+      await tester.pumpAndSettle();
       await tap(key('tavern_staff_till'));
       await tester.scrollUntilVisible(key('tavern_fiscal_on'), 100);
       expect(key('tavern_fiscal_on'), findsOneWidget);

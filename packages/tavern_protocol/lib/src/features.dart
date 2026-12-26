@@ -46,7 +46,9 @@ class FeaturesDto({
     final canOrder = wanted.contains(TavernFeature.onlineOrdering);
     return switch (feature) {
       .takeaway when !canOrder => .ordering,
-      .takeaway || .reservations when timeZone == null => .timeZone,
+      .takeaway ||
+      .reservations ||
+      .lateChecklists when timeZone == null => .timeZone,
       .venueCode
           when !canOrder && !wanted.contains(TavernFeature.songRequests) =>
         .orderingOrSongs,

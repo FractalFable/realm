@@ -27,6 +27,9 @@ enum StaffNotice {
 
   /// A guest wants to pay.
   bill,
+
+  /// The time for a checklist is over, and it is not done.
+  checklist,
 }
 
 typedef _Sender = ({SenderKey key, WebPushClient client});
@@ -89,7 +92,8 @@ class PushService(
   Future<void> unsubscribe(CurrentSession current) =>
       _browsers.delete(current.idHash);
 
-  /// Tells every browser that something happened, at [table] if it was at one.
+  /// Tells every browser that something happened, at [table] if it was at one,
+  /// or with these [checklists].
   /// Call it after that is stored, and do not wait for it: this can take a
   /// while, and never fails.
   ///
@@ -97,6 +101,7 @@ class PushService(
   Future<void> notify(
     StaffNotice notice, {
     GuestTableDto? table,
+    List<String> checklists = const [],
     CurrentSession? except,
   }) => _guarded(() async {
     final sender = await _loadSender();
@@ -113,6 +118,8 @@ class PushService(
         'table': table.name,
         'zone': table.zone,
       },
+      // A message has room for about 4,000 bytes.
+      if (checklists.isNotEmpty) 'checklists': checklists.take(10).join(', '),
     });
     final sending = <Future<void>>[];
     for (final browser in browsers) {

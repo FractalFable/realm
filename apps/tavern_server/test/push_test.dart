@@ -175,6 +175,90 @@ void main() {
     expect(service.messages.single.endpoint, other.endpoint);
   });
 
+  test("says once which checklists are late, by the venue's clock", () async {
+    final venue = await open();
+    await subscribe(venue.waiter);
+    final now = DateTime.now().toUtc();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    Future<void> add(String name) => venue.boss.call(
+      saveChecklist,
+      SaveChecklistRequest(
+        id: null,
+        name: name,
+        tasks: const ['Lights', 'Till'],
+        schedule: ChecklistSchedule(
+          days: Weekday.values.toSet(),
+          hours: .parse(opens: '00:00', closes: '00:00'),
+          everyMinutes: null,
+        ),
+      ),
+    );
+    for (final name in ['Bar', 'Done', 'Kitchen']) {
+      await add(name);
+    }
+    final lists = (await venue.database.checklists.load()).checklists;
+    for (final (name, task) in [
+      ('Done', 'Lights'),
+      ('Done', 'Till'),
+      ('Kitchen', 'Till'),
+    ]) {
+      final ticked = await venue.waiter.call(
+        tickTask,
+        TickTaskRequest(
+          checklistId: lists.firstWhere((list) => list.name == name).id,
+          day: today,
+          startMinute: 0,
+          task: task,
+          isDone: true,
+        ),
+      );
+      expect(ticked.isOk, isTrue);
+    }
+    // They were there all day, whatever time it is while this runs.
+    await sql(
+      venue,
+      "UPDATE checklists SET changed_at = now() - interval '2 days'",
+    );
+    // The venue is two hours ahead.
+    Future<void> look(Duration after) => venue.database.checklists.tellLate((
+      moment: today.add(after - const Duration(hours: 2)),
+      local: today.add(after),
+    ));
+    await look(const Duration(hours: 23, minutes: 59));
+    await look(const Duration(hours: 26)); // Too late to say.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(service.messages, isEmpty);
+
+    // Two servers can look at the same time.
+    await [
+      look(const Duration(hours: 24)),
+      look(const Duration(hours: 24)),
+    ].wait;
+    await look(const Duration(hours: 24, minutes: 1));
+    await until(() => service.messages.isNotEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final said = [
+      for (final (endpoint: _, :body) in service.messages)
+        jsonDecode(phone.decrypt(body)) as Map,
+    ];
+    expect({for (final one in said) one['notice']}, {'checklist'});
+    final names = [
+      for (final one in said) ...(one['checklists'] as String).split(', '),
+    ];
+    expect(names..sort(), ['Bar', 'Kitchen']);
+
+    // One that is new or changed only since then was not there to be done.
+    await sql(venue, 'DELETE FROM checklist_notices');
+    await sql(
+      venue,
+      "UPDATE checklists SET changed_at = now() + interval '2 days'",
+    );
+    service.messages.clear();
+    await look(const Duration(hours: 24));
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(service.messages, isEmpty);
+  });
+
   test('says nothing about who collects an order', () async {
     final venue = await open();
     await subscribe(venue.waiter);

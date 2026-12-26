@@ -122,6 +122,34 @@ WHERE checklist_id = @id:uuid AND day = @day:date
     });
   }
 
+  /// Notes that staff hear now of the [late] rounds of checklists, all or none.
+  /// Returns the ids of those with a round that they have not heard of yet.
+  Future<Set<String>> noteLate(List<(String, ChecklistRound)> late) async {
+    await _database.execute(
+      Sql.named(
+        'DELETE FROM checklist_notices WHERE day < $_today - @history:int4',
+      ),
+      parameters: {'history': checklistHistory.inDays},
+    );
+    final result = await _database.execute(
+      Sql.named('''
+INSERT INTO checklist_notices (checklist_id, day, start_minute)
+SELECT id, day::date, start
+FROM unnest(@ids:_text, @days:_text, @starts:_int4) AS late (list, day, start)
+JOIN checklists ON id = list::uuid
+-- In one order, so that two servers do not wait for each other.
+ORDER BY id, day, start
+ON CONFLICT DO NOTHING
+RETURNING checklist_id::text'''),
+      parameters: {
+        'ids': [for (final (id, _) in late) id],
+        'days': [for (final (_, round) in late) round.day.toIso8601String()],
+        'starts': [for (final (_, round) in late) round.startMinute],
+      },
+    );
+    return {for (final row in result) row[0]! as String};
+  }
+
   /// Adds or changes a checklist.
   Future<ApiResult<void>> save(SaveChecklistRequest checklist) async {
     final id = checklist.id;
