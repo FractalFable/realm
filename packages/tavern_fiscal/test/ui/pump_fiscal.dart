@@ -33,6 +33,15 @@ Future<void> pumpFiscal(
 
 /// Scrolls to the control and taps on it.
 Future<void> tap(WidgetTester tester, String name) async {
+  if (key(name).evaluate().isEmpty) {
+    // The list only builds what is near, so look from the top.
+    tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .jumpTo(0);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(key(name), 200);
+  }
   await tester.ensureVisible(key(name));
   await tester.pumpAndSettle();
   await tester.tap(key(name));

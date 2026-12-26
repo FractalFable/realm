@@ -29,6 +29,7 @@ Decisions already made elsewhere still hold: three-layer config and BYOK ([Confi
 | D10 | Packages | Thin apps, one package per feature named `<app>_<feature>`, app-neutral building blocks in `realm_*`, strict import direction (§4) | Feature folders inside each app |
 | D11 | BYOK | Existing envelope-encryption design, isolated in `packages/realm_vault` | Secrets mixed into query code |
 | D12 | Tests | Pure-Dart unit > Cubit > widget > server-with-Postgres > E2E smoke | Large E2E suites as the main proof |
+| D13 | Look | **Our own UI library, `realm_ui`**, shared by all apps: a calm forest theme, own components on `package:flutter/widgets.dart`, the operator's color for the main action. Material is on its way out: a screen that is converted imports only `realm_ui` | Material or Cupertino as the look, a UI kit from pub.dev |
 
 ## 2. Product Scope and Hosting (D1, D2)
 

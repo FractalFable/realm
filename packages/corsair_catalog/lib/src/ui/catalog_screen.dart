@@ -350,7 +350,7 @@ class _CatalogReadyView extends StatelessWidget {
                   }, childCount: state.filteredCards.length),
                   gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: isCompactWidth ? 220 : 270,
-                    mainAxisExtent: isCompactWidth ? 236 : 316,
+                    mainAxisExtent: isCompactWidth ? 240 : 332,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
                   ),

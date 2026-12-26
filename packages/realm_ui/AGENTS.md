@@ -2,8 +2,11 @@
 
 Scoped rules for creating or modifying shared Flutter UI primitives and white-label theming in `packages/realm_ui`.
 
-1. **Modular Design Imports**: Import Material/Cupertino widgets from `package:material_ui/material_ui.dart` (Flutter 3.50+ modular design packages and `migrate_design_widgets`).
-2. **Strict Brand Neutrality**: Derive all colors, typography, and radii from `Theme.of(context)` / `AppBranding` (Tavern aliases this as `VenueBranding`). Never hardcode fixed brands, fixed venue colors, or `http(s)://` URLs in `lib/`.
+1. **Our own look, not Material**: Build on `package:flutter/widgets.dart`. Only `theme/material_theme.dart` (which dresses the screens that still use Material), the lookup in `RealmStyle.of`, and code from before may import `package:material_ui/material_ui.dart`.
+2. **One theme**: a quiet forest, misty by day and moonlit at night. Take colors from `context.colors`, text from `context.texts`, corners from `Leaf`. Never write a color, font, or radius anywhere else, nor `http(s)://` URLs in `lib/`.
+   - The operator's `AppBranding` (Tavern: `VenueBranding`) gives only `brand` and `brandSoft`; `RealmColors` keeps them readable whatever they pick. Everything else is the same for all.
+   - The calligraphy (`RealmTexts.hand`) is for titles of 20 pixels and more. `ForestScene` and `SleepingDragon` are for pages with little on them, never behind work.
+   - The fonts are cut down to Latin letters, renamed because of their license, and their digits are all as wide.
 3. **Required Deliverables per Widget**:
    - **Widget test** in `test/` verifying both **light + dark** brightness and at least two distinct `AppBranding` seed colors.
    - **Widget Preview** using `@Preview` / `@MultiPreview` from `package:flutter/widget_previews.dart` with neutral `Example Venue` branding and explicit `size` constraints (no `dart:io` or `dart:ffi`).

@@ -117,14 +117,14 @@ class BestSellers extends StatelessWidget {
                     crossAxisAlignment: .stretch,
                     spacing: 4,
                     children: [
-                      Row(
+                      // The price goes below a name that needs the room.
+                      Wrap(
+                        alignment: .spaceBetween,
                         spacing: 12,
                         children: [
-                          Expanded(
-                            child: Text(
-                              '${strings.number(item.quantity)} × '
-                              '${item.name}',
-                            ),
+                          Text(
+                            '${strings.number(item.quantity)} × '
+                            '${item.name}',
                           ),
                           Text(
                             strings.price(

@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
@@ -11,27 +9,27 @@ void main() {
     primaryColorArgb: 0xFF6B2D5C,
   );
 
-  test('buildRealmTheme creates a seeded light theme by default', () {
-    final theme = buildRealmTheme(branding);
-    final expectedScheme = ColorScheme.fromSeed(
-      seedColor: Color(branding.primaryColorArgb),
-    );
+  for (final brightness in Brightness.values) {
+    test('gives Material the forest colors, ${brightness.name}', () {
+      final theme = buildRealmTheme(branding, brightness: brightness);
+      final style = RealmStyle(branding, brightness: brightness);
 
-    expect(theme.brightness, Brightness.light);
-    expect(theme.colorScheme.brightness, Brightness.light);
-    expect(theme.colorScheme.primary, expectedScheme.primary);
+      expect(theme.brightness, brightness);
+      expect(theme.colorScheme.brightness, brightness);
+      expect(theme.colorScheme.primary, style.colors.brand);
+      expect(theme.scaffoldBackgroundColor, style.colors.ground);
+      expect(theme.extension<RealmStyle>(), style);
+    });
+  }
+
+  test('is light unless asked otherwise', () {
+    expect(buildRealmTheme(branding).brightness, Brightness.light);
   });
 
-  test('buildRealmTheme supports dark brightness via dot shorthand', () {
-    final theme = buildRealmTheme(branding, brightness: .dark);
-    final expectedScheme = ColorScheme.fromSeed(
-      seedColor: Color(branding.primaryColorArgb),
-      brightness: Brightness.dark,
-    );
-
-    expect(theme.brightness, Brightness.dark);
-    expect(theme.colorScheme.brightness, Brightness.dark);
-    expect(theme.colorScheme.primary, expectedScheme.primary);
+  test('keeps the exact color of the operator where it can be read', () {
+    const color = Color(0xFF6B2D5C);
+    expect(RealmColors.of(color, .light).brand, color);
+    expect(RealmColors.of(color, .dark).brand, isNot(color));
   });
 
   test('distinct primaryColorArgb values produce distinct theme primaries', () {
@@ -60,11 +58,6 @@ void main() {
   });
 
   test('text stays readable whatever color the operator picks', () {
-    double contrast(Color a, Color b) {
-      final (x, y) = (a.computeLuminance(), b.computeLuminance());
-      return (max(x, y) + 0.05) / (min(x, y) + 0.05);
-    }
-
     for (final color in const [
       0xFFFFFFFF, 0xFF000000, 0xFF808080, 0xFFF5F5DC, 0xFFFFFFCC, //
       0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFFFF00FF, 0xFFFFA500, //
@@ -87,7 +80,7 @@ void main() {
           (scheme.onErrorContainer, scheme.errorContainer),
         ].indexed) {
           expect(
-            contrast(text, background),
+            RealmColors.contrast(text, background),
             greaterThanOrEqualTo(4.5),
             reason: '${color.toRadixString(16)} ${brightness.name} $index',
           );
