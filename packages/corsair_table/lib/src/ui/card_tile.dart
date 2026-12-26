@@ -105,6 +105,13 @@ class BoardCardTile extends StatelessWidget {
     final attachedEnergy = instance?.attachedEnergy ?? 0;
     final power = effectivePower ?? definition.power;
     final cost = effectiveCost ?? definition.cost;
+    final costModified =
+        cost != null && definition.cost != null && cost != definition.cost;
+    final powerModified =
+        power != null && definition.power != null && power != definition.power;
+    final hasTrigger =
+        definition.triggerText.isNotEmpty ||
+        definition.abilities.any((a) => a.trigger == .lifeTrigger);
     final uniqueGranted = [
       for (final keyword in grantedKeywords)
         if (!definition.keywords.contains(keyword)) keyword,
@@ -132,21 +139,32 @@ class BoardCardTile extends StatelessWidget {
     final semanticsParts = <String>[
       definition.name,
       definition.type.name,
-      if (cost != null) 'cost $cost',
-      if (power != null) 'power $power',
+      if (cost != null)
+        if (costModified)
+          'cost $cost (base ${definition.cost})'
+        else
+          'cost $cost',
+      if (power != null)
+        if (powerModified)
+          'power $power (base ${definition.power})'
+        else
+          'power $power',
       if (attachedEnergy > 0) '+$attachedEnergy $resourceLabel',
       if (definition.type == .leader) 'life ${definition.life ?? 0}',
       if (definition.counter > 0) 'counter ${definition.counter}',
+      if (hasTrigger) 'trigger',
       for (final keyword in definition.keywords) cardKeywordLabel(keyword),
       for (final keyword in uniqueGranted)
         'granted ${cardKeywordLabel(keyword)}',
       if (rested) 'rested',
+      if (inBattle) 'in battle',
       definition.id,
     ];
 
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       label: semanticsParts.join(', '),
+      selected: selected ? true : null,
       child: AnimatedRotation(
         turns: rested ? 0.25 : 0.0,
         duration: reduceMotion
@@ -187,28 +205,77 @@ class BoardCardTile extends StatelessWidget {
                                 children: [
                                   if (definition.type == .leader)
                                     _StatPill(
+                                      key: const ValueKey(
+                                        'corsair_tile_life_pill',
+                                      ),
                                       label: 'L${definition.life ?? 0}',
                                       background: colors.leafSoft,
                                       foreground: colors.onLeafSoft,
                                     )
                                   else if (cost != null)
                                     _StatPill(
+                                      key: const ValueKey(
+                                        'corsair_tile_cost_pill',
+                                      ),
+                                      prefix: !costModified
+                                          ? null
+                                          : (cost < definition.cost!
+                                                ? '↓'
+                                                : '↑'),
                                       label: '$cost',
-                                      background: colors.leafSoft,
-                                      foreground: colors.onLeafSoft,
+                                      background: !costModified
+                                          ? (selected || rested
+                                                ? colors.surface
+                                                : colors.sunken)
+                                          : (cost < definition.cost!
+                                                ? colors.leafSoft
+                                                : colors.emberSoft),
+                                      foreground: !costModified
+                                          ? colors.ink
+                                          : (cost < definition.cost!
+                                                ? colors.onLeafSoft
+                                                : colors.onEmberSoft),
+                                      borderColor: !costModified
+                                          ? null
+                                          : (cost < definition.cost!
+                                                ? colors.leaf
+                                                : colors.ember),
                                     ),
                                   const Spacer(),
-                                  if (definition.counter > 0)
+                                  if (rested)
                                     _StatPill(
-                                      label: '+${definition.counter ~/ 1000}k',
-                                      background: colors.emberSoft,
-                                      foreground: colors.onEmberSoft,
-                                    )
-                                  else if (rested)
-                                    _StatPill(
+                                      key: const ValueKey(
+                                        'corsair_tile_rested_pill',
+                                      ),
                                       label: 'RST',
                                       background: colors.surface,
                                       foreground: colors.inkSoft,
+                                      borderColor: colors.lineStrong,
+                                    )
+                                  else if (definition.counter > 0)
+                                    _StatPill(
+                                      key: const ValueKey(
+                                        'corsair_tile_counter_pill',
+                                      ),
+                                      label: _formatCounterPill(
+                                        definition.counter,
+                                      ),
+                                      background: colors.emberSoft,
+                                      foreground: colors.onEmberSoft,
+                                    )
+                                  else if (hasTrigger)
+                                    _StatPill(
+                                      key: const ValueKey(
+                                        'corsair_tile_trigger_pill',
+                                      ),
+                                      label: 'TRG',
+                                      background: selected
+                                          ? colors.surface
+                                          : colors.brandSoft,
+                                      foreground: selected
+                                          ? colors.ink
+                                          : colors.onBrandSoft,
+                                      borderColor: colors.brand,
                                     ),
                                 ],
                               ),
@@ -310,17 +377,40 @@ class BoardCardTile extends StatelessWidget {
                               Row(
                                 children: [
                                   if (power != null)
-                                    Flexible(
-                                      child: Text(
-                                        '$power',
-                                        maxLines: 1,
-                                        overflow: .ellipsis,
-                                        style: context.texts.small.copyWith(
-                                          color: foregroundColor,
-                                          fontWeight: .w700,
+                                    if (powerModified)
+                                      Flexible(
+                                        child: _StatPill(
+                                          key: const ValueKey(
+                                            'corsair_tile_power_pill',
+                                          ),
+                                          prefix: power > definition.power!
+                                              ? '↑'
+                                              : '↓',
+                                          label: '$power',
+                                          background: power > definition.power!
+                                              ? colors.leafSoft
+                                              : colors.dangerSoft,
+                                          foreground: power > definition.power!
+                                              ? colors.onLeafSoft
+                                              : colors.onDangerSoft,
+                                          borderColor: power > definition.power!
+                                              ? colors.leaf
+                                              : colors.danger,
+                                          flexibleLabel: true,
                                         ),
-                                      ),
-                                    )
+                                      )
+                                    else
+                                      Flexible(
+                                        child: Text(
+                                          '$power',
+                                          maxLines: 1,
+                                          overflow: .ellipsis,
+                                          style: context.texts.small.copyWith(
+                                            color: foregroundColor,
+                                            fontWeight: .w700,
+                                          ),
+                                        ),
+                                      )
                                   else
                                     Flexible(
                                       child: Text(
@@ -328,7 +418,9 @@ class BoardCardTile extends StatelessWidget {
                                         maxLines: 1,
                                         overflow: .ellipsis,
                                         style: context.texts.tiny.copyWith(
-                                          color: colors.inkSoft,
+                                          color: selected
+                                              ? colors.onBrandSoft
+                                              : colors.inkSoft,
                                           fontSize: 9,
                                         ),
                                       ),
@@ -427,33 +519,60 @@ class _ColorStrip extends StatelessWidget {
   );
 }
 
+String _formatCounterPill(int counter) =>
+    counter % 1000 == 0 ? '+${counter ~/ 1000}k' : '+$counter';
+
 class _StatPill extends StatelessWidget {
   const _StatPill({
     required this.label,
     required this.background,
     required this.foreground,
+    this.prefix,
+    this.borderColor,
+    this.flexibleLabel = false,
+    super.key,
   });
 
+  final String? prefix;
   final String label;
   final Color background;
   final Color foreground;
+  final Color? borderColor;
+  final bool flexibleLabel;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: background,
-      borderRadius: BorderRadius.circular(4),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-      child: Text(
-        label,
-        style: context.texts.tiny.copyWith(
-          color: foreground,
-          fontWeight: .w700,
-          fontSize: 10,
-        ),
+  Widget build(BuildContext context) {
+    final style = context.texts.tiny.copyWith(
+      color: foreground,
+      fontWeight: .w700,
+      fontSize: 10,
+      height: 1.1,
+    );
+    final labelText = Text(
+      label,
+      maxLines: 1,
+      overflow: .ellipsis,
+      style: style,
+    );
+    final content = prefix == null
+        ? labelText
+        : Row(
+            mainAxisSize: .min,
+            children: [
+              Text(prefix!, style: style),
+              if (flexibleLabel) Flexible(child: labelText) else labelText,
+            ],
+          );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(4),
+        border: borderColor == null ? null : Border.all(color: borderColor!),
       ),
-    ),
-  );
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+        child: content,
+      ),
+    );
+  }
 }
