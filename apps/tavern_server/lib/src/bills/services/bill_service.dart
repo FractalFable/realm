@@ -1,6 +1,7 @@
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../repositories/bill_discount_repository.dart';
 import '../repositories/bill_move_repository.dart';
 import '../repositories/bill_repository.dart';
 import '../repositories/payment_undo_repository.dart';
@@ -11,7 +12,8 @@ class BillService(
   final BillRepository _bills,
   final BillMoveRepository _moves,
   final PaymentUndoRepository _undos,
-  final RefundRepository _refunds, {
+  final RefundRepository _refunds,
+  final BillDiscountRepository _discounts, {
 
   /// Called after a payment is stored, such as to tell the staff's screens.
   final void Function()? _onPaid,
@@ -20,7 +22,7 @@ class BillService(
   /// staff have to do about receipts.
   final void Function()? _onReversed,
 
-  /// Called after orders have moved to another table.
+  /// Called after orders have moved to another table, or cost something else.
   final void Function()? _onMoved,
 }) {
   /// Every bill that is not paid yet.
@@ -62,6 +64,15 @@ class BillService(
   }) async => _announced(
     await _bills.finishMoneyBack(id, accountId: accountId),
     _onPaid,
+  );
+
+  /// Makes lines of an open bill cost less, for [accountId].
+  Future<ApiResult<void>> discount(
+    DiscountBillRequest request, {
+    required String accountId,
+  }) async => _announced(
+    await _discounts.discount(request, accountId: accountId),
+    _onMoved,
   );
 
   /// Moves a whole bill to another table.

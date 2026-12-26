@@ -80,6 +80,7 @@ export 'src/assistant/llm/llm_provider.dart';
 export 'src/assistant/lookups/assistant_lookups.dart';
 export 'src/assistant/services/assistant_service.dart';
 export 'src/assistant/services/assistant_tools.dart';
+export 'src/bills/repositories/bill_discount_repository.dart';
 export 'src/bills/repositories/bill_move_repository.dart';
 export 'src/bills/repositories/bill_repository.dart';
 export 'src/bills/repositories/payment_undo_repository.dart';

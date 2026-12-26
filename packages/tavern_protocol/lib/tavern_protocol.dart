@@ -3,6 +3,7 @@ library;
 
 export 'src/assistant.dart';
 export 'src/assistant_endpoints.dart';
+export 'src/bill_discounts.dart';
 export 'src/bills.dart';
 export 'src/bills_endpoints.dart';
 export 'src/branding.dart';

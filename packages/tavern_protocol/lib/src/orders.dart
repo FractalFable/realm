@@ -218,6 +218,13 @@ class const OrderLineDto({
   /// What [unitPrice] would be without a discount, or `null` if there is none.
   final Money? fullPrice,
 
+  /// How much staff have taken off, in percent, or `null` for nothing. A happy
+  /// hour is not in it.
+  final int? percentOff,
+
+  /// What [unitPrice] was before [percentOff], or `null` if nothing is off.
+  final Money? orderedPrice,
+
   /// Which line of its order this is, for [RemoveOrderItemRequest]. It stays the
   /// same when other lines go away. `null` for what is not on the order.
   final int? position,
@@ -232,6 +239,11 @@ class const OrderLineDto({
       null => null,
       final price => Money.fromJson(price),
     },
+    percentOff: field(json, 'percentOff'),
+    orderedPrice: switch (field<Map<String, Object?>?>(json, 'orderedPrice')) {
+      null => null,
+      final price => Money.fromJson(price),
+    },
     position: field(json, 'position'),
   );
 
@@ -242,8 +254,40 @@ class const OrderLineDto({
     'unitPrice': unitPrice.toJson(),
     'options': [for (final option in options) option.toJson()],
     'fullPrice': ?fullPrice?.toJson(),
+    'percentOff': ?percentOff,
+    'orderedPrice': ?orderedPrice?.toJson(),
     'position': ?position,
   };
+
+  /// This line with another [quantity].
+  OrderLineDto withQuantity(int quantity) => OrderLineDto(
+    name: name,
+    quantity: quantity,
+    unitPrice: unitPrice,
+    options: options,
+    fullPrice: fullPrice,
+    percentOff: percentOff,
+    orderedPrice: orderedPrice,
+    position: position,
+  );
+
+  /// This line after staff have taken [percent] off what it cost when it was
+  /// ordered. With 0 it costs as much as then.
+  OrderLineDto withPercentOff(int percent) {
+    final ordered = orderedPrice ?? unitPrice;
+    final now = priceWithPercentOff(ordered, percent);
+    final full = fullPrice ?? ordered;
+    return OrderLineDto(
+      name: name,
+      quantity: quantity,
+      unitPrice: now,
+      options: options,
+      fullPrice: full == now ? null : full,
+      percentOff: percent == 0 ? null : percent,
+      orderedPrice: percent == 0 ? null : ordered,
+      position: position,
+    );
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -252,6 +296,8 @@ class const OrderLineDto({
       other.quantity == quantity &&
       other.unitPrice == unitPrice &&
       other.fullPrice == fullPrice &&
+      other.percentOff == percentOff &&
+      other.orderedPrice == orderedPrice &&
       other.position == position &&
       listEquals(other.options, options);
 
@@ -261,6 +307,8 @@ class const OrderLineDto({
     quantity,
     unitPrice,
     fullPrice,
+    percentOff,
+    orderedPrice,
     position,
     Object.hashAll(options),
   );
