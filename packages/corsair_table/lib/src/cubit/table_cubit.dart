@@ -40,6 +40,7 @@ class TableCubit extends Cubit<TableState> {
     this._localMatches,
     this.replayStepInterval = const Duration(milliseconds: 900),
     this.emoteDisplayDuration = const Duration(seconds: 3),
+    this.opponentStepInterval = Duration.zero,
     Future<void> Function(Duration delay)? reconnectDelay,
   }) : _catalog = catalog,
        _engine = GameEngine(catalog),
@@ -63,10 +64,15 @@ class TableCubit extends Cubit<TableState> {
   /// Duration a received preset emote pill stays visible before clearing.
   final Duration emoteDisplayDuration;
 
+  /// How long each step of the bot is shown before the next. With zero, only the
+  /// outcome of all of them is shown.
+  final Duration opponentStepInterval;
+
   StreamSubscription<MatchServerMessage>? _onlineSubscription;
   StreamSubscription<void>? _disconnectSubscription;
   Timer? _replayTimer;
   Timer? _emoteTimer;
+  Timer? _opponentTimer;
   GameState? _localState;
   GameState? _replayGameState;
   DeckList? _localP1Deck;
@@ -466,7 +472,16 @@ class TableCubit extends Cubit<TableState> {
   /// Submits [action] for the active player in local or online modes.
   Future<void> submitAction(GameAction action) async {
     final current = state;
-    if (current is! TableActive || !current.isInteractive) {
+    if (current is! TableActive || !current.isPlaying) {
+      return;
+    }
+    // Nobody has to wait for the bot to give up.
+    if (current.opponentActing && action is! ConcedeAction) {
+      return;
+    }
+    // The bot has already won, only it has not been seen yet.
+    if (current.opponentActing && (_localState?.isGameOver ?? false)) {
+      skipOpponentSteps();
       return;
     }
 
@@ -510,6 +525,14 @@ class TableCubit extends Cubit<TableState> {
         }
       case .replay:
         break;
+    }
+  }
+
+  /// Shows the outcome of the bot's steps without showing the rest of them.
+  void skipOpponentSteps() {
+    _stopOpponentTimer();
+    if (state case final TableActive table when table.opponentActing) {
+      _showLocalOutcome(table);
     }
   }
 
@@ -920,21 +943,52 @@ class TableCubit extends Cubit<TableState> {
         _localActions.add(
           ReplayActionEntry(seq: value.sequence, actor: .p1, action: action),
         );
-        final next = _advanceAutomatedOpponent(value, current.mode);
+        final shown = [value];
+        final next = _advanceAutomatedOpponent(
+          value,
+          current.mode,
+          onStep: (action, state) {
+            // That the bot lets an attack through is seen from its outcome.
+            final passes = switch (action) {
+              PassCounterStepAction() => true,
+              DeclareBlockerAction(:final blockerInstanceId) =>
+                blockerInstanceId == null,
+              _ => false,
+            };
+            if (!passes) shown.add(state);
+          },
+        );
+        // The match goes on at once, so that nothing is lost if the page closes
+        // while the steps are shown.
         _localState = next;
         _keepLocalMatch(current.mode);
-        emit(
-          current.copyWith(
-            projectedState: projectGameState(next, .p1),
-            clearSelectedHand: true,
-            clearSelectedAttacker: true,
-            attachingEnergy: false,
-            clearErrorBanner: true,
-            legalHints: TableLegalHints.fromLegalActions(
-              _engine.legalActions(next, .p1),
-            ),
+        _stopOpponentTimer();
+        final cleared = current.copyWith(
+          clearSelectedHand: true,
+          clearSelectedAttacker: true,
+          attachingEnergy: false,
+          clearErrorBanner: true,
+        );
+        shown.removeWhere((state) => identical(state, next));
+        if (opponentStepInterval == Duration.zero || shown.isEmpty) {
+          _showLocalOutcome(cleared);
+          return;
+        }
+        void showStep(TableActive table, GameState step) => emit(
+          table.copyWith(
+            projectedState: projectGameState(step, .p1),
+            opponentActing: true,
           ),
         );
+        showStep(cleared, shown.removeAt(0));
+        _opponentTimer = Timer.periodic(opponentStepInterval, (_) {
+          final table = state;
+          if (table is! TableActive || shown.isEmpty) {
+            skipOpponentSteps();
+          } else {
+            showStep(table, shown.removeAt(0));
+          }
+        });
       case EngineErr(:final error):
         emit(
           current.copyWith(errorBanner: error.message, attachingEnergy: false),
@@ -942,7 +996,26 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
-  GameState _advanceAutomatedOpponent(GameState initial, TableMode mode) {
+  /// Shows the local match as it is now, and lets the player go on.
+  void _showLocalOutcome(TableActive table) {
+    final local = _localState;
+    if (local == null) return;
+    emit(
+      table.copyWith(
+        projectedState: projectGameState(local, .p1),
+        opponentActing: false,
+        legalHints: TableLegalHints.fromLegalActions(
+          _engine.legalActions(local, .p1),
+        ),
+      ),
+    );
+  }
+
+  GameState _advanceAutomatedOpponent(
+    GameState initial,
+    TableMode mode, {
+    void Function(GameAction action, GameState state)? onStep,
+  }) {
     var current = initial;
     for (var step = 0; step < _maxBotStepsPerTurn; step++) {
       if (current.isGameOver) {
@@ -967,6 +1040,7 @@ class TableCubit extends Cubit<TableState> {
             ReplayActionEntry(seq: value.sequence, actor: .p2, action: action),
           );
           current = value;
+          onStep?.call(action, value);
         case EngineErr():
           return current;
       }
@@ -1201,6 +1275,7 @@ class TableCubit extends Cubit<TableState> {
   }
 
   void _stopSessionTimers() {
+    _stopOpponentTimer();
     _cancelReconnect();
     _stopEmoteTimer();
     _stopReplayTimer();
@@ -1216,6 +1291,11 @@ class TableCubit extends Cubit<TableState> {
   void _stopEmoteTimer() {
     _emoteTimer?.cancel();
     _emoteTimer = null;
+  }
+
+  void _stopOpponentTimer() {
+    _opponentTimer?.cancel();
+    _opponentTimer = null;
   }
 
   void _stopReplayTimer() {
