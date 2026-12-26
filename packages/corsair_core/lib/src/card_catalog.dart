@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:meta/meta.dart';
 
 import 'ability.dart';
+import 'voyage/voyage_content.dart';
 
 /// Official six colors of the card game.
 enum CardColor {
@@ -405,6 +406,7 @@ class CardPackManifest {
     Set<String> bannedBaseIds = const {},
     Map<String, int> restrictedBaseIds = const {},
     List<GameFormat> formats = const [],
+    this.voyage,
   }) : cards = List.unmodifiable(cards),
        bannedBaseIds = Set.unmodifiable({
          for (final id in bannedBaseIds) normalizeBaseCardId(id),
@@ -453,6 +455,10 @@ class CardPackManifest {
       throw const FormatException(
         'Card pack manifest must contain at least one card.',
       );
+    }
+    if (manifest.voyage?.problemWith(CardCatalog.fromManifest(manifest))
+        case final problem?) {
+      throw FormatException('Invalid card pack manifest: $problem');
     }
     return manifest;
   }
@@ -504,6 +510,9 @@ class CardPackManifest {
         for (final raw in (rawFormats as List<Object?>?) ?? const [])
           GameFormat.fromJson(_castMap(raw)),
       ],
+      voyage: json['voyage'] == null
+          ? null
+          : VoyageContent.fromJson(_castMap(json['voyage'])),
     );
   }
 
@@ -535,6 +544,9 @@ class CardPackManifest {
   /// Optional constructed formats declared by this pack.
   final List<GameFormat> formats;
 
+  /// What this pack brings to voyages, the solo mode with a growing deck.
+  final VoyageContent? voyage;
+
   /// Encodes this manifest to JSON.
   Map<String, Object?> toJson() => {
     'packId': packId,
@@ -546,6 +558,7 @@ class CardPackManifest {
     if (bannedBaseIds.isNotEmpty) 'bannedBaseIds': bannedBaseIds.toList(),
     if (restrictedBaseIds.isNotEmpty) 'restrictedBaseIds': restrictedBaseIds,
     if (formats.isNotEmpty) 'formats': [for (final f in formats) f.toJson()],
+    if (voyage case final voyage?) 'voyage': voyage.toJson(),
   };
 }
 

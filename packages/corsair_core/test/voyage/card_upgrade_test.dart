@@ -1,0 +1,125 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:test/test.dart';
+
+void main() {
+  final catalog = buildDefaultCorsairCatalog();
+  final lookout = catalog.require('EX01-002');
+  CardUpgrade standard(String id) =>
+      standardUpgrades.firstWhere((upgrade) => upgrade.id == id);
+
+  test('an upgraded card is a card of its own with the same picture', () {
+    final card = CardDefinition.fromJson({
+      ...lookout.toJson(),
+      'imagePath': 'a/b.webp',
+    });
+    final better = upgradedCard(card, [
+      standard('power'),
+      standard('rush'),
+      standard('counter'),
+    ]);
+    expect(better.id, 'EX01-002+POWER+RUSH+COUNTER');
+    expect(better.name, 'Crimson Lookout +3');
+    expect(better.power, 3000);
+    expect(better.counter, 2000);
+    expect(better.keywords, {CardKeyword.rush});
+    expect(better.imagePath, 'a/b.webp');
+    expect(better.abilities.length, card.abilities.length);
+    expect(
+      better.effectText,
+      '${card.effectText}\nSharper: +1000 power.\nSwift: [Rush]\n'
+      'Warier: Counter +1000.',
+    );
+    expect(better.isUnscripted, isFalse);
+  });
+
+  test('no upgrade leaves the card alone, and the cost stops at 0', () {
+    expect(upgradedCard(lookout, const []), same(lookout));
+    final free = upgradedCard(lookout, [standard('cost'), standard('cost')]);
+    expect(free.cost, 0);
+    expect(isUpgradeFor(standard('cost'), free), isFalse);
+  });
+
+  test('a Leader keeps the name and gets Life', () {
+    final leader = upgradedCard(catalog.require('EX01-001'), const [
+      CardUpgrade(id: 'heart', name: 'Heart', text: '+2 Life.', life: 2),
+    ]);
+    expect(leader.life, 7);
+    expect(leader.name, 'Captain Vael, Crimson Vanguard');
+    expect(standardUpgrades.any((u) => isUpgradeFor(u, leader)), isFalse);
+  });
+
+  test('only upgrades that change something are for a card', () {
+    List<String> idsFor(String cardId) => [
+      for (final upgrade in standardUpgrades)
+        if (isUpgradeFor(upgrade, catalog.require(cardId))) upgrade.id,
+    ];
+    // An Event cannot fight.
+    expect(idsFor('EX01-007'), ['cost', 'draw', 'energy', 'rally', 'weaken']);
+    // Has a Counter of 2000, and is too cheap for Double Attack.
+    expect(idsFor('EX01-003'), isNot(contains('counter')));
+    expect(idsFor('EX01-003'), isNot(contains('double')));
+    expect(idsFor('EX01-005'), contains('double'));
+    expect(idsFor('EX01-005'), isNot(contains('rush')));
+  });
+
+  test('an upgrade can replace the text and the abilities', () {
+    final other = upgradedCard(lookout, [
+      const CardUpgrade(
+        id: 'new',
+        name: 'New',
+        text: 'Does nothing now.',
+        replacedText: 'Nothing.',
+        replacesAbilities: true,
+      ),
+      standard('draw'),
+    ]);
+    expect(other.effectText, startsWith('Nothing.\n'));
+    expect(other.abilities, hasLength(1));
+  });
+
+  test('the same ability twice works twice in a match', () {
+    final card = upgradedCard(catalog.require('EX01-003'), [
+      standard('draw'),
+      standard('draw'),
+      standard('energy'),
+    ]);
+    final cards = CardCatalog.merge([
+      ...catalog.packs,
+      CardPackManifest(packId: 'x', name: 'x', version: '1', cards: [card]),
+    ]);
+    final engine = GameEngine(cards);
+    final deck = DeckList(
+      name: 'x',
+      leaderId: 'EX01-001',
+      mainDeck: [DeckEntry(cardId: card.id, count: 30)],
+    );
+    var state = (engine.createMatch(
+      matchId: 'm',
+      p1Deck: deck,
+      p2Deck: deck,
+      seed: 3,
+      terms: const MatchTerms(
+        freeDecks: true,
+        p1: SeatTerms(extraEnergy: 3),
+        p2: SeatTerms(extraEnergy: 3),
+      ),
+    ) as EngineOk<GameState>).value;
+    void act(GameAction action) {
+      final seat = state.pendingPrompt?.player ?? state.activePlayer;
+      state = (engine.applyAction(
+        state,
+        seat,
+        action,
+      ) as EngineOk<GameState>).value;
+    }
+
+    act(const ChooseTurnOrderAction(goFirst: true));
+    act(const MulliganAction(keepHand: true));
+    act(const MulliganAction(keepHand: true));
+    final before = state.boardOf(state.activePlayer);
+    act(PlayCardAction(handInstanceId: before.hand.first.instanceId));
+    final after = state.boardOf(state.activePlayer);
+    expect(after.hand.length, before.hand.length - 1 + 2);
+    expect(after.restedEnergy, 2 + 1);
+  });
+}
