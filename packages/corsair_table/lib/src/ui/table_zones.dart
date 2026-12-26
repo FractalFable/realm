@@ -19,60 +19,76 @@ class const TableMetrics._({
   /// How wide a card in play is.
   required final double cardWidth,
 
-  /// How wide the place of a card in play is.
-  required final double slotWidth,
-
   /// How wide a card in the hand is.
   required final double handCardWidth,
+
+  /// How wide Life and the piles are.
+  required final double sideWidth,
 
   /// The room between two places.
   required final double gap,
 }) {
-  /// Finds the largest cards with which both boards fit on [screen].
-  factory TableMetrics.fit(Size screen, {required double textScale}) {
+  /// Finds the largest cards with which both boards and the hand fit on
+  /// [screen].
+  factory TableMetrics.fit(
+    Size screen, {
+    required double textScale,
+
+    /// How many Characters a player can have in play.
+    int places = maxCharactersInPlay,
+  }) {
+    // Beside the Characters, or in a row of their own: Life, the Leader, the
+    // Stage, and the two piles.
+    final across = math.max(places, 5);
     final compact = screen.width < 600;
     final grow = textScale.clamp(1.0, 1.6);
-    final hand = grow * (compact || screen.height < 500 ? 84 : 114);
     final gap = compact ? 4.0 : 8.0;
-    // Around the zones: the top bar, the hand, the hint, and the headers.
-    final around = compact ? 330 : 294;
-    final height =
-        screen.height - around * grow - BoardCardTile.heightFor(hand);
-    final width = math.min(screen.width, maxWidth) - (compact ? 28 : 56);
+    final width = screen.width - (compact ? 12 : 24);
     TableMetrics layout({required bool stacked}) {
       final rows = stacked ? 4 : 2;
-      final byHeight = (height - (stacked ? 2 * gap : 0)) / rows / 1.24;
+      // The top bar, the hint, and on a phone the buttons below the hand.
+      final around = compact
+          ? 196 * grow
+          : (isShort(screen.height) ? 110 : 126) * grow;
+      final height = screen.height - around - (rows + 2) * gap;
+      final least = (compact ? 48 : 56) * grow;
       final byWidth = stacked
-          ? (width - 4 * gap) / 5
-          : (width - 2 * sideWidth * grow - 8 * gap) / 7;
-      final least = 60 * grow;
-      final card = math.min(math.max(byHeight, least), byWidth);
-      final cardWidth = card.clamp(54 * grow, 190 * grow).floorToDouble();
+          ? (width - (across - 1) * gap) / across
+          : (width - 2 * least - (places + 3) * gap) / (places + 2);
+      // The hand gets a little less than a row of the table, but on a phone
+      // that would be too little to read.
+      final byHeight =
+          height / (rows + (compact ? 1 : 0.76)) / BoardCardTile.ratio;
+      final card = math.max(math.min(byHeight, byWidth), least);
+      final cardWidth = math.min(card, byWidth).floorToDouble();
+      final rest = height - rows * BoardCardTile.heightFor(cardWidth);
       return TableMetrics._(
         stacked: stacked,
         cardWidth: cardWidth,
-        slotWidth: byWidth
-            .clamp(cardWidth, BoardCardTile.heightFor(cardWidth))
+        handCardWidth: (rest / BoardCardTile.ratio)
+            .clamp(least, math.max(least, cardWidth * (stacked ? 1.6 : 1)))
             .floorToDouble(),
-        handCardWidth: hand,
+        sideWidth: stacked
+            ? cardWidth
+            : ((width - (places + 2) * cardWidth - (places + 3) * gap) / 2)
+                  .clamp(least, math.max(least, cardWidth * 0.8))
+                  .floorToDouble(),
         gap: gap,
       );
     }
 
     final two = layout(stacked: true);
     final one = layout(stacked: false);
-    return compact || (height > 480 && two.cardWidth > one.cardWidth)
-        ? two
-        : one;
+    return compact || two.cardWidth > one.cardWidth ? two : one;
   }
 
-  /// How wide the table gets on a large screen.
-  static const maxWidth = 1600.0;
-
-  /// How wide Life and the piles are beside a single row of cards.
-  static const sideWidth = 68.0;
+  /// Whether a screen is so low that the bars have to be thin, as on a phone
+  /// that lies on its side.
+  static bool isShort(double height) => height < 500;
 
   double get cardHeight => BoardCardTile.heightFor(cardWidth);
+
+  double get handCardHeight => BoardCardTile.heightFor(handCardWidth);
 }
 
 /// A place without a card: a shallow dent in the mat.
@@ -88,7 +104,7 @@ class const EmptySlot({
     return Semantics(
       label: 'Empty $label slot',
       child: SizedBox(
-        width: metrics.slotWidth,
+        width: metrics.cardWidth,
         height: metrics.cardHeight,
         child: Center(
           child: Container(
@@ -113,6 +129,12 @@ class const EnergyTokens({
   /// What the operator calls Energy.
   required final String label,
   required final bool compact,
+
+  /// Whether the tokens are to be seen from further away.
+  final bool large = false,
+
+  /// Whether the tokens come below the words, in a narrow column.
+  final bool stacked = false,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -125,37 +147,43 @@ class const EnergyTokens({
     final message =
         '$label: $activeEnergy active, $restedEnergy rested, '
         '$attached attached to cards, $energyDeck left in its deck';
-    return RealmTooltip(
-      message: message,
-      child: ExcludeSemantics(
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 2,
-          crossAxisAlignment: .center,
-          children: [
-            Text(
-              '$label $activeEnergy/${activeEnergy + restedEnergy}',
-              style: context.texts.small.copyWith(
-                color: colors.ink,
-                fontWeight: .w600,
+    final left = Text(
+      compact ? '+$energyDeck' : '+$energyDeck left',
+      style: context.texts.tiny,
+    );
+    return Semantics(
+      container: true,
+      child: RealmTooltip(
+        message: message,
+        child: ExcludeSemantics(
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 2,
+            crossAxisAlignment: .center,
+            children: [
+              Text(
+                '$label $activeEnergy/${activeEnergy + restedEnergy}',
+                style: context.texts.small.copyWith(
+                  color: colors.ink,
+                  fontWeight: .w600,
+                ),
               ),
-            ),
-            Wrap(
-              spacing: 3,
-              runSpacing: 3,
-              children: [
-                for (var i = 0; i < activeEnergy + restedEnergy; i++)
-                  _Token(
-                    key: ValueKey('corsair_energy_${board.seat.name}_$i'),
-                    active: i < activeEnergy,
-                  ),
-              ],
-            ),
-            Text(
-              compact ? '+$energyDeck' : '+$energyDeck left',
-              style: context.texts.tiny,
-            ),
-          ],
+              if (stacked) left,
+              Wrap(
+                spacing: 3,
+                runSpacing: 3,
+                children: [
+                  for (var i = 0; i < activeEnergy + restedEnergy; i++)
+                    _Token(
+                      key: ValueKey('corsair_energy_${board.seat.name}_$i'),
+                      active: i < activeEnergy,
+                      size: large ? 24 : 17,
+                    ),
+                ],
+              ),
+              if (!stacked) left,
+            ],
+          ),
         ),
       ),
     );
@@ -163,21 +191,24 @@ class const EnergyTokens({
 }
 
 /// One token: full and with a bolt while active, an empty ring once rested.
-class const _Token({required final bool active, super.key})
-    extends StatelessWidget {
+class const _Token({
+  required final bool active,
+  required final double size,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Container(
-      width: 17,
-      height: 17,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: .circle,
         color: active ? colors.leaf : null,
         border: Border.all(color: active ? colors.leaf : colors.lineStrong),
       ),
       child: active
-          ? Icon(RealmIcons.lightning, size: 11, color: colors.ground)
+          ? Icon(RealmIcons.lightning, size: size * 0.65, color: colors.ground)
           : null,
     );
   }
