@@ -126,6 +126,17 @@ class GameTableScreen extends StatelessWidget {
         title: 'No Active Match',
         message: 'Start a solo, goldfish, online, or replay session to play.',
         onBack: onBack,
+        extraAction: Semantics(
+          identifier: 'corsair_import_replay_button',
+          child: OutlinedButton.icon(
+            key: const ValueKey('corsair_import_replay_button'),
+            onPressed: () => unawaited(
+              _openImportReplayDialog(context, context.read<TableCubit>()),
+            ),
+            icon: const Icon(Icons.upload_file_outlined),
+            label: const Text('Import Replay JSON'),
+          ),
+        ),
       ),
       TableConnecting(:final matchId) => _StatusPlaceholder(
         icon: Icons.sync,
@@ -159,6 +170,7 @@ class _StatusPlaceholder extends StatelessWidget {
     required this.message,
     this.loading = false,
     this.onBack,
+    this.extraAction,
   });
 
   final IconData icon;
@@ -166,10 +178,13 @@ class _StatusPlaceholder extends StatelessWidget {
   final String message;
   final bool loading;
   final VoidCallback? onBack;
+  final Widget? extraAction;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final showBack = onBack != null && !loading;
+    final showExtra = extraAction != null && !loading;
     return Scaffold(
       appBar: onBack == null
           ? null
@@ -209,11 +224,20 @@ class _StatusPlaceholder extends StatelessWidget {
                   ),
                   textAlign: .center,
                 ),
-                if (onBack != null && !loading)
-                  FilledButton.tonal(
-                    key: const ValueKey('corsair_placeholder_back'),
-                    onPressed: onBack,
-                    child: const Text('Back'),
+                if (showBack || showExtra)
+                  Wrap(
+                    alignment: .center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (showBack)
+                        FilledButton.tonal(
+                          key: const ValueKey('corsair_placeholder_back'),
+                          onPressed: onBack,
+                          child: const Text('Back'),
+                        ),
+                      if (showExtra) extraAction!,
+                    ],
                   ),
               ],
             ),
@@ -2847,6 +2871,21 @@ class _ReplayDock extends StatelessWidget {
                     },
                   ),
                 ),
+              if (total > 0)
+                Semantics(
+                  identifier: 'corsair_replay_slider',
+                  child: SizedBox(
+                    height: 28,
+                    child: Slider(
+                      key: const ValueKey('corsair_replay_slider'),
+                      value: step.clamp(0, total).toDouble(),
+                      max: total.toDouble(),
+                      divisions: total,
+                      label: 'Step $step',
+                      onChanged: (value) => cubit.seekReplay(value.round()),
+                    ),
+                  ),
+                ),
               Wrap(
                 alignment: .spaceBetween,
                 crossAxisAlignment: .center,
@@ -2919,6 +2958,29 @@ class _ReplayDock extends StatelessWidget {
                           onPressed: cubit.toggleReplaySpeed,
                         ),
                       ),
+                      if (active.replayRecord case final record?)
+                        Semantics(
+                          identifier: 'corsair_replay_copy_json',
+                          child: IconButton(
+                            key: const ValueKey('corsair_replay_copy_json'),
+                            tooltip: 'Copy Replay JSON',
+                            icon: const Icon(Icons.copy_outlined),
+                            onPressed: () => unawaited(
+                              _copyReplayRecordJson(context, record),
+                            ),
+                          ),
+                        ),
+                      Semantics(
+                        identifier: 'corsair_replay_import_json',
+                        child: IconButton(
+                          key: const ValueKey('corsair_replay_import_json'),
+                          tooltip: 'Import Replay JSON',
+                          icon: const Icon(Icons.upload_file_outlined),
+                          onPressed: () => unawaited(
+                            _openImportReplayDialog(context, cubit),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                   Wrap(
@@ -2955,10 +3017,172 @@ Future<void> _copyLocalReplayJson(
   if (record == null) {
     return;
   }
+  await _copyReplayRecordJson(context, record);
+}
+
+Future<void> _copyReplayRecordJson(
+  BuildContext context,
+  ReplayRecord record,
+) async {
   await Clipboard.setData(ClipboardData(text: jsonEncode(record.toJson())));
   if (!context.mounted) {
     return;
   }
   ScaffoldMessenger.of(context)
       .showSnackBar(const SnackBar(content: Text('Replay JSON copied')));
+}
+
+({ReplayRecord? record, String? error}) _parseAndValidateReplayJson(
+  String raw,
+  CardCatalog catalog,
+) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) {
+    return (record: null, error: 'Paste a Replay JSON payload first.');
+  }
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(trimmed);
+  } on FormatException catch (error) {
+    return (record: null, error: 'Invalid JSON syntax: ${error.message}');
+  }
+  if (decoded is! Map) {
+    return (record: null, error: 'Replay JSON root must be a JSON object.');
+  }
+  final jsonMap = <String, Object?>{
+    for (final entry in decoded.entries) entry.key.toString(): entry.value,
+  };
+  final ReplayRecord record;
+  try {
+    record = ReplayRecord.fromJson(jsonMap);
+  } on FormatException catch (error) {
+    return (record: null, error: 'Invalid replay payload: ${error.message}');
+    // ReplayRecord.fromJson may throw ArgumentError on invalid values.
+    // ignore: avoid_catching_errors
+  } on ArgumentError catch (error) {
+    return (
+      record: null,
+      error: 'Invalid replay payload: ${error.message ?? error}',
+    );
+    // ReplayRecord.fromJson may throw StateError on missing required state.
+    // ignore: avoid_catching_errors
+  } on StateError catch (error) {
+    return (record: null, error: 'Invalid replay payload: ${error.message}');
+    // Malformed nested fields may throw TypeError during map decoding.
+    // ignore: avoid_catching_errors
+  } on TypeError catch (error) {
+    return (record: null, error: 'Invalid replay field type: $error');
+  }
+  return switch (replayToStep(catalog, record, record.actions.length)) {
+    EngineErr(:final error) => (
+      record: null,
+      error:
+          'Replay is incompatible with the active card catalog: '
+          '${error.message}',
+    ),
+    EngineOk() => (record: record, error: null),
+  };
+}
+
+Future<void> _openImportReplayDialog(
+  BuildContext context,
+  TableCubit cubit,
+) async {
+  final record = await showDialog<ReplayRecord>(
+    context: context,
+    builder: (_) => _ImportReplayDialog(catalog: cubit.catalog),
+  );
+  if (record == null || !context.mounted) {
+    return;
+  }
+  ScaffoldMessenger.of(context).removeCurrentSnackBar();
+  await cubit.loadReplay(record: record);
+}
+
+class _ImportReplayDialog extends StatefulWidget {
+  const _ImportReplayDialog({required this.catalog});
+
+  final CardCatalog catalog;
+
+  @override
+  State<_ImportReplayDialog> createState() => _ImportReplayDialogState();
+}
+
+class _ImportReplayDialogState extends State<_ImportReplayDialog> {
+  final _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final result = _parseAndValidateReplayJson(
+      _controller.text,
+      widget.catalog,
+    );
+    if (result.error != null) {
+      setState(() => _error = result.error);
+      return;
+    }
+    Navigator.of(context).pop(result.record);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return AlertDialog(
+      key: const ValueKey('corsair_import_replay_dialog'),
+      scrollable: true,
+      title: const Text('Import Replay JSON'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
+          spacing: 10,
+          children: [
+            const Text('Paste a Replay JSON copied from a finished match.'),
+            Semantics(
+              identifier: 'corsair_import_replay_field',
+              child: TextField(
+                key: const ValueKey('corsair_import_replay_field'),
+                controller: _controller,
+                minLines: 4,
+                maxLines: 8,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  hintText: '{"matchId": "...", "packVersion": "...", ...}',
+                ),
+              ),
+            ),
+            if (_error case final message?)
+              Text(
+                message,
+                key: const ValueKey('corsair_import_replay_error'),
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('corsair_import_replay_cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        Semantics(
+          identifier: 'corsair_import_replay_submit',
+          child: FilledButton(
+            key: const ValueKey('corsair_import_replay_submit'),
+            onPressed: _submit,
+            child: const Text('Load Replay'),
+          ),
+        ),
+      ],
+    );
+  }
 }

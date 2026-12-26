@@ -316,5 +316,196 @@ void main() {
       expect(_key('corsair_watch_local_replay'), findsNothing);
       expect(_key('corsair_copy_local_replay'), findsNothing);
     });
+
+    for (final (brightness, seed, size, label) in const [
+      (Brightness.light, 0xFF6B2D5C, Size(1280, 800), 'desktop light plum'),
+      (Brightness.dark, 0xFF0B6E4F, Size(360, 800), 'mobile dark teal'),
+    ]) {
+      testWidgets(
+        'replay dock slider scrubs steps, stops auto-play, and copies JSON '
+        '($label)',
+        (tester) async {
+          String? copiedText;
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+                if (call.method == 'Clipboard.setData') {
+                  final args = call.arguments as Map<Object?, Object?>;
+                  copiedText = args['text'] as String?;
+                }
+                return null;
+              });
+          addTearDown(
+            () => TestDefaultBinaryMessengerBinding
+                .instance
+                .defaultBinaryMessenger
+                .setMockMethodCallHandler(SystemChannels.platform, null),
+          );
+
+          final recorder = TableCubit(catalog: catalog);
+          addTearDown(recorder.close);
+          await recorder.startGoldfish(playerDeck: redDeck, seed: 37);
+          await finishSetupToMain(recorder);
+          await recorder.endTurn();
+          await recorder.concede();
+          final record = recorder.localReplayRecord!;
+          final total = record.actions.length;
+          expect(total, greaterThanOrEqualTo(3));
+
+          final cubit = TableCubit(
+            catalog: catalog,
+            replayStepInterval: const Duration(seconds: 5),
+          );
+          addTearDown(cubit.close);
+          await cubit.loadReplay(record: record);
+          await pumpTable(
+            tester,
+            cubit,
+            brightness: brightness,
+            seed: seed,
+            size: size,
+          );
+
+          expect(tester.takeException(), isNull);
+          final initialSlider = tester.widget<Slider>(
+            _key('corsair_replay_slider'),
+          );
+          expect(initialSlider.min, 0);
+          expect(initialSlider.max, total.toDouble());
+          expect(initialSlider.value, 0);
+
+          // Start auto-play, then scrub to the final step via the slider.
+          cubit.toggleReplayAutoPlay();
+          await tester.pump();
+          expect((cubit.state as TableActive).replayPlaying, isTrue);
+
+          initialSlider.onChanged!(total.toDouble());
+          await tester.pumpAndSettle();
+
+          final afterScrub = cubit.state as TableActive;
+          expect(afterScrub.replayStep, total);
+          expect(afterScrub.replayPlaying, isFalse);
+          expect(find.text('Step $total / $total'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          // Copy Replay JSON directly from the replay dock.
+          await tester.ensureVisible(_key('corsair_replay_copy_json'));
+          await tester.tap(_key('corsair_replay_copy_json'));
+          await tester.pumpAndSettle();
+          expect(copiedText, isNotNull);
+          final decoded = ReplayRecord.fromJson(
+            jsonDecode(copiedText!) as Map<String, Object?>,
+          );
+          expect(decoded.seed, 37);
+          expect(find.text('Replay JSON copied'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'imports validated Replay JSON from idle and replay dock ($label)',
+        (tester) async {
+          Future<ReplayRecord> recordGoldfish(int matchSeed) async {
+            final recorder = TableCubit(catalog: catalog);
+            addTearDown(recorder.close);
+            await recorder.startGoldfish(playerDeck: redDeck, seed: matchSeed);
+            await finishSetupToMain(recorder);
+            await recorder.endTurn();
+            await recorder.concede();
+            return recorder.localReplayRecord!;
+          }
+
+          final record1 = await recordGoldfish(41);
+          final record2 = await recordGoldfish(42);
+          final incompatibleMap = record1.toJson();
+          final p1DeckMap = Map<String, Object?>.from(
+            incompatibleMap['p1Deck']! as Map<Object?, Object?>,
+          )..['leaderId'] = 'UNKNOWN-999';
+          incompatibleMap['p1Deck'] = p1DeckMap;
+
+          final cubit = TableCubit(
+            catalog: catalog,
+            replayStepInterval: const Duration(seconds: 5),
+          );
+          addTearDown(cubit.close);
+          await pumpTable(
+            tester,
+            cubit,
+            brightness: brightness,
+            seed: seed,
+            size: size,
+          );
+
+          expect(tester.takeException(), isNull);
+          expect(_key('corsair_import_replay_button'), findsOneWidget);
+
+          await tester.tap(_key('corsair_import_replay_button'));
+          await tester.pumpAndSettle();
+          expect(_key('corsair_import_replay_dialog'), findsOneWidget);
+
+          // Empty payload.
+          await tester.tap(_key('corsair_import_replay_submit'));
+          await tester.pumpAndSettle();
+          expect(_key('corsair_import_replay_error'), findsOneWidget);
+
+          // Malformed JSON syntax.
+          await tester.enterText(
+            _key('corsair_import_replay_field'),
+            '{bad json',
+          );
+          await tester.tap(_key('corsair_import_replay_submit'));
+          await tester.pumpAndSettle();
+          expect(_key('corsair_import_replay_error'), findsOneWidget);
+
+          // Missing required replay fields.
+          await tester.enterText(
+            _key('corsair_import_replay_field'),
+            '{"matchId": "x"}',
+          );
+          await tester.tap(_key('corsair_import_replay_submit'));
+          await tester.pumpAndSettle();
+          expect(_key('corsair_import_replay_error'), findsOneWidget);
+
+          // Incompatible with active card catalog.
+          await tester.enterText(
+            _key('corsair_import_replay_field'),
+            jsonEncode(incompatibleMap),
+          );
+          await tester.tap(_key('corsair_import_replay_submit'));
+          await tester.pumpAndSettle();
+          expect(_key('corsair_import_replay_error'), findsOneWidget);
+          expect(cubit.state, const TableIdle());
+
+          // Valid replay loads from TableIdle.
+          await tester.enterText(
+            _key('corsair_import_replay_field'),
+            jsonEncode(record1.toJson()),
+          );
+          await tester.tap(_key('corsair_import_replay_submit'));
+          await tester.pumpAndSettle();
+          expect(_key('corsair_import_replay_dialog'), findsNothing);
+          final loaded1 = cubit.state as TableActive;
+          expect(loaded1.mode, TableMode.replay);
+          expect(loaded1.replayRecord?.seed, 41);
+          expect(_key('corsair_replay_bar'), findsOneWidget);
+          expect(_key('corsair_replay_slider'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          // Import another replay from the replay dock.
+          await tester.ensureVisible(_key('corsair_replay_import_json'));
+          await tester.tap(_key('corsair_replay_import_json'));
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            _key('corsair_import_replay_field'),
+            jsonEncode(record2.toJson()),
+          );
+          await tester.tap(_key('corsair_import_replay_submit'));
+          await tester.pumpAndSettle();
+          final loaded2 = cubit.state as TableActive;
+          expect(loaded2.mode, TableMode.replay);
+          expect(loaded2.replayRecord?.seed, 42);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
   });
 }
