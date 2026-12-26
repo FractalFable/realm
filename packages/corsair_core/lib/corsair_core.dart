@@ -23,3 +23,5 @@ export 'src/solo_bot.dart';
 export 'src/starter_pack.dart';
 export 'src/voyage/card_upgrade.dart';
 export 'src/voyage/voyage_content.dart';
+export 'src/voyage/voyage_map.dart';
+export 'src/voyage/voyage_run.dart';
