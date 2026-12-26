@@ -5,6 +5,7 @@ import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
+import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
@@ -71,6 +72,8 @@ class _CorsairAppState extends State<CorsairApp> {
   late final LobbyCubit _lobbyCubit;
   late DeckBuilderCubit _deckBuilderCubit;
   late TableCubit _tableCubit;
+  late MetaCubit _metaCubit;
+  StreamSubscription<DeckBuilderState>? _decksSubscription;
 
   StreamSubscription<CatalogState>? _catalogSubscription;
   StreamSubscription<PlayerAuthState>? _authSubscription;
@@ -129,6 +132,10 @@ class _CorsairAppState extends State<CorsairApp> {
                 _router.go(CorsairRoutes.lobby);
               },
             ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.meta,
+            builder: (_, _) => const MetaScreen(),
           ),
           GoRoute(
             path: CorsairRoutes.catalog,
@@ -241,6 +248,7 @@ class _CorsairAppState extends State<CorsairApp> {
       onlineRepository: deps.matchRepository,
       localMatches: deps.localMatches,
     );
+    _metaCubit = _newMetaCubit(_deckBuilderCubit);
 
     _catalogSubscription = _catalogCubit.stream.listen(_onCatalogStateChanged);
     _authSubscription = _authCubit.stream.listen(_onAuthStateChanged);
@@ -249,6 +257,21 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_authCubit.bootstrap());
     unawaited(_deckBuilderCubit.load());
     unawaited(_lobbyCubit.load());
+  }
+
+  /// A simulator that follows the saved decks of [decks].
+  MetaCubit _newMetaCubit(DeckBuilderCubit decks) {
+    final meta = MetaCubit(catalog: decks.catalog, saveDeck: decks.addDeck);
+    unawaited(_decksSubscription?.cancel());
+    _decksSubscription = decks.stream.listen((state) {
+      if (state is DeckBuilderReady) {
+        meta.setDecks([
+          for (final saved in state.decks)
+            (id: saved.id, deck: saved.toDeckList()),
+        ]);
+      }
+    });
+    return meta;
   }
 
   @override
@@ -263,12 +286,14 @@ class _CorsairAppState extends State<CorsairApp> {
   void dispose() {
     unawaited(_catalogSubscription?.cancel());
     unawaited(_authSubscription?.cancel());
+    unawaited(_decksSubscription?.cancel());
     _router.dispose();
     unawaited(_catalogCubit.close());
     unawaited(_authCubit.close());
     unawaited(_lobbyCubit.close());
     unawaited(_deckBuilderCubit.close());
     unawaited(_tableCubit.close());
+    unawaited(_metaCubit.close());
     widget.dependencies.onDispose?.call();
     super.dispose();
   }
@@ -287,6 +312,7 @@ class _CorsairAppState extends State<CorsairApp> {
     }
     final oldDecks = _deckBuilderCubit;
     final oldTable = _tableCubit;
+    final oldMeta = _metaCubit;
     final deps = widget.dependencies;
     final nextCatalog = state.catalog;
     final nextDecks = DeckBuilderCubit(
@@ -302,9 +328,11 @@ class _CorsairAppState extends State<CorsairApp> {
       _activeCatalog = nextCatalog;
       _deckBuilderCubit = nextDecks;
       _tableCubit = nextTable;
+      _metaCubit = _newMetaCubit(nextDecks);
     });
     unawaited(oldDecks.close());
     unawaited(oldTable.close());
+    unawaited(oldMeta.close());
     unawaited(nextDecks.load());
   }
 
@@ -326,6 +354,7 @@ class _CorsairAppState extends State<CorsairApp> {
       // The invite is used up, so signing out should not lead back to it.
       _router.go(CorsairRoutes.profile);
     }
+    _metaCubit.reset();
     unawaited(_deckBuilderCubit.load());
     unawaited(_lobbyCubit.load());
   }
@@ -336,6 +365,8 @@ class _CorsairAppState extends State<CorsairApp> {
         _router.go(CorsairRoutes.lobby);
       case .decks:
         _router.go(CorsairRoutes.decks);
+      case .meta:
+        _router.go(CorsairRoutes.meta);
       case .catalog:
         _router.go(CorsairRoutes.catalog);
       case .account:
@@ -428,6 +459,7 @@ class _CorsairAppState extends State<CorsairApp> {
           BlocProvider<LobbyCubit>.value(value: _lobbyCubit),
           BlocProvider<DeckBuilderCubit>.value(value: _deckBuilderCubit),
           BlocProvider<TableCubit>.value(value: _tableCubit),
+          BlocProvider<MetaCubit>.value(value: _metaCubit),
         ],
         child: RealmApp.router(
           title: branding.name,

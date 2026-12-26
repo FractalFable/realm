@@ -18,6 +18,9 @@ abstract final class CorsairRoutes {
   /// Searchable card catalog and runtime JSON pack importer.
   static const String catalog = '/catalog';
 
+  /// Meta simulator, where decks play each other and improve.
+  static const String meta = '/meta';
+
   /// Offline match playmat against the built-in solo bot.
   static const String playSolo = '/play/solo';
 
@@ -67,6 +70,15 @@ enum CorsairTab {
     selectedIcon: RealmIcons.cards,
   ),
 
+  /// Meta simulator.
+  meta(
+    key: 'meta',
+    label: 'Meta',
+    path: CorsairRoutes.meta,
+    icon: RealmIcons.chartBar,
+    selectedIcon: RealmIcons.chartBarFilled,
+  ),
+
   /// Card catalog and runtime JSON pack import.
   catalog(
     key: 'catalog',
@@ -112,6 +124,9 @@ enum CorsairTab {
   static CorsairTab fromLocation(String location) {
     if (location.startsWith(CorsairRoutes.decks)) {
       return .decks;
+    }
+    if (location.startsWith(CorsairRoutes.meta)) {
+      return .meta;
     }
     if (location.startsWith(CorsairRoutes.catalog)) {
       return .catalog;

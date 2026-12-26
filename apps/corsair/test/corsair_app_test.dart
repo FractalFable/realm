@@ -6,6 +6,7 @@ import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
+import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
@@ -140,7 +141,19 @@ void main() {
           findsOneWidget,
         );
 
-        // Navigate Decks -> Catalog.
+        // Navigate Decks -> Meta, which offers the saved decks.
+        await tester.tap(find.byKey(const ValueKey('corsair_nav_meta')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('corsair_meta_simulate')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_meta_include_starter-red')),
+          findsOneWidget,
+        );
+
+        // Navigate Meta -> Catalog.
         await tester.tap(find.byKey(const ValueKey('corsair_nav_catalog')));
         await tester.pumpAndSettle();
         expect(
@@ -325,6 +338,8 @@ void main() {
 
     // Sign in through the shared PlayerAuthCubit -> switches to Profile screen.
     final context = tester.element(find.byType(CorsairSignInScreen));
+    final meta = context.read<MetaCubit>()
+      ..setIncluded('starter-red', isIncluded: false);
     await context.read<PlayerAuthCubit>().signIn(
       email: 'captain@example.com',
       password: 'fair winds ahead',
@@ -333,6 +348,9 @@ void main() {
 
     expect(find.byType(CorsairProfileScreen), findsOneWidget);
     expect(find.text('captain'), findsWidgets);
+    // The Meta tab starts afresh with the decks of the account.
+    expect(meta.state.decks, isNotEmpty);
+    expect(meta.state.included.length, meta.state.decks.length);
   });
 
   testWidgets('an invite link opens registration, then the profile', (
