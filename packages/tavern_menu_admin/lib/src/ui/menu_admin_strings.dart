@@ -376,6 +376,12 @@ enum MenuAdminStrings {
     decimalDigits: money.decimalDigits,
   ).format(money.minorUnits / pow(10, money.decimalDigits));
 
+  /// What something costs while a happy hour is on.
+  String priceNow(Money price) => switch (this) {
+    en => 'now ${formatPrice(price)}',
+    sl => 'zdaj ${formatPrice(price)}',
+  };
+
   /// Writes [money] without its currency, as someone would type it.
   String typedPrice(Money money) => switch (this) {
     en => money.decimalText,

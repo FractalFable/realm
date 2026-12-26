@@ -487,6 +487,24 @@ enum BillsStrings {
       [for (final option in line.options) option.resolve(name)].join(', '),
   ].join('\n');
 
+  /// The [line], and what it would cost without a discount.
+  String lineOnBill(OrderLineDto line) => [
+    this.line(line),
+    if (line.fullPrice case Money(:final minorUnits, :final currencyCode))
+      insteadOf(
+        Money(
+          minorUnits: minorUnits * line.quantity,
+          currencyCode: currencyCode,
+        ),
+      ),
+  ].join('\n');
+
+  /// Says that something cost [price] before a discount.
+  String insteadOf(Money price) => switch (this) {
+    en => 'instead of ${this.price(price)}',
+    sl => 'namesto ${this.price(price)}',
+  };
+
   /// Names the item of [line] in a row, with its options, because the same item
   /// can be there twice.
   String item(OrderLineDto line) => [

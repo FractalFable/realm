@@ -430,7 +430,7 @@ class _BillViewState extends State<BillView> {
     ),
     for (final (index, line) in order.lines.indexed) ...[
       _row(
-        strings.line(line),
+        strings.lineOnBill(line),
         line.price,
         strings,
         // While the waiter picks items to pay, a stray tap must not remove one.

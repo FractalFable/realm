@@ -53,8 +53,12 @@ class SaveDialog extends StatefulWidget {
     required this.title,
     required this.fields,
     required this.send,
+    this.explain,
     super.key,
   });
+
+  /// Says more about an error than the menu's own texts do, or `null`.
+  final String? Function(ApiError error)? explain;
 
   /// What the form does.
   final String title;
@@ -127,7 +131,7 @@ class _SaveDialogState extends State<SaveDialog> {
                       Semantics(
                         liveRegion: true,
                         child: Text(
-                          strings.explain(error),
+                          widget.explain?.call(error) ?? strings.explain(error),
                           key: const ValueKey('tavern_menu_admin_error'),
                           style: TextStyle(color: context.colors.danger),
                         ),
@@ -335,8 +339,12 @@ class MenuTextField extends StatelessWidget {
     this.maxLines = 1,
     this.keyboardType,
     this.suffix,
+    this.onChanged,
     super.key,
   });
+
+  /// Called after every change of the text.
+  final VoidCallback? onChanged;
 
   /// Ends the key and the identifier.
   final String id;
@@ -374,6 +382,7 @@ class MenuTextField extends StatelessWidget {
         final suffix? => Text(suffix),
         null => null,
       },
+      onChanged: (_) => onChanged?.call(),
       validator: (text) => validator(text ?? ''),
     ),
   );

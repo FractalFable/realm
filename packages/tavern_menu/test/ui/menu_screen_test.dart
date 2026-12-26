@@ -180,4 +180,26 @@ void main() {
       semantics.dispose();
     });
   }
+
+  testWidgets('a happy hour shows both prices', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final now = sampleMenu.during([
+      HappyHourDto(
+        id: 'a',
+        days: const {.monday},
+        hours: .parse(opens: '17:00', closes: '19:00'),
+        percentOff: 50,
+        categoryIds: const {'drinks'},
+      ),
+    ]);
+    await pump(tester, [Ok(now)]);
+    expect(find.text('€1.90'), findsOneWidget); // The other is sold out.
+    expect(find.text('€3.80'), findsNWidgets(2)); // One is crossed out.
+    expect(
+      find.bySemanticsLabel(RegExp('€1.90\ninstead of €3.80')),
+      findsOneWidget,
+    );
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    semantics.dispose();
+  });
 }

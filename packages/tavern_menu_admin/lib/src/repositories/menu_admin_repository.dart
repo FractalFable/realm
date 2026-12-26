@@ -41,6 +41,15 @@ abstract interface class MenuAdminRepository {
 
   /// Says what a menu from a spreadsheet would change, or imports it.
   Future<ApiResult<MenuImportResult>> importMenu(MenuImportRequest request);
+
+  /// Fetches when things cost less.
+  Future<ApiResult<HappyHoursDto>> fetchHappyHours();
+
+  /// Adds or changes a happy hour.
+  Future<ApiResult<void>> saveHappyHour(HappyHourDto happyHour);
+
+  /// Deletes a happy hour.
+  Future<ApiResult<void>> deleteHappyHour(String id);
 }
 
 /// Talks to the Tavern server.
@@ -98,6 +107,18 @@ final class ApiMenuAdminRepository implements MenuAdminRepository {
   @override
   Future<ApiResult<MenuImportResult>> importMenu(MenuImportRequest request) =>
       _api.call(endpoints.importMenu, request);
+
+  @override
+  Future<ApiResult<HappyHoursDto>> fetchHappyHours() =>
+      _api.call(getHappyHours, const EmptyPayload());
+
+  @override
+  Future<ApiResult<void>> saveHappyHour(HappyHourDto happyHour) =>
+      _api.call(endpoints.saveHappyHour, happyHour);
+
+  @override
+  Future<ApiResult<void>> deleteHappyHour(String id) =>
+      _api.call(endpoints.deleteHappyHour, HappyHourIdRequest(id));
 }
 
 /// Keeps the menu in memory. For tests and previews.
@@ -116,6 +137,9 @@ final class FakeMenuAdminRepository implements MenuAdminRepository {
   /// What a file would change. It is up to the server to read the file, so this
   /// does not change [menu].
   MenuImportResult importResult = const MenuImportResult();
+
+  /// When things cost less. That does not change the prices on the [menu].
+  HappyHoursDto happyHours = HappyHoursDto(isOn: true, happyHours: const []);
 
   /// The imports that were asked for.
   final List<MenuImportRequest> imports = [];
@@ -158,6 +182,44 @@ final class FakeMenuAdminRepository implements MenuAdminRepository {
 
   @override
   Future<ApiResult<MenuDto>> fetch() => _answer(() => Ok(menu));
+
+  @override
+  Future<ApiResult<HappyHoursDto>> fetchHappyHours() =>
+      _answer(() => Ok(happyHours));
+
+  @override
+  Future<ApiResult<void>> saveHappyHour(HappyHourDto happyHour) => _answer(() {
+    final HappyHourDto(:id, :days, :hours, :percentOff, :categoryIds) =
+        happyHour;
+    final saved = HappyHourDto(
+      id: id ?? 'new-${++_added}',
+      days: days,
+      hours: hours,
+      percentOff: percentOff,
+      categoryIds: categoryIds,
+    );
+    happyHours = HappyHoursDto(
+      isOn: happyHours.isOn,
+      happyHours: [
+        for (final other in happyHours.happyHours)
+          if (other.id == id) saved else other,
+        if (id == null) saved,
+      ],
+    );
+    return const Ok(null);
+  });
+
+  @override
+  Future<ApiResult<void>> deleteHappyHour(String id) => _answer(() {
+    happyHours = HappyHoursDto(
+      isOn: happyHours.isOn,
+      happyHours: [
+        for (final other in happyHours.happyHours)
+          if (other.id != id) other,
+      ],
+    );
+    return const Ok(null);
+  });
 
   @override
   Future<ApiResult<MenuImportResult>> importMenu(MenuImportRequest request) {

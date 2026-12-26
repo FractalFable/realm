@@ -204,6 +204,32 @@ void main() {
     );
   });
 
+  test('guests pay the price they see, also nothing', () async {
+    await save(happyHour(percentOff: 100));
+    now = at(1, 17);
+    final result = await venue.guest.call(
+      placeOrder,
+      PlaceOrderRequest(
+        pickupName: 'Eva',
+        token: .random(),
+        items: [OrderItemRequest(itemId: item.id, quantity: 1)],
+        note: null,
+        expectedTotal: item.price - item.price,
+      ),
+    );
+    final placed = result.valueOrNull!;
+    expect(placed.total.minorUnits, 0);
+    expect(placed.lines.single.fullPrice, item.price);
+    for (final status in <OrderStatus>[.accepted, .ready, .served]) {
+      await venue.waiter.call(
+        setOrderStatus,
+        SetOrderStatusRequest(placed.id, status: status),
+      );
+    }
+    final open = await venue.waiter.call(getOpenBills, _none);
+    expect(open.valueOrNull!.bills, isEmpty);
+  });
+
   test('extras cost the same as always', () async {
     final name = LocalizedText(const {'en': 'Large'});
     await venue.database.menu.replace(
