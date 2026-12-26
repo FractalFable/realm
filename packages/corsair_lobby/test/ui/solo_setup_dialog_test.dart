@@ -76,6 +76,87 @@ void main() {
     expect(builtInSoloOpponentDecks(catalog: emptyCatalog), isEmpty);
   });
 
+  test('soloDifficultyDescription returns distinct non-empty copy', () {
+    final descriptions = [
+      for (final difficulty in BotDifficulty.values)
+        soloDifficultyDescription(difficulty),
+    ];
+    for (final text in descriptions) {
+      expect(text.trim(), isNotEmpty);
+    }
+    expect(descriptions.toSet(), hasLength(BotDifficulty.values.length));
+  });
+
+  group('summarizeSoloOpponentDeck', () {
+    test('summarizes EX02 starter deck with leader stats and keywords', () {
+      final catalog = buildDefaultCorsairCatalog();
+      final deck = buildEx02StarterDeck();
+      final leader = catalog[deck.leaderId]!;
+
+      final summary = summarizeSoloOpponentDeck(deck, catalog);
+
+      expect(summary.deckName, deck.name);
+      expect(summary.leaderId, deck.leaderId);
+      expect(summary.leaderName, leader.name);
+      expect(summary.leaderLife, leader.life);
+      expect(summary.leaderPower, leader.power);
+      expect(summary.leaderColors, [
+        for (final color in CardColor.values)
+          if (leader.colors.contains(color)) color,
+      ]);
+      expect(summary.leaderTraits, leader.traits);
+      expect(summary.leaderEffectText, leader.effectText.trim());
+      expect(summary.leaderEffectText, isNotEmpty);
+      expect(summary.mainDeckCount, 50);
+      expect(
+        summary.characterCount + summary.eventCount + summary.stageCount,
+        50,
+      );
+      expect(summary.averageCost, greaterThan(0));
+      expect(summary.triggerCount, greaterThanOrEqualTo(0));
+      expect(summary.counterCardCount, greaterThan(0));
+      expect(
+        summary.keywords.any((k) => k == .evasive || k == .steadfast),
+        isTrue,
+      );
+      expect(
+        summary.keywords.map((k) => k.index).toList(),
+        orderedEquals(summary.keywords.map((k) => k.index).toList()..sort()),
+      );
+    });
+
+    test('falls back safely when cards are missing from catalog', () {
+      final emptyCatalog = CardCatalog.fromManifest(
+        CardPackManifest(
+          packId: 'custom-empty',
+          name: 'Custom Empty',
+          version: '1.0.0',
+          cards: const [],
+        ),
+      );
+      final deck = buildEx02StarterDeck();
+
+      final summary = summarizeSoloOpponentDeck(deck, emptyCatalog);
+
+      expect(summary.deckName, deck.name);
+      expect(summary.leaderId, deck.leaderId);
+      expect(summary.leaderName, isNull);
+      expect(summary.leaderLife, isNull);
+      expect(summary.leaderPower, isNull);
+      expect(summary.leaderColors, isEmpty);
+      expect(summary.leaderTraits, isEmpty);
+      expect(summary.leaderEffectText, isEmpty);
+      expect(summary.keywords, isEmpty);
+      expect(summary.mainDeckCount, 50);
+      expect(summary.averageCost, 0);
+      expect(summary.characterCount, 0);
+      expect(summary.eventCount, 0);
+      expect(summary.stageCount, 0);
+      expect(summary.triggerCount, 0);
+      expect(summary.counterCardCount, 0);
+    });
+  });
+
   group('showSoloSetupDialog theming and responsive layout', () {
     const cases = <(String, Brightness, int, Size)>[
       ('light ocean compact', .light, 0xFF0E6BA8, Size(390, 844)),
@@ -97,12 +178,135 @@ void main() {
           find.byKey(const ValueKey('corsair_solo_setup_dialog')),
           findsOneWidget,
         );
+        expect(
+          find.byKey(const ValueKey('corsair_solo_setup_difficulty_hint')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_solo_setup_preview')),
+          findsOneWidget,
+        );
         expect(find.text('Novice'), findsOneWidget);
         expect(find.text('Standard'), findsOneWidget);
         expect(find.text('Tactical'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }
+  });
+
+  testWidgets('updates difficulty hint live when selecting chips', (
+    tester,
+  ) async {
+    await pumpHost(tester, onResult: (_) {});
+
+    Text hint() => tester.widget<Text>(
+      find.byKey(const ValueKey('corsair_solo_setup_difficulty_hint')),
+    );
+
+    expect(hint().data, soloDifficultyDescription(.standard));
+
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_solo_setup_difficulty_novice')),
+    );
+    await tester.pumpAndSettle();
+    expect(hint().data, soloDifficultyDescription(.novice));
+
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_solo_setup_difficulty_tactical')),
+    );
+    await tester.pumpAndSettle();
+    expect(hint().data, soloDifficultyDescription(.tactical));
+
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_solo_setup_difficulty_standard')),
+    );
+    await tester.pumpAndSettle();
+    expect(hint().data, soloDifficultyDescription(.standard));
+  });
+
+  testWidgets('updates opponent preview live when changing deck', (
+    tester,
+  ) async {
+    final catalog = buildDefaultCorsairCatalog();
+    final blueSummary = summarizeSoloOpponentDeck(
+      buildStarterDeck(.blue),
+      catalog,
+    );
+    final ex02Summary = summarizeSoloOpponentDeck(
+      buildEx02StarterDeck(),
+      catalog,
+    );
+
+    await pumpHost(tester, catalog: catalog, onResult: (_) {});
+
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('corsair_solo_setup_preview_leader')),
+          )
+          .data,
+      blueSummary.leaderName,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tidebreak Wayfarers (EX02-001)').last);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('corsair_solo_setup_preview_leader')),
+          )
+          .data,
+      ex02Summary.leaderName,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('corsair_solo_setup_preview_life')),
+        matching: find.text('Life ${ex02Summary.leaderLife}'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('corsair_solo_setup_preview_power')),
+        matching: find.text('Power ${ex02Summary.leaderPower}'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('corsair_solo_setup_preview_avg_cost')),
+        matching: find.text(
+          'Avg Cost ${ex02Summary.averageCost.toStringAsFixed(1)}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('corsair_solo_setup_preview_triggers')),
+        matching: find.text('Triggers ${ex02Summary.triggerCount}'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('corsair_solo_setup_preview_keywords')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(
+              const ValueKey('corsair_solo_setup_preview_leader_effect'),
+            ),
+          )
+          .data,
+      ex02Summary.leaderEffectText,
+    );
   });
 
   testWidgets('picks Tactical difficulty and EX02 Tidebreak opponent deck', (
@@ -134,7 +338,8 @@ void main() {
   });
 
   testWidgets(
-    'disables Start Match when active catalog has no legal built-in decks',
+    'disables Start Match and hides preview when active catalog has no legal '
+    'built-in decks',
     (tester) async {
       final emptyCatalog = CardCatalog.fromManifest(
         CardPackManifest(
@@ -149,6 +354,10 @@ void main() {
       expect(
         find.byKey(const ValueKey('corsair_solo_setup_no_decks')),
         findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('corsair_solo_setup_preview')),
+        findsNothing,
       );
       final startButton = tester.widget<RealmButton>(
         find.byKey(const ValueKey('corsair_solo_setup_start_button')),
@@ -199,16 +408,26 @@ void main() {
     expect(result, isNull);
   });
 
-  testWidgets('satisfies Flutter accessibility guidelines', (tester) async {
-    final handle = tester.ensureSemantics();
-    try {
-      await pumpHost(tester, onResult: (_) {});
-      await expectLater(tester, meetsGuideline(textContrastGuideline));
-      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-    } finally {
-      handle.dispose();
-    }
-  });
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'satisfies Flutter accessibility guidelines in ${brightness.name} mode',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          await pumpHost(
+            tester,
+            catalog: buildDefaultCorsairCatalog(),
+            brightness: brightness,
+            onResult: (_) {},
+          );
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+  }
 }
