@@ -1,0 +1,8 @@
+{
+  "flows": [
+    {
+      "name": "another_brand",
+      "args": ["--all", "--tap", "gallery_brand_1", "--expect", "Whose app is it?"]
+    }
+  ]
+}

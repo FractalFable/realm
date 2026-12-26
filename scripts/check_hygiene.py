@@ -166,6 +166,23 @@ def check_package_docs(errors: list[str]) -> None:
             errors.append(f"{doc.relative_to(ROOT)}: fill in the TODO lines")
 
 
+def uses_material(pubspec: pathlib.Path) -> bool:
+    """Whether an app or a package that it needs has Material's widgets. `realm_ui`
+    does not count: it only dresses them for the others."""
+    seen: set[str] = set()
+    todo = [pubspec]
+    while todo:
+        deps = extract_pubspec_dependencies(todo.pop().read_text(encoding="utf-8"))
+        if "material_ui" in deps:
+            return True
+        for name in deps - seen - {"realm_ui"}:
+            seen.add(name)
+            own = ROOT / "packages" / name / "pubspec.yaml"
+            if own.is_file():
+                todo.append(own)
+    return False
+
+
 def check_flutter_apps(errors: list[str]) -> None:
     """Flutter apps must run on web, ship the icon font, and have CI flows."""
     for pubspec in sorted(ROOT.glob("apps/*/pubspec.yaml")):
@@ -177,7 +194,7 @@ def check_flutter_apps(errors: list[str]) -> None:
             errors.append(f"{rel}: Flutter app has no web/index.html")
         if not (pubspec.parent / "flows.json").is_file():
             errors.append(f"{rel}: Flutter app has no flows.json (see scripts/run_flows.mjs)")
-        if not MATERIAL_ICONS_RE.search(text):
+        if uses_material(pubspec) and not MATERIAL_ICONS_RE.search(text):
             errors.append(
                 f"{rel}: missing 'uses-material-design: true' (icons render as empty boxes)"
             )
