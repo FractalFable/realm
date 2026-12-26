@@ -434,6 +434,11 @@ class GameRules {
   final int minDeckSize;
   final int maxDeckSize;
 
+  /// The most cards that a player whose Leader has [leaderLife] gets from the
+  /// deck before the first turn.
+  int dealt(int leaderLife) =>
+      openingHand + extraCardsForSecond + (lifeAmount ?? leaderLife);
+
   /// How many copies of a card a deck may have, unless a list says less.
   final int copies;
 

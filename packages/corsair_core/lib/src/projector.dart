@@ -5,6 +5,7 @@ import 'card_catalog.dart';
 import 'deck.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
+import 'match_terms.dart';
 
 /// Perspective from which an authoritative [GameState] is projected.
 enum ViewerRole {
@@ -640,6 +641,7 @@ class ReplayRecord {
     required this.p1Deck,
     required this.p2Deck,
     required List<ReplayActionEntry> actions,
+    this.terms = .standard,
   }) : actions = List.unmodifiable(actions);
 
   /// Decodes a [ReplayRecord] from JSON.
@@ -653,6 +655,9 @@ class ReplayRecord {
       for (final raw in json['actions']! as List<Object?>)
         ReplayActionEntry.fromJson(_castMap(raw)),
     ],
+    terms: json['terms'] == null
+        ? .standard
+        : MatchTerms.fromJson(_castMap(json['terms'])),
   );
 
   /// Match identifier.
@@ -670,6 +675,9 @@ class ReplayRecord {
   /// Deck submitted by Player 2.
   final DeckList p2Deck;
 
+  /// What differs from a normal match.
+  final MatchTerms terms;
+
   /// Ordered actions applied during the match.
   final List<ReplayActionEntry> actions;
 
@@ -680,6 +688,7 @@ class ReplayRecord {
     'seed': seed,
     'p1Deck': p1Deck.toJson(),
     'p2Deck': p2Deck.toJson(),
+    if (terms != .standard) 'terms': terms.toJson(),
     'actions': [for (final entry in actions) entry.toJson()],
   };
 }
@@ -706,6 +715,7 @@ EngineResult<GameState> replayToStep(
     p1Deck: record.p1Deck,
     p2Deck: record.p2Deck,
     seed: record.seed,
+    terms: record.terms,
   );
   late GameState state;
   switch (created) {

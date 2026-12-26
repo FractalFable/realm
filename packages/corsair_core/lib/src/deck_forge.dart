@@ -1,0 +1,197 @@
+import 'dart:math';
+
+import 'package:meta/meta.dart';
+
+import 'card_catalog.dart';
+import 'deck.dart';
+import 'rng.dart';
+
+/// Makes decks and picks cards for modes in which a player starts small and
+/// opponents have to come from somewhere, with whatever cards there are.
+///
+/// The same arguments always give the same result.
+@immutable
+class DeckForge {
+  /// Creates a [DeckForge] that uses those of [cards], or of all the cards of
+  /// [catalog], that decks may have and the engine can play as printed. Of a
+  /// card with several printings it uses the first.
+  DeckForge(this.catalog, {Iterable<CardDefinition>? cards})
+    : pool = List.unmodifiable(
+        {
+          for (final card
+              in (cards ?? catalog.manifest.cards).toList().reversed)
+            if (card.type != .leader &&
+                !card.isUnscripted &&
+                catalog.maxCopiesFor(card.baseCardId) > 0)
+              card.baseCardId: card,
+        }.values.toList().reversed,
+      );
+
+  /// Has the rules for decks and the lists of banned and limited cards.
+  final CardCatalog catalog;
+
+  /// The cards to choose from, without Leaders.
+  final List<CardDefinition> pool;
+
+  /// The cards of [pool] that a deck with [leader] may have.
+  List<CardDefinition> cardsFor(CardDefinition leader) => [
+    for (final card in pool)
+      if (!catalog.rules.leaderColors ||
+          card.colors.every(leader.colors.contains))
+        card,
+  ];
+
+  /// A deck of [size] cards for [leader], with up to [copies] of each. Without
+  /// them, the rules decide.
+  ///
+  /// [strength] goes from 0, the plainest cards, to 1, the best ones that fit
+  /// the Leader. How good a card is, is only a guess from what it says. If there
+  /// are too few different cards, the deck gets more copies.
+  DeckList build({
+    required String name,
+    required CardDefinition leader,
+    required int seed,
+    int? size,
+    int? copies,
+    double strength = 0.5,
+  }) {
+    final cards = cardsFor(leader);
+    if (cards.isEmpty) {
+      throw ArgumentError.value(leader.id, 'leader', 'No cards fit it.');
+    }
+    final ranked = _ranked(cards, leader, strength, SeededRng(seed));
+    final total = size ?? catalog.rules.minDeckSize;
+    final most = copies ?? catalog.rules.copies;
+    int copiesOf(CardDefinition card) =>
+        min(most, catalog.maxCopiesFor(card.baseCardId));
+    final kinds = (total / most).ceil();
+    final chosen = <CardDefinition>[];
+    for (final slot in _Slot.values) {
+      chosen.addAll(
+        ranked.where(slot.holds).take((kinds * slot.share).round()),
+      );
+    }
+    // Whatever a slot had too few cards for goes to the others.
+    var room = chosen.fold(0, (sum, card) => sum + copiesOf(card));
+    for (final card in ranked) {
+      if (room >= total) {
+        break;
+      }
+      if (!chosen.contains(card)) {
+        chosen.add(card);
+        room += copiesOf(card);
+      }
+    }
+    final counts = <String, int>{};
+    var left = total;
+    while (left > 0) {
+      for (final card in chosen) {
+        final count = min(left, copiesOf(card));
+        if (count > 0) {
+          counts[card.id] = (counts[card.id] ?? 0) + count;
+          left -= count;
+        }
+      }
+    }
+    return DeckList(
+      name: name,
+      leaderId: leader.id,
+      mainDeck: [
+        for (final MapEntry(:key, :value) in counts.entries)
+          DeckEntry(cardId: key, count: value),
+      ],
+    );
+  }
+
+  /// [count] different cards to offer to somebody who plays [leader], without
+  /// those in [except]. Cards that share a trait with the Leader come up more
+  /// often, and cards without any effect less often.
+  List<CardDefinition> offers({
+    required CardDefinition leader,
+    required int seed,
+    int count = 3,
+    Set<String> except = const {},
+  }) {
+    final left = [
+      for (final card in cardsFor(leader))
+        if (!except.contains(card.id)) card,
+    ];
+    final offers = <CardDefinition>[];
+    var rng = SeededRng(seed);
+    while (offers.length < count && left.isNotEmpty) {
+      final weights = [for (final card in left) _offerWeight(card, leader)];
+      final total = weights.fold(0, (sum, weight) => sum + weight);
+      final (roll, next) = rng.nextInt(total);
+      rng = next;
+      var index = 0;
+      var passed = weights.first;
+      while (passed <= roll) {
+        passed += weights[++index];
+      }
+      offers.add(left.removeAt(index));
+    }
+    return offers;
+  }
+
+  static int _offerWeight(CardDefinition card, CardDefinition leader) =>
+      (card.abilities.isEmpty && card.keywords.isEmpty ? 1 : 3) *
+      (_sharesTrait(card, leader) ? 3 : 1);
+
+  static bool _sharesTrait(CardDefinition card, CardDefinition leader) =>
+      card.traits.any(leader.traits.contains);
+
+  /// [cards] with the ones that suit [strength] first, in a random order among
+  /// about equal ones.
+  static List<CardDefinition> _ranked(
+    List<CardDefinition> cards,
+    CardDefinition leader,
+    double strength,
+    SeededRng rng,
+  ) {
+    final byWorth = [...cards]
+      ..sort((a, b) {
+        final difference = worth(a, leader).compareTo(worth(b, leader));
+        return difference != 0 ? difference : a.id.compareTo(b.id);
+      });
+    var next = rng;
+    final keys = <String, double>{};
+    for (final (index, card) in byWorth.indexed) {
+      final rank = byWorth.length == 1 ? 1.0 : index / (byWorth.length - 1);
+      final (roll, after) = next.nextInt(1000);
+      next = after;
+      keys[card.id] = (rank - strength).abs() + roll / 2500;
+    }
+    return byWorth..sort((a, b) {
+      final difference = keys[a.id]!.compareTo(keys[b.id]!);
+      return difference != 0 ? difference : a.id.compareTo(b.id);
+    });
+  }
+
+  /// A guess at how good [card] is with [leader].
+  @visibleForTesting
+  static double worth(CardDefinition card, CardDefinition leader) =>
+      (card.power ?? 0) / 1000 -
+      (card.cost ?? 0) +
+      card.counter / 2000 +
+      card.keywords.length +
+      card.abilities.length +
+      (_sharesTrait(card, leader) ? 0.5 : 0);
+}
+
+/// What a deck needs some of, so that there is something to play each turn.
+enum _Slot(final double share) {
+  cheap(0.38),
+  middle(0.26),
+  big(0.2),
+  other(0.16);
+
+  bool holds(CardDefinition card) {
+    final cost = card.cost ?? 0;
+    return switch (this) {
+      cheap => card.type == .character && cost <= 2,
+      middle => card.type == .character && cost >= 3 && cost <= 4,
+      big => card.type == .character && cost >= 5,
+      other => card.type != .character,
+    };
+  }
+}

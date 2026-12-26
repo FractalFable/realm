@@ -1,0 +1,111 @@
+import 'dart:math';
+
+import 'package:meta/meta.dart';
+
+import 'card_catalog.dart';
+import 'deck.dart';
+
+/// Fewest cards in a deck under [MatchTerms.freeDecks], unless the rules of the
+/// game allow even smaller ones.
+const int minFreeDeckSize = 20;
+
+/// Head start of one seat.
+@immutable
+class const SeatTerms({
+  /// Cards that this seat holds on top of the usual opening hand.
+  final int extraCards = 0,
+
+  /// Active Energy that this seat has before its first turn. It comes out of
+  /// the Energy deck, so the total stays the same.
+  final int extraEnergy = 0,
+}) {
+  /// Decodes a [SeatTerms] from JSON.
+  factory SeatTerms.fromJson(Map<String, Object?> json) => SeatTerms(
+    extraCards: (json['extraCards'] as int?) ?? 0,
+    extraEnergy: (json['extraEnergy'] as int?) ?? 0,
+  );
+
+  /// Encodes these terms to JSON.
+  Map<String, Object?> toJson() => {
+    if (extraCards != 0) 'extraCards': extraCards,
+    if (extraEnergy != 0) 'extraEnergy': extraEnergy,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is SeatTerms &&
+      other.extraCards == extraCards &&
+      other.extraEnergy == extraEnergy;
+
+  @override
+  int get hashCode => Object.hash(extraCards, extraEnergy);
+}
+
+/// What differs from a normal match, for modes in which a player builds up a
+/// deck little by little and opponents may be stronger than they should be.
+/// Never used online.
+@immutable
+class const MatchTerms({
+  /// Whether decks may have any size from [minFreeDeckSize], and any copies and
+  /// colors.
+  final bool freeDecks = false,
+  final SeatTerms p1 = const SeatTerms(),
+  final SeatTerms p2 = const SeatTerms(),
+}) {
+  /// Decodes a [MatchTerms] from JSON.
+  factory MatchTerms.fromJson(Map<String, Object?> json) => MatchTerms(
+    freeDecks: (json['freeDecks'] as bool?) ?? false,
+    p1: SeatTerms.fromJson((json['p1'] as Map<String, Object?>?) ?? const {}),
+    p2: SeatTerms.fromJson((json['p2'] as Map<String, Object?>?) ?? const {}),
+  );
+
+  /// A normal match.
+  static const standard = MatchTerms();
+
+  /// Encodes these terms to JSON.
+  Map<String, Object?> toJson() => {
+    if (freeDecks) 'freeDecks': true,
+    if (p1 != const SeatTerms()) 'p1': p1.toJson(),
+    if (p2 != const SeatTerms()) 'p2': p2.toJson(),
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is MatchTerms &&
+      other.freeDecks == freeDecks &&
+      other.p1 == p1 &&
+      other.p2 == p2;
+
+  @override
+  int get hashCode => Object.hash(freeDecks, p1, p2);
+}
+
+const _onlyForFullDecks = {
+  DeckIssueCode.wrongMainDeckSize,
+  DeckIssueCode.colorMismatch,
+  DeckIssueCode.copyLimitExceeded,
+  DeckIssueCode.bannedCard,
+};
+
+/// What keeps [deck] from being played under [MatchTerms.freeDecks].
+List<DeckValidationIssue> validateFreeDeck(DeckList deck, CardCatalog catalog) {
+  final size = deck.mainDeckCount;
+  final minSize = min(minFreeDeckSize, catalog.rules.minDeckSize);
+  final dealt = catalog.rules.dealt(catalog[deck.leaderId]?.life ?? 0);
+  return [
+    for (final issue in validateDeck(deck, catalog))
+      if (!_onlyForFullDecks.contains(issue.code)) issue,
+    if (size < minSize)
+      DeckValidationIssue(
+        code: .wrongMainDeckSize,
+        message: 'Main deck has $size cards (must be at least $minSize).',
+      )
+    else if (size <= dealt)
+      DeckValidationIssue(
+        code: .wrongMainDeckSize,
+        message:
+            'Main deck has $size cards, but a player gets $dealt before the '
+            'first turn.',
+      ),
+  ];
+}
