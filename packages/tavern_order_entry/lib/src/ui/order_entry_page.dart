@@ -103,7 +103,7 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
             if (didPop) {
               return;
             }
-            if (!isWide && _showsOrder && state.canChange) {
+            if (!isWide && _showsOrder && state.isHere) {
               setState(() => _showsOrder = false);
             } else {
               unawaited(_leave());
@@ -211,7 +211,7 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
     crossAxisAlignment: .stretch,
     spacing: 8,
     children: [
-      if (!isWide && state.canChange)
+      if (!isWide && state.isHere)
         Align(
           alignment: .centerLeft,
           child: entryControl(

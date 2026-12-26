@@ -44,6 +44,10 @@ class const OrderEntry({
   /// Where the guests sit, or `null` as long as nobody has said.
   final BillTableDto? table,
 
+  /// Whether the venue no longer has the table where they sat, and nobody has
+  /// chosen another one yet.
+  final bool isTableGone = false,
+
   /// The menu, or `null` if it never arrived.
   final MenuDto? menu,
 
@@ -69,6 +73,7 @@ class const OrderEntry({
       other is OrderEntry &&
       identical(other.tables, tables) &&
       other.table == table &&
+      other.isTableGone == isTableGone &&
       other.menu == menu &&
       other.isLoading == isLoading &&
       other.menuError == menuError &&
@@ -76,8 +81,16 @@ class const OrderEntry({
       other.progress == progress;
 
   @override
-  int get hashCode =>
-      Object.hash(tables, table, menu, isLoading, menuError, cart, progress);
+  int get hashCode => Object.hash(
+    tables,
+    table,
+    isTableGone,
+    menu,
+    isLoading,
+    menuError,
+    cart,
+    progress,
+  );
 }
 
 /// Takes one order after the other. It has to live as long as the staff member
@@ -119,13 +132,32 @@ class OrderEntryCubit(
   /// Takes over which [tables] the venue has now. One that is gone can no longer
   /// be where the guests sit, unless the order is with the server already.
   void updateTables(List<BillTableDto> tables) {
-    final OrderEntry(:table, :isHere) = state;
     emit(
       OrderEntry(
         tables: tables,
-        table: isHere && table != null
-            ? tables.where((other) => other.id == table.id).firstOrNull
-            : table,
+        table: state.table,
+        isTableGone: state.isTableGone,
+        menu: state.menu,
+        isLoading: state.isLoading,
+        menuError: state.menuError,
+        cart: state.cart,
+        progress: state.progress,
+      ),
+    );
+    _checkTable();
+  }
+
+  void _checkTable() {
+    final OrderEntry(:tables, :table, :isHere) = state;
+    if (!isHere || table == null || tables == null) {
+      return;
+    }
+    final now = tables.where((other) => other.id == table.id).firstOrNull;
+    emit(
+      OrderEntry(
+        tables: tables,
+        table: now, // It can have another name.
+        isTableGone: now == null,
         menu: state.menu,
         isLoading: state.isLoading,
         menuError: state.menuError,
@@ -149,6 +181,7 @@ class OrderEntryCubit(
           OrderEntry(
             tables: state.tables,
             table: state.table,
+            isTableGone: state.isTableGone,
             menu: menu,
             // What was sent has to stay the same until it is refused.
             cart: state.isHere ? state.cart.withMenu(menu) : state.cart,
@@ -160,6 +193,7 @@ class OrderEntryCubit(
           OrderEntry(
             tables: state.tables,
             table: state.table,
+            isTableGone: state.isTableGone,
             menu: state.menu,
             menuError: error,
             cart: state.cart,
@@ -250,6 +284,7 @@ class OrderEntryCubit(
           cart: menu == null ? state.cart : state.cart.withMenu(menu),
           progress: EntryRefused(error),
         );
+        _checkTable(); // It can be gone since the order was sent.
         if (error.code == .conflict) {
           unawaited(loadMenu());
         }
@@ -293,6 +328,7 @@ class OrderEntryCubit(
     OrderEntry(
       tables: state.tables,
       table: table ?? state.table,
+      isTableGone: table == null && state.isTableGone,
       menu: state.menu,
       isLoading: isLoading ?? state.isLoading,
       menuError: state.menuError,

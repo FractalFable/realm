@@ -250,12 +250,37 @@ void main() {
     cubit.updateTables([tables.first, added]);
     await tester.pumpAndSettle();
     expect(isEnabled(tester, 'send_button'), isFalse);
+    // It says why, also after something else.
+    await tap(tester, 'item_lager');
+    expect(find.textContaining('This table is gone.'), findsOneWidget);
     await tap(tester, 'table_field');
     expect(find.text('Table 12, Terrace'), findsNothing);
     await tester.tap(find.text('Table 7').last);
     await tester.pumpAndSettle();
+    expect(find.textContaining('This table is gone.'), findsNothing);
     await tap(tester, 'send_button');
     expect(repository.sent.single.tableId, 't7');
+  });
+
+  testWidgets('the way back leads to the menu, also while it loads', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(390, 844), table: tables.last);
+    await tap(tester, 'item_lager');
+    await tap(tester, 'order_button');
+    repository.errors.add(menuChanged);
+    final menu = Completer<void>();
+    repository.menuDelay = menu.future;
+    await tap(tester, 'send_button');
+    expect(key('back_button'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(key('item_lager'), findsOneWidget);
+    menu.complete();
+    await tester.pumpAndSettle();
+    await tap(tester, 'order_button');
+    expect(find.textContaining('The menu has changed.'), findsOneWidget);
   });
 
   testWidgets('says what has changed about the menu', (tester) async {

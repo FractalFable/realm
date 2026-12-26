@@ -104,6 +104,23 @@ void main() {
     expect(await cubit.retry(), isNull);
   });
 
+  test('a table that goes meanwhile cannot get the order', () async {
+    cubit.setQuantity(CartItem(lager), 1);
+    repository.errors.add(offline);
+    await cubit.send();
+    cubit.updateTables([tables.first]);
+    expect(cubit.state.table, tables.last); // It may be there already.
+    repository.errors.add(ApiError(code: .notFound, message: 'Gone.'));
+    await cubit.retry();
+    expect((cubit.state.table, cubit.state.isTableGone), (null, true));
+    expect(await cubit.send(), isNull);
+    await cubit.loadMenu();
+    expect(cubit.state.isTableGone, isTrue);
+    cubit.chooseTable(tables.first);
+    expect(cubit.state.isTableGone, isFalse);
+    expect(await cubit.send(), isNotNull);
+  });
+
   test('a new menu takes out what is sold out, once it is refused', () async {
     cubit
       ..setQuantity(CartItem(lager), 1)

@@ -41,6 +41,7 @@ class _EntryOrderState extends State<EntryOrder> {
     final isNoteShort = isOrderNoteShort(normalizeOrderNote(_note.text) ?? '');
     final message = switch (progress) {
       EntryRefused(:final error) => strings.explain(error),
+      EntryOpen() when state.isTableGone => strings.tableGone,
       EntryUnsure() => strings.unsure,
       EntryOpen() || EntrySending() => null,
     };
