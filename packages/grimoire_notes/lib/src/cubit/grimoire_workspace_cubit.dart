@@ -456,7 +456,10 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   /// if not, the rest is only on the page.
   Future<bool> finish() async {
     await flush();
-    await _lastDelete;
+    if (_lastDelete case final deleting?) {
+      await deleting;
+      await flush(); // What was typed meanwhile.
+    }
     return _changed.isEmpty && _vaultStore.unstoredNoteIds.isEmpty;
   }
 

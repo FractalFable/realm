@@ -21,10 +21,11 @@ Future<bool> mayLeaveNotes(BuildContext context) async {
   _leaving[cubit] = true;
   final toasts = RealmToasts.of(context);
   // On a bad connection this can take a minute, so say what goes on.
-  final slow = Timer(
-    const Duration(milliseconds: 500),
-    () => toasts.show('Saving your notes first. Please wait.'),
-  );
+  final slow = Timer(const Duration(milliseconds: 500), () {
+    if (context.mounted) {
+      toasts.show('Saving your notes first. Please wait.');
+    }
+  });
   try {
     if (await cubit.finish()) {
       return context.mounted;

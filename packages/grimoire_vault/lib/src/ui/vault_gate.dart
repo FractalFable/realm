@@ -21,17 +21,16 @@ class VaultGate extends StatelessWidget {
   final Widget Function(BuildContext context, LocalVaultStore store) builder;
 
   /// Shown below the forms, such as a button to sign out. It is away while a
-  /// form is being sent and while the recovery key is shown, because the key
-  /// would be lost.
+  /// form is being sent, and while a recovery key would be lost with the page.
   final Widget? footer;
 
-  Widget _page(Widget child, {bool isBusy = false}) => RealmPage(
+  Widget _page(Widget child, {bool hasFooter = true}) => RealmPage(
     child: RealmFormPage(
       child: Column(
         mainAxisSize: .min,
         crossAxisAlignment: .stretch,
         spacing: 8,
-        children: [child, if (!isBusy) ?footer],
+        children: [child, if (hasFooter) ?footer],
       ),
     ),
   );
@@ -57,7 +56,9 @@ class VaultGate extends StatelessWidget {
       ),
       VaultFailure() => _page(const _Failure()),
       VaultMissing(:final isBusy, :final problem) => _page(
-        isBusy: isBusy,
+        // The server may have the vault by now, and only this page its
+        // recovery key.
+        hasFooter: !isBusy && problem != .unreachable,
         VaultForm(
           title: 'Choose a passphrase for your notes',
           intro:
@@ -76,7 +77,7 @@ class VaultGate extends StatelessWidget {
       VaultRecoveryKeyShown(:final recoveryKey) => RealmPage(
         child: RealmFormPage(child: _RecoveryKey(recoveryKey)),
       ),
-      VaultLocked(:final isBusy) => _page(isBusy: isBusy, _Unlock(state)),
+      VaultLocked(:final isBusy) => _page(hasFooter: !isBusy, _Unlock(state)),
     },
   );
 }
