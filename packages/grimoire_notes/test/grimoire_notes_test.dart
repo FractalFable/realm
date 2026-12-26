@@ -458,6 +458,23 @@ final class _GatedVaultStore implements LocalVaultStore {
   _GatedVaultStore(this._inner, {this.listGate, this.saveGate});
 
   final LocalVaultStore _inner;
+
+  @override
+  Set<String> get unsentNoteIds => _inner.unsentNoteIds;
+
+  @override
+  int get unreadableCount => _inner.unreadableCount;
+
+  @override
+  Set<String> get unstoredNoteIds => _inner.unstoredNoteIds;
+
+  @override
+  Future<List<VaultRevisionConflictException>> sendUnsent() =>
+      _inner.sendUnsent();
+
+  @override
+  Future<void> refresh() => _inner.refresh();
+
   Completer<void>? listGate;
   Completer<void>? saveGate;
 
