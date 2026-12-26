@@ -1,10 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:grimoire_core/grimoire_core.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_a2ui/realm_a2ui.dart';
 import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/grimoire_workspace_cubit.dart';
 
@@ -43,9 +44,9 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
             ? state.aiTrustTier
             : AiTrustTier.strictLocal;
 
-        return Scaffold(
+        return RealmPage(
           key: const ValueKey('grimoire_scaffold'),
-          appBar: AppBar(
+          topBar: RealmTopBar(
             title: Text(
               widget.bootstrap.branding.name,
               key: const ValueKey('grimoire_title'),
@@ -54,19 +55,15 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
               if (state is GrimoireWorkspaceReady)
                 Semantics(
                   identifier: 'grimoire_trust_tier_toggle',
-                  label: trustTier == AiTrustTier.strictLocal
-                      ? 'Strict local AI privacy tier'
-                      : 'Opt-in BYOK cloud AI tier',
-                  button: true,
-                  child: IconButton(
+                  child: RealmIconButton(
                     key: const ValueKey('grimoire_trust_tier_toggle'),
                     tooltip: trustTier == AiTrustTier.strictLocal
                         ? 'AI Tier: Strict Local (tap to switch)'
                         : 'AI Tier: BYOK Cloud Opt-In (tap to switch)',
                     icon: Icon(
                       trustTier == AiTrustTier.strictLocal
-                          ? Icons.shield_outlined
-                          : Icons.cloud_outlined,
+                          ? RealmIcons.shield
+                          : RealmIcons.cloud,
                     ),
                     onPressed: () {
                       final next = trustTier == AiTrustTier.strictLocal
@@ -79,12 +76,10 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
               if (state is GrimoireWorkspaceReady)
                 Semantics(
                   identifier: 'grimoire_lock_button',
-                  label: 'Lock encrypted vault',
-                  button: true,
-                  child: IconButton(
+                  child: RealmIconButton(
                     key: const ValueKey('grimoire_lock_button'),
                     tooltip: 'Lock vault',
-                    icon: const Icon(Icons.lock_outline),
+                    icon: const Icon(RealmIcons.lock),
                     onPressed: () {
                       _passphraseController.clear();
                       _searchController.clear();
@@ -94,12 +89,10 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
                 ),
             ],
           ),
-          body: switch (state) {
-            GrimoireWorkspaceLoading() => const Center(
-              child: CircularProgressIndicator(),
-            ),
+          child: switch (state) {
+            GrimoireWorkspaceLoading() => const Center(child: RealmSpinner()),
             GrimoireWorkspaceFailure(:final message) => Center(
-              child: Card.outlined(
+              child: RealmCard(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(
@@ -107,7 +100,7 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
                     children: [
                       Text(message),
                       const SizedBox(height: 12),
-                      FilledButton(
+                      RealmButton(
                         onPressed: () => unawaited(cubit.load()),
                         child: const Text('Retry'),
                       ),
@@ -146,10 +139,11 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
 
   Future<void> _showCreateNoteDialog(BuildContext context) async {
     final cubit = context.read<GrimoireWorkspaceCubit>();
-    final result = await showDialog<({String title, bool excludeFromCloudAi})>(
-      context: context,
-      builder: (_) => const _CreateNoteDialog(),
-    );
+    final result =
+        await showRealmDialog<({String title, bool excludeFromCloudAi})>(
+          context: context,
+          builder: (_) => const _CreateNoteDialog(),
+        );
     if (result != null && mounted) {
       await cubit.createNote(
         title: result.title,
@@ -177,22 +171,19 @@ class _CreateNoteDialogState extends State<_CreateNoteDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => RealmDialog(
     title: const Text('Create Encrypted Note'),
     content: Column(
       mainAxisSize: .min,
       children: [
-        TextField(
+        RealmTextField(
           key: const ValueKey('grimoire_new_note_title'),
           controller: _titleController,
           autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Note title',
-            border: OutlineInputBorder(),
-          ),
+          label: 'Note title',
         ),
         const SizedBox(height: 12),
-        SwitchListTile(
+        RealmSwitchTile(
           key: const ValueKey('grimoire_new_note_exclude_cloud'),
           title: const Text('Local-only AI lock'),
           subtitle: const Text('Exclude note from BYOK cloud RAG context'),
@@ -202,11 +193,11 @@ class _CreateNoteDialogState extends State<_CreateNoteDialog> {
       ],
     ),
     actions: [
-      TextButton(
+      RealmButton.quiet(
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('Cancel'),
       ),
-      FilledButton(
+      RealmButton(
         key: const ValueKey('grimoire_new_note_submit'),
         onPressed: () {
           final title = _titleController.text.trim();
@@ -239,7 +230,7 @@ class _LockedVaultView extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: Card.outlined(
+        child: RealmCard(
           key: const ValueKey('grimoire_locked_card'),
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -247,33 +238,30 @@ class _LockedVaultView extends StatelessWidget {
               mainAxisSize: .min,
               crossAxisAlignment: .stretch,
               children: [
-                const Icon(Icons.lock_outline, size: 40),
+                const Center(child: SleepingDragon()),
                 const SizedBox(height: 12),
                 Text(
                   'Vault Locked',
                   textAlign: .center,
-                  style: Theme.of(context).textTheme.headlineSmall,
+                  style: context.texts.heading,
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '${state.noteCount} encrypted notes protected locally.',
                   textAlign: .center,
-                  style: Theme.of(context).textTheme.bodyMedium,
+                  style: context.texts.body,
                 ),
                 const SizedBox(height: 16),
-                TextField(
+                RealmTextField(
                   key: const ValueKey('grimoire_unlock_passphrase'),
                   controller: passphraseController,
                   obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: 'Vault passphrase',
-                    border: const OutlineInputBorder(),
-                    errorText: state.errorMessage,
-                  ),
+                  label: 'Vault passphrase',
+                  error: state.errorMessage,
                   onSubmitted: (_) => onUnlock(),
                 ),
                 const SizedBox(height: 16),
-                FilledButton(
+                RealmButton(
                   key: const ValueKey('grimoire_unlock_button'),
                   onPressed: onUnlock,
                   child: const Text('Unlock Vault'),
@@ -380,26 +368,23 @@ class _VaultSidebar extends StatelessWidget {
       children: [
         Semantics(
           identifier: 'grimoire_search_field',
-          child: TextField(
+          child: RealmTextField(
             key: const ValueKey('grimoire_search_field'),
             controller: searchController,
-            decoration: const InputDecoration(
-              labelText: 'Search notes (local RAG)',
-              prefixIcon: Icon(Icons.search),
-              border: OutlineInputBorder(),
-            ),
+            label: 'Search notes (local RAG)',
+            prefix: const Icon(RealmIcons.search),
             onChanged: onSearchChanged,
           ),
         ),
         const SizedBox(height: 10),
-        FilledButton.tonalIcon(
+        RealmButton.soft(
           key: const ValueKey('grimoire_new_note_button'),
-          icon: const Icon(Icons.note_add_outlined),
-          label: const Text('New Note'),
+          icon: const Icon(RealmIcons.filePlus),
           onPressed: onCreateNote,
+          child: const Text('New Note'),
         ),
         const SizedBox(height: 10),
-        Card.outlined(
+        RealmCard(
           child: state.searchHits.isEmpty
               ? const Padding(
                   padding: EdgeInsets.all(16),
@@ -409,20 +394,20 @@ class _VaultSidebar extends StatelessWidget {
                   mainAxisSize: .min,
                   children: [
                     for (final hit in state.searchHits)
-                      ListTile(
+                      RealmTile(
                         key: ValueKey('grimoire_note_${hit.note.id}'),
                         selected: hit.note.id == activeId,
                         leading: Icon(
                           hit.note.excludeFromCloudAi
-                              ? Icons.shield_outlined
-                              : Icons.note_alt_outlined,
+                              ? RealmIcons.shield
+                              : RealmIcons.notePencil,
                         ),
                         title: Text(hit.note.title),
                         subtitle: Text(
                           '${hit.note.blocks.length} blocks'
                           '${hit.graphNeighborIds.isEmpty ? '' : ' • ${hit.graphNeighborIds.length} linked'}',
                         ),
-                        onTap: () => onSelectNote(hit.note.id),
+                        onPressed: () => onSelectNote(hit.note.id),
                       ),
                   ],
                 ),
@@ -456,7 +441,7 @@ class _NoteWorkspacePane extends StatelessWidget {
   Widget build(BuildContext context) {
     final note = state.activeNote;
     if (note == null) {
-      return const Card.outlined(
+      return const RealmCard(
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Text('Your encrypted vault is empty. Create a note to begin.'),
@@ -472,7 +457,7 @@ class _NoteWorkspacePane extends StatelessWidget {
       mainAxisSize: .min,
       children: [
         if (state.statusMessage case final message?) ...[
-          Card.filled(
+          RealmCard(
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Text(message),
@@ -483,28 +468,29 @@ class _NoteWorkspacePane extends StatelessWidget {
         Text(
           note.title,
           key: const ValueKey('grimoire_active_note_title'),
-          style: Theme.of(context).textTheme.headlineSmall,
+          style: context.texts.heading,
         ),
         const SizedBox(height: 8),
         Wrap(
+          crossAxisAlignment: .center,
           spacing: 8,
           runSpacing: 8,
           children: [
-            FilterChip(
+            RealmChip(
               key: const ValueKey('grimoire_cloud_ai_chip'),
               selected: note.excludeFromCloudAi,
-              label: Text(
+              child: Text(
                 note.excludeFromCloudAi
                     ? 'Local-only AI lock'
                     : 'Standard E2EE note',
               ),
               onSelected: (_) => onToggleCloudAi(),
             ),
-            Chip(
+            RealmTag(
               key: const ValueKey('grimoire_backlinks_chip'),
-              label: Text('Backlinks: ${backlinks.length}'),
+              child: Text('Backlinks: ${backlinks.length}'),
             ),
-            for (final tag in note.tags) Chip(label: Text('#$tag')),
+            for (final tag in note.tags) RealmTag(child: Text('#$tag')),
           ],
         ),
         if (backlinks.isNotEmpty) ...[
@@ -514,10 +500,10 @@ class _NoteWorkspacePane extends StatelessWidget {
             runSpacing: 8,
             children: [
               for (final backlinkId in backlinks)
-                ActionChip(
+                RealmChip.action(
                   key: ValueKey('grimoire_backlink_$backlinkId'),
-                  avatar: const Icon(Icons.link, size: 18),
-                  label: Text('From: ${titlesById[backlinkId] ?? backlinkId}'),
+                  icon: const Icon(RealmIcons.link, size: 18),
+                  child: Text('From: ${titlesById[backlinkId] ?? backlinkId}'),
                   onPressed: () => onSelectNote(backlinkId),
                 ),
             ],
@@ -532,10 +518,10 @@ class _NoteWorkspacePane extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            FilledButton.tonalIcon(
+            RealmButton.soft(
               key: const ValueKey('grimoire_add_text_block'),
-              icon: const Icon(Icons.notes),
-              label: const Text('Add Note Block'),
+              icon: const Icon(RealmIcons.textAlignLeft),
+              child: const Text('Add Note Block'),
               onPressed: () {
                 final nextId = _nextBlockId(note, 'note');
                 onAddBlock(
@@ -546,10 +532,10 @@ class _NoteWorkspacePane extends StatelessWidget {
                 );
               },
             ),
-            FilledButton.tonalIcon(
+            RealmButton.soft(
               key: const ValueKey('grimoire_add_checklist_block'),
-              icon: const Icon(Icons.check_box_outlined),
-              label: const Text('Add Checklist'),
+              icon: const Icon(RealmIcons.checkSquare),
+              child: const Text('Add Checklist'),
               onPressed: () {
                 final nextId = _nextBlockId(note, 'todo');
                 onAddBlock(
@@ -585,18 +571,18 @@ class _NoteWorkspacePane extends StatelessWidget {
         ),
       ),
     ),
-    NoteLinkBlock() => Card.outlined(
-      child: ListTile(
+    NoteLinkBlock() => RealmCard(
+      child: RealmTile(
         key: ValueKey('grimoire_link_${block.id}'),
-        leading: const Icon(Icons.call_made),
+        leading: const Icon(RealmIcons.arrowUpRight),
         title: Text(
           block.alias ?? titlesById[block.targetNoteId] ?? block.targetNoteId,
         ),
         subtitle: Text('Linked note: ${block.targetNoteId}'),
-        onTap: () => onSelectNote(block.targetNoteId),
+        onPressed: () => onSelectNote(block.targetNoteId),
       ),
     ),
-    WebEmbedBlock() => Card.outlined(
+    WebEmbedBlock() => RealmCard(
       key: ValueKey('grimoire_embed_${block.id}'),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -605,12 +591,12 @@ class _NoteWorkspacePane extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.public, size: 20),
+                const Icon(RealmIcons.globe, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     block.title ?? block.url.host,
-                    style: Theme.of(context).textTheme.titleMedium,
+                    style: context.texts.name,
                   ),
                 ),
               ],
@@ -618,11 +604,11 @@ class _NoteWorkspacePane extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Sandboxed HTTPS embed (${block.url.host}) — zero vault key access.',
-              style: Theme.of(context).textTheme.bodySmall,
+              style: context.texts.small,
             ),
-            SwitchListTile(
+            RealmSwitchTile(
               key: ValueKey('grimoire_embed_toggle_${block.id}'),
-              contentPadding: EdgeInsets.zero,
+              padding: EdgeInsets.zero,
               title: const Text('Allow interactive embed'),
               value: block.allowInteractive,
               onChanged: (allow) => onUpdateBlock(
@@ -691,33 +677,29 @@ class _RichTextBlockCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     if (block.style == RichTextStyle.checklist) {
-      return Card.outlined(
-        child: CheckboxListTile(
+      return RealmCard(
+        child: RealmCheckTile(
           key: ValueKey('grimoire_checklist_${block.id}'),
           title: Text(block.text),
           value: block.checked ?? false,
-          onChanged: (value) => onToggleChecked(value ?? false),
+          onChanged: onToggleChecked,
         ),
       );
     }
 
     final textStyle = switch (block.style) {
-      RichTextStyle.heading1 => theme.textTheme.headlineMedium,
-      RichTextStyle.heading2 => theme.textTheme.titleLarge,
-      RichTextStyle.heading3 => theme.textTheme.titleMedium,
-      RichTextStyle.quote => theme.textTheme.bodyLarge?.copyWith(
-        fontStyle: .italic,
-      ),
-      RichTextStyle.code => theme.textTheme.bodyMedium?.copyWith(
+      RichTextStyle.heading1 => context.texts.title,
+      RichTextStyle.heading2 => context.texts.heading,
+      RichTextStyle.heading3 => context.texts.name,
+      RichTextStyle.quote => context.texts.body.copyWith(fontStyle: .italic),
+      RichTextStyle.code => context.texts.body.copyWith(
         fontFamily: 'monospace',
       ),
-      RichTextStyle.paragraph ||
-      RichTextStyle.checklist => theme.textTheme.bodyLarge,
+      RichTextStyle.paragraph || RichTextStyle.checklist => context.texts.body,
     };
 
-    return Card.outlined(
+    return RealmCard(
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: SizedBox(
@@ -762,10 +744,9 @@ class _ScriptBlockCardState extends State<_ScriptBlockCard> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final result = widget.result;
 
-    return Card.outlined(
+    return RealmCard(
       key: ValueKey('grimoire_script_${widget.block.id}'),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -774,19 +755,19 @@ class _ScriptBlockCardState extends State<_ScriptBlockCard> {
           children: [
             Row(
               children: [
-                const Icon(Icons.terminal, size: 20),
+                const Icon(RealmIcons.terminal, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     '${widget.block.title ?? 'Sandboxed Script'} '
                     '(${widget.block.language.name})',
-                    style: theme.textTheme.titleMedium,
+                    style: context.texts.name,
                   ),
                 ),
-                FilledButton.tonalIcon(
+                RealmButton.soft(
                   key: ValueKey('grimoire_script_run_${widget.block.id}'),
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Run'),
+                  icon: const Icon(RealmIcons.play),
+                  child: const Text('Run'),
                   onPressed: () => widget.onRun(Set.unmodifiable(_approved)),
                 ),
               ],
@@ -794,9 +775,7 @@ class _ScriptBlockCardState extends State<_ScriptBlockCard> {
             const SizedBox(height: 8),
             Text(
               widget.block.source,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontFamily: 'monospace',
-              ),
+              style: context.texts.body.copyWith(fontFamily: 'monospace'),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -804,12 +783,12 @@ class _ScriptBlockCardState extends State<_ScriptBlockCard> {
               runSpacing: 8,
               children: [
                 for (final permission in ScriptPermission.values)
-                  FilterChip(
+                  RealmChip(
                     key: ValueKey(
                       'grimoire_script_perm_${widget.block.id}_${permission.name}',
                     ),
                     selected: _approved.contains(permission),
-                    label: Text(permission.name),
+                    child: Text(permission.name),
                     onSelected: (selected) {
                       setState(() {
                         if (selected) {
@@ -828,11 +807,11 @@ class _ScriptBlockCardState extends State<_ScriptBlockCard> {
                 ScriptValueResult(:final summary, :final data) => Column(
                   crossAxisAlignment: .start,
                   children: [
-                    Text(summary, style: theme.textTheme.bodyMedium),
+                    Text(summary, style: context.texts.body),
                     const SizedBox(height: 4),
                     Text(
                       data.toString(),
-                      style: theme.textTheme.bodySmall?.copyWith(
+                      style: context.texts.small.copyWith(
                         fontFamily: 'monospace',
                       ),
                     ),
@@ -846,8 +825,8 @@ class _ScriptBlockCardState extends State<_ScriptBlockCard> {
                   ),
                 ScriptErrorResult(:final message) => Text(
                   message,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.error,
+                  style: context.texts.body.copyWith(
+                    color: context.colors.danger,
                   ),
                 ),
               },

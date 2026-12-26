@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:grimoire_core/grimoire_core.dart';
 import 'package:grimoire_notes/grimoire_notes.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_a2ui/realm_a2ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -17,7 +17,7 @@ class GrimoireApp extends StatefulWidget {
   const GrimoireApp({
     super.key,
     this.bootstrap,
-    this.themeMode = .system,
+    this.brightness,
     this.vaultStore,
     this.scriptRuntime,
   });
@@ -25,8 +25,8 @@ class GrimoireApp extends StatefulWidget {
   /// Runtime instance branding and capability flags.
   final AppBootstrap? bootstrap;
 
-  /// Theme brightness mode used by [MaterialApp].
-  final ThemeMode themeMode;
+  /// Light or dark, or `null` to follow the device.
+  final Brightness? brightness;
 
   /// Optional [LocalVaultStore] override for tests or platform persistence.
   final LocalVaultStore? vaultStore;
@@ -222,12 +222,11 @@ class _GrimoireAppState extends State<GrimoireApp> {
     final bootstrap = _resolvedBootstrap;
     return BlocProvider<GrimoireWorkspaceCubit>.value(
       value: _cubit,
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
+      child: RealmApp(
         title: bootstrap.branding.name,
-        theme: buildRealmTheme(bootstrap.branding),
-        darkTheme: buildRealmTheme(bootstrap.branding, brightness: .dark),
-        themeMode: widget.themeMode,
+        branding: bootstrap.branding,
+        brightness: widget.brightness,
+        localizationsDelegates: const [A2uiLocalizationsDelegate()],
         home: GrimoireWorkspaceScreen(bootstrap: bootstrap),
       ),
     );
