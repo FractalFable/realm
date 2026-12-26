@@ -136,7 +136,9 @@ class _DiscountDialogState extends State<_DiscountDialog> {
               LiveText(strings.discountPaid, id: 'discount_paid')
             else if (wouldBe != null && _ticked.isNotEmpty)
               LiveText(
-                strings.billWouldBe(wouldBe),
+                wouldBe.minorUnits == 0
+                    ? strings.discountAll
+                    : strings.billWouldBe(wouldBe),
                 id: 'would_be',
                 isError: false,
               ),

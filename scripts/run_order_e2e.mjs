@@ -1103,7 +1103,7 @@ async function discountBill(staff) {
   await staff.page.screenshot({ path: join(outDir, 'discounted_bill.png') });
   await staff.tap('tavern_bills_discount_button');
   await staff.tap('tavern_bills_no_discount_button');
-  await staff.sees('No discount');
+  await staff.seesNo('instead of €3.80');
   await staff.tap('tavern_bills_close_button');
 }
 
@@ -1135,7 +1135,7 @@ async function haveHappyHour(browser, guestUrl, staff) {
   await staff.tap(`tavern_menu_admin_happy_hour_menu_${id}`);
   await staff.tap('tavern_menu_admin_delete');
   await staff.tap('tavern_menu_admin_confirm_button');
-  await staff.page.getByText('−50 %').waitFor({ state: 'detached', timeout: 10000 });
+  await staff.seesNo('−50 %');
 }
 
 const outDir = join(root, 'build/preview/order_e2e');

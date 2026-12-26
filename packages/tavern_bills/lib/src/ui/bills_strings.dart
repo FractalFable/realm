@@ -108,6 +108,7 @@ enum BillsStrings {
     wrongPercent: 'Enter a whole number from 1 to 100.',
     noDiscount: 'No discount',
     discountPaid: 'The guests have already paid more than this bill would come to. Undo a payment first, or record a refund once the bill is paid.',
+    discountAll: 'Nothing is left to pay then. The bill closes once everything is served, and you cannot take this back after that.',
     reversalUnclear:
         'We could not reach the server. Look at the bill before you try again.',
   ),
@@ -208,6 +209,7 @@ enum BillsStrings {
     wrongPercent: 'Vnesite celo število od 1 do 100.',
     noDiscount: 'Brez popusta',
     discountPaid: 'Gostje so že plačali več, kot bi znašal ta račun. Najprej razveljavite plačilo ali zabeležite vračilo, ko je račun plačan.',
+    discountAll: 'Potem ni treba plačati ničesar. Račun se zapre, ko je vse postreženo, in tega potem ne morete več preklicati.',
     reversalUnclear:
         'Strežnik ni dosegljiv. Poglejte račun, preden poskusite znova.',
   );
@@ -290,6 +292,7 @@ enum BillsStrings {
     required this.wrongPercent,
     required this.noDiscount,
     required this.discountPaid,
+    required this.discountAll,
   });
 
   final String title;
@@ -380,6 +383,7 @@ enum BillsStrings {
   final String wrongPercent;
   final String noDiscount;
   final String discountPaid;
+  final String discountAll;
 
   /// The texts in the language of the device, or in English.
   static BillsStrings of(BuildContext context) =>

@@ -90,6 +90,16 @@ void main() {
     expect(canConfirm(tester), isTrue);
   });
 
+  testWidgets('warns before a whole bill costs nothing', (tester) async {
+    await pumpBills(tester, repository);
+    await tap(tester, 'open_1');
+    await open(tester);
+    await tap(tester, 'percent_100');
+    expect(textOf(tester, 'would_be'), BillsStrings.en.discountAll);
+    await tap(tester, 'discount_line_0');
+    expect(textOf(tester, 'would_be'), 'The bill then comes to €11.40.');
+  });
+
   testWidgets('says why it was not possible', (tester) async {
     await pumpBills(tester, repository);
     await tap(tester, 'open_1');
