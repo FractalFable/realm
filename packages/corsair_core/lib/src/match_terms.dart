@@ -1,9 +1,12 @@
+import 'dart:math';
+
 import 'package:meta/meta.dart';
 
 import 'card_catalog.dart';
 import 'deck.dart';
 
-/// Fewest cards in a deck under [MatchTerms.freeDecks].
+/// Fewest cards in a deck under [MatchTerms.freeDecks], unless the rules of the
+/// game allow even smaller ones.
 const int minFreeDeckSize = 20;
 
 /// Head start of one seat.
@@ -87,14 +90,22 @@ const _onlyForFullDecks = {
 /// What keeps [deck] from being played under [MatchTerms.freeDecks].
 List<DeckValidationIssue> validateFreeDeck(DeckList deck, CardCatalog catalog) {
   final size = deck.mainDeckCount;
+  final minSize = min(minFreeDeckSize, catalog.rules.minDeckSize);
+  final dealt = catalog.rules.dealt(catalog[deck.leaderId]?.life ?? 0);
   return [
     for (final issue in validateDeck(deck, catalog))
       if (!_onlyForFullDecks.contains(issue.code)) issue,
-    if (size < minFreeDeckSize)
+    if (size < minSize)
+      DeckValidationIssue(
+        code: .wrongMainDeckSize,
+        message: 'Main deck has $size cards (must be at least $minSize).',
+      )
+    else if (size <= dealt)
       DeckValidationIssue(
         code: .wrongMainDeckSize,
         message:
-            'Main deck has $size cards (must be at least $minFreeDeckSize).',
+            'Main deck has $size cards, but a player gets $dealt before the '
+            'first turn.',
       ),
   ];
 }

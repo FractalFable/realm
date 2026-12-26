@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:meta/meta.dart';
 
 import 'card_catalog.dart';
@@ -10,15 +12,22 @@ import 'rng.dart';
 /// The same arguments always give the same result.
 @immutable
 class DeckForge {
-  /// Creates a [DeckForge] that uses only the cards of [pool], or every card of
-  /// [catalog] that the engine can play as printed.
-  DeckForge(this.catalog, {Iterable<CardDefinition>? pool})
-    : pool = List.unmodifiable([
-        for (final card in pool ?? catalog.manifest.cards)
-          if (card.type != .leader && !card.isUnscripted) card,
-      ]);
+  /// Creates a [DeckForge] that uses those of [cards], or of all the cards of
+  /// [catalog], that decks may have and the engine can play as printed. Of a
+  /// card with several printings it uses the first.
+  DeckForge(this.catalog, {Iterable<CardDefinition>? cards})
+    : pool = List.unmodifiable(
+        {
+          for (final card
+              in (cards ?? catalog.manifest.cards).toList().reversed)
+            if (card.type != .leader &&
+                !card.isUnscripted &&
+                catalog.maxCopiesFor(card.baseCardId) > 0)
+              card.baseCardId: card,
+        }.values.toList().reversed,
+      );
 
-  /// Where Leaders are looked up.
+  /// Has the rules for decks and the lists of banned and limited cards.
   final CardCatalog catalog;
 
   /// The cards to choose from, without Leaders.
@@ -27,29 +36,35 @@ class DeckForge {
   /// The cards of [pool] that a deck with [leader] may have.
   List<CardDefinition> cardsFor(CardDefinition leader) => [
     for (final card in pool)
-      if (card.colors.every(leader.colors.contains)) card,
+      if (!catalog.rules.leaderColors ||
+          card.colors.every(leader.colors.contains))
+        card,
   ];
 
-  /// A deck of [size] cards for [leaderId], with up to [copies] of each.
+  /// A deck of [size] cards for [leader], with up to [copies] of each. Without
+  /// them, the rules decide.
   ///
   /// [strength] goes from 0, the plainest cards, to 1, the best ones that fit
   /// the Leader. How good a card is, is only a guess from what it says. If there
   /// are too few different cards, the deck gets more copies.
   DeckList build({
     required String name,
-    required String leaderId,
+    required CardDefinition leader,
     required int seed,
-    int size = mainDeckRequiredSize,
-    int copies = 4,
+    int? size,
+    int? copies,
     double strength = 0.5,
   }) {
-    final leader = catalog.require(leaderId);
     final cards = cardsFor(leader);
     if (cards.isEmpty) {
-      throw ArgumentError.value(leaderId, 'leaderId', 'No cards fit it.');
+      throw ArgumentError.value(leader.id, 'leader', 'No cards fit it.');
     }
     final ranked = _ranked(cards, leader, strength, SeededRng(seed));
-    final kinds = (size / copies).ceil();
+    final total = size ?? catalog.rules.minDeckSize;
+    final most = copies ?? catalog.rules.copies;
+    int copiesOf(CardDefinition card) =>
+        min(most, catalog.maxCopiesFor(card.baseCardId));
+    final kinds = (total / most).ceil();
     final chosen = <CardDefinition>[];
     for (final slot in _Slot.values) {
       chosen.addAll(
@@ -57,19 +72,21 @@ class DeckForge {
       );
     }
     // Whatever a slot had too few cards for goes to the others.
+    var room = chosen.fold(0, (sum, card) => sum + copiesOf(card));
     for (final card in ranked) {
-      if (chosen.length >= kinds) {
+      if (room >= total) {
         break;
       }
       if (!chosen.contains(card)) {
         chosen.add(card);
+        room += copiesOf(card);
       }
     }
     final counts = <String, int>{};
-    var left = size;
+    var left = total;
     while (left > 0) {
       for (final card in chosen) {
-        final count = left < copies ? left : copies;
+        final count = min(left, copiesOf(card));
         if (count > 0) {
           counts[card.id] = (counts[card.id] ?? 0) + count;
           left -= count;
@@ -86,16 +103,15 @@ class DeckForge {
     );
   }
 
-  /// [count] different cards to offer to somebody who plays [leaderId], without
+  /// [count] different cards to offer to somebody who plays [leader], without
   /// those in [except]. Cards that share a trait with the Leader come up more
   /// often, and cards without any effect less often.
   List<CardDefinition> offers({
-    required String leaderId,
+    required CardDefinition leader,
     required int seed,
     int count = 3,
     Set<String> except = const {},
   }) {
-    final leader = catalog.require(leaderId);
     final left = [
       for (final card in cardsFor(leader))
         if (!except.contains(card.id)) card,

@@ -185,6 +185,63 @@ void main() {
     expect(state.boardOf(state.activePlayer.opponent).hand, hasLength(5));
   });
 
+  test('a head start comes on top of what these rules deal', () {
+    EngineResult<GameState> start(SeatTerms both) => _engine.createMatch(
+      matchId: 'm',
+      p1Deck: _deck,
+      p2Deck: _deck,
+      seed: 1,
+      terms: MatchTerms(p1: both, p2: both),
+    );
+    final state = start(const SeatTerms(extraCards: 2, extraEnergy: 5))
+        .valueOrNull!;
+    final first = state.boardOf(state.activePlayer);
+    expect(first.hand, hasLength(4 + 2 + 2));
+    expect((first.activeEnergy, first.energyDeck), (6, 0));
+    final second = state.boardOf(state.activePlayer.opponent);
+    expect(second.hand, hasLength(5 + 2));
+    expect((second.activeEnergy, second.energyDeck), (5, 1));
+
+    // 20 cards are 5 for the hand, 3 Life, and at most 11 more.
+    expect(start(const SeatTerms(extraCards: 11)).valueOrNull, isNotNull);
+    expect(start(const SeatTerms(extraCards: 12)).valueOrNull, isNull);
+    expect(start(const SeatTerms(extraEnergy: 7)).valueOrNull, isNull);
+  });
+
+  test('a free deck may be as small as these rules allow, but not as what they '
+      'deal', () {
+    List<String> issues({
+      required int minSize,
+      required int cards,
+      int life = 3,
+    }) {
+      final rules = jsonDecode(_duelRules) as Map<String, Object?>
+        ..['life'] = {'amount': life, 'lose': 'atZero'};
+      (rules['deck']! as Map<String, Object?>)['minSize'] = minSize;
+      final deck = DeckList(
+        name: 'd',
+        leaderId: 'KEEPER',
+        mainDeck: [DeckEntry(cardId: 'MOTH', count: cards)],
+      );
+      final catalog = CardCatalog.fromManifest(
+        _catalog.manifest,
+        rules: GameRules.fromJson(rules),
+      );
+      return [
+        for (final issue in validateFreeDeck(deck, catalog)) issue.message,
+      ];
+    }
+
+    expect(issues(minSize: 15, cards: 15), isEmpty);
+    expect(issues(minSize: 15, cards: 14), [
+      'Main deck has 14 cards (must be at least 15).',
+    ]);
+    expect(issues(minSize: 24, cards: 20), isEmpty);
+    expect(issues(minSize: 24, cards: 20, life: 15), [
+      'Main deck has 20 cards, but a player gets 20 before the first turn.',
+    ]);
+  });
+
   test('a turn goes through the phases, and each allows only its actions', () {
     var state = _start();
     final leader = state.boardOf(state.activePlayer).leader.instanceId;

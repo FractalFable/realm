@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:test/test.dart';
 
@@ -9,7 +11,7 @@ void main() {
   DeckList build(String leaderId, {double strength = 0.5, int seed = 1}) =>
       forge.build(
         name: 'Forged',
-        leaderId: leaderId,
+        leader: catalog.require(leaderId),
         seed: seed,
         strength: strength,
       );
@@ -46,17 +48,20 @@ void main() {
   });
 
   test('a small pool gives more copies instead of a small deck', () {
-    final deck = DeckForge(
-      catalog,
-      pool: [catalog.require('EX01-003')],
-    ).build(name: 'Few', leaderId: 'EX01-001', seed: 1, size: 30, copies: 3);
+    final deck = DeckForge(catalog, cards: [catalog.require('EX01-003')]).build(
+      name: 'Few',
+      leader: catalog.require('EX01-001'),
+      seed: 1,
+      size: 30,
+      copies: 3,
+    );
     expect(deck.mainDeck, const [DeckEntry(cardId: 'EX01-003', count: 30)]);
   });
 
   test('refuses a Leader for whom there is no card', () {
-    final red = DeckForge(catalog, pool: [catalog.require('EX01-003')]);
+    final red = DeckForge(catalog, cards: [catalog.require('EX01-003')]);
     expect(
-      () => red.build(name: 'x', leaderId: 'EX01-029', seed: 1),
+      () => red.build(name: 'x', leader: catalog.require('EX01-029'), seed: 1),
       throwsArgumentError,
     );
   });
@@ -65,7 +70,7 @@ void main() {
     final seen = <String>{};
     for (var seed = 1; seed <= 40; seed++) {
       final offers = forge.offers(
-        leaderId: 'EX01-001',
+        leader: catalog.require('EX01-001'),
         seed: simulationSeed(9, seed),
         except: const {'EX01-002'},
       );
@@ -81,9 +86,12 @@ void main() {
   });
 
   test('offers fewer cards if there are no more', () {
-    final few = DeckForge(catalog, pool: [catalog.require('EX01-003')]);
-    expect(few.offers(leaderId: 'EX01-001', seed: 1), hasLength(1));
-    expect(few.offers(leaderId: 'EX01-029', seed: 1), isEmpty);
+    final few = DeckForge(catalog, cards: [catalog.require('EX01-003')]);
+    expect(
+      few.offers(leader: catalog.require('EX01-001'), seed: 1),
+      hasLength(1),
+    );
+    expect(few.offers(leader: catalog.require('EX01-029'), seed: 1), isEmpty);
   });
 
   test('leaves out cards whose text the engine cannot play', () {
@@ -95,6 +103,56 @@ void main() {
       cost: 1,
       effectText: 'Do something unheard of.',
     );
-    expect(DeckForge(catalog, pool: [odd]).pool, isEmpty);
+    expect(DeckForge(catalog, cards: [odd]).pool, isEmpty);
+  });
+
+  test('keeps to the rules and lists of the game', () {
+    CardDefinition unit(String id, CardColor color) => CardDefinition(
+      id: id,
+      name: id,
+      type: .character,
+      colors: {color},
+      cost: 1,
+      power: 1000,
+    );
+    final leader = CardDefinition(
+      id: 'L-1',
+      name: 'Leader',
+      type: .leader,
+      colors: const {.red},
+      power: 5000,
+      life: 4,
+    );
+    final rules = (jsonDecode(builtInRulesJson) as Map<String, Object?>)
+      ..['deck'] = {
+        'minSize': 30,
+        'maxSize': 30,
+        'copies': 2,
+        'empty': 'losesAtOnce',
+      };
+    final other = CardCatalog.fromManifest(
+      CardPackManifest(
+        packId: 'p',
+        name: 'p',
+        version: '1',
+        bannedBaseIds: const {'C-1'},
+        restrictedBaseIds: const {'C-2': 1},
+        cards: [
+          leader,
+          for (var i = 1; i <= 18; i++)
+            unit('C-$i', CardColor.values[i % CardColor.values.length]),
+          unit('C-3_p1', .red),
+        ],
+      ),
+      rules: GameRules.fromJson(rules),
+    );
+    final forge = DeckForge(other);
+    expect(forge.pool, hasLength(17));
+    expect(forge.pool.map((card) => card.id), isNot(contains('C-3_p1')));
+    expect(forge.offers(leader: leader, seed: 1, count: 99), hasLength(17));
+    for (var seed = 1; seed <= 20; seed++) {
+      final deck = forge.build(name: 'd', leader: leader, seed: seed);
+      expect(validateDeck(deck, other), isEmpty);
+    }
   });
 }

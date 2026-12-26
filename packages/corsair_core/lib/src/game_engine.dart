@@ -344,10 +344,7 @@ class const GameEngine(final CardCatalog catalog) {
 
     for (final (deck, seat) in [(p1Deck, terms.p1), (p2Deck, terms.p2)]) {
       final dealt =
-          _rules.openingHand +
-          _rules.extraCardsForSecond +
-          seat.extraCards +
-          catalog.require(deck.leaderId).life!;
+          seat.extraCards + _rules.dealt(catalog.require(deck.leaderId).life!);
       if (seat.extraCards < 0 ||
           seat.extraEnergy < 0 ||
           seat.extraEnergy > _rules.maxEnergy ||

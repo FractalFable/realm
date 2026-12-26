@@ -86,6 +86,7 @@ class const LocalMatchStore(final AppStorage _storage, {final String? slot}) {
     }
   }
 
-  /// Forgets every match, as when the player signs out.
+  /// Forgets every match of this [slot], as when the player signs out. An app
+  /// that uses other slots has to do it for each of them.
   void forgetAll() => TableMode.values.map(_name).forEach(_storage.remove);
 }
