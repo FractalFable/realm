@@ -24,6 +24,7 @@ void registerVenueCodeEndpoints(
     ..handleAs(
       renewVenueCode,
       SessionAuthenticator.anyone(auth),
-      (_, _, _) async => Ok(await codes.renew()),
+      (_, current, _) async =>
+          Ok(await codes.renew(by: current.details.accountId)),
     );
 }

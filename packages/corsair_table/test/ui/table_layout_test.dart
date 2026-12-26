@@ -149,7 +149,7 @@ void main() {
 
   Rect rectOf(WidgetTester tester, String key) => tester.getRect(_key(key));
 
-  /// What people see of a card: turned on its side while it is rested.
+  /// What people see of a card: leaning to the side while it is rested.
   Rect faceOf(WidgetTester tester, String id) {
     final face = find.descendant(
       of: _key('corsair_card_$id'),
@@ -187,6 +187,7 @@ void main() {
   });
 
   for (final size in const [
+    Size(280, 653), // The outside of a phone that folds.
     Size(390, 844),
     Size(320, 568),
     Size(667, 375),
@@ -199,19 +200,23 @@ void main() {
       for (final id in ['a2', 'a4', 'b2', 'b3', 'b5']) {
         final face = faceOf(tester, id);
         final place = rectOf(tester, 'corsair_card_$id').inflate(0.01);
-        expect(face.width, greaterThan(face.height));
         expect(place.expandToInclude(face), place);
+        // It is hardly smaller, because its words have to be read, too.
+        expect(face.height, greaterThan(place.height * 0.9));
       }
-      final upright = faceOf(tester, 'a1');
-      expect(upright.height, greaterThan(upright.width));
     });
   }
 
-  for (final size in const [Size(390, 844), Size(320, 568), Size(1280, 800)]) {
-    testWidgets('everything can be reached with doubled text at $size', (
+  for (final (size, textScale) in const [
+    (Size(568, 320), 1.0),
+    (Size(390, 844), 2.0),
+    (Size(320, 568), 2.0),
+    (Size(1280, 800), 2.0),
+  ]) {
+    testWidgets('everything can be reached at $size, text x$textScale', (
       tester,
     ) async {
-      await pump(tester, size, textScale: 2);
+      await pump(tester, size, textScale: textScale);
       for (final key in [
         'corsair_card_a5',
         'corsair_card_b5',
@@ -227,25 +232,108 @@ void main() {
     });
   }
 
-  testWidgets('a small phone keeps the hand closed until it is asked for', (
-    tester,
-  ) async {
-    await pump(tester, const Size(320, 568));
-    expect(_key('corsair_hand_sheet'), findsNothing);
-    await tester.tap(_key('corsair_hand_sheet_toggle'));
-    await tester.pumpAndSettle();
-    expect(_key('corsair_hand_sheet'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+  for (final size in const [
+    Size(320, 568),
+    Size(390, 664), // An iPhone, with the bars of its browser.
+    Size(844, 390),
+    Size(1366, 650),
+    Size(1920, 945), // A maximized browser on a 1080p monitor.
+    Size(1920, 1080),
+    Size(2560, 1440),
+  ]) {
+    testWidgets('nothing has to be scrolled at $size', (tester) async {
+      await pump(tester, size);
+      final hand = rectOf(tester, 'corsair_hand_sheet');
+      final screen = Offset.zero & size;
+      for (final key in [
+        'corsair_card_b1',
+        'corsair_card_a1',
+        'corsair_trash_p1',
+        'corsair_hand_h1',
+        'corsair_end_turn',
+      ]) {
+        final place = rectOf(tester, key);
+        expect(screen.expandToInclude(place), screen, reason: '$key $place');
+      }
+      expect(
+        rectOf(tester, 'corsair_trash_p1').bottom,
+        lessThanOrEqualTo(hand.top),
+      );
+    });
+  }
+
+  testWidgets('cards are large on a monitor', (tester) async {
+    await pump(tester, const Size(1920, 1080));
+    expect(rectOf(tester, 'corsair_card_a1').width, greaterThan(225));
+    expect(rectOf(tester, 'corsair_hand_h1').width, greaterThan(160));
   });
 
-  testWidgets('a hidden hand is open again in the next match', (tester) async {
-    await pump(tester, const Size(390, 844));
-    await tester.tap(_key('corsair_hand_sheet_toggle'));
-    await tester.pumpAndSettle();
-    expect(_key('corsair_hand_sheet'), findsNothing);
-    await pump(tester, const Size(390, 844), matchId: 'next');
-    expect(_key('corsair_hand_sheet'), findsOneWidget);
+  testWidgets('a card gets large while the mouse rests on it', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(rectOf(tester, 'corsair_card_a1').center);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(_key('corsair_card_preview'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 300));
+    final preview = rectOf(tester, 'corsair_card_preview');
+    expect(preview.overlaps(rectOf(tester, 'corsair_card_a1')), isFalse);
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    expect(_key('corsair_card_preview'), findsNothing);
   });
+
+  // It may cover the player's own board, where nothing can be chosen for it.
+  for (final size in const [
+    Size(320, 568),
+    Size(390, 664),
+    Size(667, 375),
+    Size(844, 390),
+  ]) {
+    testWidgets('a chosen card of the hand can be read and played at $size', (
+      tester,
+    ) async {
+      await pump(tester, size);
+      expect(_key('corsair_selection_tray'), findsNothing);
+      await tester.tap(_key('corsair_hand_h2'));
+      await tester.pumpAndSettle();
+      final tray = rectOf(tester, 'corsair_selection_tray');
+      expect(tray.overlaps(rectOf(tester, 'corsair_hand_h2')), isFalse);
+      expect(tray.top, greaterThan(0));
+      expect(_key('corsair_play_card').hitTestable(), findsOneWidget);
+    });
+  }
+
+  for (final size in const [
+    Size(320, 568),
+    Size(390, 664),
+    Size(390, 844),
+    Size(844, 390),
+  ]) {
+    testWidgets('a chosen card on the board leaves the others free at $size', (
+      tester,
+    ) async {
+      await pump(tester, size);
+      final p1Leader = midGame(catalog, 'layout').p1.leader.instanceId;
+      for (final chosen in ['a1', 'a3', 'a5', p1Leader]) {
+        await tester.tap(_key('corsair_card_$chosen'));
+        await tester.pumpAndSettle();
+        final tray = rectOf(tester, 'corsair_selection_tray');
+        for (final id in [..._p2Characters, ..._p1Characters, p1Leader]) {
+          final card = rectOf(tester, 'corsair_card_$id');
+          expect(
+            tray.overlaps(card),
+            isFalse,
+            reason: '$chosen $id $card $tray',
+          );
+        }
+        expect(tray.overlaps(rectOf(tester, 'corsair_end_turn')), isFalse);
+        await tester.tap(_key('corsair_card_$chosen'));
+        await tester.pumpAndSettle();
+      }
+    });
+  }
 
   testWidgets('Energy can be counted, and is told to screen readers', (
     tester,
@@ -271,7 +359,12 @@ void main() {
       findsOneWidget,
     );
     expect(
-      tester.getSemantics(_key('corsair_energy_p1_0')),
+      tester.getSemantics(
+        find.ancestor(
+          of: _key('corsair_energy_p1_0'),
+          matching: find.byType(RealmTooltip),
+        ),
+      ),
       isSemantics(
         tooltip:
             'Energy: 3 active, 2 rested, 3 attached to cards, '

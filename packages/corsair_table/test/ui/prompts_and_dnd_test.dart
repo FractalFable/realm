@@ -147,11 +147,14 @@ void main() {
     final playableIds = afterEnergy.legalHints?.playableHandIds ?? const {};
     if (playableIds.isNotEmpty) {
       final handId = playableIds.first;
+      await tester.ensureVisible(_key('corsair_hand_$handId'));
+      await tester.pumpAndSettle();
       final handCenter = tester.getCenter(_key('corsair_hand_$handId'));
       final dropCenter = tester.getCenter(_key('corsair_own_board_drop_zone'));
+      // Up, out of the hand, and a bit to the side: along it, a finger scrolls.
       await tester.timedDragFrom(
         handCenter,
-        dropCenter - handCenter,
+        Offset(40, dropCenter.dy - handCenter.dy),
         const Duration(milliseconds: 250),
       );
       await tester.pumpAndSettle();

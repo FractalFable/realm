@@ -86,8 +86,11 @@ class FiscalService(
     }.values,
   ];
 
-  /// Replaces the settings.
-  Future<ApiResult<void>> save(SaveFiscalSettingsRequest request) async {
+  /// Replaces the settings. The account [by] does it.
+  Future<ApiResult<void>> save(
+    SaveFiscalSettingsRequest request, {
+    required String by,
+  }) async {
     final settings = request.settings;
     final ids = [
       ?settings.cashMethodId,
@@ -103,7 +106,9 @@ class FiscalService(
     if (settings.isOn && await _till() == null) {
       return Err(_noKey);
     }
-    return _announced(await _receipts.save(settings, before: request.before));
+    return _announced(
+      await _receipts.save(settings, before: request.before, by: by),
+    );
   }
 
   /// As in the database.

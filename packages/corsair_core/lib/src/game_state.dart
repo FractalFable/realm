@@ -100,28 +100,15 @@ enum EndReason {
   }
 }
 
-/// What should happen automatically once a [PendingPrompt] finishes resolving.
-enum PromptContinuation {
-  none,
-  proceedToBlockStep,
-  proceedToCounterStep,
-  continueLeaderDamage,
-  finishEndPhase;
+/// How far a turn or an attack has got in its graph of phases.
+@immutable
+class const PhasePoint(
+  /// The phase, by its ID in the rules.
+  final String id, {
 
-  /// Parses a [PromptContinuation] from its wire [name].
-  static PromptContinuation fromName(String name) {
-    for (final value in values) {
-      if (value.name == name) {
-        return value;
-      }
-    }
-    throw ArgumentError.value(
-      name,
-      'continuation',
-      'Unknown PromptContinuation.',
-    );
-  }
-}
+  /// How many of its automatic steps have run.
+  final int stepsDone = 0,
+});
 
 /// Concrete physical card instance tracked uniquely within a match.
 @immutable
@@ -294,6 +281,9 @@ class const ActiveBattle({
   final int counterPowerBonus = 0,
   final bool blockerUsed = false,
   final int remainingLeaderDamage = 0,
+
+  /// Where this attack is, or `null` for the phase that fits [step].
+  final PhasePoint? point,
 }) {
   /// Decodes an [ActiveBattle] from JSON.
   factory ActiveBattle.fromJson(Map<String, Object?> json) => ActiveBattle(
@@ -314,6 +304,7 @@ class const ActiveBattle({
     int? counterPowerBonus,
     bool? blockerUsed,
     int? remainingLeaderDamage,
+    PhasePoint? point,
   }) => ActiveBattle(
     attackerSeat: attackerSeat,
     attackerInstanceId: attackerInstanceId,
@@ -323,6 +314,7 @@ class const ActiveBattle({
     counterPowerBonus: counterPowerBonus ?? this.counterPowerBonus,
     blockerUsed: blockerUsed ?? this.blockerUsed,
     remainingLeaderDamage: remainingLeaderDamage ?? this.remainingLeaderDamage,
+    point: point ?? this.point,
   );
 
   /// Encodes this battle to JSON.
@@ -384,7 +376,6 @@ final class SelectTargetsPrompt extends PendingPrompt {
     required this.maxTargets,
     required this.pendingEffect,
     List<EffectStep> remainingEffects = const [],
-    this.continuation = .none,
   }) : candidateInstanceIds = List.unmodifiable(candidateInstanceIds),
        remainingEffects = List.unmodifiable(remainingEffects);
 
@@ -412,9 +403,6 @@ final class SelectTargetsPrompt extends PendingPrompt {
   /// Subsequent effect steps queued after [pendingEffect].
   final List<EffectStep> remainingEffects;
 
-  /// Continuation invoked after all queued effects finish.
-  final PromptContinuation continuation;
-
   @override
   Map<String, Object?> toJson() => {
     'kind': 'selectTargets',
@@ -439,7 +427,6 @@ final class SelectFromRevealedPrompt extends PendingPrompt {
     required List<CardInstance> revealedCards,
     required List<String> eligibleInstanceIds,
     List<EffectStep> remainingEffects = const [],
-    this.continuation = .none,
   }) : revealedCards = List.unmodifiable(revealedCards),
        eligibleInstanceIds = List.unmodifiable(eligibleInstanceIds),
        remainingEffects = List.unmodifiable(remainingEffects);
@@ -458,9 +445,6 @@ final class SelectFromRevealedPrompt extends PendingPrompt {
 
   /// Remaining ability steps after search finishes.
   final List<EffectStep> remainingEffects;
-
-  /// Continuation invoked once the search resolves.
-  final PromptContinuation continuation;
 
   @override
   Map<String, Object?> toJson() => {
@@ -641,7 +625,6 @@ class PendingTrigger {
     List<AbilityCondition> conditions = const [],
     this.energyRequired = 0,
     this.oncePerTurn = false,
-    this.continuation = .none,
   }) : effects = List.unmodifiable(effects),
        costs = List.unmodifiable(costs),
        conditions = List.unmodifiable(conditions);
@@ -667,10 +650,6 @@ class PendingTrigger {
     ],
     energyRequired: (json['energyRequired'] as int?) ?? 0,
     oncePerTurn: (json['oncePerTurn'] as bool?) ?? false,
-    continuation: switch (json['continuation']) {
-      final String s => PromptContinuation.fromName(s),
-      _ => .none,
-    },
   );
 
   /// Seat controlling the triggered ability.
@@ -703,9 +682,6 @@ class PendingTrigger {
   /// Whether this trigger is marked `[Once Per Turn]`.
   final bool oncePerTurn;
 
-  /// Continuation invoked once this trigger (and any remaining queue) finishes.
-  final PromptContinuation continuation;
-
   /// Encodes this trigger to JSON for authoritative snapshots.
   Map<String, Object?> toJson() => {
     'controller': controller.name,
@@ -719,7 +695,6 @@ class PendingTrigger {
       'conditions': [for (final c in conditions) c.toJson()],
     if (energyRequired > 0) 'energyRequired': energyRequired,
     if (oncePerTurn) 'oncePerTurn': true,
-    if (continuation != .none) 'continuation': continuation.name,
   };
 }
 
@@ -791,6 +766,7 @@ class GameState implements MatchView {
     required this.p2,
     required this.rngState,
     required this.sequence,
+    this.turnPoint,
     this.battle,
     List<StatModifier> powerModifiers = const [],
     List<StatModifier> costModifiers = const [],
@@ -823,6 +799,9 @@ class GameState implements MatchView {
 
   /// Current lifecycle/turn phase.
   final TurnPhase phase;
+
+  /// Where the turn is, or `null` for its first phase in which the player acts.
+  final PhasePoint? turnPoint;
 
   /// Board state for Player 1.
   final PlayerBoardState p1;
@@ -880,6 +859,7 @@ class GameState implements MatchView {
     PlayerSeat? firstPlayer,
     PlayerSeat? activePlayer,
     TurnPhase? phase,
+    PhasePoint? turnPoint,
     PlayerBoardState? p1,
     PlayerBoardState? p2,
     ActiveBattle? battle,
@@ -901,6 +881,7 @@ class GameState implements MatchView {
     firstPlayer: firstPlayer ?? this.firstPlayer,
     activePlayer: activePlayer ?? this.activePlayer,
     phase: phase ?? this.phase,
+    turnPoint: turnPoint ?? this.turnPoint,
     p1: p1 ?? this.p1,
     p2: p2 ?? this.p2,
     battle: clearBattle ? null : (battle ?? this.battle),

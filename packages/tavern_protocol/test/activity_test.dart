@@ -78,6 +78,12 @@ final _log = ActivityLogDto(
           hours: .parse(opens: '17:00', closes: '19:00'),
           percentOff: 50,
         ),
+        feature: .weather,
+        name: 'Ana',
+        oldName: 'Anna',
+        table: const GuestTableDto(name: '12', zone: 'Terrace'),
+        oldTable: const GuestTableDto(name: '7', zone: null),
+        days: [DateTime.utc(2026, 12, 26), DateTime.utc(2026, 12, 25)],
       ),
     ),
   ],
@@ -101,6 +107,28 @@ void main() {
     }
   });
 
+  test('leaves out what only a newer server knows', () {
+    final entries = [for (final entry in _log.entries) entry.toJson()];
+    final got = ActivityLogDto.fromJson(
+      _wire({
+        ..._log.toJson(),
+        'entries': [
+          {...entries.first, 'kind': 'danced'},
+          ...entries,
+        ],
+      }),
+    );
+    expect(got, _log);
+    expect(
+      ActivityChangeDto.fromJson({
+        ..._change.toJson(),
+        'parts': ['taste', 'price', 'name'],
+        'feature': 'karaoke',
+      }),
+      _change,
+    );
+  });
+
   test('refuses what it does not know', () {
     for (final (field, value) in [
       ('kind', 'danced'),
@@ -116,9 +144,10 @@ void main() {
       );
     }
     for (final (field, value) in [
-      ('parts', ['taste']),
+      ('parts', [1]),
       ('item', 'Lager'),
       ('counts', {'added': 1}),
+      ('days', ['2026-02-30']),
     ]) {
       expect(
         () => ActivityChangeDto.fromJson({..._change.toJson(), field: value}),

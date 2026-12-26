@@ -258,6 +258,7 @@ class _Entry extends StatelessWidget {
     .stock => RealmIcons.package,
     .keys => RealmIcons.key,
     .menu => RealmIcons.forkKnife,
+    .settings => RealmIcons.settings,
   };
 
   @override

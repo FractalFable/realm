@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:meta/meta.dart';
 
 import '../card_catalog.dart';
@@ -408,7 +410,9 @@ class LearningPlan {
         if (cardIds.contains(entry.cardId)) entry.cardId: entry.count,
     };
     final first = [for (final card in steps.first.newCards) card.id];
-    var missing = minLearningDeckSize - counts.values.fold(0, (a, b) => a + b);
+    // A game with small decks has no bigger ones for learning.
+    final least = min(minLearningDeckSize, path.deck.mainDeckCount);
+    var missing = least - counts.values.fold(0, (a, b) => a + b);
     for (var i = 0; missing > 0; i++, missing--) {
       counts.update(first[i % first.length], (count) => count + 1);
     }

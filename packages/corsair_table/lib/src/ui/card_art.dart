@@ -66,17 +66,17 @@ class const CardFallbackArt({required final CardDefinition card, super.key})
         line: first.withValues(alpha: 0.4),
         seed: card.id.codeUnits.fold(7, (hash, unit) => hash * 31 + unit) % 997,
       ),
-      child: LayoutBuilder(
-        builder: (context, box) => Center(
-          child: Icon(
-            switch (card.type) {
+      child: Center(
+        child: FractionallySizedBox(
+          widthFactor: 0.56,
+          heightFactor: 0.56,
+          child: FittedBox(
+            child: Icon(switch (card.type) {
               .leader => RealmIcons.shieldStar,
               .character => RealmIcons.sword,
               .event => RealmIcons.sparkle,
               .stage => RealmIcons.castleTurret,
-            },
-            size: box.biggest.shortestSide * 0.56,
-            color: Color.lerp(first, colors.ink, 0.35),
+            }, color: Color.lerp(first, colors.ink, 0.35)),
           ),
         ),
       ),

@@ -34,12 +34,14 @@ void registerOpeningHoursEndpoints(
     ..handleAs(
       saveWeeklyHours,
       admin,
-      (_, _, body) => done(hours.saveWeek(body)),
+      (_, current, body) =>
+          done(hours.saveWeek(body, by: current.details.accountId)),
     )
     ..handleAs(
       changeSpecialDays,
       admin,
-      (_, _, body) => done(hours.changeSpecialDays(body)),
+      (_, current, body) =>
+          done(hours.changeSpecialDays(body, by: current.details.accountId)),
       // Two months of days, each with a reason in every language.
       maxBodyBytes: 256 * 1024,
     );

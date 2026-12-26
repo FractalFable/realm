@@ -67,7 +67,8 @@ void main() {
         ),
       );
       rot = tester.widget<AnimatedRotation>(find.byType(AnimatedRotation));
-      expect(rot.turns, 0.25);
+      // It only leans, so that its words can still be read.
+      expect(rot.turns, 7 / 360);
 
       await tester.pumpWidget(
         wrapWithTheme(

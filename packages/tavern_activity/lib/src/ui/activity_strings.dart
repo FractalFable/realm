@@ -29,14 +29,17 @@ enum ActivityStrings {
       .stock: 'Stock',
       .keys: 'API keys',
       .menu: 'Menu',
+      .settings: 'Settings and tables',
     },
     nothingYet:
         'Nothing here yet. Discounts, removed items, refunds and more show up '
         'as soon as somebody makes one.',
     nothingFound: 'There is nothing like this.',
     explanation:
-        'Changes to the settings and staff accounts are not listed here, and '
-        'neither is moving something on the menu up or down. If you delete something from the stock, its entries go too. So '
+        'Not listed here, among others: moving something on the menu up or down, '
+        'pausing takeaway, what you enter about something in stock, changes to '
+        'staff accounts and the sign-out time, recipes, checklists, shifts, '
+        'events and quiz questions, and commands on the server itself. If you delete something from the stock, its entries go too. So '
         'does the one about a receipt by hand once its payment is undone.',
     unknownPerson: 'Unknown',
     today: 'Today',
@@ -61,14 +64,18 @@ enum ActivityStrings {
       .stock: 'Zaloga',
       .keys: 'Ključi API',
       .menu: 'Meni',
+      .settings: 'Nastavitve in mize',
     },
     nothingYet:
         'Tu še ni ničesar. Popusti, odstranjene postavke, vračila in drugo se '
         'pokažejo, takoj ko jih kdo naredi.',
     nothingFound: 'Ničesar takega ni.',
     explanation:
-        'Spremembe nastavitev in računov osebja ter premiki po meniju gor in '
-        'dol tu niso navedeni. Če kaj izbrišete iz zaloge, izginejo tudi vnosi o tem. Vnos o ročno '
+        'Tu med drugim ni premikov po meniju gor in dol, ustavitev naročil za s '
+        'seboj, sprememb podatkov o zalogi, računov osebja in časa do odjave, '
+        'receptov, opravil, izmen, dogodkov in vprašanj za kviz ter ukazov na '
+        'samem strežniku. '
+        'Če kaj izbrišete iz zaloge, izginejo tudi vnosi o tem. Vnos o ročno '
         'izdanem računu izgine, ko kdo razveljavi njegovo plačilo.',
     unknownPerson: 'Neznano',
     today: 'Danes',

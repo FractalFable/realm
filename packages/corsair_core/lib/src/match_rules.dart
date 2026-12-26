@@ -1,5 +1,6 @@
 import 'ability.dart';
 import 'card_catalog.dart';
+import 'game_rules.dart';
 import 'game_state.dart';
 
 /// What the continuous abilities in play do to each card at the moment.
@@ -48,6 +49,34 @@ extension MatchRules on MatchView {
         false;
   }
 
+  /// Whether [card], in play, could declare an attack in this turn.
+  bool canAttack(CardInstance card, CardCatalog catalog) =>
+      turnNumber >= catalog.rules.firstAttackTurn &&
+      !card.rested &&
+      switch (catalog.require(card.cardId).type) {
+        .leader => true,
+        .character => !waitsToAttack(card, catalog),
+        .event || .stage => false,
+      };
+
+  /// Whether [card] may not attack yet because it was played in this turn.
+  bool waitsToAttack(CardInstance card, CardCatalog catalog) =>
+      card.turnPlayed == turnNumber &&
+      !catalog.rules.attacksWhenPlayed &&
+      !hasKeyword(card, .rush, catalog);
+
+  /// Whether an attack may aim at [card], if it is the opponent's.
+  bool canBeAttacked(CardInstance card, CardCatalog catalog) =>
+      switch (catalog.require(card.cardId).type) {
+        .leader => catalog.rules.attackTargets.contains(AttackTarget.leader),
+        .character => catalog.rules.attackTargets.contains(
+          card.rested
+              ? AttackTarget.restedCharacters
+              : AttackTarget.activeCharacters,
+        ),
+        .event || .stage => false,
+      };
+
   /// The keywords that effects give to [card] at the moment.
   Set<CardKeyword> grantedKeywords(CardInstance card, CardCatalog catalog) => {
     for (final mod in keywordModifiers)
@@ -73,8 +102,8 @@ extension MatchRules on MatchView {
     _Continuous continuous,
   ) {
     var power = catalog.require(card.cardId).power ?? 0;
-    if (owner == activePlayer) {
-      power += card.attachedEnergy * 1000;
+    if (owner == activePlayer || catalog.rules.attachedPowerAlways) {
+      power += card.attachedEnergy * catalog.rules.attachedPower;
     }
     for (final mod in powerModifiers) {
       if (mod.targetInstanceId == card.instanceId) {

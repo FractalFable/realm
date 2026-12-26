@@ -159,5 +159,53 @@ List<(ActivityKind, ActivityChangeDto)> _changes(LocalizedText lager) {
       ActivityChangeDto(happyHour: happyHour(categories: const {'c1'})),
     ),
     (.happyHourDeleted, ActivityChangeDto(happyHour: happyHour())),
+    (
+      .featureOn,
+      ActivityChangeDto(feature: .takeaway, parts: const {.timeZone}),
+    ),
+    (.featureOff, ActivityChangeDto(feature: .trivia)),
+    (
+      .featureChanged,
+      ActivityChangeDto(
+        feature: .weather,
+        parts: const {.weatherPlace, .weatherSource},
+      ),
+    ),
+    (
+      .brandingChanged,
+      ActivityChangeDto(
+        name: 'Example Venue',
+        oldName: 'Example Bar',
+        parts: const {.name, .color, .tagline},
+      ),
+    ),
+    (
+      .brandingChanged, // The first time, so it had no name before.
+      ActivityChangeDto(name: 'Example Bar', parts: const {.name, .color}),
+    ),
+    (.logoChanged, ActivityChangeDto()),
+    (.logoDeleted, ActivityChangeDto()),
+    (.weeklyHoursChanged, ActivityChangeDto()),
+    (
+      .specialDaysChanged,
+      ActivityChangeDto(
+        days: [
+          for (var day = 24; day <= 30; day++) DateTime.utc(2026, 12, day),
+        ],
+      ),
+    ),
+    (.tableAdded, ActivityChangeDto(table: _table)),
+    (
+      .tableChanged,
+      ActivityChangeDto(
+        table: _table,
+        oldTable: const GuestTableDto(name: '7', zone: null),
+      ),
+    ),
+    (.tableDeleted, ActivityChangeDto(table: _table)),
+    (.tableCodeRenewed, ActivityChangeDto(table: _table)),
+    (.floorPlanChanged, ActivityChangeDto()),
+    (.venueCodeRenewed, ActivityChangeDto()),
+    (.tillChanged, ActivityChangeDto()),
   ];
 }

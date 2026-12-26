@@ -17,11 +17,14 @@ void registerTableEndpoints(
   final admin = SessionAuthenticator.admin(auth);
   void change<Req>(
     Endpoint<Req, EmptyPayload> endpoint,
-    Future<ApiResult<void>> Function(Req body) run,
+    Future<ApiResult<void>> Function(Req body, String by) run,
   ) => app.handleAs(
     endpoint,
     admin,
-    (_, _, body) async => (await run(body)).map((_) => const EmptyPayload()),
+    (_, current, body) async => (await run(
+      body,
+      current.details.accountId,
+    )).map((_) => const EmptyPayload()),
   );
 
   app
@@ -32,8 +35,8 @@ void registerTableEndpoints(
       maxBodyBytes: 1024,
     )
     ..handleAs(getTables, admin, (_, _, _) async => Ok(await tables.list()));
-  change(saveTable, tables.save);
-  change(saveFloorPlan, tables.savePlan);
-  change(renewTableCode, (body) => tables.renewCode(body.id));
-  change(deleteTable, (body) => tables.delete(body.id));
+  change(saveTable, (body, by) => tables.save(body, by: by));
+  change(saveFloorPlan, (body, by) => tables.savePlan(body, by: by));
+  change(renewTableCode, (body, by) => tables.renewCode(body.id, by: by));
+  change(deleteTable, (body, by) => tables.delete(body.id, by: by));
 }

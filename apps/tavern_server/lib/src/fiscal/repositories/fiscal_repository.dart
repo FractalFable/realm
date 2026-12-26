@@ -3,6 +3,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../activity/staff_changes.dart';
 import '../../db/uuid.dart';
 
 /// What staff see and decide about fiscal receipts, and the settings.
@@ -222,10 +223,12 @@ WHERE bill_id = @bill:uuid'''),
   /// Replaces the settings. Articles of items that are not on the menu now stay
   /// as they were. Receipts that waited for settings are sent. Fails if there
   /// are other settings than [before] by now, but not if these are the new ones,
-  /// because then only the answer to an earlier try got lost.
+  /// because then only the answer to an earlier try got lost. The activity log
+  /// says that the account [by] did it.
   Future<ApiResult<void>> save(
     FiscalSettingsDto settings, {
     required FiscalSettingsDto before,
+    required String by,
   }) => _database.runTx((tx) async {
     final current = await _settings(tx, 'FOR UPDATE');
     if (current != before && current != settings) {
@@ -268,6 +271,9 @@ WHERE status = 'queued'
     status = 'stopped'
     AND problem IN ('articles', 'credentials', 'mixedPayment')
   )''');
+    if (await _settings(tx) != current) {
+      await noteChange(tx, .tillChanged, ActivityChangeDto(), by: by);
+    }
     return const Ok(null);
   });
 }

@@ -143,7 +143,8 @@ enum _Source(final ActivityGroup group) {
   receiptCorrected(.money),
   stockCounted(.stock),
   keySaved(.keys),
-  menuChange(.menu);
+  menuChange(.menu),
+  settingsChange(.settings);
 
   /// Selects `at`, `id`, `account_id`, and `details` as [ActivityDto] has them.
   String get sql => switch (this) {
@@ -299,7 +300,7 @@ FROM (
   SELECT *, 'keySaved:' || id AS key FROM integration_credential_changes
 ) changes
 WHERE ${_page('changed_at', 'key')}''',
-    menuChange =>
+    menuChange || settingsChange =>
       '''
 SELECT changed_at AS at, key AS id, account_id,
   jsonb_build_object('kind', kind, 'change', details) AS details

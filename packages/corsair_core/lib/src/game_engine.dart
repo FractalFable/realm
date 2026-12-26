@@ -1,8 +1,11 @@
+import 'dart:math';
+
 import 'package:meta/meta.dart';
 
 import 'ability.dart';
 import 'card_catalog.dart';
 import 'deck.dart';
+import 'game_rules.dart';
 import 'game_state.dart';
 import 'match_rules.dart';
 import 'match_terms.dart';
@@ -298,6 +301,8 @@ final class const ConcedeAction() extends GameAction {
 
 /// Pure, deterministic Corsair card battle rules engine shared by server and client.
 class const GameEngine(final CardCatalog catalog) {
+  GameRules get _rules => catalog.rules;
+
   /// Creates a freshly shuffled match ready for turn-order selection.
   ///
   /// Decks have to be legal unless [terms] say otherwise.
@@ -330,12 +335,13 @@ class const GameEngine(final CardCatalog catalog) {
 
     for (final (deck, seat) in [(p1Deck, terms.p1), (p2Deck, terms.p2)]) {
       final dealt =
-          openingHandSize +
+          _rules.openingHand +
+          _rules.extraCardsForSecond +
           seat.extraCards +
           catalog.require(deck.leaderId).life!;
       if (seat.extraCards < 0 ||
           seat.extraEnergy < 0 ||
-          seat.extraEnergy > energyDeckSize ||
+          seat.extraEnergy > _rules.maxEnergy ||
           dealt >= deck.mainDeckCount) {
         return const EngineErr(
           RuleError(
@@ -386,7 +392,7 @@ class const GameEngine(final CardCatalog catalog) {
         characters: const [],
         activeEnergy: terms.p1.extraEnergy,
         restedEnergy: 0,
-        energyDeck: energyDeckSize - terms.p1.extraEnergy,
+        energyDeck: _rules.maxEnergy - terms.p1.extraEnergy,
         deck: p1Shuffled.sublist(terms.p1.extraCards),
         hand: p1Shuffled.sublist(0, terms.p1.extraCards),
         life: const [],
@@ -398,7 +404,7 @@ class const GameEngine(final CardCatalog catalog) {
         characters: const [],
         activeEnergy: terms.p2.extraEnergy,
         restedEnergy: 0,
-        energyDeck: energyDeckSize - terms.p2.extraEnergy,
+        energyDeck: _rules.maxEnergy - terms.p2.extraEnergy,
         deck: p2Shuffled.sublist(terms.p2.extraCards),
         hand: p2Shuffled.sublist(0, terms.p2.extraCards),
         life: const [],
@@ -419,12 +425,25 @@ class const GameEngine(final CardCatalog catalog) {
         ),
       ],
     );
-    return EngineOk(state);
+    return EngineOk(
+      _rules.choosesTurnOrder
+          ? state
+          : _advance(_startWith(state, decider, first: decider)),
+    );
   }
 
   /// Validates and applies [action] by [actor] to [state], returning a new
   /// immutable [GameState] or a structured [RuleError].
   EngineResult<GameState> applyAction(
+    GameState state,
+    PlayerSeat actor,
+    GameAction action,
+  ) => switch (_apply(state, actor, action)) {
+    EngineOk(:final value) => EngineOk(_advance(value)),
+    final refused => refused,
+  };
+
+  EngineResult<GameState> _apply(
     GameState state,
     PlayerSeat actor,
     GameAction action,
@@ -472,12 +491,28 @@ class const GameEngine(final CardCatalog catalog) {
       );
     }
 
+    final (phase, _) = _phaseOf(state);
+    final kind = switch (action) {
+      AttachEnergyAction() => RulesAction.attach,
+      PlayCardAction() => RulesAction.play,
+      ActivateAbilityAction() => RulesAction.activate,
+      DeclareAttackAction() => RulesAction.attack,
+      _ => null,
+    };
+    if (kind != null && !phase.actions.contains(kind)) {
+      return EngineErr(
+        RuleError(
+          code: .wrongPhase,
+          message: 'That cannot be done in the phase ${phase.name}.',
+        ),
+      );
+    }
     return switch (action) {
       AttachEnergyAction() => _applyAttachEnergy(state, actor, action),
       PlayCardAction() => _applyPlayCard(state, actor, action),
       ActivateAbilityAction() => _applyActivateAbility(state, actor, action),
       DeclareAttackAction() => _applyDeclareAttack(state, actor, action),
-      EndMainPhaseAction() => EngineOk(_endTurnAndStartNext(state, actor)),
+      EndMainPhaseAction() => EngineOk(_leavePhase(_bumpSeq(state))),
       _ => const EngineErr(
         RuleError(
           code: .wrongPhase,
@@ -577,9 +612,13 @@ class const GameEngine(final CardCatalog catalog) {
     final board = state.boardOf(actor);
     final opp = state.boardOf(actor.opponent);
     final actions = <GameAction>[];
+    final allowed = _phaseOf(state).$1.actions;
 
     // Play cards from hand
-    for (final card in board.hand) {
+    for (final card
+        in allowed.contains(RulesAction.play)
+            ? board.hand
+            : const <CardInstance>[]) {
       final def = catalog.require(card.cardId);
       final cost = state.effectiveCost(card, catalog);
       if (board.activeEnergy < cost) {
@@ -592,9 +631,9 @@ class const GameEngine(final CardCatalog catalog) {
       } else if (def.type == .stage) {
         actions.add(PlayCardAction(handInstanceId: card.instanceId));
       } else if (def.type == .character) {
-        if (board.characters.length < maxCharactersInPlay) {
+        if (board.characters.length < _rules.maxCharacters) {
           actions.add(PlayCardAction(handInstanceId: card.instanceId));
-        } else {
+        } else if (_rules.fullBoard == .replace) {
           for (final existing in board.characters) {
             actions.add(
               PlayCardAction(
@@ -608,7 +647,7 @@ class const GameEngine(final CardCatalog catalog) {
     }
 
     // Attach 1 active Energy
-    if (board.activeEnergy > 0) {
+    if (allowed.contains(RulesAction.attach) && board.activeEnergy > 0) {
       actions.add(
         AttachEnergyAction(targetInstanceId: board.leader.instanceId),
       );
@@ -618,12 +657,10 @@ class const GameEngine(final CardCatalog catalog) {
     }
 
     // Activate [Activate: Main] abilities
-    final inPlay = [
-      board.leader,
-      ...board.characters,
-      if (board.stage != null) board.stage!,
-    ];
-    for (final card in inPlay) {
+    for (final card
+        in allowed.contains(RulesAction.activate)
+            ? state.cardsInPlay(actor)
+            : const <CardInstance>[]) {
       final def = catalog.require(card.cardId);
       for (final ability in def.abilitiesFor(.activateMain)) {
         if (_canActivateAbility(state, actor, card, ability) == null) {
@@ -637,35 +674,20 @@ class const GameEngine(final CardCatalog catalog) {
       }
     }
 
-    // Declare attacks (Turn 3+ only; neither player may attack on their 1st turn)
-    if (state.turnNumber > 2) {
+    // Declare attacks
+    if (allowed.contains(RulesAction.attack)) {
       final targets = [
-        opp.leader.instanceId,
-        for (final char in opp.characters)
-          if (char.rested) char.instanceId,
+        for (final card in [opp.leader, ...opp.characters])
+          if (state.canBeAttacked(card, catalog)) card.instanceId,
       ];
-      if (!board.leader.rested) {
-        for (final targetId in targets) {
-          actions.add(
-            DeclareAttackAction(
-              attackerInstanceId: board.leader.instanceId,
-              targetInstanceId: targetId,
-            ),
-          );
-        }
-      }
-      for (final char in board.characters) {
-        if (char.rested) {
-          continue;
-        }
-        if (char.turnPlayed == state.turnNumber &&
-            !state.hasKeyword(char, .rush, catalog)) {
+      for (final card in [board.leader, ...board.characters]) {
+        if (!state.canAttack(card, catalog)) {
           continue;
         }
         for (final targetId in targets) {
           actions.add(
             DeclareAttackAction(
-              attackerInstanceId: char.instanceId,
+              attackerInstanceId: card.instanceId,
               targetInstanceId: targetId,
             ),
           );
@@ -698,7 +720,9 @@ class const GameEngine(final CardCatalog catalog) {
 
     return switch ((prompt, action)) {
       (ChooseTurnOrderPrompt(), ChooseTurnOrderAction(:final goFirst)) =>
-        _resolveTurnOrder(state, actor, goFirst: goFirst),
+        EngineOk(
+          _startWith(state, actor, first: goFirst ? actor : actor.opponent),
+        ),
       (MulliganPrompt(), MulliganAction(:final keepHand)) => _resolveMulligan(
         state,
         actor,
@@ -733,12 +757,11 @@ class const GameEngine(final CardCatalog catalog) {
     };
   }
 
-  EngineResult<GameState> _resolveTurnOrder(
+  GameState _startWith(
     GameState state,
     PlayerSeat decider, {
-    required bool goFirst,
+    required PlayerSeat first,
   }) {
-    final first = goFirst ? decider : decider.opponent;
     var next = _bumpSeq(state).copyWith(
       firstPlayer: first,
       activePlayer: first,
@@ -753,16 +776,16 @@ class const GameEngine(final CardCatalog catalog) {
       message: '${first.name.toUpperCase()} will go first.',
     );
 
-    // Both players draw their opening 5 cards.
-    next = _drawCards(next, first, openingHandSize, checkDeckOut: false);
+    next = _drawCards(next, first, _rules.openingHand, checkDeckOut: false);
     next = _drawCards(
       next,
       first.opponent,
-      openingHandSize,
+      _rules.openingHand + _rules.extraCardsForSecond,
       checkDeckOut: false,
     );
-    next = next.copyWith(pendingPrompt: MulliganPrompt(player: first));
-    return EngineOk(next);
+    return _rules.canMulligan
+        ? next.copyWith(pendingPrompt: MulliganPrompt(player: first))
+        : _dealLifeAndStart(next);
   }
 
   EngineResult<GameState> _resolveMulligan(
@@ -775,10 +798,8 @@ class const GameEngine(final CardCatalog catalog) {
       final board = next.boardOf(actor);
       final combined = [...board.deck, ...board.hand];
       final (shuffled, rng) = SeededRng(next.rngState).shuffle(combined);
-      // Not always the usual number, see [SeatTerms.extraCards].
-      final handSize = board.hand.length;
-      final newHand = shuffled.sublist(0, handSize);
-      final remainingDeck = shuffled.sublist(handSize);
+      final newHand = shuffled.sublist(0, board.hand.length);
+      final remainingDeck = shuffled.sublist(board.hand.length);
       next = next
           .withBoard(actor, board.copyWith(deck: remainingDeck, hand: newHand))
           .copyWith(rngState: rng.state);
@@ -798,17 +819,19 @@ class const GameEngine(final CardCatalog catalog) {
       );
     }
 
-    // Both mulligans complete: deal Life cards and begin Turn 1.
-    next = next.copyWith(clearPrompt: true);
-    next = _dealInitialLife(next, next.firstPlayer);
+    return EngineOk(_dealLifeAndStart(next.copyWith(clearPrompt: true)));
+  }
+
+  GameState _dealLifeAndStart(GameState state) {
+    var next = _dealInitialLife(state, state.firstPlayer);
     next = _dealInitialLife(next, next.firstPlayer.opponent);
-    return EngineOk(_startTurn(next, next.firstPlayer, turnNumber: 1));
+    return _startTurn(next, next.firstPlayer, turnNumber: 1);
   }
 
   GameState _dealInitialLife(GameState state, PlayerSeat seat) {
     final board = state.boardOf(seat);
     final leaderDef = catalog.require(board.leader.cardId);
-    final lifeCount = leaderDef.life!;
+    final lifeCount = _rules.lifeAmount ?? leaderDef.life!;
     final lifeCards = board.deck.sublist(0, lifeCount);
     final remainingDeck = board.deck.sublist(lifeCount);
     return state.withBoard(
@@ -839,7 +862,7 @@ class const GameEngine(final CardCatalog catalog) {
         kind: 'life',
         message: '${defender.name.toUpperCase()} added Life card to hand.',
       );
-      return EngineOk(_continueAfterLeaderDamage(next));
+      return EngineOk(next);
     }
 
     // Activate Trigger: trash the Life card and execute its lifeTrigger effects.
@@ -862,13 +885,7 @@ class const GameEngine(final CardCatalog catalog) {
       lifeCard,
       .lifeTrigger,
     );
-    if (triggers.isEmpty) {
-      return EngineOk(_continueAfterLeaderDamage(next));
-    }
-    next = _enqueueTriggers(next, triggers);
-    return EngineOk(
-      _drainPendingTriggers(next, afterAll: .continueLeaderDamage),
-    );
+    return EngineOk(_enqueueTriggers(next, triggers));
   }
 
   EngineResult<GameState> _resolveSelectTargets(
@@ -906,7 +923,6 @@ class const GameEngine(final CardCatalog catalog) {
       sourceInstanceId: prompt.sourceInstanceId,
       abilityId: prompt.abilityId,
       effects: prompt.remainingEffects,
-      continuation: prompt.continuation,
     );
     return EngineOk(next);
   }
@@ -956,7 +972,7 @@ class const GameEngine(final CardCatalog catalog) {
           : '${actor.name.toUpperCase()} revealed ${catalog.require(picked.cardId).name} and added it to hand.',
     );
 
-    if (next.boardOf(actor).deck.isEmpty) {
+    if (_isDeckOut(next, actor)) {
       return EngineOk(_deckOutLoss(next, actor));
     }
 
@@ -966,7 +982,6 @@ class const GameEngine(final CardCatalog catalog) {
       sourceInstanceId: prompt.sourceInstanceId,
       abilityId: 'search',
       effects: prompt.remainingEffects,
-      continuation: prompt.continuation,
     );
     return EngineOk(next);
   }
@@ -980,137 +995,296 @@ class const GameEngine(final CardCatalog catalog) {
     PlayerSeat active, {
     required int turnNumber,
   }) {
-    // 1. Refresh Phase
-    final board = state.boardOf(active);
-    var returnedEnergy = board.leader.attachedEnergy;
-    final refreshedLeader = board.leader.copyWith(
-      rested: false,
-      attachedEnergy: 0,
-      usedOncePerTurnAbilityIds: const {},
-    );
-    final refreshedChars = <CardInstance>[];
-    for (final char in board.characters) {
-      returnedEnergy += char.attachedEnergy;
-      refreshedChars.add(
-        char.copyWith(
-          rested: false,
-          attachedEnergy: 0,
-          usedOncePerTurnAbilityIds: const {},
-        ),
-      );
-    }
-    final refreshedStage = board.stage?.copyWith(
-      rested: false,
-      usedOncePerTurnAbilityIds: const {},
-    );
-    final totalCostEnergy =
-        board.activeEnergy + board.restedEnergy + returnedEnergy;
-
-    // Expire modifiers whose duration ended at the start of this player's turn.
-    final nextPowerMods = [
-      for (final m in state.powerModifiers)
-        if (!(m.duration == .untilStartOfNextTurn && m.sourceSeat == active)) m,
-    ];
-    final nextCostMods = [
-      for (final m in state.costModifiers)
-        if (!(m.duration == .untilStartOfNextTurn && m.sourceSeat == active)) m,
-    ];
-    final nextKeywordMods = [
-      for (final m in state.keywordModifiers)
-        if (!(m.duration == .untilStartOfNextTurn && m.sourceSeat == active)) m,
-    ];
-
-    var next = state
-        .withBoard(
+    bool lasts(ModifierDuration duration, PlayerSeat source) =>
+        !(duration == .untilStartOfNextTurn && source == active);
+    var next = _withoutModifiers(state, lasts);
+    for (final card in next.cardsInPlay(active)) {
+      if (card.usedOncePerTurnAbilityIds.isNotEmpty) {
+        next = _updateInPlayCard(
+          next,
           active,
-          board.copyWith(
-            leader: refreshedLeader,
-            characters: refreshedChars,
-            stage: refreshedStage,
-            activeEnergy: totalCostEnergy,
-            restedEnergy: 0,
-          ),
-        )
-        .copyWith(
-          turnNumber: turnNumber,
-          activePlayer: active,
-          phase: .refresh,
-          powerModifiers: nextPowerMods,
-          costModifiers: nextCostMods,
-          keywordModifiers: nextKeywordMods,
+          card.instanceId,
+          (c) => c.copyWith(usedOncePerTurnAbilityIds: const {}),
         );
-
-    // 2. Draw Phase (skipped by first player on Turn 1)
-    if (turnNumber > 1) {
-      next = _drawCards(next.copyWith(phase: .draw), active, 1);
-      if (next.isGameOver) {
-        return next;
       }
     }
-
-    // 3. Energy Phase (+1 on Turn 1, +2 thereafter, capped by remaining energyDeck)
-    final energyToAdd = turnNumber == 1 ? 1 : 2;
-    final bAfterDraw = next.boardOf(active);
-    final added = energyToAdd > bAfterDraw.energyDeck
-        ? bAfterDraw.energyDeck
-        : energyToAdd;
-    next = next
-        .withBoard(
-          active,
-          bAfterDraw.copyWith(
-            activeEnergy: bAfterDraw.activeEnergy + added,
-            energyDeck: bAfterDraw.energyDeck - added,
-          ),
-        )
-        .copyWith(phase: .main);
-
-    next = _appendLog(
+    next = _enterPhase(
+      next.copyWith(turnNumber: turnNumber, activePlayer: active),
+      _rules.turn.start,
+    );
+    return _appendLog(
       next,
       actor: active,
       type: 'turnStarted',
       kind: 'turn',
-      message:
-          'Turn $turnNumber (${active.name.toUpperCase()}) started (+$added Energy).',
+      message: 'Turn $turnNumber (${active.name.toUpperCase()}) started.',
     );
-    final auras = _collectBoardTriggers(next, active, .yourTurnAura);
-    if (auras.isNotEmpty) {
-      next = _enqueueTriggers(next, auras);
-      next = _drainPendingTriggers(next);
+  }
+
+  GameState _finishTurn(GameState state) {
+    final active = state.activePlayer;
+    final next = _withoutModifiers(
+      state,
+      (duration, source) => switch (duration) {
+        .thisTurn || .thisBattle => false,
+        .untilEndOfOpponentTurn => source == active,
+        .untilStartOfNextTurn || .continuous => true,
+      },
+    );
+    return _startTurn(next, active.opponent, turnNumber: next.turnNumber + 1);
+  }
+
+  GameState _withoutModifiers(
+    GameState state,
+    bool Function(ModifierDuration duration, PlayerSeat source) lasts,
+  ) => state.copyWith(
+    powerModifiers: [
+      for (final m in state.powerModifiers)
+        if (lasts(m.duration, m.sourceSeat)) m,
+    ],
+    costModifiers: [
+      for (final m in state.costModifiers)
+        if (lasts(m.duration, m.sourceSeat)) m,
+    ],
+    keywordModifiers: [
+      for (final m in state.keywordModifiers)
+        if (lasts(m.duration, m.sourceSeat)) m,
+    ],
+  );
+
+  // ---------------------------------------------------------------------------
+  // The state machine: phases of the turn, and of an attack within it
+  // ---------------------------------------------------------------------------
+
+  /// Goes on until a player has to choose something or the match is over.
+  GameState _advance(GameState state) {
+    var next = state;
+    while (!next.isGameOver) {
+      if (_withoutLife(next) case final loser?) {
+        return _finishMatch(
+          next,
+          winner: loser.opponent,
+          reason: .zeroLifeDamage,
+          actor: loser.opponent,
+          message: '${loser.name.toUpperCase()} has no Life left!',
+        );
+      }
+      if (next.pendingPrompt != null) {
+        return next;
+      }
+      if (next.pendingTriggers.isNotEmpty) {
+        next = _resolveNextTrigger(next);
+      } else if ((next.battle?.remainingLeaderDamage ?? 0) > 0) {
+        next = _takeNextLife(next);
+      } else {
+        final (phase, done) = _phaseOf(next);
+        if (done < phase.auto.length) {
+          final point = PhasePoint(phase.id, stepsDone: done + 1);
+          next = _runStep(_withPoint(next, point), phase.auto[done]);
+        } else if (_waitsForPlayer(next, phase)) {
+          return next;
+        } else {
+          next = _leavePhase(next);
+        }
+      }
     }
     return next;
   }
 
-  GameState _endTurnAndStartNext(GameState state, PlayerSeat actor) {
-    var next = _bumpSeq(state).copyWith(phase: .end);
-    final endTriggers = _collectBoardTriggers(next, actor, .endOfTurn);
-    next = _enqueueTriggers(next, endTriggers);
-    return next.pendingTriggers.isEmpty
-        ? _finishEndPhase(next, actor)
-        : _drainPendingTriggers(next, afterAll: .finishEndPhase);
+  /// The player who has lost because their Life is gone, if the rules say so.
+  PlayerSeat? _withoutLife(GameState state) =>
+      _rules.lifeLoss == .atZero && state.turnNumber > 0
+      ? [
+          state.activePlayer.opponent,
+          state.activePlayer,
+        ].where((seat) => state.boardOf(seat).life.isEmpty).firstOrNull
+      : null;
+
+  /// The phase that the attack or else the turn is in, and how many of its
+  /// steps are done.
+  (RulesPhase, int) _phaseOf(GameState state) {
+    final battle = state.battle;
+    final graph = battle == null ? _rules.turn : _rules.attack;
+    final point = battle == null ? state.turnPoint : battle.point;
+    if (graph.phases[point?.id] case final phase?) {
+      return (phase, point!.stepsDone);
+    }
+    final phase = graph.phases.values.firstWhere(
+      (phase) => switch (battle?.step) {
+        null => phase.actions.isNotEmpty,
+        .block => phase.actions.contains(RulesAction.block),
+        .counter => phase.actions.contains(RulesAction.counter),
+        .attack || .damage => phase.auto.any((s) => s.kind == .dealDamage),
+      },
+    );
+    return (phase, phase.actions.isEmpty ? 0 : phase.auto.length);
   }
 
-  GameState _finishEndPhase(GameState state, PlayerSeat actor) {
-    bool lasts(ModifierDuration duration, PlayerSeat source) =>
-        switch (duration) {
-          .thisTurn || .thisBattle => false,
-          .untilEndOfOpponentTurn => source == actor,
-          .untilStartOfNextTurn || .continuous => true,
-        };
-    final next = state.copyWith(
-      powerModifiers: [
-        for (final m in state.powerModifiers)
-          if (lasts(m.duration, m.sourceSeat)) m,
-      ],
-      costModifiers: [
-        for (final m in state.costModifiers)
-          if (lasts(m.duration, m.sourceSeat)) m,
-      ],
-      keywordModifiers: [
-        for (final m in state.keywordModifiers)
-          if (lasts(m.duration, m.sourceSeat)) m,
-      ],
+  GameState _withPoint(GameState state, PhasePoint point) =>
+      state.battle == null
+      ? state.copyWith(turnPoint: point)
+      : state.copyWith(battle: state.battle!.copyWith(point: point));
+
+  bool _waitsForPlayer(GameState state, RulesPhase phase) {
+    final battle = state.battle;
+    if (battle == null || !phase.actions.contains(RulesAction.block)) {
+      return phase.actions.isNotEmpty;
+    }
+    return !battle.blockerUsed &&
+        _eligibleBlockers(
+          state,
+          state.boardOf(battle.defenderSeat),
+          battle,
+        ).isNotEmpty;
+  }
+
+  GameState _enterPhase(GameState state, String id) {
+    final point = PhasePoint(id);
+    if (state.battle case final battle?) {
+      final actions = _rules.attack.phases[id]!.actions;
+      return state.copyWith(
+        battle: battle.copyWith(
+          point: point,
+          step: actions.contains(RulesAction.block)
+              ? .block
+              : actions.contains(RulesAction.counter)
+              ? .counter
+              : .attack,
+        ),
+      );
+    }
+    final phase = _rules.turn.phases[id]!;
+    return state.copyWith(
+      turnPoint: point,
+      phase: phase.actions.isNotEmpty
+          ? .main
+          : switch (phase.auto.firstOrNull) {
+              RulesStep(kind: .draw) => .draw,
+              RulesStep(kind: .gainEnergy) => .energy,
+              RulesStep(kind: .discardDownTo) ||
+              RulesStep(trigger: .endOfTurn) => .end,
+              _ => .refresh,
+            },
     );
-    return _startTurn(next, actor.opponent, turnNumber: next.turnNumber + 1);
+  }
+
+  /// Where the current phase leads.
+  String _exitOf(GameState state) =>
+      _phaseOf(state).$1.exits
+          .firstWhere((exit) => _holds(state, exit.when))
+          .to;
+
+  bool _holds(GameState state, List<AbilityCondition> conditions) =>
+      state.conditionsMet(
+        state.activePlayer,
+        conditions,
+        catalog,
+        sourceInstanceId: state.boardOf(state.activePlayer).leader.instanceId,
+      );
+
+  GameState _leavePhase(GameState state) {
+    final battle = state.battle;
+    // An attack ends early if the attacker or its target has left play. After
+    // a phase in which the defender acts, that waits for the next one, because
+    // stored matches were played that way.
+    if (battle != null &&
+        _phaseOf(state).$1.actions.isEmpty &&
+        (state.findInPlay(battle.attackerInstanceId) == null ||
+            state.findInPlay(battle.targetInstanceId) == null)) {
+      return _cleanupBattle(state);
+    }
+    final to = _exitOf(state);
+    if (to != finishPhase) {
+      return _enterPhase(state, to);
+    }
+    return battle == null ? _finishTurn(state) : _cleanupBattle(state);
+  }
+
+  GameState _runStep(GameState state, RulesStep step) {
+    if (!_holds(state, step.when)) {
+      return state;
+    }
+    final active = state.activePlayer;
+    final board = state.boardOf(active);
+    switch (step.kind) {
+      case .readyCards:
+        return state.withBoard(
+          active,
+          board.copyWith(
+            leader: board.leader.copyWith(rested: false),
+            characters: [
+              for (final c in board.characters) c.copyWith(rested: false),
+            ],
+            stage: board.stage?.copyWith(rested: false),
+          ),
+        );
+      case .returnEnergy:
+        final attached = [
+          board.leader,
+          ...board.characters,
+        ].fold(0, (sum, c) => sum + c.attachedEnergy);
+        return state.withBoard(
+          active,
+          board.copyWith(
+            leader: board.leader.copyWith(attachedEnergy: 0),
+            characters: [
+              for (final c in board.characters) c.copyWith(attachedEnergy: 0),
+            ],
+            activeEnergy: board.activeEnergy + board.restedEnergy + attached,
+            restedEnergy: 0,
+          ),
+        );
+      case .draw:
+        return _drawCards(state, active, step.count);
+      case .gainEnergy:
+        final added = min(step.count, board.energyDeck);
+        if (added == 0) {
+          return state;
+        }
+        return _appendLog(
+          state.withBoard(
+            active,
+            board.copyWith(
+              activeEnergy: board.activeEnergy + added,
+              energyDeck: board.energyDeck - added,
+            ),
+          ),
+          actor: active,
+          type: 'energyGained',
+          kind: 'energy',
+          message: '${active.name.toUpperCase()} gained $added Energy.',
+        );
+      case .discardDownTo:
+        return _executeEffectQueue(
+          state,
+          controller: active,
+          sourceInstanceId: board.leader.instanceId,
+          abilityId: 'phase',
+          effects: [
+            DrawThenTrashEffect(
+              drawCount: 0,
+              trashCount: max(0, board.hand.length - step.count),
+            ),
+          ],
+        );
+      case .trigger:
+        final battle = state.battle;
+        if (battle == null) {
+          return _enqueueTriggers(
+            state,
+            _collectBoardTriggers(state, active, step.trigger!),
+          );
+        }
+        final attacker = state.findInPlay(battle.attackerInstanceId)?.$2;
+        return attacker == null
+            ? state
+            : _enqueueTriggers(
+                state,
+                _collectCardTriggers(state, active, attacker, step.trigger!),
+              );
+      case .dealDamage:
+        return _dealDamage(state);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1236,14 +1410,15 @@ class const GameEngine(final CardCatalog catalog) {
       final trash = List<CardInstance>.of(updatedBoard.trash);
       var restedEnergy = updatedBoard.restedEnergy;
 
-      if (chars.length >= maxCharactersInPlay) {
+      if (chars.length >= _rules.maxCharacters) {
         final trashId = action.trashCharacterInstanceId;
-        if (trashId == null) {
-          return const EngineErr(
+        if (trashId == null || _rules.fullBoard == .refuse) {
+          return EngineErr(
             RuleError(
               code: .boardFull,
               message:
-                  'Character area is full (5); choose a Character to trash.',
+                  'Character area is full (${_rules.maxCharacters})'
+                  '${_rules.fullBoard == .replace ? '; choose a Character to trash.' : '.'}',
             ),
           );
         }
@@ -1320,11 +1495,7 @@ class const GameEngine(final CardCatalog catalog) {
 
     // Resolve [On Play] / [Main] abilities on the played card via the trigger queue.
     final onPlayTriggers = _collectCardTriggers(next, actor, card, .onPlay);
-    if (onPlayTriggers.isNotEmpty) {
-      next = _enqueueTriggers(next, onPlayTriggers);
-      next = _drainPendingTriggers(next);
-    }
-    return EngineOk(next);
+    return EngineOk(_enqueueTriggers(next, onPlayTriggers));
   }
 
   EngineResult<GameState> _applyActivateAbility(
@@ -1448,11 +1619,11 @@ class const GameEngine(final CardCatalog catalog) {
     PlayerSeat actor,
     DeclareAttackAction action,
   ) {
-    if (state.turnNumber <= 2) {
-      return const EngineErr(
+    if (state.turnNumber < _rules.firstAttackTurn) {
+      return EngineErr(
         RuleError(
           code: .cannotAttackNow,
-          message: 'Neither player can declare attacks on their first turn.',
+          message: 'No attacks before turn ${_rules.firstAttackTurn}.',
         ),
       );
     }
@@ -1485,8 +1656,7 @@ class const GameEngine(final CardCatalog catalog) {
     }
     final attackerDef = catalog.require(attacker.cardId);
     if (attackerDef.type == .character &&
-        attacker.turnPlayed == state.turnNumber &&
-        !state.hasKeyword(attacker, .rush, catalog)) {
+        state.waitsToAttack(attacker, catalog)) {
       return const EngineErr(
         RuleError(
           code: .cannotAttackNow,
@@ -1496,24 +1666,10 @@ class const GameEngine(final CardCatalog catalog) {
       );
     }
 
-    // Validate attack target (opponent Leader or rested opponent Character).
     CardInstance? target;
-    if (opp.leader.instanceId == action.targetInstanceId) {
-      target = opp.leader;
-    } else {
-      for (final char in opp.characters) {
-        if (char.instanceId == action.targetInstanceId) {
-          if (!char.rested) {
-            return const EngineErr(
-              RuleError(
-                code: .invalidAttackTarget,
-                message: 'Cannot attack an active Character.',
-              ),
-            );
-          }
-          target = char;
-          break;
-        }
+    for (final card in [opp.leader, ...opp.characters]) {
+      if (card.instanceId == action.targetInstanceId) {
+        target = card;
       }
     }
     if (target == null) {
@@ -1521,6 +1677,19 @@ class const GameEngine(final CardCatalog catalog) {
         RuleError(
           code: .invalidAttackTarget,
           message: 'Attack target not found on opponent board.',
+        ),
+      );
+    }
+    if (!state.canBeAttacked(target, catalog)) {
+      return EngineErr(
+        RuleError(
+          code: .invalidAttackTarget,
+          message:
+              'Cannot attack ${target == opp.leader
+                  ? 'the Leader'
+                  : target.rested
+                  ? 'a rested Character'
+                  : 'an active Character'}.',
         ),
       );
     }
@@ -1552,42 +1721,7 @@ class const GameEngine(final CardCatalog catalog) {
           '${actor.name.toUpperCase()} attacked ${catalog.require(target.cardId).name} with ${attackerDef.name}.',
     );
 
-    // Trigger [When Attacking] abilities on the attacker via the trigger queue.
-    final latestAttacker = next.findInPlay(attacker.instanceId)?.$2;
-    if (latestAttacker != null) {
-      final attackTriggers = _collectCardTriggers(
-        next,
-        actor,
-        latestAttacker,
-        .whenAttacking,
-      );
-      if (attackTriggers.isNotEmpty) {
-        next = _enqueueTriggers(next, attackTriggers);
-        return EngineOk(
-          _drainPendingTriggers(next, afterAll: .proceedToBlockStep),
-        );
-      }
-    }
-
-    return EngineOk(_enterBlockStep(next));
-  }
-
-  GameState _enterBlockStep(GameState state) {
-    final battle = state.battle;
-    if (battle == null || state.isGameOver) {
-      return state;
-    }
-    // If attacker or target left play during [When Attacking], abort battle.
-    if (state.findInPlay(battle.attackerInstanceId) == null ||
-        state.findInPlay(battle.targetInstanceId) == null) {
-      return _cleanupBattle(state);
-    }
-    final defenderBoard = state.boardOf(battle.defenderSeat);
-    final blockers = _eligibleBlockers(state, defenderBoard, battle);
-    if (blockers.isEmpty) {
-      return state.copyWith(battle: battle.copyWith(step: .counter));
-    }
-    return state.copyWith(battle: battle.copyWith(step: .block));
+    return EngineOk(_enterPhase(next, _rules.attack.start));
   }
 
   List<CardInstance> _eligibleBlockers(
@@ -1635,7 +1769,7 @@ class const GameEngine(final CardCatalog catalog) {
       var next = _bumpSeq(state);
       final blockerId = action.blockerInstanceId;
       if (blockerId == null) {
-        return EngineOk(next.copyWith(battle: battle.copyWith(step: .counter)));
+        return EngineOk(_leavePhase(next));
       }
       final defenderBoard = next.boardOf(actor);
       final eligible = _eligibleBlockers(next, defenderBoard, battle);
@@ -1683,20 +1817,12 @@ class const GameEngine(final CardCatalog catalog) {
         blocker,
         .onBlock,
       );
-      if (blockTriggers.isNotEmpty) {
-        next = _enqueueTriggers(next, blockTriggers);
-        return EngineOk(
-          _drainPendingTriggers(next, afterAll: .proceedToCounterStep),
-        );
-      }
-      return EngineOk(
-        next.copyWith(battle: next.battle!.copyWith(step: .counter)),
-      );
+      return EngineOk(_enqueueTriggers(next, blockTriggers));
     }
 
     if (battle.step == .counter) {
       if (action is PassCounterStepAction) {
-        return EngineOk(_resolveDamageStep(_bumpSeq(state)));
+        return EngineOk(_leavePhase(_bumpSeq(state)));
       }
       if (action is! PlayCounterCardAction) {
         return const EngineErr(
@@ -1822,15 +1948,13 @@ class const GameEngine(final CardCatalog catalog) {
     );
   }
 
-  GameState _resolveDamageStep(GameState state) {
-    final battle = state.battle;
-    if (battle == null) {
-      return state;
-    }
+  /// Compares both sides of the attack, and applies the result.
+  GameState _dealDamage(GameState state) {
+    final battle = state.battle!;
     final attackerFound = state.findInPlay(battle.attackerInstanceId);
     final targetFound = state.findInPlay(battle.targetInstanceId);
     if (attackerFound == null || targetFound == null) {
-      return _cleanupBattle(state);
+      return state;
     }
     final attacker = attackerFound.$2;
     final target = targetFound.$2;
@@ -1845,28 +1969,38 @@ class const GameEngine(final CardCatalog catalog) {
       catalog,
     );
 
-    if (attackerPower < defenderPower) {
-      final logged = _appendLog(
-        state,
+    final targetDef = catalog.require(target.cardId);
+    final hits =
+        attackerPower > defenderPower ||
+        attackerPower == defenderPower && _rules.tieHits;
+    final attackerFalls =
+        _rules.weakerAttackerFalls &&
+        attackerPower <= defenderPower &&
+        targetDef.type == .character;
+    var next = state;
+    if (!hits) {
+      next = _appendLog(
+        next,
         actor: battle.defenderSeat,
         type: 'attackBlockedOrDefended',
         kind: 'battle',
         sourceInstanceId: battle.attackerInstanceId,
         targetInstanceIds: [battle.targetInstanceId],
-        message: 'Attack failed ($attackerPower < $defenderPower).',
+        message:
+            'Attack failed ($attackerPower '
+            '${attackerPower == defenderPower ? '=' : '<'} $defenderPower).',
       );
-      return _cleanupBattle(logged);
     }
-
-    final targetDef = catalog.require(target.cardId);
-    if (targetDef.type == .character) {
-      final afterKo = _koCharacter(
-        state,
-        battle.defenderSeat,
-        target.instanceId,
-        drainTriggers: false,
-      );
-      return _drainPendingTriggers(_cleanupBattle(afterKo));
+    if (!hits || targetDef.type == .character) {
+      next = _koCharactersBatch(next, [
+        if (hits) target.instanceId,
+        if (attackerFalls) attacker.instanceId,
+      ]);
+      // What the fallen do comes after the attack, if nothing else does.
+      final (phase, done) = _phaseOf(next);
+      return done == phase.auto.length && _exitOf(next) == finishPhase
+          ? _cleanupBattle(next)
+          : next;
     }
 
     // Target is Opponent's Leader!
@@ -1885,28 +2019,19 @@ class const GameEngine(final CardCatalog catalog) {
     final requestedHits = state.hasKeyword(attacker, .doubleAttack, catalog)
         ? 2
         : 1;
-    final hits = requestedHits > defenderBoard.life.length
-        ? defenderBoard.life.length
-        : requestedHits;
-
-    final withDamage = state.copyWith(
-      battle: battle.copyWith(step: .damage, remainingLeaderDamage: hits),
+    return state.copyWith(
+      battle: battle.copyWith(
+        step: .damage,
+        remainingLeaderDamage: min(requestedHits, defenderBoard.life.length),
+      ),
     );
-    return _processNextLeaderDamage(withDamage);
   }
 
-  GameState _processNextLeaderDamage(GameState state) {
-    final battle = state.battle;
-    if (battle == null || state.isGameOver) {
-      return state;
-    }
-    if (battle.remainingLeaderDamage <= 0) {
-      return _cleanupBattle(state);
-    }
-
+  GameState _takeNextLife(GameState state) {
+    final battle = state.battle!;
     final defenderBoard = state.boardOf(battle.defenderSeat);
     if (defenderBoard.life.isEmpty) {
-      return _cleanupBattle(state);
+      return state.copyWith(battle: battle.copyWith(remainingLeaderDamage: 0));
     }
 
     final topLife = defenderBoard.life.first;
@@ -1943,7 +2068,7 @@ class const GameEngine(final CardCatalog catalog) {
         message:
             '${battle.defenderSeat.name.toUpperCase()} lost 1 Life to [Banish] (sent to Trash).',
       );
-      return _processNextLeaderDamage(next);
+      return next;
     }
 
     final lifeDef = catalog.require(topLife.cardId);
@@ -1981,26 +2106,12 @@ class const GameEngine(final CardCatalog catalog) {
       message:
           '${battle.defenderSeat.name.toUpperCase()} took 1 Life into hand.',
     );
-    return _processNextLeaderDamage(next);
+    return next;
   }
 
-  GameState _continueAfterLeaderDamage(GameState state) =>
-      _processNextLeaderDamage(state);
-
-  GameState _cleanupBattle(GameState state) => state.copyWith(
-    clearBattle: true,
-    powerModifiers: [
-      for (final m in state.powerModifiers)
-        if (m.duration != .thisBattle) m,
-    ],
-    costModifiers: [
-      for (final m in state.costModifiers)
-        if (m.duration != .thisBattle) m,
-    ],
-    keywordModifiers: [
-      for (final m in state.keywordModifiers)
-        if (m.duration != .thisBattle) m,
-    ],
+  GameState _cleanupBattle(GameState state) => _withoutModifiers(
+    state.copyWith(clearBattle: true),
+    (duration, _) => duration != .thisBattle,
   );
 
   // ---------------------------------------------------------------------------
@@ -2141,7 +2252,6 @@ class const GameEngine(final CardCatalog catalog) {
     required String sourceInstanceId,
     required String abilityId,
     required List<EffectStep> effects,
-    PromptContinuation continuation = .none,
   }) {
     var next = state;
     for (var i = 0; i < effects.length; i++) {
@@ -2190,7 +2300,7 @@ class const GameEngine(final CardCatalog catalog) {
               controller,
               b.copyWith(deck: remDeck, life: [...added, ...b.life]),
             );
-            if (remDeck.isEmpty) {
+            if (_isDeckOut(next, controller)) {
               return _deckOutLoss(next, controller);
             }
           }
@@ -2222,7 +2332,6 @@ class const GameEngine(final CardCatalog catalog) {
                   revealedCards: revealed,
                   eligibleInstanceIds: eligible,
                   remainingEffects: remaining,
-                  continuation: continuation,
                 ),
               );
           return next;
@@ -2240,7 +2349,7 @@ class const GameEngine(final CardCatalog catalog) {
           :final requiredColor,
         ):
           final b = next.boardOf(controller);
-          if (b.characters.length >= maxCharactersInPlay) {
+          if (b.characters.length >= _rules.maxCharacters) {
             continue;
           }
           final filter = TargetFilter(
@@ -2279,7 +2388,6 @@ class const GameEngine(final CardCatalog catalog) {
               maxTargets: 1,
               pendingEffect: step,
               remainingEffects: remaining,
-              continuation: continuation,
             ),
           );
         case DrawThenTrashEffect(:final drawCount, :final trashCount):
@@ -2304,7 +2412,6 @@ class const GameEngine(final CardCatalog catalog) {
               maxTargets: actualTrash,
               pendingEffect: step,
               remainingEffects: remaining,
-              continuation: continuation,
             ),
           );
         case ModifyPowerEffect(:final target, :final maxTargets):
@@ -2352,7 +2459,6 @@ class const GameEngine(final CardCatalog catalog) {
               maxTargets: maxTargets,
               pendingEffect: step,
               remainingEffects: remaining,
-              continuation: continuation,
             ),
           );
         case AttachRestedEnergyEffect(:final target):
@@ -2388,32 +2494,12 @@ class const GameEngine(final CardCatalog catalog) {
               maxTargets: 1,
               pendingEffect: step,
               remainingEffects: remaining,
-              continuation: continuation,
             ),
           );
       }
     }
 
-    return _runContinuation(next, continuation);
-  }
-
-  GameState _runContinuation(GameState state, PromptContinuation continuation) {
-    if (state.isGameOver) {
-      return state;
-    }
-    if (state.pendingTriggers.isNotEmpty) {
-      return _drainPendingTriggers(state, afterAll: continuation);
-    }
-    return switch (continuation) {
-      .none => state,
-      .proceedToBlockStep => _enterBlockStep(state),
-      .proceedToCounterStep =>
-        state.battle == null
-            ? state
-            : state.copyWith(battle: state.battle!.copyWith(step: .counter)),
-      .continueLeaderDamage => _continueAfterLeaderDamage(state),
-      .finishEndPhase => _finishEndPhase(state, state.activePlayer),
-    };
+    return next;
   }
 
   GameState _applyTargetedEffect(
@@ -2570,7 +2656,7 @@ class const GameEngine(final CardCatalog catalog) {
     var next = state;
     for (final id in targetIds) {
       final b = next.boardOf(controller);
-      if (b.characters.length >= maxCharactersInPlay) {
+      if (b.characters.length >= _rules.maxCharacters) {
         break;
       }
       final idx = b.trash.indexWhere((c) => c.instanceId == id);
@@ -2756,88 +2842,78 @@ class const GameEngine(final CardCatalog catalog) {
           pendingTriggers: [...state.pendingTriggers, ...triggers],
         );
 
-  GameState _drainPendingTriggers(
-    GameState state, {
-    PromptContinuation afterAll = .none,
-  }) {
-    var next = state;
-    while (!next.isGameOver && next.pendingTriggers.isNotEmpty) {
-      final trigger = next.pendingTriggers.first;
-      next = next.copyWith(pendingTriggers: next.pendingTriggers.sublist(1));
-      final inPlay = next.findInPlay(trigger.sourceInstanceId);
-      final requiresInPlay =
-          trigger.trigger != .onKO &&
-          trigger.trigger != .lifeTrigger &&
-          trigger.trigger != .onPlay;
-      if (requiresInPlay && inPlay == null) {
-        continue;
-      }
-      final source =
-          inPlay?.$2 ??
-          CardInstance(
-            instanceId: trigger.sourceInstanceId,
-            cardId: trigger.sourceCardId,
-          );
-      if (requiresInPlay && source.attachedEnergy < trigger.energyRequired) {
-        continue;
-      }
-      if (trigger.oncePerTurn &&
-          source.usedOncePerTurnAbilityIds.contains(trigger.abilityId)) {
-        continue;
-      }
-      if (!next.conditionsMet(
-        trigger.controller,
-        trigger.conditions,
-        catalog,
-        sourceInstanceId: source.instanceId,
-      )) {
-        continue;
-      }
-      if (_canPayCosts(next, trigger.controller, source, trigger.costs) !=
-          null) {
-        continue;
-      }
-      if (trigger.oncePerTurn && inPlay != null) {
-        next = _updateInPlayCard(
-          next,
-          trigger.controller,
-          source.instanceId,
-          (c) => c.copyWith(
-            usedOncePerTurnAbilityIds: {
-              ...c.usedOncePerTurnAbilityIds,
-              trigger.abilityId,
-            },
-          ),
+  GameState _resolveNextTrigger(GameState state) {
+    final trigger = state.pendingTriggers.first;
+    var next = state.copyWith(
+      pendingTriggers: state.pendingTriggers.sublist(1),
+    );
+    final inPlay = next.findInPlay(trigger.sourceInstanceId);
+    final requiresInPlay =
+        trigger.trigger != .onKO &&
+        trigger.trigger != .lifeTrigger &&
+        trigger.trigger != .onPlay;
+    if (requiresInPlay && inPlay == null) {
+      return next;
+    }
+    final source =
+        inPlay?.$2 ??
+        CardInstance(
+          instanceId: trigger.sourceInstanceId,
+          cardId: trigger.sourceCardId,
         );
-      }
-      next = _payCosts(next, trigger.controller, source, trigger.costs);
-      final isPublic =
-          inPlay != null ||
-          next.p1.trash.any((c) => c.instanceId == source.instanceId) ||
-          next.p2.trash.any((c) => c.instanceId == source.instanceId);
-      next = _appendLog(
+    if (requiresInPlay && source.attachedEnergy < trigger.energyRequired) {
+      return next;
+    }
+    if (trigger.oncePerTurn &&
+        source.usedOncePerTurnAbilityIds.contains(trigger.abilityId)) {
+      return next;
+    }
+    if (!next.conditionsMet(
+      trigger.controller,
+      trigger.conditions,
+      catalog,
+      sourceInstanceId: source.instanceId,
+    )) {
+      return next;
+    }
+    if (_canPayCosts(next, trigger.controller, source, trigger.costs) != null) {
+      return next;
+    }
+    if (trigger.oncePerTurn && inPlay != null) {
+      next = _updateInPlayCard(
         next,
-        actor: trigger.controller,
-        type: 'abilityTriggered',
-        kind: 'ability',
-        sourceInstanceId: isPublic ? source.instanceId : null,
-        message: isPublic
-            ? '${trigger.controller.name.toUpperCase()} triggered ${catalog.require(source.cardId).name} (${trigger.abilityId}).'
-            : '${trigger.controller.name.toUpperCase()} triggered an ability.',
-      );
-      final cont = trigger.continuation != .none
-          ? trigger.continuation
-          : afterAll;
-      return _executeEffectQueue(
-        next,
-        controller: trigger.controller,
-        sourceInstanceId: trigger.sourceInstanceId,
-        abilityId: trigger.abilityId,
-        effects: trigger.effects,
-        continuation: cont,
+        trigger.controller,
+        source.instanceId,
+        (c) => c.copyWith(
+          usedOncePerTurnAbilityIds: {
+            ...c.usedOncePerTurnAbilityIds,
+            trigger.abilityId,
+          },
+        ),
       );
     }
-    return _runContinuation(next, afterAll);
+    next = _payCosts(next, trigger.controller, source, trigger.costs);
+    final isPublic =
+        inPlay != null ||
+        next.p1.trash.any((c) => c.instanceId == source.instanceId) ||
+        next.p2.trash.any((c) => c.instanceId == source.instanceId);
+    next = _appendLog(
+      next,
+      actor: trigger.controller,
+      type: 'abilityTriggered',
+      kind: 'ability',
+      sourceInstanceId: isPublic ? source.instanceId : null,
+      message: isPublic
+          ? '${trigger.controller.name.toUpperCase()} triggered ${catalog.require(source.cardId).name} (${trigger.abilityId}).'
+          : '${trigger.controller.name.toUpperCase()} triggered an ability.',
+    );
+    return _executeEffectQueue(
+      next,
+      controller: trigger.controller,
+      sourceInstanceId: trigger.sourceInstanceId,
+      abilityId: trigger.abilityId,
+      effects: trigger.effects,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -2899,19 +2975,6 @@ class const GameEngine(final CardCatalog catalog) {
         ..._collectCardTriggers(next, seat, card, .onKO),
     ];
     return _enqueueTriggers(next, queued);
-  }
-
-  GameState _koCharacter(
-    GameState state,
-    PlayerSeat owner,
-    String characterInstanceId, {
-    bool drainTriggers = true,
-    bool byEffect = false,
-  }) {
-    final next = _koCharactersBatch(state, [
-      characterInstanceId,
-    ], byEffect: byEffect);
-    return drainTriggers ? _drainPendingTriggers(next) : next;
   }
 
   GameState _removeCharacterToTrash(
@@ -3018,11 +3081,17 @@ class const GameEngine(final CardCatalog catalog) {
       seat,
       board.copyWith(deck: remaining, hand: [...board.hand, ...drawn]),
     );
-    if (checkDeckOut && remaining.isEmpty) {
+    final failed =
+        _rules.emptyDeck == .losesOnDraw && count > board.deck.length;
+    if (checkDeckOut && (failed || _isDeckOut(next, seat))) {
       return _deckOutLoss(next, seat);
     }
     return next;
   }
+
+  /// Whether [seat] loses because its deck is empty.
+  bool _isDeckOut(GameState state, PlayerSeat seat) =>
+      _rules.emptyDeck == .losesAtOnce && state.boardOf(seat).deck.isEmpty;
 
   GameState _deckOutLoss(GameState state, PlayerSeat loser) => _finishMatch(
     state,

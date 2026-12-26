@@ -54,8 +54,10 @@ void registerFiscalEndpoints(
     ..handleAs(
       saveFiscalSettings,
       admin,
-      (_, _, body) async =>
-          (await fiscal.save(body)).map((_) => const EmptyPayload()),
+      (_, current, body) async => (await fiscal.save(
+        body,
+        by: current.details.accountId,
+      )).map((_) => const EmptyPayload()),
       // An article for each item of a long menu.
       maxBodyBytes: 512 * 1024,
     );

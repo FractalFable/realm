@@ -6,6 +6,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:test/test.dart';
 
 import 'open_venue.dart';
+import 'sample_png.dart';
 
 const _none = EmptyPayload();
 
@@ -308,19 +309,179 @@ void main() {
     ]);
   });
 
+  test('branding and the logo', () async {
+    const look = SaveBrandingRequest(
+      name: 'Example Bar',
+      primaryColorArgb: 0xFF6B2D5C,
+      tagline: null,
+    );
+    await boss(saveBranding, look);
+    await boss(saveBranding, look); // As it was.
+    await boss(
+      saveBranding,
+      const SaveBrandingRequest(
+        name: 'Example Venue',
+        primaryColorArgb: 0xFF6B2D5C,
+        tagline: 'Since 1999',
+      ),
+    );
+    await boss(deleteLogo, _none); // There is none.
+    for (var i = 0; i < 2; i++) {
+      await boss(setLogo, SetLogoRequest(logo: samplePng()));
+    }
+    await boss(deleteLogo, _none);
+    expect(await since(const [], .settings), [
+      (
+        ActivityKind.brandingChanged,
+        admin,
+        ActivityChangeDto(name: 'Example Bar', parts: const {.name, .color}),
+      ),
+      (
+        ActivityKind.brandingChanged,
+        admin,
+        ActivityChangeDto(
+          name: 'Example Venue',
+          oldName: 'Example Bar',
+          parts: const {.name, .tagline},
+        ),
+      ),
+      (ActivityKind.logoChanged, admin, ActivityChangeDto()),
+      (ActivityKind.logoDeleted, admin, ActivityChangeDto()),
+    ]);
+  });
+
+  test('opening hours', () async {
+    final week = SaveWeeklyHoursRequest({
+      .monday: [.parse(opens: '08:00', closes: '22:00')],
+    });
+    await boss(saveWeeklyHours, week);
+    await boss(saveWeeklyHours, week); // As it was.
+    final [first, second, third] = [
+      for (var day = 24; day < 27; day++) DateTime.utc(2030, 12, day),
+    ];
+    SpecialDayDto closed(DateTime date) => SpecialDayDto(date: date);
+    await boss(
+      changeSpecialDays,
+      ChangeSpecialDaysRequest(add: [closed(first), closed(second)]),
+    );
+    // One stays as it was, one goes, and one is new.
+    await boss(
+      changeSpecialDays,
+      ChangeSpecialDaysRequest(
+        remove: [first, second],
+        add: [closed(second), closed(third)],
+      ),
+    );
+    final taken = await venue.boss.call(
+      changeSpecialDays,
+      ChangeSpecialDaysRequest(add: [closed(first), closed(third)]),
+    );
+    expect(taken.errorOrNull?.code, ApiErrorCode.conflict);
+    expect(await since(const [], .settings), [
+      (ActivityKind.weeklyHoursChanged, admin, ActivityChangeDto()),
+      (
+        ActivityKind.specialDaysChanged,
+        admin,
+        ActivityChangeDto(days: [first, second]),
+      ),
+      (
+        ActivityKind.specialDaysChanged,
+        admin,
+        ActivityChangeDto(days: [first, third]),
+      ),
+    ]);
+  });
+
+  test('tables, and never the code of one', () async {
+    venue = await openVenue(postgres, venueCode: true);
+    Future<TableDto> only() async =>
+        (await venue.boss.call(getTables, _none)).valueOrNull!.tables.single;
+    await boss(
+      saveTable,
+      const SaveTableRequest(id: null, name: '7', zone: null),
+    );
+    final TableDto(:id, code: oldCode) = await only();
+    for (var i = 0; i < 2; i++) {
+      await boss(saveTable, SaveTableRequest(id: id, name: '8', zone: 'Bar'));
+      await boss(
+        saveFloorPlan,
+        SavePlanRequest({id: const TableSpot(x: 0, y: 0)}),
+      );
+    }
+    await boss(renewTableCode, TableIdRequest(id));
+    final newCode = (await only()).code;
+    final renewed = await venue.waiter.call(renewVenueCode, _none);
+    await boss(deleteTable, TableIdRequest(id));
+    final gone = await venue.boss.call(deleteTable, TableIdRequest(id));
+    expect(gone.errorOrNull?.code, ApiErrorCode.notFound);
+    const before = GuestTableDto(name: '7', zone: null);
+    const after = GuestTableDto(name: '8', zone: 'Bar');
+    expect(await since(const [], .settings), [
+      (ActivityKind.tableAdded, admin, ActivityChangeDto(table: before)),
+      (
+        ActivityKind.tableChanged,
+        admin,
+        ActivityChangeDto(table: after, oldTable: before),
+      ),
+      (ActivityKind.floorPlanChanged, admin, ActivityChangeDto()),
+      (ActivityKind.tableCodeRenewed, admin, ActivityChangeDto(table: after)),
+      (ActivityKind.venueCodeRenewed, 'Ana', ActivityChangeDto()),
+      (ActivityKind.tableDeleted, admin, ActivityChangeDto(table: after)),
+    ]);
+    final pool = openDatabase(venue.databaseUrl);
+    addTearDown(pool.close);
+    final rows = await pool.execute('SELECT s::text FROM staff_changes s');
+    for (final secret in [
+      oldCode.value,
+      newCode.value,
+      renewed.valueOrNull!.code.value,
+    ]) {
+      expect(rows.join(), isNot(contains(secret)));
+    }
+  });
+
+  test('how sales go to the till', () async {
+    final off = FiscalSettingsDto(
+      isOn: false,
+      cashMethodId: null,
+      cardMethodId: null,
+      articleIds: const {},
+    );
+    final ready = FiscalSettingsDto(
+      isOn: false,
+      cashMethodId: '1',
+      cardMethodId: '2',
+      articleIds: const {},
+    );
+    for (var i = 0; i < 2; i++) {
+      await boss(
+        saveFiscalSettings,
+        SaveFiscalSettingsRequest(ready, before: off),
+      );
+    }
+    expect(await since(const [], .settings), [
+      (ActivityKind.tillChanged, admin, ActivityChangeDto()),
+    ]);
+  });
+
   test('leaves out what only a newer server knows', () async {
     final pool = openDatabase(venue.databaseUrl);
     addTearDown(pool.close);
-    await pool.execute(
-      "INSERT INTO staff_changes (kind, details) VALUES ('danced', '{}')",
-    );
+    await pool.execute('''
+INSERT INTO staff_changes (kind, details) VALUES ('danced', '{}'),
+  ('featureOn', '{"feature": "karaoke", "parts": ["taste", "color"]}')''');
     final all = await venue.boss.call(
       getActivityLog,
       const ActivityLogRequest(),
     );
     expect(
-      all.valueOrNull!.entries.where((e) => e.kind.group == .menu),
-      isEmpty,
+      [
+        for (final entry in all.valueOrNull!.entries)
+          if (entry.change case final change?) (entry.kind, change),
+      ],
+      [
+        (ActivityKind.featureOn, ActivityChangeDto(parts: const {.color})),
+      ],
     );
   });
 }

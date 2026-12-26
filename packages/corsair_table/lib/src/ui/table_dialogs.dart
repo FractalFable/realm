@@ -19,7 +19,9 @@ Future<void> showCardInspectorDialog(
   Set<CardKeyword> grantedKeywords = const {},
   bool canActivateAbilities = false,
   void Function(String abilityId)? onActivateAbility,
+  CardArtBuilder? artBuilder,
 }) {
+  final art = artBuilder ?? CardArtScope.maybeOf(context);
   final activateMainAbilities = definition.abilitiesFor(.activateMain);
   final uniqueGranted = [
     for (final keyword in grantedKeywords)
@@ -57,6 +59,18 @@ Future<void> showCardInspectorDialog(
           mainAxisSize: .min,
           spacing: 10,
           children: [
+            // The whole card, where the app has pictures.
+            if (art != null)
+              Center(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 240,
+                    height: BoardCardTile.heightFor(240),
+                    child: CardArt(card: definition, builder: art),
+                  ),
+                ),
+              ),
             Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -283,6 +297,7 @@ Future<void> showTrashViewerDialog(
                               definition: def,
                               resourceLabel: catalog.manifest.resourceLabel,
                               instance: card,
+                              artBuilder: artBuilder,
                             ),
                           ),
                     ],
