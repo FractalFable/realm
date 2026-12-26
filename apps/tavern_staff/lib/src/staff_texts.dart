@@ -23,6 +23,7 @@ const slovenianTexts = {
   'Recipes': 'Recepti',
   'Cash up': 'Zaključek',
   'Stock': 'Zaloga',
+  'Reservations': 'Rezervacije',
   'Songs': 'Glasba',
   'Assistant': 'Pomočnik',
   'Quiz': 'Kviz',

@@ -36,6 +36,21 @@ TableCallDto _call(
   calledAt: _noon.add(Duration(minutes: minute)),
 );
 
+/// What the venue's own clock shows.
+final _evening = DateTime.utc(2030, 1, 1, 18);
+
+ReservationDto _reservation(BillTableDto? table, {required int inMinutes}) =>
+    ReservationDto(
+      id: 'r${table?.id} $inMinutes',
+      at: _evening.add(Duration(minutes: inMinutes)),
+      guests: 4,
+      name: 'Ana Example',
+      phone: '+15550100123',
+      note: null,
+      status: .accepted,
+      tableId: table?.id,
+    );
+
 /// At the far corner, at the near one, and not on the plan. The last one has
 /// the name of the first, in another zone.
 final _one = _table(
@@ -81,6 +96,7 @@ void main() {
     int seed = 0xFF6B2D5C,
     Size size = const Size(390, 700),
     double textScale = 1,
+    List<ReservationDto>? reservations,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -98,6 +114,9 @@ void main() {
                   ? OpenBillsDto(bills: bills, tables: tables ?? _tables)
                   : null,
               calls: calls,
+              expected: reservations == null
+                  ? null
+                  : (now: _evening, reservations: reservations),
               isLive: isLive,
               hasFailed: hasFailed,
               finishing: finishing,
@@ -138,6 +157,54 @@ void main() {
       find.bySemanticsLabel('Table 2, Bar. Calls the waiter. Open bill'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('shows who has reserved a table, and which are taken soon', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester);
+    expect(find.text('Reserved soon'), findsNothing);
+    await pump(
+      tester,
+      bills: [_bill(_three)],
+      reservations: [
+        _reservation(_one, inMinutes: 119),
+        _reservation(_three, inMinutes: 30),
+        _reservation(_two, inMinutes: 120),
+        _reservation(null, inMinutes: 60),
+      ],
+    );
+    expect(find.text('Reserved soon'), findsOneWidget); // The legend.
+    expect(_in('table_t1', find.byIcon(Icons.event_seat)), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('1, Bar.*Reserved soon')), findsOne);
+    // A bill says more about now, and there is time until the last one.
+    expect(_in('table_t3', find.byIcon(Icons.receipt_long)), findsOneWidget);
+    expect(_in('table_t2', find.byIcon(Icons.event_seat)), findsNothing);
+    await tap(tester, 'table_t2');
+    expect(
+      _in('panel', find.text('Reserved for 20:00: Ana Example, 4 people')),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('says when guests come tomorrow', (tester) async {
+    await pump(
+      tester,
+      reservations: [
+        _reservation(_one, inMinutes: -30),
+        _reservation(_one, inMinutes: 5 * 60),
+        _reservation(_one, inMinutes: 18 * 60),
+      ],
+    );
+    await tap(tester, 'table_t1');
+    for (final text in ['17:30', '23:00', 'tomorrow, 12:00']) {
+      expect(
+        find.text('Reserved for $text: Ana Example, 4 people'),
+        findsOneWidget,
+      );
+    }
   });
 
   testWidgets('opens the bill of a table', (tester) async {
@@ -305,6 +372,10 @@ void main() {
             tester,
             bills: [_bill(_one), _bill(_two)],
             calls: [_call(_two)],
+            reservations: [
+              _reservation(_two, inMinutes: 30),
+              _reservation(_three, inMinutes: 30),
+            ],
             brightness: brightness,
             seed: seed,
             size: size,

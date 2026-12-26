@@ -20,6 +20,7 @@ import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_recipes/tavern_recipes.dart';
+import 'package:tavern_reservations_admin/tavern_reservations_admin.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_songs_admin/tavern_songs_admin.dart';
 import 'package:tavern_staff_admin/tavern_staff_admin.dart';
@@ -57,6 +58,7 @@ void main() {
         statisticsRepository: ApiStatisticsRepository(api),
         stockRepository: ApiStockRepository(api),
         songRequestRepository: ApiSongRequestRepository(api),
+        reservationRepository: ApiStaffReservationRepository(api),
         venueCodeRepository: ApiVenueCodeRepository(api),
         assistantRepository: ApiAssistantRepository(api),
         integrationRepository: ApiIntegrationRepository(api),

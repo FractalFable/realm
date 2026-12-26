@@ -8,6 +8,7 @@ import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_checklists/tavern_checklists.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_fiscal/tavern_fiscal.dart';
+import 'package:tavern_reservations_admin/tavern_reservations_admin.dart';
 import 'package:tavern_songs_admin/tavern_songs_admin.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
@@ -21,6 +22,7 @@ import 'floor_section.dart';
 import 'menu_editing.dart';
 import 'order_board.dart';
 import 'recipe_section.dart';
+import 'reservations.dart';
 import 'settings.dart';
 import 'shift_schedule.dart';
 import 'song_requests.dart';
@@ -55,8 +57,8 @@ class _StaffShellState extends State<StaffShell> {
   String _selected = _forEveryone.first.key;
   final _more = MenuController();
 
-  /// Keeps what is on the screen when song requests are turned on or off, which
-  /// changes what is around it.
+  /// Keeps what is on the screen when song requests or reservations are turned on
+  /// or off, which changes what is around it.
   final _inside = GlobalKey();
 
   /// How many buttons fit at the bottom of a phone.
@@ -73,6 +75,13 @@ class _StaffShellState extends State<StaffShell> {
     (key: 'cash', label: 'Cash up', icon: Icons.payments_outlined),
     (key: 'stock', label: 'Stock', icon: Icons.inventory_2_outlined),
   ];
+
+  /// Only if guests can ask for a table.
+  static const _Section _reservations = (
+    key: 'reservations',
+    label: 'Reservations',
+    icon: Icons.event_seat_outlined,
+  );
 
   /// Only if the venue takes song requests.
   static const _Section _songs = (
@@ -129,6 +138,7 @@ class _StaffShellState extends State<StaffShell> {
       'orders' => OrdersIcon(icon: section.icon),
       'songs' => SongsIcon(icon: section.icon),
       'checklists' => ChecklistsIcon(icon: section.icon),
+      'reservations' => ReservationsIcon(icon: section.icon),
       _ => Icon(section.icon),
     },
   );
@@ -174,7 +184,10 @@ class _StaffShellState extends State<StaffShell> {
                 ],
                 child: Semantics(
                   identifier: 'tavern_staff_nav_more',
-                  child: MoreIcon(hasSongs: sections.contains(_songs)),
+                  child: MoreIcon(
+                    hasSongs: sections.contains(_songs),
+                    hasReservations: sections.contains(_reservations),
+                  ),
                 ),
               ),
               label: context.staffText('More'),
@@ -192,9 +205,12 @@ class _StaffShellState extends State<StaffShell> {
         child: FiscalKeeper(
           child: SongKeeper(
             isOn: widget.bootstrap.capabilities.songRequestsEnabled,
-            child: ChecklistKeeper(
-              key: _inside,
-              child: Builder(builder: _frame),
+            child: ReservationKeeper(
+              isOn: widget.bootstrap.capabilities.reservationsEnabled,
+              child: ChecklistKeeper(
+                key: _inside,
+                child: Builder(builder: _frame),
+              ),
             ),
           ),
         ),
@@ -207,6 +223,7 @@ class _StaffShellState extends State<StaffShell> {
     final isAdmin = session is SignedIn && session.session.role == .admin;
     final sections = [
       ..._forEveryone,
+      if (widget.bootstrap.capabilities.reservationsEnabled) _reservations,
       if (widget.bootstrap.capabilities.songRequestsEnabled) _songs,
       if (widget.bootstrap.capabilities.aiAssistantEnabled) _assistant,
       if (widget.bootstrap.capabilities.triviaEnabled) _quiz,
@@ -302,7 +319,13 @@ class _StaffShellState extends State<StaffShell> {
                             hasTakeaway:
                                 widget.bootstrap.capabilities.takeawayEnabled,
                           ),
-                          'floor' => const FloorSection(),
+                          'floor' => FloorSection(
+                            hasReservations: widget
+                                .bootstrap
+                                .capabilities
+                                .reservationsEnabled,
+                          ),
+                          'reservations' => const StaffReservationsScreen(),
                           'bills' => const BillsScreen(),
                           'menu' => MenuEditing(
                             hasOptions: widget

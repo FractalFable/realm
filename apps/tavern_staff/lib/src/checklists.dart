@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 import 'package:tavern_checklists/tavern_checklists.dart';
+import 'package:tavern_reservations_admin/tavern_reservations_admin.dart';
 import 'package:tavern_songs_admin/tavern_songs_admin.dart';
 
 /// Follows the checklists in every section of the app, so that the badge on
@@ -55,10 +56,17 @@ class ChecklistsIcon extends StatelessWidget {
 /// The icon of "More" on a phone, with what waits in the sections behind it.
 class MoreIcon extends StatelessWidget {
   /// Creates the icon.
-  const MoreIcon({required this.hasSongs, super.key});
+  const MoreIcon({
+    required this.hasSongs,
+    required this.hasReservations,
+    super.key,
+  });
 
   /// Whether the venue takes song requests.
   final bool hasSongs;
+
+  /// Whether guests can ask for a table.
+  final bool hasReservations;
 
   @override
   Widget build(BuildContext context) {
@@ -68,10 +76,16 @@ class MoreIcon extends StatelessWidget {
     final songs = hasSongs
         ? context.select<SongRequestsCubit, int>((cubit) => cubit.state.waiting)
         : 0;
+    final reservations = hasReservations
+        ? context.select<StaffReservationsCubit, int>(
+            (cubit) => cubit.state.waiting,
+          )
+        : 0;
+    final count = checklists + songs + reservations;
     return Badge.count(
       key: const ValueKey('tavern_staff_waiting_more'),
-      count: checklists + songs,
-      isLabelVisible: checklists + songs > 0,
+      count: count,
+      isLabelVisible: count > 0,
       child: const Icon(Icons.more_horiz),
     );
   }
