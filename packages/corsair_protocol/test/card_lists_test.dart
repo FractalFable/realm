@@ -12,15 +12,14 @@ void main() {
     );
     expect(getCardLists.decodeResponse(getCardLists.encodeResponse(dto)), dto);
 
-    const change = CardCountsChange(
-      cardId: 'EX01-001',
-      before: CardCounts(),
-      after: CardCounts(owned: 1),
+    final request = ChangeCardListsRequest(
+      id: 'a' * 32,
+      steps: const [CardStep('EX01-001', owned: 1, toBuy: -1)],
     );
-    final request = changeCardLists.decodeRequest(
-      changeCardLists.encodeRequest(ChangeCardListsRequest(changes: [change])),
+    expect(
+      changeCardLists.decodeRequest(changeCardLists.encodeRequest(request)),
+      request,
     );
-    expect(request.changes, [change]);
   });
 
   test('bad input does not decode', () {

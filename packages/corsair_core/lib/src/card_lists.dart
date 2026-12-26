@@ -12,7 +12,10 @@ const int maxListedCards = 5000;
 /// Longest card ID that the lists take.
 const int maxListedCardIdLength = 64;
 
-final _controlCharacter = RegExp(r'[\x00-\x1F\x7F]');
+/// Also half of a character, which a database cannot keep as it is.
+final _badCharacter = RegExp(
+  r'[\x00-\x1F\x7F]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]',
+);
 
 /// How many copies of one card a player owns, wants, and plans to buy.
 @immutable
@@ -42,11 +45,11 @@ class const CardCounts({
     toBuy: _inRange(toBuy ?? this.toBuy),
   );
 
-  /// These counts after the step from [before] to [after] was made on them.
-  CardCounts withStep(CardCounts before, CardCounts after) => copyWith(
-    owned: owned + after.owned - before.owned,
-    wanted: wanted + after.wanted - before.wanted,
-    toBuy: toBuy + after.toBuy - before.toBuy,
+  /// These counts after [step].
+  CardCounts plus(CardStep step) => copyWith(
+    owned: owned + step.owned,
+    wanted: wanted + step.wanted,
+    toBuy: toBuy + step.toBuy,
   );
 
   /// Encodes these counts to JSON.
@@ -72,6 +75,67 @@ class const CardCounts({
       'CardCounts(owned: $owned, wanted: $wanted, toBuy: $toBuy)';
 }
 
+/// How many copies more, or fewer where a number is negative, a player owns,
+/// wants, and plans to buy of [cardId].
+///
+/// Steps and not new counts are what gets sent and kept, because "one more" is
+/// right whatever another device has done meanwhile.
+@immutable
+class const CardStep(
+  final String cardId, {
+  final int owned = 0,
+  final int wanted = 0,
+  final int toBuy = 0,
+}) {
+  /// The step that leads from [before] to [after].
+  CardStep.between(String cardId, CardCounts before, CardCounts after)
+    : this(
+        cardId,
+        owned: after.owned - before.owned,
+        wanted: after.wanted - before.wanted,
+        toBuy: after.toBuy - before.toBuy,
+      );
+
+  /// Decodes a [CardStep] from JSON.
+  factory CardStep.fromJson(Map<String, Object?> json) => CardStep(
+    json['cardId']! as String,
+    owned: json['owned']! as int,
+    wanted: json['wanted']! as int,
+    toBuy: json['toBuy']! as int,
+  );
+
+  /// Whether this changes nothing.
+  bool get isEmpty => owned == 0 && wanted == 0 && toBuy == 0;
+
+  /// Whether no number is larger than a list allows.
+  bool get isValid =>
+      [owned, wanted, toBuy].every((n) => n.abs() <= maxListedCopies);
+
+  /// Encodes this step to JSON.
+  Map<String, Object?> toJson() => {
+    'cardId': cardId,
+    'owned': owned,
+    'wanted': wanted,
+    'toBuy': toBuy,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CardStep &&
+          other.cardId == cardId &&
+          other.owned == owned &&
+          other.wanted == wanted &&
+          other.toBuy == toBuy);
+
+  @override
+  int get hashCode => Object.hash(cardId, owned, wanted, toBuy);
+
+  @override
+  String toString() =>
+      'CardStep($cardId, owned: $owned, wanted: $wanted, toBuy: $toBuy)';
+}
+
 int _inRange(int value) => value.clamp(0, maxListedCopies);
 
 /// Why the lists cannot take [cardId], or `null` if they can.
@@ -82,8 +146,7 @@ String? checkListedCardId(String cardId) {
   if (cardId.isEmpty || cardId.length > maxListedCardIdLength) {
     return 'A card number must have 1 to $maxListedCardIdLength characters.';
   }
-  if (cardId != cardId.trim().toUpperCase() ||
-      _controlCharacter.hasMatch(cardId)) {
+  if (cardId != cardId.trim().toUpperCase() || _badCharacter.hasMatch(cardId)) {
     return 'That is not a card number.';
   }
   return null;
@@ -108,6 +171,17 @@ class CardLists {
   /// These lists with the counts in [changed] instead of the earlier ones.
   CardLists withCounts(Map<String, CardCounts> changed) =>
       CardLists({...counts, ...changed});
+
+  /// These lists after all [steps], one after the other.
+  CardLists plus(Iterable<CardStep> steps) {
+    final changed = {...counts};
+    for (final step in steps) {
+      changed[step.cardId] = (changed[step.cardId] ?? const CardCounts()).plus(
+        step,
+      );
+    }
+    return CardLists(changed);
+  }
 
   /// How many copies of a card the player owns, whatever the printing.
   int ownedOfBase(String baseCardId) => _sumOfBase(baseCardId, (c) => c.owned);

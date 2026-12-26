@@ -10,47 +10,45 @@ class CardListService(final CardListRepository _repository) {
   Future<CardListsDto> load(String accountId) async =>
       CardListsDto(lists: await _repository.load(accountId));
 
-  /// Makes all changes of [request], or none.
+  /// Makes all steps of [request] once, or none.
   Future<ApiResult<CardListsDto>> change(
     String accountId,
     ChangeCardListsRequest request,
   ) async {
-    final changes = request.changes;
-    final problem = _problemWith(changes);
-    if (problem != null) {
-      return Err(ApiError(code: .validationFailed, message: problem));
-    }
-    final (outcome, lists) = await _repository.change(accountId, changes);
-    return switch (outcome) {
-      .saved => Ok(CardListsDto(lists: lists)),
-      .conflict => Err(
-        ApiError(
-          code: .conflict,
-          message: 'Your lists have changed on another device.',
-        ),
+    final lists = switch (_problemWith(request)) {
+      final problem? => Err<CardLists, ApiError>(
+        ApiError(code: .validationFailed, message: problem),
       ),
-      .tooManyCards => Err(
-        ApiError(
-          code: .validationFailed,
-          message: 'Your lists can hold at most $maxListedCards cards.',
+      null => switch (await _repository.change(accountId, request)) {
+        final lists? => Ok<CardLists, ApiError>(lists),
+        null => Err<CardLists, ApiError>(
+          ApiError(
+            code: .validationFailed,
+            message: 'Your lists can hold at most $maxListedCards cards.',
+          ),
         ),
-      ),
+      },
     };
+    return lists.map((lists) => CardListsDto(lists: lists));
   }
 
-  static String? _problemWith(List<CardCountsChange> changes) {
-    if (changes.isEmpty || changes.length > maxCardListChanges) {
+  static String? _problemWith(ChangeCardListsRequest request) {
+    final ChangeCardListsRequest(:id, :steps) = request;
+    if (!ChangeCardListsRequest.idPattern.hasMatch(id)) {
+      return 'The request has no valid id.';
+    }
+    if (steps.isEmpty || steps.length > maxCardListChanges) {
       return 'Change 1 to $maxCardListChanges cards at a time.';
     }
-    if ({for (final c in changes) c.cardId}.length != changes.length) {
+    if ({for (final step in steps) step.cardId}.length != steps.length) {
       return 'Change each card only once.';
     }
-    for (final change in changes) {
-      final problem = checkListedCardId(change.cardId);
+    for (final step in steps) {
+      final problem = checkListedCardId(step.cardId);
       if (problem != null) {
         return problem;
       }
-      if (!change.after.isValid) {
+      if (!step.isValid) {
         return 'A card can have 0 to $maxListedCopies copies.';
       }
     }
