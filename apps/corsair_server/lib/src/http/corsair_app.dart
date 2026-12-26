@@ -8,6 +8,8 @@ import 'package:relic/relic.dart' hide Result;
 
 import '../auth/player_auth_endpoints.dart';
 import '../auth/player_registration_service.dart';
+import '../card_lists/card_list_endpoints.dart';
+import '../card_lists/card_list_service.dart';
 import '../config/corsair_server_config.dart';
 import '../decks/deck_endpoints.dart';
 import '../decks/deck_service.dart';
@@ -31,6 +33,7 @@ RelicApp createCorsairServerApp({
   PlayerRegistrationService? registration,
   ProfileService? profiles,
   DeckService? decks,
+  CardListService? cardLists,
   RoomService? rooms,
   MatchmakingService? matchmaking,
   MatchService? matches,
@@ -89,6 +92,9 @@ RelicApp createCorsairServerApp({
         }
         if (decks != null) {
           registerDeckEndpoints(app, decks, auth);
+        }
+        if (cardLists != null) {
+          registerCardListEndpoints(app, cardLists, auth);
         }
         if (rooms != null) {
           registerRoomEndpoints(app, rooms, auth);

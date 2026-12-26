@@ -8,6 +8,8 @@ import 'package:realm_server_kit/realm_server_kit.dart';
 
 import '../auth/player_invite_repository.dart';
 import '../auth/player_registration_service.dart';
+import '../card_lists/card_list_repository.dart';
+import '../card_lists/card_list_service.dart';
 import '../config/corsair_server_config.dart';
 import '../decks/deck_repository.dart';
 import '../decks/deck_service.dart';
@@ -147,6 +149,11 @@ final class CorsairDatabase._(
     DeckRepository(_pool),
     _catalog,
     clock: _clock,
+  );
+
+  /// The cards that players own, want, and plan to buy.
+  late final CardListService cardLists = CardListService(
+    CardListRepository(_pool),
   );
 
   late final RoomRepository _roomRepository = RoomRepository(_pool);

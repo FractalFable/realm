@@ -83,7 +83,7 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
 
 ## 3. Server Architecture (`corsair_server`)
 
-`apps/corsair_server` is a Relic 2 backend using PostgreSQL 16 with numbered migrations (`0001_player_profiles.sql` through `0005_player_invites.sql` defining `player_profiles`, `player_invites`, `decks`, `rooms`, `matchmaking_queue`, `matches`, and `match_actions`), `Sql.named` bound parameters only, and `realm_auth` session cookies (`HttpOnly`, `Secure`, `SameSite=Strict`).
+`apps/corsair_server` is a Relic 2 backend using PostgreSQL 16 with numbered migrations (`0001_player_profiles.sql` through `0006_card_lists.sql` defining `player_profiles`, `player_invites`, `decks`, `card_lists`, `rooms`, `matchmaking_queue`, `matches`, and `match_actions`), `Sql.named` bound parameters only, and `realm_auth` session cookies (`HttpOnly`, `Secure`, `SameSite=Strict`).
 
 - **Configuration**: `CorsairServerConfig` reads `HOST`, `PORT`, `DATABASE_URL` / `DATABASE_URL_FILE`, `MIGRATIONS_DIR`, `AUTH_MIGRATIONS_DIR`, `PUBLIC_URL`, `TRUST_PROXY`, `CORSAIR_REGISTRATION_MODE` (`open` | `inviteOnly`), `CORSAIR_CARD_PACK_URL`, `BRANDING_DIR` (the folder behind `/branding/`, from which a pack at that address is read), `CORSAIR_RESOURCE_LABEL` (default `Energy`), `CORSAIR_NAME` (default `Corsair`, one line of at most 60 characters), and `CORSAIR_COLOR` (six hexadecimal digits, default `1D4ED8`).
 - **Invites**: while registration is `inviteOnly`, `registerPlayer` needs an `inviteCode`. `corsair_server invite [<n>]` prints links to `/#/invite/<code>`, which work once, for 7 days. `player_invites` keeps only hashes, and a code is used up in the transaction that creates the account.
@@ -91,6 +91,7 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
   - Public & platform: `/api/v1/corsair/config`, `/api/v1/corsair/card-pack`, `/api/v1/bootstrap`, `/api/v1/health`, plus `realm_auth` routes.
   - Players & leaderboard: `POST /api/v1/players/register`, `GET` / `PATCH /api/v1/players/me`, `POST /api/v1/leaderboard` (`getLeaderboard`, `GetLeaderboardRequest` / `LeaderboardResponse` keyed by `QueueMode { casual, ranked }`, limit clamped `1..100`).
   - Decks (server-side `validateDeck`, owner-scoped mutations): `GET` / `POST /api/v1/decks`, `POST /api/v1/decks/delete`.
+  - Card lists: `GET` / `POST /api/v1/card-lists`. `card_lists` holds how many copies of each card a player owns, wants, and plans to buy (`CardLists` in `corsair_core`). A change names the counts that the player saw: another device's change gives `409`, and one that is already in place is taken, so a lost answer can be sent again. Cards need not be in the server's catalog, because players import packs of their own.
   - Rooms: `GET` / `POST /api/v1/rooms`, `POST /api/v1/rooms/join`, `POST /api/v1/rooms/leave`.
   - Matchmaking: `POST /api/v1/matchmaking/enqueue`, `POST /api/v1/matchmaking/cancel`, `GET /api/v1/matchmaking/status`.
   - Active & live matches: `GET /api/v1/matches/live` (`listLiveMatches`), `GET /api/v1/matches/active` (`getMyActiveMatch`).
