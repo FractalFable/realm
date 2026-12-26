@@ -122,12 +122,20 @@ class VaultCubit(
   VaultKeysDto? _keys;
   EncryptedVaultStore? _store;
 
-  /// A vault that was sent, but got no answer. The server may have it, and then
-  /// only this one still knows its recovery key.
+  /// A vault that was sent, but got no answer. The server may have it, or get it
+  /// late, and then only this one still knows its recovery key.
   NewVaultKeys? _unanswered;
+
+  /// Keys from [changeKeys] that were sent, but got no answer, and their
+  /// recovery key if that is new too.
+  ({VaultKeysDto keys, String? recoveryKey})? _unansweredChange;
+  Future<VaultProblem?>? _changing;
 
   /// Asks the server whether there is a vault.
   Future<void> load() async {
+    if (isClosed) {
+      return;
+    }
     emit(const VaultLoading());
     final result = await _repository.fetchKeys();
     if (isClosed) {
@@ -154,49 +162,77 @@ class VaultCubit(
       emit(const VaultMissing(isBusy: true));
       await _letTheScreenDraw();
       final before = _unanswered;
-      final stored = before == null
-          ? const Ok<VaultKeysDto?, ApiError>(null)
-          : await _repository.fetchKeys();
-      final NewVaultKeys made;
-      switch (stored) {
-        case Err(:final error):
-          if (!isClosed) {
-            _noteSignedOut(error);
-            emit(VaultMissing(problem: _problem(error)));
-          }
-          return;
-        case Ok(value: null):
-          made = await VaultKey.create(passphrase);
-        case Ok(value: final keys?) when keys.vaultId == before?.keys.vaultId:
-          // It did arrive. The person may have picked another passphrase since.
-          made = (
-            keys: await before!.key.withPassphrase(keys, passphrase),
-            key: before.key,
-            recoveryKey: before.recoveryKey,
-          );
-        case Ok():
-          await load();
-          return;
-      }
-      final result = await _repository.saveKeys(made.keys);
-      if (isClosed) {
-        made.key.destroy();
-        return;
-      }
-      switch (result) {
-        case Err(:final error):
-          _noteSignedOut(error);
-          if (error.code == .conflict) {
-            await load(); // Another tab was faster, so that vault counts.
-          } else {
-            _unanswered = made;
-            emit(VaultMissing(problem: _problem(error)));
-          }
-        case Ok(value: final keys):
-          _unanswered = null;
-          _enter(keys, made.key, recoveryKey: made.recoveryKey);
+      final made = before ?? await VaultKey.create(passphrase);
+      try {
+        await _send(made, before == null ? null : passphrase);
+      } finally {
+        if (isClosed) {
+          made.key.destroy();
+        }
       }
     }
+  }
+
+  /// Sends the vault that was made, and gives it `otherPassphrase`, because
+  /// the person may have picked another one since the last try.
+  Future<void> _send(NewVaultKeys made, String? otherPassphrase) async {
+    if (isClosed) {
+      return; // Nobody could see its recovery key.
+    }
+    _unanswered = made;
+    var (:problem, :current) = await _save(made.keys);
+    // An earlier try may have arrived after all, even with the next passphrase.
+    if (current?.vaultId == made.keys.vaultId) {
+      problem = null;
+      if (otherPassphrase != null && !isClosed) {
+        final next = await made.key.withPassphrase(current!, otherPassphrase);
+        if (isClosed) {
+          return;
+        }
+        (:problem, :current) = await _save(next);
+      }
+    }
+    if (isClosed) {
+      return;
+    }
+    switch (problem) {
+      case null:
+        _unanswered = null;
+        _enter(current!, made.key, recoveryKey: made.recoveryKey);
+      case .changedElsewhere when current?.vaultId != made.keys.vaultId:
+        _unanswered = null;
+        made.key.destroy();
+        await load(); // Another tab was faster, so that vault counts.
+      case _:
+        emit(const VaultMissing(problem: .unreachable));
+    }
+  }
+
+  /// Saves [next]. Without a clear answer, it looks what the server has now.
+  ///
+  /// The problem is `null` once [next] counts. `current` is what the server
+  /// has, if it said so.
+  Future<({VaultProblem? problem, VaultKeysDto? current})> _save(
+    VaultKeysDto next,
+  ) async {
+    final result = await _repository.saveKeys(next);
+    if (result case Err(:final error)) {
+      _noteSignedOut(error);
+      if (error.code == .unauthorized) {
+        return (problem: VaultProblem.unreachable, current: null);
+      }
+      // A conflict can be about these very keys, from a try that came late.
+      final current = (await _repository.fetchKeys()).valueOrNull;
+      return (
+        problem: current == next
+            ? null
+            : error.code == .conflict
+            ? VaultProblem.changedElsewhere
+            : VaultProblem.unsure,
+        current: current,
+      );
+    }
+    return (problem: null, current: next);
   }
 
   /// Opens the vault.
@@ -260,18 +296,18 @@ class VaultCubit(
       return;
     }
     if (renew != null) {
-      final result = await _repository.saveKeys(await renew(key, keys));
-      switch (result) {
-        case Ok(:final value):
-          keys = value;
-        case Err(:final error):
-          key.destroy();
-          if (!isClosed) {
-            _noteSignedOut(error);
-            emit(VaultLocked(problem: _problem(error)));
-          }
-          return;
+      final next = await renew(key, keys);
+      final (:problem, current: _) = isClosed
+          ? (problem: VaultProblem.unreachable, current: null)
+          : await _save(next);
+      if (problem != null) {
+        key.destroy();
+        if (!isClosed) {
+          emit(VaultLocked(problem: problem));
+        }
+        return;
       }
+      keys = next;
     }
     _enter(keys, key);
   }
@@ -312,6 +348,16 @@ class VaultCubit(
     required String current,
     String? newPassphrase,
     bool newRecoveryKey = false,
+  }) => _changing ??= _changeKeys(
+    current: current,
+    newPassphrase: newPassphrase,
+    newRecoveryKey: newRecoveryKey,
+  ).whenComplete(() => _changing = null);
+
+  Future<VaultProblem?> _changeKeys({
+    required String current,
+    required String? newPassphrase,
+    required bool newRecoveryKey,
   }) async {
     final weak = newPassphrase == null ? null : checkPassphrase(newPassphrase);
     if (weak != null) {
@@ -326,6 +372,11 @@ class VaultCubit(
     if (keys == null) {
       return .changedElsewhere;
     }
+    final passphrase = newPassphrase ?? current;
+    if (await _isRetry(keys, passphrase, newRecoveryKey: newRecoveryKey)) {
+      // Not made anew: the last try may have arrived, or still be on its way.
+      return await _finishChange(_unansweredChange!);
+    }
     final key = current.isEmpty
         ? null
         : await VaultKey.openWithPassphrase(keys, current);
@@ -333,37 +384,69 @@ class VaultCubit(
       return .wrongPassphrase;
     }
     try {
-      final passphrase = newPassphrase ?? current;
-      String? recoveryKey;
-      final VaultKeysDto next;
       if (newRecoveryKey) {
-        final renewed = await key.withNewRecoveryKey(keys, passphrase);
-        next = renewed.keys;
-        recoveryKey = renewed.recoveryKey;
-      } else {
-        next = await key.withPassphrase(keys, passphrase);
+        final next = await key.withNewRecoveryKey(keys, passphrase);
+        return await _finishChange((
+          keys: next.keys,
+          recoveryKey: next.recoveryKey,
+        ));
       }
-      switch (await _repository.saveKeys(next)) {
-        case Err(:final error)
-            when error.code == .conflict || error.code == .unauthorized:
-          _noteSignedOut(error);
-          return _problem(error);
-        case Err() when (await _repository.fetchKeys()).valueOrNull != next:
-          return .unsure;
-        case Err() || Ok():
-          _keys = next;
-          if (recoveryKey != null && !isClosed && state is VaultOpen) {
-            emit(VaultRecoveryKeyShown(recoveryKey));
-          }
-          return null;
-      }
+      return await _finishChange((
+        keys: await key.withPassphrase(keys, passphrase),
+        recoveryKey: null,
+      ));
     } finally {
       key.destroy();
     }
   }
 
+  /// Whether the last change got no answer, still fits on [stored], and is the
+  /// one that the person wants now.
+  Future<bool> _isRetry(
+    VaultKeysDto stored,
+    String passphrase, {
+    required bool newRecoveryKey,
+  }) async {
+    final last = _unansweredChange;
+    if (last == null ||
+        (last.recoveryKey != null) != newRecoveryKey ||
+        last.keys != stored && last.keys.revision != stored.revision + 1) {
+      return false;
+    }
+    final key = await VaultKey.openWithPassphrase(last.keys, passphrase);
+    key?.destroy();
+    return key != null;
+  }
+
+  Future<VaultProblem?> _finishChange(
+    ({VaultKeysDto keys, String? recoveryKey}) change,
+  ) async {
+    if (isClosed) {
+      return .unreachable; // Nobody could see the new recovery key.
+    }
+    _unansweredChange = change;
+    final (:problem, current: _) = await _save(change.keys);
+    if (problem != .unsure) {
+      _unansweredChange = null;
+    }
+    if (problem == null) {
+      _keys = change.keys;
+      if (change.recoveryKey case final recoveryKey? when !isClosed) {
+        emit(VaultRecoveryKeyShown(recoveryKey));
+      }
+    }
+    return problem;
+  }
+
   /// Forgets the key. What was not sent yet stays on this device, encrypted.
+  ///
+  /// It waits for [changeKeys], and does nothing while a recovery key is on the
+  /// screen, because nobody could see that one again.
   Future<void> lock() async {
+    await _changing;
+    if (isClosed || state is VaultRecoveryKeyShown) {
+      return;
+    }
     if (_store case final store?) {
       _store = null;
       emit(const VaultLocked());
@@ -381,6 +464,11 @@ class VaultCubit(
   Future<void> close() async {
     final store = _store;
     _store = null;
+    if (state case VaultMissing(isBusy: false)) {
+      _unanswered?.key.destroy(); // Otherwise [create] does it.
+    }
+    _unanswered = null;
+    _unansweredChange = null;
     await super.close();
     await store?.close();
   }

@@ -86,15 +86,17 @@ void main() {
         'with ${again == _first ? 'the same' : 'another'} '
         'passphrase', () async {
       final cubit = await open();
-      server.losesNextAnswer = true;
+      server.keySaveFails = .late;
       await cubit.create(_first);
       expect(problem(cubit), VaultProblem.unreachable);
+      server.keys = server.late;
       fail(.networkError);
       await cubit.create(again);
       expect(problem(cubit), VaultProblem.unreachable);
       fail(null);
       await cubit.create(again);
       final key = (cubit.state as VaultRecoveryKeyShown).recoveryKey;
+      cubit.confirmRecoveryKey();
       await cubit.lock();
       await cubit.unlock(again);
       expect(cubit.state, isA<VaultOpen>());
@@ -103,6 +105,118 @@ void main() {
       expect(cubit.state, isA<VaultOpen>());
     });
   }
+
+  test('a vault that arrives late is not lost for another one', () async {
+    final cubit = await open();
+    server.keySaveFails = .late;
+    await cubit.create(_first);
+    expect(problem(cubit), VaultProblem.unreachable);
+    final gate = Completer<void>();
+    server.delay = gate.future;
+    final again = cubit.create(_second);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    server.keys = server.late;
+    gate.complete();
+    await again;
+    final key = (cubit.state as VaultRecoveryKeyShown).recoveryKey;
+    cubit.confirmRecoveryKey();
+    await cubit.lock();
+    await cubit.unlock(_second);
+    expect(cubit.state, isA<VaultOpen>());
+    await cubit.lock();
+    await cubit.recover(key, 'third-passphrase');
+    expect(cubit.state, isA<VaultOpen>());
+  });
+
+  test('closing while the vault is made stores none', () async {
+    final cubit = await open();
+    final making = cubit.create(_first);
+    await cubit.close();
+    await making;
+    expect(server.keys, isNull);
+
+    final other = await open();
+    server.keySaveFails = .before;
+    await other.create(_first);
+    final gate = Completer<void>();
+    server.delay = gate.future;
+    final again = other.create(_first);
+    await other.close();
+    gate.complete();
+    await again;
+    expect(server.keys, isNull);
+  });
+
+  test('locking waits until a new recovery key was seen', () async {
+    final (cubit, _) = await setUpVault();
+    final gate = Completer<void>();
+    server.delay = gate.future;
+    final changing = cubit.changeKeys(current: _first, newRecoveryKey: true);
+    final locking = cubit.lock();
+    gate.complete();
+    expect(await changing, isNull);
+    await locking;
+    final key = (cubit.state as VaultRecoveryKeyShown).recoveryKey;
+    await cubit.lock();
+    expect(cubit.state, isA<VaultRecoveryKeyShown>());
+    cubit.confirmRecoveryKey();
+    await cubit.lock();
+    await cubit.recover(key, _second);
+    expect(cubit.state, isA<VaultOpen>());
+  });
+
+  test('the recovery works although the answer got lost', () async {
+    final (cubit, key) = await setUpVault();
+    await cubit.lock();
+    server.keySaveFails = .before;
+    await cubit.recover(key, _second);
+    expect(problem(cubit), VaultProblem.unsure);
+    server.keySaveFails = .afterwards;
+    await cubit.recover(key, _second);
+    expect(cubit.state, isA<VaultOpen>());
+  });
+
+  for (final newRecoveryKey in [false, true]) {
+    test('the next try finds out that the last change worked, '
+        '${newRecoveryKey ? 'with' : 'without'} a recovery key', () async {
+      final (cubit, _) = await setUpVault();
+      Future<VaultProblem?> change() => cubit.changeKeys(
+        current: _first,
+        newPassphrase: _second,
+        newRecoveryKey: newRecoveryKey,
+      );
+      server.keySaveFails = .late;
+      expect(await change(), VaultProblem.unsure);
+      server.keys = server.late;
+      expect(await change(), isNull);
+      if (newRecoveryKey) {
+        final key = (cubit.state as VaultRecoveryKeyShown).recoveryKey;
+        cubit.confirmRecoveryKey();
+        await cubit.lock();
+        await cubit.recover(key, _second);
+      } else {
+        await cubit.lock();
+        await cubit.unlock(_second);
+      }
+      expect(cubit.state, isA<VaultOpen>());
+    });
+  }
+
+  test('after a change without an answer, another one is possible', () async {
+    final (cubit, _) = await setUpVault();
+    server.keySaveFails = .before;
+    await cubit.changeKeys(current: _first, newPassphrase: _second);
+    expect(
+      await cubit.changeKeys(
+        current: _first,
+        newPassphrase: 'third-passphrase',
+      ),
+      isNull,
+    );
+    await cubit.lock();
+    await cubit.unlock('third-passphrase');
+    expect(cubit.state, isA<VaultOpen>());
+  });
 
   test('a second tab does not make a second vault', () async {
     final slow = await open();
