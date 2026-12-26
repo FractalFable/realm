@@ -92,6 +92,26 @@ void main() {
     expect(find.textContaining('could not reach'), findsOneWidget);
   });
 
+  testWidgets('nobody can type while it saves', (tester) async {
+    await pump(tester);
+    await tap(tester, 'category_menu_food');
+    await tap(tester, 'addItem');
+    await type(tester, 'name_sl', 'Juha');
+    await type(tester, 'price', '4.5');
+    final answer = Completer<void>();
+    repository.delay = answer.future;
+    await tester.tap(_key('save_button'));
+    await tester.pump();
+    for (final field in tester.widgetList<EditableText>(
+      find.byType(EditableText),
+    )) {
+      expect(field.focusNode.canRequestFocus, isFalse);
+    }
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(_key('save_button'), findsNothing);
+  });
+
   testWidgets('adds an item, once the form is right', (tester) async {
     await pump(tester);
     await tap(tester, 'category_menu_food');

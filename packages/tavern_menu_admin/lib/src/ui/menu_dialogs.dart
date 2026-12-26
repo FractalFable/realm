@@ -113,26 +113,30 @@ class _SaveDialogState extends State<SaveDialog> {
           width: 480,
           child: Form(
             key: _formKey,
-            child: AbsorbPointer(
-              absorbing: _isBusy,
-              child: Column(
-                mainAxisSize: .min,
-                crossAxisAlignment: .stretch,
-                spacing: 16,
-                children: [
-                  ...widget.fields,
-                  if (error != null)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        strings.explain(error),
-                        key: const ValueKey('tavern_menu_admin_error'),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+            // The first keeps the keyboard out, and the second one taps.
+            child: ExcludeFocus(
+              excluding: _isBusy,
+              child: AbsorbPointer(
+                absorbing: _isBusy,
+                child: Column(
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
+                  spacing: 16,
+                  children: [
+                    ...widget.fields,
+                    if (error != null)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          strings.explain(error),
+                          key: const ValueKey('tavern_menu_admin_error'),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

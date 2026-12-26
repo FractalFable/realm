@@ -138,6 +138,24 @@ void main() {
     expect(find.textContaining('$label: €15.00'), findsOneWidget);
   });
 
+  testWidgets('nobody can type while it saves', (tester) async {
+    await pump(tester);
+    await tap(tester, 'count_button');
+    await type(tester, 'counted_field', '229.50');
+    final answer = Completer<void>();
+    repository.delay = answer.future;
+    await tester.tap(_key('save_button'));
+    await tester.pump();
+    for (final field in tester.widgetList<EditableText>(
+      find.byType(EditableText),
+    )) {
+      expect(field.focusNode.canRequestFocus, isFalse);
+    }
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(_key('count_dialog'), findsNothing);
+  });
+
   testWidgets('counts notes and coins', (tester) async {
     await pump(tester);
     await tap(tester, 'count_button');
