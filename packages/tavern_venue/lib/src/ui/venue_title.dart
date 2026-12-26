@@ -1,9 +1,10 @@
 import 'dart:math';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
-/// The venue's logo, name and tagline, for an [AppBar].
+/// The venue's logo, name and tagline, for a [RealmTopBar].
 class VenueTitle extends StatelessWidget {
   /// Creates a title for [branding].
   const VenueTitle({required this.branding, super.key});
@@ -21,11 +22,7 @@ class VenueTitle extends StatelessWidget {
       children: [
         Text(branding.name, overflow: .ellipsis),
         if (branding.tagline case final tagline?)
-          Text(
-            tagline,
-            overflow: .ellipsis,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+          Text(tagline, overflow: .ellipsis, style: context.texts.small),
       ],
     ),
   );

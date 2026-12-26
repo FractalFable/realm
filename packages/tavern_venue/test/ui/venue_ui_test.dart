@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -101,12 +101,14 @@ void main() {
       tagline: 'Good food and drinks',
     );
     await tester.pumpWidget(
-      MaterialApp(
+      RealmApp(
+        title: 'Example Realm',
         key: UniqueKey(),
-        theme: buildRealmTheme(branding, brightness: brightness),
-        home: Scaffold(
-          appBar: AppBar(title: VenueTitle(branding: branding)),
-          body: BlocProvider.value(
+        branding: branding,
+        brightness: brightness,
+        home: RealmPage(
+          topBar: RealmTopBar(title: VenueTitle(branding: branding)),
+          child: BlocProvider.value(
             value: cubit,
             child: OpeningHoursButton(
               languageCode: language,
@@ -250,7 +252,8 @@ void main() {
 
   testWidgets('a logo that does not load leaves the name', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      RealmApp(
+        title: 'Example Realm',
         home: VenueTitle(
           branding: VenueBranding(
             name: 'Example Venue',
@@ -274,9 +277,10 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.runAsync(() async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            appBar: AppBar(
+        RealmApp(
+          title: 'Example Realm',
+          home: RealmPage(
+            topBar: RealmTopBar(
               title: VenueTitle(
                 branding: VenueBranding(
                   name: 'Example Venue',
@@ -285,9 +289,13 @@ void main() {
                 ),
               ),
               actions: [
-                TextButton(onPressed: () {}, child: const Text('Slovenščina')),
+                RealmButton.quiet(
+                  onPressed: () {},
+                  child: const Text('Slovenščina'),
+                ),
               ],
             ),
+            child: const SizedBox.shrink(),
           ),
         ),
       );
@@ -314,18 +322,20 @@ void main() {
         repository: FakeVenueRepository(
           bootstraps: [Future.value(Err(_offline)), answer.future],
         ),
-        builder: (_, bootstrap) =>
-            MaterialApp(home: Text(bootstrap.branding.name)),
+        builder: (_, bootstrap) => RealmApp(
+          title: 'Example Realm',
+          home: Text(bootstrap.branding.name),
+        ),
       ),
     );
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(RealmSpinner), findsOneWidget);
     // A navigator would reset the address, and the app could not open a link.
     expect(find.byType(Navigator), findsNothing);
     await tester.pumpAndSettle();
     expect(find.text('We could not reach the server.'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tavern_venue_retry_button')));
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(RealmSpinner), findsOneWidget);
     answer.complete(
       Ok(
         VenueBootstrap(
@@ -357,8 +367,10 @@ void main() {
             for (final name in ['First', 'Second']) Future.value(named(name)),
           ],
         ),
-        builder: (_, bootstrap) =>
-            MaterialApp(home: Text(bootstrap.branding.name)),
+        builder: (_, bootstrap) => RealmApp(
+          title: 'Example Realm',
+          home: Text(bootstrap.branding.name),
+        ),
       ),
     );
     await tester.pumpAndSettle();

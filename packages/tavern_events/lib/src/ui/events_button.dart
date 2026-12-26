@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/events_cubit.dart';
@@ -43,17 +44,15 @@ class _EventsButtonState extends State<EventsButton> with EveryMinute {
     }
     return Semantics(
       identifier: 'tavern_events_button',
-      child: TextButton.icon(
+      child: RealmButton.quiet(
         key: const ValueKey('tavern_events_button'),
-        icon: Icon(
-          hasEvents ? Icons.celebration_outlined : Icons.photo_library_outlined,
-        ),
-        label: Text(switch ((hasEvents, hasPhotos)) {
+        icon: Icon(hasEvents ? RealmIcons.confetti : RealmIcons.images),
+        onPressed: _open,
+        child: Text(switch ((hasEvents, hasPhotos)) {
           (true, true) => strings.eventsAndPhotos,
           (true, false) => strings.events,
           _ => strings.photos,
         }),
-        onPressed: _open,
       ),
     );
   }
@@ -63,7 +62,7 @@ class _EventsButtonState extends State<EventsButton> with EveryMinute {
     unawaited(context.read<EventsCubit>().load());
     Navigator.push(
       context,
-      MaterialPageRoute<void>(
+      RealmPageRoute<void>(
         builder: (_) =>
             EventsPage(languageCode: widget.languageCode, clock: widget.clock),
       ),

@@ -44,10 +44,13 @@ class CheckMark extends StatelessWidget {
 /// How one of a few choices looks.
 class RadioMark extends StatelessWidget {
   /// Creates the picture of a choice.
-  const RadioMark({required this.isOn, super.key});
+  const RadioMark({required this.isOn, super.key, this.isEnabled = true});
 
   /// Whether it is chosen.
   final bool isOn;
+
+  /// Whether people can choose it.
+  final bool isEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -58,9 +61,9 @@ class RadioMark extends StatelessWidget {
       height: 24,
       decoration: BoxDecoration(
         shape: .circle,
-        color: colors.surface,
+        color: isEnabled ? colors.surface : colors.sunken,
         border: Border.all(
-          color: isOn ? colors.brand : colors.lineStrong,
+          color: isOn && isEnabled ? colors.brand : colors.lineStrong,
           width: isOn ? 7 : 1.5,
         ),
       ),

@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -65,11 +66,11 @@ class _OpeningHoursButtonState extends State<OpeningHoursButton> {
     final strings = VenueStrings.fromCode(widget.languageCode);
     return Semantics(
       identifier: 'tavern_venue_hours_button',
-      child: TextButton.icon(
+      child: RealmButton.quiet(
         key: const ValueKey('tavern_venue_hours_button'),
-        icon: const Icon(Icons.schedule),
-        label: Text(_label(hours, strings, widget.clock())),
-        onPressed: () => showDialog<void>(
+        icon: const Icon(RealmIcons.clock),
+        child: Text(_label(hours, strings, widget.clock())),
+        onPressed: () => showRealmDialog<void>(
           context: context,
           builder: (_) => _HoursDialog(
             hours: hours,
@@ -140,9 +141,8 @@ class _HoursDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final today = DateTime.utc(now.year, now.month, now.day);
     final upcoming = _upcoming(hours, now);
-    return AlertDialog(
+    return RealmDialog(
       key: const ValueKey('tavern_venue_hours_dialog'),
-      scrollable: true,
       title: Text(strings.title),
       content: Column(
         crossAxisAlignment: .start,
@@ -160,10 +160,7 @@ class _HoursDialog extends StatelessWidget {
               padding: const EdgeInsets.only(top: 16, bottom: 4),
               child: Semantics(
                 header: true,
-                child: Text(
-                  strings.specialDays,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
+                child: Text(strings.specialDays, style: context.texts.name),
               ),
             ),
           for (final day in upcoming)
@@ -178,7 +175,7 @@ class _HoursDialog extends StatelessWidget {
       actions: [
         Semantics(
           identifier: 'tavern_venue_hours_close_button',
-          child: TextButton(
+          child: RealmButton.quiet(
             key: const ValueKey('tavern_venue_hours_close_button'),
             onPressed: () => Navigator.pop(context),
             child: Text(strings.done),
@@ -204,10 +201,8 @@ class _HoursRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final style = textTheme.bodyMedium?.copyWith(
-      fontWeight: isToday ? .bold : null,
-    );
+    final texts = context.texts;
+    final style = texts.body.copyWith(fontWeight: isToday ? .bold : null);
     return MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
@@ -220,8 +215,7 @@ class _HoursRow extends StatelessWidget {
                 crossAxisAlignment: .start,
                 children: [
                   Text(label, style: style),
-                  if (note case final note?)
-                    Text(note, style: textTheme.bodySmall),
+                  if (note case final note?) Text(note, style: texts.small),
                 ],
               ),
             ),

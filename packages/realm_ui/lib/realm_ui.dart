@@ -1,6 +1,7 @@
 export 'src/art/dragon.dart' show SleepingDragon;
 export 'src/art/forest.dart' show ForestScene;
 export 'src/countdown.dart' show Countdown;
+export 'src/english_date.dart';
 export 'src/focus_ring.dart' show FocusRing;
 export 'src/icons/realm_icons.dart';
 export 'src/labels.dart';

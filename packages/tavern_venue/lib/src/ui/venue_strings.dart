@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 /// This package's texts. They move to `realm_l10n` once that package exists.
@@ -149,7 +149,7 @@ enum VenueStrings {
 
   /// Writes [date] the way this language does.
   String date(DateTime date) => switch (this) {
-    .en => const DefaultMaterialLocalizations().formatShortDate(date),
+    .en => date.englishShort,
     .sl => '${date.day}. ${date.month}. ${date.year}',
     .de => '${date.day}.${date.month}.${date.year}',
     .it => '${date.day}/${date.month}/${date.year}',

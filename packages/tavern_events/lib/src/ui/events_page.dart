@@ -1,7 +1,8 @@
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/events_cubit.dart';
@@ -41,14 +42,14 @@ class _EventsPageState extends State<EventsPage> with EveryMinute {
     final now = widget.clock();
     final events = upcoming(all, now);
     final galleries = all?.galleries ?? const <GalleryDto>[];
-    return Scaffold(
-      appBar: AppBar(
+    return RealmPage(
+      topBar: RealmTopBar(
         leading: Semantics(
           identifier: 'tavern_events_back_button',
-          child: IconButton(
+          child: RealmIconButton(
             key: const ValueKey('tavern_events_back_button'),
             tooltip: strings.back,
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(RealmIcons.arrowLeft),
             onPressed: () => Navigator.pop(context),
           ),
         ),
@@ -58,7 +59,7 @@ class _EventsPageState extends State<EventsPage> with EveryMinute {
           _ => strings.eventsAndPhotos,
         }),
       ),
-      body: events.isEmpty && galleries.isEmpty
+      child: events.isEmpty && galleries.isEmpty
           ? Center(child: Text(strings.nothing))
           : LayoutBuilder(
               builder: (context, constraints) => CustomScrollView(
@@ -105,7 +106,7 @@ class _EventsPageState extends State<EventsPage> with EveryMinute {
           padding: const EdgeInsets.only(top: 24, bottom: 12),
           child: Semantics(
             header: true,
-            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+            child: Text(title, style: context.texts.heading),
           ),
         ),
       ),
@@ -142,11 +143,8 @@ class _EventCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final title = event.title.resolve(languageCode);
-    return Card.outlined(
-      margin: .zero,
-      clipBehavior: .antiAlias,
+    return RealmCard(
       child: Column(
         crossAxisAlignment: .stretch,
         children: [
@@ -170,13 +168,13 @@ class _EventCard extends StatelessWidget {
               children: [
                 Text(
                   time,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.primary,
+                  style: context.texts.label.copyWith(
+                    color: context.colors.brand,
                   ),
                 ),
                 Semantics(
                   header: true,
-                  child: Text(title, style: theme.textTheme.titleLarge),
+                  child: Text(title, style: context.texts.heading),
                 ),
                 if (event.description case final description?)
                   Text(description.resolve(languageCode)),
@@ -209,30 +207,37 @@ class _PhotoButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = EventsStrings.fromCode(languageCode);
     final id = photos[index].id;
-    return Semantics(
-      identifier: 'tavern_events_photo_$id',
-      label: strings.photo(title, index + 1, photos.length),
-      button: true,
-      child: Material(
-        clipBehavior: .antiAlias,
-        borderRadius: .circular(isSmall ? 8 : 0),
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: InkWell(
+    return MergeSemantics(
+      child: Semantics(
+        identifier: 'tavern_events_photo_$id',
+        label: strings.photo(title, index + 1, photos.length),
+        child: RealmPressable.builder(
           key: ValueKey('tavern_events_photo_$id'),
-          onTap: () => showPhotos(
+          onPressed: () => showPhotos(
             context,
             title: title,
             photos: photos,
             first: index,
             languageCode: languageCode,
           ),
-          child: Ink.image(
-            image: NetworkImage(
-              '${context.read<EventsCubit>().photoUrl(id, isSmall: isSmall)}',
+          builder: (context, states) => PressTint(
+            states: states,
+            corners: isSmall ? Leaf.small : .zero,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: context.colors.sunken,
+                borderRadius: isSmall ? Leaf.small : null,
+                image: DecorationImage(
+                  image: NetworkImage(
+                    '${context.read<EventsCubit>().photoUrl(id, isSmall: isSmall)}',
+                  ),
+                  fit: .cover,
+                  // The label stays, and the color behind it.
+                  onError: (_, _) {},
+                ),
+              ),
+              child: const SizedBox.expand(),
             ),
-            fit: .cover,
-            // The label stays, and the color behind it.
-            onImageError: (_, _) {},
           ),
         ),
       ),

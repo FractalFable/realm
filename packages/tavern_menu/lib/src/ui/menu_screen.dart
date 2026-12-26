@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -21,13 +22,13 @@ class MenuScreen extends StatelessWidget {
   Widget build(BuildContext context) => BlocBuilder<MenuCubit, MenuState>(
     builder: (context, state) => switch (state) {
       MenuLoading() => Center(
-        child: CircularProgressIndicator(semanticsLabel: language.loading),
+        child: RealmSpinner(semanticsLabel: language.loading),
       ),
       MenuFailure() => _Message(
         text: language.failed,
         action: Semantics(
           identifier: 'tavern_menu_retry_button',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('tavern_menu_retry_button'),
             onPressed: context.read<MenuCubit>().load,
             child: Text(language.retry),
@@ -60,11 +61,7 @@ class _Message extends StatelessWidget {
         mainAxisSize: .min,
         spacing: 16,
         children: [
-          Text(
-            text,
-            textAlign: .center,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+          Text(text, textAlign: .center, style: context.texts.name),
           ?action,
         ],
       ),
@@ -99,10 +96,7 @@ class _MenuList extends StatelessWidget {
             // Also without a filter: the venue may not have entered allergens.
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                language.askStaff,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              child: Text(language.askStaff, style: context.texts.small),
             ),
             if (categories.isEmpty) _Message(text: language.allHidden),
             for (final category in categories) ...[
@@ -112,7 +106,7 @@ class _MenuList extends StatelessWidget {
                   header: true,
                   child: Text(
                     category.name.resolve(language.name),
-                    style: Theme.of(context).textTheme.headlineSmall,
+                    style: context.texts.heading,
                   ),
                 ),
               ),
@@ -146,12 +140,12 @@ class _AllergenFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     return Column(
       crossAxisAlignment: .start,
       spacing: 8,
       children: [
-        Text(language.avoid, style: textTheme.titleSmall),
+        Text(language.avoid, style: texts.name),
         Wrap(
           spacing: 8,
           runSpacing: 4,
@@ -159,12 +153,12 @@ class _AllergenFilter extends StatelessWidget {
             for (final allergen in state.menuAllergens)
               Semantics(
                 identifier: 'tavern_menu_avoid_${allergen.name}',
-                child: FilterChip(
+                child: RealmChip(
                   key: ValueKey('tavern_menu_avoid_${allergen.name}'),
-                  label: Text(allergen.label.resolve(language.name)),
                   selected: state.avoided.contains(allergen),
                   onSelected: (_) =>
                       context.read<MenuCubit>().toggleAvoided(allergen),
+                  child: Text(allergen.label.resolve(language.name)),
                 ),
               ),
           ],
@@ -192,11 +186,9 @@ class _MenuItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
-    final muted = colorScheme.onSurfaceVariant;
-    final titleStyle = textTheme.titleMedium?.copyWith(
-      color: isAvailable ? null : muted,
-    );
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
+    final muted = colors.inkSoft;
+    final titleStyle = texts.name.copyWith(color: isAvailable ? null : muted);
     final allergens = _names(item.allergens);
     return MergeSemantics(
       child: Padding(
@@ -224,19 +216,19 @@ class _MenuItemTile extends StatelessWidget {
             if (item.description case final description?)
               Text(
                 description.resolve(language.name),
-                style: textTheme.bodyMedium?.copyWith(color: muted),
+                style: texts.body.copyWith(color: muted),
               ),
             if (allergens.isNotEmpty)
               Text(
                 '${language.contains}: $allergens',
-                style: textTheme.bodySmall?.copyWith(color: muted),
+                style: texts.small.copyWith(color: muted),
               ),
             for (final group in groups)
               if (group.options.any((option) => option.isAvailable))
                 Text(
                   '${group.name.resolve(language.name)}: '
                   '${group.options.where((o) => o.isAvailable).map(_option).join(', ')}',
-                  style: textTheme.bodySmall?.copyWith(color: muted),
+                  style: texts.small.copyWith(color: muted),
                 ),
           ],
         ),

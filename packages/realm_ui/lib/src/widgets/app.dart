@@ -17,7 +17,8 @@ class RealmApp extends StatelessWidget {
     this.locale,
     this.localizationsDelegates,
     this.supportedLocales = const [Locale('en')],
-  }) : routerConfig = null;
+  }) : routerConfig = null,
+       still = null;
 
   /// Creates an app whose pages have addresses.
   const RealmApp.router({
@@ -29,13 +30,31 @@ class RealmApp extends StatelessWidget {
     this.locale,
     this.localizationsDelegates,
     this.supportedLocales = const [Locale('en')],
-  }) : home = null;
+  }) : home = null,
+       still = null;
+
+  /// Creates an app that only shows [still], such as while the real app is not
+  /// known. It has no pages, so it leaves the address of the browser alone.
+  const RealmApp.still({
+    required Widget this.still,
+    super.key,
+    this.title = '',
+    this.branding,
+    this.brightness,
+    this.locale,
+    this.localizationsDelegates,
+    this.supportedLocales = const [Locale('en')],
+  }) : home = null,
+       routerConfig = null;
 
   /// The name of the app, such as for the tab of the browser.
   final String title;
 
   /// The first page.
   final Widget? home;
+
+  /// All that the app shows, without pages.
+  final Widget? still;
 
   /// Finds the page for an address.
   final RouterConfig<Object>? routerConfig;
@@ -102,10 +121,12 @@ class RealmApp extends StatelessWidget {
         title: title,
         color: color,
         debugShowCheckedModeBanner: false,
-        pageRouteBuilder: <T>(settings, builder) =>
-            RealmPageRoute<T>(settings: settings, builder: builder),
+        pageRouteBuilder: home == null
+            ? null
+            : <T>(settings, builder) =>
+                  RealmPageRoute<T>(settings: settings, builder: builder),
         home: home,
-        builder: _frame,
+        builder: (context, child) => _frame(context, child ?? still),
         locale: locale,
         localizationsDelegates: localizationsDelegates,
         supportedLocales: supportedLocales,
