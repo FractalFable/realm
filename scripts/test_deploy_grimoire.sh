@@ -12,7 +12,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 folder="$root/deploy/grimoire"
 [[ "${1:-}" != --release ]] || folder="${2:?--release needs a folder}"
-cd "$folder"
+cd "$folder" # Anywhere with --release, so scripts are at $root, not at ../../scripts.
 
 fail() { echo "DEPLOY_FAILED: $*" >&2; exit 1; }
 
@@ -44,7 +44,7 @@ trap clean_up EXIT
 trap 'echo "DEPLOY_FAILED: line $LINENO" >&2' ERR
 
 # Without Docker, so that a mistake in it shows first.
-node ../../scripts/test_offline_worker.mjs
+node "$root/scripts/test_offline_worker.mjs"
 
 ./init.sh
 

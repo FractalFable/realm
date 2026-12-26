@@ -50,7 +50,8 @@ const address = `http://127.0.0.1:${server.address().port}/`;
 
 const browser = await chromium.launch({ channel: process.env.PREVIEW_CHANNEL });
 try {
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  let page = await context.newPage();
   const open = async (title) => {
     const start = Date.now();
     const response = await page.goto(address);
@@ -60,6 +61,12 @@ try {
     return { seconds: (Date.now() - start) / 1000, rules: response.headers()['x-rules'] };
   };
   const has = (path) => page.evaluate(async (path) => Boolean(await caches.match(path)), path);
+  // Not page.waitForFunction, which takes the promise of an async check for a yes.
+  const until = async (check, problem) => {
+    for (const end = Date.now() + 30000; !(await check()); await page.waitForTimeout(50)) {
+      assert(Date.now() < end, problem);
+    }
+  };
   const load = (path) => page.evaluate((path) => fetch(path).then((r) => r.text(), () => 'failed'), path);
 
   await open('start one main one');
@@ -80,10 +87,13 @@ try {
   const { seconds } = await open('start one main one');
   assert(seconds < 6, `a server that hangs took ${seconds} s`);
 
-  server.closeAllConnections(); // Ends the update that waits.
+  // Ends the update that waits. The next page would still share it.
+  state = 'up';
+  server.closeAllConnections();
+  await until(() => page.evaluate(async () => !(await navigator.locks.query()).held.length), 'an update never ends');
+  await page.waitForTimeout(100);
 
   // A new version is there at once, and so are new rules without one.
-  state = 'up';
   const [old] = Object.keys(files);
   files = build('two');
   await open('start two main two');
@@ -106,7 +116,7 @@ try {
   files = build('four');
   slow = Object.keys(files)[0];
   await open('start three main three');
-  await page.waitForFunction(async (file) => Boolean(await caches.match(file)), slow, { timeout: 9000 });
+  await until(() => has(slow), 'an update that takes long never ends');
   await page.waitForTimeout(300);
   assert.equal(await load('canvaskit/canvaskit.wasm'), 'renderer three', 'the page mixes two versions');
   await open('start four main four');
@@ -128,20 +138,30 @@ try {
   files = build('six', `${worker}\n// Changed.`);
   slow = Object.keys(files)[0];
   await open('start four main four');
-  while ((await current()) === before) await page.waitForTimeout(50);
+  await until(async () => (await current()) !== before, 'the old worker does not update');
   state = 'gone';
   server.closeAllConnections();
   await open('start six main six');
 
-  // The new worker takes over a page that the old one has opened.
+  // A new worker leaves the open pages to the old one, which updates the app too.
+  const six = await current();
   state = 'up';
   files = build('seven', `${worker}\n// Changed again.`);
   slow = Object.keys(files)[0];
   await open('start six main six');
-  await page.evaluate(() => new Promise((done) => navigator.serviceWorker.addEventListener('controllerchange', done)));
+  const waits = () => page.evaluate(async () => {
+    const { installing, waiting } = await navigator.serviceWorker.getRegistration();
+    return Boolean(!installing && waiting);
+  });
+  await until(async () => (await current()) !== six && (await waits()), 'no new worker waits: it took over while a page was open');
   assert.equal(await load('canvaskit/canvaskit.wasm'), 'renderer six', 'a new worker mixes two versions');
   slow = null;
   await open('start seven main seven');
+  assert(await waits(), 'a new worker took over when a page was opened again');
+  await page.close();
+  page = await context.newPage();
+  await open('start seven main seven');
+  assert(!(await waits()), 'a new worker never takes over');
 
   // An older server without a list: the browser must not stay with this version.
   files = build('older');
