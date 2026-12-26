@@ -40,5 +40,7 @@ void registerOpeningHoursEndpoints(
       changeSpecialDays,
       admin,
       (_, _, body) => done(hours.changeSpecialDays(body)),
+      // Two months of days, each with a reason in every language.
+      maxBodyBytes: 256 * 1024,
     );
 }

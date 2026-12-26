@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_texts/tavern_texts.dart';
 
 import '../cubit/trivia_questions_cubit.dart';
 import 'trivia_host_controls.dart';
@@ -14,41 +15,33 @@ import 'trivia_host_strings.dart';
 /// Needs a [TriviaQuestionsCubit] above [context].
 Future<void> editQuestion(BuildContext context, {TriviaQuestionDto? question}) {
   final cubit = context.read<TriviaQuestionsCubit>();
+  final languages = languagesOf([
+    if (cubit.state case TriviaQuestionsReady(:final all))
+      for (final question in all.questions) question.text,
+  ]);
   return showDialog(
     context: context,
     barrierDismissible: false, // A stray tap would lose what is typed.
-    builder: (_) => _QuestionForm(question: question, send: cubit.save),
+    builder: (_) => _QuestionForm(
+      question: question,
+      languages: languages,
+      send: cubit.save,
+    ),
   );
-}
-
-/// One text in every language, while someone edits it.
-typedef _Editors = Map<String, TextEditingController>;
-
-const _languages = ['en', 'sl'];
-
-_Editors _edit(LocalizedText? text) => {
-  for (final language in _languages)
-    language: TextEditingController(text: text?.translations[language]),
-};
-
-extension on _Editors {
-  String typed(String language) => this[language]!.text.trim();
-
-  bool get isBlank => _languages.every((language) => typed(language).isEmpty);
-
-  LocalizedText get value => LocalizedText({
-    for (final language in _languages)
-      if (typed(language) case final text when text.isNotEmpty) language: text,
-  });
 }
 
 /// It stays open until the server has saved the question, so that a lost
 /// connection loses nobody's typing, or until the server no longer accepts the
 /// person, because the app then takes them elsewhere.
 class _QuestionForm extends StatefulWidget {
-  const _QuestionForm({required this.question, required this.send});
+  const _QuestionForm({
+    required this.question,
+    required this.languages,
+    required this.send,
+  });
 
   final TriviaQuestionDto? question;
+  final Set<GuestLanguage> languages;
   final Future<ApiResult<void>> Function(SaveTriviaQuestionRequest request)
   send;
 
@@ -58,10 +51,11 @@ class _QuestionForm extends StatefulWidget {
 
 class _QuestionFormState extends State<_QuestionForm> {
   final _formKey = GlobalKey<FormState>();
-  late final _text = _edit(widget.question?.text);
+  late final _languages = {...widget.languages};
+  late final _text = TextEditors(widget.question?.text);
   late final _answers = [
     for (var i = 0; i < maxTriviaAnswers; i++)
-      _edit(widget.question?.answers.elementAtOrNull(i)),
+      TextEditors(widget.question?.answers.elementAtOrNull(i)),
   ];
   late int? _correct = widget.question?.correct;
   bool _isBusy = false;
@@ -70,9 +64,7 @@ class _QuestionFormState extends State<_QuestionForm> {
   @override
   void dispose() {
     for (final editors in [_text, ..._answers]) {
-      for (final controller in editors.values) {
-        controller.dispose();
-      }
+      editors.dispose();
     }
     super.dispose();
   }
@@ -87,11 +79,17 @@ class _QuestionFormState extends State<_QuestionForm> {
     });
     // Without the empty ones, the right one can move up.
     final answers = _answers.where((answer) => !answer.isBlank).toList();
+    // The question and its answers have to be in the same languages. So one that
+    // no field shows can stay only until there is an answer without it.
+    final others = answers.fold(
+      _text.otherLanguages,
+      (others, answer) => others.intersection(answer.otherLanguages),
+    );
     final result = await widget.send(
       .new(
         id: widget.question?.id,
-        text: _text.value,
-        answers: [for (final answer in answers) answer.value],
+        text: _text.valueWith(others)!,
+        answers: [for (final answer in answers) answer.valueWith(others)!],
         correct: answers.indexOf(_answers[_correct!]),
       ),
     );
@@ -120,7 +118,11 @@ class _QuestionFormState extends State<_QuestionForm> {
         : _checkLine(strings, text, maxTriviaQuestionLength);
   }
 
-  String? _checkAnswer(TriviaHostStrings strings, int index, String language) {
+  String? _checkAnswer(
+    TriviaHostStrings strings,
+    int index,
+    GuestLanguage language,
+  ) {
     final text = _answers[index].typed(language);
     final hasQuestion = _text.typed(language).isNotEmpty;
     if (text.isEmpty) {
@@ -198,15 +200,20 @@ class _QuestionFormState extends State<_QuestionForm> {
     crossAxisAlignment: .stretch,
     spacing: 16,
     children: [
-      Text(strings.twoLanguages),
-      for (final language in _languages)
+      Text(strings.sameLanguages),
+      for (final language in GuestLanguage.values.where(_languages.contains))
         _field(
-          'question_$language',
+          'question_${language.name}',
           strings.question(language),
-          _text[language]!,
+          _text.byLanguage[language]!,
           maxLines: 4,
           validator: (text) => _checkText(strings, text),
         ),
+      MoreLanguages(
+        prefix: 'tavern_trivia_host',
+        shown: _languages,
+        onAdd: (language) => setState(() => _languages.add(language)),
+      ),
       FormField<int>(
         initialValue: _correct,
         validator: (index) => index == null || _answers[index].isBlank
@@ -252,11 +259,13 @@ class _QuestionFormState extends State<_QuestionForm> {
         child: Column(
           spacing: 8,
           children: [
-            for (final language in _languages)
+            for (final language in GuestLanguage.values.where(
+              _languages.contains,
+            ))
               _field(
-                'answer_${index}_$language',
+                'answer_${index}_${language.name}',
                 strings.answer(index + 1, language),
-                _answers[index][language]!,
+                _answers[index].byLanguage[language]!,
                 validator: (_) => _checkAnswer(strings, index, language),
               ),
           ],

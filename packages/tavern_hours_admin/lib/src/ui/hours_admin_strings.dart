@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_texts/tavern_texts.dart';
 
 /// This package's texts. They move to `realm_l10n` once that package exists.
 enum HoursAdminStrings {
@@ -21,8 +22,6 @@ enum HoursAdminStrings {
     editSpecialDay: 'Change special day',
     firstDay: 'First day',
     lastDay: 'Last day',
-    noteEn: 'Reason in English (optional)',
-    noteSl: 'Reason in Slovenian (optional)',
     isOpen: 'Open',
     opens: 'From',
     closes: 'To',
@@ -63,8 +62,6 @@ enum HoursAdminStrings {
     editSpecialDay: 'Spremeni posebni dan',
     firstDay: 'Prvi dan',
     lastDay: 'Zadnji dan',
-    noteEn: 'Razlog v angleščini (neobvezno)',
-    noteSl: 'Razlog v slovenščini (neobvezno)',
     isOpen: 'Odprto',
     opens: 'Od',
     closes: 'Do',
@@ -106,8 +103,6 @@ enum HoursAdminStrings {
     required this.editSpecialDay,
     required this.firstDay,
     required this.lastDay,
-    required this.noteEn,
-    required this.noteSl,
     required this.isOpen,
     required this.opens,
     required this.closes,
@@ -144,8 +139,6 @@ enum HoursAdminStrings {
   final String editSpecialDay;
   final String firstDay;
   final String lastDay;
-  final String noteEn;
-  final String noteSl;
   final String isOpen;
   final String opens;
   final String closes;
@@ -178,6 +171,15 @@ enum HoursAdminStrings {
 
   /// The name of [day].
   String weekday(Weekday day) => weekdays[day.index];
+
+  /// Label of the reason in [language].
+  String noteIn(GuestLanguage language) {
+    final within = LanguageStrings.values.byName(name).within(language);
+    return switch (this) {
+      en => 'Reason $within (optional)',
+      sl => 'Razlog $within (neobvezno)',
+    };
+  }
 
   /// Writes [date], such as `Friday, Dec 25, 2026`.
   String date(DateTime date) => '${weekday(Weekday.of(date))}, ${_date(date)}';

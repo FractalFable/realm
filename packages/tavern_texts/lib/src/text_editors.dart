@@ -36,13 +36,25 @@ class TextEditors {
   /// What is typed in [language], without spaces around it.
   String typed(GuestLanguage language) => byLanguage[language]!.text.trim();
 
+  /// The languages of the text that no form shows.
+  Set<String> get otherLanguages => _others.keys.toSet();
+
+  /// Whether every field is empty. There can still be a text in one of the
+  /// [otherLanguages].
+  bool get isBlank =>
+      GuestLanguage.values.every((language) => typed(language).isEmpty);
+
   /// The text now, or `null` if there is none in any language.
-  LocalizedText? get value {
+  LocalizedText? get value => valueWith(otherLanguages);
+
+  /// Like [value], but of the [otherLanguages] only with those in [others].
+  LocalizedText? valueWith(Set<String> others) {
     final translations = {
       for (final language in GuestLanguage.values)
         if (typed(language) case final text when text.isNotEmpty)
           language.name: text,
-      ..._others,
+      for (final MapEntry(:key, :value) in _others.entries)
+        if (others.contains(key)) key: value,
     };
     return translations.isEmpty ? null : LocalizedText(translations);
   }

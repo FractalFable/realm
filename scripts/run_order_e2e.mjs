@@ -818,6 +818,8 @@ async function changeHours(browser, guestUrl, staff) {
   await staff.sees('09:00–23:30');
   await staff.tap('tavern_hours_admin_add_button');
   await staff.type('tavern_hours_admin_note_en_field', 'Private party');
+  await staff.tap('tavern_hours_admin_add_de');
+  await staff.type('tavern_hours_admin_note_de_field', 'Geschlossene Gesellschaft');
   await page.screenshot({ path: join(outDir, 'hours_special_day.png') });
   await staff.tap('tavern_hours_admin_save_button');
   await staff.sees('Private party');
