@@ -4,14 +4,21 @@
 # with Playwright, and ports 80 and 443. Everything it creates is gone afterwards.
 #
 #   ./scripts/test_deploy.sh [--no-build]
+#   ./scripts/test_deploy.sh --release <folder>
+#
+# The second one tests an unpacked release (scripts/release_bundle.py) instead of
+# deploy/tavern. Its images have to be on this computer already.
 set -euo pipefail
-cd "$(dirname "$0")/../deploy/tavern"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+folder="$root/deploy/tavern"
+[[ "${1:-}" != --release ]] || folder="${2:?--release needs a folder}"
+cd "$folder"
 
 fail() { echo "DEPLOY_FAILED: $*" >&2; exit 1; }
 
 # These would belong to a real installation, which this must not touch.
 for path in .env secrets backups branding import; do
-  [[ ! -e "$path" ]] || fail "deploy/tavern/$path is already there"
+  [[ ! -e "$path" ]] || fail "$folder/$path is already there"
 done
 export COMPOSE_PROJECT_NAME=tavern_test
 export DOMAIN=localhost
@@ -49,16 +56,21 @@ ports = [{**port, "host_ip": "127.0.0.1"} for port in ports]
 print("services: {caddy: {ports: !override", json.dumps(ports), "}}")
 ' > "$local_ports"
 export COMPOSE_FILE="compose.yaml:$local_ports"
-[[ "${1:-}" == --no-build ]] || docker compose build --quiet
+case "${1:-}" in
+  --no-build) ;;
+  # Not downloaded: a release is tested before anybody can get it.
+  --release) docker compose config --images | grep "^ghcr.io/" | xargs docker image inspect > /dev/null ;;
+  *) docker compose build --quiet ;;
+esac
 docker compose up --detach --no-build --wait --wait-timeout 120
 
 # The example venue, with a logo of its own.
 mkdir import
-cp ../../apps/tavern_server/example/menu.json import/
+cp "$root/apps/tavern_server/example/menu.json" import/
 base64 -d > branding/logo.png <<< iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
-python3 - << 'PY'
-import json
-venue = json.load(open("../../apps/tavern_server/example/example_venue.json"))
+python3 - "$root" << 'PY'
+import json, sys
+venue = json.load(open(f"{sys.argv[1]}/apps/tavern_server/example/example_venue.json"))
 venue["branding"]["logoUrl"] = "https://localhost/branding/logo.png"
 json.dump(venue, open("import/example_venue.json", "w"))
 PY
@@ -73,7 +85,7 @@ for wanted in "^HTTP/2 200" "^content-security-policy: default-src 'none'" "^x-c
 done
 
 token="$(docker compose logs tavern_server | grep -o '/setup/[A-Za-z0-9_-]*' | tail -1 | cut -d/ -f3)"
-node ../../scripts/run_order_e2e.mjs --deployed https://localhost "$token"
+node "$root/scripts/run_order_e2e.mjs" --deployed https://localhost "$token"
 
 # Guests cannot get around the limits by making up an address.
 # 4100 is more than two one-minute windows of `readsPerAddress` allow.

@@ -4,14 +4,21 @@
 # Playwright, and ports 80 and 443. Everything it creates is gone afterwards.
 #
 #   ./scripts/test_deploy_corsair.sh [--no-build]
+#   ./scripts/test_deploy_corsair.sh --release <folder>
+#
+# The second one tests an unpacked release (scripts/release_bundle.py) instead of
+# deploy/corsair. Its images have to be on this computer already.
 set -euo pipefail
-cd "$(dirname "$0")/../deploy/corsair"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+folder="$root/deploy/corsair"
+[[ "${1:-}" != --release ]] || folder="${2:?--release needs a folder}"
+cd "$folder"
 
 fail() { echo "DEPLOY_FAILED: $*" >&2; exit 1; }
 
 # These would belong to a real installation, which this must not touch.
 for path in .env secrets backups branding; do
-  [[ ! -e "$path" ]] || fail "deploy/corsair/$path is already there"
+  [[ ! -e "$path" ]] || fail "$folder/$path is already there"
 done
 export COMPOSE_PROJECT_NAME=corsair_test
 export DOMAIN=localhost
@@ -39,7 +46,7 @@ trap 'echo "DEPLOY_FAILED: line $LINENO" >&2' ERR
 ./init.sh
 
 # The owner's own cards, as the README says.
-sed -n '/^   ```json$/,/^   ```$/p' README.md | sed '1d;$d' > branding/cards.json
+sed -n '/^   ```json$/,/^   ```$/p' "$root/deploy/corsair/README.md" | sed '1d;$d' > branding/cards.json
 chmod -R a+rX branding
 export CORSAIR_CARD_PACK_URL=https://localhost/branding/cards.json
 
@@ -54,10 +61,15 @@ ports = [{**port, "host_ip": "127.0.0.1"} for port in ports]
 print("services: {caddy: {ports: !override", json.dumps(ports), "}}")
 ' > "$local_ports"
 export COMPOSE_FILE="compose.yaml:$local_ports"
-[[ "${1:-}" == --no-build ]] || docker compose build --quiet
+case "${1:-}" in
+  --no-build) ;;
+  # Not downloaded: a release is tested before anybody can get it.
+  --release) docker compose config --images | grep "^ghcr.io/" | xargs docker image inspect > /dev/null ;;
+  *) docker compose build --quiet ;;
+esac
 docker compose up --detach --no-build --wait --wait-timeout 120
 
-player=(node ../../scripts/play_corsair_match.mjs)
+player=(node "$root/scripts/play_corsair_match.mjs")
 played="$("${player[@]}" play https://localhost)"
 
 cards="$(curl -fksS https://localhost/api/v1/corsair/card-pack)"
