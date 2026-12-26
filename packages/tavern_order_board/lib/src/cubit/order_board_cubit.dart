@@ -98,6 +98,9 @@ class OrderBoardCubit extends Cubit<OrderBoard> {
   /// The orders and calls that have been on the board, so that each one rings
   /// once.
   final Set<String> _seen = {};
+
+  /// The orders that have arrived during [quietly], or `null` outside of it.
+  Set<String>? _held;
   Future<void>? _fetching;
   bool _fetchAgain = false;
 
@@ -180,13 +183,36 @@ class OrderBoardCubit extends Cubit<OrderBoard> {
         moving: state.moving,
       ),
     );
-    if ((oldOrders != null && arrivedOrders.isNotEmpty) ||
+    _held?.addAll(arrivedOrders.map((order) => order.id));
+    if ((oldOrders != null && _held == null && arrivedOrders.isNotEmpty) ||
         (oldCalls != null && arrivedCalls.isNotEmpty)) {
       onArrival();
     }
     if (error != null) {
       _checkRefused(error);
     }
+  }
+
+  /// Runs [take], which orders for guests at a table. That order does not call
+  /// [onArrival], because whoever took it knows. Others that arrive meanwhile
+  /// do so after it.
+  Future<ApiResult<OrderDto>> quietly(
+    Future<ApiResult<OrderDto>> Function() take,
+  ) async {
+    if (_held != null) {
+      return await take();
+    }
+    final held = _held = {};
+    final result = await take();
+    _held = null;
+    if (result.valueOrNull case final order?) {
+      _seen.add(order.id);
+      held.remove(order.id);
+    }
+    if (!isClosed && held.isNotEmpty) {
+      onArrival();
+    }
+    return result;
   }
 
   /// Moves [order] to [status]. Returns why that failed, or `null`.

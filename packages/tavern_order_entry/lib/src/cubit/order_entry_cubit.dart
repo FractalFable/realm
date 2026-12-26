@@ -1,0 +1,261 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:meta/meta.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
+
+import '../repositories/order_entry_repository.dart';
+
+/// How far an order is.
+@immutable
+sealed class const EntryProgress();
+
+/// Somebody is still choosing.
+final class const EntryOpen() extends EntryProgress;
+
+/// The order is on its way.
+final class const EntrySending() extends EntryProgress;
+
+/// The server did not take the order, because of [error].
+final class const EntryRefused(final ApiError error) extends EntryProgress {
+  @override
+  bool operator ==(Object other) =>
+      other is EntryRefused && other.error == error;
+
+  @override
+  int get hashCode => error.hashCode;
+}
+
+/// There was no answer, so nobody knows whether the order arrived. It stays as
+/// it is until [OrderEntryCubit.retry] has found out.
+final class const EntryUnsure() extends EntryProgress;
+
+/// The order that somebody is taking.
+@immutable
+class const OrderEntry({
+  /// What the guests want.
+  required final Cart cart,
+
+  /// Where the guests sit, or `null` as long as nobody has said.
+  final BillTableDto? table,
+
+  /// The menu, or `null` if it never arrived.
+  final MenuDto? menu,
+
+  /// Whether the menu is on its way.
+  final bool isLoading = false,
+
+  /// Why the menu did not arrive the last time.
+  final ApiError? menuError,
+
+  /// How far it is.
+  final EntryProgress progress = const EntryOpen(),
+}) {
+  /// Whether the order can change now.
+  bool get canChange => progress is EntryOpen || progress is EntryRefused;
+
+  @override
+  bool operator ==(Object other) =>
+      other is OrderEntry &&
+      other.table == table &&
+      other.menu == menu &&
+      other.isLoading == isLoading &&
+      other.menuError == menuError &&
+      other.cart == cart &&
+      other.progress == progress;
+
+  @override
+  int get hashCode =>
+      Object.hash(table, menu, isLoading, menuError, cart, progress);
+}
+
+/// Takes one order after the other. It has to live as long as the staff member
+/// is signed in, so that an order without an answer is not forgotten.
+class OrderEntryCubit(
+  final OrderEntryRepository _repository, {
+
+  /// Called when the server no longer accepts this person.
+  required final void Function() onRefused,
+}) extends Cubit<OrderEntry> {
+  this : super(OrderEntry(cart: Cart()));
+
+  String _note = '';
+  TakeOrderRequest? _sent;
+  int _latestLoad = 0;
+
+  /// What the bar and the kitchen should know. It changes only while the order
+  /// can.
+  String get note => _note;
+  set note(String text) {
+    if (state.canChange) {
+      _note = text;
+    }
+  }
+
+  /// Starts a new order for [table], or without one yet, and fetches the menu.
+  /// An order that may have arrived stays instead, until somebody has found
+  /// out.
+  void open(BillTableDto? table) {
+    if (state.canChange) {
+      _note = '';
+      // Without the old menu, or something could go from the order while
+      // somebody is choosing.
+      emit(OrderEntry(table: table, cart: Cart()));
+      unawaited(loadMenu());
+    }
+  }
+
+  /// Fetches the menu. Only the answer to the last call counts.
+  Future<void> loadMenu() async {
+    final thisLoad = ++_latestLoad;
+    _emit(isLoading: true);
+    final result = await _repository.fetchMenu();
+    if (isClosed || thisLoad != _latestLoad) {
+      return;
+    }
+    switch (result) {
+      case Ok(value: final menu):
+        emit(
+          OrderEntry(
+            table: state.table,
+            menu: menu,
+            // What was sent has to stay the same until it is refused.
+            cart: state.canChange ? state.cart.withMenu(menu) : state.cart,
+            progress: state.progress,
+          ),
+        );
+      case Err(:final error):
+        emit(
+          OrderEntry(
+            table: state.table,
+            menu: state.menu,
+            menuError: error,
+            cart: state.cart,
+            progress: state.progress,
+          ),
+        );
+        _checkRefused(error);
+    }
+  }
+
+  /// Says where the guests sit.
+  void chooseTable(BillTableDto table) {
+    if (state.canChange) {
+      _emit(table: table, progress: const EntryOpen());
+    }
+  }
+
+  /// Changes how many of [item] the guests want, as far as one order allows.
+  void setQuantity(CartItem item, int quantity) {
+    final cart = state.cart;
+    final isNew = cart.quantityOf(item.id) == 0;
+    if (state.canChange &&
+        quantity <= maxOrderQuantity &&
+        !(isNew && cart.quantities.length >= maxOrderLines)) {
+      _emit(
+        cart: cart.withQuantity(item, quantity),
+        progress: const EntryOpen(),
+      );
+    }
+  }
+
+  /// Orders. Returns the order if the server took it, and does nothing while
+  /// something is missing or the menu is on its way.
+  Future<OrderDto?> send() async {
+    final OrderEntry(:table, :cart, :isLoading) = state;
+    final total = cart.total;
+    if (!state.canChange || isLoading || table == null || total == null) {
+      return null;
+    }
+    return await _send(
+      TakeOrderRequest(
+        token: .random(),
+        tableId: table.id,
+        items: cart.toRequests(),
+        note: normalizeOrderNote(note),
+        expectedTotal: total,
+      ),
+      isRetry: false,
+    );
+  }
+
+  /// Sends the same order again after there was no answer. It never orders
+  /// twice. Returns the order if the server has it.
+  Future<OrderDto?> retry() async {
+    final sent = _sent;
+    return state.progress is EntryUnsure && sent != null
+        ? await _send(sent, isRetry: true)
+        : null;
+  }
+
+  Future<OrderDto?> _send(
+    TakeOrderRequest request, {
+    required bool isRetry,
+  }) async {
+    _sent = request;
+    _emit(progress: const EntrySending());
+    final result = await _repository.take(request);
+    if (isClosed) {
+      return result.valueOrNull;
+    }
+    switch (result) {
+      case Ok():
+        _note = '';
+        emit(OrderEntry(menu: state.menu, cart: Cart()));
+      case Err(:final error) when _isDefinite(error, isRetry: isRetry):
+        final menu = state.menu;
+        _emit(
+          cart: menu == null ? state.cart : state.cart.withMenu(menu),
+          progress: EntryRefused(error),
+        );
+        if (error.code == .conflict) {
+          unawaited(loadMenu());
+        }
+      case Err():
+        _emit(progress: const EntryUnsure());
+    }
+    if (result.errorOrNull case final error?) {
+      _checkRefused(error);
+    }
+    return result.valueOrNull;
+  }
+
+  /// Whether the server has said no, and not only failed to say yes.
+  ///
+  /// It looks for the order before it looks at what is in it, so a no to that
+  /// also holds for an earlier try. A no to the person says nothing about one.
+  static bool _isDefinite(ApiError error, {required bool isRetry}) =>
+      switch (error.code) {
+        .networkError ||
+        .serviceUnavailable ||
+        .internalError ||
+        .rateLimited => false,
+        .unauthorized || .forbidden => !isRetry,
+        _ => true,
+      };
+
+  void _checkRefused(ApiError error) {
+    if (error.code == .unauthorized || error.code == .forbidden) {
+      onRefused();
+    }
+  }
+
+  /// Changes a part of the state, and keeps the rest.
+  void _emit({
+    BillTableDto? table,
+    bool? isLoading,
+    Cart? cart,
+    EntryProgress? progress,
+  }) => emit(
+    OrderEntry(
+      table: table ?? state.table,
+      menu: state.menu,
+      isLoading: isLoading ?? state.isLoading,
+      menuError: state.menuError,
+      cart: cart ?? state.cart,
+      progress: progress ?? state.progress,
+    ),
+  );
+}

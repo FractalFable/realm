@@ -51,7 +51,11 @@ class OrderCard extends StatelessWidget {
           children: [
             Text(strings.table(order.table), style: textTheme.titleMedium),
             Text(
-              '${strings.order(order.number)}, ${strings.age(age)}',
+              [
+                strings.order(order.number),
+                strings.age(age),
+                if (order.takenBy case final name?) strings.takenBy(name),
+              ].join(', '),
               style: textTheme.bodySmall,
             ),
             const SizedBox(height: 4),

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../sample.dart';
 

@@ -24,6 +24,7 @@ class FloorScreen extends StatefulWidget {
     required this.onOpenBill,
     required this.onFinishCall,
     this.expected,
+    this.tableAction,
     super.key,
   });
 
@@ -53,6 +54,9 @@ class FloorScreen extends StatefulWidget {
 
   /// Who has reserved a table, or `null` if guests cannot, or nobody knows.
   final ExpectedGuests? expected;
+
+  /// Builds what else staff can do for a table, if anything.
+  final Widget Function(BillTableDto table)? tableAction;
 
   @override
   State<FloorScreen> createState() => _FloorScreenState();
@@ -192,6 +196,7 @@ class _FloorScreenState extends State<FloorScreen> {
                         )
                       : TablePanel(
                           table: selected,
+                          action: widget.tableAction?.call(selected.table),
                           now: widget.expected?.now,
                           finishing: widget.finishing,
                           onOpenBill: widget.onOpenBill,

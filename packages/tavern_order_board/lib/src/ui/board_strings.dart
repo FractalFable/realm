@@ -218,6 +218,12 @@ enum BoardStrings {
     sl => 'Naročilo $number',
   };
 
+  /// Says which staff member took an order.
+  String takenBy(String name) => switch (this) {
+    en => 'taken by $name',
+    sl => 'sprejeto: $name',
+  };
+
   /// Says what a guest wants who calls.
   String call(TableCallKind kind) => switch (kind) {
     .waiter => callsWaiter,

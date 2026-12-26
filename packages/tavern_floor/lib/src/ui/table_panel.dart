@@ -20,6 +20,7 @@ class TablePanel extends StatelessWidget {
     required this.onOpenBill,
     required this.onDone,
     required this.onClose,
+    this.action,
     super.key,
   });
 
@@ -40,6 +41,9 @@ class TablePanel extends StatelessWidget {
 
   /// Called when nobody wants to see this any more.
   final VoidCallback onClose;
+
+  /// What else staff can do for this table, if anything.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +119,8 @@ class TablePanel extends StatelessWidget {
                   ),
                 ),
               ),
+            if (action case final action?)
+              Align(alignment: .centerRight, child: action),
           ],
         ),
       ),
