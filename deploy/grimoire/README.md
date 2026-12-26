@@ -102,4 +102,4 @@ You need the backup file, and `.env` if you have it. A backup from an older vers
 
 ## Changing this folder
 
-Everything under `deploy/` is Tier 4 (see [Code Review Policy](../../docs/REVIEW_POLICY.md)). [`./scripts/test_deploy_grimoire.sh`](../../scripts/test_deploy_grimoire.sh) installs everything, writes notes in a real browser, and restores a backup on the same server and on a new one; CI runs it when this folder changes. It uses ports 80 and 443 and refuses to run where Grimoire is installed.
+Everything under `deploy/` is Tier 4 (see [Code Review Policy](../../docs/REVIEW_POLICY.md)). [`./scripts/test_deploy_grimoire.sh`](../../scripts/test_deploy_grimoire.sh) installs everything, writes notes in a real browser, and restores a backup on the same server and on a new one; CI runs it when this folder or the code that keeps the notes changes. It uses ports 80 and 443 and refuses to run where Grimoire is installed.
