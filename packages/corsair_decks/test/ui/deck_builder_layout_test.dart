@@ -65,6 +65,7 @@ void main() {
     (_phone, 2.0),
     (const Size(320, 443), 1.0),
     (const Size(320, 443), 2.0),
+    (const Size(840, 740), 2.0),
     (const Size(1190, 740), 2.0),
   ]) {
     testWidgets('fits in $size with text x$textScale', (tester) async {
@@ -165,6 +166,39 @@ void main() {
     await tester.tap(_key('corsair_decks_deck_chip_starter-blue'));
     await tester.pumpAndSettle();
     expect(find.text('50/50 Legal · Saved'), findsOneWidget);
+  });
+
+  for (final (width, textScale) in [
+    (390.0, 1.0),
+    (840.0, 1.0),
+    (840.0, 2.0),
+    (1190.0, 2.0),
+  ]) {
+    testWidgets('has Use Online once at $width with text x$textScale', (
+      tester,
+    ) async {
+      await pumpBuilder(tester, size: Size(width, 740), textScale: textScale);
+      await tester.tap(_key('corsair_decks_more_button'));
+      await tester.pumpAndSettle();
+      expect(_key('corsair_decks_select_online_button'), findsOneWidget);
+    });
+  }
+
+  testWidgets('names the saved deck when it deletes a renamed one', (
+    tester,
+  ) async {
+    final cubit = await pumpBuilder(tester, size: _phone);
+    final saved = (cubit.state as DeckBuilderReady).activeSavedDeck!.name;
+    cubit.setDeckName('Harbor Watch');
+    await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_decks_more_button'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_decks_delete_button'));
+    await tester.pumpAndSettle();
+    expect(find.text('"$saved" cannot be brought back.'), findsOneWidget);
+    await tester.tap(_key('corsair_decks_delete_confirm'));
+    await tester.pumpAndSettle();
+    expect((cubit.state as DeckBuilderReady).statusMessage, contains(saved));
   });
 
   testWidgets('asks before it deletes a deck', (tester) async {

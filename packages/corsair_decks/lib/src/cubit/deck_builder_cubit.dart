@@ -522,6 +522,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       return false;
     }
     final id = current.activeDeckId;
+    final name = current.activeSavedDeck?.name ?? current.draftName;
     if (id == null) {
       emit(
         _readyFromDecks(
@@ -554,7 +555,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         emit(
           _readyFromDecks(
             remaining,
-            statusMessage: 'Deleted "${current.draftName}".',
+            statusMessage: 'Deleted "$name".',
             searchQuery: latest.searchQuery,
             typeFilter: latest.typeFilter,
             packFilter: latest.packFilter,

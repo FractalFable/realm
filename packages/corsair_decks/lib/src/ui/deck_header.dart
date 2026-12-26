@@ -67,11 +67,13 @@ class DeckHeader extends StatelessWidget {
   Future<void> _confirmDelete(BuildContext context) async {
     final cubit = context.read<DeckBuilderCubit>();
     final isDraft = state.activeDeckId == null;
+    // A new name that is not saved yet is not what gets deleted.
+    final name = state.activeSavedDeck?.name ?? state.draftName;
     final isSure = await showRealmDialog<bool>(
       context: context,
       builder: (context) => RealmDialog(
         title: Text(isDraft ? 'Discard this draft?' : 'Delete this deck?'),
-        content: Text('"${state.draftName}" cannot be brought back.'),
+        content: Text('"$name" cannot be brought back.'),
         actions: [
           Semantics(
             identifier: 'corsair_decks_delete_cancel',
@@ -137,6 +139,7 @@ class DeckHeader extends StatelessWidget {
       ),
     );
     final scale = MediaQuery.textScalerOf(context).scale(1);
+    final isStacked = width - 32 < 520 * scale;
     final danger = context.colors.danger;
     final more = Semantics(
       identifier: 'corsair_decks_more_button',
@@ -154,7 +157,7 @@ class DeckHeader extends StatelessWidget {
             RealmIcons.arrowsDownUp,
             onImportExport,
           ),
-          if (onSelectForOnline != null && !showsOnline)
+          if (onSelectForOnline != null && (isStacked || !showsOnline))
             _action('select_online', 'Use Online', RealmIcons.globe, useOnline),
           RealmOption(
             value: () => _confirmDelete(context).ignore(),
@@ -172,7 +175,7 @@ class DeckHeader extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: width - 32 < 520 * scale
+      child: isStacked
           ? Column(
               spacing: 4,
               children: [
