@@ -47,8 +47,7 @@ class FloorSection extends StatelessWidget {
         unawaited(reservations.refresh());
       },
       onOpenBill: (bill) => unawaited(openBill(context, bill)),
-      tableAction: (table) =>
-          OrderEntryButton(tables: bills.state.open?.tables, table: table),
+      tableAction: (table) => OrderEntryButton(table: table),
       onFinishCall: (call) async => await board.finish(call) == null,
     );
   }

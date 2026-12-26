@@ -38,6 +38,9 @@ class const OrderEntry({
   /// What the guests want.
   required final Cart cart,
 
+  /// Every table of the venue, or `null` if they never arrived.
+  final List<BillTableDto>? tables,
+
   /// Where the guests sit, or `null` as long as nobody has said.
   final BillTableDto? table,
 
@@ -53,12 +56,18 @@ class const OrderEntry({
   /// How far it is.
   final EntryProgress progress = const EntryOpen(),
 }) {
-  /// Whether the order can change now.
-  bool get canChange => progress is EntryOpen || progress is EntryRefused;
+  /// Whether nothing of it is at the server, as far as anybody knows.
+  bool get isHere => progress is EntryOpen || progress is EntryRefused;
+
+  /// Whether the order can change now. After a refusal, the newer menu comes
+  /// first, or things could go from the order without anybody reading why.
+  bool get canChange =>
+      progress is EntryOpen || (progress is EntryRefused && !isLoading);
 
   @override
   bool operator ==(Object other) =>
       other is OrderEntry &&
+      identical(other.tables, tables) &&
       other.table == table &&
       other.menu == menu &&
       other.isLoading == isLoading &&
@@ -68,7 +77,7 @@ class const OrderEntry({
 
   @override
   int get hashCode =>
-      Object.hash(table, menu, isLoading, menuError, cart, progress);
+      Object.hash(tables, table, menu, isLoading, menuError, cart, progress);
 }
 
 /// Takes one order after the other. It has to live as long as the staff member
@@ -98,13 +107,32 @@ class OrderEntryCubit(
   /// An order that may have arrived stays instead, until somebody has found
   /// out.
   void open(BillTableDto? table) {
-    if (state.canChange) {
+    if (state.isHere) {
       _note = '';
       // Without the old menu, or something could go from the order while
       // somebody is choosing.
-      emit(OrderEntry(table: table, cart: Cart()));
+      emit(OrderEntry(tables: state.tables, table: table, cart: Cart()));
       unawaited(loadMenu());
     }
+  }
+
+  /// Takes over which [tables] the venue has now. One that is gone can no longer
+  /// be where the guests sit, unless the order is with the server already.
+  void updateTables(List<BillTableDto> tables) {
+    final OrderEntry(:table, :isHere) = state;
+    emit(
+      OrderEntry(
+        tables: tables,
+        table: isHere && table != null
+            ? tables.where((other) => other.id == table.id).firstOrNull
+            : table,
+        menu: state.menu,
+        isLoading: state.isLoading,
+        menuError: state.menuError,
+        cart: state.cart,
+        progress: state.progress,
+      ),
+    );
   }
 
   /// Fetches the menu. Only the answer to the last call counts.
@@ -119,16 +147,18 @@ class OrderEntryCubit(
       case Ok(value: final menu):
         emit(
           OrderEntry(
+            tables: state.tables,
             table: state.table,
             menu: menu,
             // What was sent has to stay the same until it is refused.
-            cart: state.canChange ? state.cart.withMenu(menu) : state.cart,
+            cart: state.isHere ? state.cart.withMenu(menu) : state.cart,
             progress: state.progress,
           ),
         );
       case Err(:final error):
         emit(
           OrderEntry(
+            tables: state.tables,
             table: state.table,
             menu: state.menu,
             menuError: error,
@@ -207,6 +237,7 @@ class OrderEntryCubit(
         _note = '';
         emit(
           OrderEntry(
+            tables: state.tables,
             menu: state.menu,
             isLoading: state.isLoading,
             menuError: state.menuError,
@@ -260,6 +291,7 @@ class OrderEntryCubit(
     EntryProgress? progress,
   }) => emit(
     OrderEntry(
+      tables: state.tables,
       table: table ?? state.table,
       menu: state.menu,
       isLoading: isLoading ?? state.isLoading,

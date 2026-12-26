@@ -13,11 +13,7 @@ import 'order_entry_strings.dart';
 /// Where staff take an order: the menu next to the order, or one after the other
 /// on a phone. It closes with the order once the server has it. Needs an
 /// [OrderEntryCubit] above it, whose order is open or unsure.
-class const OrderEntryPage({
-  /// Every table of the venue.
-  required final List<BillTableDto> tables,
-  super.key,
-}) extends StatefulWidget {
+class const OrderEntryPage({super.key}) extends StatefulWidget {
   @override
   State<OrderEntryPage> createState() => _OrderEntryPageState();
 }
@@ -26,6 +22,9 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
   /// Whether a phone shows the order instead of the menu.
   late bool _showsOrder =
       context.read<OrderEntryCubit>().state.progress is EntryUnsure;
+
+  /// Keeps where it is scrolled to when the width changes.
+  final _order = GlobalKey();
 
   /// Below this, the menu and the order don't fit next to each other.
   static const _twoColumns = 720.0;
@@ -75,7 +74,15 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
     }
   }
 
-  void _finish(OrderDto order) {
+  /// Waits for the answer here, because the width of the window decides whether
+  /// the order itself is there at that moment.
+  Future<void> _finish(Future<OrderDto?> sending) async {
+    // Whoever turns the phone still sees how it goes.
+    setState(() => _showsOrder = true);
+    final order = await sending;
+    if (order == null || !mounted) {
+      return;
+    }
     final route = ModalRoute.of(context);
     Navigator.of(context)
       ..popUntil((other) => other == route || other.isFirst)
@@ -130,8 +137,9 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
                   if (showsOrder)
                     Expanded(
                       child: EntryOrder(
+                        key: _order,
                         header: _header(state, strings, isWide: isWide),
-                        onTaken: _finish,
+                        onSend: (sending) => unawaited(_finish(sending)),
                       ),
                     ),
                 ],
@@ -221,7 +229,7 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
   );
 
   Widget _table(OrderEntry state, OrderEntryStrings strings) {
-    final tables = widget.tables;
+    final tables = state.tables ?? const [];
     if (tables.isEmpty) {
       return Text(strings.noTables);
     }

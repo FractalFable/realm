@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -16,8 +14,8 @@ class const EntryOrder({
   /// Lets staff choose the table.
   required final Widget header,
 
-  /// Called once the server has the order.
-  required final ValueChanged<OrderDto> onTaken,
+  /// Called when somebody sends the order, with the answer that is to come.
+  required final ValueChanged<Future<OrderDto?>> onSend,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -32,13 +30,6 @@ class _EntryOrderState extends State<EntryOrder> {
   void dispose() {
     _note.dispose();
     super.dispose();
-  }
-
-  Future<void> _finish(Future<OrderDto?> sending) async {
-    final order = await sending;
-    if (order != null && mounted) {
-      widget.onTaken(order);
-    }
   }
 
   @override
@@ -109,7 +100,7 @@ class _EntryOrderState extends State<EntryOrder> {
             'retry_button',
             (key) => FilledButton(
               key: key,
-              onPressed: () => unawaited(_finish(_cubit.retry())),
+              onPressed: () => widget.onSend(_cubit.retry()),
               child: Text(strings.sendAgain),
             ),
           )
@@ -124,7 +115,7 @@ class _EntryOrderState extends State<EntryOrder> {
                       state.table != null &&
                       !cart.isEmpty &&
                       isNoteShort
-                  ? () => unawaited(_finish(_cubit.send()))
+                  ? () => widget.onSend(_cubit.send())
                   : null,
               child: Text(
                 progress is EntrySending

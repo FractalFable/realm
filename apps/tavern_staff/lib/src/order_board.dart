@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
-import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_order_entry/tavern_order_entry.dart';
@@ -65,7 +64,7 @@ class _Ring extends InheritedWidget {
 }
 
 /// The orders section, for everyone who is signed in. It needs an
-/// [OrderListener], an [OrderBoardRepository], a [BillsCubit], an
+/// [OrderListener], an [OrderBoardRepository], an
 /// [OrderEntryCubit] and, with [hasVenueCode], a [VenueCodeRepository] above it.
 class OrderBoardSection extends StatelessWidget {
   /// Creates the section.
@@ -130,9 +129,7 @@ class OrderBoardSection extends StatelessWidget {
         spacing: 8,
         runSpacing: 8,
         children: [
-          OrderEntryButton(
-            tables: context.watch<BillsCubit>().state.open?.tables,
-          ),
+          const OrderEntryButton(),
           for (final (station, label, icon) in const [
             (PrepStation.bar, 'Bar display', Icons.local_bar_outlined),
             (

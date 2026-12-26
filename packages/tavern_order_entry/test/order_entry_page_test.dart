@@ -14,6 +14,7 @@ Finder key(String name) => find.byKey(ValueKey('tavern_entry_$name'));
 
 void main() {
   late FakeOrderEntryRepository repository;
+  late OrderEntryCubit cubit;
   setUp(() => repository = FakeOrderEntryRepository(sampleMenu));
 
   Future<void> pump(
@@ -30,7 +31,9 @@ void main() {
     await tester.pumpWidget(
       BlocProvider(
         key: UniqueKey(),
-        create: (_) => OrderEntryCubit(repository, onRefused: () {}),
+        create: (_) =>
+            cubit = OrderEntryCubit(repository, onRefused: () {})
+              ..updateTables(tables),
         child: MaterialApp(
           theme: buildRealmTheme(
             AppBranding(name: 'Example Venue', primaryColorArgb: seed),
@@ -44,9 +47,7 @@ void main() {
             child: child!,
           ),
           home: Scaffold(
-            body: Center(
-              child: OrderEntryButton(tables: tables, table: table),
-            ),
+            body: Center(child: OrderEntryButton(table: table)),
           ),
         ),
       ),
@@ -197,6 +198,66 @@ void main() {
     expect(find.byType(OrderEntryPage), findsNothing);
   });
 
+  testWidgets('somebody can turn the phone while it is on its way', (
+    tester,
+  ) async {
+    const upright = Size(390, 844);
+    const sideways = Size(844, 390);
+    for (final (before, after) in const [
+      (sideways, upright),
+      (upright, sideways),
+    ]) {
+      repository = FakeOrderEntryRepository(sampleMenu)..losesAnswer = true;
+      await pump(tester, size: before, table: tables.last);
+      await tap(tester, 'item_lager');
+      if (before == upright) {
+        await tap(tester, 'order_button');
+      }
+      Future<void> sendAndTurn(String button, Size size) async {
+        final answer = Completer<void>();
+        repository.delay = answer.future;
+        await tester.scrollUntilVisible(
+          key(button),
+          100,
+          scrollable: find
+              .descendant(of: key('order'), matching: find.byType(Scrollable))
+              .first,
+        );
+        await tap(tester, button);
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpAndSettle();
+        expect(find.text('Sending'), findsOneWidget);
+        answer.complete();
+        await tester.pumpAndSettle();
+      }
+
+      await sendAndTurn('send_button', after);
+      expect(find.textContaining('There was no answer'), findsOneWidget);
+      await sendAndTurn('retry_button', before);
+      expect(find.byType(OrderEntryPage), findsNothing);
+      expect(find.textContaining('order 1 is in'), findsOneWidget);
+    }
+  });
+
+  testWidgets('follows which tables there are', (tester) async {
+    await pump(tester, table: tables.last);
+    await tap(tester, 'item_lager');
+    expect(isEnabled(tester, 'send_button'), isTrue);
+    const added = BillTableDto(
+      id: 't7',
+      table: GuestTableDto(name: '7', zone: null),
+    );
+    cubit.updateTables([tables.first, added]);
+    await tester.pumpAndSettle();
+    expect(isEnabled(tester, 'send_button'), isFalse);
+    await tap(tester, 'table_field');
+    expect(find.text('Table 12, Terrace'), findsNothing);
+    await tester.tap(find.text('Table 7').last);
+    await tester.pumpAndSettle();
+    await tap(tester, 'send_button');
+    expect(repository.sent.single.tableId, 't7');
+  });
+
   testWidgets('says what has changed about the menu', (tester) async {
     await pump(tester, table: tables.last);
     await tap(tester, 'item_lager');
@@ -204,7 +265,17 @@ void main() {
     repository
       ..errors.add(menuChanged)
       ..menu = menuOf([lager, coffee]);
+    final menu = Completer<void>();
+    repository.menuDelay = menu.future;
     await tap(tester, 'send_button');
+    // Nobody can miss it by going on before the new menu is there.
+    expect(find.textContaining('The menu has changed.'), findsOneWidget);
+    await tap(tester, 'more_lager');
+    await tap(tester, 'item_lager');
+    expect(find.textContaining('The menu has changed.'), findsOneWidget);
+    expect(find.text('Total: €8.30'), findsOneWidget);
+    menu.complete();
+    await tester.pumpAndSettle();
     expect(find.textContaining('The menu has changed.'), findsOneWidget);
     expect(find.text('Total: €3.80'), findsOneWidget);
     await tap(tester, 'more_lager');

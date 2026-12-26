@@ -39,6 +39,9 @@ class FakeOrderEntryRepository(var MenuDto menu)
   /// Answers wait for this, if it is set.
   Future<void>? delay;
 
+  /// The next menu waits for this too, if it is set.
+  Future<void>? menuDelay;
+
   /// Every order that the app has sent, also those that failed.
   final List<TakeOrderRequest> sent = [];
 
@@ -50,6 +53,7 @@ class FakeOrderEntryRepository(var MenuDto menu)
     final menu = this.menu;
     final error = menuErrors.isEmpty ? null : menuErrors.removeAt(0);
     await delay;
+    await menuDelay;
     return error == null ? Ok(menu) : Err(error);
   }
 
