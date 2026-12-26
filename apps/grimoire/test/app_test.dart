@@ -1,7 +1,8 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grimoire/src/app.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 void main() {
   testWidgets('renders light and dark themes with two AppBranding seeds', (
@@ -24,27 +25,27 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(GrimoireApp(bootstrap: first, themeMode: .light));
+    await tester.pumpWidget(GrimoireApp(bootstrap: first, brightness: .light));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('grimoire_scaffold')), findsOneWidget);
     expect(find.text('Example Grimoire'), findsOneWidget);
     expect(find.text('Local RAG A2UI Surface Ready'), findsOneWidget);
-    final lightScheme = Theme.of(
+    final lightScheme = RealmStyle.of(
       tester.element(find.byKey(const ValueKey('grimoire_scaffold'))),
-    ).colorScheme;
+    );
     expect(lightScheme.brightness, Brightness.light);
 
-    await tester.pumpWidget(GrimoireApp(bootstrap: second, themeMode: .dark));
+    await tester.pumpWidget(GrimoireApp(bootstrap: second, brightness: .dark));
     await tester.pumpAndSettle();
 
     expect(find.text('Second Grimoire'), findsOneWidget);
     expect(find.byKey(const ValueKey('realm_a2ui_disabled_card')), findsOne);
-    final darkScheme = Theme.of(
+    final darkScheme = RealmStyle.of(
       tester.element(find.byKey(const ValueKey('grimoire_scaffold'))),
-    ).colorScheme;
+    );
     expect(darkScheme.brightness, Brightness.dark);
-    expect(darkScheme.primary, isNot(equals(lightScheme.primary)));
+    expect(darkScheme.colors.brand, isNot(equals(lightScheme.colors.brand)));
   });
 
   testWidgets(
@@ -65,7 +66,7 @@ void main() {
                 enabledModules: const {'grimoire'},
               ),
             ),
-            themeMode: .light,
+            brightness: .light,
           ),
         );
         await tester.pumpAndSettle();

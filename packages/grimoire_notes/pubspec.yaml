@@ -14,7 +14,6 @@ dependencies:
     sdk: flutter
   flutter_bloc: ^9.1.1
   grimoire_core: ^0.1.0
-  material_ui: ^1.8.0
   meta: ^1.17.0
   realm_a2ui: ^0.1.0
   realm_core: ^0.1.0

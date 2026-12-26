@@ -2,10 +2,13 @@ import 'package:a2ui_core/a2ui_core.dart';
 import 'package:a2ui_flutter/a2ui_flutter.dart';
 import 'package:a2ui_flutter/basic_catalog.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+import 'a2ui_localizations.dart';
 
 /// App-neutral Flutter host for declarative A2UI surfaces.
 ///
-/// Renders [A2uiSurface] using the ambient Realm Material theme when
+/// Renders [A2uiSurface] in the ambient Realm look when
 /// [aiEnabled] is `true`, and gracefully degrades to [disabledPlaceholder]
 /// when AI capabilities are unconfigured.
 class RealmA2uiHost extends StatefulWidget {
@@ -124,7 +127,7 @@ class _RealmA2uiHostState extends State<RealmA2uiHost> {
   Widget build(BuildContext context) {
     if (!widget.aiEnabled) {
       return widget.disabledPlaceholder ??
-          const Card.outlined(
+          const RealmCard(
             key: ValueKey('realm_a2ui_disabled_card'),
             child: Padding(
               padding: EdgeInsets.all(16),
@@ -138,7 +141,7 @@ class _RealmA2uiHostState extends State<RealmA2uiHost> {
 
     final surface = _surface;
     if (surface == null) {
-      return const Card.outlined(
+      return const RealmCard(
         key: ValueKey('realm_a2ui_empty_card'),
         child: Padding(
           padding: EdgeInsets.all(16),
@@ -150,9 +153,20 @@ class _RealmA2uiHostState extends State<RealmA2uiHost> {
     return Semantics(
       identifier: 'realm_a2ui_surface',
       label: 'Generative UI surface',
-      child: A2uiSurface(
-        key: ValueKey('realm_a2ui_surface_${surface.id}'),
-        surface: surface,
+      // The catalog of `a2ui_flutter` is made of Material's widgets.
+      child: Localizations.override(
+        context: context,
+        delegates: const [A2uiLocalizationsDelegate()],
+        child: Theme(
+          data: materialThemeOf(RealmStyle.of(context)),
+          child: Material(
+            type: .transparency,
+            child: A2uiSurface(
+              key: ValueKey('realm_a2ui_surface_${surface.id}'),
+              surface: surface,
+            ),
+          ),
+        ),
       ),
     );
   }

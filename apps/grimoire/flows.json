@@ -4,6 +4,10 @@
     {
       "name": "search_without_match",
       "args": ["--type", "grimoire_search_field=zzz", "--expect", "No notes match"]
+    },
+    {
+      "name": "lock_vault",
+      "args": ["--tap", "grimoire_lock_button", "--expect", "Vault Locked"]
     }
   ]
 }

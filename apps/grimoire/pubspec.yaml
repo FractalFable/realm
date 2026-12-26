@@ -15,7 +15,6 @@ dependencies:
   flutter_bloc: ^9.1.1
   grimoire_core: ^0.1.0
   grimoire_notes: ^0.1.0
-  material_ui: ^1.8.0
   realm_a2ui: ^0.1.0
   realm_core: ^0.1.0
   realm_ui: ^0.1.0
@@ -26,4 +25,5 @@ dev_dependencies:
   realm_lints: ^0.1.0
 
 flutter:
+  # The catalog of a2ui_flutter draws icons of Material.
   uses-material-design: true

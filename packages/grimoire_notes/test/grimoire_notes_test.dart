@@ -1,10 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grimoire_core/grimoire_core.dart';
 import 'package:grimoire_notes/grimoire_notes.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_a2ui/realm_a2ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -242,14 +242,13 @@ void main() {
     Widget buildHarness({
       required GrimoireWorkspaceCubit cubit,
       required AppBootstrap bootstrap,
-      required ThemeMode themeMode,
+      required Brightness brightness,
     }) => BlocProvider<GrimoireWorkspaceCubit>.value(
       value: cubit,
-      child: MaterialApp(
-        title: bootstrap.branding.name,
-        theme: buildRealmTheme(bootstrap.branding),
-        darkTheme: buildRealmTheme(bootstrap.branding, brightness: .dark),
-        themeMode: themeMode,
+      child: RealmApp(
+        title: 'Example Realm',
+        branding: bootstrap.branding,
+        brightness: brightness,
         home: GrimoireWorkspaceScreen(bootstrap: bootstrap),
       ),
     );
@@ -279,16 +278,16 @@ void main() {
       await cubit1.load();
 
       await tester.pumpWidget(
-        buildHarness(cubit: cubit1, bootstrap: first, themeMode: .light),
+        buildHarness(cubit: cubit1, bootstrap: first, brightness: .light),
       );
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('grimoire_scaffold')), findsOneWidget);
       expect(find.text('Example Grimoire'), findsOneWidget);
       expect(find.text('Local RAG A2UI Surface Ready'), findsOneWidget);
-      final lightScheme = Theme.of(
+      final lightScheme = RealmStyle.of(
         tester.element(find.byKey(const ValueKey('grimoire_scaffold'))),
-      ).colorScheme;
+      );
       expect(lightScheme.brightness, Brightness.light);
 
       final cubit2 = createCubit();
@@ -296,17 +295,17 @@ void main() {
       await cubit2.load();
 
       await tester.pumpWidget(
-        buildHarness(cubit: cubit2, bootstrap: second, themeMode: .dark),
+        buildHarness(cubit: cubit2, bootstrap: second, brightness: .dark),
       );
       await tester.pumpAndSettle();
 
       expect(find.text('Second Grimoire'), findsOneWidget);
       expect(find.byKey(const ValueKey('realm_a2ui_disabled_card')), findsOne);
-      final darkScheme = Theme.of(
+      final darkScheme = RealmStyle.of(
         tester.element(find.byKey(const ValueKey('grimoire_scaffold'))),
-      ).colorScheme;
+      );
       expect(darkScheme.brightness, Brightness.dark);
-      expect(darkScheme.primary, isNot(equals(lightScheme.primary)));
+      expect(darkScheme.colors.brand, isNot(equals(lightScheme.colors.brand)));
     });
 
     testWidgets(
@@ -331,7 +330,11 @@ void main() {
         try {
           await tester.binding.setSurfaceSize(const Size(390, 844));
           await tester.pumpWidget(
-            buildHarness(cubit: cubit, bootstrap: bootstrap, themeMode: .light),
+            buildHarness(
+              cubit: cubit,
+              bootstrap: bootstrap,
+              brightness: .light,
+            ),
           );
           await tester.pumpAndSettle();
 
