@@ -144,39 +144,43 @@ class _TableDialogState extends State<_TableDialog> {
           width: 400,
           child: Form(
             key: _formKey,
-            child: AbsorbPointer(
-              absorbing: _isBusy,
-              child: Column(
-                mainAxisSize: .min,
-                crossAxisAlignment: .stretch,
-                spacing: 16,
-                children: [
-                  _field('name', strings.name, _name, isOptional: false),
-                  _field('zone', strings.zone, _zone, isOptional: true),
-                  if (widget.zones.isNotEmpty)
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final zone in widget.zones)
-                          ActionChip(
-                            key: ValueKey('tavern_tables_zone_$zone'),
-                            label: Text(zone),
-                            onPressed: () => _zone.text = zone,
+            // The first keeps the keyboard out, and the second one taps.
+            child: ExcludeFocus(
+              excluding: _isBusy,
+              child: AbsorbPointer(
+                absorbing: _isBusy,
+                child: Column(
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
+                  spacing: 16,
+                  children: [
+                    _field('name', strings.name, _name, isOptional: false),
+                    _field('zone', strings.zone, _zone, isOptional: true),
+                    if (widget.zones.isNotEmpty)
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final zone in widget.zones)
+                            ActionChip(
+                              key: ValueKey('tavern_tables_zone_$zone'),
+                              label: Text(zone),
+                              onPressed: () => _zone.text = zone,
+                            ),
+                        ],
+                      ),
+                    if (error != null)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          strings.explain(error),
+                          key: const ValueKey('tavern_tables_error'),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
                           ),
-                      ],
-                    ),
-                  if (error != null)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        strings.explain(error),
-                        key: const ValueKey('tavern_tables_error'),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

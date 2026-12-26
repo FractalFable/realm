@@ -87,6 +87,24 @@ void main() {
     expect((added.name, added.zone), ('3', 'Terrace'));
   });
 
+  testWidgets('nobody can type while it saves', (tester) async {
+    await pump(tester);
+    await tap(tester, 'add_button');
+    await tester.enterText(_key('name_field'), '3');
+    final answer = Completer<void>();
+    repository.delay = answer.future;
+    await tester.tap(_key('save_button'));
+    await tester.pump();
+    for (final field in tester.widgetList<EditableText>(
+      find.byType(EditableText),
+    )) {
+      expect(field.focusNode.canRequestFocus, isFalse);
+    }
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(_key('edit_dialog'), findsNothing);
+  });
+
   test('tells a name that is taken from a bill that is open', () {
     ApiError conflict(Map<String, String> fields) =>
         ApiError(code: .conflict, message: 'No.', fieldErrors: fields);

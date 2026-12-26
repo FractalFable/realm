@@ -151,6 +151,25 @@ void main() {
     );
   });
 
+  testWidgets('nobody can type while it saves', (tester) async {
+    await pump(tester);
+    await tap(tester, 'add_button');
+    await pick(tester, 'person_field', 'Bor');
+    await tap(tester, 'use_eve');
+    final answer = Completer<void>();
+    repository.delay = answer.future;
+    await tester.tap(_key('save_button'));
+    await tester.pump();
+    for (final field in tester.widgetList<EditableText>(
+      find.byType(EditableText),
+    )) {
+      expect(field.focusNode.canRequestFocus, isFalse);
+    }
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(_key('edit_dialog'), findsNothing);
+  });
+
   testWidgets('changes a shift with typed times', (tester) async {
     await pump(tester);
     await tap(tester, 'menu_s1');

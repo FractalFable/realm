@@ -458,4 +458,40 @@ void main() {
       semantics.dispose();
     });
   }
+
+  testWidgets('says in full what to count in large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pump(tester, size: const Size(320, 568)); // Fails if it overflows.
+    await tap(tester, 'count_lager');
+    final semantics = tester.ensureSemantics();
+    for (final (text, id) in [
+      (StockStrings.en.fullNow, 'count_field'),
+      (StockStrings.en.openNow, 'open_field'),
+    ]) {
+      expect(find.text(text), findsOneWidget);
+      final node = tester.getSemantics(_key(id)).getSemanticsData();
+      expect(node.label, text);
+      expect(node.flagsCollection.isTextField, isTrue);
+      // The browser finds the field by this name.
+      expect(node.identifier, 'tavern_stock_$id');
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('nobody can type while it saves', (tester) async {
+    await pump(tester);
+    await tap(tester, 'receive_lager');
+    await tester.enterText(find.byType(TextFormField), '2');
+    final answer = Completer<void>();
+    repository.delay = answer.future;
+    await tester.tap(_key('save_button'));
+    await tester.pump();
+    final field = tester.widget<EditableText>(find.byType(EditableText));
+    expect(field.focusNode.hasFocus, isFalse);
+    expect(field.focusNode.canRequestFocus, isFalse);
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(StockFormDialog), findsNothing);
+  });
 }

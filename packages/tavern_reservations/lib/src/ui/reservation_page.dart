@@ -49,6 +49,7 @@ class _ReservationPageState extends State<ReservationPage> {
     final isSure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(strings.cancelTitle),
         content: Text(strings.moment(reservation.at)),
         actions: [
@@ -160,32 +161,43 @@ class _ReservationPageState extends State<ReservationPage> {
   }) => Card.outlined(
     key: ValueKey(reservation.token),
     margin: const EdgeInsets.only(bottom: 8),
-    child: ListTile(
-      leading: Icon(switch (reservation.status) {
-        .requested => Icons.schedule,
-        .accepted || .arrived => Icons.check_circle_outline,
-        .declined || .cancelled => Icons.cancel_outlined,
-      }),
-      title: Text(
-        '${strings.moment(reservation.at)} · '
-        '${strings.people(reservation.guests)}',
-      ),
-      subtitle: Semantics(
-        liveRegion: true,
-        child: Text(strings.status(reservation.status)),
-      ),
-      trailing: reservation.status.isOpen
-          ? Semantics(
-              identifier: 'tavern_reservations_cancel_button',
-              child: TextButton(
-                key: ValueKey(('cancel', reservation.token)),
-                onPressed: isCancelling
-                    ? null
-                    : () => unawaited(_cancel(reservation, strings)),
-                child: Text(strings.cancel),
+    child: Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        ListTile(
+          leading: Icon(switch (reservation.status) {
+            .requested => Icons.schedule,
+            .accepted || .arrived => Icons.check_circle_outline,
+            .declined || .cancelled => Icons.cancel_outlined,
+          }),
+          title: Text(
+            '${strings.moment(reservation.at)} · '
+            '${strings.people(reservation.guests)}',
+          ),
+          subtitle: Semantics(
+            liveRegion: true,
+            child: Text(strings.status(reservation.status)),
+          ),
+        ),
+        // Below the text, which would have no room beside it on a small phone.
+        if (reservation.status.isOpen)
+          Align(
+            alignment: .centerRight,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Semantics(
+                identifier: 'tavern_reservations_cancel_button',
+                child: TextButton(
+                  key: ValueKey(('cancel', reservation.token)),
+                  onPressed: isCancelling
+                      ? null
+                      : () => unawaited(_cancel(reservation, strings)),
+                  child: Text(strings.cancel),
+                ),
               ),
-            )
-          : null,
+            ),
+          ),
+      ],
     ),
   );
 }

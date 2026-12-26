@@ -124,7 +124,10 @@ class StockNumberField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = StockStrings.of(context);
-    return stockControl(
+    // The label of a field has one line, which cuts it off in large text. Then
+    // nobody could tell full kegs from what is left in the open one.
+    final isLarge = MediaQuery.textScalerOf(context).scale(16) > 20;
+    final field = stockControl(
       id,
       (key) => TextFormField(
         key: key,
@@ -132,7 +135,7 @@ class StockNumberField extends StatelessWidget {
         keyboardType: TextInputType.numberWithOptions(decimal: isLitres),
         decoration: InputDecoration(
           border: const OutlineInputBorder(),
-          labelText: label,
+          labelText: isLarge ? null : label,
           errorMaxLines: 3,
         ),
         onFieldSubmitted: (_) => onSubmitted?.call(),
@@ -148,6 +151,15 @@ class StockNumberField extends StatelessWidget {
         },
       ),
     );
+    return isLarge
+        ? MergeSemantics(
+            child: Column(
+              crossAxisAlignment: .stretch,
+              spacing: 4,
+              children: [Text(label), field],
+            ),
+          )
+        : field;
   }
 }
 
@@ -217,26 +229,30 @@ class _StockFormDialogState extends State<StockFormDialog> {
           width: 400,
           child: Form(
             key: _formKey,
-            child: AbsorbPointer(
-              absorbing: _isBusy,
-              child: Column(
-                mainAxisSize: .min,
-                crossAxisAlignment: .stretch,
-                spacing: 16,
-                children: [
-                  ...widget.children(_save),
-                  if (_error case final error?)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        strings.explain(error),
-                        key: const ValueKey('tavern_stock_error'),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+            // The first keeps the keyboard out, and the second one taps.
+            child: ExcludeFocus(
+              excluding: _isBusy,
+              child: AbsorbPointer(
+                absorbing: _isBusy,
+                child: Column(
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
+                  spacing: 16,
+                  children: [
+                    ...widget.children(_save),
+                    if (_error case final error?)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          strings.explain(error),
+                          key: const ValueKey('tavern_stock_error'),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

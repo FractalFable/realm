@@ -231,103 +231,107 @@ class _CountDialogState extends State<_CountDialog> {
           width: 440,
           child: Form(
             key: _formKey,
-            child: AbsorbPointer(
-              absorbing: _isBusy || _isGone,
-              child: Column(
-                mainAxisSize: .min,
-                crossAxisAlignment: .stretch,
-                spacing: 12,
-                children: [
-                  Text(
-                    strings.scope(widget.scope),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  _amountField('float_field', strings.openingFloat, _float),
-                  if (_pieces.isNotEmpty)
-                    cashControl(
-                      'pieces_switch',
-                      (key) => SwitchListTile(
-                        key: key,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(strings.byPieces),
-                        value: _byPieces,
-                        onChanged: _switchMode,
-                      ),
+            // The first keeps the keyboard out, and the second one taps.
+            child: ExcludeFocus(
+              excluding: _isBusy || _isGone,
+              child: AbsorbPointer(
+                absorbing: _isBusy || _isGone,
+                child: Column(
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
+                  spacing: 12,
+                  children: [
+                    Text(
+                      strings.scope(widget.scope),
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  if (_byPieces)
-                    _pieceFields(strings)
-                  else
-                    _amountField('counted_field', strings.counted, _counted),
-                  Column(
-                    children: [
-                      AmountRow(
-                        strings.cash,
-                        strings.price(_takings.cash),
-                        id: 'dialog_cash',
+                    _amountField('float_field', strings.openingFloat, _float),
+                    if (_pieces.isNotEmpty)
+                      cashControl(
+                        'pieces_switch',
+                        (key) => SwitchListTile(
+                          key: key,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(strings.byPieces),
+                          value: _byPieces,
+                          onChanged: _switchMode,
+                        ),
                       ),
-                      AmountRow(
-                        strings.card,
-                        strings.price(_takings.card),
-                        id: 'dialog_card',
-                      ),
-                      for (final (label, back) in strings.givenBack(
-                        _takings.cashBack,
-                        _takings.cardBack,
-                      ))
-                        AmountRow(label, strings.price(back)),
-                      AmountRow(
-                        strings.expected,
-                        expected == null ? '–' : strings.price(expected),
-                        id: 'expected',
-                      ),
-                      if (_byPieces)
+                    if (_byPieces)
+                      _pieceFields(strings)
+                    else
+                      _amountField('counted_field', strings.counted, _counted),
+                    Column(
+                      children: [
                         AmountRow(
-                          strings.counted,
-                          counted == null ? '–' : strings.price(counted),
-                          id: 'pieces_sum',
+                          strings.cash,
+                          strings.price(_takings.cash),
+                          id: 'dialog_cash',
                         ),
-                      AmountRow(
-                        strings.difference,
-                        difference == null
-                            ? '–'
-                            : strings.differenceText(difference),
-                        id: 'difference',
-                        isStrong: true,
-                        isWrong: (difference?.minorUnits ?? 0) != 0,
-                      ),
-                    ],
-                  ),
-                  cashControl(
-                    'note_field',
-                    (key) => TextFormField(
-                      key: key,
-                      controller: _note,
-                      decoration: InputDecoration(
-                        border: const OutlineInputBorder(),
-                        labelText: strings.note,
-                        helperText: strings.noteHint,
-                        errorMaxLines: 3,
-                      ),
-                      validator: (text) =>
-                          (text ?? '').trim().isEmpty ||
-                              normalizeCashReportNote(text!) != null
-                          ? null
-                          : strings.invalidNote,
+                        AmountRow(
+                          strings.card,
+                          strings.price(_takings.card),
+                          id: 'dialog_card',
+                        ),
+                        for (final (label, back) in strings.givenBack(
+                          _takings.cashBack,
+                          _takings.cardBack,
+                        ))
+                          AmountRow(label, strings.price(back)),
+                        AmountRow(
+                          strings.expected,
+                          expected == null ? '–' : strings.price(expected),
+                          id: 'expected',
+                        ),
+                        if (_byPieces)
+                          AmountRow(
+                            strings.counted,
+                            counted == null ? '–' : strings.price(counted),
+                            id: 'pieces_sum',
+                          ),
+                        AmountRow(
+                          strings.difference,
+                          difference == null
+                              ? '–'
+                              : strings.differenceText(difference),
+                          id: 'difference',
+                          isStrong: true,
+                          isWrong: (difference?.minorUnits ?? 0) != 0,
+                        ),
+                      ],
                     ),
-                  ),
-                  Text(strings.cannotUndo),
-                  if (_problem case final problem?)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        problem,
-                        key: const ValueKey('tavern_cash_problem'),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+                    cashControl(
+                      'note_field',
+                      (key) => TextFormField(
+                        key: key,
+                        controller: _note,
+                        decoration: InputDecoration(
+                          border: const OutlineInputBorder(),
+                          labelText: strings.note,
+                          helperText: strings.noteHint,
+                          errorMaxLines: 3,
+                        ),
+                        validator: (text) =>
+                            (text ?? '').trim().isEmpty ||
+                                normalizeCashReportNote(text!) != null
+                            ? null
+                            : strings.invalidNote,
+                      ),
+                    ),
+                    Text(strings.cannotUndo),
+                    if (_problem case final problem?)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          problem,
+                          key: const ValueKey('tavern_cash_problem'),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

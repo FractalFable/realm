@@ -222,63 +222,69 @@ class _ShiftDialogState extends State<_ShiftDialog> {
           width: 400,
           child: Form(
             key: _formKey,
-            child: AbsorbPointer(
-              absorbing: _isBusy,
-              child: Column(
-                mainAxisSize: .min,
-                crossAxisAlignment: .stretch,
-                spacing: 16,
-                children: [
-                  if (schedule != null) ...[
-                    _personField(strings, schedule),
-                    _dayField(strings, schedule),
-                    if (schedule.types.isNotEmpty)
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final type in schedule.types)
-                            shiftControl(
-                              'use_${type.id}',
-                              (key) => ActionChip(
-                                key: key,
-                                label: Text(type.name),
-                                onPressed: () => _use(type),
+            // The first keeps the keyboard out, and the second one taps.
+            child: ExcludeFocus(
+              excluding: _isBusy,
+              child: AbsorbPointer(
+                absorbing: _isBusy,
+                child: Column(
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
+                  spacing: 16,
+                  children: [
+                    if (schedule != null) ...[
+                      _personField(strings, schedule),
+                      _dayField(strings, schedule),
+                      if (schedule.types.isNotEmpty)
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            for (final type in schedule.types)
+                              shiftControl(
+                                'use_${type.id}',
+                                (key) => ActionChip(
+                                  key: key,
+                                  label: Text(type.name),
+                                  onPressed: () => _use(type),
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                  ],
-                  Row(
-                    crossAxisAlignment: .start,
-                    spacing: 16,
-                    children: [
-                      Expanded(
-                        child: _timeField('starts', strings.starts, _starts),
-                      ),
-                      Expanded(child: _timeField('ends', strings.ends, _ends)),
+                          ],
+                        ),
                     ],
-                  ),
-                  if (_hours case final hours?)
-                    Text(
-                      [
-                        strings.length(hours.length),
-                        if (hours.closesAt <= hours.opensAt) strings.nextDay,
-                      ].join(', '),
-                      key: const ValueKey('tavern_shifts_length'),
+                    Row(
+                      crossAxisAlignment: .start,
+                      spacing: 16,
+                      children: [
+                        Expanded(
+                          child: _timeField('starts', strings.starts, _starts),
+                        ),
+                        Expanded(
+                          child: _timeField('ends', strings.ends, _ends),
+                        ),
+                      ],
                     ),
-                  _nameField(strings, isOptional: schedule != null),
-                  if (error != null)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        strings.explain(error),
-                        key: const ValueKey('tavern_shifts_error'),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+                    if (_hours case final hours?)
+                      Text(
+                        [
+                          strings.length(hours.length),
+                          if (hours.closesAt <= hours.opensAt) strings.nextDay,
+                        ].join(', '),
+                        key: const ValueKey('tavern_shifts_length'),
+                      ),
+                    _nameField(strings, isOptional: schedule != null),
+                    if (error != null)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          strings.explain(error),
+                          key: const ValueKey('tavern_shifts_error'),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
