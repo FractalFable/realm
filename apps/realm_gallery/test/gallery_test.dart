@@ -44,6 +44,7 @@ void main() {
     for (final (opener, closer) in [
       (find.text('Dialog'), find.text('Let it sleep')),
       (find.text('Sheet'), find.text('Close')),
+      (find.byTooltip('What to do'), find.text('Edit')),
     ]) {
       testWidgets('opens ${opener.describeMatch(.one)}, ${brightness.name}', (
         tester,

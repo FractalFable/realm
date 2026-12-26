@@ -17,7 +17,11 @@ export 'src/widgets/card.dart' show RealmCard, RealmDivider;
 export 'src/widgets/chip.dart'
     show RealmChip, RealmSegment, RealmSegments, RealmTag, RealmTone;
 export 'src/widgets/dialog.dart';
+export 'src/widgets/menu.dart' show RealmMenuButton, RealmOption, showRealmMenu;
 export 'src/widgets/pressable.dart' show PressTint, RealmPressable;
+export 'src/widgets/select.dart' show RealmSelect;
+export 'src/widgets/text_field.dart' show RealmTextField;
+export 'src/widgets/text_selection.dart' show RealmSelectableText;
 export 'src/widgets/tile.dart'
     show
         RealmCheckTile,
