@@ -466,9 +466,7 @@ class const SoloBot(
 
     if (effect is SetActiveEffect) {
       final canAttackIfActive =
-          def.type == .leader ||
-          card.turnPlayed < state.turnNumber ||
-          has(.rush);
+          def.type == .leader || !state.waitsToAttack(card, catalog);
       var score = power;
       if (card.rested) {
         score += 10000;
@@ -1141,7 +1139,8 @@ class const SoloBot(
         }
 
         var score = cost * 1100 + (def.power ?? 0) ~/ 20;
-        if (def.hasKeyword(.rush) && state.turnNumber > 2) {
+        if ((def.hasKeyword(.rush) || catalog.rules.attacksWhenPlayed) &&
+            state.turnNumber >= catalog.rules.firstAttackTurn) {
           score += 1500;
         }
         if (def.hasKeyword(.doubleAttack) || def.hasKeyword(.banish)) {
@@ -1231,7 +1230,7 @@ class const SoloBot(
                 :final requiredTrait,
                 :final requiredColor,
               ):
-                if (board.characters.length < maxCharactersInPlay &&
+                if (board.characters.length < catalog.rules.maxCharacters &&
                     _hasMatchingTarget(
                       state,
                       seat,
@@ -1264,7 +1263,7 @@ class const SoloBot(
               case DrawCardsEffect() || SearchTopDeckEffect():
                 score += 1300;
               case RestTargetEffect(:final target):
-                if (state.turnNumber > 2 &&
+                if (state.turnNumber >= catalog.rules.firstAttackTurn &&
                     _hasMatchingTarget(
                       state,
                       seat,
@@ -1278,7 +1277,8 @@ class const SoloBot(
                   score += 1200;
                 }
               case ModifyPowerEffect(:final delta):
-                if (delta > 0 && state.turnNumber > 2) {
+                if (delta > 0 &&
+                    state.turnNumber >= catalog.rules.firstAttackTurn) {
                   score += 900;
                 } else if (delta < 0 && opp.characters.isNotEmpty) {
                   score += 1400;
@@ -1293,7 +1293,8 @@ class const SoloBot(
                   score += 1500;
                 }
               case AttachRestedEnergyEffect():
-                if (board.restedEnergy > 0 && state.turnNumber > 2) {
+                if (board.restedEnergy > 0 &&
+                    state.turnNumber >= catalog.rules.firstAttackTurn) {
                   score += 1000;
                 }
             }
@@ -1323,7 +1324,7 @@ class const SoloBot(
     PlayerSeat seat,
     List<GameAction> legal,
   ) {
-    if (state.turnNumber <= 2) {
+    if (state.turnNumber < catalog.rules.firstAttackTurn) {
       return null;
     }
     final board = state.boardOf(seat);
@@ -1491,18 +1492,8 @@ class const SoloBot(
   // Shared Evaluation Helpers
   // ---------------------------------------------------------------------------
 
-  bool _canAttackThisTurn(GameState state, CardInstance card) {
-    if (card.rested || state.turnNumber <= 2) {
-      return false;
-    }
-    final def = catalog.require(card.cardId);
-    if (def.type == .leader) {
-      return true;
-    }
-    return def.type == .character &&
-        (card.turnPlayed < state.turnNumber ||
-            state.hasKeyword(card, .rush, catalog));
-  }
+  bool _canAttackThisTurn(GameState state, CardInstance card) =>
+      state.canAttack(card, catalog);
 
   bool _hasActiveAttacker(GameState state, PlayerSeat seat) {
     final board = state.boardOf(seat);
@@ -1604,7 +1595,7 @@ class const SoloBot(
           :final requiredTrait,
           :final requiredColor,
         ):
-          if (board.characters.length < maxCharactersInPlay &&
+          if (board.characters.length < catalog.rules.maxCharacters &&
               _hasMatchingTarget(
                 state,
                 seat,
@@ -1642,7 +1633,7 @@ class const SoloBot(
             anyBeneficial = true;
           }
         case SetActiveEffect(:final target):
-          if (state.turnNumber > 2 &&
+          if (state.turnNumber >= catalog.rules.firstAttackTurn &&
               _hasRestedAttackerMatching(
                 state,
                 seat,
@@ -1694,10 +1685,7 @@ class const SoloBot(
       if (!char.rested) {
         continue;
       }
-      final canAttackIfActive =
-          char.turnPlayed < state.turnNumber ||
-          state.hasKeyword(char, .rush, catalog);
-      if (!canAttackIfActive) {
+      if (state.waitsToAttack(char, catalog)) {
         continue;
       }
       if (_matchesFilter(
@@ -1772,7 +1760,8 @@ class const SoloBot(
     }
     for (final list in [
       legal.whereType<PlayCardAction>().toList(),
-      if (s.turnNumber > 2) legal.whereType<AttachEnergyAction>().toList(),
+      if (s.turnNumber >= catalog.rules.firstAttackTurn)
+        legal.whereType<AttachEnergyAction>().toList(),
       legal.whereType<DeclareAttackAction>().toList(),
     ]) {
       if (list.isNotEmpty) return list[_ni(s, list.length)];
@@ -1816,7 +1805,7 @@ class const SoloBot(
       cards: [hidden],
     );
     return _searchCatalogCache[base] = (
-      CardCatalog.merge([base.manifest, shadow]),
+      CardCatalog.merge([base.manifest, shadow], rules: base.rules),
       id,
     );
   }
@@ -1953,7 +1942,7 @@ class _TacticalCtx {
     if (post != null && _pick(s, [post], base, battle: false) != null) {
       return post;
     }
-    if (s.turnNumber > 2 && b.activeEnergy > 0) {
+    if (s.turnNumber >= catalog.rules.firstAttackTurn && b.activeEnergy > 0) {
       final cands = _uniq([
         ?bot._chooseBestEnergyAttach(s, seat, legal),
         for (final a in legal.whereType<AttachEnergyAction>())
@@ -1982,11 +1971,12 @@ class _TacticalCtx {
     final oppLP = s.effectivePower(seat.opponent, opp.leader, catalog);
     final lethal =
         opp.life.isEmpty &&
-        s.turnNumber > 2 &&
+        s.turnNumber >= catalog.rules.firstAttackTurn &&
         [b.leader, ...b.characters].any(
           (c) =>
               bot._canAttackThisTurn(s, c) &&
-              s.effectivePower(seat, c, catalog) + b.activeEnergy * 1000 >=
+              s.effectivePower(seat, c, catalog) +
+                      b.activeEnergy * catalog.rules.attachedPower >=
                   oppLP,
         );
     final ranked = <(GameAction, int)>[
@@ -2007,6 +1997,7 @@ class _TacticalCtx {
                   !bot._isAbilityWorthActivating(s, seat, c, op.first))) ||
           (lethal &&
               d.type == .character &&
+              !catalog.rules.attacksWhenPlayed &&
               !d.hasKeyword(.rush) &&
               op.isEmpty)) {
         continue;
@@ -2116,8 +2107,11 @@ class _TacticalCtx {
         if (kw(.rush) && c.turnPlayed == s.turnNumber && !c.rested) v += 1400;
       }
       final ready =
-          readyBonus && o == s.activePlayer && !c.rested && s.turnNumber > 2;
-      if (ready && (isL || c.turnPlayed < s.turnNumber || kw(.rush))) {
+          readyBonus &&
+          o == s.activePlayer &&
+          !c.rested &&
+          s.turnNumber >= catalog.rules.firstAttackTurn;
+      if (ready && (isL || !s.waitsToAttack(c, catalog))) {
         v +=
             (isL ? 1000 : 600) +
             (p >= lp

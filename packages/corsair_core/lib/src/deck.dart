@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import 'card_catalog.dart';
+import 'game_rules.dart';
 
 /// Standard constructed main deck size.
 const int mainDeckRequiredSize = 50;
@@ -325,6 +326,7 @@ List<DeckValidationIssue> validateDeck(
     }
     if (leader != null &&
         leader.type == .leader &&
+        catalog.rules.leaderColors &&
         !card.colors.every(leader.colors.contains)) {
       issues.add(
         DeckValidationIssue(
@@ -386,14 +388,34 @@ List<DeckValidationIssue> validateDeck(
     }
   }
 
-  if (totalCards != mainDeckRequiredSize) {
+  final GameRules(:minDeckSize, :maxDeckSize) = catalog.rules;
+  if (totalCards < minDeckSize || totalCards > maxDeckSize) {
+    final size = minDeckSize == maxDeckSize
+        ? '$minDeckSize'
+        : '$minDeckSize to $maxDeckSize';
     issues.add(
       DeckValidationIssue(
         code: .wrongMainDeckSize,
-        message:
-            'Main deck has $totalCards cards (must be $mainDeckRequiredSize).',
+        message: 'Main deck has $totalCards cards (must be $size).',
       ),
     );
+  } else if (leader?.life case final life?) {
+    final rules = catalog.rules;
+    final dealt =
+        rules.openingHand +
+        rules.extraCardsForSecond +
+        (rules.lifeAmount ?? life);
+    if (dealt >= totalCards) {
+      issues.add(
+        DeckValidationIssue(
+          code: .wrongMainDeckSize,
+          cardId: deck.leaderId,
+          message:
+              'Main deck has $totalCards cards, but a player with Leader '
+              '"${deck.leaderId}" gets $dealt before the first turn.',
+        ),
+      );
+    }
   }
 
   return issues;
