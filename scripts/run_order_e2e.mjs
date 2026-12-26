@@ -296,8 +296,10 @@ async function open(browser, who, url, viewport, time) {
   await page.goto(url);
   await start();
   const find = (id) => page.locator(`[flt-semantics-identifier="${id}"]`).first();
-  // A sheet still slides on a slow machine, and a tap on it would hit its neighbor.
+  // Flutter scrolls and slides a moment after its semantics are told to, and a tap
+  // before it rests lands on a neighbor, such as the same field of another option.
   const rests = async (id) => {
+    await find(id).scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
     let last;
     for (let tries = 0; tries < 50; tries++) {
       const box = JSON.stringify(await find(id).boundingBox({ timeout: 10000 }).catch(() => null));
@@ -342,8 +344,9 @@ async function open(browser, who, url, viewport, time) {
     type: async (id, text) => {
       for (let tries = 0; tries < 5; tries++) {
         await act(id);
-        // The page may have scrolled below the tap, onto another field.
+        // Never type into another field.
         const isThere = await find(id).evaluate((node) => {
+          if (node.querySelector('input, textarea')) return node.contains(document.activeElement);
           const [own, focus] = [node, document.activeElement].map((n) => n.getBoundingClientRect());
           const middle = (focus.top + focus.bottom) / 2;
           return middle > own.top && middle < own.bottom;
