@@ -465,12 +465,16 @@ void main() {
     await pump(tester, size: const Size(320, 568)); // Fails if it overflows.
     await tap(tester, 'count_lager');
     final semantics = tester.ensureSemantics();
-    for (final text in [StockStrings.en.fullNow, StockStrings.en.openNow]) {
+    for (final (text, id) in [
+      (StockStrings.en.fullNow, 'count_field'),
+      (StockStrings.en.openNow, 'open_field'),
+    ]) {
       expect(find.text(text), findsOneWidget);
-      expect(
-        tester.getSemantics(find.text(text)),
-        isSemantics(isTextField: true),
-      );
+      final node = tester.getSemantics(_key(id)).getSemanticsData();
+      expect(node.label, text);
+      expect(node.flagsCollection.isTextField, isTrue);
+      // The browser finds the field by this name.
+      expect(node.identifier, 'tavern_stock_$id');
     }
     semantics.dispose();
   });

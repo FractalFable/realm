@@ -202,11 +202,20 @@ void main() {
     }
   }
 
-  testWidgets('earlier days fit in large text', (tester) async {
-    tester.platformDispatcher.textScaleFactorTestValue = 2;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await pump(tester, size: const Size(320, 568));
-    await tap(tester, 'history_button'); // Fails if it overflows.
-    expect(key('next_day_button').hitTestable(), findsOneWidget);
-  });
+  for (final size in const [Size(320, 568), Size(844, 390)]) {
+    testWidgets('earlier days fit in large text at $size', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pump(tester, size: size);
+      await tap(tester, 'history_button'); // Fails if it overflows.
+      final next = key('next_day_button');
+      expect(next.hitTestable(), findsOneWidget);
+      final row = find.ancestor(of: next, matching: find.byType(Row)).first;
+      final date = find.descendant(of: row, matching: find.byType(Text));
+      expect(
+        tester.getRect(date).right,
+        lessThanOrEqualTo(tester.getRect(next).left),
+      );
+    });
+  }
 }
