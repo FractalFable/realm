@@ -28,7 +28,10 @@ enum TavernFeature {
   weather,
 
   /// Staff get a notification when a checklist is late.
-  lateChecklists;
+  lateChecklists,
+
+  /// Things on the menu cost less at some hours of the week.
+  happyHour;
 
   /// Parses a [TavernFeature] from its [name].
   static TavernFeature fromName(String name) =>

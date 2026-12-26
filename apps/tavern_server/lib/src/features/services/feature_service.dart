@@ -69,8 +69,11 @@ class FeatureService._(
     final all = {
       if (!isUsable)
         for (final feature in _onTheClock.intersection(defaults.wanted))
-          // It is on by itself, and no reason not to start.
-          if (feature != .lateChecklists)
+          // They are on by themselves, and no reason not to start.
+          if (!const {
+            TavernFeature.lateChecklists,
+            TavernFeature.happyHour,
+          }.contains(feature))
             feature:
                 'TIME_ZONE must be a name such as Europe/London, not "$timeZone".',
       ...problems,
@@ -242,6 +245,7 @@ class FeatureService._(
     .takeaway,
     .reservations,
     .lateChecklists,
+    .happyHour,
   };
 
   static final _timeZone = RegExp(r'^[A-Za-z0-9_+/-]{1,64}$');

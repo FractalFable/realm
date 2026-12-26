@@ -12,9 +12,9 @@ import '../services/order_service.dart';
 /// Registers the routes for orders. Guests place them while they [canPlace],
 /// also without a table while [takeaway] allows it, with the venue's code at a
 /// table while there is a [venueCodeGate], with choices and extras while the
-/// venue [hasOptions], and look at their own at any time. Everyone who works
-/// here takes orders for guests at a table, sees them all, moves them on,
-/// and takes off what was a mistake.
+/// venue [hasOptions], at the prices of the [happyHours] that are on, and look
+/// at their own at any time. Everyone who works here takes orders for guests,
+/// sees them all, moves them on, and takes off what was a mistake.
 void registerOrderEndpoints(
   RelicApp app,
   OrderService orders,
@@ -23,6 +23,7 @@ void registerOrderEndpoints(
   required TakeawayService? Function() takeaway,
   required VenueCodeGate? Function() venueCodeGate,
   required bool Function() hasOptions,
+  required Future<List<HappyHourDto>> Function() happyHours,
   required RateLimiter reads,
   required bool trustProxy,
 }) {
@@ -47,6 +48,7 @@ void registerOrderEndpoints(
           ? await orders.place(
               body,
               hasOptions: hasOptions(),
+              happyHours: await happyHours(),
               // Not at once, because this can be an order that is already
               // here, whose answer got lost before it was turned off.
               refusal: !canPlace()
@@ -71,8 +73,12 @@ void registerOrderEndpoints(
     ..handleAs(
       takeOrder,
       anyone,
-      (_, current, body) =>
-          orders.take(body, current: current, hasOptions: hasOptions()),
+      (_, current, body) async => await orders.take(
+        body,
+        current: current,
+        hasOptions: hasOptions(),
+        happyHours: await happyHours(),
+      ),
     )
     ..handle(
       getMyOrders,

@@ -19,6 +19,9 @@ typedef OrderedItem = ({
 
   /// Of one piece, with what the options add.
   Money price,
+
+  /// What [price] would be outside happy hours, or `null` if it is the same.
+  Money? fullPrice,
   List<MenuOptionDto> options,
   bool isAvailable,
   int quantity,
@@ -48,7 +51,8 @@ class OrderRepository(final Pool<void> _database) {
   ///
   /// [check] sees the items as the menu has them now, without those that are
   /// gone or that guests cannot have with these options, and says what is wrong.
-  /// Without [hasOptions], items have no choices and extras.
+  /// Without [hasOptions], items have no choices and extras. The [happyHours]
+  /// that are on make some of them cheaper.
   ///
   /// [checkVenueCode] sees the venue's code, if there is one yet, and says
   /// whether the guest may order with theirs. It is not asked about an order
@@ -65,6 +69,7 @@ class OrderRepository(final Pool<void> _database) {
     required Uint8List tokenHash,
     required String? note,
     required bool hasOptions,
+    required List<HappyHourDto> happyHours,
     required ApiError? Function(VenueCode? now)? checkVenueCode,
     required ApiError? refusal,
     required ApiError? Function(List<OrderedItem> items) check,
@@ -121,7 +126,12 @@ class OrderRepository(final Pool<void> _database) {
       ),
     };
 
-    final items = await _items(tx, wanted, hasOptions: hasOptions);
+    final items = await _items(
+      tx,
+      wanted,
+      hasOptions: hasOptions,
+      happyHours: happyHours,
+    );
     if (check(items) case final error?) {
       return Err(error);
     }
@@ -151,22 +161,25 @@ RETURNING id::text'''),
     );
     final orderId = rows.single.first! as String;
     await tx.execute(
-      Sql.named('''
+      Sql.named(
+        '''
 INSERT INTO order_lines
   (order_id, position, item_id, name, quantity, unit_price_minor_units, station,
-  options)
+  options, full_price_minor_units)
 SELECT @order:uuid, position - 1, item_id, name::jsonb, quantity, price, station,
-  options::jsonb
+  options::jsonb, full_price
 FROM unnest(@ids:_text, @names:_text, @quantities:_int4, @prices:_int8,
-    @stations:_text, @options:_text)
+    @stations:_text, @options:_text, @fullPrices:_int8)
   WITH ORDINALITY AS lines
-    (item_id, name, quantity, price, station, options, position)'''),
+    (item_id, name, quantity, price, station, options, full_price, position)''',
+      ),
       parameters: {
         'order': orderId,
         'ids': [for (final item in items) item.id],
         'names': [for (final item in items) jsonEncode(item.name.toJson())],
         'quantities': [for (final item in items) item.quantity],
         'prices': [for (final item in items) item.price.minorUnits],
+        'fullPrices': [for (final item in items) item.fullPrice?.minorUnits],
         'stations': [for (final item in items) item.station.name],
         'options': [
           for (final item in items)
@@ -213,11 +226,12 @@ WHERE b.is_takeaway AND o.status = 'placed' AND o.taken_by IS NULL
     TxSession tx,
     List<OrderItemRequest> wanted, {
     required bool hasOptions,
+    required List<HappyHourDto> happyHours,
   }) async {
     final rows = await tx.execute(
       Sql.named('''
 SELECT i.id::text, i.name, i.price_minor_units, i.currency_code,
-  i.is_available, c.station
+  i.is_available, c.station, c.id::text
 FROM menu_items i JOIN menu_categories c ON c.id = i.category_id
 WHERE i.id = ANY(@ids:_text)'''),
       parameters: {
@@ -240,6 +254,12 @@ WHERE i.id = ANY(@ids:_text)'''),
         pickOptions([
           for (final id in groupIds[itemId] ?? const <String>[]) ?groups[id],
         ], optionIds);
+    Money regular(ResultRow row) =>
+        Money(minorUnits: row[2]! as int, currencyCode: row[3]! as String);
+    Money? reduced(ResultRow row) =>
+        happyHours.priceNow(row[6]! as String, regular(row));
+    Money withOptions(Money price, List<MenuOptionDto> options) =>
+        options.fold(price, (sum, option) => sum + option.price);
     return [
       for (final OrderItemRequest(:itemId, :quantity, :optionIds) in wanted)
         if ((byId[itemId], pick(itemId, optionIds)) case (
@@ -249,13 +269,10 @@ WHERE i.id = ANY(@ids:_text)'''),
           (
             id: itemId,
             name: _text(row[1]),
-            price: Money(
-              minorUnits: options.fold(
-                row[2]! as int,
-                (sum, option) => sum + option.price.minorUnits,
-              ),
-              currencyCode: row[3]! as String,
-            ),
+            price: withOptions(reduced(row) ?? regular(row), options),
+            fullPrice: reduced(row) == null
+                ? null
+                : withOptions(regular(row), options),
             options: options,
             isAvailable: row[4]! as bool,
             quantity: quantity,
@@ -379,7 +396,7 @@ SELECT o.id::text, o.number, o.status, o.note::text, o.placed_at,
   o.table_name::text, o.table_zone::text, b.currency_code,
   l.name, l.quantity, l.unit_price_minor_units, b.id::text, l.options,
   b.is_takeaway, coalesce(p.display_name::text, a.email), l.position,
-  $_removed
+  $_removed, l.full_price_minor_units
 FROM (SELECT * FROM orders WHERE $where) o
 JOIN bills b ON b.id = o.bill_id
 LEFT JOIN accounts a ON a.id = o.taken_by
@@ -409,6 +426,10 @@ ORDER BY o.number, l.position'''),
           quantity: row[9]! as int,
           unitPrice: money(row[10]! as int),
           options: optionNames(row[12]),
+          fullPrice: switch (row[17]) {
+            final int price => money(price),
+            _ => null,
+          },
           position: row[15]! as int,
         ),
     ];

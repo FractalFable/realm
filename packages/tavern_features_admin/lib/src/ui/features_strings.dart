@@ -41,6 +41,7 @@ enum FeaturesStrings {
       .trivia: 'Quiz',
       .weather: 'Weather forecast',
       .lateChecklists: 'Late checklists',
+      .happyHour: 'Happy hour',
     },
     descriptions: {
       .onlineOrdering: 'Guests order from their phone, and call the staff. Without it, they can only read the menu.',
@@ -54,6 +55,7 @@ enum FeaturesStrings {
       .trivia: 'Tables play a quiz against each other on their phones.',
       .weather: 'Staff see the forecast next to their shifts.',
       .lateChecklists: 'A notification when the time for a checklist is over and something on it is not done. It goes to every device with notifications turned on.',
+      .happyHour: 'Things on the menu cost less at the hours that you choose. It changes nothing until you have chosen some.',
     },
   ),
   sl(
@@ -94,6 +96,7 @@ enum FeaturesStrings {
       .trivia: 'Kviz',
       .weather: 'Vremenska napoved',
       .lateChecklists: 'Zamujena opravila',
+      .happyHour: 'Srečne urice',
     },
     descriptions: {
       .onlineOrdering: 'Gostje naročajo s telefonom in pokličejo osebje. Brez tega lahko le berejo meni.',
@@ -108,6 +111,7 @@ enum FeaturesStrings {
       .trivia: 'Mize na telefonih tekmujejo v kvizu.',
       .weather: 'Osebje ob izmenah vidi napoved.',
       .lateChecklists: 'Obvestilo, ko čas za seznam opravil poteče in na njem kaj še ni opravljeno. Dobijo ga vse naprave z vklopljenimi obvestili.',
+      .happyHour: 'Ob urah, ki jih izberete, so stvari na meniju cenejše. Dokler jih ne izberete, se nič ne spremeni.',
     },
   );
 

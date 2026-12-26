@@ -113,7 +113,10 @@ class _FeatureCard extends StatelessWidget {
       _ => features.isOn(feature),
     };
     final details = switch (feature) {
-      .takeaway || .reservations || .lateChecklists => features.timeZone,
+      .takeaway ||
+      .reservations ||
+      .lateChecklists ||
+      .happyHour => features.timeZone,
       .weather => switch (features.weatherPlace) {
         null => null,
         final place =>

@@ -48,7 +48,8 @@ class FeaturesDto({
       .takeaway when !canOrder => .ordering,
       .takeaway ||
       .reservations ||
-      .lateChecklists when timeZone == null => .timeZone,
+      .lateChecklists ||
+      .happyHour when timeZone == null => .timeZone,
       .venueCode
           when !canOrder && !wanted.contains(TavernFeature.songRequests) =>
         .orderingOrSongs,
@@ -129,8 +130,8 @@ class const ChangeFeatureRequest({
   required final TavernFeature feature,
   required final bool isOn,
 
-  /// For [TavernFeature.takeaway] and [TavernFeature.reservations], which share
-  /// it: where the venue's clock is.
+  /// For what depends on the time, such as [TavernFeature.takeaway], which all
+  /// share it: where the venue's clock is.
   final String? timeZone,
 
   /// For [TavernFeature.weather]: where to forecast it.
