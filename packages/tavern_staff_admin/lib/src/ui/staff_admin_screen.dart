@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/staff_list_cubit.dart';
@@ -38,7 +39,7 @@ class StaffAdminScreen extends StatelessWidget {
     final strings = StaffStrings.of(context);
     return switch (context.watch<StaffListCubit>().state) {
       StaffListLoading() => Center(
-        child: CircularProgressIndicator(semanticsLabel: strings.loading),
+        child: RealmSpinner(semanticsLabel: strings.loading),
       ),
       StaffListFailure(:final error) => Center(
         child: Column(
@@ -48,7 +49,7 @@ class StaffAdminScreen extends StatelessWidget {
             Text(strings.explain(error), textAlign: .center),
             Semantics(
               identifier: 'tavern_staff_admin_retry_button',
-              child: FilledButton(
+              child: RealmButton(
                 key: const ValueKey('tavern_staff_admin_retry_button'),
                 onPressed: context.read<StaffListCubit>().load,
                 child: Text(strings.retry),
@@ -73,7 +74,7 @@ class StaffAdminScreen extends StatelessWidget {
                       isOwn: member.accountId == ownId,
                       onSelected: (action) => _act(context, member, action),
                     ),
-                  const Divider(),
+                  const RealmDivider(),
                   _idleLimit(context, strings, list.idleMinutes),
                 ],
               ),
@@ -91,61 +92,61 @@ class StaffAdminScreen extends StatelessWidget {
     children: [
       Semantics(
         header: true,
-        child: Text(
-          strings.title,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
+        child: Text(strings.title, style: context.texts.heading),
       ),
       Semantics(
         identifier: 'tavern_staff_admin_add_button',
-        child: FilledButton.icon(
+        child: RealmButton(
           key: const ValueKey('tavern_staff_admin_add_button'),
-          icon: const Icon(Icons.person_add_outlined),
-          label: Text(strings.add),
+          icon: const Icon(RealmIcons.userPlus),
+          child: Text(strings.add),
           onPressed: () => _add(context),
         ),
       ),
     ],
   );
 
-  Widget _idleLimit(BuildContext context, StaffStrings strings, int minutes) =>
-      ListTile(
-        contentPadding: .zero,
-        title: Text(strings.idleTitle),
-        subtitle: Text(strings.idleText),
-        trailing: Semantics(
-          identifier: 'tavern_staff_admin_idle_menu',
-          label: strings.idleTitle,
-          child: DropdownButton<int>(
-            key: const ValueKey('tavern_staff_admin_idle_menu'),
-            value: minutes,
-            items: [
-              for (final choice in {
-                5,
-                10,
-                15,
-                30,
-                60,
-                120,
-                minutes,
-              }.toList()..sort())
-                DropdownMenuItem(
-                  value: choice,
-                  child: Text(strings.minutes(choice)),
-                ),
-            ],
-            onChanged: (choice) async {
-              if (choice != null && choice != minutes) {
-                final cubit = context.read<StaffListCubit>();
-                final result = await _tell(context, cubit.setIdleLimit(choice));
-                if (result.isOk) {
-                  onIdleLimitChanged();
-                }
+  Widget _idleLimit(
+    BuildContext context,
+    StaffStrings strings,
+    int minutes,
+  ) => RealmTile(
+    padding: .zero,
+    title: Text(strings.idleTitle),
+    subtitle: Text(strings.idleText),
+    trailing: Semantics(
+      identifier: 'tavern_staff_admin_idle_menu',
+      label: strings.idleTitle,
+      child: SizedBox(
+        width: 136,
+        child: RealmSelect<int>(
+          key: const ValueKey('tavern_staff_admin_idle_menu'),
+          value: minutes,
+          options: [
+            for (final choice in {
+              5,
+              10,
+              15,
+              30,
+              60,
+              120,
+              minutes,
+            }.toList()..sort())
+              RealmOption(value: choice, child: Text(strings.minutes(choice))),
+          ],
+          onChanged: (choice) async {
+            if (choice != minutes) {
+              final cubit = context.read<StaffListCubit>();
+              final result = await _tell(context, cubit.setIdleLimit(choice));
+              if (result.isOk) {
+                onIdleLimitChanged();
               }
-            },
-          ),
+            }
+          },
         ),
-      );
+      ),
+    ),
+  );
 
   Future<void> _add(BuildContext context) async {
     final added = await askNewStaff(
@@ -192,7 +193,7 @@ class StaffAdminScreen extends StatelessWidget {
       await _tell(context, cubit.update(.setDisabled(id, isDisabled: false)));
       return;
     }
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final title = '${action.label(strings)}: ${member.label}';
     if (action == .newLink) {
       final result = await confirmStaffChange(
@@ -201,7 +202,7 @@ class StaffAdminScreen extends StatelessWidget {
         text: question,
         send: () => cubit.inviteAgain(id),
       );
-      _explain(messenger, strings, result);
+      _explain(toasts, strings, result);
       if (result case Ok(:final value) when context.mounted) {
         await _showInvite(context, member.label, value);
       }
@@ -217,7 +218,7 @@ class StaffAdminScreen extends StatelessWidget {
         _ => .setDisabled(id, isDisabled: true),
       }),
     );
-    _explain(messenger, strings, result, conflict: strings.lastAdmin);
+    _explain(toasts, strings, result, conflict: strings.lastAdmin);
   }
 
   /// Waits for [change], and says so if it failed.
@@ -226,38 +227,34 @@ class StaffAdminScreen extends StatelessWidget {
     Future<ApiResult<T>> change,
   ) async {
     final strings = StaffStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final result = await change;
-    _explain(messenger, strings, result);
+    _explain(toasts, strings, result);
     return result;
   }
 
   /// Shows why [result] is an error, if it is one. The app itself deals with
   /// errors about the session.
   static void _explain(
-    ScaffoldMessengerState messenger,
+    RealmToasts toasts,
     StaffStrings strings,
     ApiResult<Object?>? result, {
     String? conflict,
   }) {
     if (result case Err(:final error)
         when error.code != .unauthorized && error.code != .forbidden) {
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(content: Text(strings.explain(error, conflict: conflict))),
-        );
+      toasts.show(strings.explain(error, conflict: conflict));
     }
   }
 }
 
 enum _Action {
-  rename(Icons.edit_outlined),
-  makeAdmin(Icons.admin_panel_settings_outlined),
-  makeMember(Icons.remove_moderator_outlined),
-  newLink(Icons.qr_code_2_outlined),
-  disable(Icons.block_outlined),
-  enable(Icons.check_circle_outlined);
+  rename(RealmIcons.edit),
+  makeAdmin(RealmIcons.shieldStar),
+  makeMember(RealmIcons.shieldSlash),
+  newLink(RealmIcons.qrCode),
+  disable(RealmIcons.prohibit),
+  enable(RealmIcons.checkCircle);
 
   const _Action(this.icon);
 
@@ -297,33 +294,26 @@ class _MemberTile extends StatelessWidget {
       if (isOwn) strings.you,
       if (member.role == .admin) strings.admin,
     ];
-    return ListTile(
+    return RealmTile(
       key: ValueKey('tavern_staff_admin_member_$id'),
-      contentPadding: .zero,
-      leading: Icon(isDisabled ? Icons.person_off_outlined : Icons.person),
+      padding: .zero,
+      leading: Icon(isDisabled ? RealmIcons.userMinus : RealmIcons.userFilled),
       title: Text([member.label, ...tags].join(' · ')),
       subtitle: lines.isEmpty ? null : Text(lines.join('\n')),
       trailing: Semantics(
         identifier: 'tavern_staff_admin_menu_${member.email}',
-        child: PopupMenuButton<_Action>(
+        child: RealmMenuButton<_Action>(
           key: ValueKey('tavern_staff_admin_menu_$id'),
           tooltip: '${strings.actions}: ${member.label}',
           onSelected: onSelected,
-          itemBuilder: (_) => [
+          options: [
             for (final action in _actions(isDisabled: isDisabled))
-              PopupMenuItem(
+              RealmOption(
                 key: ValueKey('tavern_staff_admin_${action.name}'),
                 value: action,
-                child: Semantics(
-                  identifier: 'tavern_staff_admin_${action.name}',
-                  child: Row(
-                    spacing: 12,
-                    children: [
-                      Icon(action.icon),
-                      Flexible(child: Text(action.label(strings))),
-                    ],
-                  ),
-                ),
+                identifier: 'tavern_staff_admin_${action.name}',
+                icon: Icon(action.icon),
+                child: Text(action.label(strings)),
               ),
           ],
         ),

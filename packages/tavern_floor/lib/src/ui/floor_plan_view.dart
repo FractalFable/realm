@@ -1,6 +1,7 @@
 import 'dart:math';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import '../floor_table.dart';
@@ -38,7 +39,7 @@ class FloorPlanView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.colors;
     final spots = [for (final table in tables) table.table.spot!];
     // One cell of floor stays around them.
     final left = spots.map((spot) => spot.x).reduce(min) - 1;
@@ -62,7 +63,7 @@ class FloorPlanView extends StatelessWidget {
               width: cell * columns,
               height: cell * rows,
               decoration: BoxDecoration(
-                color: colors.surfaceContainerHigh,
+                color: colors.raised,
                 borderRadius: .circular(12),
               ),
               child: Stack(
@@ -116,46 +117,46 @@ class TableTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
     final look = TableLook.of(table);
-    final (color, onColor) = look.colors(colorScheme);
+    final (color, onColor) = look.colorsIn(colors);
     final side = BorderSide(
-      color: isSelected ? colorScheme.onSurface : colorScheme.outline,
+      color: isSelected ? colors.ink : colors.lineStrong,
       width: isSelected ? 3 : 1,
     );
     final border = switch (shape) {
       .rectangle => RoundedRectangleBorder(
-        borderRadius: .circular(6),
+        borderRadius: Leaf.small,
         side: side,
       ),
       .round => OvalBorder(side: side),
     };
     final id = 'tavern_floor_table_${table.id}';
-    // In one, so that the keyboard also gets here while a screen reader is on.
-    return MergeSemantics(
-      child: Semantics(
-        identifier: id,
-        button: true,
+    return Semantics(
+      identifier: id,
+      child: RealmPressable.builder(
+        key: ValueKey(id),
+        onPressed: onTap,
         selected: isSelected,
-        label: FloorStrings.of(context).describe(table),
-        // The color is outside, or it would hide the ripple and the focus.
-        child: Material(
-          color: color,
-          shape: border,
-          child: InkWell(
-            key: ValueKey(id),
-            onTap: onTap,
-            customBorder: border,
-            child: ExcludeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: Column(
-                  mainAxisAlignment: .center,
-                  children: [
-                    Flexible(child: _name(context, onColor)),
-                    if (look.icon case final icon?)
-                      Icon(icon, size: 16, color: onColor),
-                  ],
+        builder: (context, states) => Semantics(
+          label: FloorStrings.of(context).describe(table),
+          child: Container(
+            clipBehavior: .antiAlias,
+            decoration: ShapeDecoration(color: color, shape: border),
+            child: PressTint(
+              states: states,
+              color: onColor,
+              child: ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Column(
+                    mainAxisAlignment: .center,
+                    children: [
+                      Flexible(child: _name(context, onColor)),
+                      if (look.icon case final icon?)
+                        Icon(icon, size: 16, color: onColor),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -180,7 +181,7 @@ class TableTile extends StatelessWidget {
           table.name,
           maxLines: 1,
           overflow: .ellipsis,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color),
+          style: context.texts.label.copyWith(color: color),
         ),
       ),
     ),

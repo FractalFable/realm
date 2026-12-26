@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/tables_cubit.dart';
@@ -34,7 +35,7 @@ class TablesScreen extends StatelessWidget {
     final strings = TablesStrings.of(context);
     return switch (context.watch<TablesCubit>().state) {
       TablesLoading() => Center(
-        child: CircularProgressIndicator(semanticsLabel: strings.loading),
+        child: RealmSpinner(semanticsLabel: strings.loading),
       ),
       TablesFailure(:final error) => Center(
         child: Column(
@@ -44,7 +45,7 @@ class TablesScreen extends StatelessWidget {
             Text(strings.explain(error), textAlign: .center),
             _button(
               'retry_button',
-              (key) => FilledButton(
+              (key) => RealmButton(
                 key: key,
                 onPressed: context.read<TablesCubit>().load,
                 child: Text(strings.retry),
@@ -74,7 +75,7 @@ class TablesScreen extends StatelessWidget {
     TablesStrings strings,
     List<TableDto> tables,
   ) {
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     final zones = {for (final table in tables) table.zone};
     return [
       Wrap(
@@ -85,7 +86,7 @@ class TablesScreen extends StatelessWidget {
         children: [
           Semantics(
             header: true,
-            child: Text(strings.title, style: textTheme.headlineSmall),
+            child: Text(strings.title, style: texts.heading),
           ),
           Wrap(
             spacing: 8,
@@ -93,39 +94,39 @@ class TablesScreen extends StatelessWidget {
             children: [
               _button(
                 'refresh_button',
-                (key) => IconButton(
+                (key) => RealmIconButton(
                   key: key,
                   tooltip: strings.refresh,
-                  icon: const Icon(Icons.refresh),
+                  icon: const Icon(RealmIcons.refresh),
                   onPressed: () => _refresh(context),
                 ),
               ),
               if (tables.isNotEmpty)
                 _button(
                   'plan_button',
-                  (key) => OutlinedButton.icon(
+                  (key) => RealmButton.outline(
                     key: key,
-                    icon: const Icon(Icons.map_outlined),
-                    label: Text(strings.floorPlan),
+                    icon: const Icon(RealmIcons.map),
+                    child: Text(strings.floorPlan),
                     onPressed: () => _editPlan(context, tables),
                   ),
                 ),
               if (tables.isNotEmpty)
                 _button(
                   'print_all_button',
-                  (key) => OutlinedButton.icon(
+                  (key) => RealmButton.outline(
                     key: key,
-                    icon: const Icon(Icons.print_outlined),
-                    label: Text(strings.printAll),
+                    icon: const Icon(RealmIcons.printer),
+                    child: Text(strings.printAll),
                     onPressed: () => _print(context, tables),
                   ),
                 ),
               _button(
                 'add_button',
-                (key) => FilledButton.icon(
+                (key) => RealmButton(
                   key: key,
-                  icon: const Icon(Icons.add),
-                  label: Text(strings.add),
+                  icon: const Icon(RealmIcons.add),
+                  child: Text(strings.add),
                   onPressed: () => _edit(context, null),
                 ),
               ),
@@ -145,16 +146,16 @@ class TablesScreen extends StatelessWidget {
             padding: const EdgeInsets.only(top: 16),
             child: Semantics(
               header: true,
-              child: Text(zone ?? strings.noZone, style: textTheme.titleLarge),
+              child: Text(zone ?? strings.noZone, style: texts.heading),
             ),
           ),
-        const Divider(height: 8),
+        const RealmDivider(space: 8),
         for (final table in tables)
           if (table.zone == zone)
             Row(
               key: ValueKey('table ${table.id}'),
               children: [
-                Expanded(child: Text(table.name, style: textTheme.titleMedium)),
+                Expanded(child: Text(table.name, style: texts.name)),
                 _menu(context, strings, table),
               ],
             ),
@@ -165,30 +166,23 @@ class TablesScreen extends StatelessWidget {
   Widget _menu(BuildContext context, TablesStrings strings, TableDto table) =>
       _button(
         'menu_${table.id}',
-        (key) => PopupMenuButton<_Action>(
+        (key) => RealmMenuButton<_Action>(
           key: key,
           tooltip: '${strings.actions}: ${table.name}',
           onSelected: (action) => _act(context, action, table),
-          itemBuilder: (_) => [
+          options: [
             for (final (action, label) in [
               (_Action.print, strings.printCard),
               (_Action.edit, strings.edit),
               (_Action.newCode, strings.newCode),
               (_Action.delete, strings.delete),
             ])
-              PopupMenuItem(
+              RealmOption(
                 key: ValueKey('tavern_tables_${action.name}'),
                 value: action,
-                child: Semantics(
-                  identifier: 'tavern_tables_${action.name}',
-                  child: Row(
-                    spacing: 12,
-                    children: [
-                      Icon(action.icon),
-                      Flexible(child: Text(label)),
-                    ],
-                  ),
-                ),
+                identifier: 'tavern_tables_${action.name}',
+                icon: Icon(action.icon),
+                child: Text(label),
               ),
           ],
         ),
@@ -254,7 +248,7 @@ class TablesScreen extends StatelessWidget {
   void _print(BuildContext context, List<TableDto> tables) {
     final page = tableCardsPage(tables, venueName: venueName, link: link);
     if (!onPrint(page)) {
-      _say(ScaffoldMessenger.of(context), TablesStrings.of(context).blocked);
+      _say(RealmToasts.of(context), TablesStrings.of(context).blocked);
     }
   }
 
@@ -265,31 +259,31 @@ class TablesScreen extends StatelessWidget {
     Future<ApiResult<void>> Function(TableRepository tables) change,
   ) async {
     final strings = TablesStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final result = await context.read<TablesCubit>().change(
       change,
       endsCode: true,
     );
     if (result.errorOrNull case final error?
         when error.code != .unauthorized && error.code != .forbidden) {
-      _say(messenger, strings.explain(error));
+      _say(toasts, strings.explain(error));
     }
   }
 
   Future<void> _refresh(BuildContext context) async {
     final strings = TablesStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     if (await context.read<TablesCubit>().refresh() case final error?) {
-      _say(messenger, strings.explain(error));
+      _say(toasts, strings.explain(error));
     }
   }
 }
 
 enum _Action {
-  print(Icons.print_outlined),
-  edit(Icons.edit_outlined),
-  newCode(Icons.qr_code_2),
-  delete(Icons.delete_outlined);
+  print(RealmIcons.printer),
+  edit(RealmIcons.edit),
+  newCode(RealmIcons.qrCode),
+  delete(RealmIcons.delete);
 
   const _Action(this.icon);
 
@@ -302,6 +296,4 @@ Widget _button(String id, Widget Function(Key key) build) => Semantics(
   child: build(ValueKey('tavern_tables_$id')),
 );
 
-void _say(ScaffoldMessengerState messenger, String text) => messenger
-  ..clearSnackBars()
-  ..showSnackBar(SnackBar(content: Text(text)));
+void _say(RealmToasts toasts, String text) => toasts.show(text);

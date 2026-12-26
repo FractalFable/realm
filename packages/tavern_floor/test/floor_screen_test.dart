@@ -1,5 +1,5 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -102,15 +102,14 @@ void main() {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
         home: MediaQuery.withClampedTextScaling(
           minScaleFactor: textScale,
-          child: Scaffold(
-            body: FloorScreen(
+          child: RealmPage(
+            child: FloorScreen(
               open: hasOpen
                   ? OpenBillsDto(bills: bills, tables: tables ?? _tables)
                   : null,
@@ -148,10 +147,19 @@ void main() {
     tester,
   ) async {
     await pump(tester, bills: [_bill(_one), _bill(_two)], calls: [_call(_two)]);
-    expect(_in('table_t1', find.byIcon(Icons.receipt_long)), findsOneWidget);
+    expect(
+      _in('table_t1', find.byIcon(RealmIcons.receiptFilled)),
+      findsOneWidget,
+    );
     // The call is more urgent than the bill.
-    expect(_in('table_t2', find.byIcon(Icons.room_service)), findsOneWidget);
-    expect(_in('table_t2', find.byIcon(Icons.receipt_long)), findsNothing);
+    expect(
+      _in('table_t2', find.byIcon(RealmIcons.callBellFilled)),
+      findsOneWidget,
+    );
+    expect(
+      _in('table_t2', find.byIcon(RealmIcons.receiptFilled)),
+      findsNothing,
+    );
     expect(_in('table_t3', find.byType(Icon)), findsNothing);
     expect(find.text('Not on the floor plan'), findsOneWidget);
     expect(_key('table_garden'), findsNothing);
@@ -193,11 +201,20 @@ void main() {
       ],
     );
     expect(find.text('Reserved soon'), findsOneWidget); // The legend.
-    expect(_in('table_t1', find.byIcon(Icons.event_seat)), findsOneWidget);
+    expect(
+      _in('table_t1', find.byIcon(RealmIcons.armchairFilled)),
+      findsOneWidget,
+    );
     expect(find.bySemanticsLabel(RegExp('1, Bar.*Reserved soon')), findsOne);
     // A bill says more about now, and there is time until the last one.
-    expect(_in('table_t3', find.byIcon(Icons.receipt_long)), findsOneWidget);
-    expect(_in('table_t2', find.byIcon(Icons.event_seat)), findsNothing);
+    expect(
+      _in('table_t3', find.byIcon(RealmIcons.receiptFilled)),
+      findsOneWidget,
+    );
+    expect(
+      _in('table_t2', find.byIcon(RealmIcons.armchairFilled)),
+      findsNothing,
+    );
     await tap(tester, 'table_t2');
     expect(
       _in('panel', find.text('Reserved for 20:00: Ana Example, 4 people')),
@@ -255,7 +272,7 @@ void main() {
     expect(find.text('Calls the waiter (since 12:05)'), findsOneWidget);
     await tap(tester, 'done_waiter');
     expect(finished, [calls.first]);
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byKey(const ValueKey('realm_toast')), findsNothing);
   });
 
   testWidgets('says so if a call could not be finished', (tester) async {
@@ -275,7 +292,7 @@ void main() {
     final call = _call(_one);
     await pump(tester, calls: [call], finishing: {call.id});
     await tap(tester, 'table_t1');
-    expect(tester.widget<FilledButton>(_key('done_waiter')).enabled, isFalse);
+    expect(tester.widget<RealmButton>(_key('done_waiter')).onPressed, isNull);
   });
 
   testWidgets('the chosen table follows changes until it is gone', (
@@ -303,7 +320,7 @@ void main() {
 
   testWidgets('never shows tables without knowing who calls', (tester) async {
     await pump(tester, calls: null);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(RealmSpinner), findsOneWidget);
     await pump(tester, hasOpen: false, hasFailed: true);
     await tester.tap(_key('retry_button'));
     expect(retries, 1);

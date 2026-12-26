@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -15,9 +16,8 @@ Future<void> editFloorPlan(
   BuildContext context, {
   required List<TableDto> tables,
   required Future<ApiResult<void>> Function(SavePlanRequest request) send,
-}) => showDialog(
+}) => showRealmPage(
   context: context,
-  barrierDismissible: false,
   builder: (_) => BlocProvider(
     create: (_) => FloorPlanCubit(tables),
     child: _FloorPlanDialog(send: send),
@@ -91,56 +91,52 @@ class _FloorPlanDialogState extends State<_FloorPlanDialog> {
           await _askToDiscard();
         }
       },
-      child: Dialog.fullscreen(
+      child: RealmPage(
         key: const ValueKey('tavern_tables_plan_dialog'),
-        child: Scaffold(
-          appBar: AppBar(
-            leading: _control(
-              'plan_close_button',
-              (key) => IconButton(
+        topBar: RealmTopBar(
+          leading: _control(
+            'plan_close_button',
+            (key) => RealmIconButton(
+              key: key,
+              tooltip: strings.close,
+              icon: const Icon(RealmIcons.close),
+              onPressed: _isBusy ? null : () => Navigator.maybePop(context),
+            ),
+          ),
+          title: Text(strings.floorPlan),
+          actions: [
+            _control(
+              'plan_save_button',
+              (key) => RealmButton(
                 key: key,
-                tooltip: strings.close,
-                icon: const Icon(Icons.close),
-                onPressed: _isBusy ? null : () => Navigator.maybePop(context),
+                onPressed: _isBusy || changes.isEmpty
+                    ? null
+                    : () => _save(changes),
+                child: Text(_isBusy ? strings.loading : strings.save),
               ),
             ),
-            title: Text(strings.floorPlan),
-            actions: [
-              _control(
-                'plan_save_button',
-                (key) => FilledButton(
-                  key: key,
-                  onPressed: _isBusy || changes.isEmpty
-                      ? null
-                      : () => _save(changes),
-                  child: Text(_isBusy ? strings.loading : strings.save),
-                ),
-              ),
-              const SizedBox(width: 16),
-            ],
-          ),
-          body: _Locked(
-            isLocked: _isBusy,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                crossAxisAlignment: .stretch,
-                children: [
-                  if (error != null)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        strings.explain(error),
-                        key: const ValueKey('tavern_tables_plan_error'),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
+            const SizedBox(width: 16),
+          ],
+        ),
+        child: _Locked(
+          isLocked: _isBusy,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              crossAxisAlignment: .stretch,
+              children: [
+                if (error != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      strings.explain(error),
+                      key: const ValueKey('tavern_tables_plan_error'),
+                      style: TextStyle(color: context.colors.danger),
                     ),
-                  if (state.zones.length > 1) _zones(strings, state),
-                  Expanded(child: _content(strings, state)),
-                ],
-              ),
+                  ),
+                if (state.zones.length > 1) _zones(strings, state),
+                Expanded(child: _content(strings, state)),
+              ],
             ),
           ),
         ),
@@ -157,12 +153,12 @@ class _FloorPlanDialogState extends State<_FloorPlanDialog> {
             for (final (index, zone) in state.zones.indexed)
               _control(
                 'plan_zone_$index',
-                (key) => ChoiceChip(
+                (key) => RealmChip(
                   key: key,
-                  label: Text(zone ?? strings.noZone),
                   selected: zone == state.zone,
                   onSelected: (_) =>
                       context.read<FloorPlanCubit>().showZone(zone),
+                  child: Text(zone ?? strings.noZone),
                 ),
               ),
           ],
@@ -224,17 +220,17 @@ class _FloorPlanDialogState extends State<_FloorPlanDialog> {
     crossAxisAlignment: .start,
     spacing: 8,
     children: [
-      Text(strings.notOnPlan, style: Theme.of(context).textTheme.titleSmall),
+      Text(strings.notOnPlan, style: context.texts.name),
       Wrap(
         spacing: 8,
         children: [
           for (final table in tables)
             _control(
               'plan_place_${table.id}',
-              (key) => ActionChip(
+              (key) => RealmChip.action(
                 key: key,
-                avatar: const Icon(Icons.add),
-                label: Text(table.name),
+                icon: const Icon(RealmIcons.add),
+                child: Text(table.name),
                 onPressed: () => context.read<FloorPlanCubit>().place(table),
               ),
             ),
@@ -274,7 +270,7 @@ class _TableControls extends StatelessWidget {
     Widget step(String id, String label, IconData icon, TableSpot next) =>
         _control(
           'plan_$id',
-          (key) => IconButton(
+          (key) => RealmIconButton(
             key: key,
             tooltip: label,
             icon: Icon(icon),
@@ -294,34 +290,31 @@ class _TableControls extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(
-            table.name,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+          child: Text(table.name, style: context.texts.name),
         ),
         row(strings.move, [
           step(
             'left',
             strings.left,
-            Icons.arrow_back,
+            RealmIcons.arrowLeft,
             spot.copyWith(x: spot.x - 1),
           ),
           step(
             'up',
             strings.up,
-            Icons.arrow_upward,
+            RealmIcons.arrowUp,
             spot.copyWith(y: spot.y - 1),
           ),
           step(
             'down',
             strings.down,
-            Icons.arrow_downward,
+            RealmIcons.arrowDown,
             spot.copyWith(y: spot.y + 1),
           ),
           step(
             'right',
             strings.right,
-            Icons.arrow_forward,
+            RealmIcons.arrowRight,
             spot.copyWith(x: spot.x + 1),
           ),
         ]),
@@ -329,14 +322,14 @@ class _TableControls extends StatelessWidget {
           step(
             'narrower',
             strings.narrower,
-            Icons.remove,
+            RealmIcons.remove,
             spot.copyWith(width: spot.width - 1),
           ),
           Text('${spot.width}'),
           step(
             'wider',
             strings.wider,
-            Icons.add,
+            RealmIcons.add,
             spot.copyWith(width: spot.width + 1),
           ),
         ]),
@@ -344,22 +337,22 @@ class _TableControls extends StatelessWidget {
           step(
             'shorter',
             strings.shorter,
-            Icons.remove,
+            RealmIcons.remove,
             spot.copyWith(height: spot.height - 1),
           ),
           Text('${spot.height}'),
           step(
             'longer',
             strings.longer,
-            Icons.add,
+            RealmIcons.add,
             spot.copyWith(height: spot.height + 1),
           ),
         ]),
         _control(
           'plan_round',
-          (key) => SwitchListTile(
+          (key) => RealmSwitchTile(
             key: key,
-            contentPadding: .zero,
+            padding: .zero,
             title: Text(strings.round),
             value: spot.shape == .round,
             onChanged: (isRound) => cubit.put(
@@ -370,10 +363,10 @@ class _TableControls extends StatelessWidget {
         ),
         _control(
           'plan_remove',
-          (key) => OutlinedButton.icon(
+          (key) => RealmButton.outline(
             key: key,
-            icon: const Icon(Icons.remove_circle_outline),
-            label: Text(strings.takeOff),
+            icon: const Icon(RealmIcons.minusCircle),
+            child: Text(strings.takeOff),
             onPressed: () => cubit.remove(table),
           ),
         ),

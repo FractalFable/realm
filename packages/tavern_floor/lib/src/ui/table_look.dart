@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../floor_table.dart';
 
@@ -6,13 +7,13 @@ import '../floor_table.dart';
 /// that is so, each with an icon and colors of its own.
 enum TableLook {
   /// Its guests want somebody to come.
-  calling(Icons.room_service),
+  calling(RealmIcons.callBellFilled),
 
   /// Its guests have ordered.
-  hasBill(Icons.receipt_long),
+  hasBill(RealmIcons.receiptFilled),
 
   /// Staff keep it free for guests who come soon.
-  reserved(Icons.event_seat),
+  reserved(RealmIcons.armchairFilled),
 
   /// Nothing to do there.
   free(null);
@@ -32,10 +33,10 @@ enum TableLook {
       : free;
 
   /// The color of the table, and of what is written on it.
-  (Color, Color) colors(ColorScheme scheme) => switch (this) {
-    calling => (scheme.primary, scheme.onPrimary),
-    hasBill => (scheme.secondaryContainer, scheme.onSecondaryContainer),
-    reserved => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
-    free => (scheme.surface, scheme.onSurface),
+  (Color, Color) colorsIn(RealmColors colors) => switch (this) {
+    calling => (colors.brand, colors.onBrand),
+    hasBill => (colors.leafSoft, colors.onLeafSoft),
+    reserved => (colors.emberSoft, colors.onEmberSoft),
+    free => (colors.ground, colors.ink),
   };
 }

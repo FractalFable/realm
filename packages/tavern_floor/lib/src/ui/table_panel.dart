@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../floor_table.dart';
@@ -49,9 +50,8 @@ class TablePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = FloorStrings.of(context);
     final bill = table.bill;
-    return Card.outlined(
+    return RealmCard(
       key: const ValueKey('tavern_floor_panel'),
-      margin: .zero,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 4, 8, 12),
         child: Column(
@@ -66,16 +66,16 @@ class TablePanel extends StatelessWidget {
                     header: true,
                     child: Text(
                       strings.table(table.table.table),
-                      style: Theme.of(context).textTheme.titleMedium,
+                      style: context.texts.name,
                     ),
                   ),
                 ),
                 control(
                   'close_button',
-                  (key) => IconButton(
+                  (key) => RealmIconButton(
                     key: key,
                     tooltip: strings.close,
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(RealmIcons.close),
                     onPressed: onClose,
                   ),
                 ),
@@ -88,7 +88,7 @@ class TablePanel extends StatelessWidget {
                   Text(strings.callSince(call)),
                   control(
                     'done_${call.kind.name}',
-                    (key) => FilledButton(
+                    (key) => RealmButton(
                       key: key,
                       onPressed: finishing.contains(call.id)
                           ? null
@@ -112,7 +112,7 @@ class TablePanel extends StatelessWidget {
                 Text(strings.due(bill)),
                 control(
                   'open_bill_button',
-                  (key) => OutlinedButton(
+                  (key) => RealmButton.outline(
                     key: key,
                     onPressed: () => onOpenBill(bill),
                     child: Text(strings.openBill),

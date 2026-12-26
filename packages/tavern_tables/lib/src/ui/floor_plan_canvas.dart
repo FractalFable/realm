@@ -2,8 +2,9 @@ import 'dart:math';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -24,7 +25,7 @@ class FloorPlanCanvas extends StatelessWidget {
   Widget build(BuildContext context) {
     final cubit = context.read<FloorPlanCubit>();
     final state = context.watch<FloorPlanCubit>().state;
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.colors;
     final selected = state.selected;
     final tables = state.placed.entries.toList();
     return LayoutBuilder(
@@ -51,8 +52,8 @@ class FloorPlanCanvas extends StatelessWidget {
                     child: CustomPaint(
                       painter: _GridPainter(
                         cell: cell,
-                        floor: colors.surfaceContainerLow,
-                        lines: colors.outlineVariant,
+                        floor: colors.surface,
+                        lines: colors.line,
                       ),
                     ),
                   ),
@@ -149,8 +150,7 @@ class _PlanTableState extends State<_PlanTable> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = context.colors;
     final id = 'tavern_tables_spot_${widget.table.id}';
     // In one, so that the keyboard also gets here while a screen reader is on.
     return MergeSemantics(
@@ -216,16 +216,14 @@ class _PlanTableState extends State<_PlanTable> {
                   padding: const EdgeInsets.all(2),
                   alignment: .center,
                   decoration: ShapeDecoration(
-                    color: widget.isSelected
-                        ? colors.primary
-                        : colors.secondaryContainer,
+                    color: widget.isSelected ? colors.brand : colors.leafSoft,
                     shape: switch (widget.spot.shape) {
                       .rectangle => RoundedRectangleBorder(
-                        borderRadius: .circular(6),
-                        side: BorderSide(color: colors.outline),
+                        borderRadius: Leaf.small,
+                        side: BorderSide(color: colors.lineStrong),
                       ),
                       .round => OvalBorder(
-                        side: BorderSide(color: colors.outline),
+                        side: BorderSide(color: colors.lineStrong),
                       ),
                     },
                   ),
@@ -235,10 +233,10 @@ class _PlanTableState extends State<_PlanTable> {
                       maxLines: 2,
                       overflow: .ellipsis,
                       textAlign: .center,
-                      style: theme.textTheme.labelLarge?.copyWith(
+                      style: context.texts.label.copyWith(
                         color: widget.isSelected
-                            ? colors.onPrimary
-                            : colors.onSecondaryContainer,
+                            ? colors.onBrand
+                            : colors.onLeafSoft,
                       ),
                     ),
                   ),

@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -12,18 +13,17 @@ Future<bool> confirmAction(
   required String name,
   required String text,
 }) async {
-  final isSure = await showDialog<bool>(
+  final isSure = await showRealmDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => RealmDialog(
       key: const ValueKey('tavern_tables_confirm_dialog'),
-      scrollable: true,
       title: Text('$action: $name'),
       content: Text(text),
       actions: [
         _CancelButton(onPressed: () => Navigator.pop(context)),
         Semantics(
           identifier: 'tavern_tables_confirm_button',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('tavern_tables_confirm_button'),
             onPressed: () => Navigator.pop(context, true),
             child: Text(action),
@@ -42,9 +42,9 @@ Future<void> editTable(
   required TableDto? table,
   required List<String> zones,
   required Future<ApiResult<void>> Function(SaveTableRequest request) send,
-}) => showDialog(
+}) => showRealmDialog(
   context: context,
-  barrierDismissible: false, // A stray tap would lose what is typed.
+  canDismiss: false, // A stray tap would lose what is typed.
   builder: (_) => _TableDialog(table: table, zones: zones, send: send),
 );
 
@@ -56,7 +56,7 @@ class _CancelButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     identifier: 'tavern_tables_cancel_button',
-    child: TextButton(
+    child: RealmButton.quiet(
       key: const ValueKey('tavern_tables_cancel_button'),
       onPressed: onPressed,
       child: Text(TablesStrings.of(context).cancel),
@@ -136,9 +136,8 @@ class _TableDialogState extends State<_TableDialog> {
     final error = _error;
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_tables_edit_dialog'),
-        scrollable: true,
         title: Text(widget.table == null ? strings.add : strings.edit),
         content: SizedBox(
           width: 400,
@@ -161,9 +160,9 @@ class _TableDialogState extends State<_TableDialog> {
                         spacing: 8,
                         children: [
                           for (final zone in widget.zones)
-                            ActionChip(
+                            RealmChip.action(
                               key: ValueKey('tavern_tables_zone_$zone'),
-                              label: Text(zone),
+                              child: Text(zone),
                               onPressed: () => _zone.text = zone,
                             ),
                         ],
@@ -174,9 +173,7 @@ class _TableDialogState extends State<_TableDialog> {
                         child: Text(
                           strings.explain(error),
                           key: const ValueKey('tavern_tables_error'),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: TextStyle(color: context.colors.danger),
                         ),
                       ),
                   ],
@@ -191,7 +188,7 @@ class _TableDialogState extends State<_TableDialog> {
           ),
           Semantics(
             identifier: 'tavern_tables_save_button',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_tables_save_button'),
               onPressed: _isBusy ? null : _save,
               child: Text(_isBusy ? strings.loading : strings.save),
@@ -209,17 +206,13 @@ class _TableDialogState extends State<_TableDialog> {
     required bool isOptional,
   }) => Semantics(
     identifier: 'tavern_tables_${id}_field',
-    child: TextFormField(
+    child: RealmTextField(
       key: ValueKey('tavern_tables_${id}_field'),
       controller: controller,
       autofocus: id == 'name',
       textCapitalization: .sentences,
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: label,
-        errorMaxLines: 3,
-      ),
-      onFieldSubmitted: (_) => _save(),
+      label: label,
+      onSubmitted: (_) => _save(),
       validator: (text) {
         final isEmpty = text == null || text.trim().isEmpty;
         return isEmpty && isOptional || normalizeTableName(text ?? '') != null
