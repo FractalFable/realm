@@ -1,6 +1,6 @@
 # Setting Up a Realm App: Runbook for AI Agents
 
-**For the owner**: give this repository to your AI agent and say: *"Read SETUP.md and set up Tavern for me."* The agent needs a terminal on your server, or SSH access to it. You need a domain, and accounts of your own with any outside services that you want.
+**For the owner**: say to your AI agent: *"Read https://github.com/FractalFable/realm/blob/develop/SETUP.md and set up Tavern for me."* The agent needs a terminal on your server, or SSH access to it. You need a domain, and accounts of your own with any outside services that you want.
 
 **For the agent**: everything below is for you. You are running an app here, not developing it. The rules in [`AGENTS.md`](AGENTS.md) about branches, checks, and pull requests do not apply, and nothing here needs a change to the code.
 
@@ -46,8 +46,8 @@ Send this as one message. Only the first four are needed to install.
 ```bash
 docker version --format '{{.Server.Version}}'   # 27 or newer
 docker compose version
-free -g                                         # about 4 GB in total for the build
-df -h .                                         # 15 GB free is plenty
+free -g                                         # at least 2 GB in total, or 4 GB to build it yourself
+df -h ~                                         # 10 GB free is plenty, or 15 GB to build it yourself
 sudo ss -Htlnp '( sport = :80 or sport = :443 )'  # must print nothing
 getent ahosts tavern.example.com                # must print this server's public address
 ```
@@ -57,48 +57,32 @@ getent ahosts tavern.example.com                # must print this server's publi
 - The domain points elsewhere: give the owner the exact DNS record to add, and wait until it answers. Starting earlier makes the certificate fail.
 - The ports must also be open in the hosting provider's firewall, which you may not see from the server.
 
-Then look for an earlier installation, also one from another copy of the repository:
-
-```bash
-docker compose ls --all                         # must not list tavern
-docker volume ls --quiet --filter name=tavern_  # must print nothing
-ls deploy/tavern/secrets                        # in the repository: must not exist
-```
-
-- **There is a `tavern` volume**: there is a database, perhaps with a venue's data. Delete nothing, and do not run `./init.sh`. `docker compose ls --all` shows the folder that it runs from. If it does not, ask the owner where that is, and do not start Tavern from another copy: its passwords would not fit the database.
-  - The owner has used it: go on from §6, in that folder.
-  - The owner says that nobody ever signed in: the first start failed. Go on in §3.3 with `.env`, in that folder. If it fails again because of the database, `docker compose down --volumes` and a new start is the way out, once the owner has confirmed that nothing is in it.
-- **There is only `secrets/`**: an installation stopped halfway. Leave `secrets/` as it is, skip `./init.sh`, and go on in §3.3 with `.env`.
-
 ### 3.3 Install
 
 ```bash
-git clone https://github.com/FractalFable/realm.git   # unless you are in it already
-cd realm/deploy/tavern
-./init.sh
-```
-
-`.env` holds settings and no passwords. Set `DOMAIN` and `TIME_ZONE` in it, and `TAKEAWAY`, `RESERVATIONS`, `VENUE_CODE`, or `SONG_REQUESTS` to `true` if the owner wants them. Each line is explained there. This repository tells Claude Code not to read `.env` files or their examples. If that stops you, ask the owner to edit the file, and give them the exact lines, such as:
-
-```bash
-DOMAIN=tavern.example.com
-TIME_ZONE=Europe/London
-RESERVATIONS=true
-```
-
-Then start it:
-
-```bash
-docker compose up --detach --build --wait       # several minutes the first time
+app=tavern
+url="$(curl -fsS 'https://api.github.com/repos/FractalFable/realm/releases?per_page=100' \
+  | grep -o "https://[^\"]*/$app-v[^\"]*/install.sh" | head -n 1)"
+curl -fsSL "${url:?there is no release of $app yet}" -o install-$app.sh
+sh install-$app.sh --domain tavern.example.com --time-zone Europe/London --no-link
+cd ~/tavern
 docker compose ps                               # caddy, tavern_server, postgres, backup: healthy
 curl -fsS https://tavern.example.com/api/v1/bootstrap   # with -k for localhost
 ```
 
-The last one prints JSON with `"Example Venue"` until the next step. If something fails, see [Problems](deploy/tavern/README.md#problems) and `docker compose logs --tail 40 <service> | grep -v /setup/`.
+The last one prints JSON with `"Example Venue"` until the next step.
+
+- **There is no release yet**: [build it yourself](deploy/tavern/README.md#build-it-yourself). The folder is then `deploy/tavern` of the clone. It needs `DOMAIN` and `TIME_ZONE` in `.env`. Look for an earlier installation first, because its passwords do not fit another copy:
+  - `docker volume ls --quiet --filter name=tavern_` prints something: there is a database. Do not run `./init.sh`, and go on as in the next point, in the folder that `docker compose ls --all` shows. If it shows none, ask the owner where that is, and do not start Tavern from another copy.
+  - There is only `secrets/`: an installation stopped halfway. Leave it as it is, skip `./init.sh`, and go on with `.env`.
+- **The script stops**: it says why, and what to do. If it finds an installation, there may be a venue's data in it. Delete nothing, and ask the owner whether they have used it. If they have, go on from §6, in that folder. If nobody ever signed in, the first start failed: start it again. If it then fails because of the database, `docker compose down --volumes` in that folder and a new start is the way out, once the owner has confirmed that nothing is in it.
+- **Something else fails**: see [Problems](deploy/tavern/README.md#problems) and `docker compose logs --tail 40 <service> | grep -v /setup/`.
+
+`.env` holds the settings, with an explanation of each, and no passwords. If the owner wants them, set `TAKEAWAY`, `RESERVATIONS`, `VENUE_CODE`, or `SONG_REQUESTS` to `true`, and run `docker compose up --detach --wait`. If you may not read or change `.env` files, ask the owner to edit it, and give them the exact lines, such as `RESERVATIONS=true`.
 
 ### 3.4 Load the venue and the menu
 
-Make a folder outside the repository, such as `~/tavern-import`, with two files in the format of the [examples](apps/tavern_server/example):
+Make a folder, such as `~/tavern-import`, with two files in the format of the [examples](apps/tavern_server/example):
 
 - **`venue.json`**, like [`example_venue.json`](apps/tavern_server/example/example_venue.json). A day that is missing counts as closed, and `"closes": "02:00"` means the next morning.
 - **`menu.json`**, like [`menu.json`](apps/tavern_server/example/menu.json).
@@ -121,7 +105,7 @@ They answer with `Imported the details of …`, `Imported … categories, … it
 
 ### 3.5 What the owner does in the app
 
-First comes the link for the first admin. It works once, within an hour, and whoever opens it becomes the admin. So ask the owner to run this on the server themselves, in `deploy/tavern`, and do not run it for them:
+First comes the link for the first admin. It works once, within an hour, and whoever opens it becomes the admin. So ask the owner to run this on the server themselves, in `~/tavern`, and do not run it for them:
 
 ```bash
 docker compose logs tavern_server | grep -o 'https://.*/setup/.*' | tail -1
@@ -169,12 +153,12 @@ curl -fsS https://tavern.example.com/api/v1/bootstrap
 
 ### 3.7 Copy the backups to another place
 
-Tavern makes a backup every day in `deploy/tavern/backups`, on the same disk, so losing the server would lose them too.
+Tavern makes a backup every day in `~/tavern/backups`, on the same disk, so losing the server would lose them too.
 
 1. Set up a daily copy of that folder to the place that the owner chose, for example with `rclone` or `restic`. Only root can read the files, so the job has to be in root's crontab (`sudo crontab -e`), with the storage set up for root too. The owner signs in to the storage themselves. The files hold personal data and are not encrypted, so the place must be private.
 2. Run it once, and check that the newest file has arrived.
-3. Have the owner save `deploy/tavern/secrets/realm_master_key` somewhere safe that is **not** where the backups go, such as a password manager. Give them the command, such as `scp`, and do not open the file. Without it, a restored server cannot read the API keys.
-4. Copy `.env`, and `branding/` if there is something in it, next to the backups.
+3. Have the owner save `~/tavern/secrets/realm_master_key` somewhere safe that is **not** where the backups go, such as a password manager. Give them the command, such as `scp`, and do not open the file. Without it, a restored server cannot read the API keys.
+4. Copy `.env` next to the backups, and `branding/`, `compose.override.yaml`, and `Caddyfile` if the owner has files of their own there.
 
 ### 3.8 Before the venue opens
 
@@ -190,10 +174,10 @@ Go through [Before you open](docs/apps/TAVERN_SETUP_GUIDE.md#6-before-you-open) 
 
 Follow [Deploying Corsair](deploy/corsair/README.md), with the rules of §1 and the checks of §3.2 (with `corsair` in place of `tavern`). You need only a server and a domain: Corsair uses no outside services and no API keys.
 
+Install it with the commands of §3.3, with `app=corsair` and without `--time-zone`. Then:
+
 ```bash
-cd realm/deploy/corsair
-./init.sh                                       # then set DOMAIN in .env
-docker compose up --detach --build --wait
+cd ~/corsair
 curl -fsS https://corsair.example.com/api/v1/corsair/config
 docker compose exec backup sh /backup.sh now
 ```
@@ -204,7 +188,7 @@ Ask the owner who may play. With `CORSAIR_REGISTRATION_MODE=open`, anyone who fi
 docker compose exec corsair_server /app/bin/corsair_server invite 5   # 5 links, or 1 without a number
 ```
 
-Then the owner opens `https://<DOMAIN>/`, or the first of the links, and creates an account as a player. Set up the copies of the backups as in §3.7, in `deploy/corsair`.
+Then the owner opens `https://<DOMAIN>/`, or the first of the links, and creates an account as a player. Set up the copies of the backups as in §3.7, in `~/corsair`.
 
 If the owner has cards of their own, add them as [Your own cards](deploy/corsair/README.md#your-own-cards) says.
 
@@ -225,7 +209,7 @@ Notes are gone when the page closes, so nobody should keep real ones in it.
 
 ## 6. Later on
 
-Work in the folder of the app, `deploy/tavern` or `deploy/corsair`. Before you change anything, run `docker compose exec backup sh /backup.sh now` if the database still works. Then follow the linked steps.
+Work in the folder of the app: `~/tavern` or `~/corsair`, or the one that `docker compose ls --all` shows. Before you change anything, run `docker compose exec backup sh /backup.sh now` if the database still works. Then follow the linked steps.
 
 | Job | Tavern | Corsair |
 | :--- | :--- | :--- |
