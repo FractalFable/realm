@@ -711,11 +711,14 @@ class _TopBar extends StatelessWidget {
 
     final backBtn = onBack == null
         ? null
-        : RealmIconButton(
-            key: const ValueKey('corsair_back'),
-            tooltip: 'Back',
-            icon: const Icon(RealmIcons.arrowLeft),
-            onPressed: onBack,
+        : Semantics(
+            identifier: 'corsair_back',
+            child: RealmIconButton(
+              key: const ValueKey('corsair_back'),
+              tooltip: 'Back',
+              icon: const Icon(RealmIcons.arrowLeft),
+              onPressed: onBack,
+            ),
           );
     final players = Text(
       '${active.p1Handle} vs ${active.p2Handle}',
