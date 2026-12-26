@@ -49,6 +49,8 @@ import '../fiscal/sales/till_sales_repository.dart';
 import '../fiscal/sales/till_sales_worker.dart';
 import '../fiscal/services/fiscal_service.dart';
 import '../fiscal/services/fiscal_worker.dart';
+import '../happy_hours/repositories/happy_hour_repository.dart';
+import '../happy_hours/services/happy_hour_service.dart';
 import '../health/repositories/server_health_repository.dart';
 import '../health/service_watch.dart';
 import '../health/services/server_health_service.dart';
@@ -261,6 +263,25 @@ final class TavernDatabase._(
       // Whatever is new and needs the right time is off as long as nobody has
       // said.
       VenueClock(_pool, timeZone: () => features.now.timeZone ?? 'UTC');
+
+  /// When things on the menu cost less by the clock of [timeZone], as for
+  /// [takeaway], while it [isOn].
+  Future<HappyHourService> happyHours(
+    String timeZone, {
+    required bool Function() isOn,
+    DateTime Function() clock = DateTime.now,
+  }) async => HappyHourService(
+    HappyHourRepository(_pool),
+    await VenueClock.open(_pool, timeZone: timeZone, clock: clock),
+    isOn: isOn,
+  );
+
+  /// Like [happyHours], if [features] say so and by their clock.
+  HappyHourService happyHoursOf(FeatureService features) => HappyHourService(
+    HappyHourRepository(_pool),
+    clockOf(features),
+    isOn: () => features.now.isOn(.happyHour),
+  );
 
   /// Tells staff about checklists that are late, if [features] say so.
   Future<void> tellLateChecklists(FeatureService features) async {

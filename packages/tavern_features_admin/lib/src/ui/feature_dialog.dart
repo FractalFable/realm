@@ -29,7 +29,8 @@ class FeatureDialog extends StatefulWidget {
   });
 
   /// [TavernFeature.takeaway], [TavernFeature.reservations],
-  /// [TavernFeature.lateChecklists] or [TavernFeature.weather].
+  /// [TavernFeature.lateChecklists], [TavernFeature.happyHour] or
+  /// [TavernFeature.weather].
   final TavernFeature feature;
 
   /// How it is so far.

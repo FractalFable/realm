@@ -76,6 +76,7 @@ Open **Settings → Features**. A change counts at once, but pages that are alre
 | **Quiz** | on | Staff host a pub quiz under **Quiz**, once an admin has written questions. It can also run on a television |
 | **Weather forecast** | off | Staff see the forecast next to their shifts. It asks for the latitude and longitude of your venue, such as `51.4779, -0.0015`, and for who makes the forecast |
 | **Late checklists** | on, once it knows your time zone | Everybody with notifications hears when the time for a checklist is over and something on it is not done. One that repeats is told once each time. If you use neither takeaway nor reservations, turn it on here and enter your time zone |
+| **Happy hour** | on, once it knows your time zone | Things on the menu cost less at hours that an admin has chosen |
 
 The same features are in `.env` on the server, which you can leave as it is. It counts only for features that no admin has changed in the app.
 

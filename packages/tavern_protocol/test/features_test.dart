@@ -66,6 +66,8 @@ void main() {
           (_features({}, timeZone: 'UTC'), .reservations, null),
           (_features({}), .lateChecklists, .timeZone),
           (_features({}, timeZone: 'UTC'), .lateChecklists, null),
+          (_features({}), .happyHour, .timeZone),
+          (_features({}, timeZone: 'UTC'), .happyHour, null),
           (_features({}), .venueCode, .orderingOrSongs),
           (_features({.onlineOrdering}), .venueCode, null),
           (_features({.songRequests}), .venueCode, null),

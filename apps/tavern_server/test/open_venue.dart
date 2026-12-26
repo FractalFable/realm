@@ -10,6 +10,8 @@ import 'package:test/test.dart';
 
 import 'browser.dart';
 
+bool _always() => true;
+
 const _password = 'kava ob petih';
 
 /// A running server with the example menu, and people who use it: a guest, an
@@ -33,6 +35,7 @@ Future<OpenVenue> openVenue(
   bool hasTrivia = true,
   bool takeaway = true,
   bool venueCode = false,
+  bool Function() isHappyHourOn = _always,
   DateTime Function() clock = DateTime.now,
   bool songRequests = true,
   bool reservations = true,
@@ -62,6 +65,11 @@ Future<OpenVenue> openVenue(
     menu: database.menu,
     staff: database.staff,
     menuEditing: database.menuEditing,
+    happyHours: await database.happyHours(
+      'Europe/London',
+      isOn: isHappyHourOn,
+      clock: clock,
+    ),
     tables: database.tables,
     orders: database.orders,
     tickets: database.tickets,

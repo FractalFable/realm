@@ -47,6 +47,7 @@ services:
       VENUE_CODE: ${VENUE_CODE:-false}
       SONG_REQUESTS: ${SONG_REQUESTS:-false}
       LATE_CHECKLISTS: ${LATE_CHECKLISTS:-true}
+      HAPPY_HOUR: ${HAPPY_HOUR:-true}
       ITEM_OPTIONS: ${ITEM_OPTIONS:-true}
       WEATHER_LOCATION: ${WEATHER_LOCATION:-}
       WEATHER_SOURCE: ${WEATHER_SOURCE:-met-norway}

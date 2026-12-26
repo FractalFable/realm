@@ -21,13 +21,15 @@ class OrderService(
   /// same one again. If a staff member took it, the session is theirs.
   final void Function(OrderDto order, CurrentSession? takenBy)? _onPlaced,
 }) {
-  /// Places an order at the prices that are on the menu now. Without
-  /// [hasOptions], items have no choices and extras. If [checkVenueCode] is not
-  /// `null`, it gets the venue's code, and says whether the guest gave the right
-  /// one. An order that is new gets [refusal], if there is one.
+  /// Places an order at the prices that are on the menu now, while [happyHours]
+  /// are on. Without [hasOptions], items have no choices and extras. If
+  /// [checkVenueCode] is not `null`, it gets the venue's code, and says whether
+  /// the guest gave the right one. An order that is new gets [refusal], if there
+  /// is one.
   Future<ApiResult<OrderDto>> place(
     PlaceOrderRequest request, {
     required bool hasOptions,
+    List<HappyHourDto> happyHours = const [],
     ApiError? Function(VenueCode? now)? checkVenueCode,
     ApiError? refusal,
   }) => _place(
@@ -40,6 +42,7 @@ class OrderService(
     note: request.note,
     expectedTotal: request.expectedTotal,
     hasOptions: hasOptions,
+    happyHours: happyHours,
     checkVenueCode: checkVenueCode,
     refusal: refusal,
   );
@@ -51,6 +54,7 @@ class OrderService(
     TakeOrderRequest request, {
     required CurrentSession current,
     required bool hasOptions,
+    List<HappyHourDto> happyHours = const [],
   }) => _place(
     request.items,
     place: switch (request) {
@@ -61,6 +65,7 @@ class OrderService(
     note: request.note,
     expectedTotal: request.expectedTotal,
     hasOptions: hasOptions,
+    happyHours: happyHours,
     takenBy: current,
   );
 
@@ -71,6 +76,7 @@ class OrderService(
     required String? note,
     required Money expectedTotal,
     required bool hasOptions,
+    List<HappyHourDto> happyHours = const [],
     ApiError? Function(VenueCode? now)? checkVenueCode,
     ApiError? refusal,
     CurrentSession? takenBy,
@@ -92,6 +98,7 @@ class OrderService(
       tokenHash: _hash(token),
       note: cleanNote,
       hasOptions: hasOptions,
+      happyHours: happyHours,
       checkVenueCode: checkVenueCode,
       refusal: refusal,
       check: (items) => _check(wanted, items, expected: expectedTotal),

@@ -195,6 +195,8 @@ const _switches = {
   TavernFeature.songRequests: ('SONG_REQUESTS', false),
   // On by default, but it does nothing before somebody sets the time zone.
   TavernFeature.lateChecklists: ('LATE_CHECKLISTS', true),
+  // The same, and it also needs an admin to say when.
+  TavernFeature.happyHour: ('HAPPY_HOUR', true),
 };
 
 /// Which optional features the venue starts with, and what is wrong with the
@@ -284,6 +286,7 @@ String _decidedHint(Set<TavernFeature> features) {
         .takeaway => ['TAKEAWAY', 'TIME_ZONE'],
         .reservations => ['RESERVATIONS', 'TIME_ZONE'],
         .lateChecklists => ['LATE_CHECKLISTS', 'TIME_ZONE'],
+        .happyHour => ['HAPPY_HOUR', 'TIME_ZONE'],
         _ => [?_switches[feature]?.$1],
       },
   }; // Two of them can need the same one.
@@ -414,6 +417,7 @@ Future<void> _serve() async {
               : InMemoryMenuRepository(readMenuFile(File(menuFile)))),
       staff: database?.staff,
       menuEditing: database?.menuEditing,
+      happyHours: features == null ? null : database?.happyHoursOf(features),
       tables: database?.tables,
       orders: database?.orders,
       tickets: database?.tickets,

@@ -23,6 +23,8 @@ import 'src/features/services/feature_service.dart';
 import 'src/fiscal/endpoints/fiscal_endpoints.dart';
 import 'src/fiscal/services/fiscal_service.dart';
 import 'src/guests/guest_limits.dart';
+import 'src/happy_hours/endpoints/happy_hour_endpoints.dart';
+import 'src/happy_hours/services/happy_hour_service.dart';
 import 'src/health/endpoints/server_health_endpoints.dart';
 import 'src/health/services/server_health_service.dart';
 import 'src/integrations/endpoints/integration_endpoints.dart';
@@ -107,6 +109,8 @@ export 'src/fiscal/sales/till_sales_repository.dart';
 export 'src/fiscal/sales/till_sales_worker.dart';
 export 'src/fiscal/services/fiscal_service.dart';
 export 'src/fiscal/services/fiscal_worker.dart';
+export 'src/happy_hours/repositories/happy_hour_repository.dart';
+export 'src/happy_hours/services/happy_hour_service.dart';
 export 'src/health/repositories/server_health_repository.dart';
 export 'src/health/service_watch.dart';
 export 'src/health/services/server_health_service.dart';
@@ -167,7 +171,8 @@ export 'src/weather/weather_provider.dart';
 ///
 /// Staff can sign in only with [staff], which needs a database, and can then
 /// change the [branding], the [openingHours], the menu with [menuEditing], the
-/// [tables], the [shifts], the [recipes], and the API keys in [integrations].
+/// [happyHours] in which it costs less, the [tables], the [shifts], the
+/// [recipes], and the API keys in [integrations].
 /// Guests can place [orders] if [capabilities] has online ordering turned on,
 /// and staff take payments for their [bills] and move them to other tables.
 /// With [takeaway], guests also order without a table, if [capabilities] has it
@@ -205,6 +210,7 @@ RelicApp createTavernServerApp({
   BrandingService? branding,
   OpeningHoursService? openingHours,
   MenuEditService? menuEditing,
+  HappyHourService? happyHours,
   TableService? tables,
   OrderService? orders,
   TicketService? tickets,
@@ -241,6 +247,8 @@ RelicApp createTavernServerApp({
       RateLimiter(maxRequests: readsPerAddress, trustProxy: trustProxy);
   bool canOrder() => capabilities().onlineOrderingEnabled;
   bool hasOptions() => capabilities().itemOptionsEnabled;
+  Future<List<HappyHourDto>> happyHoursNow() async =>
+      await happyHours?.now() ?? const [];
   TakeawayService? collecting() =>
       canOrder() && capabilities().takeawayEnabled ? takeaway : null;
   // One for as long as the server runs, so that turning the code off and on
@@ -295,6 +303,7 @@ RelicApp createTavernServerApp({
         app,
         menu ?? InMemoryMenuRepository(),
         hasOptions: hasOptions,
+        happyHours: happyHoursNow,
         limiter: reads(),
       );
       if (onlinePayments != null) {
@@ -326,6 +335,9 @@ RelicApp createTavernServerApp({
             staff.auth,
             hasOptions: hasOptions,
           );
+        }
+        if (happyHours != null) {
+          registerHappyHourEndpoints(app, happyHours, staff.auth);
         }
         if (tables != null) {
           registerTableEndpoints(app, tables, staff.auth, limiter: reads());
@@ -457,6 +469,7 @@ RelicApp createTavernServerApp({
             takeaway: collecting,
             venueCodeGate: venueCodeGate,
             hasOptions: hasOptions,
+            happyHours: happyHoursNow,
             reads: reads(),
             trustProxy: trustProxy,
           );
