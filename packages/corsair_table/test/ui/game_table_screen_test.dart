@@ -707,4 +707,482 @@ void main() {
       });
     }
   });
+
+  group('board card cost, inspect, and ability actions', () {
+    ProjectedPlayerBoard boardWith(
+      ProjectedPlayerBoard base, {
+      CardInstance? leader,
+      List<CardInstance>? characters,
+      List<ProjectedLifeSlot>? life,
+      int? activeEnergy,
+    }) => ProjectedPlayerBoard(
+      seat: base.seat,
+      leader: leader ?? base.leader,
+      characters: characters ?? base.characters,
+      stage: base.stage,
+      activeEnergy: activeEnergy ?? base.activeEnergy,
+      restedEnergy: base.restedEnergy,
+      energyDeck: base.energyDeck,
+      trash: base.trash,
+      deckCount: base.deckCount,
+      handCount: base.handCount,
+      life: life ?? base.life,
+      visibleHand: base.visibleHand,
+    );
+
+    ProjectedGameState baseState(String matchId, {CardCatalog? customCatalog}) {
+      final activeCatalog = customCatalog ?? catalog;
+      final initial = GameEngine(activeCatalog)
+          .createMatch(
+            matchId: matchId,
+            p1Deck: redDeck,
+            p2Deck: blueDeck,
+            seed: 23,
+          )
+          .valueOrNull!;
+      return projectGameState(initial, .p1);
+    }
+
+    testWidgets(
+      'shows effective cost on board tiles and inspector without Leader Cost 0',
+      (tester) async {
+        final repo = FakeMatchSessionRepository();
+        addTearDown(repo.dispose);
+        final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+        addTearDown(cubit.close);
+        await cubit.joinOnlineMatch(matchId: 'board-cost-test');
+
+        final base = baseState('board-cost-test');
+        final printedCost = catalog.require('EX01-049').cost!;
+        final p2Char = CardInstance(instanceId: 'p2_char', cardId: 'EX01-049');
+        final p1Low = CardInstance(instanceId: 'p1_low', cardId: 'EX01-002');
+        final p1Board = boardWith(base.p1, characters: [p1Low]);
+        final p2Board = boardWith(base.p2, characters: [p2Char]);
+
+        repo.emit(
+          MatchSnapshotMessage(
+            state: ProjectedGameState(
+              matchId: base.matchId,
+              turnNumber: 3,
+              firstPlayer: .p1,
+              activePlayer: .p1,
+              phase: .main,
+              viewer: .p1,
+              p1: p1Board,
+              p2: p2Board,
+              sequence: base.sequence + 1,
+              costModifiers: const [
+                StatModifier(
+                  targetInstanceId: 'p2_char',
+                  delta: -2,
+                  duration: .thisTurn,
+                  sourceSeat: .p1,
+                ),
+                StatModifier(
+                  targetInstanceId: 'p1_low',
+                  delta: -3,
+                  duration: .thisTurn,
+                  sourceSeat: .p2,
+                ),
+              ],
+            ),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await pumpTable(tester, cubit);
+
+        final p2Tile = tester.widget<BoardCardTile>(
+          _key('corsair_card_p2_char'),
+        );
+        expect(p2Tile.effectiveCost, printedCost - 2);
+        expect(
+          find.descendant(
+            of: _key('corsair_card_p2_char'),
+            matching: find.text('${printedCost - 2}'),
+          ),
+          findsOneWidget,
+        );
+
+        final p1Tile = tester.widget<BoardCardTile>(
+          _key('corsair_card_p1_low'),
+        );
+        expect(p1Tile.effectiveCost, 0);
+
+        await tester.ensureVisible(_key('corsair_card_p2_char'));
+        await tester.pumpAndSettle();
+        await tester.longPress(_key('corsair_card_p2_char'));
+        await tester.pumpAndSettle();
+        expect(_key('corsair_card_inspector_dialog'), findsOneWidget);
+        expect(find.text('Cost: ${printedCost - 2}'), findsOneWidget);
+        await tapKey(tester, 'corsair_inspector_close');
+
+        await tapKey(tester, 'corsair_card_${p1Board.leader.instanceId}');
+        await tapKey(tester, 'corsair_inspect_board_card');
+        expect(_key('corsair_card_inspector_dialog'), findsOneWidget);
+        expect(find.textContaining('Cost:'), findsNothing);
+        await tapKey(tester, 'corsair_inspector_close');
+      },
+    );
+
+    testWidgets(
+      'gates readable Activate Main buttons, shows Used, respects resourceLabel, and updates center hint',
+      (tester) async {
+        final repo = FakeMatchSessionRepository();
+        addTearDown(repo.dispose);
+        final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+        addTearDown(cubit.close);
+        await cubit.joinOnlineMatch(matchId: 'board-activate-test');
+
+        final base = baseState('board-activate-test');
+        final leaderId = base.p1.leader.instanceId;
+
+        ProjectedGameState redState({
+          required int sequence,
+          int attachedEnergy = 0,
+          bool rested = false,
+          Set<String> usedIds = const {},
+        }) => ProjectedGameState(
+          matchId: base.matchId,
+          turnNumber: 3,
+          firstPlayer: .p1,
+          activePlayer: .p1,
+          phase: .main,
+          viewer: .p1,
+          p1: boardWith(
+            base.p1,
+            leader: CardInstance(
+              instanceId: leaderId,
+              cardId: 'EX01-001',
+              attachedEnergy: attachedEnergy,
+              rested: rested,
+              usedOncePerTurnAbilityIds: usedIds,
+            ),
+            activeEnergy: 1,
+          ),
+          p2: base.p2,
+          sequence: sequence,
+        );
+
+        // Attached Energy 0 -> button disabled, ready attack hint shown.
+        repo.emit(
+          MatchSnapshotMessage(
+            state: redState(sequence: base.sequence + 1),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await pumpTable(tester, cubit);
+        await tapKey(tester, 'corsair_card_$leaderId');
+
+        expect(
+          find.descendant(
+            of: _key('corsair_center_hint_banner'),
+            matching: find.textContaining(
+              'Attack with Captain Vael, Crimson Vanguard (5000)',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: _key('corsair_board_activate_ex01_001_main'),
+            matching: find.text('Activate (Energy x1)'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<RealmButton>(_key('corsair_board_activate_ex01_001_main'))
+              .onPressed,
+          isNull,
+        );
+
+        // Attached Energy 1 -> enabled, power updated to 6000, dispatches action.
+        repo.emit(
+          MatchSnapshotMessage(
+            state: redState(sequence: base.sequence + 2, attachedEnergy: 1),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tapKey(tester, 'corsair_card_$leaderId');
+
+        expect(
+          find.descendant(
+            of: _key('corsair_center_hint_banner'),
+            matching: find.textContaining('(6000)'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<RealmButton>(_key('corsair_board_activate_ex01_001_main'))
+              .onPressed,
+          isNotNull,
+        );
+        await tapKey(tester, 'corsair_board_activate_ex01_001_main');
+        expect(repo.sentMessages, hasLength(1));
+        final sent = repo.sentMessages.single as SubmitMatchActionMessage;
+        expect(
+          sent.action,
+          isA<ActivateAbilityAction>()
+              .having((a) => a.sourceInstanceId, 'sourceInstanceId', leaderId)
+              .having((a) => a.abilityId, 'abilityId', 'ex01_001_main'),
+        );
+
+        // Already used + rested -> shows Used label, disabled, accurate hint.
+        repo.emit(
+          MatchSnapshotMessage(
+            state: redState(
+              sequence: base.sequence + 3,
+              attachedEnergy: 1,
+              rested: true,
+              usedIds: const {'ex01_001_main'},
+            ),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tapKey(tester, 'corsair_card_$leaderId');
+
+        expect(
+          find.descendant(
+            of: _key('corsair_board_activate_ex01_001_main'),
+            matching: find.text('Activate (Energy x1) · Used'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<RealmButton>(_key('corsair_board_activate_ex01_001_main'))
+              .onPressed,
+          isNull,
+        );
+        expect(
+          find.descendant(
+            of: _key('corsair_center_hint_banner'),
+            matching: find.textContaining(
+              'cannot attack right now; use Activate or Inspect below.',
+            ),
+          ),
+          findsOneWidget,
+        );
+
+        // Yellow Leader EX01-071 requires RestEnergyCost(1) + TakeLifeCost(1).
+        ProjectedGameState yellowState({
+          required int sequence,
+          required List<ProjectedLifeSlot> life,
+        }) => ProjectedGameState(
+          matchId: base.matchId,
+          turnNumber: 3,
+          firstPlayer: .p1,
+          activePlayer: .p1,
+          phase: .main,
+          viewer: .p1,
+          p1: boardWith(
+            base.p1,
+            leader: CardInstance(instanceId: leaderId, cardId: 'EX01-071'),
+            activeEnergy: 1,
+            life: life,
+          ),
+          p2: base.p2,
+          sequence: sequence,
+        );
+
+        repo.emit(
+          MatchSnapshotMessage(
+            state: yellowState(sequence: base.sequence + 4, life: const []),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tapKey(tester, 'corsair_card_$leaderId');
+
+        expect(
+          find.descendant(
+            of: _key('corsair_board_activate_ex01_071_main'),
+            matching: find.text('Activate (Rest 1 Energy, Take 1 Life)'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<RealmButton>(_key('corsair_board_activate_ex01_071_main'))
+              .onPressed,
+          isNull,
+        );
+
+        repo.emit(
+          MatchSnapshotMessage(
+            state: yellowState(
+              sequence: base.sequence + 5,
+              life: const [
+                ProjectedLifeSlot(instanceId: 'p1_life_0', faceUp: false),
+              ],
+            ),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tapKey(tester, 'corsair_card_$leaderId');
+
+        expect(
+          tester
+              .widget<RealmButton>(_key('corsair_board_activate_ex01_071_main'))
+              .onPressed,
+          isNotNull,
+        );
+
+        // Custom resourceLabel ('Mana') appears in the button label.
+        final manaCatalog = CardCatalog.fromManifest(
+          CardPackManifest(
+            packId: catalog.manifest.packId,
+            name: catalog.manifest.name,
+            version: catalog.manifest.version,
+            resourceLabel: 'Mana',
+            cards: catalog.manifest.cards,
+          ),
+        );
+        final manaRepo = FakeMatchSessionRepository();
+        addTearDown(manaRepo.dispose);
+        final manaCubit = TableCubit(
+          catalog: manaCatalog,
+          onlineRepository: manaRepo,
+        );
+        addTearDown(manaCubit.close);
+        await manaCubit.joinOnlineMatch(matchId: 'board-mana-test');
+        final manaBase = baseState(
+          'board-mana-test',
+          customCatalog: manaCatalog,
+        );
+        final manaLeaderId = manaBase.p1.leader.instanceId;
+        manaRepo.emit(
+          MatchSnapshotMessage(
+            state: ProjectedGameState(
+              matchId: manaBase.matchId,
+              turnNumber: 3,
+              firstPlayer: .p1,
+              activePlayer: .p1,
+              phase: .main,
+              viewer: .p1,
+              p1: boardWith(
+                manaBase.p1,
+                leader: CardInstance(
+                  instanceId: manaLeaderId,
+                  cardId: 'EX01-001',
+                ),
+              ),
+              p2: manaBase.p2,
+              sequence: manaBase.sequence + 1,
+            ),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await pumpTable(tester, manaCubit);
+        await tapKey(tester, 'corsair_card_$manaLeaderId');
+        expect(
+          find.descendant(
+            of: _key('corsair_board_activate_ex01_001_main'),
+            matching: find.text('Activate (Mana x1)'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    for (final (brightness, seed, size, label) in const [
+      (Brightness.light, 0xFF6B2D5C, Size(390, 844), 'light compact'),
+      (Brightness.dark, 0xFF0B6E4F, Size(1280, 800), 'dark expanded'),
+    ]) {
+      testWidgets('meets accessibility guidelines ($label)', (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final repo = FakeMatchSessionRepository();
+          addTearDown(repo.dispose);
+          final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+          addTearDown(cubit.close);
+          await cubit.joinOnlineMatch(matchId: 'board-actions-a11y-$label');
+
+          final base = baseState('board-actions-a11y-$label');
+          final leaderId = base.p1.leader.instanceId;
+
+          ProjectedGameState leaderState({
+            required int sequence,
+            required int attachedEnergy,
+          }) => ProjectedGameState(
+            matchId: base.matchId,
+            turnNumber: 3,
+            firstPlayer: .p1,
+            activePlayer: .p1,
+            phase: .main,
+            viewer: .p1,
+            p1: boardWith(
+              base.p1,
+              leader: CardInstance(
+                instanceId: leaderId,
+                cardId: 'EX01-001',
+                attachedEnergy: attachedEnergy,
+              ),
+            ),
+            p2: base.p2,
+            sequence: sequence,
+          );
+
+          // Disabled Activate button + Inspect button + hint banner.
+          repo.emit(
+            MatchSnapshotMessage(
+              state: leaderState(
+                sequence: base.sequence + 1,
+                attachedEnergy: 0,
+              ),
+              p1Handle: 'Alpha',
+              p2Handle: 'Bravo',
+            ),
+          );
+          await pumpTable(
+            tester,
+            cubit,
+            brightness: brightness,
+            seed: seed,
+            size: size,
+          );
+          await tapKey(tester, 'corsair_card_$leaderId');
+
+          expect(tester.takeException(), isNull);
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+          // Enabled Activate button + Inspect button + hint banner.
+          repo.emit(
+            MatchSnapshotMessage(
+              state: leaderState(
+                sequence: base.sequence + 2,
+                attachedEnergy: 1,
+              ),
+              p1Handle: 'Alpha',
+              p2Handle: 'Bravo',
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tapKey(tester, 'corsair_card_$leaderId');
+
+          expect(tester.takeException(), isNull);
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        } finally {
+          semantics.dispose();
+        }
+      });
+    }
+  });
 }
