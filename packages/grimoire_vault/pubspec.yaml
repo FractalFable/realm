@@ -12,12 +12,15 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
+  flutter_bloc: ^9.1.1
   grimoire_core: ^0.1.0
   grimoire_protocol: ^0.1.0
   meta: ^1.17.0
   realm_client: ^0.1.0
+  realm_core: ^0.1.0
   realm_crypto: ^0.1.0
   realm_protocol: ^0.1.0
+  realm_ui: ^0.1.0
   web: ^1.1.1
 
 dev_dependencies:
