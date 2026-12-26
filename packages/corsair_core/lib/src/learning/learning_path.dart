@@ -1,0 +1,351 @@
+import 'package:meta/meta.dart';
+
+import '../card_catalog.dart';
+import '../deck.dart';
+import '../solo_bot.dart';
+import 'learning_idea.dart';
+
+/// Cards that a learning deck has at least. A shorter one gets extra copies of
+/// its plain cards.
+const int minLearningDeckSize = 30;
+
+/// Different cards that one step brings at most, apart from the first step.
+const int maxNewCardsPerStep = 3;
+
+/// Fewest different cards to start with.
+const int _firstCards = 3;
+
+/// A trade that makes a finished deck better.
+@immutable
+class LearningUpgrade {
+  /// Creates a [LearningUpgrade].
+  LearningUpgrade({
+    required List<DeckEntry> cards,
+    required List<DeckEntry> replaces,
+  }) : cards = List.unmodifiable(cards),
+       replaces = List.unmodifiable(replaces);
+
+  /// Decodes what [toJson] wrote.
+  factory LearningUpgrade.fromJson(Map<String, Object?> json) =>
+      LearningUpgrade(
+        cards: _entries(json['cards']),
+        replaces: _entries(json['replaces']),
+      );
+
+  /// What comes in.
+  final List<DeckEntry> cards;
+
+  /// What goes out, from the deck of the path.
+  final List<DeckEntry> replaces;
+
+  /// Encodes this upgrade to JSON.
+  Map<String, Object?> toJson() => {
+    'cards': [for (final entry in cards) entry.toJson()],
+    'replaces': [for (final entry in replaces) entry.toJson()],
+  };
+}
+
+/// A way to learn the game with one deck: which deck to grow, and how to
+/// improve it afterwards. [LearningPlan] splits it into steps.
+@immutable
+class LearningPath {
+  /// Creates a [LearningPath].
+  LearningPath({
+    required this.id,
+    required this.deck,
+    this.summary = '',
+    List<LearningUpgrade> upgrades = const [],
+    Map<String, String> notes = const {},
+  }) : upgrades = List.unmodifiable(upgrades),
+       notes = Map.unmodifiable(notes);
+
+  /// Decodes what [toJson] wrote.
+  factory LearningPath.fromJson(Map<String, Object?> json) => LearningPath(
+    id: json['id']! as String,
+    deck: DeckList.fromJson(json['deck']! as Map<String, Object?>),
+    summary: json['summary'] as String? ?? '',
+    upgrades: [
+      for (final raw in json['upgrades'] as List<Object?>? ?? const [])
+        LearningUpgrade.fromJson(raw! as Map<String, Object?>),
+    ],
+    notes: {
+      for (final MapEntry(:key, :value)
+          in (json['notes'] as Map<String, Object?>? ?? const {}).entries)
+        key.trim().toUpperCase(): value! as String,
+    },
+  );
+
+  /// Name in the saved progress, so it must not change.
+  final String id;
+
+  /// The complete, legal deck that the player builds. Its name is the name of
+  /// the path.
+  final DeckList deck;
+
+  /// How this deck plays, in a sentence. Helps to choose.
+  final String summary;
+
+  /// Upgrades of [deck], one per step.
+  final List<LearningUpgrade> upgrades;
+
+  /// Advice on single cards, by card ID.
+  final Map<String, String> notes;
+
+  /// Encodes this path to JSON.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'deck': deck.toJson(),
+    if (summary.isNotEmpty) 'summary': summary,
+    if (upgrades.isNotEmpty)
+      'upgrades': [for (final upgrade in upgrades) upgrade.toJson()],
+    if (notes.isNotEmpty) 'notes': notes,
+  };
+
+  /// Why nobody could learn with this path and [catalog], or an empty list.
+  List<String> problems(CardCatalog catalog) {
+    final problems = [
+      for (final issue in validateDeck(deck, catalog)) issue.message,
+    ];
+    if (id.isEmpty || id.contains('/')) {
+      problems.add('A path needs an ID without "/".');
+    }
+    final left = {for (final entry in deck.mainDeck) entry.cardId: entry.count};
+    if (left.length != deck.mainDeck.length) {
+      problems.add('The deck lists a card twice.');
+    }
+    for (final upgrade in upgrades) {
+      if (upgrade.cards.isEmpty ||
+          upgrade.cards.any((entry) => entry.count <= 0) ||
+          _count(upgrade.cards) != _count(upgrade.replaces)) {
+        problems.add('An upgrade must bring as many cards as it takes.');
+      }
+      for (final entry in upgrade.replaces) {
+        final rest = (left[entry.cardId] ?? 0) - entry.count;
+        left[entry.cardId] = rest;
+        if (entry.count <= 0 || rest < 0) {
+          problems.add('Upgrades take more ${entry.cardId} than there are.');
+        }
+      }
+    }
+    for (final cardId in notes.keys) {
+      if (catalog[cardId] == null) {
+        problems.add('There is a note on the unknown card $cardId.');
+      }
+    }
+    if (problems.isNotEmpty) {
+      return problems;
+    }
+    // Each upgrade can be declined, so a card that several bring is counted
+    // with all of them.
+    return [
+      for (final issue in validateDeck(deckWith(upgrades), catalog))
+        issue.message,
+    ];
+  }
+
+  /// [deck] after [accepted] of its [upgrades].
+  DeckList deckWith(Iterable<LearningUpgrade> accepted) {
+    final counts = {
+      for (final entry in deck.mainDeck) entry.cardId: entry.count,
+    };
+    for (final upgrade in accepted) {
+      for (final entry in upgrade.replaces) {
+        counts[entry.cardId] = (counts[entry.cardId] ?? 0) - entry.count;
+      }
+      for (final entry in upgrade.cards) {
+        counts[entry.cardId] = (counts[entry.cardId] ?? 0) + entry.count;
+      }
+    }
+    return DeckList(
+      name: deck.name,
+      leaderId: deck.leaderId,
+      mainDeck: [
+        for (final MapEntry(:key, :value) in counts.entries)
+          if (value > 0) DeckEntry(cardId: key, count: value),
+      ],
+    );
+  }
+}
+
+/// One lesson with its new cards, and the match after it.
+@immutable
+class LearningStep {
+  LearningStep._({
+    required this.topic,
+    required this.newCards,
+    required this.newIdeas,
+    required this.upgrade,
+    required this.difficulty,
+  });
+
+  /// What this step is about.
+  final LearningTopic topic;
+
+  /// The cards that this step unlocks.
+  final List<CardDefinition> newCards;
+
+  /// What the player hears about for the first time. Can be empty, for more
+  /// cards of a known kind.
+  final Set<LearningIdea> newIdeas;
+
+  /// The trade that this step offers, or `null` while the deck still grows.
+  final LearningUpgrade? upgrade;
+
+  /// How well the opponent plays.
+  final BotDifficulty difficulty;
+}
+
+/// The steps of a [LearningPath], worked out from what its cards do: plain
+/// cards first, then one topic after the other, then the upgrades.
+class LearningPlan {
+  /// Plans [path], which must have no [LearningPath.problems] with [catalog].
+  LearningPlan(this.path, CardCatalog catalog)
+    : leader = catalog.require(path.deck.leaderId) {
+    final cards = [
+      for (final entry in path.deck.mainDeck) catalog.require(entry.cardId),
+    ];
+    // Sorting alone is not stable, and the order in the deck is on purpose.
+    final sorted = [
+      for (final topic in LearningTopic.values)
+        ...cards.where((card) => learningTopicOf(card) == topic),
+    ];
+    var first = sorted
+        .takeWhile((card) => learningTopicOf(card) == .basics)
+        .length;
+    if (first < _firstCards) {
+      first = sorted.length < _firstCards ? sorted.length : _firstCards;
+    }
+    _add(topic: .basics, cards: sorted.sublist(0, first));
+    for (var start = first; start < sorted.length;) {
+      final topic = learningTopicOf(sorted[start]);
+      final group = sorted
+          .skip(start)
+          .take(maxNewCardsPerStep)
+          .takeWhile((card) => learningTopicOf(card) == topic)
+          .toList();
+      _add(topic: topic, cards: group);
+      start += group.length;
+    }
+    growingSteps = steps.length;
+    for (final upgrade in path.upgrades) {
+      final news = [
+        for (final entry in upgrade.cards) catalog.require(entry.cardId),
+      ];
+      final topics = news.map(learningTopicOf).map((topic) => topic.index);
+      _add(
+        topic: LearningTopic.values[topics.reduce((a, b) => a > b ? a : b)],
+        cards: news,
+        upgrade: upgrade,
+      );
+    }
+  }
+
+  final _known = <LearningIdea>{};
+
+  /// What is planned.
+  final LearningPath path;
+
+  /// The Leader of the deck, from the first step on.
+  final CardDefinition leader;
+
+  /// All steps, in order. Never empty.
+  final List<LearningStep> steps = [];
+
+  /// How many of [steps] it takes until the deck is complete.
+  late final int growingSteps;
+
+  void _add({
+    required LearningTopic topic,
+    required List<CardDefinition> cards,
+    LearningUpgrade? upgrade,
+  }) {
+    final index = steps.length;
+    final ideas = {
+      // What every match has, whatever the cards say.
+      if (index == 0) ...const <LearningIdea>{
+        .turn,
+        .attackLeader,
+        .attachEnergy,
+      },
+      if (index == 1) LearningIdea.counterFromHand,
+      if (index == 2 && leader.abilities.isNotEmpty) LearningIdea.leaderAbility,
+      for (final card in cards) ...learningIdeasOf(card),
+    };
+    final isLast =
+        upgrade != null && index - growingSteps >= path.upgrades.length - 2;
+    steps.add(
+      LearningStep._(
+        topic: topic,
+        newCards: List.unmodifiable(cards),
+        newIdeas: Set.unmodifiable(ideas.difference(_known)),
+        upgrade: upgrade,
+        difficulty: isLast
+            ? .tactical
+            : index < 3
+            ? .novice
+            : .standard,
+      ),
+    );
+    _known.addAll(ideas);
+  }
+
+  /// The deck for step [index], without the upgrades of the steps in
+  /// [declined].
+  DeckList deckAt(int index, {Set<int> declined = const {}}) {
+    if (index >= growingSteps - 1) {
+      return path.deckWith([
+        for (var i = growingSteps; i <= index && i < steps.length; i++)
+          if (!declined.contains(i)) ?steps[i].upgrade,
+      ]);
+    }
+    return _growingDeck({
+      for (final step in steps.take(index + 1))
+        for (final card in step.newCards) card.id,
+    });
+  }
+
+  /// The deck of somebody else who learns this path and knows as much as a
+  /// player at [index] of [other].
+  DeckList deckLike(LearningPlan other, int index) {
+    if (index >= other.growingSteps) {
+      return deckAt(growingSteps + index - other.growingSteps);
+    }
+    final topic = other.steps[index].topic;
+    return _growingDeck({
+      for (final card in steps.first.newCards) card.id,
+      for (final step in steps.take(growingSteps))
+        if (step.topic.index <= topic.index)
+          for (final card in step.newCards) card.id,
+    });
+  }
+
+  /// The part of the deck with [cardIds], plus extra copies of its first cards
+  /// up to [minLearningDeckSize].
+  DeckList _growingDeck(Set<String> cardIds) {
+    final counts = {
+      for (final entry in path.deck.mainDeck)
+        if (cardIds.contains(entry.cardId)) entry.cardId: entry.count,
+    };
+    final first = [for (final card in steps.first.newCards) card.id];
+    var missing = minLearningDeckSize - counts.values.fold(0, (a, b) => a + b);
+    for (var i = 0; missing > 0; i++, missing--) {
+      counts.update(first[i % first.length], (count) => count + 1);
+    }
+    return DeckList(
+      name: path.deck.name,
+      leaderId: path.deck.leaderId,
+      mainDeck: [
+        for (final MapEntry(:key, :value) in counts.entries)
+          DeckEntry(cardId: key, count: value),
+      ],
+    );
+  }
+}
+
+List<DeckEntry> _entries(Object? json) => [
+  for (final raw in json! as List<Object?>)
+    DeckEntry.fromJson(raw! as Map<String, Object?>),
+];
+
+int _count(List<DeckEntry> entries) =>
+    entries.fold(0, (sum, entry) => sum + entry.count);

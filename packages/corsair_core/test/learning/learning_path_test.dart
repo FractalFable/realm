@@ -1,0 +1,275 @@
+import 'dart:convert';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:test/test.dart';
+
+void main() {
+  final catalog = buildDefaultCorsairCatalog();
+  final paths = buildLearningPaths();
+  final course = LearningCourse(catalog, paths);
+
+  LearningPath redWith({
+    List<LearningUpgrade> upgrades = const [],
+    DeckList? deck,
+    String id = 'red',
+  }) => LearningPath(
+    id: id,
+    deck: deck ?? buildStarterDeck(.red),
+    upgrades: upgrades,
+  );
+
+  LearningUpgrade trade(String cardId, String replaced, {int count = 4}) =>
+      LearningUpgrade(
+        cards: [DeckEntry(cardId: cardId, count: count)],
+        replaces: [DeckEntry(cardId: replaced, count: count)],
+      );
+
+  Set<String> cardIds(DeckList deck) => {
+    for (final entry in deck.mainDeck) entry.cardId,
+  };
+
+  test('ideas follow what a card does, in the order of teaching', () {
+    Set<LearningIdea> ideas(String cardId) =>
+        learningIdeasOf(catalog.require(cardId));
+
+    expect(ideas('EX01-003'), isEmpty);
+    expect(ideas('EX01-049').toList(), [
+      LearningIdea.rush,
+      LearningIdea.doubleAttack,
+    ]);
+    expect(ideas('EX01-073').toList(), [
+      LearningIdea.mainEvent,
+      LearningIdea.knockOut,
+      LearningIdea.lifeTrigger,
+    ]);
+    // Less power for the opponent, not more for the player.
+    expect(ideas('EX01-014'), contains(LearningIdea.weaken));
+    expect(ideas('EX01-004'), {LearningIdea.onPlay});
+    expect(learningTopicOf(catalog.require('EX01-003')), LearningTopic.basics);
+    expect(learningTopicOf(catalog.require('EX01-073')), LearningTopic.life);
+  });
+
+  test('every built-in path works and starts with plain cards', () {
+    expect(course.plans, hasLength(CardColor.values.length));
+    for (final plan in course.plans) {
+      expect(plan.path.problems(catalog), isEmpty);
+      expect(plan.steps.first.newCards.length, greaterThanOrEqualTo(3));
+      for (final card in plan.steps.first.newCards) {
+        expect(learningIdeasOf(card), isEmpty, reason: card.name);
+      }
+    }
+  });
+
+  test(
+    'each step brings few cards, no idea twice, and nothing is left out',
+    () {
+      for (final plan in course.plans) {
+        final seen = <LearningIdea>{};
+        final unlocked = <String>{};
+        for (final step in plan.steps) {
+          expect(step.newCards, isNotEmpty);
+          for (final card in step.newCards) {
+            expect(unlocked.add(card.id), isTrue, reason: card.id);
+          }
+          for (final idea in step.newIdeas) {
+            expect(seen.add(idea), isTrue, reason: idea.name);
+          }
+        }
+        for (final step in plan.steps.skip(1)) {
+          expect(step.newCards.length, lessThanOrEqualTo(maxNewCardsPerStep));
+        }
+        expect(unlocked, containsAll(cardIds(plan.path.deck)));
+      }
+    },
+  );
+
+  test('a deck holds only unlocked cards, and grows into the legal one', () {
+    for (final plan in course.plans) {
+      final unlocked = <String>{};
+      var size = 0;
+      for (var i = 0; i < plan.steps.length; i++) {
+        unlocked.addAll(plan.steps[i].newCards.map((card) => card.id));
+        final deck = plan.deckAt(i);
+        expect(unlocked, containsAll(cardIds(deck)));
+        expect(
+          cardIds(deck),
+          containsAll(plan.steps[i].newCards.map((card) => card.id)),
+        );
+        expect(deck.mainDeckCount, greaterThanOrEqualTo(minLearningDeckSize));
+        expect(deck.mainDeckCount, greaterThanOrEqualTo(size));
+        size = deck.mainDeckCount;
+        if (i >= plan.growingSteps - 1) {
+          expect(validateDeck(deck, catalog), isEmpty);
+        }
+      }
+    }
+  });
+
+  test('a declined upgrade leaves the old cards in', () {
+    final plan = course.planOf('red')!;
+    final first = plan.growingSteps;
+    final deck = plan.deckAt(first + 1, declined: {first});
+    expect(cardIds(deck), containsAll(['EX01-009', 'EX02-016']));
+    expect(cardIds(deck), isNot(contains('EX02-003')));
+    expect(cardIds(deck), isNot(contains('EX01-003')));
+    expect(validateDeck(deck, catalog), isEmpty);
+  });
+
+  test('opponents take turns and know as much as the player', () {
+    for (final plan in course.plans) {
+      final opponents = <String>{};
+      for (var i = 0; i < plan.steps.length; i++) {
+        final match = course.matchOf(plan, i, PathProgress());
+        final opponent = course.opponentOf(plan, i);
+        expect(opponent, isNot(plan));
+        opponents.add(opponent.path.id);
+        final topic = plan.steps[i].topic;
+        if (i > 0 && i < plan.growingSteps) {
+          for (final id in cardIds(match.opponentDeck)) {
+            final card = catalog.require(id);
+            expect(
+              learningTopicOf(card).index <= topic.index ||
+                  opponent.steps.first.newCards.contains(card),
+              isTrue,
+            );
+          }
+        }
+      }
+      expect(opponents, hasLength(course.plans.length - 1));
+    }
+  });
+
+  test('what only the opponent does is told once, before that match', () {
+    for (final plan in course.plans) {
+      final known = <LearningIdea>{};
+      for (var i = 0; i < plan.steps.length; i++) {
+        known.addAll(plan.steps[i].newIdeas);
+        final surprises = course.surprisesAt(plan, i);
+        expect(surprises.intersection(known), isEmpty);
+        known.addAll(surprises);
+        final deck = course.matchOf(plan, i, PathProgress()).opponentDeck;
+        for (final id in cardIds(deck)) {
+          expect(known, containsAll(learningIdeasOf(catalog.require(id))));
+        }
+      }
+    }
+  });
+
+  test('a path without plain cards starts with its easiest ones', () {
+    final plan = LearningPlan(
+      LearningPath(id: 'tides', deck: buildEx02StarterDeck()),
+      catalog,
+    );
+    expect(plan.steps.first.newCards, hasLength(3));
+    expect(plan.steps.first.newIdeas, contains(LearningIdea.blocker));
+    expect(plan.deckAt(0).mainDeckCount, minLearningDeckSize);
+    // The only path of a pack plays against itself.
+    final alone = LearningCourse(catalog, [plan.path]);
+    expect(alone.opponentOf(alone.plans.single, 3), alone.plans.single);
+  });
+
+  test('a path that cannot work says why, and is left out', () {
+    final broken = [
+      redWith(id: 'a/b'),
+      redWith(upgrades: [trade('EX02-003', 'EX01-014')]),
+      redWith(upgrades: [trade('EX02-003', 'EX02-005')]),
+      redWith(upgrades: [trade('EX02-004', 'EX01-003')]),
+      redWith(upgrades: [trade('EX01-009', 'EX01-003')]),
+      redWith(upgrades: [trade('EX02-003', 'EX01-003', count: 0)]),
+      redWith(
+        upgrades: [
+          LearningUpgrade(
+            cards: const [DeckEntry(cardId: 'EX02-003', count: 4)],
+            replaces: const [DeckEntry(cardId: 'EX01-003', count: 3)],
+          ),
+        ],
+      ),
+      redWith(
+        deck: DeckList(name: '', leaderId: 'EX01-001', mainDeck: const []),
+      ),
+      LearningPath(
+        id: 'red',
+        deck: buildStarterDeck(.red),
+        notes: const {'NO-1': 'Unknown.'},
+      ),
+    ];
+    for (final path in broken) {
+      expect(path.problems(catalog), isNotEmpty);
+    }
+    expect(LearningCourse(catalog, broken).plans, isEmpty);
+  });
+
+  test('a path keeps everything in JSON', () {
+    final path = LearningPath(
+      id: 'red',
+      deck: buildStarterDeck(.red),
+      summary: 'Attack early.',
+      upgrades: [trade('EX02-003', 'EX01-009')],
+      notes: const {'EX02-003': 'Attack with it early.'},
+    );
+    final json = jsonEncode(path.toJson());
+    final again = LearningPath.fromJson(
+      jsonDecode(json) as Map<String, Object?>,
+    );
+    expect(jsonEncode(again.toJson()), json);
+    expect(again.problems(catalog), isEmpty);
+  });
+
+  group('progress', () {
+    final red = course.planOf('red')!;
+
+    test('a win opens the next step, a loss keeps the step open', () {
+      var progress = LearningProgress().choose('red');
+      expect(progress.hasStarted('red'), isFalse);
+      var match = course.matchOf(red, 0, progress['red']);
+      progress = progress.withResult(match.name, won: false);
+      expect(progress['red'].stepsWon, 0);
+      expect(progress['red'].losses, 1);
+      expect(progress.hasStarted('red'), isTrue);
+
+      match = course.matchOf(red, 0, progress['red']);
+      progress = progress.withResult(match.name, won: true);
+      expect(progress['red'].stepsWon, 1);
+      expect(progress['red'].losses, 0);
+      expect(progress.pathId, 'red');
+    });
+
+    test('a result counts once', () {
+      final match = course.matchOf(red, 0, PathProgress());
+      final once = LearningProgress().withResult(match.name, won: true);
+      expect(once.withResult(match.name, won: true), same(once));
+      expect(once.withResult(match.name, won: false), same(once));
+      expect(() => once.withResult('red', won: true), throwsArgumentError);
+    });
+
+    test('playing an earlier step again changes no step', () {
+      final progress = LearningProgress(
+        paths: {'red': PathProgress(stepsWon: 3, losses: 1, matches: 5)},
+      );
+      for (final won in [true, false]) {
+        final match = course.matchOf(red, 1, progress['red']);
+        final after = progress.withResult(match.name, won: won)['red'];
+        expect((after.stepsWon, after.losses, after.matches), (3, 1, 6));
+      }
+    });
+
+    test('help gives extra cards, and paths keep their own progress', () {
+      final match = course.matchOf(red, 0, PathProgress(), hasHelp: true);
+      expect(match.extraCards, helpCards);
+      expect(course.matchOf(red, 0, PathProgress()).extraCards, 0);
+
+      final progress = LearningProgress(
+        paths: {
+          'red': PathProgress(stepsWon: 7, declined: {6}),
+        },
+      ).choose('blue');
+      expect(progress['blue'].stepsWon, 0);
+      final again = LearningProgress.fromJson(
+        jsonDecode(jsonEncode(progress.toJson())) as Map<String, Object?>,
+      );
+      expect(again.toJson(), progress.toJson());
+      expect(again.pathId, 'blue');
+      expect(again['red'].declined, {6});
+    });
+  });
+}
