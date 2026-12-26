@@ -17,6 +17,7 @@ dependencies:
   material_ui: ^1.8.0
   realm_client: ^0.1.0
   realm_core: ^0.1.0
+  realm_protocol: ^0.1.0
   realm_ui: ^0.1.0
   tavern_assistant: ^0.1.0
   tavern_auth_ui: ^0.1.0
@@ -35,6 +36,8 @@ dependencies:
   tavern_menu_admin: ^0.1.0
   tavern_notifications: ^0.1.0
   tavern_order_board: ^0.1.0
+  tavern_order_entry: ^0.1.0
+  tavern_protocol: ^0.1.0
   tavern_recipes: ^0.1.0
   tavern_reservations_admin: ^0.1.0
   tavern_shifts: ^0.1.0
@@ -53,8 +56,6 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   realm_lints: ^0.1.0
-  realm_protocol: ^0.1.0
-  tavern_protocol: ^0.1.0
 
 flutter:
   uses-material-design: true

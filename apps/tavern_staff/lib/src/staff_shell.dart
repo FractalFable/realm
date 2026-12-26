@@ -21,6 +21,7 @@ import 'fiscal_receipts.dart';
 import 'floor_section.dart';
 import 'menu_editing.dart';
 import 'order_board.dart';
+import 'order_entry.dart';
 import 'recipe_section.dart';
 import 'reservations.dart';
 import 'settings.dart';
@@ -199,13 +200,15 @@ class _StaffShellState extends State<StaffShell> {
     onChanged: () => widget.onBrandingChanged(),
     child: OrderListener(
       child: BillKeeper(
-        child: FiscalKeeper(
-          child: ReservationKeeper(
-            child: SongKeeper(
-              isOn: widget.bootstrap.capabilities.songRequestsEnabled,
-              child: ChecklistKeeper(
-                key: _inside,
-                child: Builder(builder: _frame),
+        child: OrderEntryKeeper(
+          child: FiscalKeeper(
+            child: ReservationKeeper(
+              child: SongKeeper(
+                isOn: widget.bootstrap.capabilities.songRequestsEnabled,
+                child: ChecklistKeeper(
+                  key: _inside,
+                  child: Builder(builder: _frame),
+                ),
               ),
             ),
           ),

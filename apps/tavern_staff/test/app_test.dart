@@ -20,14 +20,17 @@ import 'package:tavern_integrations/tavern_integrations.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
+import 'package:tavern_order_entry/tavern_order_entry.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_recipes/tavern_recipes.dart';
 import 'package:tavern_reservations_admin/tavern_reservations_admin.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';
 import 'package:tavern_songs_admin/tavern_songs_admin.dart';
 import 'package:tavern_staff/src/app.dart';
+import 'package:tavern_staff/src/bill_closing.dart';
 import 'package:tavern_staff/src/muted_sounds.dart';
 import 'package:tavern_staff/src/order_board.dart';
+import 'package:tavern_staff/src/order_entry.dart';
 import 'package:tavern_staff/src/settings.dart';
 import 'package:tavern_staff/src/staff_texts.dart';
 import 'package:tavern_staff/src/station_display.dart';
@@ -105,6 +108,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -177,6 +183,9 @@ void main() {
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
           reservationRepository: _reservations(),
+          orderEntryRepository: FakeOrderEntryRepository(
+            MenuDto(categories: const []),
+          ),
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
@@ -249,6 +258,9 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          orderEntryRepository: FakeOrderEntryRepository(
+            MenuDto(categories: const []),
+          ),
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
@@ -321,6 +333,9 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          orderEntryRepository: FakeOrderEntryRepository(
+            MenuDto(categories: const []),
+          ),
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
@@ -373,6 +388,9 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          orderEntryRepository: FakeOrderEntryRepository(
+            MenuDto(categories: const []),
+          ),
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
@@ -461,6 +479,9 @@ void main() {
             onBrandingChanged: () {},
             tableRepository: FakeTableRepository(const []),
             orderRepository: FakeOrderBoardRepository(),
+            orderEntryRepository: FakeOrderEntryRepository(
+              MenuDto(categories: const []),
+            ),
             ticketRepository: FakeTicketRepository(),
             cashReportRepository: FakeCashReportRepository(),
             shiftRepository: FakeShiftRepository(),
@@ -581,6 +602,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
@@ -645,6 +669,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
@@ -694,6 +721,9 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          orderEntryRepository: FakeOrderEntryRepository(
+            MenuDto(categories: const []),
+          ),
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
@@ -758,6 +788,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -809,6 +842,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -897,6 +933,9 @@ void main() {
         menuRepository: menu,
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -962,6 +1001,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: tables,
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -1047,6 +1089,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
@@ -1116,6 +1161,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: shifts,
@@ -1180,6 +1228,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -1266,6 +1317,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -1320,6 +1374,9 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          orderEntryRepository: FakeOrderEntryRepository(
+            MenuDto(categories: const []),
+          ),
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
@@ -1441,6 +1498,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -1518,6 +1578,9 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          orderEntryRepository: FakeOrderEntryRepository(
+            MenuDto(categories: const []),
+          ),
           ticketRepository: FakeTicketRepository(),
           shiftRepository: FakeShiftRepository(),
           weatherRepository: FakeWeatherRepository(),
@@ -1645,6 +1708,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -1750,6 +1816,9 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: orders,
+          orderEntryRepository: FakeOrderEntryRepository(
+            MenuDto(categories: const []),
+          ),
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
@@ -1819,6 +1888,89 @@ void main() {
     },
   );
 
+  testWidgets('a waiter takes an order at a table, or asks where it goes', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final orders = FakeOrderBoardRepository();
+    addTearDown(orders.close);
+    const table = BillTableDto(
+      id: 't12',
+      table: GuestTableDto(name: '12', zone: null),
+    );
+    final entry = FakeOrderEntryRepository(
+      await _menu().fetch().then((r) => r.valueOrNull!),
+    );
+    await tester.pumpWidget(
+      TavernStaffApp(
+        bootstrap: _venue,
+        authRepository: _signedIn(),
+        staffRepository: FakeStaffRepository(const []),
+        menuRepository: _menu(),
+        tableRepository: FakeTableRepository(const []),
+        orderRepository: orders,
+        orderEntryRepository: entry,
+        ticketRepository: FakeTicketRepository(),
+        cashReportRepository: FakeCashReportRepository(),
+        shiftRepository: FakeShiftRepository(),
+        weatherRepository: FakeWeatherRepository(),
+        recipeRepository: FakeRecipeRepository(),
+        checklistRepository: FakeChecklistRepository(),
+        assistantRepository: FakeAssistantRepository(),
+        integrationRepository: FakeIntegrationRepository(),
+        healthRepository: _health(),
+        brandingRepository: FakeBrandingRepository(_venue.branding),
+        featureRepository: FakeFeatureRepository(),
+        hoursRepository: FakeHoursAdminRepository(OpeningHoursDto()),
+        logoPicker: FakeLogoPicker(),
+        onBrandingChanged: () {},
+        billRepository: FakeBillRepository(tables: [table]),
+        notificationRepository: FakeNotificationRepository(),
+        pushDevice: FakePushDevice(),
+        statisticsRepository: FakeStatisticsRepository(),
+        eventRepository: FakeEventAdminRepository(),
+        photoPicker: FakePhotoPicker(),
+        triviaHostRepository: FakeTriviaHostRepository(),
+        triviaQuestionRepository: FakeTriviaQuestionRepository(),
+        fiscalRepository: FakeFiscalRepository(isOn: false),
+        stockRepository: FakeStockRepository(),
+        venueCodeRepository: FakeVenueCodeRepository(),
+        songRequestRepository: FakeSongRequestRepository(),
+        reservationRepository: _reservations(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> send() async {
+      await tap(key('tavern_entry_item_lager'));
+      await tap(key('tavern_entry_order_button'));
+      await tap(key('tavern_entry_send_button'));
+      expect(key('tavern_entry_order'), findsNothing);
+    }
+
+    await tap(key('tavern_entry_open_button'));
+    await tap(key('tavern_entry_table_field'));
+    await tap(find.text('Table 12').last);
+    await send();
+    expect(find.textContaining('order 1 is in'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5)); // Until that is gone.
+    await tap(find.text('Floor'));
+    await tap(key('tavern_floor_table_t12'));
+    await tap(key('tavern_entry_open_button'));
+    await send();
+    expect(entry.sent.map((request) => request.tableId), ['t12', 't12']);
+  });
+
   testWidgets('new orders and calls show up in every section, until sign-out', (
     tester,
   ) async {
@@ -1832,6 +1984,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: orders,
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -1944,6 +2099,9 @@ void main() {
         notificationRepository: FakeNotificationRepository(),
         pushDevice: FakePushDevice(),
         fiscalRepository: FakeFiscalRepository(isOn: false),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
       ),
     );
@@ -1977,8 +2135,17 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: RepositoryProvider<OrderBoardRepository>.value(
-            value: orders,
+          body: MultiRepositoryProvider(
+            providers: [
+              RepositoryProvider<OrderBoardRepository>.value(value: orders),
+              RepositoryProvider<BillRepository>(
+                create: (_) => FakeBillRepository(),
+              ),
+              RepositoryProvider<OrderEntryRepository>(
+                create: (_) =>
+                    FakeOrderEntryRepository(MenuDto(categories: const [])),
+              ),
+            ],
             child: MultiBlocProvider(
               providers: [
                 BlocProvider(create: (_) => SessionCubit(_signedIn())),
@@ -1986,7 +2153,9 @@ void main() {
               ],
               child: OrderListener(
                 onRing: () => rings++,
-                child: const OrderBoardSection(),
+                child: const BillKeeper(
+                  child: OrderEntryKeeper(child: OrderBoardSection()),
+                ),
               ),
             ),
           ),
@@ -2055,6 +2224,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: tickets,
         billRepository: FakeBillRepository(),
         cashReportRepository: FakeCashReportRepository(),
@@ -2282,6 +2454,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -2329,6 +2504,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -2394,6 +2572,9 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          orderEntryRepository: FakeOrderEntryRepository(
+            MenuDto(categories: const []),
+          ),
           ticketRepository: FakeTicketRepository(),
           shiftRepository: FakeShiftRepository(),
           weatherRepository: FakeWeatherRepository(),
@@ -2455,6 +2636,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
@@ -2521,6 +2705,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
@@ -2585,6 +2772,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
@@ -2639,6 +2829,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         shiftRepository: FakeShiftRepository(),
         weatherRepository: FakeWeatherRepository(),
@@ -2716,6 +2909,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: orders,
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -2777,6 +2973,9 @@ void main() {
         menuRepository: _menu(),
         tableRepository: FakeTableRepository(const []),
         orderRepository: FakeOrderBoardRepository(),
+        orderEntryRepository: FakeOrderEntryRepository(
+          MenuDto(categories: const []),
+        ),
         ticketRepository: FakeTicketRepository(),
         cashReportRepository: FakeCashReportRepository(),
         shiftRepository: FakeShiftRepository(),
@@ -2862,6 +3061,9 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          orderEntryRepository: FakeOrderEntryRepository(
+            MenuDto(categories: const []),
+          ),
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
@@ -2943,6 +3145,9 @@ void main() {
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
           reservationRepository: _reservations(),
+          orderEntryRepository: FakeOrderEntryRepository(
+            MenuDto(categories: const []),
+          ),
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
@@ -3021,6 +3226,9 @@ void main() {
           menuRepository: _menu(),
           tableRepository: FakeTableRepository(const []),
           orderRepository: FakeOrderBoardRepository(),
+          orderEntryRepository: FakeOrderEntryRepository(
+            MenuDto(categories: const []),
+          ),
           ticketRepository: FakeTicketRepository(),
           cashReportRepository: FakeCashReportRepository(),
           shiftRepository: FakeShiftRepository(),
