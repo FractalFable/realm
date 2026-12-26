@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'learning_parts.dart';
+import 'learning_texts.dart';
 
 /// Lets the player choose which deck to learn with.
 class LearningChoice extends StatelessWidget {
@@ -80,7 +81,7 @@ class _Path extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final steps = plan.steps.length;
-    final colors = plan.leader.colors.map((color) => color.label).join(' and ');
+    final colors = colorsOf(plan.leader);
     return RealmCard(
       padding: const .all(16),
       child: Row(
@@ -120,8 +121,4 @@ class _Path extends StatelessWidget {
       ),
     );
   }
-}
-
-extension on CardColor {
-  String get label => '${name[0].toUpperCase()}${name.substring(1)}';
 }

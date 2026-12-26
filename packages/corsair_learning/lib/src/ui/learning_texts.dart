@@ -21,7 +21,7 @@ String topicTitle(LearningTopic topic, {String resource = 'Energy'}) =>
 /// steps has parts.
 String stepTitle(LearningPlan plan, int index, {String resource = 'Energy'}) {
   final step = plan.steps[index];
-  if (step.upgrade != null) return 'Upgrade: ${_names(step)}';
+  if (step.upgrade != null) return 'Upgrade: ${_names(plan, step)}';
   final title = topicTitle(step.topic, resource: resource);
   final part = plan.steps
       .take(index + 1)
@@ -30,17 +30,33 @@ String stepTitle(LearningPlan plan, int index, {String resource = 'Energy'}) {
   return part == 1 ? title : '$title, part $part';
 }
 
-/// What a player gets from [step], in one line below its [stepTitle].
-String stepSummary(LearningStep step, {String resource = 'Energy'}) {
-  if (step.upgrade == null) return _names(step);
+/// What a player gets from the step at [index] of [plan], in one line below its
+/// [stepTitle].
+String stepSummary(LearningPlan plan, int index, {String resource = 'Energy'}) {
+  final step = plan.steps[index];
+  if (step.upgrade == null) return _names(plan, step);
   if (step.newIdeas.isEmpty) return 'Stronger cards of a kind that you know';
   return [
     for (final idea in step.newIdeas) ideaText(idea, resource: resource).title,
   ].join(', ');
 }
 
-String _names(LearningStep step) =>
-    step.newCards.map((card) => card.name).join(', ');
+String _names(LearningPlan plan, LearningStep step) =>
+    step.newCards.map((card) => cardLabel(plan, card)).join(', ');
+
+/// The colors of [card], such as `Red and Green`.
+String colorsOf(CardDefinition card) => [
+  for (final CardColor(:name) in card.colors)
+    '${name[0].toUpperCase()}${name.substring(1)}',
+].join(' and ');
+
+/// The name of [card], with its number if [plan] has another card of that name.
+String cardLabel(LearningPlan plan, CardDefinition card) =>
+    plan.steps
+        .expand((step) => step.newCards)
+        .any((other) => other.name == card.name && other.id != card.id)
+    ? '${card.name} (${card.id})'
+    : card.name;
 
 /// Name and explanation of [idea], for somebody who has never heard of it.
 /// [resource] is what the cards call Energy.
@@ -163,6 +179,11 @@ String _names(LearningStep step) =>
       'Abilities that need $resource',
       '$resource x1 in front of an ability means that the card needs that '
           'much $resource attached to it.',
+    ),
+    .alwaysOn => (
+      'Always on',
+      'Some texts have no key word such as On Play in front. They count all '
+          'the time while the card is in play, and you do nothing for it.',
     ),
     .stage => (
       'Stages',

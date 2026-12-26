@@ -45,6 +45,23 @@ void main() {
     // Less power for the opponent, not more for the player.
     expect(ideas('EX01-014'), contains(LearningIdea.weaken));
     expect(ideas('EX01-004'), {LearningIdea.onPlay});
+    final always = CardDefinition.fromJson({
+      ...catalog.require('EX01-003').toJson(),
+      'abilities': [
+        const CardAbility(
+          id: 'always',
+          trigger: .continuous,
+          effects: [
+            ModifyPowerEffect(
+              target: TargetFilter(owner: .self, zone: .leader),
+              delta: 1000,
+              duration: .continuous,
+            ),
+          ],
+        ).toJson(),
+      ],
+    });
+    expect(learningIdeasOf(always), {LearningIdea.alwaysOn});
     expect(learningTopicOf(catalog.require('EX01-003')), LearningTopic.basics);
     expect(learningTopicOf(catalog.require('EX01-073')), LearningTopic.life);
   });

@@ -110,7 +110,7 @@ class _LearningStepViewState extends State<LearningStepView> {
               Text(
                 'They take the place of '
                 '${upgrade.replaces.map((entry) => '${entry.count} × '
-                    '${catalog.require(entry.cardId).name}').join(' and ')}.',
+                    '${cardLabel(plan, catalog.require(entry.cardId))}').join(' and ')}.',
               ),
               Semantics(
                 identifier: 'corsair_learning_upgrade',
@@ -133,7 +133,7 @@ class _LearningStepViewState extends State<LearningStepView> {
           title: 'Your opponent',
           children: [
             Text(
-              '${opponent.leader.name} '
+              '${opponent.leader.name} (${colorsOf(opponent.leader)}) '
               '${opponentLevel(step.difficulty)}'
               // Later on, a better bot plays with a simpler deck.
               '${step.upgrade == null ? ' and knows as much as you' : ''}.',

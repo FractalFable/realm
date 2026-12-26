@@ -128,7 +128,7 @@ class _Overview extends StatelessWidget {
     final won = state.isFinished ? steps : state.progress.stepsWon;
     return LearningSection(
       icon: RealmIcons.compass,
-      title: state.plan.leader.name,
+      title: '${state.plan.leader.name} (${colorsOf(state.plan.leader)})',
       children: [
         Text(
           state.isFinished
@@ -214,7 +214,11 @@ class _Deck extends StatelessWidget {
             spacing: 12,
             children: [
               Text('${entry.count} ×', style: context.texts.label),
-              Expanded(child: Text(catalog.require(entry.cardId).name)),
+              Expanded(
+                child: Text(
+                  cardLabel(state.plan, catalog.require(entry.cardId)),
+                ),
+              ),
             ],
           ),
         if (state.isDeckComplete)
@@ -252,7 +256,7 @@ class _Steps extends StatelessWidget {
     icon: RealmIcons.listChecks,
     title: 'All steps',
     children: [
-      for (final (index, step) in state.plan.steps.indexed)
+      for (var index = 0; index < state.plan.steps.length; index++)
         Semantics(
           identifier: 'corsair_learning_step_$index',
           child: RealmTile(
@@ -273,7 +277,7 @@ class _Steps extends StatelessWidget {
             title: Text(
               '${index + 1}. ${stepTitle(state.plan, index, resource: resource)}',
             ),
-            subtitle: Text(stepSummary(step, resource: resource)),
+            subtitle: Text(stepSummary(state.plan, index, resource: resource)),
             selected: index == state.stepIndex,
             isEnabled: index <= state.openStep,
             onPressed: index <= state.openStep ? () => onShow(index) : null,

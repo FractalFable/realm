@@ -108,8 +108,32 @@ void main() {
         for (var i = 0; i < plan.steps.length; i++) stepTitle(plan, i),
       ];
       expect(titles.toSet(), hasLength(titles.length), reason: '$titles');
-      expect(plan.steps.map(stepSummary), everyElement(isNotEmpty));
+      for (var i = 0; i < plan.steps.length; i++) {
+        expect(stepSummary(plan, i), isNotEmpty);
+      }
     }
+  });
+
+  test('cards with the same name are told apart by their number', () {
+    final cards = CardCatalog.fromManifest(
+      CardPackManifest.fromJson({
+        ...catalog.manifest.toJson(),
+        'cards': [
+          for (final card in catalog.manifest.cards)
+            {
+              ...card.toJson(),
+              if (const {'EX02-003', 'EX02-016'}.contains(card.id))
+                'name': 'Twin',
+            },
+        ],
+      }),
+    );
+    final plan = LearningPlan(red.path, cards);
+    expect(
+      [for (var i = 0; i < 2; i++) stepTitle(plan, plan.growingSteps + i)],
+      ['Upgrade: Twin (EX02-003)', 'Upgrade: Twin (EX02-016)'],
+    );
+    expect(cardLabel(plan, cards.require('EX02-017')), isNot(contains('(')));
   });
 
   testWidgets('choosing a Leader shows the first step and its match', (
