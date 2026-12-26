@@ -3,12 +3,14 @@ import 'package:realm_protocol/realm_protocol.dart';
 
 import 'rooms.dart';
 
-/// Self-registration payload when the server allows open player signup.
+/// Creates a player account. [inviteCode] is needed only while the server's
+/// registration is invite-only.
 @immutable
 class const RegisterPlayerRequest({
   required final String email,
   required final String password,
   required final String handle,
+  final String? inviteCode,
 }) {
   /// Decodes a [RegisterPlayerRequest] from JSON.
   factory RegisterPlayerRequest.fromJson(Map<String, Object?> json) =>
@@ -16,6 +18,7 @@ class const RegisterPlayerRequest({
         email: json['email']! as String,
         password: json['password']! as String,
         handle: json['handle']! as String,
+        inviteCode: json['inviteCode'] as String?,
       );
 
   /// Encodes this request to JSON.
@@ -23,6 +26,7 @@ class const RegisterPlayerRequest({
     'email': email,
     'password': password,
     'handle': handle,
+    if (inviteCode != null) 'inviteCode': inviteCode,
   };
 
   @override

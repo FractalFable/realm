@@ -198,11 +198,16 @@ curl -fsS https://corsair.example.com/api/v1/corsair/config
 docker compose exec backup sh /backup.sh now
 ```
 
-Then the owner opens `https://<DOMAIN>/` and creates an account as a player. Set up the copies of the backups as in §3.7, in `deploy/corsair`.
+Ask the owner who may play. With `CORSAIR_REGISTRATION_MODE=open`, anyone who finds the address can create an account. With `inviteOnly`, each new player needs a link that works once, for 7 days. The owner makes links with this command, because whoever sees one can use it:
+
+```bash
+docker compose exec corsair_server /app/bin/corsair_server invite 5   # 5 links, or 1 without a number
+```
+
+Then the owner opens `https://<DOMAIN>/`, or the first of the links, and creates an account as a player. Set up the copies of the backups as in §3.7, in `deploy/corsair`.
 
 Tell the owner what does not work yet, and do not try to work around it:
 
-- **`CORSAIR_REGISTRATION_MODE=inviteOnly`** closes registration for everybody, because nothing makes invites yet. To keep strangers out, let the players register first, and change it then.
 - **`CORSAIR_CARD_PACK_URL`** has no effect yet: the app shows the built-in cards.
 - **The name and color** are always Corsair's own.
 - **There is no page for admins.** The server's log still has a link for an admin account, and its code works for whoever has it, so do not show it or pass it on.

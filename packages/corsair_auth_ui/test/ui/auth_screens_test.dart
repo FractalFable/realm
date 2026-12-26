@@ -190,9 +190,7 @@ void main() {
       expect(signedIn.session.email, 'sailor@example.com');
     });
 
-    testWidgets('hides registration toggle and shows note in inviteOnly mode', (
-      tester,
-    ) async {
+    testWidgets('asks for an invite code in inviteOnly mode', (tester) async {
       final repo = FakePlayerAuthRepository(
         config: const CorsairConfigDto(registrationMode: .inviteOnly),
       );
@@ -202,11 +200,44 @@ void main() {
         repository: repo,
       );
 
-      expect(_byKey('corsair_auth_mode_register'), findsNothing);
-      expect(_byKey('corsair_auth_handle_field'), findsNothing);
       expect(_byKey('corsair_auth_invite_only_note'), findsOneWidget);
+      expect(_byKey('corsair_auth_invite_field'), findsNothing);
       expect(_byKey('corsair_auth_solo_button'), findsNothing);
+
+      await _tapKey(tester, 'corsair_auth_mode_register');
+      expect(_byKey('corsair_auth_invite_field'), findsOneWidget);
       await _expectAccessible(tester);
+      repo.calls.clear();
+      await _tapKey(tester, 'corsair_auth_submit_button');
+      expect(find.text('Enter the code from your invite.'), findsOneWidget);
+      expect(repo.calls, isEmpty);
+    });
+
+    testWidgets('an invite link fills in the code', (tester) async {
+      final repo = FakePlayerAuthRepository(
+        config: const CorsairConfigDto(registrationMode: .inviteOnly),
+      );
+      final cubit = await _pumpAuthScreen(
+        tester,
+        screen: const CorsairSignInScreen(inviteCode: 'code-1'),
+        repository: repo,
+      );
+      expect(find.text('code-1'), findsOneWidget);
+      await tester.enterText(
+        _byKey('corsair_auth_email_field'),
+        'sailor@example.com',
+      );
+      await tester.enterText(_byKey('corsair_auth_handle_field'), 'Starboard');
+      await tester.enterText(
+        _byKey('corsair_auth_password_field'),
+        _validPassword,
+      );
+      await _tapKey(tester, 'corsair_auth_submit_button');
+      expect(cubit.state, isA<PlayerAuthSignedIn>());
+      expect(
+        repo.calls.firstWhere((call) => call.$1 == 'register').$2['inviteCode'],
+        'code-1',
+      );
     });
 
     testWidgets('invokes onContinueSolo when Play Solo Offline is tapped', (

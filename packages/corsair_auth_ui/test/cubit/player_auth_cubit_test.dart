@@ -177,7 +177,7 @@ void main() {
     );
 
     blocTest<PlayerAuthCubit, PlayerAuthState>(
-      'register emits error and skips network in inviteOnly mode',
+      'register without an invite code emits error in inviteOnly mode',
       build: () {
         final repo = FakePlayerAuthRepository(config: _inviteOnlyConfig);
         return PlayerAuthCubit(repo);
@@ -191,7 +191,8 @@ void main() {
       expect: () => const <PlayerAuthState>[
         PlayerAuthSignedOut(
           config: _inviteOnlyConfig,
-          errorMessage: 'Registration is invite-only on this server.',
+          errorMessage:
+              'You need an invite to create an account on this server.',
         ),
       ],
     );
@@ -340,7 +341,7 @@ void main() {
       ],
     );
 
-    test('invite-only register never calls repository', () async {
+    test('register without an invite code never calls repository', () async {
       final repo = FakePlayerAuthRepository(config: _inviteOnlyConfig);
       final cubit = PlayerAuthCubit(repo);
       addTearDown(cubit.close);
@@ -354,6 +355,27 @@ void main() {
         handle: 'Lookout',
       );
       expect(repo.calls, isEmpty);
+    });
+
+    test('register sends the invite code only in inviteOnly mode', () async {
+      for (final (config, sent) in [
+        (_inviteOnlyConfig, 'code-1'),
+        (_openConfig, null),
+      ]) {
+        final repo = FakePlayerAuthRepository(config: config);
+        final cubit = PlayerAuthCubit(repo);
+        addTearDown(cubit.close);
+        await cubit.bootstrap();
+        repo.calls.clear();
+        await cubit.register(
+          email: 'rookie@example.com',
+          password: _validPassword,
+          handle: 'Lookout',
+          inviteCode: ' code-1 ',
+        );
+        expect(repo.calls.first.$2['inviteCode'], sent);
+        expect(cubit.state, isA<PlayerAuthSignedIn>());
+      }
     });
 
     test('FakePlayerAuthRepository never records passwords in calls', () async {

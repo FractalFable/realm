@@ -9,13 +9,17 @@ const _usage = '''
 Usage:
   corsair_server                Starts the Corsair backend server.
   corsair_server reset-admin    Signs every admin out and prints a new setup
-                                link.''';
+                                link.
+  corsair_server invite [<n>]   Prints a link that lets one new player register,
+                                or n links.''';
 
 Future<void> main(List<String> args) async {
   try {
     await switch (args) {
       [] => _serve(),
       ['reset-admin'] => _resetAdmin(),
+      ['invite'] => _invite('1'),
+      ['invite', final count] => _invite(count),
       _ => throw const FormatException(_usage),
     };
   } on FormatException catch (e) {
@@ -71,6 +75,42 @@ Future<void> _resetAdmin() async {
       'Every admin is signed out, and their passwords no longer work.\n'
       '${_setupHint(token, config.publicUrl)}',
     );
+  } finally {
+    await database.close();
+  }
+}
+
+Future<void> _invite(String countText) async {
+  const most = PlayerInviteRepository.maxAtOnce;
+  final count = int.tryParse(countText);
+  if (count == null || count < 1 || count > most) {
+    throw const FormatException(
+      'The number of invites has to be from 1 to $most.',
+    );
+  }
+  final config = CorsairServerConfig.fromEnvironment(Platform.environment);
+  final database = await _openDatabase(config);
+  if (database == null) {
+    throw StateError('Set DATABASE_URL or DATABASE_URL_FILE for this command.');
+  }
+  try {
+    final invites = await database.invites.create(count: count);
+    stdout.writeln(
+      'Each link lets one new player create an account, within '
+      '${PlayerInviteRepository.inviteLife.inDays} days:',
+    );
+    for (final invite in invites) {
+      final path = '/#/invite/${invite.code}';
+      stdout.writeln(config.publicUrl?.resolve(path) ?? path);
+    }
+    if (config.publicUrl == null) {
+      stdout.writeln('Put the address of this server in front of each.');
+    }
+    if (config.registrationMode == .open) {
+      stdout.writeln(
+        'Registration is open, so players can also join without a link.',
+      );
+    }
   } finally {
     await database.close();
   }

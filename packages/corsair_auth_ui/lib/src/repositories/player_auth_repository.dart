@@ -19,11 +19,14 @@ abstract interface class PlayerAuthRepository {
     required String password,
   });
 
-  /// Creates a new player account when registration is open and signs them in.
+  /// Creates a new player account and signs them in.
+  ///
+  /// [inviteCode] is needed while the server's registration is invite-only.
   Future<ApiResult<SessionDto>> register({
     required String email,
     required String password,
     required String handle,
+    String? inviteCode,
   });
 
   /// Ends the active player session on the server.
@@ -64,9 +67,15 @@ final class const ApiPlayerAuthRepository(final ApiClient _api)
     required String email,
     required String password,
     required String handle,
+    String? inviteCode,
   }) => _api.call(
     corsair.registerPlayer,
-    RegisterPlayerRequest(email: email, password: password, handle: handle),
+    RegisterPlayerRequest(
+      email: email,
+      password: password,
+      handle: handle,
+      inviteCode: inviteCode,
+    ),
   );
 
   @override
@@ -193,12 +202,13 @@ final class FakePlayerAuthRepository implements PlayerAuthRepository {
     required String email,
     required String password,
     required String handle,
+    String? inviteCode,
   }) => _answer('register', () {
-    if (config.registrationMode != .open) {
+    if (config.registrationMode != .open && inviteCode == null) {
       return Err(
         ApiError(
           code: .forbidden,
-          message: 'Registration is invite-only on this server.',
+          message: 'You need an invite to create an account on this server.',
         ),
       );
     }
@@ -211,7 +221,7 @@ final class FakePlayerAuthRepository implements PlayerAuthRepository {
     session = created;
     _ensureProfile(created, handle: handle);
     return Ok(created);
-  }, {'email': email, 'handle': handle});
+  }, {'email': email, 'handle': handle, 'inviteCode': ?inviteCode});
 
   @override
   Future<ApiResult<EmptyPayload>> signOut() => _answer('signOut', () {
