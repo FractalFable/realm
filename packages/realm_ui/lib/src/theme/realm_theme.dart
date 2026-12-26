@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Theme, ThemeExtension;
 import 'package:realm_core/realm_core.dart';
 
 import 'realm_colors.dart';
@@ -9,7 +8,7 @@ import 'realm_texts.dart';
 ///
 /// Widgets get it from [RealmStyle.of].
 @immutable
-class RealmStyle extends ThemeExtension<RealmStyle> {
+class RealmStyle {
   /// The look for the operator's [branding].
   factory RealmStyle(AppBranding branding, {Brightness brightness = .light}) =>
       RealmStyle._(
@@ -36,27 +35,13 @@ class RealmStyle extends ThemeExtension<RealmStyle> {
   /// All text styles.
   late final texts = RealmTexts(color: colors.ink, soft: colors.inkSoft);
 
-  /// The look around [context].
-  static RealmStyle of(BuildContext context) {
-    final own = context.dependOnInheritedWidgetOfExactType<RealmTheme>();
-    if (own != null) {
-      return own.style;
-    }
-    // Screens that still use Material bring the look in its theme.
-    final theme = Theme.of(context);
-    return theme.extension<RealmStyle>() ??
-        RealmStyle._(
-          brand: theme.colorScheme.primary,
-          brightness: theme.brightness,
-        );
-  }
-
-  @override
-  RealmStyle copyWith() => this;
-
-  @override
-  RealmStyle lerp(RealmStyle? other, double t) =>
-      other == null || t < 0.5 ? this : other;
+  /// The look around [context]. It is nobody's own where there is no
+  /// [RealmTheme], such as in a preview.
+  static RealmStyle of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<RealmTheme>()?.style ??
+      RealmStyle.neutral(
+        brightness: MediaQuery.maybePlatformBrightnessOf(context) ?? .light,
+      );
 
   @override
   bool operator ==(Object other) =>

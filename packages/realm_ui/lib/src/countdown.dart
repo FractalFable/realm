@@ -1,5 +1,5 @@
 import 'package:flutter/widget_previews.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// Builds something again and again while time runs out.
 ///

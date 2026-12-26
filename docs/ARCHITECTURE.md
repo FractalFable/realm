@@ -29,7 +29,7 @@ Decisions already made elsewhere still hold: three-layer config and BYOK ([Confi
 | D10 | Packages | Thin apps, one package per feature named `<app>_<feature>`, app-neutral building blocks in `realm_*`, strict import direction (§4) | Feature folders inside each app |
 | D11 | BYOK | Existing envelope-encryption design, isolated in `packages/realm_vault` | Secrets mixed into query code |
 | D12 | Tests | Pure-Dart unit > Cubit > widget > server-with-Postgres > E2E smoke | Large E2E suites as the main proof |
-| D13 | Look | **Our own UI library, `realm_ui`**, shared by all apps: a calm forest theme, own components on `package:flutter/widgets.dart`, the operator's color for the main action. Material is on its way out: a screen that is converted imports only `realm_ui` | Material or Cupertino as the look, a UI kit from pub.dev |
+| D13 | Look | **Our own UI library, `realm_ui`**, shared by all apps: a calm forest theme, own components on `package:flutter/widgets.dart`, the operator's color for the main action. No app or feature package imports Material; only `realm_a2ui` does, for the catalog of `a2ui_flutter` | Material or Cupertino as the look, a UI kit from pub.dev |
 
 ## 2. Product Scope and Hosting (D1, D2)
 
@@ -124,7 +124,7 @@ packages/realm_web_push                 (Dart servers: notifications to browsers
 | :--- | :--- | :--- | :--- |
 | `realm_core` | Value types, validation, `ClientEndpointConfig`, `AppBranding`/`AppBootstrap`, `VenueBootstrap` compat | `meta` | Flutter, IO, HTTP, app-specific domain words |
 | `realm_protocol` | `Endpoint` descriptor type, `ApiError`, `Result`, `LiveEvent` envelope, DTOs shared by every app | `realm_core`, `meta` | Flutter, HTTP clients, `dart:io`, any app's packages |
-| `realm_ui` | Theme from `AppBranding` / `VenueBranding`, breakpoints, design-system widgets | `realm_core`, `material_ui` | Network, business logic, any app's packages |
+| `realm_ui` | Theme from `AppBranding` / `VenueBranding`, breakpoints, design-system widgets | `realm_core` | Network, business logic, Material, any app's packages |
 | `realm_l10n` | ARB files + `flutter gen-l10n` output | Flutter | App-specific copy (comes from the server) |
 | `realm_client` | HTTP client for `Endpoint`s (`ApiClient`); later WebSocket, bootstrap fetch, session storage | `realm_core`, `realm_protocol`, `http` | Widgets, any app's packages |
 | `<app>_core` (e.g. `tavern_core`, `grimoire_core`) | App-specific pure-Dart domain types (`Money`, `NoteDocument`, `NoteGraph`, etc.) | `realm_core`, `meta` | Flutter, IO, HTTP, another app's packages |

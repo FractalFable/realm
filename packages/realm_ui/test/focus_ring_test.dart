@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -12,20 +12,18 @@ void main() {
     int color = 0xFF6B2D5C,
     Brightness brightness = .light,
   }) => tester.pumpWidget(
-    MaterialApp(
+    RealmApp(
       key: UniqueKey(),
-      theme: buildRealmTheme(
-        AppBranding(name: 'Example Realm', primaryColorArgb: color),
-        brightness: brightness,
-      ),
-      builder: (_, child) => FocusRing(child: child!),
-      home: Scaffold(
-        appBar: AppBar(title: const Text('Example')),
-        body: ListView(
+      title: 'Example Realm',
+      branding: AppBranding(name: 'Example Realm', primaryColorArgb: color),
+      brightness: brightness,
+      home: RealmPage(
+        child: ListView(
           children: [
-            FilledButton(onPressed: () {}, child: const Text('One')),
-            const TextField(),
-            FilledButton(onPressed: () {}, child: const Text('Two')),
+            const Text('Example'),
+            RealmButton(onPressed: () {}, child: const Text('One')),
+            const RealmTextField(label: 'Name'),
+            RealmButton(onPressed: () {}, child: const Text('Two')),
             const SizedBox(height: 2000),
           ],
         ),
@@ -34,13 +32,9 @@ void main() {
   );
 
   PaintPattern around(WidgetTester tester, String text) {
-    final button = find.widgetWithText(FilledButton, text);
-    final material = find.descendant(
-      of: button,
-      matching: find.byType(Material),
-    );
+    final button = find.widgetWithText(RealmPressable, text);
     final rrect = RRect.fromRectAndRadius(
-      tester.getRect(material).inflate(2),
+      tester.getRect(button).inflate(2),
       const Radius.circular(10),
     );
     return paints

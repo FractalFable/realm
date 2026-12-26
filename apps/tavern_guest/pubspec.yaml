@@ -10,7 +10,6 @@ environment:
 resolution: workspace
 
 dependencies:
-  cupertino_ui: ^1.0.0
   flutter:
     sdk: flutter
   flutter_bloc: ^9.1.1

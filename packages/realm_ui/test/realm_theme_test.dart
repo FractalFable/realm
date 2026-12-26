@@ -1,5 +1,5 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -9,30 +9,9 @@ void main() {
     primaryColorArgb: 0xFF6B2D5C,
   );
 
-  for (final brightness in Brightness.values) {
-    test('gives Material the forest colors, ${brightness.name}', () {
-      final theme = buildRealmTheme(branding, brightness: brightness);
-      final style = RealmStyle(branding, brightness: brightness);
-
-      expect(theme.brightness, brightness);
-      expect(theme.colorScheme.brightness, brightness);
-      expect(theme.colorScheme.primary, style.colors.brand);
-      expect(theme.scaffoldBackgroundColor, style.colors.ground);
-      expect(theme.extension<RealmStyle>(), style);
-    });
-  }
-
   test('is light unless asked otherwise', () {
-    expect(buildRealmTheme(branding).brightness, Brightness.light);
-  });
-
-  test('outlined buttons show the keyboard focus', () {
-    final colors = RealmStyle(branding).colors;
-    final side = buildRealmTheme(branding).outlinedButtonTheme.style!.side!;
-    expect(side.resolve({})!.color, colors.lineStrong);
-    expect(side.resolve({WidgetState.disabled})!.color, colors.line);
-    final focused = side.resolve({WidgetState.focused})!;
-    expect((focused.color, focused.width), (colors.brand, 2));
+    expect(RealmStyle(branding).brightness, Brightness.light);
+    expect(RealmStyle.neutral().brightness, Brightness.light);
   });
 
   test('keeps the exact color of the operator where it can be read', () {
@@ -41,29 +20,41 @@ void main() {
     expect(RealmColors.of(color, .dark).brand, isNot(color));
   });
 
-  test('distinct primaryColorArgb values produce distinct theme primaries', () {
-    final altBranding = branding.copyWith(primaryColorArgb: 0xFF1B5E20);
-
-    final firstTheme = buildRealmTheme(branding);
-    final secondTheme = buildRealmTheme(altBranding);
-
+  test('another color gives another look, another name does not', () {
+    final style = RealmStyle(branding);
     expect(
-      firstTheme.colorScheme.primary,
-      isNot(equals(secondTheme.colorScheme.primary)),
+      style,
+      isNot(RealmStyle(branding.copyWith(primaryColorArgb: 0xFF1B5E20))),
+    );
+    expect(style, isNot(RealmStyle(branding, brightness: .dark)));
+    expect(
+      style,
+      RealmStyle(
+        VenueBranding(name: 'Example Venue', primaryColorArgb: 0xFF6B2D5C),
+      ),
     );
   });
 
-  test('accepts VenueBranding subtype seamlessly', () {
-    final venueBranding = VenueBranding(
-      name: 'Example Venue',
-      primaryColorArgb: 0xFF6B2D5C,
+  testWidgets('comes from the nearest theme, or else is neutral', (
+    tester,
+  ) async {
+    late RealmStyle found;
+    final probe = Builder(
+      builder: (context) {
+        found = RealmStyle.of(context);
+        return const SizedBox.shrink();
+      },
     );
+    await tester.pumpWidget(RealmTheme(style: .new(branding), child: probe));
+    expect(found, RealmStyle(branding));
 
-    final theme = buildRealmTheme(venueBranding);
-    expect(
-      theme.colorScheme.primary,
-      buildRealmTheme(branding).colorScheme.primary,
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(platformBrightness: .dark),
+        child: probe,
+      ),
     );
+    expect(found, RealmStyle.neutral(brightness: .dark));
   });
 
   test('text stays readable whatever color the operator picks', () {
@@ -73,20 +64,26 @@ void main() {
       0xFFFF0000, 0xFF0000FF, 0xFF6B2D5C, 0xFF1B5E20,
     ]) {
       for (final brightness in Brightness.values) {
-        final scheme = buildRealmTheme(
-          branding.copyWith(primaryColorArgb: color),
-          brightness: brightness,
-        ).colorScheme;
+        final colors = RealmColors.of(Color(color), brightness);
+        final RealmColors(:ground, :surface, :raised, :sunken) = colors;
+        final grounds = [ground, surface, raised, sunken];
+        final tints = [colors.leafSoft, colors.emberSoft, colors.dangerSoft];
         for (final (index, (text, background)) in [
-          (scheme.onSurface, scheme.surfaceContainerHighest),
-          (scheme.onSurfaceVariant, scheme.surfaceContainerHighest),
-          (scheme.primary, scheme.surfaceContainerHighest),
-          (scheme.error, scheme.surfaceContainerHigh),
-          (scheme.onPrimary, scheme.primary),
-          (scheme.onPrimaryContainer, scheme.primaryContainer),
-          (scheme.onSecondaryContainer, scheme.secondaryContainer),
-          (scheme.onTertiaryContainer, scheme.tertiaryContainer),
-          (scheme.onErrorContainer, scheme.errorContainer),
+          for (final ground in grounds) ...[
+            (colors.ink, ground),
+            (colors.inkSoft, ground),
+            (colors.leaf, ground),
+            (colors.ember, ground),
+            (colors.danger, ground),
+          ],
+          for (final ground in [...grounds, ...tints]) (colors.brand, ground),
+          (colors.onBrand, colors.brand),
+          (colors.onBrandSoft, colors.brandSoft),
+          (colors.onLeafSoft, colors.leafSoft),
+          (colors.onEmberSoft, colors.emberSoft),
+          (colors.onDanger, colors.danger),
+          (colors.onDangerSoft, colors.dangerSoft),
+          (colors.onNight, colors.night),
         ].indexed) {
           expect(
             RealmColors.contrast(text, background),

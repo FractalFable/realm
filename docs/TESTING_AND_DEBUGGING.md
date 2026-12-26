@@ -21,7 +21,7 @@ Run from the narrowest check upward, then run [`../scripts/check.sh`](../scripts
 1. **Test keys**: Add stable `ValueKey('...')` on interactive controls and landmarks (`WidgetTester`, `flutter_driver`, Patrol).
 2. **Semantics**: Wrap icon-only buttons and custom controls in `Semantics(identifier: '...', label: '...')` (screen readers, Maestro, a11y guideline tests).
 3. **A11y audit**: In widget tests, assert `meetsGuideline(textContrastGuideline)`, `androidTapTargetGuideline`, `iOSTapTargetGuideline`, and `labeledTapTargetGuideline` for new widgets/screens.
-4. **White-label & endpoint neutrality**: Never hardcode venue brands, fixed colors, or `http(s)://` URLs in `lib/`; use `Theme.of(context)` / `VenueBranding` and `ClientEndpointConfig` ([Config, Branding & BYOK Secrets](CONFIG_AND_SECRETS.md)).
+4. **White-label & endpoint neutrality**: Never hardcode venue brands, fixed colors, or `http(s)://` URLs in `lib/`; use `context.colors` of `realm_ui` / `VenueBranding` and `ClientEndpointConfig` ([Config, Branding & BYOK Secrets](CONFIG_AND_SECRETS.md)).
 
 ## 3. Live App Inspection & UI Driving (`dart mcp-server`)
 
@@ -38,7 +38,7 @@ Run from the narrowest check upward, then run [`../scripts/check.sh`](../scripts
 
 ## 5. New Flutter App Checklist (`apps/<app>/`)
 
-- [ ] `web/index.html` (copy a sibling app's, change the title) and `flutter: uses-material-design: true` in `pubspec.yaml`; without the latter every icon renders as an empty box. Hygiene enforces both.
+- [ ] `web/index.html` (copy a sibling app's, change the title) and `flows.json`. An app that has `realm_a2ui` also needs `flutter: uses-material-design: true` in `pubspec.yaml`, or the icons of generated UI are empty boxes. Hygiene checks all of it.
 - [ ] `flows.json` with at least one flow, so CI runs the app (format in [`run_flows.mjs`](../scripts/run_flows.mjs))
 - [ ] `lib/main_test.dart` (or `kDebugMode`-guarded `enableFlutterDriverExtension()`) + `integration_test` in `dev_dependencies`.
 - [ ] `kDebugMode`-only `ext.realm.getState` service extension (zero secrets/PII).

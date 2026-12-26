@@ -21,8 +21,9 @@ MATERIAL_ICONS_RE = re.compile(
 )
 ELAPSED_LIMIT_RE = re.compile(r"\bexpect\([^;]*?\.elapsed\w*[^;]*?\blessThan")
 URL_RE = re.compile(r"https?://", re.IGNORECASE)
+# Flutter's own old copies of Material and Cupertino count as packages.
 PACKAGE_IMPORT_RE = re.compile(
-    r"""^\s*(?:import|export)\s+['"]package:([A-Za-z0-9_]+)/""",
+    r"""^\s*(?:import|export)\s+['"]package:(flutter/(?:material|cupertino)\b|[A-Za-z0-9_]+)""",
     re.MULTILINE,
 )
 FORBIDDEN_CODEGEN_PACKAGES = {
@@ -167,15 +168,14 @@ def check_package_docs(errors: list[str]) -> None:
 
 
 def uses_material(pubspec: pathlib.Path) -> bool:
-    """Whether an app or a package that it needs has Material's widgets. `realm_ui`
-    does not count: it only dresses them for the others."""
+    """Whether an app or a package that it needs has Material's widgets."""
     seen: set[str] = set()
     todo = [pubspec]
     while todo:
         deps = extract_pubspec_dependencies(todo.pop().read_text(encoding="utf-8"))
         if "material_ui" in deps:
             return True
-        for name in deps - seen - {"realm_ui"}:
+        for name in deps - seen:
             seen.add(name)
             own = ROOT / "packages" / name / "pubspec.yaml"
             if own.is_file():
@@ -203,6 +203,9 @@ def check_flutter_apps(errors: list[str]) -> None:
 APP_PREFIXES = ("tavern_", "grimoire_", "corsair_")
 
 
+OTHER_LOOKS = {"material_ui", "cupertino_ui", "flutter/material", "flutter/cupertino"}
+
+
 def _check_forbidden_edge(
     source_kind: str,
     pkg_name: str,
@@ -228,6 +231,8 @@ def _check_forbidden_edge(
         errors.append(
             f"{origin}: pure-Dart package '{pkg_name}' must not depend on or import '{target}'"
         )
+    if target in OTHER_LOOKS and pkg_name != "realm_a2ui":
+        errors.append(f"{origin}: use the widgets of 'realm_ui' instead of '{target}'")
 
 
 def check_import_direction(errors: list[str]) -> None:
