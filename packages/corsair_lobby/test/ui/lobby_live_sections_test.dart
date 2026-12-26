@@ -233,10 +233,8 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(
-          'Spectatable matches appear here once two players start a game.',
-        ),
-        findsOneWidget,
+        tester.getSize(find.byType(LiveMatchesSection)).height,
+        lessThan(130),
       );
     });
 
@@ -311,6 +309,10 @@ void main() {
           expect(find.text('${entry.mmr} MMR'), findsOneWidget);
           expect(find.text('${entry.wins}W–${entry.losses}L'), findsOneWidget);
         }
+        expect(
+          tester.getTopRight(find.text('75% WR')).dx,
+          tester.getTopRight(find.text('50% WR')).dx,
+        );
         expect(find.text('75% WR'), findsOneWidget);
         expect(find.text('60% WR'), findsOneWidget);
         expect(find.text('50% WR'), findsOneWidget);

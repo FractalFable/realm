@@ -196,7 +196,11 @@ class LiveMatchesSection extends StatelessWidget {
     required this.matches,
     required this.onSpectate,
     super.key,
+    this.isSignedIn = true,
   });
+
+  /// Whether the server says which [matches] there are.
+  final bool isSignedIn;
 
   /// Spectatable matches currently in progress.
   final List<LiveMatchSummaryDto> matches;
@@ -232,48 +236,12 @@ class LiveMatchesSection extends StatelessWidget {
               ],
             ),
             if (matches.isEmpty)
-              DecoratedBox(
+              Text(
+                isSignedIn
+                    ? 'No live matches open for spectating right now.'
+                    : 'Sign in to watch the matches of others.',
                 key: const ValueKey('corsair_lobby_live_matches_empty'),
-                decoration: BoxDecoration(
-                  color: colors.sunken,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: colors.line),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    crossAxisAlignment: .start,
-                    spacing: 10,
-                    children: [
-                      ExcludeSemantics(
-                        child: Icon(
-                          RealmIcons.eye,
-                          size: 18,
-                          color: colors.inkSoft,
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: .start,
-                          spacing: 2,
-                          children: [
-                            Text(
-                              'No live matches open for spectating right now.',
-                              style: texts.body.copyWith(color: colors.ink),
-                            ),
-                            Text(
-                              'Spectatable matches appear here once two '
-                              'players start a game.',
-                              style: texts.small.copyWith(
-                                color: colors.inkSoft,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                style: texts.small,
               )
             else
               Column(
@@ -501,36 +469,11 @@ class LeaderboardSection extends StatelessWidget {
                 child: Center(child: RealmSpinner()),
               )
             else if (entries.isEmpty)
-              DecoratedBox(
+              Text(
+                'Standings unavailable offline or no rated matches recorded '
+                'yet.',
                 key: const ValueKey('corsair_lobby_leaderboard_empty'),
-                decoration: BoxDecoration(
-                  color: colors.sunken,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: colors.line),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    crossAxisAlignment: .start,
-                    spacing: 10,
-                    children: [
-                      ExcludeSemantics(
-                        child: Icon(
-                          RealmIcons.trophy,
-                          size: 18,
-                          color: colors.inkSoft,
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          'Standings unavailable offline or no rated matches '
-                          'recorded yet.',
-                          style: texts.body.copyWith(color: colors.ink),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                style: texts.small,
               )
             else
               Column(
@@ -626,29 +569,31 @@ class _LeaderboardRow extends StatelessWidget {
                 overflow: .ellipsis,
               ),
             ),
-            Column(
-              crossAxisAlignment: .end,
-              spacing: 2,
-              children: [
-                Text('${entry.mmr} MMR', style: texts.label),
-                Row(
-                  mainAxisSize: .min,
-                  spacing: 6,
-                  children: [
-                    Text(
-                      '${entry.wins}W–${entry.losses}L',
-                      style: texts.small.copyWith(color: colors.inkSoft),
-                    ),
-                    Text(
-                      formatWinRate(entry.wins, entry.losses),
-                      key: ValueKey(
-                        'corsair_lobby_leaderboard_winrate_${entry.accountId}',
+            Expanded(
+              child: Column(
+                crossAxisAlignment: .end,
+                spacing: 2,
+                children: [
+                  Text('${entry.mmr} MMR', style: texts.label),
+                  Wrap(
+                    alignment: .end,
+                    spacing: 6,
+                    children: [
+                      Text(
+                        '${entry.wins}W–${entry.losses}L',
+                        style: texts.small.copyWith(color: colors.inkSoft),
                       ),
-                      style: texts.tiny.copyWith(color: colors.inkSoft),
-                    ),
-                  ],
-                ),
-              ],
+                      Text(
+                        formatWinRate(entry.wins, entry.losses),
+                        key: ValueKey(
+                          'corsair_lobby_leaderboard_winrate_${entry.accountId}',
+                        ),
+                        style: texts.tiny.copyWith(color: colors.inkSoft),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),

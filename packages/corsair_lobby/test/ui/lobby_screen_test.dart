@@ -3,12 +3,25 @@ import 'dart:async';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
+
+/// With the real letters, because those of tests are far too wide to say what
+/// fits.
+Future<void> loadRealmFonts() async {
+  final loader = FontLoader(RealmTexts.sans);
+  for (final weight in ['Regular', 'Medium', 'Bold']) {
+    loader.addFont(
+      rootBundle.load('packages/realm_ui/fonts/RealmSans-$weight.ttf'),
+    );
+  }
+  await loader.load();
+}
 
 void main() {
   final fixedNow = DateTime.utc(2026, 6, 1, 12);
@@ -51,7 +64,10 @@ void main() {
     void Function(String matchId)? onOpenMatch,
     void Function(MatchReplayResponse replay)? onOpenReplay,
     VoidCallback? onOpenDeckBuilder,
-    VoidCallback? onPlaySolo,
+    void Function(SavedDeckDto? deck)? onPlaySolo,
+    void Function(SavedDeckDto? deck)? onPlayGoldfish,
+    VoidCallback? onOpenSignIn,
+    LobbyAccess access = .signedIn,
     Brightness brightness = .light,
     int seedColorArgb = 0xFF0E6BA8,
     Size viewport = const Size(1280, 900),
@@ -77,6 +93,11 @@ void main() {
               onOpenReplay: onOpenReplay ?? (_) {},
               onOpenDeckBuilder: onOpenDeckBuilder,
               onPlaySolo: onPlaySolo,
+              onSoloSetup: onPlaySolo,
+              onPlayGoldfish: onPlayGoldfish ?? onPlaySolo,
+              onOpenSignIn: onOpenSignIn,
+              access: access,
+              catalog: buildDefaultCorsairCatalog(),
             ),
           ),
         ),
@@ -132,7 +153,7 @@ void main() {
           cubit: cubit,
           decks: sampleDecks(),
           onOpenDeckBuilder: () {},
-          onPlaySolo: () {},
+          onPlaySolo: (_) {},
           brightness: brightness,
           seedColorArgb: seed,
           viewport: size,
@@ -140,7 +161,7 @@ void main() {
 
         expect(find.byKey(ValueKey(expectedLayoutKey)), findsOneWidget);
         expect(find.text('Multiplayer Lobby'), findsOneWidget);
-        expect(find.text('Matchmaking'), findsOneWidget);
+        expect(find.text('Online'), findsOneWidget);
         expect(find.text('Rooms'), findsOneWidget);
         expect(find.text('Live Matches'), findsOneWidget);
         expect(find.text('Leaderboard'), findsOneWidget);
@@ -232,7 +253,7 @@ void main() {
             ),
           ],
           onOpenDeckBuilder: () => openedDeckBuilder = true,
-          onPlaySolo: () => playedSolo = true,
+          onPlaySolo: (deck) => playedSolo = deck == null,
         );
 
         expect(
@@ -250,7 +271,7 @@ void main() {
         expect(openedDeckBuilder, isTrue);
 
         await tester.tap(
-          find.byKey(const ValueKey('corsair_lobby_play_solo_button')),
+          find.byKey(const ValueKey('corsair_quick_solo_button')),
         );
         expect(playedSolo, isTrue);
       },
@@ -515,11 +536,12 @@ void main() {
           find.byKey(const ValueKey('corsair_lobby_live_match_match-live-2')),
           findsOneWidget,
         );
-        await tester.tap(
-          find.byKey(
-            const ValueKey('corsair_lobby_spectate_live_match-live-2'),
-          ),
+        final spectate = find.byKey(
+          const ValueKey('corsair_lobby_spectate_live_match-live-2'),
         );
+        await tester.ensureVisible(spectate);
+        await tester.pumpAndSettle();
+        await tester.tap(spectate);
         await tester.pumpAndSettle();
         expect(openedMatches, ['match-live-2']);
 
@@ -634,6 +656,125 @@ void main() {
       },
     );
 
+    testWidgets('names the deck and plays with the chosen one', (tester) async {
+      await cubit.load();
+      final played = <String?>[];
+      await pumpLobby(
+        tester,
+        cubit: cubit,
+        decks: sampleDecks(),
+        onPlaySolo: (deck) => played.add(deck?.id),
+      );
+      final select = find.byKey(const ValueKey('corsair_lobby_deck_dropdown'));
+      Finder inSelect(String text) =>
+          find.descendant(of: select, matching: find.textContaining(text));
+      expect(inSelect('Captain Vael, Crimson Vanguard • Red'), findsOneWidget);
+
+      await tester.tap(select);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining(buildStarterDeck(.blue).name));
+      await tester.pumpAndSettle();
+      expect(inSelect('• Blue'), findsOneWidget);
+      for (final button in ['quick_solo', 'solo_setup', 'quick_goldfish']) {
+        await tester.tap(find.byKey(ValueKey('corsair_${button}_button')));
+      }
+      expect(played, ['deck-blue', 'deck-blue', 'deck-blue']);
+    });
+
+    testWidgets('signed out, there is one way to sign in and no dead control', (
+      tester,
+    ) async {
+      await cubit.load();
+      var asked = 0;
+      await pumpLobby(
+        tester,
+        cubit: cubit,
+        decks: sampleDecks(),
+        onPlaySolo: (_) {},
+        access: .signedOut,
+        onOpenSignIn: () => asked++,
+        viewport: const Size(390, 844),
+      );
+      expect(find.textContaining('needs an account'), findsOneWidget);
+      for (final gone in [
+        'enqueue_button',
+        'create_room_button',
+        'code_field',
+        'join_code_button',
+        'refresh_button',
+      ]) {
+        expect(find.byKey(ValueKey('corsair_lobby_$gone')), findsNothing);
+      }
+      final signIn = find.byKey(const ValueKey('corsair_lobby_sign_in_button'));
+      expect(signIn.hitTestable(), findsOneWidget);
+      await tester.tap(signIn);
+      expect(asked, 1);
+      expect(
+        find.byKey(const ValueKey('corsair_quick_solo_button')).hitTestable(),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('while the session is checked, only solo play is offered', (
+      tester,
+    ) async {
+      await cubit.load();
+      await pumpLobby(
+        tester,
+        cubit: cubit,
+        decks: sampleDecks(),
+        onPlaySolo: (_) {},
+        access: .checking,
+      );
+      Finder key(String name) => find.byKey(ValueKey('corsair_$name'));
+      expect(key('quick_solo_button'), findsOneWidget);
+      expect(key('lobby_enqueue_button'), findsNothing);
+      expect(key('lobby_sign_in_button'), findsNothing);
+    });
+
+    testWidgets('solo play stays when the lobby cannot load', (tester) async {
+      repo.listRoomsError = ApiError(code: .networkError, message: 'Offline.');
+      await cubit.load();
+      var played = false;
+      await pumpLobby(
+        tester,
+        cubit: cubit,
+        decks: sampleDecks(),
+        onPlaySolo: (_) => played = true,
+      );
+      expect(find.text('Offline.'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('corsair_quick_solo_button')));
+      expect(played, isTrue);
+    });
+
+    for (final access in LobbyAccess.values) {
+      for (final (size, scale) in const [
+        (Size(667, 375), 1.0),
+        (Size(320, 568), 2.0),
+        (Size(667, 375), 2.0),
+        (Size(1280, 800), 2.0),
+      ]) {
+        testWidgets('${access.name} fits $size with text x$scale', (
+          tester,
+        ) async {
+          await tester.runAsync(loadRealmFonts);
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          await cubit.load();
+          await pumpLobby(
+            tester,
+            cubit: cubit,
+            decks: sampleDecks(),
+            onOpenDeckBuilder: () {},
+            onPlaySolo: (_) {},
+            access: access,
+            viewport: size,
+          );
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
     testWidgets('satisfies Flutter accessibility guidelines', (tester) async {
       repo.activeMatch = ActiveMatchSummaryDto(
         matchId: 'match-a11y-1',
@@ -650,7 +791,7 @@ void main() {
           cubit: cubit,
           decks: sampleDecks(),
           onOpenDeckBuilder: () {},
-          onPlaySolo: () {},
+          onPlaySolo: (_) {},
         );
 
         await expectLater(tester, meetsGuideline(textContrastGuideline));

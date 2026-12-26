@@ -168,7 +168,7 @@ class CorsairCardFrame extends StatelessWidget {
     );
 
     final artworkBand = SizedBox(
-      height: compact ? 42 : 62,
+      height: compact ? 80 : 84,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: imageUri != null
@@ -219,9 +219,9 @@ class CorsairCardFrame extends StatelessWidget {
                   Expanded(
                     child: Text(
                       card.name,
-                      maxLines: compact ? 1 : 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: (compact ? texts.label : texts.name).copyWith(
+                      style: texts.label.copyWith(
                         fontWeight: FontWeight.w700,
                         color: colors.ink,
                       ),
@@ -263,12 +263,15 @@ class CorsairCardFrame extends StatelessWidget {
                       _KeywordBadge(keyword: keyword, compact: compact),
                   ],
                 ),
-              if (!compact && card.effectText.isNotEmpty)
+              if (card.effectText.isNotEmpty &&
+                  (!compact || card.keywords.isEmpty))
                 Text(
                   card.effectText,
-                  maxLines: 2,
+                  maxLines: compact || card.keywords.isNotEmpty ? 2 : 3,
                   overflow: TextOverflow.ellipsis,
-                  style: texts.small.copyWith(color: colors.ink),
+                  style: (compact ? texts.tiny : texts.small).copyWith(
+                    color: colors.ink,
+                  ),
                 ),
               if (!compact && card.triggerText.isNotEmpty)
                 Text(
@@ -500,13 +503,22 @@ class _GeometricEmblem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final primary = palettes.first.accent;
-    final secondary = palettes.length > 1 ? palettes[1].accent : primary;
+    final RealmStyle(:colors, :brightness) = RealmStyle.of(context);
+    // The accents are made for white text, so they are too dark at night.
+    Color ink(_CardColorPalette palette) => brightness == .dark
+        ? Color.lerp(palette.accent, const Color(0xFFFFFFFF), 0.4)!
+        : palette.accent;
+    final primary = ink(palettes.first);
+    final secondary = ink(palettes.length > 1 ? palettes[1] : palettes.first);
+    Color wash(Color color, double strength) =>
+        Color.alphaBlend(color.withValues(alpha: strength), colors.surface);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.sunken,
-        border: Border.all(color: colors.line),
+        gradient: LinearGradient(
+          begin: .topLeft,
+          end: .bottomRight,
+          colors: [wash(primary, 0.12), wash(secondary, 0.38)],
+        ),
         borderRadius: BorderRadius.circular(8),
       ),
       child: CustomPaint(
@@ -538,7 +550,7 @@ class _EmblemPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = math.min(size.width, size.height) * 0.36;
+    final radius = math.min(size.width, size.height) * 0.32;
 
     final gridPaint = Paint()
       ..color = primary.withValues(alpha: 0.14)
@@ -556,13 +568,13 @@ class _EmblemPainter extends CustomPainter {
     final fillPaint = Paint()
       ..shader = LinearGradient(
         colors: [
-          primary.withValues(alpha: 0.34),
-          secondary.withValues(alpha: 0.22),
+          primary.withValues(alpha: 0.55),
+          secondary.withValues(alpha: 0.35),
         ],
       ).createShader(Rect.fromCircle(center: center, radius: radius * 1.4));
 
     final strokePaint = Paint()
-      ..color = primary.withValues(alpha: 0.8)
+      ..color = primary
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6;
 
@@ -605,10 +617,12 @@ class _EmblemPainter extends CustomPainter {
 
     final accentAngle = (seed % 360) * math.pi / 180;
     final orbit = Offset(
-      center.dx + math.cos(accentAngle) * radius * 1.35,
-      center.dy + math.sin(accentAngle) * radius * 0.55,
+      center.dx + math.cos(accentAngle) * radius * 1.4,
+      center.dy + math.sin(accentAngle) * radius * 1.4,
     );
-    canvas.drawCircle(orbit, 3, Paint()..color = secondary);
+    canvas
+      ..drawCircle(center, radius * 1.4, strokePaint..strokeWidth = 0.8)
+      ..drawCircle(orbit, 3.5, Paint()..color = secondary);
   }
 
   Path _starPath(Offset center, double outer, double inner, int points) {
@@ -769,7 +783,7 @@ class CardDetailSheet extends StatelessWidget {
                   spacing: 14,
                   children: [
                     SizedBox(
-                      height: 112,
+                      height: 144,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(10),
                         child: imageUri != null

@@ -180,6 +180,24 @@ void main() {
     },
   );
 
+  testWidgets('solo play uses the deck that the lobby shows', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(CorsairApp(dependencies: _testDependencies()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('corsair_lobby_deck_dropdown')));
+    await tester.pumpAndSettle();
+    final green = buildStarterDeck(.green);
+    await tester.tap(find.textContaining(green.name));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('corsair_quick_solo_button')));
+    await tester.pumpAndSettle();
+    final table = tester
+        .element(find.byType(GameTableScreen))
+        .read<TableCubit>();
+    expect(table.localReplayRecord?.p1Deck.leaderId, green.leaderId);
+  });
+
   testWidgets('launches Goldfish, Online Match, and Replay routes cleanly', (
     tester,
   ) async {
@@ -191,7 +209,18 @@ void main() {
 
     await tester.pumpWidget(
       CorsairApp(
-        dependencies: _testDependencies(matchRepository: matchRepo),
+        dependencies: _testDependencies(
+          matchRepository: matchRepo,
+          // Replays need an account.
+          authRepository: FakePlayerAuthRepository(
+            session: const SessionDto(
+              accountId: 'acc-1',
+              email: 'captain@example.com',
+              role: .member,
+              idleMinutes: 60,
+            ),
+          ),
+        ),
         brightness: .dark,
       ),
     );
