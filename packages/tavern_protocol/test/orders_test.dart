@@ -74,6 +74,40 @@ void main() {
     expect((status.id, status.status), ('o1', OrderStatus.served));
   });
 
+  test('an order that staff take survives the trip', () {
+    final request = TakeOrderRequest(
+      token: _request.token,
+      tableId: 't1',
+      items: _request.items,
+      note: 'No ice',
+      expectedTotal: _eur(760),
+    );
+    final json = _wire(request.toJson());
+    final sent = takeOrder.decodeRequest(json);
+    expect((sent.token, sent.tableId), (request.token, 't1'));
+    expect(sent.items, request.items);
+    expect((sent.note, sent.expectedTotal), ('No ice', _eur(760)));
+    for (final (field, value) in [
+      ('items', const <Object>[]),
+      ('items', [for (var i = 0; i < 2; i++) request.items.first.toJson()]),
+      ('tableId', null),
+      ('token', 'short'),
+    ]) {
+      expect(
+        () => TakeOrderRequest.fromJson({...json, field: value}),
+        _refuses(field),
+      );
+    }
+
+    final taken = OrderDto.fromJson({..._order.toJson(), 'takenBy': 'Ana'});
+    expect(taken.takenBy, 'Ana');
+    expect(taken, isNot(_order));
+    expect(
+      OrderDto.fromJson(_wire(taken.withStatus(.ready).toJson())),
+      taken.withStatus(.ready),
+    );
+  });
+
   test('an order goes to a table or to somebody who collects it', () {
     PlaceOrderRequest order({TableCode? tableCode, String? pickupName}) =>
         PlaceOrderRequest(

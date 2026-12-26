@@ -204,8 +204,12 @@ final class TavernDatabase._(
   late final OrderService orders = OrderService(
     OrderRepository(_pool),
     onChanged: () => live.publish(ordersChangedEvent),
-    onPlaced: (order) => unawaited(
-      push.notify(order.table.isTakeaway ? .takeaway : .order, order.table),
+    onPlaced: (order, takenBy) => unawaited(
+      push.notify(
+        order.table.isTakeaway ? .takeaway : .order,
+        table: order.table,
+        except: takenBy,
+      ),
     ),
   );
 
@@ -425,7 +429,7 @@ final class TavernDatabase._(
       push.notify(switch (kind) {
         .waiter => .waiter,
         .bill => .bill,
-      }, table),
+      }, table: table),
     ),
   );
 

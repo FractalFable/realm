@@ -53,7 +53,7 @@ void main() {
   /// Notifies, and returns which browsers heard of it.
   Future<List<String>> notified(OpenVenue venue) async {
     service.messages.clear();
-    await venue.database.push.notify(.order, _table);
+    await venue.database.push.notify(.order, table: _table);
     return [for (final message in service.messages) message.endpoint];
   }
 
@@ -147,12 +147,40 @@ void main() {
     },
   );
 
+  test('an order that staff take reaches everybody else', () async {
+    final venue = await open();
+    final other = TestPushBrowser();
+    await subscribe(venue.waiter);
+    await subscribe(venue.boss, other);
+    await venue.boss.call(
+      saveTable,
+      const SaveTableRequest(id: null, name: '12', zone: null),
+    );
+    final tables = await venue.boss.call(getTables, _none);
+    final menu = (await venue.guest.call(getMenu, _none)).valueOrNull!;
+    final item = menu.categories.first.items.firstWhere((i) => i.isAvailable);
+    final taken = await venue.waiter.call(
+      takeOrder,
+      TakeOrderRequest(
+        tableId: tables.valueOrNull!.tables.single.id,
+        token: .random(),
+        items: [OrderItemRequest(itemId: item.id, quantity: 1)],
+        note: null,
+        expectedTotal: item.price,
+      ),
+    );
+    expect(taken.isOk, isTrue);
+    await until(() => service.messages.isNotEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(service.messages.single.endpoint, other.endpoint);
+  });
+
   test('says nothing about who collects an order', () async {
     final venue = await open();
     await subscribe(venue.waiter);
     await venue.database.push.notify(
       .takeaway,
-      const GuestTableDto(name: 'Eva', zone: null, isTakeaway: true),
+      table: const GuestTableDto(name: 'Eva', zone: null, isTakeaway: true),
     );
     final (endpoint: _, :body) = service.messages.single;
     expect(jsonDecode(phone.decrypt(body)), {'notice': 'takeaway'});
@@ -247,7 +275,7 @@ void main() {
       await sql(venue, 'DELETE FROM push_sender_key');
       service.statuses.addAll([503]);
       final before = DateTime.now();
-      await push.notify(.order, _table);
+      await push.notify(.order, table: _table);
       expect(service.messages, hasLength(2));
       // Only the last try counts, and from when it went out.
       final (outcome, sentAt) = outcomes.single;

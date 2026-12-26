@@ -303,10 +303,14 @@ CREATE TABLE orders (
     status IN ('placed', 'accepted', 'ready', 'served', 'cancelled')
   ),
   note filled_text CHECK (char_length(note) <= 300),
-  placed_at timestamptz NOT NULL DEFAULT now()
+  placed_at timestamptz NOT NULL DEFAULT now(),
+  -- The staff member who took the order. Empty if a guest placed it.
+  taken_by uuid REFERENCES accounts (id) ON DELETE SET NULL
 );
 
 CREATE INDEX orders_bill_id_idx ON orders (bill_id);
+CREATE INDEX orders_taken_by_idx ON orders (taken_by)
+  WHERE taken_by IS NOT NULL;
 CREATE INDEX orders_open_idx ON orders (number)
   WHERE status NOT IN ('served', 'cancelled');
 

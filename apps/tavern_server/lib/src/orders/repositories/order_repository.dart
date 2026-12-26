@@ -25,6 +25,18 @@ typedef OrderedItem = ({
   PrepStation station,
 });
 
+/// Where an order goes.
+sealed class const OrderPlace();
+
+/// To the table whose QR code a guest has scanned.
+final class const ScannedTable(final TableCode code) extends OrderPlace;
+
+/// To the table that staff have chosen.
+final class const ChosenTable(final String id) extends OrderPlace;
+
+/// To whoever collects it.
+final class const Pickup(final String name) extends OrderPlace;
+
 /// Stores orders and the bills they belong to in Postgres.
 class OrderRepository(final Pool<void> _database) {
   /// How many takeaway orders can wait for staff to look at them. Anybody on
@@ -43,8 +55,13 @@ class OrderRepository(final Pool<void> _database) {
   /// that is there already, or if `null`.
   ///
   /// If there is a [refusal], it is the answer to every order that is new.
+  ///
+  /// [takenBy] is the account of the staff member who took the order, or `null`
+  /// if a guest placed it.
   Future<ApiResult<({OrderDto order, bool isNew})>> place(
-    PlaceOrderRequest request, {
+    List<OrderItemRequest> wanted, {
+    required OrderPlace place,
+    required String? takenBy,
     required Uint8List tokenHash,
     required String? note,
     required bool hasOptions,
@@ -58,15 +75,20 @@ class OrderRepository(final Pool<void> _database) {
       parameters: {'key': ByteData.sublistView(tokenHash).getInt64(0)},
     );
     // One order at a time for each table, so that it gets one open bill.
-    final tableCode = request.tableCode;
-    final tables = tableCode == null
-        ? null
-        : await tx.execute(
-            Sql.named('''
-SELECT id::text, name::text, zone::text FROM venue_tables
-WHERE code = @code FOR NO KEY UPDATE'''),
-            parameters: {'code': tableCode.value},
-          );
+    final tables = switch (place) {
+      ScannedTable(:final code) => await _lockTable(
+        tx,
+        'code = @key',
+        code.value,
+      ),
+      ChosenTable(:final id) when isUuid(id) => await _lockTable(
+        tx,
+        'id = @key:uuid',
+        id,
+      ),
+      ChosenTable() => const <ResultRow>[],
+      Pickup() => null,
+    };
     // Also if the code has changed since the first try.
     final known = await _read(tx, 'token_hash = @hash:bytea', {
       'hash': tokenHash,
@@ -81,7 +103,7 @@ WHERE code = @code FOR NO KEY UPDATE'''),
       return Err(_tooManyWaiting);
     }
     if (tables != null && tables.isEmpty) {
-      return Err(_noTable);
+      return Err(place is ChosenTable ? _tableGone : _noTable);
     }
     if (checkVenueCode != null) {
       final now = await VenueCodeRepository.read(tx);
@@ -89,12 +111,16 @@ WHERE code = @code FOR NO KEY UPDATE'''),
         return Err(error);
       }
     }
-    final (tableId, name, zone) = switch (tables?.single) {
-      null => (null, request.pickupName!, null),
-      final row => (row[0]! as String, row[1]! as String, row[2] as String?),
+    final (tableId, name, zone) = switch (place) {
+      Pickup(:final name) => (null, name, null),
+      _ => (
+        tables!.single[0]! as String,
+        tables.single[1]! as String,
+        tables.single[2] as String?,
+      ),
     };
 
-    final items = await _items(tx, request.items, hasOptions: hasOptions);
+    final items = await _items(tx, wanted, hasOptions: hasOptions);
     if (check(items) case final error?) {
       return Err(error);
     }
@@ -108,8 +134,10 @@ WHERE code = @code FOR NO KEY UPDATE'''),
 
     final rows = await tx.execute(
       Sql.named('''
-INSERT INTO orders (bill_id, table_name, table_zone, token_hash, note)
-VALUES (@bill:uuid, @name:text, @zone:text, @hash:bytea, @note:text)
+INSERT INTO orders
+  (bill_id, table_name, table_zone, token_hash, note, taken_by)
+VALUES (@bill:uuid, @name:text, @zone:text, @hash:bytea, @note:text,
+  @takenBy:uuid)
 RETURNING id::text'''),
       parameters: {
         'bill': billId,
@@ -117,6 +145,7 @@ RETURNING id::text'''),
         'zone': zone,
         'hash': tokenHash,
         'note': note,
+        'takenBy': takenBy,
       },
     );
     final orderId = rows.single.first! as String;
@@ -155,6 +184,17 @@ FROM unnest(@ids:_text, @names:_text, @quantities:_int4, @prices:_int8,
     final placed = await _read(tx, 'id = @id:uuid', {'id': orderId});
     return Ok((order: placed.single, isNew: true));
   });
+
+  static Future<List<ResultRow>> _lockTable(
+    TxSession tx,
+    String where,
+    String key,
+  ) => tx.execute(
+    Sql.named('''
+SELECT id::text, name::text, zone::text FROM venue_tables
+WHERE $where FOR NO KEY UPDATE'''),
+    parameters: {'key': key},
+  );
 
   static Future<bool> _hasRoomForTakeaway(TxSession tx) async {
     // One at a time, or many at once would all find room.
@@ -320,9 +360,11 @@ VALUES (@id:uuid, @status, @account:uuid)'''),
 SELECT o.id::text, o.number, o.status, o.note::text, o.placed_at,
   o.table_name::text, o.table_zone::text, b.currency_code,
   l.name, l.quantity, l.unit_price_minor_units, b.id::text, l.options,
-  b.is_takeaway
+  b.is_takeaway, coalesce(p.display_name::text, a.email)
 FROM (SELECT * FROM orders WHERE $where) o
 JOIN bills b ON b.id = o.bill_id
+LEFT JOIN accounts a ON a.id = o.taken_by
+LEFT JOIN staff_profiles p ON p.account_id = a.id
 JOIN order_lines l ON l.order_id = o.id
 ORDER BY o.number, l.position'''),
       parameters: parameters,
@@ -361,6 +403,7 @@ ORDER BY o.number, l.position'''),
         zone: first[6] as String?,
         isTakeaway: first[13]! as bool,
       ),
+      takenBy: first[14] as String?,
       lines: lines,
       total: money(
         lines.fold(
@@ -384,6 +427,10 @@ LocalizedText _text(Object? json) =>
 final _noTable = ApiError(
   code: .notFound,
   message: 'This code does not belong to a table any more.',
+);
+final _tableGone = ApiError(
+  code: .notFound,
+  message: 'There is no such table any more.',
 );
 final _tooManyWaiting = ApiError(
   code: .conflict,
