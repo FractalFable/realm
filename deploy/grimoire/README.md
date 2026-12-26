@@ -124,6 +124,7 @@ You need the backup file, and `.env` and `compose.override.yaml` if you have the
 
 - **"Cannot read IPv6 setup"**: set `IPV6=false` in `.env`.
 - **Boxes instead of emoji or non-European letters**: they turn into the right characters once their font has loaded, from your server and never from Google. If they stay, look for `/fonts/` in the browser's network list. The text itself is kept.
+- **Reading and writing without a connection**: a browser that has opened the notes once keeps the app and an encrypted copy of the notes. Offline, they open with the passphrase, and changes are sent later. Deleting a note, a new passphrase, and signing out need the server. **On a device that is not yours, sign out**: that deletes the copy.
 - **Logs**: `docker compose logs --tail 100 <service> | grep -v /setup/`.
 - `docker compose down` keeps the database. **`docker compose down --volumes` deletes it**, but not `BACKUP_DIR`.
 

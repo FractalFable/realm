@@ -16,14 +16,18 @@ void main() {
       webOrigin: server.isEmpty ? Uri.parse(Uri.base.origin) : null,
     ),
   );
+  final storage = openDeviceStorage();
+  final offlineStorage = openOfflineStorage();
   runApp(
     BootstrapGate(
       api: api,
+      storage: storage,
       builder: (bootstrap) => GrimoireApp(
         bootstrap: bootstrap,
         authRepository: ApiAuthRepository(api),
         vaultRepository: ApiVaultRepository(api),
-        storage: openDeviceStorage(),
+        storage: storage,
+        offlineStorage: offlineStorage,
       ),
     ),
   );

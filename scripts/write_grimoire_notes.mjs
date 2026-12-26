@@ -69,6 +69,13 @@ async function open(who, path = '', viewport = { width: 1280, height: 800 }) {
       .catch(() => {
         throw new Error(`${who} does not see "${text}"`);
       });
+  const gone = async (text) => {
+    for (let i = 0; i < 100; i++) {
+      if (!(await page.locator('flt-semantics-host').textContent()).includes(text)) return;
+      await page.waitForTimeout(200);
+    }
+    throw new Error(`${who} still sees "${text}"`);
+  };
   /** Flutter tells the browser only the text of the field that has the focus. */
   const seeIn = async (id, text) => {
     await tap(id);
@@ -85,7 +92,7 @@ async function open(who, path = '', viewport = { width: 1280, height: 800 }) {
     await page.waitForTimeout(100);
   };
   return {
-    page, context, sent, fonts, find, see, seeIn, tap, type,
+    page, context, sent, fonts, find, see, gone, seeIn, tap, type,
     reload: async () => {
       await page.reload();
       await start();
@@ -101,6 +108,20 @@ async function open(who, path = '', viewport = { width: 1280, height: 800 }) {
       await tap('grimoire_vault_submit_button');
     },
   };
+}
+
+/** All that the app keeps in the browser, as text. */
+async function readDevice() {
+  const texts = Object.entries(localStorage).flat();
+  for (const { name } of await indexedDB.databases()) {
+    const ask = (request) => new Promise((done, fail) => ((request.onsuccess = () => done(request.result)), (request.onerror = fail)));
+    const database = await ask(indexedDB.open(name));
+    for (const store of database.objectStoreNames) {
+      texts.push(...(await ask(database.transaction(store).objectStore(store).getAll())));
+    }
+    database.close();
+  }
+  return texts.join('\n');
 }
 
 async function write() {
@@ -156,20 +177,45 @@ async function write() {
   await phone.shoot('7-phone-note');
 
   // Written without a connection, and the page is closed before it comes back.
+  await phone.page.waitForFunction(async () => (await caches.open('realm-app')).match('current').then(Boolean), null, { timeout: 60_000 });
   await phone.context.setOffline(true);
   await phone.type('grimoire_text_todo-2', 'Buy soil, gloves and seeds');
   await phone.see('No connection');
   await phone.shoot('8-offline');
-  await phone.context.setOffline(false);
+
+  // The page opens again without a connection, with what was not sent yet.
   await phone.reload();
-  await phone.see('Unlock your notes');
+  await phone.see('No connection. Enter the passphrase');
+  await phone.shoot('8-offline-locked');
   await phone.unlock();
+  await phone.see('No connection. You see the notes');
   await phone.see('Secret garden');
+  await phone.shoot('8-offline-list');
+  await phone.page.getByText('Secret garden').first().click();
+  await phone.seeIn('grimoire_text_todo-2', 'Buy soil, gloves and seeds');
+  await phone.seeIn('grimoire_text_note-3', emoji);
+  await phone.type('grimoire_text_b1', 'Plant čebulice in autumn, not in spring');
+  await phone.see('No connection. Kept on this device');
+  await phone.page.waitForTimeout(1000); // For the picture: the fonts are here too.
+  await phone.shoot('8-offline-note');
+
+  // What this device keeps says nothing to whoever finds it.
+  const kept = await phone.page.evaluate(readDevice);
+  assert(kept.includes('"ciphertextBase64"'), 'the device has kept no notes');
+  for (const secret of ['Secret garden', 'čebulice', 'soil', 'Tomatoes', passphrase, email]) {
+    assert(!kept.includes(secret), `the device keeps "${secret}"`);
+  }
+
+  // Everything is sent by itself, without another look at the page.
+  await phone.context.setOffline(false);
+  await phone.see('Saved');
+  await phone.gone('No connection');
 
   await desk.reload();
   await desk.see('Unlock your notes');
   await desk.unlock();
   await desk.seeIn('grimoire_text_todo-2', 'Buy soil, gloves and seeds');
+  await desk.seeIn('grimoire_text_b1', 'Plant čebulice in autumn, not in spring');
 
   // The server never gets anything that it could read.
   for (const text of [...desk.sent, ...phone.sent]) {
@@ -181,6 +227,8 @@ async function write() {
   await desk.shoot('9-menu');
   await desk.tap('grimoire_sign_out');
   await desk.see('Password');
+  const left = await desk.page.evaluate(readDevice);
+  assert(!left.includes('ciphertextBase64') && !left.includes('accountId'), `kept after the sign-out: ${left}`);
   return recoveryKey;
 }
 
@@ -196,7 +244,7 @@ async function check() {
   await tablet.see('Secret garden');
   await tablet.page.getByText('Secret garden').first().click();
   await tablet.seeIn('grimoire_text_todo-2', 'Buy soil, gloves and seeds');
-  await tablet.seeIn('grimoire_text_b1', 'Plant čebulice in autumn');
+  await tablet.seeIn('grimoire_text_b1', 'Plant čebulice in autumn, not in spring');
   return 'NOTES_OK: everything is still there';
 }
 

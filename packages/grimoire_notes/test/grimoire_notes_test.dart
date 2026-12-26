@@ -477,6 +477,54 @@ void main() {
       expect(textOf(await store.getNote('script-playground')), 'theirs');
     });
 
+    test(
+      'notes that this device had kept give way to the newest ones as soon as '
+      'the server can be reached',
+      () => fakeAsync((time) {
+        final note = NoteDocument(
+          id: 'n1',
+          title: 'Plan',
+          blocks: [RichTextBlock(id: 's1', text: 'old')],
+          createdAt: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+        );
+        const failure = VaultUnavailableException('No connection.');
+        final store = _TestStore([note])
+          ..isOffline = true
+          ..refreshFailure = failure;
+        final cubit = GrimoireWorkspaceCubit(
+          vaultStore: store,
+          scriptRuntime: const SandboxedScriptRuntime(a2uiCatalogId: 'x'),
+        );
+        unawaited(cubit.load());
+        time.flushMicrotasks();
+        GrimoireWorkspaceReady ready() => cubit.state as GrimoireWorkspaceReady;
+        expect(ready().isOffline, isTrue);
+        store.changeElsewhere('n1', 'new');
+        time.elapse(GrimoireWorkspaceCubit.retryDelay * 2);
+        expect(ready().isOffline, isTrue);
+
+        // A server that hangs is asked only once, and holds no text back.
+        final hanging = Completer<void>();
+        store
+          ..refreshGate = hanging.future
+          ..refreshes = 0;
+        time.elapse(const Duration(minutes: 5));
+        expect(store.refreshes, 1);
+        hanging.complete();
+        time.flushMicrotasks();
+
+        store.refreshFailure = null;
+        time.elapse(GrimoireWorkspaceCubit.retryDelay);
+        expect(ready().isOffline, isFalse);
+        final block = ready().activeNote!.blocks.single as RichTextBlock;
+        expect(block.text, 'new');
+        unawaited(cubit.close());
+        time.flushMicrotasks();
+        expect(time.pendingTimers, isEmpty);
+      }),
+    );
+
     test('deletes a note, but not one that changed elsewhere', () async {
       await cubit.deleteNote('script-playground');
       expect(ready().notes.map((n) => n.id), ['vault-overview']);
@@ -912,7 +960,22 @@ final class _TestStore implements LocalVaultStore {
   }
 
   @override
-  Future<void> refresh() async {}
+  bool isOffline = false;
+
+  /// Why the next [refresh] fails.
+  VaultUnavailableException? refreshFailure;
+  Future<void>? refreshGate;
+  int refreshes = 0;
+
+  @override
+  Future<void> refresh() async {
+    refreshes++;
+    await refreshGate;
+    if (refreshFailure case final failure?) {
+      throw failure;
+    }
+    isOffline = false;
+  }
 
   @override
   Future<NoteDocument?> getNote(String noteId) async {

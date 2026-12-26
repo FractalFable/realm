@@ -43,6 +43,9 @@ clean_up() {
 trap clean_up EXIT
 trap 'echo "DEPLOY_FAILED: line $LINENO" >&2' ERR
 
+# Without Docker, so that a mistake in it shows first.
+node ../../scripts/test_offline_worker.mjs
+
 ./init.sh
 
 # The ports that compose.yaml opens, but only on 127.0.0.1: GitHub's own proxy

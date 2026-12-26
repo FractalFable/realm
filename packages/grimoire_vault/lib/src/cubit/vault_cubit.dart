@@ -9,6 +9,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 
 import '../crypto/vault_crypto.dart';
 import '../repositories/encrypted_vault_store.dart';
+import '../repositories/offline_copy.dart';
 import '../repositories/outbox.dart';
 import '../repositories/vault_repository.dart';
 
@@ -73,13 +74,21 @@ final class VaultMissing extends VaultState {
 /// The vault needs its passphrase or recovery key.
 final class VaultLocked extends VaultState {
   /// Creates a locked state.
-  const VaultLocked({this.isBusy = false, this.problem});
+  const VaultLocked({
+    this.isBusy = false,
+    this.problem,
+    this.isOffline = false,
+  });
 
   /// Whether the vault is being opened.
   final bool isBusy;
 
   /// Why the last try failed.
   final VaultProblem? problem;
+
+  /// Whether the server could not be reached, so that the notes would come from
+  /// the copy on this device.
+  final bool isOffline;
 }
 
 /// The person has to write down the recovery key.
@@ -115,11 +124,17 @@ class VaultCubit(
 
   /// Called when the server says that nobody is signed in.
   final void Function()? _onSignedOut,
+
+  /// What this device keeps for when there is no connection.
+  final OfflineCopy? _copy,
   final DateTime Function() _now = DateTime.now,
 }) extends Cubit<VaultState> {
   this : super(const VaultLoading());
 
   VaultKeysDto? _keys;
+
+  /// Whether [_keys] come from the copy, because the server did not answer.
+  bool _isOffline = false;
   EncryptedVaultStore? _store;
 
   /// A vault that was sent, but got no answer. The server may have it, or get it
@@ -141,18 +156,40 @@ class VaultCubit(
       return;
     }
     emit(const VaultLoading());
-    final result = await _repository.fetchKeys();
+    final result = await _fetchKeys();
     if (isClosed) {
       return;
     }
     switch (result) {
       case Ok(value: final keys):
         _keys = keys;
-        emit(keys == null ? const VaultMissing() : const VaultLocked());
+        emit(keys == null ? const VaultMissing() : _locked());
       case Err(:final error):
         _noteSignedOut(error);
         emit(const VaultFailure());
     }
+  }
+
+  VaultLocked _locked({bool isBusy = false, VaultProblem? problem}) =>
+      VaultLocked(isBusy: isBusy, problem: problem, isOffline: _isOffline);
+
+  /// Asks the server for the keys, or this device if it cannot be reached.
+  ///
+  /// Only for opening the vault. To change the keys takes the server's answer.
+  Future<ApiResult<VaultKeysDto?>> _fetchKeys() async {
+    final kept = await _copy?.keys();
+    final answer = _repository.fetchKeys();
+    final result = kept == null ? await answer : await soon(answer);
+    _isOffline = false;
+    switch (result) {
+      case Ok(value: final keys) when !isClosed:
+        await _copy?.saveKeys(keys);
+      case Err(:final error) when kept != null && isUnreachable(error):
+        _isOffline = true;
+        return Ok(kept);
+      case _:
+    }
+    return result;
   }
 
   /// Makes a new vault with [passphrase], and shows its recovery key.
@@ -232,6 +269,9 @@ class VaultCubit(
       }
       // A conflict can be about these very keys, from a try that came late.
       final current = (await _repository.fetchKeys()).valueOrNull;
+      if (current == next && !isClosed) {
+        await _copy?.saveKeys(next);
+      }
       return (
         problem: current == next
             ? null
@@ -240,6 +280,9 @@ class VaultCubit(
             : VaultProblem.unsure,
         current: current,
       );
+    }
+    if (!isClosed) {
+      await _copy?.saveKeys(next);
     }
     return (problem: null, current: next);
   }
@@ -259,7 +302,7 @@ class VaultCubit(
     final weak = checkPassphrase(newPassphrase);
     if (weak != null) {
       if (state is VaultLocked) {
-        emit(VaultLocked(problem: weak));
+        emit(_locked(problem: weak));
       }
       return;
     }
@@ -278,12 +321,15 @@ class VaultCubit(
     if (state is! VaultLocked || (state as VaultLocked).isBusy) {
       return;
     }
-    emit(const VaultLocked(isBusy: true));
+    emit(_locked(isBusy: true));
     await _letTheScreenDraw();
     // The passphrase may have changed on another device since the page loaded.
-    switch (await _repository.fetchKeys()) {
+    // A new one needs the server, so the copy is no help then.
+    switch (await (renew == null ? _fetchKeys() : _repository.fetchKeys())) {
       case Ok(value: final keys?):
         _keys = keys;
+        // Then the server has answered, whatever it was before.
+        _isOffline = _isOffline && renew == null;
       case Ok():
         if (!isClosed) {
           await load(); // The operator has deleted the vault.
@@ -292,7 +338,7 @@ class VaultCubit(
       case Err(:final error):
         if (!isClosed) {
           _noteSignedOut(error);
-          emit(VaultLocked(problem: _problem(error)));
+          emit(_locked(problem: _problem(error)));
         }
         return;
     }
@@ -300,7 +346,7 @@ class VaultCubit(
     final key = await open(keys);
     if (key == null) {
       if (!isClosed) {
-        emit(VaultLocked(problem: ifWrong));
+        emit(_locked(problem: ifWrong));
       }
       return;
     }
@@ -312,7 +358,7 @@ class VaultCubit(
       if (problem != null) {
         key.destroy();
         if (!isClosed) {
-          emit(VaultLocked(problem: problem));
+          emit(_locked(problem: problem));
         }
         return;
       }
@@ -334,6 +380,8 @@ class VaultCubit(
       Outbox(_storage, keys.vaultId),
       now: _now,
       onSignedOut: _onSignedOut,
+      copy: _copy,
+      opensOffline: _isOffline,
     );
     emit(
       recoveryKey == null
@@ -466,7 +514,8 @@ class VaultCubit(
     }
     if (_store case final store?) {
       _store = null;
-      emit(const VaultLocked());
+      _isOffline = store.isOffline;
+      emit(_locked());
       await store.close();
     }
   }

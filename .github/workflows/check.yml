@@ -151,7 +151,7 @@ jobs:
       - id: plan
         run: |
           files="$(git diff --name-only origin/develop...HEAD)" # its own line, so a failure stops the job
-          if grep -qE '^(deploy/grimoire/|\.flutter-version|pubspec\.|(apps/grimoire|apps/grimoire_server|packages/grimoire_[a-z]+|packages/realm_(auth|auth_ui|client|core|crypto|protocol|server_kit))/(bin|lib|migrations|tool|web|pubspec\.yaml)|\.github/workflows/check\.yml|scripts/(test_deploy_grimoire\.sh|write_grimoire_notes\.mjs))' <<< "$files"; then
+          if grep -qE '^(deploy/grimoire/|\.flutter-version|pubspec\.|(apps/grimoire|apps/grimoire_server|packages/grimoire_[a-z]+|packages/realm_(auth|auth_ui|client|core|crypto|protocol|server_kit))/(bin|lib|migrations|tool|web|pubspec\.yaml)|\.github/workflows/check\.yml|scripts/(test_deploy_grimoire\.sh|write_grimoire_notes\.mjs|test_offline_worker\.mjs))' <<< "$files"; then
             echo run=true >> "$GITHUB_OUTPUT"
           fi
       - if: steps.plan.outputs.run == 'true'
