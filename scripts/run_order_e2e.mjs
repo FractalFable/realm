@@ -15,8 +15,8 @@
 // logo, which the next guest sees, and turns events off and on again,
 // and lets a guest reserve a table. In between, a guest asks for a song, and a
 // waiter takes an order for a table, removes one item from it, and takes one by
-// name for somebody without a table. Real apps,
-// real server, an empty Postgres that is gone afterwards, and something that plays
+// name for somebody without a table. The admin then finds all of that in the
+// activity log. Real apps, real server, an empty Postgres that is gone afterwards, and something that plays
 // Besteron and the language model.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
@@ -1107,6 +1107,21 @@ async function discountBill(staff) {
   await staff.tap('tavern_bills_close_button');
 }
 
+/** The admin sees all that, with who did it, and can look for one kind of thing. */
+async function lookAtActivity(staff) {
+  await staff.tap('tavern_staff_nav_activity');
+  await staff.sees('Discount taken back: 1 × House lager');
+  await staff.sees('50% off 1 × House lager');
+  await staff.sees('Removed 1 × House lager');
+  await staff.page.screenshot({ path: join(outDir, 'activity.png') });
+  await staff.tap('tavern_activity_group_field');
+  await staff.tap('tavern_activity_group_money');
+  await staff.sees('Reason: Warm beer');
+  await staff.sees('-€1.00');
+  await staff.seesNo('50% off');
+  await staff.page.screenshot({ path: join(outDir, 'activity_money.png') });
+}
+
 /** Everything costs half all day, for guests too, until the admin deletes that. */
 async function haveHappyHour(browser, guestUrl, staff) {
   const shoot = (who, name) => who.page.screenshot({ path: join(outDir, `happy_${name}.png`) });
@@ -1592,6 +1607,7 @@ try {
   await removeItem(staff, deployed ? 3 : 7);
   await takeOrderByName(staff);
   await discountBill(staff);
+  await lookAtActivity(staff);
   await importMenu(staff);
 
   // The server has seen how the calls to the other services went.

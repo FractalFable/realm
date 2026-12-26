@@ -14,6 +14,7 @@ import 'package:tavern_reservations_admin/tavern_reservations_admin.dart';
 import 'package:tavern_songs_admin/tavern_songs_admin.dart';
 import 'package:tavern_venue/tavern_venue.dart';
 
+import 'activity.dart';
 import 'bill_closing.dart';
 import 'cash_up.dart';
 import 'checklists.dart';
@@ -119,6 +120,7 @@ class _StaffShellState extends State<StaffShell> {
     (key: 'tables', label: 'Tables', icon: RealmIcons.picnicTable),
     (key: 'staff', label: 'Staff', icon: RealmIcons.usersThree),
     (key: 'statistics', label: 'Statistics', icon: RealmIcons.chartBar),
+    (key: 'activity', label: 'Activity', icon: RealmIcons.scroll),
   ];
 
   /// Only if the venue publishes events.
@@ -364,6 +366,7 @@ class _StaffShellState extends State<StaffShell> {
                           ),
                           'staff' => const StaffAccounts(),
                           'statistics' => const Statistics(),
+                          'activity' => const Activity(),
                           'events' => const EventPublishing(),
                           'quiz' => TriviaHosting(isAdmin: isAdmin),
                           'settings' => SettingsSection(
