@@ -8,6 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+/// The room that the page has on a phone of 390x844 between the bar of the app
+/// and its navigation, and on a sideways one of 667x375 beside the rail.
+const _phone = Size(390, 719);
+const _sideways = Size(578, 316);
+
 Finder _key(String key) => find.byKey(ValueKey(key));
 
 void main() {
@@ -53,6 +58,139 @@ void main() {
     await tester.pumpAndSettle();
     return cubit;
   }
+
+  for (final (size, textScale) in [
+    (_sideways, 1.0),
+    (_sideways, 2.0),
+    (_phone, 2.0),
+    (const Size(320, 443), 1.0),
+    (const Size(320, 443), 2.0),
+    (const Size(1190, 740), 2.0),
+  ]) {
+    testWidgets('fits in $size with text x$textScale', (tester) async {
+      await pumpBuilder(tester, size: size, textScale: textScale);
+      expect(tester.takeException(), isNull);
+      if (size.width < deckBuilderExpandedBreakpoint) {
+        await tester.ensureVisible(_key('corsair_decks_tab_deck'));
+        await tester.tap(_key('corsair_decks_tab_deck'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      await tester.drag(
+        _key('corsair_decks_deck_panel'),
+        const Offset(0, -900),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('shows whole cards of the pool on a phone', (tester) async {
+    await pumpBuilder(tester, size: _phone);
+    final wholeTiles = find
+        .byType(DeckCardTile)
+        .evaluate()
+        .map((tile) => tester.getRect(find.byWidget(tile.widget)))
+        .where((tile) => tile.top >= 0 && tile.bottom <= _phone.height);
+    // The font of tests is wider: with the real one, there are three.
+    expect(wholeTiles.length, greaterThanOrEqualTo(2));
+  });
+
+  testWidgets('scrolls the pool on a sideways phone, also with large text', (
+    tester,
+  ) async {
+    await pumpBuilder(tester, size: _sideways, textScale: 2);
+    await tester.ensureVisible(_key('corsair_decks_pool_list'));
+    await tester.pumpAndSettle();
+    final last = _key('corsair_decks_pool_tile_EX01-014');
+    await tester.scrollUntilVisible(
+      last,
+      300,
+      scrollable: find
+          .descendant(
+            of: _key('corsair_decks_pool_list'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(last, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('says at all times whether the deck is legal and saved', (
+    tester,
+  ) async {
+    final cubit = await pumpBuilder(tester, size: _phone);
+    bool canSave() =>
+        tester
+            .widget<RealmButton>(_key('corsair_decks_save_button'))
+            .onPressed !=
+        null;
+    expect(find.text('50/50 Legal · Saved'), findsOneWidget);
+    expect(canSave(), isFalse);
+
+    await tester.tap(_key('corsair_decks_pool_remove_EX01-002'));
+    await tester.pumpAndSettle();
+    expect(find.text('49/50, 1 issue · Not saved'), findsOneWidget);
+    expect(canSave(), isTrue);
+
+    // The same cards in another order are no change.
+    await tester.tap(_key('corsair_decks_pool_add_EX01-002'));
+    await tester.pumpAndSettle();
+    expect(find.text('50/50 Legal · Saved'), findsOneWidget);
+
+    cubit.setDeckName('Harbor Watch');
+    await tester.pumpAndSettle();
+    expect(find.text('50/50 Legal · Not saved'), findsOneWidget);
+    await tester.tap(_key('corsair_decks_save_button'));
+    await tester.pumpAndSettle();
+    expect(find.text('50/50 Legal · Saved'), findsOneWidget);
+    expect(find.text('Harbor Watch'), findsOneWidget);
+  });
+
+  testWidgets('keeps the changes when the open deck is picked again', (
+    tester,
+  ) async {
+    await pumpBuilder(tester, size: _phone);
+    await tester.tap(_key('corsair_decks_pool_remove_EX01-002'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_decks_selector_strip'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_decks_deck_chip_starter-red'));
+    await tester.pumpAndSettle();
+    expect(find.text('49/50, 1 issue · Not saved'), findsOneWidget);
+
+    await tester.tap(_key('corsair_decks_selector_strip'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_decks_deck_chip_starter-blue'));
+    await tester.pumpAndSettle();
+    expect(find.text('50/50 Legal · Saved'), findsOneWidget);
+  });
+
+  testWidgets('asks before it deletes a deck', (tester) async {
+    final cubit = await pumpBuilder(tester, size: _phone);
+    DeckBuilderReady state() => cubit.state as DeckBuilderReady;
+    final before = state().decks.length;
+
+    Future<void> openQuestion() async {
+      await tester.tap(_key('corsair_decks_more_button'));
+      await tester.pumpAndSettle();
+      await tester.tap(_key('corsair_decks_delete_button'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this deck?'), findsOneWidget);
+    }
+
+    await openQuestion();
+    await tester.tap(_key('corsair_decks_delete_cancel'));
+    await tester.pumpAndSettle();
+    expect(state().decks, hasLength(before));
+
+    await openQuestion();
+    await tester.tap(_key('corsair_decks_delete_confirm'));
+    await tester.pumpAndSettle();
+    expect(state().decks, hasLength(before - 1));
+    expect(state().activeDeckId, isNot('starter-red'));
+  });
 
   testWidgets('counts the filters, and removes each with a tap', (
     tester,

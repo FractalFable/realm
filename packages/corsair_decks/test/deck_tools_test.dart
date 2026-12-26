@@ -266,6 +266,11 @@ void main() {
     ) async {
       final catalog = _catalogWithFormats();
       await pump(tester, catalog);
+      expect(find.text('All Packs'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_decks_format_picker')),
+      );
+      await tester.pumpAndSettle();
 
       expect(
         find.byKey(const ValueKey('corsair_decks_stats_panel')),
@@ -285,6 +290,8 @@ void main() {
       expect(find.textContaining('Strict Red'), findsWidgets);
       expect(find.textContaining('issue(s) • Strict Red'), findsOneWidget);
 
+      await tester.tap(find.byKey(const ValueKey('corsair_decks_more_button')));
+      await tester.pumpAndSettle();
       // Open Import/Export dialog, check CSR1 field, test malformed code error.
       await tester.tap(
         find.byKey(const ValueKey('corsair_decks_import_export_button')),
