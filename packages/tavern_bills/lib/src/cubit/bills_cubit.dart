@@ -292,6 +292,25 @@ class BillsCubit extends Cubit<BillsState> {
     BillTableDto table,
   ) => _change(bill.id, () => _repository.moveOrder(order.id, table.id));
 
+  /// Takes [quantity] pieces of [line] off [order], as they are on the screen.
+  /// Returns why that failed, or `null`.
+  Future<ApiError?> removeItem(
+    BillDto bill,
+    OrderDto order,
+    OrderLineDto line,
+    int quantity,
+  ) => _change(
+    bill.id,
+    () => _repository.removeItem(
+      RemoveOrderItemRequest(
+        orderId: order.id,
+        position: line.position!,
+        quantity: quantity,
+        seen: line.quantity,
+      ),
+    ),
+  );
+
   /// Says that [payment] of [bill] never happened. Returns why that failed, or
   /// `null`.
   Future<ApiError?> undo(BillDto bill, PaymentDto payment) =>

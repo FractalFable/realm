@@ -17,8 +17,14 @@ enum PartMode {
   lines,
 }
 
-/// Names a line by the id of its order and its place in that.
-typedef LineKey = (String orderId, int index);
+/// Names a line by the id of its order and its [OrderLineDto.position], because
+/// other lines can go away meanwhile.
+typedef LineKey = (String orderId, int position);
+
+/// Names the line of [order] at [index]. An older server sends no position, and
+/// never takes a line away either.
+LineKey lineKey(OrderDto order, int index) =>
+    (order.id, order.lines[index].position ?? index);
 
 /// What part of a bill the next guest pays.
 @immutable
@@ -78,7 +84,10 @@ class const PartChoice({
 
   /// How many of a line are picked. An order can have changed since.
   int pickedOf(OrderDto order, int index) =>
-      (picked[(order.id, index)] ?? 0).clamp(0, order.lines[index].quantity);
+      (picked[lineKey(order, index)] ?? 0).clamp(
+        0,
+        order.lines[index].quantity,
+      );
 
   Money? _priceOfPicked(BillDto bill) {
     var sum = 0;

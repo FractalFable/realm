@@ -56,6 +56,36 @@ void main() {
     expect(find.text('Order 7, Just now, taken by Ana'), findsOneWidget);
   });
 
+  testWidgets('says what staff have removed', (tester) async {
+    final order = sampleOrder(7);
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        home: RealmPage(
+          child: OrderCard(
+            order: OrderDto.fromJson({
+              ...order.toJson(),
+              'removed': [
+                {
+                  ...order.lines.single.toJson(),
+                  'options': const [
+                    {'en': 'No ice', 'sl': 'Brez ledu'},
+                  ],
+                },
+              ],
+            }),
+            age: .zero,
+            isMoving: false,
+            strings: .sl,
+            onMove: (_) {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('2 × Hišno pivo'), findsOneWidget);
+    expect(find.text('Odstranjeno: 2 × Hišno pivo, Brez ledu'), findsOneWidget);
+  });
+
   test('says how long ago an order came in', () {
     expect(BoardStrings.en.age(const Duration(seconds: -5)), 'Just now');
     expect(BoardStrings.sl.age(const Duration(minutes: 59)), 'pred 59 min');

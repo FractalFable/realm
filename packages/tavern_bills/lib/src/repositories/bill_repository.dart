@@ -17,6 +17,9 @@ abstract interface class BillRepository {
   /// Moves one order to the bill of another table.
   Future<ApiResult<void>> moveOrder(String id, String tableId);
 
+  /// Takes something off an order. The same request never removes twice.
+  Future<ApiResult<void>> removeItem(RemoveOrderItemRequest request);
+
   /// Says that a guest has got back the money with this [id].
   Future<ApiResult<void>> finishMoneyBack(String id);
 
@@ -69,6 +72,10 @@ final class ApiBillRepository implements BillRepository {
   @override
   Future<ApiResult<void>> moveOrder(String id, String tableId) =>
       _api.call(api.moveOrder, MoveToTableRequest(id, tableId: tableId));
+
+  @override
+  Future<ApiResult<void>> removeItem(RemoveOrderItemRequest request) =>
+      _api.call(removeOrderItem, request);
 
   @override
   Future<ApiResult<void>> finishMoneyBack(String id) =>

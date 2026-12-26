@@ -62,4 +62,55 @@ void main() {
     expect(pick(2, 1).of(partPaid), euros(500));
     expect(pick(2, 1).next().picked, isEmpty);
   });
+
+  test('keeps what is picked when another line goes away', () {
+    final OrderDto(:id, :number, :table, :status, :placedAt, :lines) =
+        sampleOrder(1);
+    final less = sampleBill(
+      '1',
+      orders: [
+        OrderDto(
+          id: id,
+          number: number,
+          table: table,
+          status: status,
+          placedAt: placedAt,
+          lines: [lines.last],
+          note: null,
+          total: euros(450),
+        ),
+      ],
+    );
+    const soup = PartChoice(mode: .lines, picked: {('o1', 1): 1});
+    expect(soup.of(bill), euros(450));
+    expect(soup.of(less), euros(450));
+    expect(
+      const PartChoice(mode: .lines, picked: {('o1', 0): 1}).of(less),
+      isNull,
+    );
+  });
+
+  test('tells lines apart that an older server sent without a position', () {
+    final OrderDto(:id, :number, :table, :status, :placedAt, :lines, :total) =
+        sampleOrder(1);
+    final order = OrderDto(
+      id: id,
+      number: number,
+      table: table,
+      status: status,
+      placedAt: placedAt,
+      lines: [
+        for (final line in lines)
+          OrderLineDto(
+            name: line.name,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+          ),
+      ],
+      note: null,
+      total: total,
+    );
+    final soup = PartChoice(mode: .lines, picked: {lineKey(order, 1): 1});
+    expect(soup.of(sampleBill('1', orders: [order])), euros(450));
+  });
 }

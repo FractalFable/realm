@@ -77,6 +77,12 @@ class OrderCard extends StatelessWidget {
                   ),
                 ),
             ],
+            // Whoever is making it has to see that, and not only a lower number.
+            for (final line in order.removed)
+              Text(
+                strings.removed(line),
+                style: texts.small.copyWith(color: colors.danger),
+              ),
             if (order.note case final note?)
               Container(
                 width: .infinity,

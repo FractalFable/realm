@@ -12,6 +12,7 @@ import 'bill_dialogs.dart';
 import 'bills_strings.dart';
 import 'part_choice.dart';
 import 'payment_controls.dart';
+import 'remove_dialog.dart';
 
 /// Shows [bill] until the waiter closes it or it is no longer open. Returns
 /// what to tell the waiter then, or `null`.
@@ -156,6 +157,25 @@ class _BillViewState extends State<BillView> {
         text: error == null
             ? strings.undone(payment.amount)
             : strings.explainReversal(error),
+        isError: error != null,
+        closes: false,
+      );
+    });
+  }
+
+  /// Takes something off [order], such as after a mistake.
+  Future<void> _remove(OrderDto order, OrderLineDto line) async {
+    final quantity = await askWhatToRemove(context, order, line);
+    if (quantity == null || !mounted) {
+      return;
+    }
+    final strings = BillsStrings.of(context);
+    await _run((bills) async {
+      final error = await bills.removeItem(_bill, order, line, quantity);
+      return (
+        text: error == null
+            ? strings.removed(line.withQuantity(quantity))
+            : strings.explainRemoval(error),
         isError: error != null,
         closes: false,
       );
@@ -410,14 +430,23 @@ class _BillViewState extends State<BillView> {
     ),
     for (final (index, line) in order.lines.indexed) ...[
       _row(
-        [
-          '${line.quantity} × ${line.name.resolve(strings.name)}',
-          if (line.options.isNotEmpty)
-            [for (final option in line.options) option.resolve(strings.name)]
-                .join(', '),
-        ].join('\n'),
+        strings.line(line),
         line.price,
         strings,
+        // While the waiter picks items to pay, a stray tap must not remove one.
+        action: _choice.mode == .lines || line.position == null
+            ? null
+            : control(
+                'remove_${order.number}_$index',
+                (key) => RealmIconButton(
+                  key: key,
+                  tooltip: '${strings.remove}: ${strings.item(line)}',
+                  onPressed: _isActing
+                      ? null
+                      : () => unawaited(_remove(order, line)),
+                  icon: const Icon(RealmIcons.delete),
+                ),
+              ),
       ),
       if (_choice.mode == .lines && _canChoose(state))
         CountStepper(
@@ -435,11 +464,16 @@ class _BillViewState extends State<BillView> {
               ? null
               : (count) => _choose(
                   _choice.copyWith(
-                    picked: {..._choice.picked, (order.id, index): count},
+                    picked: {..._choice.picked, lineKey(order, index): count},
                   ),
                 ),
         ),
     ],
+    for (final line in order.removed)
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text(strings.removed(line), style: context.texts.small),
+      ),
   ];
 
   Widget _row(
@@ -448,6 +482,7 @@ class _BillViewState extends State<BillView> {
     BillsStrings strings, {
     TextStyle? style,
     String sign = '',
+    Widget? action,
   }) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: Row(
@@ -455,6 +490,7 @@ class _BillViewState extends State<BillView> {
       children: [
         Expanded(child: Text(label, style: style)),
         Text('$sign${strings.price(amount)}', style: style),
+        ?action,
       ],
     ),
   );
@@ -468,5 +504,14 @@ extension on OrderLineDto {
   Money get price => Money(
     minorUnits: unitPrice.minorUnits * quantity,
     currencyCode: unitPrice.currencyCode,
+  );
+
+  /// Copies this line with another [quantity].
+  OrderLineDto withQuantity(int quantity) => OrderLineDto(
+    name: name,
+    quantity: quantity,
+    unitPrice: unitPrice,
+    options: options,
+    position: position,
   );
 }

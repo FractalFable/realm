@@ -124,6 +124,8 @@ class _OrderCard extends StatelessWidget {
                   ),
                 ),
             ],
+            for (final line in order.removed)
+              Text(strings.removed(line), style: texts.small),
             if (order.note case final note?) Text(note, style: texts.small),
             Text('${strings.total}: ${strings.price(order.total)}'),
           ],

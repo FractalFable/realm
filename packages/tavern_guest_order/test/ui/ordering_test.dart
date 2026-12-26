@@ -131,6 +131,37 @@ void main() {
     expect(key('cart_button'), findsNothing);
   });
 
+  testWidgets('shows what staff have removed from an order', (tester) async {
+    await pump(tester);
+    await tap(tester, 'add_Lager');
+    await tap(tester, 'add_Soup');
+    await tap(tester, 'cart_button');
+    await tap(tester, 'place_button');
+    expect(find.textContaining('Removed'), findsNothing);
+    repository.orders.updateAll((_, order) {
+      final [lager, soup] = order.lines;
+      return OrderDto.fromJson({
+        ...order.toJson(),
+        'lines': [lager.toJson()],
+        'removed': [
+          {
+            ...soup.toJson(),
+            'options': const [
+              {'en': 'No bread'},
+            ],
+          },
+        ],
+        'total': lager.unitPrice.toJson(),
+      });
+    });
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pumpAndSettle();
+    expect(find.text('1 × Lager'), findsOneWidget);
+    expect(find.text('1 × Soup'), findsNothing);
+    expect(find.text('Removed: 1 × Soup, No bread'), findsOneWidget);
+    expect(find.text('Total: €1.00'), findsOneWidget);
+  });
+
   testWidgets('keeps the keyboard focus while the buttons change', (
     tester,
   ) async {

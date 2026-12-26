@@ -14,7 +14,7 @@
 // looks at how the server is doing, and gives the venue another name, color and
 // logo, which the next guest sees, and turns events off and on again,
 // and lets a guest reserve a table. In between, a guest asks for a song, and a
-// waiter takes an order for a table. Real apps,
+// waiter takes an order for a table and removes one item from it. Real apps,
 // real server, an empty Postgres that is gone afterwards, and something that plays
 // Besteron and the language model.
 //
@@ -1049,6 +1049,29 @@ async function takeOrder(staff, table, number) {
   await staff.tap('tavern_staff_back_button');
 }
 
+/** One of the two lagers of the order `number` from takeOrder was a mistake. */
+async function removeItem(staff, number) {
+  const order = async () => {
+    const { bills } = await staff.page.evaluate(() => fetch('/api/v1/bills/open').then((r) => r.json()));
+    return bills.flatMap((bill) => bill.orders).find((one) => one.number === number);
+  };
+  const { table, total } = await order();
+  await staff.tap('tavern_staff_nav_bills');
+  await staff.tap(`tavern_bills_open_${table.name}`);
+  await staff.tap(`tavern_bills_remove_${number}_0`);
+  await staff.sees('Remove (€3.80)');
+  await staff.page.screenshot({ path: join(outDir, 'remove_item.png') });
+  await staff.tap('tavern_bills_confirm_button');
+  await staff.sees('Removed: 1 × ');
+  await staff.page.screenshot({ path: join(outDir, 'removed_item.png') });
+  const now = await order();
+  if (now.total.minorUnits !== total.minorUnits - 380) throw new Error(`the order costs ${now.total.minorUnits} now`);
+  await staff.tap('tavern_bills_close_button');
+  await staff.tap('tavern_staff_nav_orders');
+  await staff.sees('Removed: 1 × ', 5000);
+  await staff.page.screenshot({ path: join(outDir, 'removed_board.png') });
+}
+
 const outDir = join(root, 'build/preview/order_e2e');
 mkdirSync(outDir, { recursive: true });
 let browser;
@@ -1500,6 +1523,7 @@ try {
   await orderWithOptions(staff, guest, deployed ? 2 : 5);
   if (!deployed) await takeAway(browser, guestUrl, staff, 6);
   await takeOrder(staff, tables[0].id, deployed ? 3 : 7);
+  await removeItem(staff, deployed ? 3 : 7);
   await importMenu(staff);
 
   // The server has seen how the calls to the other services went.
