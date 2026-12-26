@@ -1,24 +1,12 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/deck_builder_cubit.dart';
 import '../cubit/deck_builder_state.dart';
-
-/// Whether [state] differs from what is saved, in any order of its cards.
-bool hasUnsavedChanges(DeckBuilderReady state) {
-  Map<String, int> counts(List<DeckEntry> entries) => {
-    for (final entry in entries) entry.cardId: entry.count,
-  };
-  final saved = state.activeSavedDeck;
-  return saved == null ||
-      saved.name != state.draftName ||
-      saved.leaderId != state.leaderId ||
-      !mapEquals(counts(saved.mainDeck), counts(state.entries));
-}
+import 'leave_deck_dialog.dart';
 
 /// Which deck is open, whether it is legal and saved, and what people can do
 /// with it: save and play in sight, everything else in a menu.
@@ -107,7 +95,7 @@ class DeckHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<DeckBuilderCubit>();
-    final isDirty = hasUnsavedChanges(state);
+    final isDirty = state.hasUnsavedChanges;
     final saved = state.activeSavedDeck;
     final useOnline = switch (onSelectForOnline) {
       final select? when state.isLegal && saved != null => () => select(saved),
@@ -297,7 +285,9 @@ class _DeckPicker extends StatelessWidget {
     );
     // The open deck again is no new choice, and keeps its changes.
     if (choice?.value case final deck? when deck.id != state.activeDeckId) {
-      cubit.selectDeck(deck);
+      if (context.mounted && await confirmLeavingDeck(context)) {
+        cubit.selectDeck(deck);
+      }
     }
   }
 

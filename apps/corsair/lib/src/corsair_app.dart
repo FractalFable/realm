@@ -16,6 +16,8 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'offline_repositories.dart';
+import 'page_exit/ask_before_page_exit.dart'
+    if (dart.library.js_interop) 'page_exit/ask_before_page_exit_web.dart';
 import 'routes.dart';
 
 export 'offline_repositories.dart'
@@ -83,6 +85,8 @@ class _CorsairAppState extends State<CorsairApp> {
 
   /// Another device can have changed the lists while this one was put away.
   late final AppLifecycleListener _lifecycle;
+
+  late final VoidCallback _stopAskingBeforeExit;
 
   AppBranding get _branding =>
       widget.dependencies.branding ?? defaultCorsairBranding();
@@ -274,6 +278,9 @@ class _CorsairAppState extends State<CorsairApp> {
     _lifecycle = AppLifecycleListener(
       onResume: () => unawaited(_cardListsCubit.refresh()),
     );
+    _stopAskingBeforeExit = askBeforePageExit(
+      () => _deckBuilderCubit.hasWorkToLose,
+    );
     _catalogSubscription = _catalogCubit.stream.listen(_onCatalogStateChanged);
     _authSubscription = _authCubit.stream.listen(_onAuthStateChanged);
 
@@ -313,6 +320,7 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_authSubscription?.cancel());
     unawaited(_decksSubscription?.cancel());
     _lifecycle.dispose();
+    _stopAskingBeforeExit();
     _router.dispose();
     unawaited(_catalogCubit.close());
     unawaited(_authCubit.close());
@@ -345,6 +353,7 @@ class _CorsairAppState extends State<CorsairApp> {
     final nextDecks = DeckBuilderCubit(
       repository: deps.deckRepository,
       catalog: nextCatalog,
+      openDeck: oldDecks.openDeck,
     );
     final nextTable = TableCubit(
       catalog: nextCatalog,
@@ -369,6 +378,7 @@ class _CorsairAppState extends State<CorsairApp> {
       PlayerAuthSignedOut() || PlayerAuthLoading() => null,
     };
     final isSignedIn = nextAccountId != null;
+    final hadAccount = _lastSignedInAccountId != null;
     widget.dependencies.sessionStatus?.accountId = nextAccountId;
 
     if (nextAccountId == _lastSignedInAccountId) {
@@ -382,7 +392,9 @@ class _CorsairAppState extends State<CorsairApp> {
       _router.go(CorsairRoutes.profile);
     }
     _metaCubit.reset();
-    unawaited(_deckBuilderCubit.load());
+    // A deck made before signing in stays open, but nobody gets to see one of
+    // the account that was signed in before.
+    unawaited(_deckBuilderCubit.load(keepsChanges: !hadAccount));
     unawaited(_lobbyCubit.load());
     unawaited(_cardListsCubit.load());
   }
@@ -772,7 +784,9 @@ class _AccountTabView extends StatelessWidget {
               semanticsLabel: 'Checking player session',
             ),
           ),
-          PlayerAuthSignedIn() => const CorsairProfileScreen(),
+          PlayerAuthSignedIn() => CorsairProfileScreen(
+            confirmSignOut: () => confirmLeavingDeck(context),
+          ),
           PlayerAuthSignedOut() => CorsairSignInScreen(
             key: ValueKey(inviteCode),
             inviteCode: inviteCode,

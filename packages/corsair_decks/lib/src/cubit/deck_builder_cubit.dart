@@ -1,6 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_protocol/realm_protocol.dart';
 
 import '../deck_share_code.dart';
 import '../repositories/deck_repository.dart';
@@ -10,8 +11,15 @@ import 'deck_builder_state.dart';
 /// import/export, and persistence for the Corsair deck builder.
 class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   /// Creates a cubit backed by [_repository] and validated against [catalog].
-  DeckBuilderCubit({required this._repository, required this.catalog})
-    : super(const DeckBuilderLoading());
+  ///
+  /// The first [load] keeps the unsaved changes of [openDeck], for example from
+  /// a cubit with other cards.
+  DeckBuilderCubit({
+    required this._repository,
+    required this.catalog,
+    DeckBuilderReady? openDeck,
+  }) : _beforeLoad = openDeck,
+       super(const DeckBuilderLoading());
 
   final DeckRepository _repository;
 
@@ -20,26 +28,118 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
 
   int _latestLoad = 0;
 
+  /// What was open before the decks were loaded again, until they are there.
+  DeckBuilderReady? _beforeLoad;
+
+  /// Goes up when the decks of one player give way to those of the next. What
+  /// was asked for the one before then no longer counts.
+  int _player = 0;
+
+  /// The save or delete that is going on.
+  Future<bool>? _change;
+
+  Future<bool> _track(Future<bool> change) {
+    if (_change != null) {
+      return change; // It was refused, because another one is going on.
+    }
+    late final Future<bool> tracked;
+    tracked = change.whenComplete(() {
+      // The next player can have started another one.
+      if (identical(_change, tracked)) {
+        _change = null;
+      }
+    });
+    return _change = tracked;
+  }
+
+  /// Shows [next], or keeps it until the decks are loaded.
+  void _update(DeckBuilderReady next) {
+    if (state is DeckBuilderReady) {
+      emit(next);
+    } else {
+      _beforeLoad = next;
+    }
+  }
+
+  /// The deck that is open, also while the saved ones load or cannot be loaded.
+  DeckBuilderReady? get openDeck => switch (state) {
+    final DeckBuilderReady ready => ready,
+    _ => _beforeLoad,
+  };
+
+  /// Whether the open deck has changes that are saved nowhere. A new deck that
+  /// nobody has touched yet does not count.
+  bool get hasWorkToLose => switch (openDeck) {
+    final open? => _hasWork(open),
+    null => false,
+  };
+
+  bool _hasWork(DeckBuilderReady open) =>
+      open.hasUnsavedChanges &&
+      !(open.activeDeckId == null &&
+          CardColor.values
+              .map(_newDraftForColor)
+              .any(
+                (fresh) =>
+                    fresh.name == open.draftName &&
+                    open.hasSameCards(fresh.leaderId, fresh.mainDeck),
+              ));
+
   /// Loads saved decks from the repository and activates the first deck (or a
   /// fresh draft when no saved decks exist).
-  Future<void> load() async {
+  ///
+  /// Unsaved changes stay open unless [keepsChanges] is off, as it has to be
+  /// when the next player must not see them.
+  Future<void> load({bool keepsChanges = true}) async {
     final thisLoad = ++_latestLoad;
-    final previousId = switch (state) {
-      DeckBuilderReady(:final activeDeckId) => activeDeckId,
-      _ => null,
-    };
+    final previousId = openDeck?.activeDeckId;
+    _beforeLoad = keepsChanges ? openDeck : null;
     emit(const DeckBuilderLoading());
+    if (!keepsChanges) {
+      _player++;
+      _change = null;
+    } else if (_change case final change?) {
+      // Its result belongs to the open deck, and to the list.
+      await change;
+      if (isClosed || thisLoad != _latestLoad) {
+        return;
+      }
+    }
     final result = await _repository.listDecks();
     if (isClosed || thisLoad != _latestLoad) {
       return;
     }
-    emit(
-      result.fold(
-        onOk: (decks) => _readyFromDecks(decks, preferredDeckId: previousId),
-        onErr: (error) => DeckBuilderFailure(error.message),
-      ),
-    );
+    switch (result) {
+      case Ok(value: final decks):
+        final open = _beforeLoad;
+        _beforeLoad = null;
+        final ready = _readyFromDecks(
+          decks,
+          preferredDeckId: open?.activeDeckId ?? previousId,
+        );
+        emit(
+          open != null && _hasWork(open) ? _withChanges(ready, open) : ready,
+        );
+      case Err(:final error):
+        emit(DeckBuilderFailure(error.message));
+    }
   }
+
+  /// [ready] with the changes of [open], as a new deck if its saved one is not
+  /// there any more.
+  DeckBuilderReady _withChanges(
+    DeckBuilderReady ready,
+    DeckBuilderReady open,
+  ) => ready.copyWith(
+    activeDeckId: () => ready.decks.any((deck) => deck.id == open.activeDeckId)
+        ? open.activeDeckId
+        : null,
+    draftName: open.draftName,
+    leaderId: open.leaderId,
+    entries: open.entries,
+    validationIssues: _validate(open.draftName, open.leaderId, open.entries),
+    statusMessage: () => open.statusMessage,
+  );
 
   /// Switches the active draft to [deck] and validates it against [catalog].
   void selectDeck(SavedDeckDto deck) {
@@ -351,9 +451,14 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     }
   }
 
-  /// Parses `<count>x<cardId>` text or a versioned `CSR1.` share code,
-  /// updating the active draft when a Leader is found.
-  DeckParseResult importFromText(String text) {
+  /// Whether [importFromText] would replace cards that are saved nowhere.
+  bool importLosesWork(String text) => switch ((state, _parse(text).deck)) {
+    (final DeckBuilderReady ready, final parsed?) =>
+      _hasWork(ready) && !ready.hasSameCards(parsed.leaderId, parsed.mainDeck),
+    _ => false,
+  };
+
+  DeckParseResult _parse(String text) {
     final current = state;
     final currentName = switch (current) {
       DeckBuilderReady(:final draftName) when draftName.trim().isNotEmpty =>
@@ -373,9 +478,6 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
           code: .syntaxError,
           message: error.message,
         );
-        if (current is DeckBuilderReady) {
-          emit(current.copyWith(statusMessage: () => error.message));
-        }
         return DeckParseResult(issues: [issue]);
       }
     }
@@ -385,7 +487,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       catalog: catalog,
       name: currentName,
     );
-    final result = parsedResult.deck != null && formatId != null
+    return parsedResult.deck != null && formatId != null
         ? DeckParseResult(
             deck: parsedResult.deck,
             issues: [
@@ -407,7 +509,12 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
             ],
           )
         : parsedResult;
+  }
 
+  /// Parses `<count>x<cardId>` text or a versioned `CSR1.` share code,
+  /// updating the active draft when a Leader is found.
+  DeckParseResult importFromText(String text) {
+    final result = _parse(text);
     if (state case final DeckBuilderReady ready) {
       if (result.deck case final parsed?) {
         final message = result.isValid
@@ -446,7 +553,9 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   };
 
   /// Persists the active draft through the repository.
-  Future<bool> saveActiveDeck() async {
+  Future<bool> saveActiveDeck() => _track(_save());
+
+  Future<bool> _save() async {
     final current = state;
     if (current is! DeckBuilderReady || current.isSaving) {
       return false;
@@ -459,6 +568,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       return false;
     }
 
+    final player = _player;
     emit(current.copyWith(isSaving: true, statusMessage: () => null));
     final result = await _repository.saveDeck(
       SaveDeckRequest(
@@ -468,12 +578,10 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         mainDeck: current.entries,
       ),
     );
-    if (isClosed) {
+    if (isClosed || player != _player) {
       return false;
     }
-    final latest = state is DeckBuilderReady
-        ? state as DeckBuilderReady
-        : current;
+    final latest = openDeck ?? current;
     return result.fold<bool>(
       onOk: (saved) {
         final updatedDecks = List<SavedDeckDto>.of(latest.decks);
@@ -483,20 +591,31 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         } else {
           updatedDecks.add(saved);
         }
-        final issues = _validate(
-          saved.name,
-          saved.leaderId,
-          saved.mainDeck,
-          formatId: latest.selectedFormatId,
-        );
-        emit(
-          latest.copyWith(
+        if (latest.activeDeckId != current.activeDeckId) {
+          _update(latest.copyWith(decks: updatedDecks, isSaving: false));
+          return true;
+        }
+        // What the player changed while this was saved is not saved yet.
+        final isSame =
+            latest.draftName == current.draftName &&
+            latest.hasSameCards(current.leaderId, current.entries);
+        final next = isSame
+            ? latest.copyWith(
+                draftName: saved.name,
+                leaderId: saved.leaderId,
+                entries: saved.mainDeck,
+                validationIssues: _validate(
+                  saved.name,
+                  saved.leaderId,
+                  saved.mainDeck,
+                  formatId: latest.selectedFormatId,
+                ),
+              )
+            : latest;
+        _update(
+          next.copyWith(
             decks: updatedDecks,
             activeDeckId: () => saved.id,
-            draftName: saved.name,
-            leaderId: saved.leaderId,
-            entries: saved.mainDeck,
-            validationIssues: issues,
             isSaving: false,
             statusMessage: () => 'Saved "${saved.name}".',
           ),
@@ -504,7 +623,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         return true;
       },
       onErr: (error) {
-        emit(
+        _update(
           latest.copyWith(
             isSaving: false,
             statusMessage: () => 'Save failed: ${error.message}',
@@ -519,6 +638,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   ///
   /// Returns what went wrong, or `null` once it is saved.
   Future<String?> addDeck(DeckList deck) async {
+    final player = _player;
     final result = await _repository.saveDeck(
       SaveDeckRequest(
         name: deck.name,
@@ -528,7 +648,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     );
     return result.fold<String?>(
       onOk: (saved) {
-        if (!isClosed) {
+        if (!isClosed && player == _player) {
           if (state case final DeckBuilderReady ready
               when !ready.decks.any((d) => d.id == saved.id)) {
             emit(ready.copyWith(decks: [...ready.decks, saved]));
@@ -541,7 +661,9 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   }
 
   /// Deletes the active saved deck (or discards an unsaved draft).
-  Future<bool> deleteActiveDeck() async {
+  Future<bool> deleteActiveDeck() => _track(_delete());
+
+  Future<bool> _delete() async {
     final current = state;
     if (current is! DeckBuilderReady || current.isSaving) {
       return false;
@@ -563,21 +685,20 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       return true;
     }
 
+    final player = _player;
     emit(current.copyWith(isSaving: true, statusMessage: () => null));
     final result = await _repository.deleteDeck(id);
-    if (isClosed) {
+    if (isClosed || player != _player) {
       return false;
     }
-    final latest = state is DeckBuilderReady
-        ? state as DeckBuilderReady
-        : current;
+    final latest = openDeck ?? current;
     return result.fold<bool>(
       onOk: (_) {
         final remaining = [
           for (final deck in latest.decks)
             if (deck.id != id) deck,
         ];
-        emit(
+        _update(
           _readyFromDecks(
             remaining,
             statusMessage: 'Deleted "$name".',
@@ -591,7 +712,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         return true;
       },
       onErr: (error) {
-        emit(
+        _update(
           latest.copyWith(
             isSaving: false,
             statusMessage: () => 'Delete failed: ${error.message}',

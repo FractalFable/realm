@@ -354,6 +354,61 @@ void main() {
     expect(meta.state.included.length, meta.state.decks.length);
   });
 
+  testWidgets('unsaved deck changes outlive a sign-in and new cards, and '
+      'signing out asks first', (tester) async {
+    Finder key(String name) => find.byKey(ValueKey(name));
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: _testDependencies(),
+        initialLocation: CorsairRoutes.auth,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final context = tester.element(key('corsair_shell_scaffold'));
+    DeckBuilderCubit decks() => context.read<DeckBuilderCubit>();
+    int cards() => (decks().state as DeckBuilderReady).totalMainDeckCards;
+
+    decks().removeCard('EX01-002');
+    await context.read<PlayerAuthCubit>().signIn(
+      email: 'captain@example.com',
+      password: 'fair winds ahead',
+    );
+    await tester.pumpAndSettle();
+    expect(cards(), 49);
+
+    final before = decks();
+    await context.read<CatalogCubit>().importPackJson(
+      jsonEncode(
+        CardPackManifest(
+          packId: 'ex02-custom',
+          name: 'Custom Skyfleet Pack',
+          version: '2.0.0',
+          cards: buildStarterPackManifest().cards,
+        ).toJson(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(decks(), isNot(same(before)));
+    expect(cards(), 49);
+
+    Future<void> signOut(String answer) async {
+      await tester.ensureVisible(key('corsair_profile_sign_out_button'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('corsair_profile_sign_out_button'));
+      await tester.pumpAndSettle();
+      await tester.tap(key(answer));
+      await tester.pumpAndSettle();
+    }
+
+    await signOut('corsair_decks_leave_cancel');
+    expect(find.byType(CorsairProfileScreen), findsOneWidget);
+    expect(cards(), 49);
+    // The next player does not get to see them.
+    await signOut('corsair_decks_leave_discard');
+    expect(find.byType(CorsairSignInScreen), findsOneWidget);
+    expect(cards(), 50);
+  });
+
   testWidgets('an invite link opens registration, then the profile', (
     tester,
   ) async {
