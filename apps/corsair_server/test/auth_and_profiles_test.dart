@@ -1,4 +1,5 @@
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_server/corsair_server.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/testing.dart';
 import 'package:test/test.dart';
@@ -153,7 +154,117 @@ void main() {
     expect(updated.valueOrNull?.avatarSeed, 42);
   });
 
-  test('inviteOnly mode refuses open player registration with 403', () async {
+  group('with an invite', () {
+    RegisterPlayerRequest player(String name, String? code) =>
+        RegisterPlayerRequest(
+          email: '$name@example.com',
+          password: testPassword,
+          handle: name,
+          inviteCode: code,
+        );
+
+    test('one player can register, once', () async {
+      final server = await openCorsairServer(
+        postgres,
+        registrationMode: .inviteOnly,
+      );
+      final [invite, other] = await server.database.invites.create(count: 2);
+      expect(invite.code, isNot(other.code));
+
+      final first = await server.openBrowser().call(
+        registerPlayer,
+        player('First', ' ${invite.code} '),
+      );
+      expect(first.valueOrNull?.email, 'first@example.com');
+
+      final second = await server.openBrowser().call(
+        registerPlayer,
+        player('Second', invite.code),
+      );
+      expect(second.errorOrNull?.code, ApiErrorCode.forbidden);
+      expect(second.errorOrNull?.fieldErrors['inviteCode'], 'invalid');
+
+      final withOther = await server.openBrowser().call(
+        registerPlayer,
+        player('Second', other.code),
+      );
+      expect(withOther.isOk, isTrue);
+    });
+
+    test('only one of two players at once can use it', () async {
+      final server = await openCorsairServer(
+        postgres,
+        registrationMode: .inviteOnly,
+      );
+      final [invite] = await server.database.invites.create();
+      final results = await Future.wait([
+        for (final name in ['Left', 'Right'])
+          server.openBrowser().call(registerPlayer, player(name, invite.code)),
+      ]);
+      expect(results.where((result) => result.isOk), hasLength(1));
+      expect(
+        [for (final result in results) ?result.errorOrNull?.code],
+        [ApiErrorCode.forbidden],
+      );
+    });
+
+    test('a refused registration keeps the invite', () async {
+      final server = await openCorsairServer(
+        postgres,
+        registrationMode: .inviteOnly,
+      );
+      final [first, second] = await server.database.invites.create(count: 2);
+      final browser = server.openBrowser();
+      await browser.call(registerPlayer, player('Taken', first.code));
+
+      final taken = await server.openBrowser().call(
+        registerPlayer,
+        player('Taken', second.code),
+      );
+      expect(taken.errorOrNull?.code, ApiErrorCode.conflict);
+      final again = await server.openBrowser().call(
+        registerPlayer,
+        player('Free', second.code),
+      );
+      expect(again.isOk, isTrue);
+    });
+
+    test('nobody can register after it ends', () async {
+      var now = DateTime.now();
+      final server = await openCorsairServer(
+        postgres,
+        registrationMode: .inviteOnly,
+        clock: () => now,
+      );
+      final [invite] = await server.database.invites.create();
+      now = now.add(PlayerInviteRepository.inviteLife);
+      final late = await server.openBrowser().call(
+        registerPlayer,
+        player('Late', invite.code),
+      );
+      expect(late.errorOrNull?.fieldErrors['inviteCode'], 'invalid');
+    });
+
+    test('a wrong code does not tell who has an account', () async {
+      final server = await openCorsairServer(
+        postgres,
+        registrationMode: .inviteOnly,
+      );
+      final [invite] = await server.database.invites.create();
+      await server.openBrowser().call(
+        registerPlayer,
+        player('Known', invite.code),
+      );
+      final known = await server.openBrowser().call(
+        registerPlayer,
+        player('Known', 'wrong'),
+      );
+      expect(known.errorOrNull?.code, ApiErrorCode.forbidden);
+      expect(known.errorOrNull?.fieldErrors.keys, ['inviteCode']);
+    });
+  });
+
+  test('inviteOnly mode refuses a player without an invite', () async {
     final server = await openCorsairServer(
       postgres,
       registrationMode: .inviteOnly,
@@ -169,5 +280,6 @@ void main() {
       ),
     );
     expect(res.errorOrNull?.code, ApiErrorCode.forbidden);
+    expect(res.errorOrNull?.fieldErrors['inviteCode'], 'required');
   });
 }

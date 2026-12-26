@@ -33,6 +33,10 @@ abstract final class CorsairRoutes {
   /// Sign-in and optional self-registration screen.
   static const String auth = '/auth';
 
+  /// Route pattern for creating an account with an invite. `corsair_server
+  /// invite` prints links to it.
+  static const String invitePattern = '/invite/:code';
+
   /// Signed-in player profile, ratings, and account controls.
   static const String profile = '/profile';
 
@@ -40,6 +44,8 @@ abstract final class CorsairRoutes {
   static String match(String matchId) =>
       '/match/${Uri.encodeComponent(matchId)}';
 }
+
+const _inviteBase = '/invite/';
 
 /// Top-level navigation destinations displayed in the adaptive app shell.
 enum CorsairTab {
@@ -111,6 +117,7 @@ enum CorsairTab {
       return .catalog;
     }
     if (location.startsWith(CorsairRoutes.auth) ||
+        location.startsWith(_inviteBase) ||
         location.startsWith(CorsairRoutes.profile)) {
       return .account;
     }

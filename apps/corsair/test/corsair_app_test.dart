@@ -259,6 +259,40 @@ void main() {
     expect(find.text('captain'), findsWidgets);
   });
 
+  testWidgets('an invite link opens registration, then the profile', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final auth = FakePlayerAuthRepository(
+      config: const CorsairConfigDto(registrationMode: .inviteOnly),
+    );
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: _testDependencies(authRepository: auth),
+        initialLocation: '/invite/code-1',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('code-1'), findsOneWidget);
+
+    Finder field(String name) =>
+        find.byKey(ValueKey('corsair_auth_${name}_field'));
+    await tester.enterText(field('email'), 'sailor@example.com');
+    await tester.enterText(field('handle'), 'Starboard');
+    await tester.enterText(field('password'), 'harbor-lantern-compass');
+    await tester.tap(find.byKey(const ValueKey('corsair_auth_submit_button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CorsairProfileScreen), findsOneWidget);
+
+    // Signing out does not offer the used invite again.
+    final context = tester.element(find.byType(CorsairProfileScreen));
+    await context.read<PlayerAuthCubit>().signOut();
+    await tester.pumpAndSettle();
+    expect(find.byType(CorsairSignInScreen), findsOneWidget);
+    expect(find.text('code-1'), findsNothing);
+  });
+
   testWidgets('importing a card pack updates shared CatalogCubit', (
     tester,
   ) async {

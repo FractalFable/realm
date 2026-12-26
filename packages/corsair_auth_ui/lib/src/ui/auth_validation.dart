@@ -25,6 +25,10 @@ String? validatePlayerHandle(String? value) {
   return null;
 }
 
+/// Validates that a player who needs an invite has entered its code.
+String? validateInviteCode(String? value) =>
+    (value ?? '').trim().isEmpty ? 'Enter the code from your invite.' : null;
+
 /// Validates a password against the `realm_auth` length policy (12–128 chars)
 /// and, when [isRegistration] is true, checks common-password rules as well.
 String? validatePlayerPassword(

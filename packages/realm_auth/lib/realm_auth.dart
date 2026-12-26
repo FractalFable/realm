@@ -2,7 +2,7 @@
 library;
 
 export 'src/crypto/password_hasher.dart';
-export 'src/crypto/secret_token.dart' show hashSecretToken;
+export 'src/crypto/secret_token.dart' show hashSecretToken, newSecretToken;
 export 'src/db/auth_migrations.dart';
 export 'src/http/auth_endpoints.dart';
 export 'src/repositories/auth_repository.dart';

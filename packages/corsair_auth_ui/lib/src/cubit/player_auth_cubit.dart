@@ -92,20 +92,28 @@ class PlayerAuthCubit extends Cubit<PlayerAuthState> {
     }
   }
 
-  /// Registers a new player account when [RegistrationMode.open] is active and
-  /// loads their initial profile.
+  /// Registers a new player account and loads their initial profile.
+  ///
+  /// [inviteCode] is needed, and sent, only while [RegistrationMode.inviteOnly]
+  /// is active.
   Future<void> register({
     required String email,
     required String password,
     required String handle,
+    String? inviteCode,
   }) async {
     final turn = ++_turn;
     final config = _currentConfig;
-    if (config.registrationMode != .open) {
+    final invite = switch (config.registrationMode) {
+      .open => null,
+      .inviteOnly => inviteCode?.trim() ?? '',
+    };
+    if (invite != null && invite.isEmpty) {
       emit(
         PlayerAuthSignedOut(
           config: config,
-          errorMessage: 'Registration is invite-only on this server.',
+          errorMessage:
+              'You need an invite to create an account on this server.',
         ),
       );
       return;
@@ -119,6 +127,7 @@ class PlayerAuthCubit extends Cubit<PlayerAuthState> {
       email: normalizedEmail,
       password: password,
       handle: trimmedHandle,
+      inviteCode: invite,
     );
     if (_isStale(turn)) {
       return;

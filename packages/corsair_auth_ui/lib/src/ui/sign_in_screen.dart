@@ -12,18 +12,20 @@ import 'auth_validation.dart';
 
 /// Responsive sign-in and optional self-registration screen for Corsair.
 ///
-/// Expects a [PlayerAuthCubit] above it in the widget tree. When the server's
-/// [CorsairConfigDto.registrationMode] is [RegistrationMode.open], players can
-/// toggle between Sign In and Create Account; otherwise an invite-only notice
-/// is shown and registration is disabled.
+/// Expects a [PlayerAuthCubit] above it in the widget tree. Players can toggle
+/// between Sign In and Create Account. While the server's
+/// [CorsairConfigDto.registrationMode] is [RegistrationMode.inviteOnly], a
+/// notice says so, and creating an account also asks for an invite code.
 class CorsairSignInScreen extends StatefulWidget {
   /// Creates a Corsair sign-in screen.
   ///
-  /// Pass [onContinueSolo] to show an optional "Play Solo Offline" button.
+  /// Pass [onContinueSolo] to show an optional "Play Solo Offline" button, and
+  /// [inviteCode] to start with creating an account.
   const CorsairSignInScreen({
     super.key,
     this.onContinueSolo,
     this.title = 'Corsair',
+    this.inviteCode,
   });
 
   /// Invoked when the player chooses to continue in solo offline mode.
@@ -31,6 +33,9 @@ class CorsairSignInScreen extends StatefulWidget {
 
   /// Heading displayed at the top of the card.
   final String title;
+
+  /// The code from the invite link that the player opened, if any.
+  final String? inviteCode;
 
   @override
   State<CorsairSignInScreen> createState() => _CorsairSignInScreenState();
@@ -41,11 +46,13 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
   final _emailController = TextEditingController();
   final _handleController = TextEditingController();
   final _passwordController = TextEditingController();
+  late final _inviteController = TextEditingController(text: widget.inviteCode);
   final _emailFocus = FocusNode();
   final _handleFocus = FocusNode();
+  final _inviteFocus = FocusNode();
   final _passwordFocus = FocusNode();
 
-  bool _createAccountMode = false;
+  late bool _createAccountMode = widget.inviteCode != null;
   bool _passwordVisible = false;
 
   @override
@@ -53,8 +60,10 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
     _emailController.dispose();
     _handleController.dispose();
     _passwordController.dispose();
+    _inviteController.dispose();
     _emailFocus.dispose();
     _handleFocus.dispose();
+    _inviteFocus.dispose();
     _passwordFocus.dispose();
     super.dispose();
   }
@@ -71,18 +80,17 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
   }
 
   void _submit(PlayerAuthSignedOut state) {
-    final isRegistering =
-        _createAccountMode && state.config.registrationMode == .open;
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
     final cubit = context.read<PlayerAuthCubit>();
-    if (isRegistering) {
+    if (_createAccountMode) {
       unawaited(
         cubit.register(
           email: _emailController.text,
           password: _passwordController.text,
           handle: _handleController.text,
+          inviteCode: _inviteController.text,
         ),
       );
     } else {
@@ -161,8 +169,8 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
 
   Widget _buildForm(BuildContext context, PlayerAuthSignedOut state) {
     final colors = context.colors;
-    final registrationOpen = state.config.registrationMode == .open;
-    final isRegistering = registrationOpen && _createAccountMode;
+    final needsInvite = state.config.registrationMode == .inviteOnly;
+    final isRegistering = _createAccountMode;
     final isBusy = state.busy;
 
     return AutofillGroup(
@@ -188,14 +196,13 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
               style: context.texts.body,
               textAlign: .center,
             ),
-            if (registrationOpen)
-              _ModeToggle(
-                isRegistering: isRegistering,
-                enabled: !isBusy,
-                onSelectSignIn: () => _setMode(createAccount: false),
-                onSelectRegister: () => _setMode(createAccount: true),
-              )
-            else
+            _ModeToggle(
+              isRegistering: isRegistering,
+              enabled: !isBusy,
+              onSelectSignIn: () => _setMode(createAccount: false),
+              onSelectRegister: () => _setMode(createAccount: true),
+            ),
+            if (needsInvite)
               DecoratedBox(
                 key: const ValueKey('corsair_auth_invite_only_note'),
                 decoration: BoxDecoration(
@@ -211,9 +218,8 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
                       Icon(RealmIcons.lock, color: colors.ink, size: 20),
                       Expanded(
                         child: Text(
-                          'New accounts are invite-only on this server. '
-                          'Sign in with an invited account or contact your '
-                          'server operator.',
+                          'New accounts need an invite from whoever runs '
+                          'this server. Each invite works once.',
                           style: context.texts.small.copyWith(
                             color: colors.ink,
                           ),
@@ -221,6 +227,26 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
                       ),
                     ],
                   ),
+                ),
+              ),
+            if (isRegistering && needsInvite)
+              Semantics(
+                identifier: 'corsair_auth_invite_field',
+                label: 'Invite code',
+                child: RealmTextField(
+                  key: const ValueKey('corsair_auth_invite_field'),
+                  controller: _inviteController,
+                  focusNode: _inviteFocus,
+                  enabled: !isBusy,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textInputAction: .next,
+                  validator: validateInviteCode,
+                  onChanged: (_) =>
+                      context.read<PlayerAuthCubit>().clearMessages(),
+                  onSubmitted: (_) => _emailFocus.requestFocus(),
+                  label: 'Invite code',
+                  helper: 'The last part of your invite link',
                 ),
               ),
             Semantics(

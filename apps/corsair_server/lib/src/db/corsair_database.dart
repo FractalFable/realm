@@ -6,6 +6,7 @@ import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 
+import '../auth/player_invite_repository.dart';
 import '../auth/player_registration_service.dart';
 import '../config/corsair_server_config.dart';
 import '../decks/deck_repository.dart';
@@ -121,10 +122,17 @@ final class CorsairDatabase._(
     clock: _clock,
   );
 
-  /// Handles open player self-registration when enabled.
+  /// Invites for new players while registration is invite-only.
+  late final PlayerInviteRepository invites = PlayerInviteRepository(
+    _pool,
+    clock: _clock,
+  );
+
+  /// Registers new players, with an invite where one is needed.
   late final PlayerRegistrationService registration = PlayerRegistrationService(
     _pool,
     _authRepository,
+    invites,
     registrationMode: _config.registrationMode,
     hasher: _hasher,
     hashes: _hashes,

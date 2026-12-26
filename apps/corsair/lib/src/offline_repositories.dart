@@ -210,7 +210,13 @@ final class const OfflineFallbackAuthRepository({
     required String email,
     required String password,
     required String handle,
-  }) => remote.register(email: email, password: password, handle: handle);
+    String? inviteCode,
+  }) => remote.register(
+    email: email,
+    password: password,
+    handle: handle,
+    inviteCode: inviteCode,
+  );
 
   @override
   Future<ApiResult<EmptyPayload>> signOut() => remote.signOut();

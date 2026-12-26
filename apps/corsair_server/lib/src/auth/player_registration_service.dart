@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -7,6 +6,8 @@ import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
+
+import 'player_invite_repository.dart';
 
 /// Validates and normalizes a player display handle (3-24 characters).
 String? normalizeHandle(String input) {
@@ -22,13 +23,15 @@ String? normalizeHandle(String input) {
 
 final _handlePattern = RegExp(r'^[A-Za-z0-9 _-]+$');
 
-/// Self-registration service for open Corsair servers.
+/// Registers new players: anyone if [registrationMode] is open, otherwise only
+/// people with an invite.
 ///
 /// Atomically creates a `realm_auth` member account plus its `player_profiles`
 /// row, then issues a fresh session and device token.
 class PlayerRegistrationService(
   final Pool<void> _pool,
-  final AuthRepository _authRepository, {
+  final AuthRepository _authRepository,
+  final PlayerInviteRepository _invites, {
   required final RegistrationMode registrationMode,
   final PasswordHasher hasher = const PasswordHasher(),
   HashQueue? hashes,
@@ -43,20 +46,23 @@ class PlayerRegistrationService(
   late final AttemptLimiter _attempts = AttemptLimiter(clock: clock);
 
   /// Registers a new member account and starts its first session.
+  ///
+  /// [inviteCode] counts only while registration is invite-only. It is used up
+  /// together with creating the account, so a refused attempt keeps it.
   Future<ApiResult<NewSession>> register({
     required String email,
     required String password,
     required String handle,
     required String client,
+    String? inviteCode,
     String? deviceToken,
   }) async {
-    if (registrationMode != .open) {
-      return Err(
-        ApiError(
-          code: .forbidden,
-          message: 'Open registration is disabled on this server.',
-        ),
-      );
+    final invite = switch (registrationMode) {
+      .open => null,
+      .inviteOnly => inviteCode?.trim() ?? '',
+    };
+    if (invite != null && invite.isEmpty) {
+      return Err(_inviteNeeded);
     }
 
     if (!_perAddress.allowKey(client)) {
@@ -65,6 +71,12 @@ class PlayerRegistrationService(
     final attempt = _attempts.begin('register $client');
     if (attempt == null) {
       return Err(_tooMany);
+    }
+
+    // Before everything else, so that nobody without an invite can find out
+    // who plays here, or keep the server busy with hashing.
+    if (invite != null && !await _invites.isValid(invite)) {
+      return Err(_inviteEnded);
     }
 
     final normalizedEmail = normalizeEmail(email);
@@ -108,6 +120,9 @@ class PlayerRegistrationService(
     final Account created;
     try {
       created = await _pool.runTx((tx) async {
+        if (invite != null && !await _invites.use(tx, invite)) {
+          throw const _InviteEndedException();
+        }
         final accountRows = await tx.execute(
           Sql.named('''
 INSERT INTO accounts (email, role, password_hash)
@@ -144,6 +159,8 @@ RETURNING account_id'''),
           isDisabled: false,
         );
       });
+    } on _InviteEndedException {
+      return Err(_inviteEnded);
     } on _ConflictError catch (e) {
       return Err(
         ApiError(
@@ -156,7 +173,7 @@ RETURNING account_id'''),
 
     final now = clock();
     final device = await _resolveDevice(deviceToken, now);
-    final sessionToken = _newSecretToken();
+    final sessionToken = newSecretToken();
     final idHash = hashSecretToken(sessionToken);
     final started = await _authRepository.createSession(
       created,
@@ -180,24 +197,32 @@ RETURNING account_id'''),
 
   Future<String> _resolveDevice(String? deviceToken, DateTime now) async {
     if (deviceToken == null) {
-      return _newSecretToken();
+      return newSecretToken();
     }
     final accounts = await _authRepository.accountsOnDevice(
       hashSecretToken(deviceToken),
       now,
     );
-    return accounts.isEmpty ? _newSecretToken() : deviceToken;
+    return accounts.isEmpty ? newSecretToken() : deviceToken;
   }
-}
-
-String _newSecretToken() {
-  final random = Random.secure();
-  final bytes = List<int>.generate(32, (_) => random.nextInt(256));
-  return base64Url.encode(bytes).replaceAll('=', '');
 }
 
 class const _ConflictError(final String field, final String message)
     implements Exception;
+
+class const _InviteEndedException() implements Exception;
+
+final _inviteNeeded = ApiError(
+  code: .forbidden,
+  message: 'You need an invite to create an account on this server.',
+  fieldErrors: const {'inviteCode': 'required'},
+);
+
+final _inviteEnded = ApiError(
+  code: .forbidden,
+  message: 'This invite was used already or has expired. Ask for a new one.',
+  fieldErrors: const {'inviteCode': 'invalid'},
+);
 
 final _tooMany = ApiError(
   code: .rateLimited,

@@ -17,7 +17,8 @@ Players open `https://<DOMAIN>/`. All REST API calls and real-time match WebSock
 
 Settings live in `.env` (non-secret) and `secrets/` (mounted into containers under `/run/secrets/` via [`compose.yaml`](compose.yaml)):
 
-- **`CORSAIR_REGISTRATION_MODE`**: `open` (default) allows public player sign-ups; `inviteOnly` restricts registration to operator-issued invite codes.
+- **`CORSAIR_REGISTRATION_MODE`**: `open` (default) lets anyone create an account; with `inviteOnly`, each new player needs an invite link. Players who have an account do not notice the difference.
+- **Invite links**: `docker compose exec corsair_server /app/bin/corsair_server invite` prints a link that lets one new player create an account, once, within 7 days. `invite 5` prints five. Send each link only to the person it is for.
 - **`CORSAIR_CARD_PACK_URL`**: optional HTTPS URL to an operator-configured external card catalog manifest JSON. Leave empty to serve the built-in neutral starter card pack.
 - **External card artwork CDN & CSP**: by default, [`Caddyfile`](Caddyfile) enforces a strict `Content-Security-Policy` that allows only same-origin resources (`'self'`) and same-origin WebSockets (`wss://{$DOMAIN}`). You have two ways to serve custom card artwork or branding:
   1. **Self-hosted (recommended, no CSP change)**: place files in `branding/`, run `chmod -R a+rX branding`, and point your pack's `imageBaseUrl` or logo at `https://<DOMAIN>/branding/`.
@@ -87,7 +88,7 @@ You need the backup file and your copies of `realm_master_key`, `.env`, and `bra
 ## After a restore
 
 - Sign in at `https://<DOMAIN>/` with the same email and password as before, and look at your decks and replays.
-- Everything after the backup is missing: accounts, decks, and matches, and what those matches did to the ratings. Passwords changed since then are the old ones again.
+- Everything after the backup is missing: accounts, decks, and matches, and what those matches did to the ratings. Passwords changed since then are the old ones again. An invite link that was used since then works again until its 7 days are over.
 - Matches that were being played at the time of the backup are open again, at the move they had reached. Until such a match ends, its players cannot start another one. Either of them can open it and concede. Who opens it and then leaves for 90 seconds loses it, but nobody loses it by never opening it.
 - The queue for casual and ranked matches is empty, so players who waited in it have to look for a match again. Rooms that waited for a guest are open again, and close 30 minutes after they were created.
 

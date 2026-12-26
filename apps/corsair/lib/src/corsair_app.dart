@@ -128,6 +128,14 @@ class _CorsairAppState extends State<CorsairApp> {
             ),
           ),
           GoRoute(
+            path: CorsairRoutes.invitePattern,
+            builder: (_, state) => _AccountTabView(
+              title: _branding.name,
+              onContinueSolo: _openSoloPlay,
+              inviteCode: state.pathParameters['code'],
+            ),
+          ),
+          GoRoute(
             path: CorsairRoutes.profile,
             builder: (_, _) => _AccountTabView(
               title: _branding.name,
@@ -288,6 +296,12 @@ class _CorsairAppState extends State<CorsairApp> {
       return;
     }
     _lastSignedInAccountId = nextAccountId;
+    if (isSignedIn &&
+        _router.routerDelegate.currentConfiguration.fullPath ==
+            CorsairRoutes.invitePattern) {
+      // The invite is used up, so signing out should not lead back to it.
+      _router.go(CorsairRoutes.profile);
+    }
     unawaited(_deckBuilderCubit.load());
     unawaited(_lobbyCubit.load());
   }
@@ -643,10 +657,15 @@ class _DecksTabView extends StatelessWidget {
 }
 
 class _AccountTabView extends StatelessWidget {
-  const _AccountTabView({required this.title, required this.onContinueSolo});
+  const _AccountTabView({
+    required this.title,
+    required this.onContinueSolo,
+    this.inviteCode,
+  });
 
   final String title;
   final VoidCallback onContinueSolo;
+  final String? inviteCode;
 
   @override
   Widget build(BuildContext context) =>
@@ -660,6 +679,8 @@ class _AccountTabView extends StatelessWidget {
           ),
           PlayerAuthSignedIn() => const CorsairProfileScreen(),
           PlayerAuthSignedOut() => CorsairSignInScreen(
+            key: ValueKey(inviteCode),
+            inviteCode: inviteCode,
             title: title,
             onContinueSolo: onContinueSolo,
           ),

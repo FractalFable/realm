@@ -19,6 +19,7 @@ void registerPlayerAuthEndpoints(
       email: body.email,
       password: body.password,
       handle: body.handle,
+      inviteCode: body.inviteCode,
       client: addresses.clientKey(request),
       deviceToken: _cookie(request, _deviceCookie),
     );
