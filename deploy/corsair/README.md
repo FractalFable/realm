@@ -6,7 +6,7 @@ One server runs a self-hosted Corsair instance: Caddy (HTTPS, the Flutter Web ap
 
 You need a Linux server with Docker 27 or newer, about 4 GB of memory for the build (2 GB is enough to run it), ports 80 and 443 open, and a domain whose DNS points at the server.
 
-1. Clone the repository and run `./init.sh`. It creates `.env` (from [`.env.example`](.env.example)), `branding/`, and random passwords and keys in `secrets/`. Neither `.env` nor `secrets/` is ever committed. Copy `secrets/realm_master_key` to a safe place that is not where the backups go: it encrypts server-side secrets (see [Config, Branding & BYOK Secrets](../../docs/CONFIG_AND_SECRETS.md)), and without it a restored backup cannot read them.
+1. Clone the repository and run `./init.sh`. It creates `.env` (from [`.env.example`](.env.example)), `branding/`, and random passwords and keys in `secrets/`. Neither `.env` nor `secrets/` is ever committed. Copy `secrets/realm_master_key` to a safe place that is not where the backups go: it is for encrypting server-side secrets (see [Config, Branding & BYOK Secrets](../../docs/CONFIG_AND_SECRETS.md)). Corsair stores none yet, but once it does, a restored backup needs this key. (To move here from another server, follow [Restore on a new server](#restore-on-a-new-server) instead.)
 2. Set `DOMAIN` in `.env`, and optionally adjust `CORSAIR_REGISTRATION_MODE` or `CORSAIR_CARD_PACK_URL`.
 3. `docker compose up --detach --build --wait`. The first build takes several minutes. Caddy obtains the HTTPS certificate automatically.
 4. `docker compose exec backup sh /backup.sh now`, because the first daily backup runs before players have created accounts, decks, or matches.
@@ -40,24 +40,56 @@ docker compose pull postgres
 docker compose up --detach --wait --force-recreate
 ```
 
-The server applies database migrations automatically on startup. To roll back to an older version after a migration, also restore the backup taken before the update.
-
-## Backups
-
-- Every day a custom-format dump goes to `BACKUP_DIR`. Files older than `BACKUP_KEEP_DAYS` are deleted only after a new backup succeeds. `docker compose ps` marks `backup` as unhealthy when the newest daily backup is more than 26 hours old.
-- **Copy the backup folder to another machine every day**, for example with `rclone` or `restic`. A backup on the same disk does not survive losing the server.
-- Backup dumps hold user accounts, password hashes, decks, and match replays unencrypted. Keep off-host copies private.
-- `.env`, `secrets/`, and `branding/` are not included in database dumps. On a new server, run `./init.sh`, then restore your copies of `secrets/realm_master_key` and `branding/`.
-
-Restore a backup on this server or a new one (copy the dump into `BACKUP_DIR` first):
+The server applies database migrations automatically on startup. An older version may not work with the database any more, so to go back, also restore the backup from before the update:
 
 ```bash
 docker compose stop corsair_server
 docker compose run --rm backup restore corsair-2026-01-31T040000Z.dump
-docker compose start corsair_server
+git checkout <the commit from before, which git reflog lists>
+docker compose up --detach --build --wait
 ```
 
-This replaces everything in the database. Existing data is saved first as `before-restore-….dump`. If the database is too damaged for that, pass `--discard` after the file name.
+Then see [After a restore](#after-a-restore). Run `git switch develop` before the next update.
+
+## Backups
+
+- Every day a custom-format dump goes to `BACKUP_DIR`. Files older than `BACKUP_KEEP_DAYS` are deleted, but only after a new backup succeeds, and never the newest ones, as many as that number. `docker compose ps` marks `backup` as unhealthy when the newest daily backup is more than 26 hours old.
+- **Copy the backup folder to another machine every day**, for example with `rclone` or `restic`. A backup on the same disk does not survive losing the server.
+- Backup dumps hold user accounts, password hashes, decks, and match replays unencrypted. Keep off-host copies private.
+- They hold the whole database. **Not in them, so keep your own copies**: `secrets/realm_master_key` (apart from the backups), `.env`, and `branding/`.
+
+## Restore on the same server
+
+Use the name of a file in `BACKUP_DIR`:
+
+```bash
+docker compose stop corsair_server
+docker compose run --rm backup restore corsair-2026-01-31T040000Z.dump
+docker compose up --detach --wait
+```
+
+This replaces everything in the database. Existing data is saved first as `before-restore-….dump`. If the database is too damaged for that, pass `--discard` after the file name. Then see [After a restore](#after-a-restore).
+
+## Restore on a new server
+
+You need the backup file and your copies of `realm_master_key`, `.env`, and `branding/`. A backup from an older version is fine.
+
+1. Install Docker, point the domain's DNS at the new server, and clone the repository, as under [Install](#install). If you changed [`Caddyfile`](Caddyfile), change it here too.
+2. Put `.env` and `branding/` in this folder, `deploy/corsair`. Without your old `.env`, set `DOMAIN` and the rest again after the next step.
+3. `./init.sh /path/to/realm_master_key`. If the key is lost, run `./init.sh` alone: players, decks, and matches do not need it.
+4. Put the backup file in `BACKUP_DIR`: `mkdir -p backups`, then copy it there.
+5. Restore it, and start everything. The first build takes several minutes.
+   ```bash
+   docker compose run --rm backup restore corsair-2026-01-31T040000Z.dump
+   docker compose up --detach --build --wait
+   ```
+
+## After a restore
+
+- Sign in at `https://<DOMAIN>/` with the same email and password as before, and look at your decks and replays.
+- Everything after the backup is missing: accounts, decks, and matches, and what those matches did to the ratings. Passwords changed since then are the old ones again.
+- Matches that were being played at the time of the backup are open again, at the move they had reached. Until such a match ends, its players cannot start another one. Either of them can open it and concede. Who opens it and then leaves for 90 seconds loses it, but nobody loses it by never opening it.
+- The queue for casual and ranked matches is empty, so players who waited in it have to look for a match again. Rooms that waited for a guest are open again, and close 30 minutes after they were created.
 
 ## Problems
 
@@ -69,4 +101,4 @@ This replaces everything in the database. Existing data is saved first as `befor
 
 ## Changing this folder
 
-Everything under `deploy/` is Tier 4 (see [Code Review Policy](../../docs/REVIEW_POLICY.md)). Validate changes with `docker compose config` and `caddy validate` before shipping.
+Everything under `deploy/` is Tier 4 (see [Code Review Policy](../../docs/REVIEW_POLICY.md)). [`./scripts/test_deploy_corsair.sh`](../../scripts/test_deploy_corsair.sh) installs everything, plays a match in a real browser, and restores a backup on the same server and on a new one; CI runs it when this folder changes. It uses ports 80 and 443 and refuses to run where Corsair is installed.
