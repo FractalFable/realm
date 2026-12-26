@@ -276,7 +276,13 @@ void main() {
         LearningPath(
           id: id,
           deck: buildStarterDeck(.red),
-          upgrades: [if (rivals.isNotEmpty) trade('EX01-010', 'EX01-009')],
+          upgrades: [
+            if (rivals.isNotEmpty)
+              LearningUpgrade(
+                cards: const [DeckEntry(cardId: 'EX01-014', count: 2)],
+                replaces: const [DeckEntry(cardId: 'EX01-009', count: 2)],
+              ),
+          ],
           rivals: rivals,
         );
     CardPackManifest parse(List<Object?> learning) => CardPackManifest.parse(
