@@ -1,5 +1,6 @@
 import 'package:realm_protocol/realm_protocol.dart';
 
+import 'bill_discounts.dart';
 import 'bills.dart';
 import 'paid_bills.dart';
 
@@ -116,6 +117,26 @@ const getPaidBills = Endpoint<PaidBillsRequest, PaidBillsDto>.post(
   decodeResponse: PaidBillsDto.fromJson,
   encodeResponse: _encodePaid,
 );
+
+/// Makes lines of an open bill cost less. Everyone who works here can.
+///
+/// If nothing is due then, the bill closes: at once if guests have paid for the
+/// rest, else as soon as everything is served. One that cost nothing stays
+/// closed, because it has no payment to undo.
+///
+/// It is refused as a [ApiErrorCode.conflict] with a field error: `items` if the
+/// bill has changed since then, `bill` if it is closed, and `payments` if guests
+/// have already paid more than it would come to.
+const discountBill = Endpoint<DiscountBillRequest, EmptyPayload>.post(
+  '/api/v1/bills/discount',
+  decodeRequest: DiscountBillRequest.fromJson,
+  encodeRequest: _encodeDiscount,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
+Map<String, Object?> _encodeDiscount(DiscountBillRequest value) =>
+    value.toJson();
 
 Map<String, Object?> _encodeRefund(RefundPaymentRequest value) =>
     value.toJson();

@@ -396,7 +396,8 @@ SELECT o.id::text, o.number, o.status, o.note::text, o.placed_at,
   o.table_name::text, o.table_zone::text, b.currency_code,
   l.name, l.quantity, l.unit_price_minor_units, b.id::text, l.options,
   b.is_takeaway, coalesce(p.display_name::text, a.email), l.position,
-  $_removed, l.full_price_minor_units
+  $_removed, l.full_price_minor_units, l.percent_off,
+  l.ordered_price_minor_units
 FROM (SELECT * FROM orders WHERE $where) o
 JOIN bills b ON b.id = o.bill_id
 LEFT JOIN accounts a ON a.id = o.taken_by
@@ -427,6 +428,11 @@ ORDER BY o.number, l.position'''),
           unitPrice: money(row[10]! as int),
           options: optionNames(row[12]),
           fullPrice: switch (row[17]) {
+            final int price => money(price),
+            _ => null,
+          },
+          percentOff: row[18] as int?,
+          orderedPrice: switch (row[19]) {
             final int price => money(price),
             _ => null,
           },
