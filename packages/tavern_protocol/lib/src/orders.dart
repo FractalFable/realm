@@ -215,6 +215,9 @@ class const OrderLineDto({
   /// What the guest picked, in the order of the menu.
   final List<LocalizedText> options = const [],
 
+  /// What [unitPrice] would be without a discount, or `null` if there is none.
+  final Money? fullPrice,
+
   /// Which line of its order this is, for [RemoveOrderItemRequest]. It stays the
   /// same when other lines go away. `null` for what is not on the order.
   final int? position,
@@ -225,6 +228,10 @@ class const OrderLineDto({
     quantity: field(json, 'quantity'),
     unitPrice: Money.fromJson(field(json, 'unitPrice')),
     options: listFieldOrEmpty(json, 'options', LocalizedText.fromJson),
+    fullPrice: switch (field<Map<String, Object?>?>(json, 'fullPrice')) {
+      null => null,
+      final price => Money.fromJson(price),
+    },
     position: field(json, 'position'),
   );
 
@@ -234,6 +241,7 @@ class const OrderLineDto({
     'quantity': quantity,
     'unitPrice': unitPrice.toJson(),
     'options': [for (final option in options) option.toJson()],
+    'fullPrice': ?fullPrice?.toJson(),
     'position': ?position,
   };
 
@@ -243,12 +251,19 @@ class const OrderLineDto({
       other.name == name &&
       other.quantity == quantity &&
       other.unitPrice == unitPrice &&
+      other.fullPrice == fullPrice &&
       other.position == position &&
       listEquals(other.options, options);
 
   @override
-  int get hashCode =>
-      Object.hash(name, quantity, unitPrice, position, Object.hashAll(options));
+  int get hashCode => Object.hash(
+    name,
+    quantity,
+    unitPrice,
+    fullPrice,
+    position,
+    Object.hashAll(options),
+  );
 }
 
 /// An order, as staff and the guest who placed it see it.

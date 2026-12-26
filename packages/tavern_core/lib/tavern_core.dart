@@ -12,6 +12,7 @@ export 'src/bill_rules.dart';
 export 'src/branding_rules.dart';
 export 'src/cash_report_rules.dart';
 export 'src/checklist_rules.dart';
+export 'src/discount_rules.dart';
 export 'src/display_name.dart';
 export 'src/event_rules.dart';
 export 'src/fiscal.dart';

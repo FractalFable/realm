@@ -25,9 +25,9 @@ class CartItem {
     for (final option in options) option.id,
   ].join('+');
 
-  /// What one piece costs, with its options.
+  /// What one piece costs now, with its options.
   Money get price =>
-      options.fold(item.price, (sum, option) => sum + option.price);
+      options.fold(item.currentPrice, (sum, option) => sum + option.price);
 
   @override
   bool operator ==(Object other) =>

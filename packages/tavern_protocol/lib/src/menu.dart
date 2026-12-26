@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 import 'package:tavern_core/tavern_core.dart';
 
+import 'happy_hours.dart';
 import 'json_fields.dart';
 import 'menu_options.dart';
 
@@ -10,7 +11,13 @@ class const MenuItemDto._({
   required final String id,
   required final LocalizedText name,
   required final LocalizedText? description,
+
+  /// What it costs outside happy hours, before options.
   required final Money price,
+
+  /// What it costs instead while a happy hour is on, or `null`. The server says
+  /// so, and [currentPrice] is what guests pay.
+  required final Money? priceNow,
   required final Set<Allergen> allergens,
   required final bool isAvailable,
 
@@ -27,9 +34,16 @@ class const MenuItemDto._({
     Set<Allergen> allergens = const {},
     bool isAvailable = true,
     List<String> optionGroupIds = const [],
+    Money? priceNow,
   }) {
     if (price.minorUnits < 0) {
       throw ArgumentError.value(price, 'price', 'Must not be negative.');
+    }
+    if (priceNow != null &&
+        (priceNow.minorUnits < 0 ||
+            priceNow.minorUnits >= price.minorUnits ||
+            priceNow.currencyCode != price.currencyCode)) {
+      throw ArgumentError.value(priceNow, 'priceNow', 'Must be a lower price.');
     }
     if (optionGroupIds.toSet().length != optionGroupIds.length) {
       throw ArgumentError('Name each group once.', 'optionGroupIds');
@@ -39,6 +53,7 @@ class const MenuItemDto._({
       name: name,
       description: description,
       price: price,
+      priceNow: priceNow,
       allergens: Set.unmodifiable(allergens),
       isAvailable: isAvailable,
       optionGroupIds: List.unmodifiable(optionGroupIds),
@@ -54,10 +69,17 @@ class const MenuItemDto._({
       final text => LocalizedText.fromJson(text),
     },
     price: Money.fromJson(field(json, 'price')),
+    priceNow: switch (field<Map<String, Object?>?>(json, 'priceNow')) {
+      null => null,
+      final price => Money.fromJson(price),
+    },
     allergens: listField(json, 'allergens', Allergen.fromName).toSet(),
     isAvailable: field(json, 'isAvailable'),
     optionGroupIds: listFieldOrEmpty(json, 'optionGroupIds', _same),
   );
+
+  /// What it costs now, before options.
+  Money get currentPrice => priceNow ?? price;
 
   /// Serializes this item to JSON, with allergens in legal order.
   Map<String, Object?> toJson() => {
@@ -65,6 +87,7 @@ class const MenuItemDto._({
     'name': name.toJson(),
     'description': ?description?.toJson(),
     'price': price.toJson(),
+    'priceNow': ?priceNow?.toJson(),
     'allergens': [
       for (final allergen in Allergen.values)
         if (allergens.contains(allergen)) allergen.name,
@@ -82,11 +105,13 @@ class const MenuItemDto._({
     Set<Allergen>? allergens,
     bool? isAvailable,
     List<String>? optionGroupIds,
+    Money? Function()? priceNow,
   }) => MenuItemDto(
     id: id ?? this.id,
     name: name ?? this.name,
     description: description ?? this.description,
     price: price ?? this.price,
+    priceNow: priceNow == null ? this.priceNow : priceNow(),
     allergens: allergens ?? this.allergens,
     isAvailable: isAvailable ?? this.isAvailable,
     optionGroupIds: optionGroupIds ?? this.optionGroupIds,
@@ -100,6 +125,7 @@ class const MenuItemDto._({
           other.name == name &&
           other.description == description &&
           other.price == price &&
+          other.priceNow == priceNow &&
           other.allergens.length == allergens.length &&
           other.allergens.containsAll(allergens) &&
           other.isAvailable == isAvailable &&
@@ -111,6 +137,7 @@ class const MenuItemDto._({
     name,
     description,
     price,
+    priceNow,
     Object.hashAllUnordered(allergens),
     isAvailable,
     Object.hashAll(optionGroupIds),
@@ -267,6 +294,22 @@ class const MenuDto._({
   /// everything that they would have to choose from.
   bool canOrder(MenuItemDto item) =>
       item.isAvailable && groupsOf(item).every((group) => group.isAnswerable);
+
+  /// This menu while [happyHours] are on, and no others.
+  MenuDto during(Iterable<HappyHourDto> happyHours) => MenuDto(
+    categories: [
+      for (final category in categories)
+        category.copyWith(
+          items: [
+            for (final item in category.items)
+              item.copyWith(
+                priceNow: () => happyHours.priceNow(category.id, item.price),
+              ),
+          ],
+        ),
+    ],
+    optionGroups: optionGroups,
+  );
 
   /// This menu for a venue that does not use options.
   MenuDto withoutOptions() => MenuDto(
