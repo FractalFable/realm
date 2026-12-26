@@ -5,7 +5,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:tavern_activity/src/ui/activity_strings.dart';
 import 'package:tavern_activity/tavern_activity.dart';
+import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../sample_activity.dart';
 
@@ -17,6 +19,7 @@ void main() {
     () => repository = FakeActivityRepository(
       entries: sampleEntries(),
       people: people,
+      pageSize: 100, // All of them.
     ),
   );
 
@@ -64,7 +67,7 @@ void main() {
   }
 
   testWidgets('says who did what, and what it cost', (tester) async {
-    await pump(tester, size: const Size(800, 6000));
+    await pump(tester, size: const Size(800, 9000));
     for (final text in [
       ...['Today', 'Yesterday', '20% off 5 items', '-€4.40'],
       ...['Discount taken back: 2 × Lager', '+€0.76', 'Removed 1 × Lager'],
@@ -89,25 +92,55 @@ void main() {
       ...['Mon, Fri, 17:00–19:00, the whole menu'],
       ...['Mon, Fri, 17:00–19:00, some categories'],
       'Happy hour deleted: 50% off',
+      ...['Turned on: Takeaway', 'Changed: time zone', 'Turned off: Quiz'],
+      ...['Changed: Weather forecast', 'Changed: place, weather service'],
+      'Branding changed: Example Venue',
+      ...['Before: Example Bar', 'Changed: color, tagline'],
+      ...['Branding changed: Example Bar', 'Changed: name, color'],
+      ...['New logo', 'Logo removed', 'Floor plan changed'],
+      'Opening hours of the normal week changed',
+      'Opening hours of special days changed',
+      ...[
+        'Table added: 12, Terrace',
+        'Table changed: 12, Terrace',
+        'Before: 7',
+      ],
+      ...['Table deleted: 12, Terrace', 'New QR code for table 12, Terrace'],
+      ...['New code for guests', 'Till settings changed'],
     ]) {
       expect(find.text(text), findsAtLeast(1), reason: text);
     }
     expect(find.textContaining('Unknown, '), findsOneWidget);
+    expect(find.textContaining(' and 2 more'), findsOneWidget);
     expect(_key('more_button'), findsNothing);
   });
 
   testWidgets('in Slovenian too', (tester) async {
-    await pump(tester, size: const Size(800, 6000), locale: const Locale('sl'));
+    await pump(tester, size: const Size(800, 9000), locale: const Locale('sl'));
     for (final text in [
       ...['Dejavnost', 'Danes', 'Včeraj', '20 % popusta: 5 postavk'],
       ...['Odstranjeno: 1 × Pivo', 'Miza 12, Terrace, naročilo 41'],
       ...['Polnih: −1, v načetem: −4,5 l', 'Razlog: Cold soup'],
       ...['Novo na meniju: Pivo', 'Spremenjeni: 3, odstranjeni: 1'],
+      'Spremenjeno: ime, barva',
     ]) {
       expect(find.text(text), findsAtLeast(1), reason: text);
     }
+    expect(find.textContaining(' in še 2'), findsOneWidget);
     // Only the English name is another one.
     expect(find.textContaining('ime v drugem jeziku, opis'), findsOneWidget);
+  });
+
+  test('has a text for everything that people do', () {
+    final entries = sampleEntries();
+    expect({for (final entry in entries) entry.kind}, {...ActivityKind.values});
+    for (final strings in ActivityStrings.values) {
+      for (final entry in entries) {
+        final what = strings.what(entry);
+        expect(what, isNot(entry.kind.name));
+        expect(what, isNot(contains('?')));
+      }
+    }
   });
 
   testWidgets('shows one person, one kind of thing, or neither', (
@@ -177,6 +210,7 @@ void main() {
         _key('explanation'),
         300,
         scrollable: find.byType(Scrollable).first,
+        maxScrolls: 200,
       );
       await tester.pumpAndSettle();
       await check();

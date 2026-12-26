@@ -4,7 +4,8 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../repositories/table_repository.dart';
 
-/// Manages the venue's tables and the codes that guests scan.
+/// Manages the venue's tables and the codes that guests scan. The account `by`
+/// is who changes them.
 class TableService(
   final TableRepository _tables, {
 
@@ -20,7 +21,10 @@ class TableService(
       _tables.find(request.code);
 
   /// Adds a table with a new code, or changes the name and zone of one.
-  Future<ApiResult<void>> save(SaveTableRequest request) async {
+  Future<ApiResult<void>> save(
+    SaveTableRequest request, {
+    required String by,
+  }) async {
     final name = normalizeTableName(request.name);
     final typedZone = request.zone;
     final zone = typedZone == null ? null : normalizeTableName(typedZone);
@@ -38,14 +42,19 @@ class TableService(
     }
     return switch (request.id) {
       null => _announced(
-        await _tables.add(name: name, zone: zone, code: .random()),
+        await _tables.add(name: name, zone: zone, code: .random(), by: by),
       ),
-      final id => _announced(await _tables.rename(id, name: name, zone: zone)),
+      final id => _announced(
+        await _tables.rename(id, name: name, zone: zone, by: by),
+      ),
     };
   }
 
   /// Puts tables on the floor plan, or takes them off.
-  Future<ApiResult<void>> savePlan(SavePlanRequest request) async {
+  Future<ApiResult<void>> savePlan(
+    SavePlanRequest request, {
+    required String by,
+  }) async {
     if (!request.spots.values.nonNulls.every((spot) => spot.isOnPlan)) {
       return Err(
         ApiError(
@@ -55,17 +64,17 @@ class TableService(
         ),
       );
     }
-    await _tables.setSpots(request.spots);
+    await _tables.setSpots(request.spots, by: by);
     return _announced(const Ok(null));
   }
 
   /// Makes the printed code of a table useless, and gives it another one.
-  Future<ApiResult<void>> renewCode(String id) =>
-      _tables.setCode(id, .random());
+  Future<ApiResult<void>> renewCode(String id, {required String by}) =>
+      _tables.setCode(id, .random(), by: by);
 
   /// Removes a table.
-  Future<ApiResult<void>> delete(String id) async =>
-      _announced(await _tables.delete(id));
+  Future<ApiResult<void>> delete(String id, {required String by}) async =>
+      _announced(await _tables.delete(id, by: by));
 
   ApiResult<void> _announced(ApiResult<void> result) {
     if (result.isOk) {

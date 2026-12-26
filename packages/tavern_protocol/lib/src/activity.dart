@@ -24,7 +24,10 @@ enum ActivityGroup {
   keys,
 
   /// The menu and its happy hours.
-  menu;
+  menu,
+
+  /// The venue's settings and tables.
+  settings;
 
   /// Parses an [ActivityGroup] from its [name].
   static ActivityGroup fromName(String name) =>
@@ -120,7 +123,52 @@ enum ActivityKind(
   happyHourChanged(.menu),
 
   /// Deleted a happy hour.
-  happyHourDeleted(.menu);
+  happyHourDeleted(.menu),
+
+  /// Turned a feature on.
+  featureOn(.settings),
+
+  /// Turned a feature off.
+  featureOff(.settings),
+
+  /// Changed what a feature works with.
+  featureChanged(.settings),
+
+  /// Changed the venue's name, color or tagline.
+  brandingChanged(.settings),
+
+  /// Uploaded a logo.
+  logoChanged(.settings),
+
+  /// Took the logo away.
+  logoDeleted(.settings),
+
+  /// Changed the opening hours of a normal week.
+  weeklyHoursChanged(.settings),
+
+  /// Changed days with other opening hours.
+  specialDaysChanged(.settings),
+
+  /// Added a table.
+  tableAdded(.settings),
+
+  /// Changed the name or the zone of a table.
+  tableChanged(.settings),
+
+  /// Deleted a table.
+  tableDeleted(.settings),
+
+  /// Gave a table another QR code.
+  tableCodeRenewed(.settings),
+
+  /// Moved tables on the floor plan.
+  floorPlanChanged(.settings),
+
+  /// Changed the code that guests at a table need.
+  venueCodeRenewed(.settings),
+
+  /// Changed how sales go to the till.
+  tillChanged(.settings);
 
   /// Parses an [ActivityKind] from its [name].
   static ActivityKind fromName(String name) =>
@@ -179,7 +227,7 @@ class const ActivityDto({
   /// The service that a key is for.
   final IntegrationProvider? provider,
 
-  /// What changed on the menu.
+  /// What changed on the menu or in the settings.
   final ActivityChangeDto? change,
 }) {
   /// Decodes an [ActivityDto] from JSON.
@@ -305,9 +353,20 @@ class ActivityLogDto({
   required final String? next,
   required List<ActivityPersonDto> people,
 }) {
-  /// Decodes an [ActivityLogDto] from JSON.
+  /// Decodes an [ActivityLogDto] from JSON. Leaves out entries of a kind that
+  /// only a newer server knows, so that a page from before an update still works.
   factory ActivityLogDto.fromJson(Map<String, Object?> json) => ActivityLogDto(
-    entries: listField(json, 'entries', ActivityDto.fromJson),
+    entries: [
+      for (final entry in listField<Map<String, Object?>, Map<String, Object?>>(
+        json,
+        'entries',
+        (it) => it,
+      ))
+        if (ActivityKind.values.asNameMap().containsKey(
+          field<String>(entry, 'kind'),
+        ))
+          ActivityDto.fromJson(entry),
+    ],
     next: field(json, 'next'),
     people: listField(json, 'people', ActivityPersonDto.fromJson),
   );

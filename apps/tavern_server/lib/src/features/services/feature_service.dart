@@ -121,9 +121,11 @@ class FeatureService._(
     weatherEnabled: _now.isOn(.weather),
   );
 
-  /// Turns a feature on or off, one after another.
-  Future<ApiResult<FeaturesDto>> change(ChangeFeatureRequest request) =>
-      _inTurn(() => _change(request));
+  /// Turns a feature on or off, one after another. The account [by] does it.
+  Future<ApiResult<FeaturesDto>> change(
+    ChangeFeatureRequest request, {
+    required String by,
+  }) => _inTurn(() => _change(request, by));
 
   /// Reads the database again if that failed after the last change. Call it from
   /// time to time.
@@ -139,7 +141,10 @@ class FeatureService._(
     return result;
   }
 
-  Future<ApiResult<FeaturesDto>> _change(ChangeFeatureRequest request) async {
+  Future<ApiResult<FeaturesDto>> _change(
+    ChangeFeatureRequest request,
+    String by,
+  ) async {
     if (_isStale) {
       await _read();
     }
@@ -191,6 +196,8 @@ class FeatureService._(
           weatherPlace: feature == .weather ? next.weatherPlace : null,
           weatherSource: feature == .weather ? next.weatherSource : null,
         ),
+        noted: _difference(feature, _now, next),
+        by: by,
       );
     } on Object {
       await _tryToRead(); // Because it may be stored nevertheless.
@@ -198,6 +205,27 @@ class FeatureService._(
     }
     await _read();
     return Ok(_now);
+  }
+
+  /// What the activity log has to know, or `null` if nothing is different.
+  static (ActivityKind, ActivityChangeDto)? _difference(
+    TavernFeature feature,
+    FeaturesDto before,
+    FeaturesDto after,
+  ) {
+    final isOn = after.wanted.contains(feature);
+    final hasSwitched = isOn != before.wanted.contains(feature);
+    final parts = <ChangedPart>{
+      if (after.timeZone != before.timeZone) .timeZone,
+      if (after.weatherPlace != before.weatherPlace) .weatherPlace,
+      if (after.weatherSource != before.weatherSource) .weatherSource,
+    };
+    return hasSwitched || parts.isNotEmpty
+        ? (
+            hasSwitched ? (isOn ? .featureOn : .featureOff) : .featureChanged,
+            ActivityChangeDto(feature: feature, parts: parts),
+          )
+        : null;
   }
 
   Future<void> _tryToRead() async {

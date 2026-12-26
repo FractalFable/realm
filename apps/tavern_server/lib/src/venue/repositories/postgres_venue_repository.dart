@@ -4,10 +4,12 @@ import 'package:postgres/postgres.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../activity/staff_changes.dart';
 import '../../db/uuid.dart';
 import 'venue_repository.dart';
 
-/// Keeps the venue's details in Postgres.
+/// Keeps the venue's details in Postgres. The activity log says which account
+/// changed them, if there is one: it is called `by` here.
 final class PostgresVenueRepository(final Pool<void> _database)
     implements VenueRepository {
   @override
@@ -68,32 +70,77 @@ FROM (VALUES (1)) AS one LEFT JOIN venue ON true LEFT JOIN venue_logo ON true'''
     required String name,
     required int primaryColorArgb,
     required String? tagline,
-  }) => _database.execute(
-    Sql.named('''
+    required String by,
+  }) => _database.runTx((tx) async {
+    await _lock(tx);
+    final rows = await tx.execute(
+      'SELECT name::text, primary_color_argb, tagline::text FROM venue',
+    );
+    final [oldName, oldColor, oldTagline] =
+        rows.firstOrNull ?? const [null, null, null];
+    await tx.execute(
+      Sql.named('''
 INSERT INTO venue (name, primary_color_argb, tagline)
 VALUES (@name, @color:int8, @tagline)
 ON CONFLICT (only_row) DO UPDATE SET name = excluded.name,
   primary_color_argb = excluded.primary_color_argb,
   tagline = excluded.tagline'''),
-    parameters: {'name': name, 'color': primaryColorArgb, 'tagline': tagline},
-  );
-
-  /// Gives the venue the logo in [file], instead of any that it had.
-  Future<void> setLogo(Uint8List file) => _database.runTx((tx) async {
-    // First, as an import does, so that neither waits for the other.
-    await tx.execute('UPDATE venue SET logo_url = NULL');
-    await tx.execute(
-      Sql.named('''
-INSERT INTO venue_logo (id, file) VALUES (gen_random_uuid(), @file:bytea)
-ON CONFLICT (only_row) DO UPDATE SET id = excluded.id, file = excluded.file'''),
-      parameters: {'file': file},
+      parameters: {'name': name, 'color': primaryColorArgb, 'tagline': tagline},
     );
+    final parts = <ChangedPart>{
+      if (name != oldName) .name,
+      if (primaryColorArgb != oldColor) .color,
+      if (tagline != oldTagline) .tagline,
+    };
+    if (parts.isNotEmpty) {
+      await noteChange(
+        tx,
+        .brandingChanged,
+        ActivityChangeDto(
+          name: name,
+          oldName: name == oldName ? null : oldName as String?,
+          parts: parts,
+        ),
+        by: by,
+      );
+    }
   });
 
+  /// Gives the venue the logo in [file], instead of any that it had. Does
+  /// nothing if it has this one already.
+  Future<void> setLogo(Uint8List file, {required String by}) =>
+      _database.runTx((tx) async {
+        // First, as an import does, so that neither waits for the other.
+        await _lock(tx);
+        final same = await tx.execute(
+          Sql.named('''
+SELECT FROM venue_logo WHERE file = @file:bytea
+  AND NOT EXISTS (SELECT FROM venue WHERE logo_url IS NOT NULL)'''),
+          parameters: {'file': file},
+        );
+        if (same.isNotEmpty) {
+          return;
+        }
+        await tx.execute('UPDATE venue SET logo_url = NULL');
+        await tx.execute(
+          Sql.named('''
+INSERT INTO venue_logo (id, file) VALUES (gen_random_uuid(), @file:bytea)
+ON CONFLICT (only_row) DO UPDATE SET id = excluded.id, file = excluded.file'''),
+          parameters: {'file': file},
+        );
+        await noteChange(tx, .logoChanged, ActivityChangeDto(), by: by);
+      });
+
   /// Leaves the venue without a logo.
-  Future<void> deleteLogo() => _database.runTx((tx) async {
-    await tx.execute('UPDATE venue SET logo_url = NULL');
-    await tx.execute('DELETE FROM venue_logo');
+  Future<void> deleteLogo({required String by}) => _database.runTx((tx) async {
+    await _lock(tx);
+    final linked = await tx.execute(
+      'UPDATE venue SET logo_url = NULL WHERE logo_url IS NOT NULL',
+    );
+    final uploaded = await tx.execute('DELETE FROM venue_logo');
+    if (linked.affectedRows + uploaded.affectedRows > 0) {
+      await noteChange(tx, .logoDeleted, ActivityChangeDto(), by: by);
+    }
   });
 
   /// The logo with this [id], or `null` if the venue does not have it.
@@ -109,22 +156,30 @@ ON CONFLICT (only_row) DO UPDATE SET id = excluded.id, file = excluded.file'''),
   }
 
   /// Changes the hours of a normal week, and leaves the special days.
-  Future<void> saveWeekly(Map<Weekday, List<OpeningPeriod>> weekly) =>
-      _database.runTx((tx) async {
-        await _lock(tx);
-        await tx.execute('DELETE FROM opening_periods');
-        await _insertWeekly(tx, weekly);
-      });
+  Future<void> saveWeekly(
+    Map<Weekday, List<OpeningPeriod>> weekly, {
+    required String by,
+  }) => _database.runTx((tx) async {
+    await _lock(tx);
+    final before = await _weekly(tx);
+    await tx.execute('DELETE FROM opening_periods');
+    await _insertWeekly(tx, weekly);
+    if (await _weekly(tx) != before) {
+      await noteChange(tx, .weeklyHoursChanged, ActivityChangeDto(), by: by);
+    }
+  });
 
   /// Takes the special days on the dates in [remove] out, and then puts those
   /// in [add] in. Changes nothing if that is not possible, and says why.
   Future<SpecialDaysProblem?> changeSpecialDays({
     required List<DateTime> remove,
     required List<SpecialDayDto> add,
+    required String by,
   }) async {
     try {
       await _database.runTx((tx) async {
         await _lock(tx);
+        final before = await _specialDays(tx);
         for (final day in remove) {
           await tx.execute(
             Sql.named('DELETE FROM special_days WHERE day = @day:date'),
@@ -132,6 +187,19 @@ ON CONFLICT (only_row) DO UPDATE SET id = excluded.id, file = excluded.file'''),
           );
         }
         await _insertSpecialDays(tx, add);
+        final after = await _specialDays(tx);
+        final days = [
+          for (final day in {...before.keys, ...after.keys})
+            if (before[day] != after[day]) DateTime.parse('${day}T00:00:00Z'),
+        ];
+        if (days.isNotEmpty) {
+          await noteChange(
+            tx,
+            .specialDaysChanged,
+            ActivityChangeDto(days: days),
+            by: by,
+          );
+        }
       });
       return null;
     } on UniqueViolationException {
@@ -174,6 +242,23 @@ VALUES (@name, @color:int8, @tagline, @logoUrl)'''),
   /// still read the old details meanwhile.
   static Future<void> _lock(TxSession tx) =>
       tx.execute('LOCK TABLE venue IN SHARE ROW EXCLUSIVE MODE');
+
+  /// The hours of a normal week as text, to see whether they are the same.
+  static Future<String?> _weekly(TxSession tx) async {
+    final rows = await tx.execute('''
+SELECT jsonb_agg(p ORDER BY weekday, opens_at)::text FROM opening_periods p''');
+    return rows.single.single as String?;
+  }
+
+  /// The special days as text, by date.
+  static Future<Map<String, String>> _specialDays(TxSession tx) async {
+    final rows = await tx.execute('''
+SELECT d.day::text, jsonb_build_array(d.note, (
+  SELECT jsonb_agg(p ORDER BY opens_at) FROM special_periods p
+  WHERE p.day = d.day))::text
+FROM special_days d''');
+    return {for (final [day, text] in rows) day! as String: text! as String};
+  }
 
   static Future<void> _insertWeekly(
     TxSession tx,

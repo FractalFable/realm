@@ -12,9 +12,9 @@ class VenueCodeService(
   /// The code now.
   Future<VenueCodeDto> load() => _codes.load();
 
-  /// Makes a new code. The old one stops working at once.
-  Future<VenueCodeDto> renew() async {
-    final code = await _codes.renew();
+  /// Makes a new code for the account [by]. The old one stops working at once.
+  Future<VenueCodeDto> renew({required String by}) async {
+    final code = await _codes.renew(by: by);
     _onChanged?.call();
     return code;
   }

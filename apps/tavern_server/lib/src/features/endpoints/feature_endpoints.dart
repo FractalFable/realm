@@ -18,5 +18,10 @@ void registerFeatureEndpoints(
       await features.catchUp();
       return Ok(features.now);
     })
-    ..handleAs(changeFeature, admin, (_, _, body) => features.change(body));
+    ..handleAs(
+      changeFeature,
+      admin,
+      (_, current, body) =>
+          features.change(body, by: current.details.accountId),
+    );
 }

@@ -218,19 +218,23 @@ void main() {
     await finish(id);
     await finish(id);
     await next();
+    final by = (await venue.database.staff.list()).members.first.accountId;
     await venue.database.tables.save(
       SaveTableRequest(id: table.id, name: 'Terrace', zone: null),
+      by: by,
     );
     await next();
     await venue.database.tables.savePlan(
       SavePlanRequest({table.id: const TableSpot(x: 0, y: 0)}),
+      by: by,
     );
     await next();
     await venue.database.tables.save(
       const SaveTableRequest(id: null, name: 'New', zone: null),
+      by: by,
     );
     await next();
-    await venue.database.tables.delete(table.id);
+    await venue.database.tables.delete(table.id, by: by);
     await next();
     // Whatever was said too much would come before this.
     venue.database.live.publish('end');

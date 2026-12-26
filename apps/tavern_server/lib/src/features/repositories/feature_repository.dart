@@ -2,6 +2,8 @@ import 'package:postgres/postgres.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../activity/staff_changes.dart';
+
 /// What admins have decided in the staff app. The rest is `null` or missing.
 typedef SavedFeatures = ({
   Map<TavernFeature, bool> switches,
@@ -37,8 +39,14 @@ FROM feature_details''');
     );
   });
 
-  /// Stores [change]. Details that it does not name stay as they are.
-  Future<void> save(ChangeFeatureRequest change) => _database.runTx((tx) async {
+  /// Stores [change]. Details that it does not name stay as they are. The
+  /// activity log says that the account [by] did [noted], or nothing if that is
+  /// `null`.
+  Future<void> save(
+    ChangeFeatureRequest change, {
+    required (ActivityKind, ActivityChangeDto)? noted,
+    required String by,
+  }) => _database.runTx((tx) async {
     await tx.execute(
       Sql.named('''
 INSERT INTO feature_switches (feature, is_on)
@@ -64,5 +72,8 @@ ON CONFLICT (only_row) DO UPDATE SET
         'source': change.weatherSource?.name,
       },
     );
+    if (noted case (final kind, final what)?) {
+      await noteChange(tx, kind, what, by: by);
+    }
   });
 }
