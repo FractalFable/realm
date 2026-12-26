@@ -1,9 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/auth_form_cubit.dart';
 import '../cubit/session_cubit.dart';
@@ -162,7 +163,6 @@ class _FieldsState extends State<_Fields> {
   Widget build(BuildContext context) {
     final form = widget.form;
     final strings = AuthStrings.of(context);
-    final theme = Theme.of(context);
     final state = context.watch<AuthFormCubit>().state;
     final isBusy = state is AuthFormSending || state is AuthFormDone;
     final error = state is AuthFormRefused ? state.error : null;
@@ -182,7 +182,7 @@ class _FieldsState extends State<_Fields> {
             children: [
               Semantics(
                 header: true,
-                child: Text(form.title, style: theme.textTheme.headlineSmall),
+                child: Text(form.title, style: context.texts.heading),
               ),
               if (form.intro case final intro?) Text(intro),
               for (final field in form.fields)
@@ -193,22 +193,18 @@ class _FieldsState extends State<_Fields> {
                   child: Text(
                     form.explain(error),
                     key: const ValueKey('tavern_auth_error'),
-                    style: TextStyle(color: theme.colorScheme.error),
+                    style: TextStyle(color: context.colors.danger),
                   ),
                 ),
               Semantics(
                 identifier: 'tavern_auth_submit_button',
-                child: FilledButton(
+                child: RealmButton(
                   key: const ValueKey('tavern_auth_submit_button'),
-                  style: FilledButton.styleFrom(minimumSize: const .new(0, 48)),
                   onPressed: isBusy ? null : _submit,
                   child: isBusy
                       ? SizedBox.square(
                           dimension: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            semanticsLabel: strings.loading,
-                          ),
+                          child: RealmSpinner(semanticsLabel: strings.loading),
                         )
                       : Text(form.submitLabel),
                 ),
@@ -216,7 +212,7 @@ class _FieldsState extends State<_Fields> {
               if (form.onCancel case final onCancel?)
                 Semantics(
                   identifier: 'tavern_auth_cancel_button',
-                  child: TextButton(
+                  child: RealmButton.quiet(
                     key: const ValueKey('tavern_auth_cancel_button'),
                     onPressed: isBusy ? null : onCancel,
                     child: Text(strings.cancel),
@@ -242,7 +238,7 @@ class _FieldsState extends State<_Fields> {
         : strings.showPassword;
     return Semantics(
       identifier: name,
-      child: TextFormField(
+      child: RealmTextField(
         key: ValueKey(name),
         controller: _inputs[field],
         focusNode: _focus[field],
@@ -262,37 +258,30 @@ class _FieldsState extends State<_Fields> {
         ],
         validator: (text) => _problem(field, text ?? '', strings),
         onChanged: (_) => context.read<AuthFormCubit>().edit(),
-        onFieldSubmitted: (_) => _next(field),
-        decoration: InputDecoration(
-          border: const OutlineInputBorder(),
-          errorMaxLines: 3,
-          errorText: serverError,
-          labelText: switch (field) {
-            .email => strings.email,
-            .password when _inputs.containsKey(AuthField.newPassword) =>
-              strings.currentPassword,
-            .password => strings.password,
-            .newPassword => strings.newPassword,
-          },
-          helperText: field == .newPassword ? strings.newPasswordHint : null,
-          suffixIcon: isEmail
-              ? null
-              : Semantics(
-                  identifier: '${name}_toggle',
-                  child: IconButton(
-                    key: ValueKey('${name}_toggle'),
-                    tooltip: toggleLabel,
-                    icon: Icon(
-                      _isPasswordVisible
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                    ),
-                    onPressed: () => setState(
-                      () => _isPasswordVisible = !_isPasswordVisible,
-                    ),
+        onSubmitted: (_) => _next(field),
+        error: serverError,
+        label: switch (field) {
+          .email => strings.email,
+          .password when _inputs.containsKey(AuthField.newPassword) =>
+            strings.currentPassword,
+          .password => strings.password,
+          .newPassword => strings.newPassword,
+        },
+        helper: field == .newPassword ? strings.newPasswordHint : null,
+        suffix: isEmail
+            ? null
+            : Semantics(
+                identifier: '${name}_toggle',
+                child: RealmIconButton(
+                  key: ValueKey('${name}_toggle'),
+                  tooltip: toggleLabel,
+                  icon: Icon(
+                    _isPasswordVisible ? RealmIcons.eyeSlash : RealmIcons.eye,
                   ),
+                  onPressed: () =>
+                      setState(() => _isPasswordVisible = !_isPasswordVisible),
                 ),
-        ),
+              ),
       ),
     );
   }
@@ -334,20 +323,24 @@ class _FieldsState extends State<_Fields> {
 /// Puts a form in the middle of the screen, also on a phone with its keyboard
 /// open.
 class AuthFormPage extends StatelessWidget {
-  /// Creates a page around [child].
+  /// Creates a card with [child] in front of a forest.
   const AuthFormPage({required this.child, super.key});
 
   /// The form.
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: child,
+  Widget build(BuildContext context) => ForestScene(
+    child: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: RealmCard(
+              child: Padding(padding: const EdgeInsets.all(20), child: child),
+            ),
+          ),
         ),
       ),
     ),

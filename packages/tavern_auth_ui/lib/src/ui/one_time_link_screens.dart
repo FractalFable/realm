@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'auth_form.dart';
 import 'auth_strings.dart';
@@ -18,8 +19,8 @@ class SetupScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = AuthStrings.of(context);
-    return Scaffold(
-      body: AuthFormPage(
+    return RealmPage(
+      child: AuthFormPage(
         child: AuthForm(
           title: strings.setupTitle,
           intro: strings.setupIntro,
@@ -56,8 +57,8 @@ class InviteScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = AuthStrings.of(context);
-    return Scaffold(
-      body: AuthFormPage(
+    return RealmPage(
+      child: AuthFormPage(
         child: AuthForm(
           title: strings.inviteTitle,
           intro: strings.inviteIntro,

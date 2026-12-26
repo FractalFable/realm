@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/session_cubit.dart';
 import 'auth_form.dart';
@@ -10,9 +11,10 @@ import 'auth_strings.dart';
 /// Says who is signed in, and signs them out with one tap. It belongs on every
 /// staff screen, because several people share one tablet.
 class SignedInBar extends StatelessWidget implements PreferredSizeWidget {
-  /// Creates a bar for the bottom of an [AppBar].
+  /// Creates a bar for the bottom of a [RealmTopBar].
   const SignedInBar({super.key});
 
+  // Until the staff app has a bar of our own.
   @override
   Size get preferredSize => const .fromHeight(56);
 
@@ -25,35 +27,45 @@ class SignedInBar extends StatelessWidget implements PreferredSizeWidget {
     }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        spacing: 8,
-        children: [
-          Expanded(
-            child: Text(
-              state.label,
-              key: const ValueKey('tavern_auth_signed_in_name'),
-              overflow: .ellipsis,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Text(
+                state.label,
+                key: const ValueKey('tavern_auth_signed_in_name'),
+                overflow: .ellipsis,
+              ),
             ),
-          ),
-          Semantics(
-            identifier: 'tavern_auth_change_password_button',
-            child: IconButton(
-              key: const ValueKey('tavern_auth_change_password_button'),
-              tooltip: strings.changeTitle,
-              icon: const Icon(Icons.password),
-              onPressed: () => _changePassword(context, strings),
+            Semantics(
+              identifier: 'tavern_auth_change_password_button',
+              child: RealmIconButton(
+                key: const ValueKey('tavern_auth_change_password_button'),
+                tooltip: strings.changeTitle,
+                icon: const Icon(RealmIcons.password),
+                onPressed: () => _changePassword(context, strings),
+              ),
             ),
-          ),
-          Semantics(
-            identifier: 'tavern_auth_sign_out_button',
-            child: FilledButton.tonalIcon(
-              key: const ValueKey('tavern_auth_sign_out_button'),
-              icon: const Icon(Icons.logout),
-              label: Text(strings.signOut),
-              onPressed: () => _signOut(context, strings),
+            Semantics(
+              identifier: 'tavern_auth_sign_out_button',
+              // The name needs the room on a small phone.
+              child: constraints.maxWidth < 320
+                  ? RealmIconButton(
+                      key: const ValueKey('tavern_auth_sign_out_button'),
+                      tooltip: strings.signOut,
+                      icon: const Icon(RealmIcons.signOut),
+                      onPressed: () => _signOut(context, strings),
+                    )
+                  : RealmButton.soft(
+                      key: const ValueKey('tavern_auth_sign_out_button'),
+                      icon: const Icon(RealmIcons.signOut),
+                      child: Text(strings.signOut),
+                      onPressed: () => _signOut(context, strings),
+                    ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -62,12 +74,10 @@ class SignedInBar extends StatelessWidget implements PreferredSizeWidget {
     BuildContext context,
     AuthStrings strings,
   ) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final result = await context.read<SessionCubit>().signOut();
     if (result.isErr) {
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(strings.signOutFailed)));
+      toasts.show(strings.signOutFailed);
     }
   }
 
@@ -75,10 +85,11 @@ class SignedInBar extends StatelessWidget implements PreferredSizeWidget {
     BuildContext context,
     AuthStrings strings,
   ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    await showDialog<void>(
+    final toasts = RealmToasts.of(context);
+    await showRealmDialog<void>(
       context: context,
-      builder: (context) => Dialog(
+      builder: (context) => RealmDialogFrame(
+        maxWidth: 448,
         key: const ValueKey('tavern_auth_change_password_dialog'),
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -100,11 +111,7 @@ class SignedInBar extends StatelessWidget implements PreferredSizeWidget {
                 // The gate has closed it already if the session ended.
                 if (ModalRoute.of(context)?.isCurrent ?? false) {
                   Navigator.pop(context);
-                  messenger
-                    ..clearSnackBars()
-                    ..showSnackBar(
-                      SnackBar(content: Text(strings.passwordChanged)),
-                    );
+                  toasts.show(strings.passwordChanged);
                 }
               },
             ),

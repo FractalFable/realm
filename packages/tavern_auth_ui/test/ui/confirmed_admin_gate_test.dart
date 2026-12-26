@@ -1,6 +1,9 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_auth_ui/tavern_auth_ui.dart';
 
 import '../sample_session.dart';
@@ -8,7 +11,7 @@ import 'pump_staff_app.dart';
 
 void main() {
   group('the admin gate', () {
-    const gate = Scaffold(body: ConfirmedAdminGate(child: Text('Accounts')));
+    const gate = RealmPage(child: ConfirmedAdminGate(child: Text('Accounts')));
 
     testWidgets('asks an admin for the password', (tester) async {
       final staff = FakeAuthRepository(session: boss);
@@ -60,9 +63,11 @@ void main() {
       final staff = FakeAuthRepository(session: confirmed);
       final session = await pumpStaffApp(tester, staff, home: gate);
 
-      showDialog<void>(
-        context: tester.element(find.text('Accounts')),
-        builder: (_) => const Dialog(child: Text('Add someone')),
+      unawaited(
+        showRealmDialog<void>(
+          context: tester.element(find.text('Accounts')),
+          builder: (_) => const RealmDialogFrame(child: Text('Add someone')),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Add someone'), findsOneWidget);

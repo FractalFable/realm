@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -16,7 +17,7 @@ class HealthScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = HealthStrings.of(context);
     final cubit = context.watch<HealthCubit>();
-    final ThemeData(:textTheme) = Theme.of(context);
+    final RealmStyle(:texts) = RealmStyle.of(context);
     return ListView(
       children: [
         Center(
@@ -30,18 +31,15 @@ class HealthScreen extends StatelessWidget {
                     Expanded(
                       child: Semantics(
                         header: true,
-                        child: Text(
-                          strings.title,
-                          style: textTheme.headlineSmall,
-                        ),
+                        child: Text(strings.title, style: texts.heading),
                       ),
                     ),
                     Semantics(
                       identifier: 'tavern_health_refresh_button',
-                      child: IconButton(
+                      child: RealmIconButton(
                         key: const ValueKey('tavern_health_refresh_button'),
                         tooltip: strings.refresh,
-                        icon: const Icon(Icons.refresh),
+                        icon: const Icon(RealmIcons.refresh),
                         onPressed: cubit.load,
                       ),
                     ),
@@ -53,15 +51,12 @@ class HealthScreen extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.all(48),
                       child: Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: strings.loading,
-                        ),
+                        child: RealmSpinner(semanticsLabel: strings.loading),
                       ),
                     ),
                   ],
                   HealthFailure(:final error) => [
-                    Card.outlined(
-                      margin: EdgeInsets.zero,
+                    RealmCard(
                       child: _Row(
                         id: 'failure',
                         look: .bad,
@@ -89,7 +84,7 @@ class HealthScreen extends StatelessWidget {
     HealthStrings strings,
     ServerHealthDto health,
   ) {
-    final ThemeData(:textTheme) = Theme.of(context);
+    final RealmStyle(:texts) = RealmStyle.of(context);
     // The device's clock may be wrong.
     Duration since(DateTime time) => health.checkedAt.difference(time);
     final isSlow = health.databaseDelay >= const Duration(seconds: 1);
@@ -133,36 +128,24 @@ class HealthScreen extends StatelessWidget {
       ...own,
       ...outside,
     ].where((row) => row.look == .bad).length;
-    final checkedAt = TimeOfDay.fromDateTime(health.checkedAt.toLocal());
+    final checkedAt = health.checkedAt.toLocal();
     return [
       Semantics(
         liveRegion: true,
         child: Text(
           problems == 0 ? strings.noProblems : strings.attention(problems),
           key: const ValueKey('tavern_health_summary'),
-          style: textTheme.titleMedium,
+          style: texts.name,
         ),
       ),
-      Text(
-        strings.checkedAt(checkedAt.format(context)),
-        style: textTheme.bodySmall,
-      ),
+      Text(strings.checkedAt(_clock(checkedAt)), style: texts.small),
       const SizedBox(height: 8),
-      Card.outlined(
-        margin: EdgeInsets.zero,
-        child: Column(children: own),
-      ),
+      RealmCard(child: Column(children: own)),
       const SizedBox(height: 16),
-      Semantics(
-        header: true,
-        child: Text(strings.outside, style: textTheme.titleMedium),
-      ),
-      Text(strings.outsideHint, style: textTheme.bodySmall),
+      Semantics(header: true, child: Text(strings.outside, style: texts.name)),
+      Text(strings.outsideHint, style: texts.small),
       const SizedBox(height: 8),
-      Card.outlined(
-        margin: EdgeInsets.zero,
-        child: Column(children: outside),
-      ),
+      RealmCard(child: Column(children: outside)),
     ];
   }
 
@@ -212,16 +195,16 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:colorScheme) = Theme.of(context);
+    final RealmStyle(:colors) = RealmStyle.of(context);
     final (icon, color) = switch (look) {
-      .good => (Icons.check_circle_outline, colorScheme.primary),
-      .bad => (Icons.error_outline, colorScheme.error),
-      .unknown => (Icons.remove_circle_outline, colorScheme.onSurfaceVariant),
+      .good => (RealmIcons.checkCircle, colors.brand),
+      .bad => (RealmIcons.warningCircle, colors.danger),
+      .unknown => (RealmIcons.minusCircle, colors.inkSoft),
     };
     return Semantics(
       identifier: 'tavern_health_$id',
       child: MergeSemantics(
-        child: ListTile(
+        child: RealmTile(
           key: ValueKey('tavern_health_$id'),
           leading: Icon(icon, color: color),
           title: Text(title),
@@ -231,3 +214,8 @@ class _Row extends StatelessWidget {
     );
   }
 }
+
+String _clock(DateTime time) => [
+  time.hour,
+  time.minute,
+].map((number) => '$number'.padLeft(2, '0')).join(':');

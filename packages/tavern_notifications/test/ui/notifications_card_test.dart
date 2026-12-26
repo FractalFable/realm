@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -31,13 +31,12 @@ void main() {
     addTearDown(cubit.close);
     unawaited(cubit.start());
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: BlocProvider.value(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider.value(
             value: cubit,
             child: ListView(children: const [NotificationsCard()]),
           ),
@@ -53,7 +52,7 @@ void main() {
   }
 
   bool isOn(WidgetTester tester) =>
-      tester.widget<SwitchListTile>(_key('switch')).value;
+      tester.widget<RealmSwitchTile>(_key('switch')).value;
 
   testWidgets('the switch turns them on and off', (tester) async {
     await pump(tester);
@@ -91,7 +90,7 @@ void main() {
     expect(find.textContaining('could not reach'), findsOneWidget);
     await tap(tester, 'retry_button');
     expect(_key('retry_button'), findsNothing);
-    expect(tester.widget<SwitchListTile>(_key('switch')).onChanged, isNotNull);
+    expect(tester.widget<RealmSwitchTile>(_key('switch')).onChanged, isNotNull);
   });
 
   testWidgets('explains what to do on an iPhone, in Slovenian', (tester) async {
@@ -100,7 +99,7 @@ void main() {
     device.support = .needsInstall;
     await pump(tester);
     expect(find.textContaining('Dodaj na začetni zaslon'), findsOneWidget);
-    expect(tester.widget<SwitchListTile>(_key('switch')).onChanged, isNull);
+    expect(tester.widget<RealmSwitchTile>(_key('switch')).onChanged, isNull);
   });
 
   test('has a reason for each device that cannot', () {

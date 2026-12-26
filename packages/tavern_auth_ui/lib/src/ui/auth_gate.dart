@@ -1,8 +1,9 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/session_cubit.dart';
 import 'auth_form.dart';
@@ -67,16 +68,16 @@ class _AuthGateState extends State<AuthGate> {
             context,
             rootNavigator: true,
           ).popUntil((route) => route.isFirst);
-          ScaffoldMessenger.of(context).clearSnackBars();
+          RealmToasts.of(context).clear();
         },
         builder: (context, state) => switch (state) {
           SignedIn(:final session) => KeyedSubtree(
             key: ValueKey(session.accountId),
             child: widget.child,
           ),
-          SessionLoading() => Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(
+          SessionLoading() => RealmPage(
+            child: Center(
+              child: RealmSpinner(
                 semanticsLabel: AuthStrings.of(context).loading,
               ),
             ),
@@ -91,8 +92,8 @@ class _AuthGateState extends State<AuthGate> {
   static String? _person(SessionState state) =>
       state is SignedIn ? state.session.accountId : null;
 
-  Widget _page(Widget content) => Scaffold(
-    body: AuthFormPage(
+  Widget _page(Widget content) => RealmPage(
+    child: AuthFormPage(
       child: Column(
         mainAxisSize: .min,
         crossAxisAlignment: .stretch,
@@ -110,7 +111,7 @@ class _AuthGateState extends State<AuthGate> {
         Text(strings.explain(error), textAlign: .center),
         Semantics(
           identifier: 'tavern_auth_retry_button',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('tavern_auth_retry_button'),
             onPressed: context.read<SessionCubit>().load,
             child: Text(strings.retry),

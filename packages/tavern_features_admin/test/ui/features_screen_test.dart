@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -26,13 +26,12 @@ Future<void> _pump(
   addTearDown(cubit.close);
   unawaited(cubit.load());
   await tester.pumpWidget(
-    MaterialApp(
-      theme: buildRealmTheme(
-        AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-        brightness: brightness,
-      ),
-      home: Scaffold(
-        body: BlocProvider.value(value: cubit, child: const FeaturesScreen()),
+    RealmApp(
+      title: 'Example Realm',
+      branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+      brightness: brightness,
+      home: RealmPage(
+        child: BlocProvider.value(value: cubit, child: const FeaturesScreen()),
       ),
     ),
   );
@@ -51,10 +50,10 @@ void main() {
   setUp(() => repository = FakeFeatureRepository());
   final offline = ApiError(code: .networkError, message: 'Offline.');
   bool isOn(WidgetTester tester, TavernFeature feature) =>
-      tester.widget<SwitchListTile>(_control('${feature.name}_switch')).value;
+      tester.widget<RealmSwitchTile>(_control('${feature.name}_switch')).value;
   bool canSwitch(WidgetTester tester, TavernFeature feature) =>
       tester
-          .widget<SwitchListTile>(_control('${feature.name}_switch'))
+          .widget<RealmSwitchTile>(_control('${feature.name}_switch'))
           .onChanged !=
       null;
 
