@@ -16,7 +16,10 @@ enum OrderEntryStrings {
     back: 'Back to the menu',
     table: 'Table',
     chooseTable: 'Choose a table',
-    noTables: 'There are no tables yet. An admin can add them under Tables.',
+    noTable: 'No table, by name',
+    guestName: 'Name of the guest',
+    enterName: 'Enter a name',
+    nameInvalid: 'Use up to $maxPickupNameLength characters.',
     loading: 'Loading the menu',
     failed: 'We could not load the menu.',
     retry: 'Try again',
@@ -61,7 +64,10 @@ enum OrderEntryStrings {
     back: 'Nazaj na meni',
     table: 'Miza',
     chooseTable: 'Izberite mizo',
-    noTables: 'Ni še nobene mize. Skrbnik jih lahko doda v razdelku Tables.',
+    noTable: 'Brez mize, na ime',
+    guestName: 'Ime gosta',
+    enterName: 'Vpišite ime',
+    nameInvalid: 'Uporabite največ $maxPickupNameLength znakov.',
     loading: 'Nalaganje menija',
     failed: 'Menija ni bilo mogoče naložiti.',
     retry: 'Poskusi znova',
@@ -106,7 +112,10 @@ enum OrderEntryStrings {
     required this.back,
     required this.table,
     required this.chooseTable,
-    required this.noTables,
+    required this.noTable,
+    required this.guestName,
+    required this.enterName,
+    required this.nameInvalid,
     required this.loading,
     required this.failed,
     required this.retry,
@@ -145,7 +154,10 @@ enum OrderEntryStrings {
   final String back;
   final String table;
   final String chooseTable;
-  final String noTables;
+  final String noTable;
+  final String guestName;
+  final String enterName;
+  final String nameInvalid;
   final String loading;
   final String failed;
   final String retry;
@@ -180,9 +192,11 @@ enum OrderEntryStrings {
   static OrderEntryStrings of(BuildContext context) =>
       Localizations.localeOf(context).languageCode == 'sl' ? sl : en;
 
-  /// Names a table, such as `Table 12, Terrace`.
-  String tableName(GuestTableDto table) =>
-      ['${this.table} ${table.name}', ?table.zone].join(', ');
+  /// Names a table, such as `Table 12, Terrace`, or who gets an order without
+  /// one.
+  String tableName(GuestTableDto table) => table.isTakeaway
+      ? table.name
+      : ['${this.table} ${table.name}', ?table.zone].join(', ');
 
   /// Opens the order on a phone, such as `Order (3)  €11.40`.
   String openOrder(Cart cart) =>

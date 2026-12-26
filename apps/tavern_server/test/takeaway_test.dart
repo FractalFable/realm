@@ -106,6 +106,13 @@ SELECT id, 'Max', sha256(id::text::bytea) FROM b''');
       SetOrderStatusRequest(order.id, status: .accepted),
     );
     expect((await place(request())).isOk, isTrue);
+    expectConflict(await place(request()), {'takeaway': 'busy'});
+    // What staff take themselves leaves guests their room.
+    await pool.execute(
+      'UPDATE orders SET taken_by = (SELECT id FROM accounts LIMIT 1) '
+      "WHERE table_name = 'Max'",
+    );
+    expect((await place(request())).isOk, isTrue);
   });
 
   test('the menu and the stock count as for a table', () async {

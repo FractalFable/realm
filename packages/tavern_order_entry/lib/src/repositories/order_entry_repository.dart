@@ -68,7 +68,17 @@ class FakeOrderEntryRepository(var MenuDto menu)
     final order = orders[request.token] ??= OrderDto(
       id: 'taken ${orders.length}',
       number: orders.length + 1,
-      table: GuestTableDto(name: request.tableId, zone: null),
+      table: switch (request) {
+        TakeOrderRequest(:final tableId?) => GuestTableDto(
+          name: tableId,
+          zone: null,
+        ),
+        TakeOrderRequest(:final pickupName) => GuestTableDto(
+          name: pickupName!,
+          zone: null,
+          isTakeaway: true,
+        ),
+      },
       status: .placed,
       placedAt: DateTime.now(),
       lines: const [],

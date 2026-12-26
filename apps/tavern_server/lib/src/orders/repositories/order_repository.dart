@@ -99,7 +99,8 @@ class OrderRepository(final Pool<void> _database) {
     if (refusal != null) {
       return Err(refusal);
     }
-    if (tables == null && !await _hasRoomForTakeaway(tx)) {
+    // That is against strangers who order for fun, and staff see who orders.
+    if (tables == null && takenBy == null && !await _hasRoomForTakeaway(tx)) {
       return Err(_tooManyWaiting);
     }
     if (tables != null && tables.isEmpty) {
@@ -201,7 +202,7 @@ WHERE $where FOR NO KEY UPDATE'''),
     await tx.execute('SELECT pg_advisory_xact_lock(7236002)');
     final rows = await tx.execute('''
 SELECT count(*)::int4 FROM orders o JOIN bills b ON b.id = o.bill_id
-WHERE b.is_takeaway AND o.status = 'placed'
+WHERE b.is_takeaway AND o.status = 'placed' AND o.taken_by IS NULL
   AND o.status NOT IN ('served', 'cancelled') -- For the index.''');
     return rows.single.single! as int < maxWaitingTakeaway;
   }

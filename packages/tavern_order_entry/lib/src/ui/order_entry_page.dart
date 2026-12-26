@@ -124,6 +124,7 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
                 ),
               ),
               title: Text(switch (state.table) {
+                null when state.isWithoutTable => strings.noTable,
                 null => strings.title,
                 final table => strings.tableName(table.table),
               }),
@@ -254,30 +255,39 @@ class _OrderEntryPageState extends State<OrderEntryPage> {
 
   Widget _table(OrderEntry state, OrderEntryStrings strings) {
     final tables = state.tables ?? const [];
-    if (tables.isEmpty) {
-      return Text(strings.noTables);
-    }
     final chosen = tables
         .where((table) => table.id == state.table?.id)
         .firstOrNull;
     return entryControl(
       'table_field',
-      (key) => RealmSelect<BillTableDto>(
+      (key) => RealmSelect<_Place>(
         key: key,
-        value: chosen,
+        value: chosen == null && !state.isWithoutTable ? null : (table: chosen),
         label: strings.table,
         hint: strings.chooseTable,
         options: [
+          RealmOption(value: (table: null), child: Text(strings.noTable)),
           for (final table in tables)
             RealmOption(
-              value: table,
+              value: (table: table),
               child: Text(strings.tableName(table.table)),
             ),
         ],
         onChanged: state.canChange
-            ? (table) => context.read<OrderEntryCubit>().chooseTable(table)
+            ? (place) {
+                final cubit = context.read<OrderEntryCubit>();
+                switch (place.table) {
+                  case null:
+                    cubit.chooseNoTable();
+                  case final table:
+                    cubit.chooseTable(table);
+                }
+              }
             : null,
       ),
     );
   }
 }
+
+/// Where an order goes: to a table, or to somebody without one.
+typedef _Place = ({BillTableDto? table});

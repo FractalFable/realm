@@ -59,6 +59,49 @@ void main() {
     expect(await cubit.send(), isNotNull);
   });
 
+  test('takes an order for somebody without a table', () async {
+    cubit
+      ..setQuantity(CartItem(lager), 1)
+      ..chooseNoTable();
+    expect((cubit.state.table, cubit.state.isWithoutTable), (null, true));
+    expect(await cubit.send(), isNull); // Nobody has said who.
+    cubit.guestName = ' Eva ';
+    repository.losesAnswer = true;
+    expect(await cubit.send(), isNull);
+    cubit
+      ..guestName = 'Ana'
+      ..updateTables(const []);
+    final order = await cubit.retry();
+    expect(
+      order!.table,
+      const GuestTableDto(name: 'Eva', zone: null, isTakeaway: true),
+    );
+    expect(repository.sent.map((sent) => sent.token).toSet(), hasLength(1));
+    expect(repository.sent.last.tableId, isNull);
+    expect((cubit.guestName, cubit.state.isWithoutTable), ('', false));
+  });
+
+  test('a table that somebody chooses after all counts', () async {
+    cubit
+      ..chooseNoTable()
+      ..guestName = 'Eva'
+      ..chooseTable(tables.first)
+      ..setQuantity(CartItem(lager), 1);
+    await cubit.send();
+    final request = repository.sent.single;
+    expect((request.tableId, request.pickupName), ('t1', null));
+  });
+
+  test('a venue without tables needs only a name', () async {
+    cubit
+      ..updateTables(const [])
+      ..open(null);
+    await pumpEventQueue();
+    expect(cubit.state.isWithoutTable, isTrue);
+    cubit.updateTables(tables);
+    expect(cubit.state.isWithoutTable, isTrue);
+  });
+
   test('a second tap does not order twice', () async {
     cubit.setQuantity(CartItem(lager), 1);
     final both = await Future.wait([cubit.send(), cubit.send()]);

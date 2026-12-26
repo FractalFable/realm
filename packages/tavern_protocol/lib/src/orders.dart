@@ -90,9 +90,7 @@ class PlaceOrderRequest({
         'tableCode',
       );
     }
-    if (pickupName case final name? when normalizePickupName(name) != name) {
-      throw ArgumentError('Expected one short line.', 'pickupName');
-    }
+    _checkPickupName(pickupName);
     if (venueCode != null && tableCode == null) {
       throw ArgumentError('Only for an order to a table.', 'venueCode');
     }
@@ -132,14 +130,13 @@ class PlaceOrderRequest({
   };
 }
 
-/// An order that a staff member takes for guests at a table.
+/// An order that a staff member takes, for guests at a table or for somebody
+/// without one.
 @immutable
 class TakeOrderRequest({
   /// Made by the app. Sending the same one again never orders twice.
   required final OrderToken token,
 
-  /// The table's id, which guests don't know.
-  required final String tableId,
   required List<OrderItemRequest> items,
 
   /// What the bar and the kitchen should know, or `null`.
@@ -148,8 +145,21 @@ class TakeOrderRequest({
   /// What the app showed as the total. The server computes its own, and refuses
   /// the order if they differ, so that staff never tell guests a wrong price.
   required final Money expectedTotal,
+
+  /// The table's id, which guests don't know, or `null` without a table.
+  final String? tableId,
+
+  /// Who gets an order without a table, or `null` for one to a table.
+  final String? pickupName,
 }) {
   this {
+    if ((tableId == null) == (pickupName == null)) {
+      throw ArgumentError(
+        'Expected either a table or who gets the order.',
+        'tableId',
+      );
+    }
+    _checkPickupName(pickupName);
     _checkItems(items);
   }
 
@@ -158,6 +168,7 @@ class TakeOrderRequest({
       TakeOrderRequest(
         token: OrderToken.fromJson(json['token']),
         tableId: field(json, 'tableId'),
+        pickupName: field(json, 'pickupName'),
         items: listField(json, 'items', OrderItemRequest.fromJson),
         note: field(json, 'note'),
         expectedTotal: Money.fromJson(field(json, 'expectedTotal')),
@@ -169,11 +180,18 @@ class TakeOrderRequest({
   /// Serializes this request to JSON.
   Map<String, Object?> toJson() => {
     'token': token.toJson(),
-    'tableId': tableId,
+    'tableId': ?tableId,
+    'pickupName': ?pickupName,
     'items': [for (final item in items) item.toJson()],
     'note': ?note,
     'expectedTotal': expectedTotal.toJson(),
   };
+}
+
+void _checkPickupName(String? name) {
+  if (name != null && normalizePickupName(name) != name) {
+    throw ArgumentError('Expected one short line.', 'pickupName');
+  }
 }
 
 void _checkItems(List<OrderItemRequest> items) {

@@ -14,7 +14,8 @@
 // looks at how the server is doing, and gives the venue another name, color and
 // logo, which the next guest sees, and turns events off and on again,
 // and lets a guest reserve a table. In between, a guest asks for a song, and a
-// waiter takes an order for a table and removes one item from it. Real apps,
+// waiter takes an order for a table, removes one item from it, and takes one by
+// name for somebody without a table. Real apps,
 // real server, an empty Postgres that is gone afterwards, and something that plays
 // Besteron and the language model.
 //
@@ -1049,6 +1050,22 @@ async function takeOrder(staff, table, number) {
   await staff.tap('tavern_staff_back_button');
 }
 
+/** Somebody at the bar has no table, so the order goes by name. */
+async function takeOrderByName(staff) {
+  await staff.tap('tavern_staff_nav_orders');
+  await staff.tap('tavern_entry_open_button');
+  await staff.sees('Nothing chosen yet.');
+  await staff.tap('tavern_entry_item_lager');
+  await staff.tap('tavern_entry_table_field');
+  await staff.page.getByRole('menuitem', { name: 'No table, by name' }).click();
+  await staff.type('tavern_entry_name_field', 'Eva');
+  await staff.page.screenshot({ path: join(outDir, 'entry_name.png') });
+  await staff.tap('tavern_entry_send_button');
+  await staff.sees('Eva: order ');
+  await staff.sees('Takeaway: Eva', 5000);
+  await staff.page.screenshot({ path: join(outDir, 'entry_name_board.png') });
+}
+
 /** One of the two lagers of the order `number` from takeOrder was a mistake. */
 async function removeItem(staff, number) {
   const order = async () => {
@@ -1524,6 +1541,7 @@ try {
   if (!deployed) await takeAway(browser, guestUrl, staff, 6);
   await takeOrder(staff, tables[0].id, deployed ? 3 : 7);
   await removeItem(staff, deployed ? 3 : 7);
+  await takeOrderByName(staff);
   await importMenu(staff);
 
   // The server has seen how the calls to the other services went.
