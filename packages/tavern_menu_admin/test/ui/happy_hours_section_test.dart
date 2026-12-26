@@ -158,6 +158,16 @@ void main() {
     expect(find.text('Mon, Fri 17:00–19:00'), findsNothing);
   });
 
+  testWidgets('refreshing shows what another admin did', (tester) async {
+    have([], isOn: false);
+    await pump(tester);
+    expect(_key('happy_hours_off'), findsOneWidget);
+    have([happyHour()]);
+    await tap(tester, 'refresh_button');
+    expect(_key('happy_hours_off'), findsNothing);
+    expect(find.text('Mon, Fri 17:00–19:00'), findsOneWidget);
+  });
+
   testWidgets('says when they do not count, or are too many', (tester) async {
     have([happyHour()], isOn: false);
     await pump(tester);

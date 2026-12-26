@@ -31,15 +31,16 @@ class HappyHoursCubit extends Cubit<HappyHoursState> {
 
   int _latestFetch = 0;
 
-  /// Fetches them. If that fails, those from before stay.
-  Future<void> load() async {
+  /// Fetches them. If that fails, those from before stay, but not after a
+  /// change, or somebody would look at the old ones and make it again.
+  Future<void> load({bool isAfterChange = false}) async {
     final thisFetch = ++_latestFetch;
     final result = await _repository.fetchHappyHours();
     if (isClosed || thisFetch != _latestFetch) {
       return;
     }
     _checkRefused(result);
-    if (result.isOk || !(state?.isOk ?? false)) {
+    if (result.isOk || isAfterChange || !(state?.isOk ?? false)) {
       emit(result);
     }
   }
@@ -57,7 +58,7 @@ class HappyHoursCubit extends Cubit<HappyHoursState> {
     _checkRefused(result);
     if (!isClosed) {
       // Also after an error: what is here may be out of date.
-      unawaited(load());
+      unawaited(load(isAfterChange: result.isOk));
       onChanged();
     }
     return result;

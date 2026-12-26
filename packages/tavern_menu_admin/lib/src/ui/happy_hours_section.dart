@@ -7,7 +7,6 @@ import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/happy_hours_cubit.dart';
-import '../cubit/menu_admin_cubit.dart';
 import 'happy_hour_dialog.dart';
 import 'happy_hour_strings.dart';
 import 'menu_admin_controls.dart';
@@ -16,7 +15,7 @@ import 'menu_dialogs.dart';
 
 /// Where admins say when things on the menu cost less.
 ///
-/// Needs a [MenuAdminCubit] above it.
+/// Needs a [HappyHoursCubit] above it.
 class HappyHoursSection extends StatelessWidget {
   /// Creates the section for the categories of [menu].
   const HappyHoursSection({required this.menu, super.key});
@@ -25,22 +24,8 @@ class HappyHoursSection extends StatelessWidget {
   final MenuDto menu;
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (context) {
-      final menu = context.read<MenuAdminCubit>();
-      final happyHours = HappyHoursCubit(
-        menu.repository,
-        onRefused: menu.onRefused,
-        // Things can cost less from this moment.
-        onChanged: () => unawaited(menu.refresh()),
-      );
-      unawaited(happyHours.load());
-      return happyHours;
-    },
-    child: BlocBuilder<HappyHoursCubit, HappyHoursState>(builder: _build),
-  );
-
-  Widget _build(BuildContext context, HappyHoursState state) {
+  Widget build(BuildContext context) {
+    final state = context.watch<HappyHoursCubit>().state;
     final strings = HappyHourStrings.of(context);
     final common = MenuAdminStrings.of(context);
     final RealmStyle(:texts, :colors) = RealmStyle.of(context);
@@ -94,7 +79,7 @@ class HappyHoursSection extends StatelessWidget {
             ),
           ],
           Ok(value: HappyHoursDto(:final isOn, :final happyHours)) => [
-            if (!isOn && happyHours.isNotEmpty)
+            if (!isOn)
               Text(
                 strings.isOff,
                 key: const ValueKey('tavern_menu_admin_happy_hours_off'),

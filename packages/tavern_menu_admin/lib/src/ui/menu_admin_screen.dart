@@ -6,6 +6,7 @@ import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../cubit/happy_hours_cubit.dart';
 import '../cubit/menu_admin_cubit.dart';
 import '../files/no_spreadsheet_files.dart'
     if (dart.library.js_interop) '../files/browser_spreadsheet_files.dart';
@@ -41,7 +42,24 @@ class MenuAdminScreen extends StatelessWidget {
   final SpreadsheetFiles files;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => isAdmin
+      ? BlocProvider(
+          create: (context) {
+            final menu = context.read<MenuAdminCubit>();
+            final happyHours = HappyHoursCubit(
+              menu.repository,
+              onRefused: menu.onRefused,
+              // Things can cost less from this moment.
+              onChanged: () => unawaited(menu.refresh()),
+            );
+            unawaited(happyHours.load());
+            return happyHours;
+          },
+          child: Builder(builder: _build),
+        )
+      : _build(context);
+
+  Widget _build(BuildContext context) {
     final strings = MenuAdminStrings.of(context);
     return switch (context.watch<MenuAdminCubit>().state) {
       MenuAdminLoading() => Center(
@@ -174,6 +192,9 @@ class MenuAdminScreen extends StatelessWidget {
     final strings = MenuAdminStrings.of(context);
     final toasts = RealmToasts.of(context);
     final error = await context.read<MenuAdminCubit>().refresh();
+    if (isAdmin && context.mounted) {
+      unawaited(context.read<HappyHoursCubit>().load());
+    }
     if (error != null) {
       say(toasts, strings.explain(error));
     }
