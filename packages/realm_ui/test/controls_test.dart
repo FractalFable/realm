@@ -55,6 +55,7 @@ void main() {
         children: [
           RealmButton(onPressed: null, child: Text('Send')),
           RealmChip(selected: true, onSelected: null, child: Text('Milk')),
+          RealmSwitchTile(title: Text('Events'), value: true, onChanged: null),
         ],
       ),
     );
@@ -72,6 +73,15 @@ void main() {
         hasEnabledState: true,
         hasSelectedState: true,
         isSelected: true,
+      ),
+    );
+    expect(
+      tester.getSemantics(find.text('Events')),
+      matchesSemantics(
+        label: 'Events',
+        hasEnabledState: true,
+        hasToggledState: true,
+        isToggled: true,
       ),
     );
     semantics.dispose();
@@ -274,6 +284,59 @@ void main() {
       ),
     );
     semantics.dispose();
+  });
+
+  testWidgets('the arrow keys choose in a radio group', (tester) async {
+    String? size = 'Small';
+    await pump(
+      tester,
+      StatefulBuilder(
+        builder: (_, setState) => RadioGroup<String>(
+          groupValue: size,
+          onChanged: (value) => setState(() => size = value),
+          child: const Column(
+            mainAxisSize: .min,
+            children: [
+              RealmRadioTile(value: 'Small', title: Text('Small')),
+              RealmRadioTile(value: 'Large', title: Text('Large')),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(size, 'Large');
+  });
+
+  testWidgets('an open row closes again', (tester) async {
+    await pump(
+      tester,
+      const RealmExpansion(title: Text('More'), children: [Text('Here')]),
+    );
+    final semantics = tester.ensureSemantics();
+    Matcher row({required bool isOpen}) => matchesSemantics(
+      label: 'More',
+      isButton: true,
+      isEnabled: true,
+      hasEnabledState: true,
+      isFocusable: true,
+      hasTapAction: true,
+      hasFocusAction: true,
+      hasExpandedState: true,
+      isExpanded: isOpen,
+    );
+    expect(tester.getSemantics(find.text('More')), row(isOpen: false));
+    expect(find.text('Here'), findsNothing);
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Here'), findsOneWidget);
+    expect(tester.getSemantics(find.text('More')), row(isOpen: true));
+    semantics.dispose();
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Here'), findsNothing);
   });
 
   testWidgets('the app follows the device to the dark', (tester) async {

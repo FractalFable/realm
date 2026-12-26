@@ -15,6 +15,8 @@ class Controls extends StatefulWidget {
 class _ControlsState extends State<Controls> {
   final _allergens = {'Gluten'};
   bool _isOn = true;
+  bool _isTicked = true;
+  String _size = 'Small';
   int _days = 7;
 
   static void _nothing() {}
@@ -138,7 +140,7 @@ class _ControlsState extends State<Controls> {
   );
 
   Widget _rows() => Section(
-    title: 'Cards and switches',
+    title: 'Cards and rows',
     children: [
       const RealmCard(
         onPressed: _nothing,
@@ -172,18 +174,57 @@ class _ControlsState extends State<Controls> {
           ],
         ),
       ),
-      Row(
-        spacing: 12,
-        children: [
-          RealmSwitch(
-            label: 'Events',
-            value: _isOn,
-            onChanged: (isOn) => setState(() => _isOn = isOn),
-          ),
-          Flexible(
-            child: Text(_isOn ? 'The switch is on' : 'The switch is off'),
-          ),
-        ],
+      RealmCard(
+        child: Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            const RealmTile(
+              leading: Icon(RealmIcons.beerStein),
+              title: Text('House lager'),
+              subtitle: Text('Crisp and light'),
+              trailing: Text('€3.80'),
+              onPressed: _nothing,
+            ),
+            const RealmDivider(),
+            const RealmTile(
+              title: Text('The one that is open'),
+              selected: true,
+            ),
+            const RealmDivider(),
+            Semantics(
+              identifier: 'gallery_switch',
+              child: RealmSwitchTile(
+                key: const ValueKey('gallery_switch'),
+                title: const Text('Events'),
+                subtitle: Text(
+                  _isOn ? 'The switch is on' : 'The switch is off',
+                ),
+                value: _isOn,
+                onChanged: (isOn) => setState(() => _isOn = isOn),
+              ),
+            ),
+            RealmCheckTile(
+              title: const Text('Mint'),
+              value: _isTicked,
+              onChanged: (isOn) => setState(() => _isTicked = isOn),
+            ),
+            RadioGroup<String>(
+              groupValue: _size,
+              onChanged: (size) => setState(() => _size = size ?? _size),
+              child: Column(
+                children: [
+                  for (final size in const ['Small', 'Large'])
+                    RealmRadioTile(value: size, title: Text(size)),
+                ],
+              ),
+            ),
+            const RealmDivider(),
+            const RealmExpansion(
+              title: Text('More'),
+              children: [RealmTile(title: Text('Here it is'))],
+            ),
+          ],
+        ),
       ),
     ],
   );
