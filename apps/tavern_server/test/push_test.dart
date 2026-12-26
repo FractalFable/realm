@@ -214,13 +214,18 @@ void main() {
       );
       expect(ticked.isOk, isTrue);
     }
+    // They were there all day, whatever time it is while this runs.
+    await sql(
+      venue,
+      "UPDATE checklists SET changed_at = now() - interval '2 days'",
+    );
     // The venue is two hours ahead.
     Future<void> look(Duration after) => venue.database.checklists.tellLate((
       moment: today.add(after - const Duration(hours: 2)),
       local: today.add(after),
     ));
     await look(const Duration(hours: 23, minutes: 59));
-    await look(const Duration(hours: 25)); // Too late to say.
+    await look(const Duration(hours: 26)); // Too late to say.
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(service.messages, isEmpty);
 

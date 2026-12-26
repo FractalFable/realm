@@ -89,18 +89,20 @@ void main() {
     expect(list.nextAfter(at(1, 0, 18)).startsAt, at(17, 0, 18));
   });
 
-  test('staff can be told for an hour after a round', () {
+  test('staff can be told for two hours after a round', () {
     final list = schedule('17:00', '02:00', every: 180);
     List<int> ended(DateTime now) => [
       for (final round in list.justEndedAt(now)) round.startMinute,
     ];
     expect(ended(at(19, 59)), isEmpty);
     expect(ended(at(20)), [17 * 60]);
-    expect(ended(at(20, 59)), [17 * 60]);
-    expect(ended(at(21)), isEmpty);
+    expect(ended(at(21, 59)), [17 * 60]);
+    expect(ended(at(22)), isEmpty);
     // After midnight, it is still the round of the day before.
     expect(ended(at(2, 0, 18)), [23 * 60]);
     expect(list.justEndedAt(at(2, 0, 18)).single.day, wednesday);
+    // In spring, the clock can go from 01:59 to 03:00.
+    expect(ended(at(3, 0, 18)), [23 * 60]);
     // Short ones can end faster than that.
     final short = schedule('08:00', '10:00', every: 30);
     expect(short.justEndedAt(at(9, 10)), hasLength(2));

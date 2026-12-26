@@ -21,7 +21,9 @@ const checklistLateFor = Duration(hours: 24);
 
 /// For this long after its end, staff can still be told that a round is late.
 /// After a longer break, such as when the server was off, that is old news.
-const checklistNoticeWithin = Duration(hours: 1);
+///
+/// More than an hour, because the clock on the wall jumps by one in spring.
+const checklistNoticeWithin = Duration(hours: 2);
 
 /// After this long, nobody can look up any more who has done what.
 const checklistHistory = Duration(days: 90);

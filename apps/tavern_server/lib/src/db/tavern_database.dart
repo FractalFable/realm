@@ -260,6 +260,13 @@ final class TavernDatabase._(
       // said.
       VenueClock(_pool, timeZone: () => features.now.timeZone ?? 'UTC');
 
+  /// Tells staff about checklists that are late, if [features] say so.
+  Future<void> tellLateChecklists(FeatureService features) async {
+    if (features.now.isOn(.lateChecklists)) {
+      await checklists.tellLate(await clockOf(features).now());
+    }
+  }
+
   /// Lets guests ask for a table while the venue is open, by the clock of its
   /// [timeZone], as for [takeaway].
   Future<ReservationService> reservations(

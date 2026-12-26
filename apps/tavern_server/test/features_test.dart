@@ -189,6 +189,37 @@ void main() {
     expect(await ahead(), const Duration(hours: 5, minutes: 30));
   });
 
+  test(
+    'tells of late checklists only when they are on, by the clock',
+    () async {
+      await venue.boss.call(
+        saveChecklist,
+        SaveChecklistRequest(
+          id: null,
+          name: 'Toilets',
+          tasks: const ['Soap'],
+          schedule: ChecklistSchedule(
+            days: Weekday.values.toSet(),
+            hours: .parse(opens: '00:00', closes: '00:00'),
+            everyMinutes: 60,
+          ),
+        ),
+      );
+      await pool.execute(
+        "UPDATE checklists SET changed_at = now() - interval '2 days'",
+      );
+      for (final (settings, isTold) in [
+        (_settings(timeZone: 'UTC'), false),
+        (_settings(wanted: {.lateChecklists}), false),
+        (_settings(wanted: {.lateChecklists}, timeZone: 'UTC'), true),
+      ]) {
+        await venue.database.tellLateChecklists(await start(settings));
+        final told = await pool.execute('SELECT FROM checklist_notices');
+        expect(told.isNotEmpty, isTold, reason: '$settings');
+      }
+    },
+  );
+
   test('takeaway comes back together with ordering', () async {
     await change(.takeaway, timeZone: 'UTC');
     await change(.onlineOrdering, isOn: false);
@@ -367,6 +398,11 @@ void main() {
   test('a wrong time zone in the settings stops only what needs it', () async {
     final ignored = await start(_settings(timeZone: 'Nowhere'));
     expect(ignored.now, _settings());
+    // These are on by themselves, so they are no reason not to start.
+    final late = await start(
+      _settings(wanted: {.lateChecklists}, timeZone: 'Nowhere'),
+    );
+    expect(late.now.isOn(.lateChecklists), isFalse);
     for (final feature in [
       TavernFeature.takeaway,
       TavernFeature.reservations,

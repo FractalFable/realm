@@ -303,11 +303,8 @@ Future<void> _forgetGuests(ReservationService? reservations) async {
 
 /// Tells staff about checklists that are late, if the venue wants that.
 Future<void> _tellLate(TavernDatabase database, FeatureService features) async {
-  if (!features.now.isOn(.lateChecklists)) {
-    return;
-  }
   try {
-    await database.checklists.tellLate(await database.clockOf(features).now());
+    await database.tellLateChecklists(features);
   } on Object catch (e) {
     // The database may be back in a minute.
     stderr.writeln('Could not look for late checklists: ${e.runtimeType}');

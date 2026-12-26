@@ -53,23 +53,28 @@ class ChecklistService(
       for (final tick in ticks)
         (tick.checklistId, tick.day, tick.startMinute, tick.task),
     };
-    final names = <String>{};
-    for (final ChecklistDto(:id, :name, :tasks, :schedule, :changedAt)
-        in checklists) {
+    final late = <(String, ChecklistRound)>[];
+    for (final ChecklistDto(:id, :tasks, :schedule, :changedAt) in checklists) {
       // Nobody could have done it if the checklist was not there yet.
       final changedHere = now.local.subtract(now.moment.difference(changedAt));
       for (final round in schedule.justEndedAt(now.local)) {
         if (round.endsAt.isAfter(changedHere) &&
             !tasks.every(
               (task) => done.contains((id, round.day, round.startMinute, task)),
-            ) &&
-            await _checklists.noteLate(id, round)) {
-          names.add(name);
+            )) {
+          late.add((id, round));
         }
       }
     }
-    if (names.isNotEmpty) {
-      _onLate?.call([...names]);
+    if (late.isEmpty) {
+      return;
+    }
+    final isNew = await _checklists.noteLate(late);
+    if (isNew.isNotEmpty) {
+      _onLate?.call([
+        for (final ChecklistDto(:id, :name) in checklists)
+          if (isNew.contains(id)) name,
+      ]);
     }
   }
 
