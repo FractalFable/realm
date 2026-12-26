@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/songs_cubit.dart';
 import 'songs_page.dart';
@@ -24,17 +25,17 @@ class SongsButton extends StatelessWidget {
     }
     return Semantics(
       identifier: 'tavern_songs_button',
-      child: TextButton.icon(
+      child: RealmButton.quiet(
         key: const ValueKey('tavern_songs_button'),
-        icon: const Icon(Icons.queue_music_outlined),
-        label: Text(SongsStrings.fromCode(languageCode).open),
+        icon: const Icon(RealmIcons.musicNotes),
+        child: Text(SongsStrings.fromCode(languageCode).open),
         onPressed: () {
           // Others at the table may have asked for something meanwhile.
           unawaited(cubit.refresh());
           cubit.forgetRefusal(); // What it was about is no longer there.
           Navigator.push(
             context,
-            MaterialPageRoute<void>(
+            RealmPageRoute<void>(
               builder: (_) => SongsPage(languageCode: languageCode),
             ),
           );

@@ -1,7 +1,8 @@
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -53,11 +54,11 @@ class _TriviaBoardState extends State<TriviaBoard> {
   Widget build(BuildContext context) {
     final strings = TriviaStrings.fromCode(widget.languageCode);
     final state = context.watch<TriviaCubit>().state;
-    final texts = Theme.of(context).textTheme;
+    final texts = context.texts;
     final game = state.game;
-    return Scaffold(
+    return RealmPage(
       key: const ValueKey('tavern_trivia_board'),
-      body: SizedBox.expand(
+      child: SizedBox.expand(
         child: FittedBox(
           child: SizedBox.fromSize(
             size: _size,
@@ -76,19 +77,22 @@ class _TriviaBoardState extends State<TriviaBoard> {
                             widget.venueName,
                             maxLines: 1,
                             overflow: .ellipsis,
-                            style: texts.headlineSmall,
+                            style: texts.heading,
                           ),
                         ),
                         if (game?.question != null)
                           Text(
                             strings.progress(game!.number, game.count),
-                            style: texts.headlineSmall,
+                            style: texts.name.copyWith(fontSize: 22),
                           ),
                       ],
                     ),
                     Expanded(child: _body(strings, texts, state)),
                     if (state.problem == .offline)
-                      Text(strings.offline, style: texts.titleLarge),
+                      Text(
+                        strings.offline,
+                        style: texts.name.copyWith(fontSize: 22),
+                      ),
                   ],
                 ),
               ),
@@ -99,7 +103,7 @@ class _TriviaBoardState extends State<TriviaBoard> {
     );
   }
 
-  Widget _body(TriviaStrings strings, TextTheme texts, TriviaState state) =>
+  Widget _body(TriviaStrings strings, RealmTexts texts, TriviaState state) =>
       switch (state.game) {
         TriviaGameDto(:final question?) && final game => _Question(
           key: ValueKey('${game.id} ${game.number}'),
@@ -111,7 +115,10 @@ class _TriviaBoardState extends State<TriviaBoard> {
           crossAxisAlignment: .stretch,
           spacing: 24,
           children: [
-            Text(strings.finalScores, style: texts.displayMedium),
+            Text(
+              strings.finalScores,
+              style: texts.title.copyWith(fontSize: 46),
+            ),
             Expanded(
               child: _Podium(scores: game.scores, strings: strings, count: 10),
             ),
@@ -121,14 +128,17 @@ class _TriviaBoardState extends State<TriviaBoard> {
           mainAxisAlignment: .center,
           spacing: 24,
           children: [
-            Text(strings.quiz, style: texts.displayLarge),
+            Text(strings.quiz, style: texts.title.copyWith(fontSize: 56)),
             Text(
               game == null ? strings.soon : strings.scanToPlay,
               textAlign: .center,
-              style: texts.headlineLarge,
+              style: texts.title.copyWith(fontSize: 34),
             ),
             if (game != null)
-              Text(strings.teams(game.teams), style: texts.headlineMedium),
+              Text(
+                strings.teams(game.teams),
+                style: texts.name.copyWith(fontSize: 26),
+              ),
           ],
         ),
       };
@@ -148,7 +158,7 @@ class _Question extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final texts = Theme.of(context).textTheme;
+    final texts = context.texts;
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 20,
@@ -166,7 +176,7 @@ class _Question extends StatelessWidget {
                     children: [
                       Text(
                         question.text.resolve(strings.name),
-                        style: texts.displaySmall,
+                        style: _questionStyle(texts),
                       ),
                       const SizedBox.shrink(),
                       for (var i = 0; i < question.answers.length; i += 2)
@@ -182,11 +192,11 @@ class _Question extends StatelessWidget {
           TimeLeft(
             question: question,
             strings: strings,
-            style: texts.headlineMedium,
+            style: texts.name.copyWith(fontSize: 26),
             child: ({required isUp}) => Text(
               strings.answeredBy(game.answered, game.teams),
               textAlign: .center,
-              style: texts.titleLarge,
+              style: texts.name.copyWith(fontSize: 22),
             ),
           )
         else
@@ -198,12 +208,18 @@ class _Question extends StatelessWidget {
     );
   }
 
+  // People read these from far away, so no calligraphy.
+  static TextStyle _questionStyle(RealmTexts texts) =>
+      texts.name.copyWith(fontSize: 38, height: 1.2);
+  static TextStyle _answerStyle(RealmTexts texts) =>
+      texts.name.copyWith(fontSize: 26, height: 1.2);
+
   static const _gap = 20.0;
   static const _padding = 20.0;
 
   /// How much smaller the texts have to get to fit into [room]. They then have
   /// more letters in a line, so that they use its whole width.
-  double _scaleFor(Size room, TextTheme texts) {
+  double _scaleFor(Size room, RealmTexts texts) {
     for (var percent = 100; percent > 30; percent -= 5) {
       final scale = percent / 100;
       if (_heightAt(room.width / scale, texts) * scale <= room.height) {
@@ -213,7 +229,7 @@ class _Question extends StatelessWidget {
     return 0.3;
   }
 
-  double _heightAt(double width, TextTheme texts) {
+  double _heightAt(double width, RealmTexts texts) {
     double lines(LocalizedText text, TextStyle? style, double width) {
       final painter = TextPainter(
         text: TextSpan(text: text.resolve(strings.name), style: style),
@@ -228,9 +244,9 @@ class _Question extends StatelessWidget {
     final answerWidth = (width - _gap) / 2 - 2 * _padding - 100;
     final answers = [
       for (final answer in question.answers)
-        lines(answer, texts.headlineSmall, answerWidth) + 2 * _padding,
+        lines(answer, _answerStyle(texts), answerWidth) + 2 * _padding,
     ];
-    return lines(question.text, texts.displaySmall, width) +
+    return lines(question.text, _questionStyle(texts), width) +
         _gap +
         [
           for (var i = 0; i < answers.length; i += 2)
@@ -255,13 +271,13 @@ class _Question extends StatelessWidget {
   );
 
   Widget _answer(BuildContext context, int index) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final isRight = index == question.correct;
-    final foreground = isRight ? colorScheme.onPrimary : colorScheme.onSurface;
+    final foreground = isRight ? colors.onBrand : colors.ink;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: isRight ? colorScheme.primary : colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(16),
+        color: isRight ? colors.brand : colors.raised,
+        borderRadius: Leaf.card,
       ),
       child: Padding(
         padding: const EdgeInsets.all(_padding),
@@ -271,18 +287,18 @@ class _Question extends StatelessWidget {
             Expanded(
               child: Text(
                 question.answers[index].resolve(strings.name),
-                style: textTheme.headlineSmall?.copyWith(color: foreground),
+                style: _answerStyle(texts).copyWith(color: foreground),
               ),
             ),
             if (question.picks.elementAtOrNull(index) case final picks?)
               Text(
                 '$picks',
                 semanticsLabel: strings.chosenBy(picks),
-                style: textTheme.headlineSmall?.copyWith(color: foreground),
+                style: _answerStyle(texts).copyWith(color: foreground),
               ),
             if (isRight)
               Icon(
-                Icons.check_circle,
+                RealmIcons.checkCircleFilled,
                 size: 32,
                 color: foreground,
                 semanticLabel: strings.rightAnswer,
@@ -310,7 +326,7 @@ class _Podium extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.headlineSmall;
+    final style = context.texts.name.copyWith(fontSize: 22);
     final shown = scores.take(count);
     return Row(
       crossAxisAlignment: .start,

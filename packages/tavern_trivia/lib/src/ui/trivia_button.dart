@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/trivia_cubit.dart';
 import 'trivia_page.dart';
@@ -28,15 +29,15 @@ class TriviaButton extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: triviaControl(
         'button',
-        (key) => FilledButton.icon(
+        (key) => RealmButton(
           key: key,
-          icon: const Icon(Icons.quiz_outlined),
-          label: Text(
+          icon: const Icon(RealmIcons.question),
+          child: Text(
             game.phase == .finished ? strings.seeWinners : strings.playNow,
           ),
           onPressed: () => Navigator.push(
             context,
-            MaterialPageRoute<void>(
+            RealmPageRoute<void>(
               builder: (_) => TriviaPage(languageCode: languageCode),
             ),
           ),

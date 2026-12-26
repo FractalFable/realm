@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -56,20 +57,20 @@ class _SongsPageState extends State<SongsPage> {
   Widget build(BuildContext context) {
     final strings = SongsStrings.fromCode(widget.languageCode);
     final state = context.watch<SongsCubit>().state;
-    return Scaffold(
-      appBar: AppBar(
+    return RealmPage(
+      topBar: RealmTopBar(
         leading: Semantics(
           identifier: 'tavern_songs_back_button',
-          child: IconButton(
+          child: RealmIconButton(
             key: const ValueKey('tavern_songs_back_button'),
             tooltip: strings.back,
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(RealmIcons.arrowLeft),
             onPressed: () => Navigator.pop(context),
           ),
         ),
         title: Text(strings.open),
       ),
-      body: Center(
+      child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: switch (state) {
@@ -86,7 +87,7 @@ class _SongsPageState extends State<SongsPage> {
   }
 
   Widget _form(SongsReady ready, SongsStrings strings) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final canType = !ready.isSending;
     final titleIsBlank = _title.text.trim().isEmpty;
     final hasBadCode =
@@ -139,7 +140,7 @@ class _SongsPageState extends State<SongsPage> {
               child: Text(
                 strings.explain(error),
                 key: const ValueKey('tavern_songs_message'),
-                style: TextStyle(color: colorScheme.error),
+                style: TextStyle(color: colors.danger),
               ),
             ),
           )
@@ -150,7 +151,7 @@ class _SongsPageState extends State<SongsPage> {
           ),
         Semantics(
           identifier: 'tavern_songs_send_button',
-          child: FilledButton(
+          child: RealmButton(
             key: const ValueKey('tavern_songs_send_button'),
             onPressed: canType ? _send : null,
             child: Text(canType ? strings.send : strings.sending),
@@ -160,15 +161,15 @@ class _SongsPageState extends State<SongsPage> {
           const SizedBox(height: 32),
           Semantics(
             header: true,
-            child: Text(strings.yours, style: textTheme.titleMedium),
+            child: Text(strings.yours, style: texts.name),
           ),
           for (final MySongDto(:song, :status) in ready.songs)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
+            RealmTile(
+              padding: EdgeInsets.zero,
               leading: Icon(switch (status) {
-                .waiting => Icons.schedule,
-                .played => Icons.check,
-                .declined => Icons.close,
+                .waiting => RealmIcons.clock,
+                .played => RealmIcons.check,
+                .declined => RealmIcons.close,
               }),
               title: Text(song.title),
               subtitle: Text(
@@ -192,21 +193,16 @@ class _SongsPageState extends State<SongsPage> {
     padding: const EdgeInsets.only(bottom: 16),
     child: Semantics(
       identifier: 'tavern_songs_$name',
-      child: TextField(
+      child: RealmTextField(
         key: ValueKey('tavern_songs_$name'),
         controller: controller,
         enabled: isEnabled,
         textCapitalization: isCode ? .characters : .sentences,
         autocorrect: false,
         enableSuggestions: !isCode,
-        decoration: InputDecoration(
-          labelText: label,
-          helperText: help,
-          helperMaxLines: 3,
-          errorText: error,
-          errorMaxLines: 3,
-          border: const OutlineInputBorder(),
-        ),
+        label: label,
+        helper: help,
+        error: error,
         onChanged: (text) => setState(() {
           _isSent = false;
           if (isCode) {
