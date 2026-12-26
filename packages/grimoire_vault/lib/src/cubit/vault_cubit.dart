@@ -126,9 +126,13 @@ class VaultCubit(
   /// late, and then only this one still knows its recovery key.
   NewVaultKeys? _unanswered;
 
-  /// Keys from [changeKeys] that were sent, but got no answer, and their
-  /// recovery key if that is new too.
-  ({VaultKeysDto keys, String? recoveryKey})? _unansweredChange;
+  /// The last try of [changeKeys], if it got no answer.
+  ({VaultKeysDto keys, bool hasNewRecoveryKey})? _unansweredChange;
+
+  /// New recovery keys that were sent but not shown yet, by their seals. They
+  /// stay while the vault is locked: if the server has one of them after all,
+  /// nobody else knows it, so the next [unlock] shows it.
+  final Map<SealedKeyDto, String> _unseen = {};
   Future<VaultProblem?>? _changing;
 
   /// Asks the server whether there is a vault.
@@ -160,8 +164,12 @@ class VaultCubit(
         return;
       }
       emit(const VaultMissing(isBusy: true));
-      await _letTheScreenDraw();
       final before = _unanswered;
+      await _letTheScreenDraw();
+      if (isClosed) {
+        before?.key.destroy();
+        return;
+      }
       final made = before ?? await VaultKey.create(passphrase);
       try {
         await _send(made, before == null ? null : passphrase);
@@ -199,7 +207,8 @@ class VaultCubit(
       case null:
         _unanswered = null;
         _enter(current!, made.key, recoveryKey: made.recoveryKey);
-      case .changedElsewhere when current?.vaultId != made.keys.vaultId:
+      case .changedElsewhere
+          when current != null && current.vaultId != made.keys.vaultId:
         _unanswered = null;
         made.key.destroy();
         await load(); // Another tab was faster, so that vault counts.
@@ -317,6 +326,7 @@ class VaultCubit(
       key.destroy();
       return;
     }
+    recoveryKey ??= _takeUnseen(keys);
     _keys = keys;
     _store = EncryptedVaultStore(
       key,
@@ -386,14 +396,12 @@ class VaultCubit(
     try {
       if (newRecoveryKey) {
         final next = await key.withNewRecoveryKey(keys, passphrase);
-        return await _finishChange((
-          keys: next.keys,
-          recoveryKey: next.recoveryKey,
-        ));
+        _unseen[next.keys.recoveryKey] = next.recoveryKey;
+        return await _finishChange((keys: next.keys, hasNewRecoveryKey: true));
       }
       return await _finishChange((
         keys: await key.withPassphrase(keys, passphrase),
-        recoveryKey: null,
+        hasNewRecoveryKey: false,
       ));
     } finally {
       key.destroy();
@@ -409,7 +417,7 @@ class VaultCubit(
   }) async {
     final last = _unansweredChange;
     if (last == null ||
-        (last.recoveryKey != null) != newRecoveryKey ||
+        last.hasNewRecoveryKey != newRecoveryKey ||
         last.keys != stored && last.keys.revision != stored.revision + 1) {
       return false;
     }
@@ -419,7 +427,7 @@ class VaultCubit(
   }
 
   Future<VaultProblem?> _finishChange(
-    ({VaultKeysDto keys, String? recoveryKey}) change,
+    ({VaultKeysDto keys, bool hasNewRecoveryKey}) change,
   ) async {
     if (isClosed) {
       return .unreachable; // Nobody could see the new recovery key.
@@ -431,11 +439,24 @@ class VaultCubit(
     }
     if (problem == null) {
       _keys = change.keys;
-      if (change.recoveryKey case final recoveryKey? when !isClosed) {
-        emit(VaultRecoveryKeyShown(recoveryKey));
+      if (!isClosed) {
+        // Perhaps from an earlier try that arrived after all.
+        if (_takeUnseen(change.keys) case final recoveryKey?) {
+          emit(VaultRecoveryKeyShown(recoveryKey));
+        }
       }
     }
     return problem;
+  }
+
+  /// The recovery key of [keys], if nobody has seen it. The others do not count
+  /// any more, because the server has [keys].
+  String? _takeUnseen(VaultKeysDto keys) {
+    final recoveryKey = _unseen[keys.recoveryKey];
+    if (recoveryKey != null) {
+      _unseen.clear();
+    }
+    return recoveryKey;
   }
 
   /// Forgets the key. What was not sent yet stays on this device, encrypted.
@@ -469,6 +490,7 @@ class VaultCubit(
     }
     _unanswered = null;
     _unansweredChange = null;
+    _unseen.clear();
     await super.close();
     await store?.close();
   }

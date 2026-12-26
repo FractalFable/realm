@@ -202,6 +202,59 @@ void main() {
     });
   }
 
+  test('a recovery key that arrived without an answer is shown by the next '
+      'change of the passphrase', () async {
+    final (cubit, _) = await setUpVault();
+    server.keySaveFails = .late;
+    await cubit.changeKeys(current: _first, newRecoveryKey: true);
+    server.keys = server.late;
+    expect(
+      await cubit.changeKeys(current: _first, newPassphrase: _second),
+      isNull,
+    );
+    final key = (cubit.state as VaultRecoveryKeyShown).recoveryKey;
+    cubit.confirmRecoveryKey();
+    await cubit.lock();
+    await cubit.recover(key, 'third-passphrase');
+    expect(cubit.state, isA<VaultOpen>());
+  });
+
+  test('a recovery key that arrived without an answer is shown when the vault '
+      'is unlocked', () async {
+    final (cubit, _) = await setUpVault();
+    server.keySaveFails = .late;
+    await cubit.changeKeys(current: _first, newRecoveryKey: true);
+    await cubit.lock();
+    await cubit.unlock(_first);
+    expect(cubit.state, isA<VaultOpen>());
+    await cubit.lock();
+    server.keys = server.late;
+    await cubit.unlock(_first);
+    final key = (cubit.state as VaultRecoveryKeyShown).recoveryKey;
+    cubit.confirmRecoveryKey();
+    await cubit.lock();
+    await cubit.recover(key, _second);
+    expect(cubit.state, isA<VaultOpen>());
+  });
+
+  test('a conflict that nobody can look into does not lose the recovery '
+      'key', () async {
+    final cubit = await open();
+    server.keySaveFails = .late;
+    await cubit.create(_first);
+    // The next try got as far as the other passphrase, but was not answered.
+    final late = server.late!;
+    final key = await VaultKey.openWithPassphrase(late, _first);
+    server
+      ..keys = await key!.withPassphrase(late, _second)
+      ..isGoneAfterKeySave = true;
+    await cubit.create(_second);
+    expect(problem(cubit), VaultProblem.unreachable);
+    fail(null);
+    await cubit.create(_second);
+    expect(cubit.state, isA<VaultRecoveryKeyShown>());
+  });
+
   test('after a change without an answer, another one is possible', () async {
     final (cubit, _) = await setUpVault();
     server.keySaveFails = .before;

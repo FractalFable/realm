@@ -101,6 +101,9 @@ final class FakeVaultRepository implements VaultRepository {
   /// Whether the next [saveKeys] gets no answer, and if the keys were stored.
   LostSave? keySaveFails;
 
+  /// Whether every call after the next [saveKeys] fails.
+  bool isGoneAfterKeySave = false;
+
   /// The keys of a [LostSave.late], for the test to put into [keys].
   VaultKeysDto? late;
 
@@ -140,6 +143,10 @@ final class FakeVaultRepository implements VaultRepository {
   Future<ApiResult<VaultKeysDto>> saveKeys(VaultKeysDto next) => _answer(() {
     final lost = keySaveFails;
     keySaveFails = null;
+    if (isGoneAfterKeySave) {
+      isGoneAfterKeySave = false;
+      error = ApiError(code: .networkError, message: 'No answer.');
+    }
     if (lost == .late) {
       late = next;
     }
