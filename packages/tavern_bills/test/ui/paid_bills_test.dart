@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_bills/src/ui/bills_strings.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -163,7 +164,10 @@ void main() {
     repository.lostAnswers = 1;
     await tap(tester, 'refund_save_button');
     expect(text(tester, 'refund_problem'), contains('never counts twice'));
-    expect(tester.widget<TextField>(key('refund_amount_field')).enabled, false);
+    expect(
+      tester.widget<RealmTextField>(key('refund_amount_field')).enabled,
+      false,
+    );
 
     // Also after closing everything.
     await tap(tester, 'refund_cancel_button');

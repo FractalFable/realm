@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -16,9 +17,9 @@ Future<String?> showRefund(
   BuildContext context, {
   required PaidBillsCubit bills,
   required PaymentDto payment,
-}) => showDialog(
+}) => showRealmDialog(
   context: context,
-  barrierDismissible: false, // A stray tap would lose what is typed.
+  canDismiss: false, // A stray tap would lose what is typed.
   builder: (_) => _RefundDialog(bills: bills, payment: payment),
 );
 
@@ -127,8 +128,7 @@ class _RefundDialogState extends State<_RefundDialog> {
     final canType = !_isBusy && _unanswered == null;
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
-        scrollable: true,
+      child: RealmDialog(
         title: Text(strings.refund),
         content: SizedBox(
           width: 400,
@@ -140,20 +140,16 @@ class _RefundDialogState extends State<_RefundDialog> {
               if (_unanswered == null) Text(strings.refundOf(method, left)),
               control(
                 'refund_amount_field',
-                (key) => TextField(
+                (key) => RealmTextField(
                   key: key,
                   controller: _amount,
                   enabled: canType,
                   keyboardType: const .numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
-                    labelText: strings.partAmount,
-                    suffixText: left.currencyCode,
-                    errorText: canType && _money == null
-                        ? strings.wrongAmount(left)
-                        : null,
-                    errorMaxLines: 3,
-                  ),
+                  label: strings.partAmount,
+                  suffix: Text(left.currencyCode),
+                  error: canType && _money == null
+                      ? strings.wrongAmount(left)
+                      : null,
                   onChanged: (_) => setState(() {}),
                 ),
               ),
@@ -164,34 +160,29 @@ class _RefundDialogState extends State<_RefundDialog> {
                     for (final way in method.refundMethods)
                       control(
                         'refund_${way.name}',
-                        (key) => ChoiceChip(
+                        (key) => RealmChip(
                           key: key,
-                          label: Text(strings.method(way)),
                           selected: way == _method,
                           onSelected: canType
                               ? (_) => setState(() => _method = way)
                               : null,
+                          child: Text(strings.method(way)),
                         ),
                       ),
                   ],
                 ),
               control(
                 'refund_reason_field',
-                (key) => TextField(
+                (key) => RealmTextField(
                   key: key,
                   controller: _reason,
                   enabled: canType,
-                  decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
-                    labelText: strings.reason,
-                    helperText: strings.reasonHint,
-                    errorText:
-                        _wasChecked &&
-                            normalizeRefundReason(_reason.text) == null
-                        ? strings.wrongReason
-                        : null,
-                    errorMaxLines: 3,
-                  ),
+                  label: strings.reason,
+                  helper: strings.reasonHint,
+                  error:
+                      _wasChecked && normalizeRefundReason(_reason.text) == null
+                      ? strings.wrongReason
+                      : null,
                   onChanged: (_) => setState(() {}),
                 ),
               ),
@@ -209,7 +200,7 @@ class _RefundDialogState extends State<_RefundDialog> {
         actions: [
           control(
             'refund_cancel_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: _isBusy ? null : () => Navigator.pop(context),
               child: Text(_unanswered == null ? strings.cancel : strings.close),
@@ -217,7 +208,7 @@ class _RefundDialogState extends State<_RefundDialog> {
           ),
           control(
             'refund_save_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: _isBusy ? null : () => unawaited(_save(strings)),
               child: Text(

@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -52,13 +53,13 @@ class PartPicker extends StatelessWidget {
             ])
               control(
                 'part_${mode.name}',
-                (key) => ChoiceChip(
+                (key) => RealmChip(
                   key: key,
-                  label: Text(label),
                   selected: choice.mode == mode,
                   onSelected: onChanged == null
                       ? null
                       : (_) => onChanged(choice.copyWith(mode: mode)),
+                  child: Text(label),
                 ),
               ),
           ],
@@ -66,21 +67,17 @@ class PartPicker extends StatelessWidget {
         if (choice.mode == .amount)
           control(
             'amount_field',
-            (key) => TextField(
+            (key) => RealmTextField(
               key: key,
               controller: amount,
               enabled: onChanged != null,
               autofocus: true,
               keyboardType: const .numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                border: const OutlineInputBorder(),
-                labelText: strings.partAmount,
-                suffixText: bill.due.currencyCode,
-                errorText: choice.text.isEmpty || choice.of(bill) != null
-                    ? null
-                    : strings.wrongAmount(bill.due),
-                errorMaxLines: 3,
-              ),
+              label: strings.partAmount,
+              suffix: Text(bill.due.currencyCode),
+              error: choice.text.isEmpty || choice.of(bill) != null
+                  ? null
+                  : strings.wrongAmount(bill.due),
               onChanged: (text) => onChanged?.call(choice.copyWith(text: text)),
             ),
           ),
@@ -140,15 +137,15 @@ class CountStepper extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(child: Text(label)),
-      _button('less', strings.less, Icons.remove, count - 1),
-      _button('more', strings.more, Icons.add, count + 1),
+      _button('less', strings.less, RealmIcons.remove, count - 1),
+      _button('more', strings.more, RealmIcons.add, count + 1),
     ],
   );
 
   Widget _button(String name, String tooltip, IconData icon, int next) =>
       control(
         '${id}_$name',
-        (key) => IconButton(
+        (key) => RealmIconButton(
           key: key,
           tooltip: '$tooltip: $label',
           onPressed: onChanged == null || next < min || next > max
@@ -190,7 +187,7 @@ class PaymentBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final amount = this.amount;
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Column(
@@ -204,7 +201,7 @@ class PaymentBar extends StatelessWidget {
             LiveText(strings.unknown(method, lost), id: 'unknown'),
             control(
               'pay_again_button',
-              (key) => FilledButton(
+              (key) => RealmButton(
                 key: key,
                 onPressed: isBusy ? null : () => onPay(method, lost),
                 child: Text(strings.retry),
@@ -214,25 +211,25 @@ class PaymentBar extends StatelessWidget {
             Text(
               '${strings.toTake}: ${amount == null ? '–' : strings.price(amount)}',
               key: const ValueKey('tavern_bills_to_take'),
-              style: textTheme.titleMedium,
+              style: texts.name,
             ),
             Row(
               spacing: 8,
               children: [
                 for (final (method, icon) in const [
-                  (PaymentMethod.cash, Icons.payments_outlined),
-                  (PaymentMethod.card, Icons.credit_card),
+                  (PaymentMethod.cash, RealmIcons.coins),
+                  (PaymentMethod.card, RealmIcons.creditCard),
                 ])
                   Expanded(
                     child: control(
                       '${method.name}_button',
-                      (key) => FilledButton.icon(
+                      (key) => RealmButton(
                         key: key,
                         onPressed: isBusy || amount == null
                             ? null
                             : () => onPay(method, amount),
                         icon: Icon(icon),
-                        label: Text(strings.method(method)),
+                        child: Text(strings.method(method)),
                       ),
                     ),
                   ),

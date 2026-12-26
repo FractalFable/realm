@@ -1,7 +1,8 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -21,9 +22,9 @@ Future<CashReportDto?> countCash(
   required Money? openingFloat,
 }) {
   final cubit = context.read<CashReportsCubit>();
-  return showDialog(
+  return showRealmDialog(
     context: context,
-    barrierDismissible: false, // A stray tap would lose what is typed.
+    canDismiss: false, // A stray tap would lose what is typed.
     builder: (_) => BlocProvider.value(
       value: cubit,
       child: _CountDialog(
@@ -223,9 +224,8 @@ class _CountDialogState extends State<_CountDialog> {
         : counted - expected;
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_cash_count_dialog'),
-        scrollable: true,
         title: Text(strings.count),
         content: SizedBox(
           width: 440,
@@ -243,15 +243,15 @@ class _CountDialogState extends State<_CountDialog> {
                   children: [
                     Text(
                       strings.scope(widget.scope),
-                      style: Theme.of(context).textTheme.titleMedium,
+                      style: context.texts.name,
                     ),
                     _amountField('float_field', strings.openingFloat, _float),
                     if (_pieces.isNotEmpty)
                       cashControl(
                         'pieces_switch',
-                        (key) => SwitchListTile(
+                        (key) => RealmSwitchTile(
                           key: key,
-                          contentPadding: EdgeInsets.zero,
+                          padding: EdgeInsets.zero,
                           title: Text(strings.byPieces),
                           value: _byPieces,
                           onChanged: _switchMode,
@@ -302,15 +302,11 @@ class _CountDialogState extends State<_CountDialog> {
                     ),
                     cashControl(
                       'note_field',
-                      (key) => TextFormField(
+                      (key) => RealmTextField(
                         key: key,
                         controller: _note,
-                        decoration: InputDecoration(
-                          border: const OutlineInputBorder(),
-                          labelText: strings.note,
-                          helperText: strings.noteHint,
-                          errorMaxLines: 3,
-                        ),
+                        label: strings.note,
+                        helper: strings.noteHint,
                         validator: (text) =>
                             (text ?? '').trim().isEmpty ||
                                 normalizeCashReportNote(text!) != null
@@ -325,9 +321,7 @@ class _CountDialogState extends State<_CountDialog> {
                         child: Text(
                           problem,
                           key: const ValueKey('tavern_cash_problem'),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: TextStyle(color: context.colors.danger),
                         ),
                       ),
                   ],
@@ -339,7 +333,7 @@ class _CountDialogState extends State<_CountDialog> {
         actions: [
           cashControl(
             'cancel_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: _isBusy ? null : () => Navigator.pop(context),
               child: Text(_isGone ? strings.close : strings.cancel),
@@ -347,7 +341,7 @@ class _CountDialogState extends State<_CountDialog> {
           ),
           cashControl(
             'save_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: _isBusy || _isGone ? null : () => _save(strings),
               child: Text(_isBusy ? strings.loading : strings.save),
@@ -364,16 +358,12 @@ class _CountDialogState extends State<_CountDialog> {
     TextEditingController controller,
   ) => cashControl(
     id,
-    (key) => TextFormField(
+    (key) => RealmTextField(
       key: key,
       controller: controller,
       keyboardType: const .numberWithOptions(decimal: true),
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: label,
-        suffixText: widget.takings.currencyCode,
-        errorMaxLines: 3,
-      ),
+      label: label,
+      suffix: Text(widget.takings.currencyCode),
       onChanged: (_) => setState(() {}),
       validator: (text) => _parse(text ?? '') == null
           ? CashStrings.of(context).invalidAmount
@@ -393,18 +383,13 @@ class _CountDialogState extends State<_CountDialog> {
             width: 120,
             child: cashControl(
               'piece_$piece',
-              (key) => TextFormField(
+              (key) => RealmTextField(
                 key: key,
                 controller: field,
                 keyboardType: .number,
                 inputFormatters: [LengthLimitingTextInputFormatter(5)],
-                decoration: InputDecoration(
-                  border: const OutlineInputBorder(),
-                  labelText: '${strings.price(_money(piece))} ×',
-                  floatingLabelBehavior: .always,
-                  hintText: '0',
-                  errorMaxLines: 2,
-                ),
+                label: '${strings.price(_money(piece))} ×',
+                hint: '0',
                 onChanged: (_) => setState(() {}),
                 validator: (text) => _parseCount(text ?? '') == null
                     ? strings.invalidCount

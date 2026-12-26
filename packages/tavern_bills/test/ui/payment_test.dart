@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_bills/src/ui/bills_strings.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -21,8 +22,8 @@ void main() {
   String? text(WidgetTester tester, String name) =>
       tester.widget<Text>(key(name)).data;
   bool canPay(WidgetTester tester) => tester
-      .widgetList<ButtonStyleButton>(key('cash_button'))
-      .every((button) => button.enabled);
+      .widgetList<RealmButton>(key('cash_button'))
+      .every((button) => button.onPressed != null);
 
   Future<void> open(WidgetTester tester) async {
     await pumpBills(tester, repository);

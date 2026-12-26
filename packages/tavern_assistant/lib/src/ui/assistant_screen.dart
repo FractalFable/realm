@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import '../cubit/assistant_cubit.dart';
@@ -80,19 +81,16 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 Expanded(
                   child: Semantics(
                     header: true,
-                    child: Text(
-                      strings.title,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
+                    child: Text(strings.title, style: context.texts.heading),
                   ),
                 ),
                 if (exchanges.isNotEmpty)
                   assistantControl(
                     'start_again_button',
-                    (key) => IconButton(
+                    (key) => RealmIconButton(
                       key: key,
                       tooltip: strings.startAgain,
-                      icon: const Icon(Icons.add_comment_outlined),
+                      icon: const Icon(RealmIcons.chatCircleText),
                       onPressed: cubit.canStartAgain ? cubit.startAgain : null,
                     ),
                   ),
@@ -106,7 +104,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             _input(strings, cubit),
             Text(
               strings.warning,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: context.texts.small,
               textAlign: .center,
             ),
           ],
@@ -131,10 +129,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
           ].indexed)
             assistantControl(
               'example_$index',
-              (key) => ActionChip(
+              (key) => RealmChip.action(
                 key: key,
-                materialTapTargetSize: .padded,
-                label: Text(example),
+                child: Text(example),
                 onPressed: () => _ask(example),
               ),
             ),
@@ -154,7 +151,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             padding: const EdgeInsets.all(12),
             child: Align(
               alignment: .centerLeft,
-              child: CircularProgressIndicator(semanticsLabel: strings.waiting),
+              child: RealmSpinner(semanticsLabel: strings.waiting),
             ),
           ),
         if (error != null) _error(strings, strings.explain(error), cubit),
@@ -170,14 +167,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
         children: [
           Semantics(
             liveRegion: true,
-            child: Text(
-              text,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+            child: Text(text, style: TextStyle(color: context.colors.danger)),
           ),
           assistantControl(
             'retry_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: cubit.retry,
               child: Text(strings.retry),
@@ -192,7 +186,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     int index,
     Exchange exchange,
   ) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.colors;
     return Column(
       crossAxisAlignment: .stretch,
       children: [
@@ -200,16 +194,16 @@ class _AssistantScreenState extends State<AssistantScreen> {
           exchange.question,
           label: '${strings.you}: ${exchange.question}',
           alignment: .centerRight,
-          color: colors.primaryContainer,
-          textColor: colors.onPrimaryContainer,
+          color: colors.brandSoft,
+          textColor: colors.onBrandSoft,
         ),
         if (exchange.answer case final answer? when answer.isNotEmpty)
           _bubble(
             answer,
             label: '${strings.title}: $answer',
             alignment: .centerLeft,
-            color: colors.surfaceContainerHighest,
-            textColor: colors.onSurface,
+            color: colors.sunken,
+            textColor: colors.ink,
             isNew: index == cubit.state.exchanges.length - 1,
           ),
         for (final (change, suggested) in exchange.changes.indexed)
@@ -255,7 +249,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       Expanded(
         child: assistantControl(
           'question_field',
-          (key) => TextField(
+          (key) => RealmTextField(
             key: key,
             controller: _question,
             focusNode: _focus,
@@ -266,10 +260,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             inputFormatters: [
               TextInputFormatter.withFunction((_, typed) => _cut(typed)),
             ],
-            decoration: InputDecoration(
-              border: const OutlineInputBorder(),
-              labelText: strings.field,
-            ),
+            label: strings.field,
             onSubmitted: (text) {
               _ask(text);
               _focus.requestFocus();
@@ -279,10 +270,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
       ),
       assistantControl(
         'send_button',
-        (key) => IconButton.filled(
+        (key) => RealmIconButton.main(
           key: key,
           tooltip: strings.send,
-          icon: const Icon(Icons.send_outlined),
+          icon: const Icon(RealmIcons.send),
           onPressed: cubit.state.isWaiting ? null : () => _ask(_question.text),
         ),
       ),

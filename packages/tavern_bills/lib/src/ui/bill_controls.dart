@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Gives a control the same name for tests and for the browser.
 Widget control(String id, Widget Function(Key key) build) => Semantics(
@@ -29,9 +30,7 @@ class LiveText extends StatelessWidget {
     child: Text(
       text,
       key: ValueKey('tavern_bills_$id'),
-      style: isError
-          ? TextStyle(color: Theme.of(context).colorScheme.error)
-          : null,
+      style: isError ? TextStyle(color: context.colors.danger) : null,
     ),
   );
 }

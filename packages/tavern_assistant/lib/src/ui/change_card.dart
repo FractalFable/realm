@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/conversation.dart';
 import 'assistant_strings.dart';
@@ -35,13 +36,13 @@ class ChangeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = AssistantStrings.of(context);
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final outcome = strings.outcome(change);
     final isBad = switch (change.status) {
       .failed || .unclear || .held => true,
       _ => false,
     };
-    return Card.outlined(
+    return RealmCard(
       margin: const EdgeInsets.symmetric(vertical: 4),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -49,10 +50,7 @@ class ChangeCard extends StatelessWidget {
           crossAxisAlignment: .start,
           spacing: 8,
           children: [
-            Text(
-              strings.describe(change.proposal),
-              style: textTheme.titleMedium,
-            ),
+            Text(strings.describe(change.proposal), style: texts.name),
             if (outcome != null)
               Semantics(
                 liveRegion: true,
@@ -60,16 +58,11 @@ class ChangeCard extends StatelessWidget {
                   spacing: 8,
                   children: [
                     if (change.status == .done)
-                      Icon(
-                        Icons.check_circle_outlined,
-                        color: colorScheme.primary,
-                      ),
+                      Icon(RealmIcons.checkCircle, color: colors.brand),
                     Flexible(
                       child: Text(
                         outcome,
-                        style: isBad
-                            ? TextStyle(color: colorScheme.error)
-                            : null,
+                        style: isBad ? TextStyle(color: colors.danger) : null,
                       ),
                     ),
                   ],
@@ -81,7 +74,7 @@ class ChangeCard extends StatelessWidget {
                 children: [
                   assistantControl(
                     'confirm_$id',
-                    (key) => FilledButton(
+                    (key) => RealmButton(
                       key: key,
                       onPressed: onConfirm,
                       child: Text(
@@ -93,7 +86,7 @@ class ChangeCard extends StatelessWidget {
                   ),
                   assistantControl(
                     'dismiss_$id',
-                    (key) => TextButton(
+                    (key) => RealmButton.quiet(
                       key: key,
                       onPressed: onDismiss,
                       child: Text(strings.dismiss),

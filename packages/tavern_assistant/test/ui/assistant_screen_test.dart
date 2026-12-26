@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -30,13 +30,12 @@ void main() {
     final cubit = AssistantCubit(repository, onRefused: () {});
     addTearDown(cubit.close);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: BlocProvider.value(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider.value(
             value: cubit,
             child: AssistantScreen(isAdmin: isAdmin),
           ),
@@ -85,7 +84,7 @@ void main() {
     await tester.enterText(_key('question_field'), 'One');
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(RealmSpinner), findsOneWidget);
     await tester.enterText(_key('question_field'), 'Two');
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pump();
@@ -96,7 +95,7 @@ void main() {
     await tap(tester, 'send_button');
     expect(repository.asked.last.messages.last.text, 'Two');
     expect(
-      tester.widget<TextField>(_key('question_field')).controller!.text,
+      tester.widget<RealmTextField>(_key('question_field')).controller!.text,
       isEmpty,
     );
   });
