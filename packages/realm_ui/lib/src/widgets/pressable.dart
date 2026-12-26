@@ -1,0 +1,193 @@
+import 'package:flutter/widgets.dart';
+
+import '../theme/realm_theme.dart';
+
+/// Builds what [RealmPressable] looks like while it is, for example, pressed.
+typedef PressableBuilder = Widget Function(
+  BuildContext context,
+  Set<WidgetState> states,
+);
+
+/// What every control in Realm is made of: something to tap, click, or reach
+/// with the keyboard. It has no look of its own.
+///
+/// Use this only for a control that `realm_ui` does not have yet.
+class RealmPressable extends StatefulWidget {
+  /// Creates a control around [child], tinted while people touch it.
+  RealmPressable({
+    required this.onPressed,
+    required Widget child,
+    BorderRadius corners = .zero,
+    super.key,
+    this.onLongPress,
+    this.focusNode,
+    this.autofocus = false,
+    this.isButton = true,
+    this.selected,
+    this.checked,
+    this.toggled,
+  }) : builder = ((context, states) =>
+           PressTint(states: states, corners: corners, child: child));
+
+  /// Creates a control that looks as [builder] says.
+  const RealmPressable.builder({
+    required this.onPressed,
+    required this.builder,
+    super.key,
+    this.onLongPress,
+    this.focusNode,
+    this.autofocus = false,
+    this.isButton = true,
+    this.selected,
+    this.checked,
+    this.toggled,
+  });
+
+  /// What happens, or `null` while it is not possible.
+  final VoidCallback? onPressed;
+
+  /// What happens after a long press.
+  final VoidCallback? onLongPress;
+
+  /// Draws the control.
+  final PressableBuilder builder;
+
+  /// To move the focus here.
+  final FocusNode? focusNode;
+
+  /// Whether this has the focus at the start.
+  final bool autofocus;
+
+  /// Whether screen readers call it a button. Not for a switch or a checkbox.
+  final bool isButton;
+
+  /// Whether this is chosen, or `null` if it cannot be.
+  final bool? selected;
+
+  /// Whether this is ticked, or `null` if it cannot be.
+  final bool? checked;
+
+  /// Whether this is switched on, or `null` if it cannot be.
+  final bool? toggled;
+
+  @override
+  State<RealmPressable> createState() => _RealmPressableState();
+}
+
+class _RealmPressableState extends State<RealmPressable> {
+  bool _isHovered = false;
+  bool _isPressed = false;
+  bool _isFocused = false;
+
+  late final _actions = <Type, Action<Intent>>{
+    ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: _activate),
+    ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+      onInvoke: _activate,
+    ),
+  };
+
+  void _activate(Intent _) => _press();
+
+  void _press() {
+    if (widget.onPressed case final onPressed?) {
+      Feedback.forTap(context).ignore();
+      onPressed();
+    }
+  }
+
+  void _setPressed({required bool isPressed}) {
+    if (_isPressed != isPressed) {
+      setState(() => _isPressed = isPressed);
+    }
+  }
+
+  bool get _isEnabled => widget.onPressed != null || widget.onLongPress != null;
+
+  @override
+  void didUpdateWidget(RealmPressable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isEnabled) {
+      // Nobody says when the finger leaves a control that is off.
+      _isPressed = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEnabled = _isEnabled;
+    return Semantics(
+      container: true,
+      button: widget.isButton,
+      enabled: isEnabled,
+      selected: widget.selected,
+      checked: widget.checked,
+      toggled: widget.toggled,
+      child: FocusableActionDetector(
+        enabled: isEnabled,
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+        mouseCursor: isEnabled ? SystemMouseCursors.click : MouseCursor.defer,
+        actions: _actions,
+        onShowHoverHighlight: (value) => setState(() => _isHovered = value),
+        onShowFocusHighlight: (value) => setState(() => _isFocused = value),
+        child: GestureDetector(
+          behavior: .opaque,
+          onTap: widget.onPressed == null ? null : _press,
+          onLongPress: widget.onLongPress,
+          onTapDown: isEnabled ? (_) => _setPressed(isPressed: true) : null,
+          onTapUp: isEnabled ? (_) => _setPressed(isPressed: false) : null,
+          onTapCancel: isEnabled ? () => _setPressed(isPressed: false) : null,
+          child: widget.builder(context, {
+            if (!isEnabled) .disabled,
+            if (isEnabled && _isHovered) .hovered,
+            if (isEnabled && _isPressed) .pressed,
+            if (isEnabled && _isFocused) .focused,
+            if (widget.selected ?? false) .selected,
+          }),
+        ),
+      ),
+    );
+  }
+}
+
+/// Lays a breath of [color] over [child] while a control is touched.
+class PressTint extends StatelessWidget {
+  /// Creates the tint for a control in these [states].
+  const PressTint({
+    required this.states,
+    required this.child,
+    super.key,
+    this.corners = .zero,
+    this.color,
+  });
+
+  /// What happens to the control.
+  final Set<WidgetState> states;
+
+  /// The shape of the control.
+  final BorderRadius corners;
+
+  /// The color of the text on the control, or `null` for that of the page.
+  final Color? color;
+
+  /// The control.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final strength = switch (states) {
+      _ when states.contains(WidgetState.pressed) => 0.14,
+      _ when states.contains(WidgetState.hovered) => 0.07,
+      _ when states.contains(WidgetState.focused) => 0.07,
+      _ => 0.0,
+    };
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
+      foregroundDecoration: BoxDecoration(
+        color: (color ?? context.colors.ink).withValues(alpha: strength),
+        borderRadius: corners,
+      ),
+      child: child,
+    );
+  }
+}

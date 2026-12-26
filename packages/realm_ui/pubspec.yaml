@@ -33,6 +33,13 @@ flutter:
           weight: 500
         - asset: fonts/RealmSans-Bold.ttf
           weight: 700
+    - family: Phosphor
+      fonts:
+        - asset: fonts/Phosphor-Regular.ttf
+    - family: Phosphor Fill
+      fonts:
+        - asset: fonts/Phosphor-Fill.ttf
   licenses:
+    - fonts/MIT-phosphor.txt
     - fonts/OFL-alegreyasans.txt
     - fonts/OFL-fondamento.txt

@@ -1,12 +1,14 @@
 import 'package:flutter/services.dart';
-import 'package:flutter/widget_previews.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import 'theme/realm_theme.dart';
 
 /// Draws a clear ring around the control that has the keyboard focus, because
-/// Material only tints it, which is hard to see. The ring is only there for
+/// a tint alone is hard to see. The ring is only there for
 /// people who use the keyboard, and not around text fields, which show it well.
 ///
-/// Goes around everything, such as in the builder of a [MaterialApp].
+/// Goes around everything, such as in the builder of an app. `RealmApp`
+/// has one already.
 class FocusRing extends StatefulWidget {
   /// Creates the ring for the controls in [child].
   const FocusRing({required this.child, super.key});
@@ -116,7 +118,7 @@ class _FocusRingState extends State<FocusRing> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.colors;
     return Listener(
       behavior: .translucent,
       onPointerDown: _onPointer,
@@ -131,7 +133,7 @@ class _FocusRingState extends State<FocusRing> {
                   key: const ValueKey('realm_focus_ring'),
                   painter: _RingPainter(
                     _spot,
-                    color: colors.onSurface,
+                    color: colors.ink,
                     halo: colors.surface,
                   ),
                 ),
@@ -188,15 +190,3 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) =>
       old.color != color || old.halo != halo || old.spot != spot;
 }
-
-/// Shows the ring in the widget previewer, once a key is pressed there.
-@Preview(name: 'Focus ring', size: Size(240, 120))
-Widget previewFocusRing() => FocusRing(
-  child: Center(
-    child: FilledButton(
-      autofocus: true,
-      onPressed: () {},
-      child: const Text('Example Venue'),
-    ),
-  ),
-);
