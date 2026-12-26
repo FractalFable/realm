@@ -384,6 +384,25 @@ SELECT string_agg(status, ' ' ORDER BY id) FROM order_status_changes'''),
       expect(await bottles(), 20);
     });
 
+    test('gets back the same, whatever goes first', () async {
+      for (final positions in const [
+        [0, 1],
+        [1, 0],
+      ]) {
+        final before = await bottles();
+        final placed = await order({'beer': 1, 'soup': 1});
+        await venue.waiter.call(
+          finishTicket,
+          FinishTicketRequest(placed.id, station: .bar),
+        );
+        for (final position in positions) {
+          expect((await remove(placed, position, 1, seen: 1)).isOk, isTrue);
+        }
+        // The beer is poured, and nobody has started the soup.
+        expect(await bottles(), before - 2);
+      }
+    });
+
     test('keeps what is made or counted', () async {
       final half = await order({'beer': 2, 'soup': 2});
       expect(await bottles(), 14);

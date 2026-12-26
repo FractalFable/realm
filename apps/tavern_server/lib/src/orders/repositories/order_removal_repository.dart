@@ -76,6 +76,15 @@ SELECT order_id, position, quantity, @quantity:int4, item_id, name,
 FROM order_lines WHERE order_id = @order:uuid AND position = @position:int4'''),
         parameters: {...line, 'quantity': quantity, 'account': accountId},
       );
+      // Also for the last line, because cancelling gives nothing back once any
+      // station has made its part.
+      await returnStockOfLine(
+        tx,
+        orderId,
+        position: position,
+        quantity: quantity,
+        accountId: accountId,
+      );
       if (quantity == seen && lineCount == 1) {
         // The line stays, because an order without any says nothing.
         await OrderRepository.saveStatus(
@@ -85,13 +94,6 @@ FROM order_lines WHERE order_id = @order:uuid AND position = @position:int4'''),
           accountId: accountId,
         );
       } else {
-        await returnStockOfLine(
-          tx,
-          orderId,
-          position: position,
-          quantity: quantity,
-          accountId: accountId,
-        );
         await _shorten(tx, orderId, position, to: seen - quantity);
         if (status.canBecome(.ready) && await _isMade(tx, orderId)) {
           await OrderRepository.saveStatus(
