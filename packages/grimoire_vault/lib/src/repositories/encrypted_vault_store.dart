@@ -4,6 +4,7 @@ import 'package:grimoire_core/grimoire_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
 import '../crypto/vault_crypto.dart';
+import 'offline_copy.dart';
 import 'outbox.dart';
 import 'vault_repository.dart';
 
@@ -12,6 +13,9 @@ import 'vault_repository.dart';
 /// A change goes into the [Outbox] first, and leaves it once the server has it.
 /// Where another device was faster, both texts are kept: the other one stays,
 /// and this one becomes a note of its own.
+///
+/// What the server confirms also goes into the [OfflineCopy]. Without a
+/// connection the notes come from there.
 class EncryptedVaultStore(
   final VaultKey _key,
   final VaultRepository _repository,
@@ -20,6 +24,11 @@ class EncryptedVaultStore(
 
   /// Called when the server says that nobody is signed in.
   final void Function()? onSignedOut,
+  final OfflineCopy? _copy,
+
+  /// Whether the vault was opened without the server, so that nobody has to
+  /// wait for it again.
+  final bool _opensOffline = false,
 }) implements LocalVaultStore {
   final Map<String, NoteDocument> _notes = {};
   int _unreadable = 0;
@@ -32,6 +41,10 @@ class EncryptedVaultStore(
   /// Notes whose change in the outbox the server will never take.
   final Set<String> _refused = {};
   bool _isLoaded = false;
+  bool _isOffline = false;
+
+  /// Goes up with every answer that changes what the server is known to have.
+  int _confirmed = 0;
   bool _isClosed = false;
 
   /// One change at a time, so that each builds on the one before.
@@ -42,6 +55,9 @@ class EncryptedVaultStore(
 
   @override
   Set<String> get unstoredNoteIds => _outbox.unstoredNoteIds;
+
+  @override
+  bool get isOffline => _isOffline;
 
   @override
   int get unreadableCount =>
@@ -61,7 +77,7 @@ class EncryptedVaultStore(
   @override
   Future<List<NoteDocument>> listNotes() => _inTurn(() async {
     if (!_isLoaded) {
-      await _fetch();
+      await _load();
       _isLoaded = true;
       await _sendLeftBehind();
     }
@@ -74,11 +90,65 @@ class EncryptedVaultStore(
   });
 
   @override
-  Future<void> refresh() => _inTurn(_fetch);
+  Future<void> refresh() async {
+    // Not in turn, because a server that does not answer would keep what is
+    // typed meanwhile from the outbox.
+    for (var tries = 0; tries < 3; tries++) {
+      final before = _confirmed;
+      final answer = await _repository.fetchBlobs();
+      final isTaken = await _inTurn(() async {
+        final blobs = _valueOf(answer);
+        if (before != _confirmed) {
+          return false; // It may be from before the last save.
+        }
+        await _takeFromServer(blobs);
+        return true;
+      });
+      if (isTaken) {
+        return;
+      }
+    }
+    throw const VaultUnavailableException('The notes are changing right now.');
+  }
+
+  /// Loads the notes for the first time, from the copy if it has to be.
+  Future<void> _load() async {
+    final answer = _opensOffline ? null : await _repository.fetchBlobs();
+    if (answer case Ok(value: final blobs)) {
+      await _takeFromServer(blobs);
+      return;
+    }
+    if (answer case Err(:final error) when !isUnreachable(error)) {
+      throw _explain(error);
+    }
+    if (await _copy?.notes(_key.vaultId) case final blobs?) {
+      await _take(blobs);
+      _isOffline = true;
+    } else if (answer case Err(:final error)) {
+      throw _explain(error);
+    } else {
+      await _fetch();
+    }
+  }
 
   /// Loads what the server has, and returns it.
-  Future<Map<String, NoteDocument>> _fetch() async {
-    final blobs = _valueOf(await _repository.fetchBlobs());
+  Future<Map<String, NoteDocument>> _fetch() async =>
+      await _takeFromServer(_valueOf(await _repository.fetchBlobs()));
+
+  Future<Map<String, NoteDocument>> _takeFromServer(
+    List<EncryptedBlobEnvelope> blobs,
+  ) async {
+    _confirmed++;
+    unawaited(_copy?.replaceNotes(_key.vaultId, blobs));
+    final notes = await _take(blobs);
+    _isOffline = false;
+    return notes;
+  }
+
+  /// Shows [blobs] and what was not sent yet. Returns only the former.
+  Future<Map<String, NoteDocument>> _take(
+    List<EncryptedBlobEnvelope> blobs,
+  ) async {
     final notes = <String, NoteDocument>{};
     var unreadable = 0;
     for (final blob in blobs) {
@@ -125,6 +195,9 @@ class EncryptedVaultStore(
       _outbox[id] = change;
       _notes[id] = note;
       forgetIfSafe();
+      if (_isOffline) {
+        continue; // [sendUnsent] tries it later.
+      }
       try {
         await _send(id);
       } on VaultRevisionConflictException {
@@ -191,6 +264,8 @@ class EncryptedVaultStore(
       }
       switch (await _repository.saveBlob(change.sent)) {
         case Ok():
+          _confirmed++;
+          unawaited(_copy?.saveNote(change.sent));
           if (change.next case final next?) {
             _outbox[noteId] = (sent: next, next: null);
           } else {
@@ -247,6 +322,9 @@ class EncryptedVaultStore(
       next: null,
     );
     _notes[copy.id] = copy;
+    if (_isOffline) {
+      return copy.id;
+    }
     try {
       await _send(copy.id, isCopy: true);
     } on VaultUnavailableException {
@@ -329,6 +407,8 @@ class EncryptedVaultStore(
     }
     switch (await _repository.deleteBlob(noteId, revision)) {
       case Ok():
+        _confirmed++;
+        unawaited(_copy?.removeNote(_key.vaultId, noteId));
         drop();
         // There may be room now for what was refused.
         _refused.clear();

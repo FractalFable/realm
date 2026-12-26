@@ -165,7 +165,10 @@ class _UnlockState extends State<_Unlock> {
         : VaultForm(
             key: const ValueKey('grimoire_vault_unlock_form'),
             title: 'Unlock your notes',
-            intro: 'Enter the passphrase of your notes.',
+            intro: widget.state.isOffline
+                ? 'No connection. Enter the passphrase of your notes to open '
+                      'those that this device has kept.'
+                : 'Enter the passphrase of your notes.',
             fields: const [.passphrase],
             submitLabel: 'Unlock',
             isBusy: widget.state.isBusy,

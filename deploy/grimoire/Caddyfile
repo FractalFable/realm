@@ -3,7 +3,7 @@
 	admin off
 }
 
-# Unknown paths open the app. File names stay the same between versions, so
+# Unknown paths open the app. Some file names stay the same between versions, so
 # browsers ask each time whether a file changed.
 (app) {
 	header Cache-Control no-cache

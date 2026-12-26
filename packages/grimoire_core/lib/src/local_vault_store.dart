@@ -64,6 +64,10 @@ abstract interface class LocalVaultStore {
   /// How many notes are there, but cannot be read.
   int get unreadableCount;
 
+  /// Whether the notes are those that this device had kept, because the server
+  /// could not be reached. [refresh] ends that once it works.
+  bool get isOffline;
+
   /// Tries again to save what [unsentNoteIds] names.
   ///
   /// Returns the notes that had changed elsewhere meanwhile. Whoever shows one
@@ -113,6 +117,9 @@ final class InMemoryVaultStore implements LocalVaultStore {
 
   @override
   int get unreadableCount => 0;
+
+  @override
+  bool get isOffline => false;
 
   @override
   Set<String> get unstoredNoteIds => const {};

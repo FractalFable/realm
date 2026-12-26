@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grimoire/src/app.dart';
 import 'package:grimoire/src/bootstrap_gate.dart';
@@ -20,6 +21,7 @@ Widget app(
   FakeAuthRepository? auth,
   FakeVaultRepository? vault,
   MemoryStorage? storage,
+  MemoryOfflineStorage? offline,
   Key? key,
 }) => GrimoireApp(
   key: key,
@@ -27,6 +29,7 @@ Widget app(
   authRepository: auth ?? FakeAuthRepository(),
   vaultRepository: vault ?? FakeVaultRepository(),
   storage: storage ?? MemoryStorage(),
+  offlineStorage: offline ?? MemoryOfflineStorage(),
   brightness: brightness,
 );
 
@@ -235,6 +238,7 @@ void main() {
     tester,
   ) async {
     var isUp = false;
+    final storage = MemoryStorage();
     final api = ApiClient(
       config: ClientEndpointConfig.resolve(
         webOrigin: Uri.parse('https://example.com'),
@@ -248,6 +252,7 @@ void main() {
     await tester.pumpWidget(
       BootstrapGate(
         api: api,
+        storage: storage,
         builder: (bootstrap) =>
             Text(bootstrap.branding.name, textDirection: .ltr),
       ),
@@ -258,6 +263,62 @@ void main() {
     await tester.tap(byKey('grimoire_start_retry_button'));
     await tester.pumpAndSettle();
     expect(find.text('Example Grimoire'), findsOneWidget);
+
+    // From now on, this device knows the answer.
+    isUp = false;
+    await tester.pumpWidget(
+      BootstrapGate(
+        key: UniqueKey(),
+        api: api,
+        storage: storage,
+        builder: (bootstrap) =>
+            Text(bootstrap.branding.name, textDirection: .ltr),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Example Grimoire'), findsOneWidget);
+  });
+
+  testWidgets('without a connection, the notes are only locked, also after a '
+      'while without use', (tester) async {
+    final auth = FakeAuthRepository(session: ana);
+    final vault = FakeVaultRepository();
+    final storage = MemoryStorage();
+    final offline = MemoryOfflineStorage();
+    Widget start() => app(
+      keeper,
+      auth: auth,
+      vault: vault,
+      storage: storage,
+      offline: offline,
+      key: UniqueKey(),
+    );
+    vault.keys = (await tester.runAsync(
+      () => VaultKey.create('moss-lantern-owl'),
+    ))!.keys;
+    await tester.pumpWidget(start());
+    await tester.pumpAndSettle();
+    expect(find.text('Enter the passphrase of your notes.'), findsOneWidget);
+
+    ApiError lost() => ApiError(code: .networkError, message: 'No.');
+    vault.error = lost();
+    auth.errors['resume'] = [lost(), lost()];
+    await tester.pumpWidget(start());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No connection.'), findsOneWidget);
+    expect(byKey('auth_email_field'), findsNothing);
+
+    auth.errors['currentSession'] = [
+      ApiError(code: .unauthorized, message: 'Your session has ended.'),
+      lost(),
+    ];
+    await tester
+        .element(byKey('grimoire_vault_unlock_form'))
+        .read<SessionCubit>()
+        .refresh();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No connection.'), findsOneWidget);
+    expect(byKey('auth_email_field'), findsNothing);
   });
 
   testWidgets('renders light and dark themes with two AppBranding seeds', (

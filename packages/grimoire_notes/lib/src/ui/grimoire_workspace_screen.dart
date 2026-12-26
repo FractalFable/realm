@@ -402,6 +402,12 @@ class _ReadyWorkspaceView extends StatelessWidget {
   );
 
   static List<Widget> _notices(GrimoireWorkspaceReady state) => [
+    if (state.isOffline)
+      const _Notice(
+        key: ValueKey('grimoire_offline_notice'),
+        'No connection. You see the notes that this device has kept. What you '
+        'write is sent later.',
+      ),
     if (state.statusMessage case final message?)
       _Notice(key: const ValueKey('grimoire_status_message'), message),
     if (state.unreadableCount case final count when count > 0)

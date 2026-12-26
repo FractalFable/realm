@@ -57,6 +57,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     this.statusMessage,
     this.saving = .saved,
     this.unreadableCount = 0,
+    this.isOffline = false,
   }) : notes = List.unmodifiable(notes),
        searchHits = List.unmodifiable(searchHits),
        scriptResults = Map.unmodifiable(scriptResults);
@@ -90,6 +91,9 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
 
   /// How many notes are in the vault, but cannot be read.
   final int unreadableCount;
+
+  /// Whether these notes are only what this device had kept.
+  final bool isOffline;
 
   /// Currently active [NoteDocument], or `null` when the vault has no notes.
   NoteDocument? get activeNote {
@@ -129,6 +133,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     bool clearStatusMessage = false,
     NoteSaving? saving,
     int? unreadableCount,
+    bool? isOffline,
   }) => GrimoireWorkspaceReady(
     notes: notes ?? this.notes,
     graph: graph ?? this.graph,
@@ -142,6 +147,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
         : (statusMessage ?? this.statusMessage),
     saving: saving ?? this.saving,
     unreadableCount: unreadableCount ?? this.unreadableCount,
+    isOffline: isOffline ?? this.isOffline,
   );
 
   @override
@@ -156,6 +162,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
         other.statusMessage != statusMessage ||
         other.saving != saving ||
         other.unreadableCount != unreadableCount ||
+        other.isOffline != isOffline ||
         other.notes.length != notes.length ||
         other.searchHits.length != searchHits.length ||
         other.scriptResults.length != scriptResults.length) {
@@ -193,6 +200,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     statusMessage,
     saving,
     unreadableCount,
+    isOffline,
   );
 }
 
@@ -242,6 +250,10 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
 
   int _sessionEpoch = 0;
 
+  /// Whether the notes on the screen are from before the connection was lost.
+  /// The store may know newer ones already.
+  bool _isOffline = false;
+
   /// The version of each note that the next change builds on.
   final Map<String, NoteDocument> _stored = {};
 
@@ -261,6 +273,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   final Map<String, NoteDocument> _lateCopies = {};
   Timer? _saveTimer;
   Timer? _retryTimer;
+  bool _isRetrying = false;
   Future<void>? _saving;
   Future<void>? _lastDelete;
 
@@ -270,6 +283,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     emit(const GrimoireWorkspaceLoading());
     try {
       final notes = await _vaultStore.listNotes();
+      _isOffline = _vaultStore.isOffline;
       if (isClosed || epoch != _sessionEpoch) {
         return;
       }
@@ -309,6 +323,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
         ),
         saving: _savingNow,
         unreadableCount: _vaultStore.unreadableCount,
+        isOffline: _isOffline,
       ),
     );
   }
@@ -626,23 +641,35 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
 
   void _retryLater() {
     if (isClosed ||
-        _changed.isEmpty && _vaultStore.unsentNoteIds.isEmpty ||
+        _isRetrying ||
+        !_isOffline && _changed.isEmpty && _vaultStore.unsentNoteIds.isEmpty ||
         (_retryTimer?.isActive ?? false)) {
       return;
     }
-    _retryTimer = Timer(retryDelay, () => unawaited(_retry()));
+    _retryTimer = Timer(retryDelay, () {
+      // One at a time, however long the server takes.
+      _isRetrying = true;
+      unawaited(
+        _retry().whenComplete(() {
+          _isRetrying = false;
+          _retryLater();
+        }),
+      );
+    });
   }
 
   Future<void> _retry() async {
     await flush();
     final waiting = _vaultStore.unsentNoteIds;
-    if (isClosed || waiting.isEmpty) {
-      return;
+    if (!isClosed && waiting.isNotEmpty) {
+      await _run(() async {
+        await _sendUnsent(waiting);
+        await _saveAll();
+      });
     }
-    await _run(() async {
-      await _sendUnsent(waiting);
-      await _saveAll();
-    });
+    if (!isClosed && _isOffline) {
+      await refresh();
+    }
   }
 
   Future<void> _sendUnsent(Set<String> waiting) async {
@@ -683,6 +710,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
           _stored[note.id] = note;
         }
       }
+      _isOffline = false;
       _show(
         ready.copyWith(
           notes: [

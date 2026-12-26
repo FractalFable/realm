@@ -13,6 +13,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'account_menu.dart';
 import 'demo.dart';
+import 'offline_auth.dart';
 import 'workspace.dart';
 
 /// Grimoire: people sign in, open their vault, and write notes. A server that
@@ -24,6 +25,7 @@ class GrimoireApp extends StatefulWidget {
     required this.authRepository,
     required this.vaultRepository,
     required this.storage,
+    required this.offlineStorage,
     super.key,
     this.brightness,
   });
@@ -40,6 +42,9 @@ class GrimoireApp extends StatefulWidget {
   /// Keeps what was not sent yet on this device.
   final DeviceStorage storage;
 
+  /// Keeps their encrypted notes on this device too.
+  final OfflineStorage offlineStorage;
+
   /// Light or dark, or `null` to follow the device.
   final Brightness? brightness;
 
@@ -49,6 +54,12 @@ class GrimoireApp extends StatefulWidget {
 
 class _GrimoireAppState extends State<GrimoireApp> {
   late final LocalVaultStore _demoStore = createDemoStore();
+  late final _copy = OfflineCopy(widget.offlineStorage);
+  late final _auth = OfflineAuthRepository(
+    widget.authRepository,
+    widget.storage,
+    _copy,
+  );
 
   late final GoRouter _router = GoRouter(
     // A mistyped address opens the app.
@@ -93,7 +104,24 @@ class _GrimoireAppState extends State<GrimoireApp> {
     banner: const DemoBanner(),
   );
 
-  Widget _notes() => AuthGate(
+  /// Nobody can sign in without a connection. After a while without use, the
+  /// locked notes are all that has to be in the way then.
+  Future<void> _skipSignIn(SessionCubit session) async {
+    if (await _auth.needsNoSignIn() &&
+        !session.isClosed &&
+        session.state is SignedOut) {
+      await session.load();
+    }
+  }
+
+  Widget _notes() => BlocListener<SessionCubit, SessionState>(
+    listenWhen: (_, now) => now is SignedOut && now.hasEnded,
+    listener: (context, _) =>
+        unawaited(_skipSignIn(context.read<SessionCubit>())),
+    child: _signedInNotes(),
+  );
+
+  Widget _signedInNotes() => AuthGate(
     heading: Text(widget.bootstrap.branding.name, textAlign: .center),
     // The gate makes a new vault for the next person.
     child: BlocProvider(
@@ -103,6 +131,7 @@ class _GrimoireAppState extends State<GrimoireApp> {
         final vault = VaultCubit(
           widget.vaultRepository,
           widget.storage,
+          copy: _copy,
           onSignedOut: () => unawaited(session.refresh()),
         );
         unawaited(vault.load());
@@ -126,11 +155,11 @@ class _GrimoireAppState extends State<GrimoireApp> {
   @override
   Widget build(BuildContext context) {
     final branding = widget.bootstrap.branding;
-    return RepositoryProvider.value(
-      value: widget.authRepository,
+    return RepositoryProvider<AuthRepository>.value(
+      value: _auth,
       child: BlocProvider(
         create: (_) {
-          final session = SessionCubit(widget.authRepository);
+          final session = SessionCubit(_auth);
           if (_keepsNotes) {
             unawaited(session.load());
           }
