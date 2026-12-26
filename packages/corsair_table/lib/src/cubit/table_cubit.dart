@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../repositories/local_match_store.dart';
 import '../repositories/match_repository.dart';
 import 'table_state.dart';
 
@@ -19,14 +21,23 @@ const List<Duration> _reconnectBackoffDelays = [
   Duration(seconds: 4),
 ];
 
+/// A random seed for `TableCubit.startSoloBot` and `TableCubit.startGoldfish`,
+/// so that each match has other cards.
+// Not `1 << 32`, which is 0 in a browser.
+int newMatchSeed() => 1 + Random().nextInt(0xFFFFFFFF);
+
 /// Coordinates solo bot, goldfish, online WebSocket, and deterministic replay
 /// match sessions for `GameTableScreen`.
 class TableCubit extends Cubit<TableState> {
   /// Creates a [TableCubit] backed by [catalog] and an optional
   /// online repository for online play.
+  ///
+  /// With a local match store, a solo or goldfish match that is still going on
+  /// can be continued with [resumeLocalMatch] after the page has closed.
   TableCubit({
     required CardCatalog catalog,
     this._onlineRepository,
+    this._localMatches,
     this.replayStepInterval = const Duration(milliseconds: 900),
     this.emoteDisplayDuration = const Duration(seconds: 3),
     Future<void> Function(Duration delay)? reconnectDelay,
@@ -40,6 +51,7 @@ class TableCubit extends Cubit<TableState> {
   final GameEngine _engine;
   SoloBot _bot;
   final MatchSessionRepository? _onlineRepository;
+  final LocalMatchStore? _localMatches;
   final Future<void> Function(Duration delay) _reconnectDelay;
 
   /// Difficulty tier of the active [SoloBot] instance.
@@ -121,6 +133,10 @@ class TableCubit extends Cubit<TableState> {
   }
 
   /// Starts an offline match against [SoloBot] using [playerDeck].
+  ///
+  /// The same [seed] gives the same cards. See [newMatchSeed]. Unless it
+  /// [replacesKept], a match that this device kept stays there until the player
+  /// acts in this one.
   Future<void> startSoloBot({
     required DeckList playerDeck,
     DeckList? botDeck,
@@ -128,6 +144,7 @@ class TableCubit extends Cubit<TableState> {
     int seed = 42,
     String playerHandle = 'You',
     String botHandle = 'Solo Bot',
+    bool replacesKept = true,
   }) async {
     _stopSessionTimers();
     await _disconnectOnline();
@@ -141,16 +158,18 @@ class TableCubit extends Cubit<TableState> {
       seed: seed,
       p1Handle: playerHandle,
       p2Handle: botHandle,
+      replacesKept: replacesKept,
     );
   }
 
   /// Starts a single-player goldfish testing session where P2 passively passes
-  /// prompts, blocks, counters, and turns.
+  /// prompts, blocks, counters, and turns. See [startSoloBot].
   Future<void> startGoldfish({
     required DeckList playerDeck,
     int seed = 42,
     String playerHandle = 'You',
     String goldfishHandle = 'Goldfish',
+    bool replacesKept = true,
   }) async {
     _stopSessionTimers();
     await _disconnectOnline();
@@ -162,7 +181,51 @@ class TableCubit extends Cubit<TableState> {
       seed: seed,
       p1Handle: playerHandle,
       p2Handle: goldfishHandle,
+      replacesKept: replacesKept,
     );
+  }
+
+  /// Continues the match of [mode], solo or goldfish, that this device kept.
+  ///
+  /// Returns `false`, and changes nothing, if there is none or if it cannot go
+  /// on with the current cards.
+  Future<bool> resumeLocalMatch(TableMode mode) async {
+    final saved = _localMatches?.load(mode);
+    if (saved == null) {
+      return false;
+    }
+    final record = saved.record;
+    if (record.packVersion != _catalog.manifest.version) {
+      return false;
+    }
+    final replayed = replayToStep(_catalog, record, record.actions.length);
+    if (replayed is! EngineOk<GameState>) {
+      return false;
+    }
+    final restored = replayed.value;
+    if (restored.isGameOver ||
+        (record.actions.isNotEmpty &&
+            record.actions.last.seq != restored.sequence)) {
+      return false;
+    }
+    _stopSessionTimers();
+    await _disconnectOnline();
+    if (isClosed) {
+      return false;
+    }
+    _bot = SoloBot(_catalog, difficulty: saved.difficulty);
+    _clearLocalMatch();
+    _localActions.addAll(record.actions);
+    _enterLocalMatch(
+      restored,
+      mode: mode,
+      p1Deck: record.p1Deck,
+      p2Deck: record.p2Deck,
+      seed: record.seed,
+      p1Handle: saved.p1Handle,
+      p2Handle: saved.p2Handle,
+    );
+    return true;
   }
 
   /// Connects to an authoritative online match session for [matchId].
@@ -755,6 +818,7 @@ class TableCubit extends Cubit<TableState> {
     required int seed,
     required String p1Handle,
     required String p2Handle,
+    required bool replacesKept,
   }) {
     _stopReplayTimer();
     _clearLocalMatch();
@@ -766,27 +830,74 @@ class TableCubit extends Cubit<TableState> {
     );
     switch (created) {
       case EngineOk(:final value):
-        _localP1Deck = playerDeck;
-        _localP2Deck = opponentDeck;
-        _localSeed = seed;
-        _localP1Handle = p1Handle;
-        _localP2Handle = p2Handle;
-        _localState = _advanceAutomatedOpponent(value, mode);
-        final projected = projectGameState(_localState!, .p1);
-        emit(
-          TableActive(
-            mode: mode,
-            projectedState: projected,
-            p1Handle: p1Handle,
-            p2Handle: p2Handle,
-            legalHints: TableLegalHints.fromLegalActions(
-              _engine.legalActions(_localState!, .p1),
-            ),
-          ),
+        _enterLocalMatch(
+          value,
+          mode: mode,
+          p1Deck: playerDeck,
+          p2Deck: opponentDeck,
+          seed: seed,
+          p1Handle: p1Handle,
+          p2Handle: p2Handle,
+          keep: replacesKept || _localMatches?.load(mode) == null,
         );
       case EngineErr(:final error):
         emit(TableError(error.message));
     }
+  }
+
+  void _enterLocalMatch(
+    GameState initial, {
+    required TableMode mode,
+    required DeckList p1Deck,
+    required DeckList p2Deck,
+    required int seed,
+    required String p1Handle,
+    required String p2Handle,
+    bool keep = true,
+  }) {
+    _localP1Deck = p1Deck;
+    _localP2Deck = p2Deck;
+    _localSeed = seed;
+    _localP1Handle = p1Handle;
+    _localP2Handle = p2Handle;
+    final state = _advanceAutomatedOpponent(initial, mode);
+    _localState = state;
+    if (keep) {
+      _keepLocalMatch(mode);
+    }
+    emit(
+      TableActive(
+        mode: mode,
+        projectedState: projectGameState(state, .p1),
+        p1Handle: p1Handle,
+        p2Handle: p2Handle,
+        legalHints: TableLegalHints.fromLegalActions(
+          _engine.legalActions(state, .p1),
+        ),
+      ),
+    );
+  }
+
+  /// Keeps the local match on the device, or forgets it once it is over.
+  void _keepLocalMatch(TableMode mode) {
+    final store = _localMatches;
+    final record = localReplayRecord;
+    if (store == null || record == null) {
+      return;
+    }
+    if (_localState?.isGameOver ?? true) {
+      store.forget(mode, record.matchId);
+      return;
+    }
+    store.save(
+      SavedLocalMatch(
+        mode: mode,
+        difficulty: _bot.difficulty,
+        p1Handle: _localP1Handle,
+        p2Handle: _localP2Handle,
+        record: record,
+      ),
+    );
   }
 
   void _applyLocalPlayerAction(TableActive current, GameAction action) {
@@ -802,6 +913,7 @@ class TableCubit extends Cubit<TableState> {
         );
         final next = _advanceAutomatedOpponent(value, current.mode);
         _localState = next;
+        _keepLocalMatch(current.mode);
         emit(
           current.copyWith(
             projectedState: projectGameState(next, .p1),

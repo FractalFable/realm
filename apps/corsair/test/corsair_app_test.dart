@@ -430,7 +430,7 @@ void main() {
       expect(offlineDecks.valueOrNull?.length, CardColor.values.length);
 
       // Signed in while server unreachable: still falls back to local starters.
-      sessionStatus.isSignedIn = true;
+      sessionStatus.accountId = 'a1';
       final fallbackDecks = await deckFallback.listDecks();
       expect(fallbackDecks.valueOrNull?.length, CardColor.values.length);
 
@@ -449,7 +449,7 @@ void main() {
       addTearDown(failingLobby.dispose);
 
       // Signed out: zero remote calls, returns empty offline lobby.
-      sessionStatus.isSignedIn = false;
+      sessionStatus.accountId = null;
       expect((await lobbyFallback.listRooms()).valueOrNull, isEmpty);
       expect((await lobbyFallback.listLiveMatches()).valueOrNull, isEmpty);
       expect((await lobbyFallback.getMyActiveMatch()).valueOrNull, isNull);
@@ -465,7 +465,7 @@ void main() {
       expect(failingLobby.getLeaderboardCalls, 0);
 
       // Signed in while unreachable: falls back cleanly without crashing.
-      sessionStatus.isSignedIn = true;
+      sessionStatus.accountId = 'a1';
       expect((await lobbyFallback.listRooms()).valueOrNull, isEmpty);
       expect((await lobbyFallback.listLiveMatches()).valueOrNull, isEmpty);
       expect((await lobbyFallback.getMyActiveMatch()).valueOrNull, isNull);

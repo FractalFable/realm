@@ -1,0 +1,86 @@
+import 'dart:convert';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:meta/meta.dart';
+import 'package:realm_client/realm_client.dart';
+
+import '../cubit/table_state.dart';
+
+/// A solo or goldfish match that is still going on, as its first deal and every
+/// action since.
+@immutable
+class const SavedLocalMatch({
+  /// [TableMode.soloBot] or [TableMode.goldfish].
+  required final TableMode mode,
+
+  /// How well the bot plays.
+  required final BotDifficulty difficulty,
+
+  /// What the player is called.
+  required final String p1Handle,
+
+  /// What the opponent is called.
+  required final String p2Handle,
+
+  /// The match so far.
+  required final ReplayRecord record,
+}) {
+  /// Decodes what [toJson] wrote.
+  factory SavedLocalMatch.fromJson(Map<String, Object?> json) =>
+      SavedLocalMatch(
+        mode: switch (json['mode']) {
+          'soloBot' => .soloBot,
+          'goldfish' => .goldfish,
+          final other => throw FormatException('Not a local match: $other'),
+        },
+        difficulty: BotDifficulty.fromName(json['difficulty']! as String),
+        p1Handle: json['p1Handle']! as String,
+        p2Handle: json['p2Handle']! as String,
+        record: ReplayRecord.fromJson(json['record']! as Map<String, Object?>),
+      );
+
+  /// Encodes this match to JSON.
+  Map<String, Object?> toJson() => {
+    'mode': mode.name,
+    'difficulty': difficulty.name,
+    'p1Handle': p1Handle,
+    'p2Handle': p2Handle,
+    'record': record.toJson(),
+  };
+}
+
+/// Keeps the last unfinished match of each local mode on this device.
+class const LocalMatchStore(final AppStorage _storage) {
+  static String _name(TableMode mode) => 'local_match.${mode.name}';
+
+  /// The match that was kept for [mode], or `null` if there is none that this
+  /// version can read.
+  SavedLocalMatch? load(TableMode mode) {
+    final text = _storage.read(_name(mode));
+    if (text == null) {
+      return null;
+    }
+    try {
+      return SavedLocalMatch.fromJson(jsonDecode(text) as Map<String, Object?>);
+      // Damaged, or from another version, whatever is wrong with it.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Keeps [match] instead of the last one of its mode.
+  void save(SavedLocalMatch match) =>
+      _storage.write(_name(match.mode), jsonEncode(match.toJson()));
+
+  /// Forgets the match of [mode] with [matchId]. One that another tab has
+  /// started since stays.
+  void forget(TableMode mode, String matchId) {
+    if (load(mode)?.record.matchId == matchId) {
+      _storage.remove(_name(mode));
+    }
+  }
+
+  /// Forgets every match, as when the player signs out.
+  void forgetAll() => TableMode.values.map(_name).forEach(_storage.remove);
+}

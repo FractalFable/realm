@@ -79,8 +79,8 @@
     {
       "name": "prompt_banner_steps",
       "args": [
-        "--tap",
-        "corsair_quick_solo_button",
+        "--path",
+        "/play/solo?seed=42",
         "--tap",
         "corsair_go_first",
         "--expect",
@@ -90,8 +90,8 @@
     {
       "name": "solo_bot_mulligan",
       "args": [
-        "--tap",
-        "corsair_quick_solo_button",
+        "--path",
+        "/play/solo?seed=42",
         "--tap",
         "corsair_go_first",
         "--tap",

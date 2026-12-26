@@ -1,0 +1,22 @@
+import 'package:realm_client/realm_client.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('keeps, replaces, and forgets a text', () {
+    final storage = openAppStorage('example');
+    expect(storage.read('note'), isNull);
+    expect(storage.write('note', 'one'), isTrue);
+    expect(storage.write('note', 'two'), isTrue);
+    expect(storage.read('note'), 'two');
+    storage.remove('note');
+    expect(storage.read('note'), isNull);
+  });
+
+  test('keeps the old text when there is no room for the new one', () {
+    final storage = MemoryAppStorage()
+      ..write('note', 'old')
+      ..isFull = true;
+    expect(storage.write('note', 'new'), isFalse);
+    expect(storage.read('note'), 'old');
+  });
+}
