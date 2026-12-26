@@ -1,3 +1,4 @@
+export 'src/blob_id.dart';
 export 'src/encrypted_envelope.dart';
 export 'src/local_search_index.dart';
 export 'src/local_vault_store.dart';
