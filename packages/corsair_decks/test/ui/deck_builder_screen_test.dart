@@ -71,8 +71,16 @@ void main() {
   testWidgets('says whether the chosen deck is legal', (tester) async {
     final semantics = tester.ensureSemantics();
     await pumpBuilder(tester);
+    expect(
+      find.bySemanticsLabel(RegExp('50/50 Legal · Saved')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_decks_selector_strip')),
+    );
+    await tester.pumpAndSettle();
     final chosen = find.byWidgetPredicate(
-      (widget) => widget is RealmChip && (widget.selected ?? false),
+      (widget) => widget is RealmPressable && (widget.selected ?? false),
     );
     final deck = find.descendant(
       of: chosen,
@@ -191,6 +199,9 @@ void main() {
     await pumpBuilder(tester);
 
     // New Deck -> Blue
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_more_button')));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const ValueKey('corsair_decks_new_button')));
     await tester.pumpAndSettle();
     await tester.tap(
@@ -203,6 +214,9 @@ void main() {
     );
 
     // Import / Export -> import Green starter text
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_more_button')));
+    await tester.pumpAndSettle();
+
     await tester.tap(
       find.byKey(const ValueKey('corsair_decks_import_export_button')),
     );
@@ -302,6 +316,11 @@ void main() {
       await tester.pumpAndSettle();
 
       // EX02 starter deck is on offer immediately.
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_decks_selector_strip')),
+      );
+      await tester.pumpAndSettle();
+
       expect(
         find.byKey(
           const ValueKey('corsair_decks_deck_chip_starter-ex02-tidebreak'),
@@ -352,6 +371,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Clone active deck into unsaved copy.
+      await tester.tap(find.byKey(const ValueKey('corsair_decks_more_button')));
+      await tester.pumpAndSettle();
+
       await tester.tap(
         find.byKey(const ValueKey('corsair_decks_clone_button')),
       );
@@ -366,6 +388,9 @@ void main() {
       );
 
       // Launch Opening Hand Simulator dialog.
+      await tester.tap(find.byKey(const ValueKey('corsair_decks_more_button')));
+      await tester.pumpAndSettle();
+
       await tester.tap(
         find.byKey(const ValueKey('corsair_decks_test_hand_button')),
       );

@@ -66,12 +66,13 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
 - **Catalog Filters (`corsair_catalog`)**: `CatalogCubit` filters by pack, keyword, and trait alongside search and color filters. From 900 pixels the filters are a panel beside the cards; below that they open from `corsair_catalog_filters_button`. `ActiveFilterRow` counts and removes them. Import and reset are in `corsair_catalog_pack_menu`. The cubit also exposes `isImported` so reset actions stay disabled until the player imports a pack.
 - **Game Formats (`GameFormat`)**: Packs may declare formats (`id`, `name`, allowed `packIds`, `bannedBaseIds`, `restrictedBaseIds`), including `standard` (`EX01` + `EX02`) and `ex02-only` (`EX02 Block`). `GameFormat.fromJson` validates restrictions strictly. `validateDeck(deck, catalog, {GameFormat? format})` adds `DeckIssueCode.cardNotInFormat` and `DeckIssueCode.restrictedExceeded` (emitted only when the format cap is the binding limit). Server deck validation continues using the default format with no DB migration.
 - **Deck Builder Tools (`corsair_decks`)**:
+  - **Header (`DeckHeader`)**: A deck picker that always says whether the deck is legal and saved, Save, and Play Solo; everything else is in the menu "More deck actions", where Delete asks first.
   - **Pool**: One "Filters" button with the number of active filters, which are chips that go away with a tap. Tiles show less on narrow screens; a tap on one opens all of the card.
   - **Stats (`DeckStatsPanel` / `computeDeckStats`)**: Color, type, and counter-value distributions plus trigger count alongside `DeckCostCurveChart`.
   - **Opening Hand Simulator (`OpeningHandDialog`, `OpeningHandStats`)**: Draws sample opening hands and extra cards from the active deck with live curve/type summary metrics.
   - **Deck Cloning & Pool Filters**: Supports cloning saved decks and filtering the card pool while building; `LocalDeckRepository` also seeds `starter-ex02-tidebreak` whenever `EX02` is present in the active catalog.
   - **Versioned Share Codes (`deckShareCodePrefix = 'CSR1.'`)**: Compact unpadded base64url decklist codes imported alongside `<count>x<cardId>` text (stripping whitespace inside payloads while rejecting malformed/wrong-version codes).
-  - **Format Picker & Legality Badges**: Switch active formats live in the deck builder, showing per-deck legality badges and format-aware copy limits.
+  - **Format Picker & Legality Badges**: Switch active formats live beside the deck's legality, showing per-deck legality badges and format-aware copy limits.
 
 ## 3. Server Architecture (`corsair_server`)
 

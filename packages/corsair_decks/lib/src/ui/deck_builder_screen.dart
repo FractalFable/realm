@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
@@ -10,11 +12,12 @@ import 'cost_curve_chart.dart';
 import 'deck_card_tile.dart';
 import 'deck_color_visuals.dart';
 import 'deck_dialogs.dart';
+import 'deck_header.dart';
 import 'deck_pool_filters.dart';
 import 'deck_stats_panel.dart';
 import 'opening_hand_dialog.dart';
 
-/// Material 3 expanded layout breakpoint width (logical pixels).
+/// The width from which the pool and the deck are side by side.
 const double deckBuilderExpandedBreakpoint = 840;
 
 /// Responsive deck builder for Corsair.
@@ -147,18 +150,17 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
         builder: (context, constraints) {
           final isExpanded =
               constraints.maxWidth >= deckBuilderExpandedBreakpoint;
-          return Column(
+          final page = Column(
             crossAxisAlignment: .stretch,
             children: [
-              _HeaderBar(
+              DeckHeader(
                 catalog: widget.catalog,
                 state: state,
+                width: constraints.maxWidth,
+                showsOnline: isExpanded,
                 onNewDeck: () => _handleNewDeck(context),
-                onClone: context.read<DeckBuilderCubit>().cloneCurrentDeck,
                 onTestHand: () => _handleTestHand(context, state),
                 onImportExport: () => _handleImportExport(context),
-                onSave: context.read<DeckBuilderCubit>().saveActiveDeck,
-                onDelete: context.read<DeckBuilderCubit>().deleteActiveDeck,
                 onPlaySolo: widget.onPlaySolo,
                 onSelectForOnline: widget.onSelectForOnline,
               ),
@@ -189,6 +191,16 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                       ),
               ),
             ],
+          );
+          // On a sideways phone, large text or the keyboard may leave too
+          // little for the list. Then all of this scrolls.
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          return SingleChildScrollView(
+            primary: false,
+            child: SizedBox(
+              height: math.max(constraints.maxHeight, 400 * scale - 100),
+              child: page,
+            ),
           );
         },
       );
@@ -226,228 +238,6 @@ class _FailureView extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _HeaderBar extends StatelessWidget {
-  const _HeaderBar({
-    required this.catalog,
-    required this.state,
-    required this.onNewDeck,
-    required this.onClone,
-    required this.onTestHand,
-    required this.onImportExport,
-    required this.onSave,
-    required this.onDelete,
-    required this.onPlaySolo,
-    required this.onSelectForOnline,
-  });
-
-  final CardCatalog catalog;
-  final DeckBuilderReady state;
-  final VoidCallback onNewDeck;
-  final VoidCallback onClone;
-  final VoidCallback onTestHand;
-  final VoidCallback onImportExport;
-  final VoidCallback onSave;
-  final VoidCallback onDelete;
-  final void Function(DeckList deck)? onPlaySolo;
-  final void Function(SavedDeckDto deck)? onSelectForOnline;
-
-  @override
-  Widget build(BuildContext context) {
-    final cubit = context.read<DeckBuilderCubit>();
-    final colors = context.colors;
-    final activeFormat = state.selectedFormat(catalog);
-    final savedActive = state.activeSavedDeck;
-    final canPlaySolo = onPlaySolo != null && state.isLegal;
-    final canSelectOnline =
-        onSelectForOnline != null && state.isLegal && savedActive != null;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-      child: Column(
-        crossAxisAlignment: .start,
-        spacing: 8,
-        children: [
-          SingleChildScrollView(
-            key: const ValueKey('corsair_decks_selector_strip'),
-            scrollDirection: .horizontal,
-            child: Row(
-              spacing: 8,
-              children: [
-                for (final deck in state.decks)
-                  Builder(
-                    builder: (context) {
-                      final isDeckLegal = validateDeck(
-                        DeckList(
-                          name: deck.name,
-                          leaderId: deck.leaderId,
-                          mainDeck: deck.mainDeck,
-                        ),
-                        catalog,
-                        format: activeFormat,
-                      ).isEmpty;
-                      return Semantics(
-                        identifier: 'corsair_decks_deck_chip_${deck.id}',
-                        child: RealmChip(
-                          key: ValueKey('corsair_decks_deck_chip_${deck.id}'),
-                          selected: state.activeDeckId == deck.id,
-                          onSelected: (_) => cubit.selectDeck(deck),
-                          // Not the icon of the chip, which goes away when the
-                          // deck is chosen.
-                          child: Row(
-                            mainAxisSize: .min,
-                            spacing: 6,
-                            children: [
-                              Icon(
-                                isDeckLegal
-                                    ? RealmIcons.checkCircle
-                                    : RealmIcons.warningCircle,
-                                size: 16,
-                                color: isDeckLegal
-                                    ? colors.brand
-                                    : colors.danger,
-                                semanticLabel: isDeckLegal
-                                    ? 'Legal'
-                                    : 'Illegal',
-                              ),
-                              Flexible(child: Text(deck.name)),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                if (state.activeDeckId == null)
-                  RealmChip(
-                    key: const ValueKey('corsair_decks_unsaved_chip'),
-                    selected: true,
-                    onSelected: (_) {},
-                    child: Text(
-                      state.draftName.trim().isEmpty
-                          ? 'Unsaved Deck'
-                          : '${state.draftName.trim()} (Draft)',
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          SingleChildScrollView(
-            key: const ValueKey('corsair_decks_format_picker'),
-            scrollDirection: .horizontal,
-            child: Row(
-              spacing: 8,
-              children: [
-                Semantics(
-                  identifier: 'corsair_decks_format_all',
-                  child: RealmChip(
-                    key: const ValueKey('corsair_decks_format_all'),
-                    selected: state.selectedFormatId == null,
-                    onSelected: (_) => cubit.setFormat(null),
-                    child: const Text('All Packs'),
-                  ),
-                ),
-                for (final format in catalog.formats)
-                  Semantics(
-                    identifier: 'corsair_decks_format_${format.id}',
-                    child: RealmChip(
-                      key: ValueKey('corsair_decks_format_${format.id}'),
-                      selected: state.selectedFormatId == format.id,
-                      onSelected: (_) => cubit.setFormat(format.id),
-                      child: Text(format.name),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: .center,
-            children: [
-              Semantics(
-                identifier: 'corsair_decks_new_button',
-                child: RealmButton.outline(
-                  key: const ValueKey('corsair_decks_new_button'),
-                  onPressed: state.isSaving ? null : onNewDeck,
-                  icon: const Icon(RealmIcons.add),
-                  child: const Text('New Deck'),
-                ),
-              ),
-              Semantics(
-                identifier: 'corsair_decks_clone_button',
-                child: RealmButton.outline(
-                  key: const ValueKey('corsair_decks_clone_button'),
-                  onPressed: state.isSaving ? null : onClone,
-                  icon: const Icon(RealmIcons.copy),
-                  child: const Text('Clone'),
-                ),
-              ),
-              Semantics(
-                identifier: 'corsair_decks_test_hand_button',
-                child: RealmButton.outline(
-                  key: const ValueKey('corsair_decks_test_hand_button'),
-                  onPressed: state.isSaving ? null : onTestHand,
-                  icon: const Icon(RealmIcons.cards),
-                  child: const Text('Test Hand'),
-                ),
-              ),
-              Semantics(
-                identifier: 'corsair_decks_import_export_button',
-                child: RealmButton.outline(
-                  key: const ValueKey('corsair_decks_import_export_button'),
-                  onPressed: state.isSaving ? null : onImportExport,
-                  icon: const Icon(RealmIcons.arrowsDownUp),
-                  child: const Text('Import / Export'),
-                ),
-              ),
-              Semantics(
-                identifier: 'corsair_decks_save_button',
-                child: RealmButton.soft(
-                  key: const ValueKey('corsair_decks_save_button'),
-                  onPressed: state.isSaving ? null : onSave,
-                  icon: const Icon(RealmIcons.save),
-                  child: Text(state.isSaving ? 'Saving...' : 'Save'),
-                ),
-              ),
-              Semantics(
-                identifier: 'corsair_decks_delete_button',
-                child: RealmButton.quiet(
-                  key: const ValueKey('corsair_decks_delete_button'),
-                  onPressed: state.isSaving ? null : onDelete,
-                  icon: const Icon(RealmIcons.delete),
-                  child: const Text('Delete'),
-                ),
-              ),
-              Semantics(
-                identifier: 'corsair_decks_play_solo_button',
-                child: RealmButton(
-                  key: const ValueKey('corsair_decks_play_solo_button'),
-                  onPressed: canPlaySolo
-                      ? () => onPlaySolo!(state.toDeckList())
-                      : null,
-                  icon: const Icon(RealmIcons.play),
-                  child: const Text('Play Solo'),
-                ),
-              ),
-              if (onSelectForOnline != null)
-                Semantics(
-                  identifier: 'corsair_decks_select_online_button',
-                  child: RealmButton.soft(
-                    key: const ValueKey('corsair_decks_select_online_button'),
-                    onPressed: canSelectOnline
-                        ? () => onSelectForOnline!(savedActive)
-                        : null,
-                    icon: const Icon(RealmIcons.globe),
-                    child: const Text('Use Online'),
-                  ),
-                ),
-            ],
-          ),
-        ],
       ),
     );
   }
@@ -736,6 +526,31 @@ class _DeckPanelPane extends StatelessWidget {
           onPickLeader: onPickLeader,
         ),
         const SizedBox(height: 12),
+        Semantics(
+          identifier: 'corsair_decks_format_picker',
+          child: RealmSelect<String?>(
+            key: const ValueKey('corsair_decks_format_picker'),
+            label: 'Format',
+            value: state.selectedFormatId,
+            onChanged: cubit.setFormat,
+            options: [
+              const RealmOption(
+                value: null,
+                key: ValueKey('corsair_decks_format_all'),
+                identifier: 'corsair_decks_format_all',
+                child: Text('All Packs'),
+              ),
+              for (final format in catalog.formats)
+                RealmOption(
+                  value: format.id,
+                  key: ValueKey('corsair_decks_format_${format.id}'),
+                  identifier: 'corsair_decks_format_${format.id}',
+                  child: Text(format.name),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
         _LegalityBanner(state: state, formatName: activeFormat?.name),
         const SizedBox(height: 12),
         DeckCostCurveChart(
@@ -818,16 +633,19 @@ class _LeaderCard extends StatelessWidget {
                   child: Text(
                     leader?.name ?? 'Unknown Leader ($leaderId)',
                     style: texts.name,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: .ellipsis,
                   ),
                 ),
-                Semantics(
-                  identifier: 'corsair_decks_leader_picker',
-                  child: RealmButton.outline(
-                    key: const ValueKey('corsair_decks_leader_picker'),
-                    onPressed: onPickLeader,
-                    child: const Text('Change Leader'),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: Semantics(
+                    identifier: 'corsair_decks_leader_picker',
+                    child: RealmButton.outline(
+                      key: const ValueKey('corsair_decks_leader_picker'),
+                      onPressed: onPickLeader,
+                      child: const Text('Change Leader'),
+                    ),
                   ),
                 ),
               ],
@@ -975,8 +793,8 @@ class _DeckEntryRow extends StatelessWidget {
               onPressed: onRemove,
               icon: const Icon(RealmIcons.remove),
             ),
-            SizedBox(
-              width: 28,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 28),
               child: Text(
                 '${entry.count}x',
                 textAlign: .center,
