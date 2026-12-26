@@ -71,7 +71,11 @@ RelicApp createCorsairServerApp({
           (_, _) => Ok(config.toConfigDto(packVersion: packVersion)),
           limiter: reads(),
         );
-      final cardPackResponse = CardPackResponse(pack: cardPack);
+      final cardPackResponse = CardPackResponse(
+        pack: cardPack,
+        catalogFingerprint: buildDefaultCorsairCatalog(customPack: cardPack)
+            .fingerprint,
+      );
       app.handle(getCardPack, (_, _) => Ok(cardPackResponse), limiter: reads());
 
       if (auth != null) {

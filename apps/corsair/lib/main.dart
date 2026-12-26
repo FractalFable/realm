@@ -34,17 +34,18 @@ Future<void> main() async {
     return;
   }
   final api = ApiClient(config: config);
-  final (catalog, branding) = await (
-    loadServerCatalog(api),
-    loadServerBranding(api),
+  final storage = openAppStorage('corsair');
+  final (cards, branding) = await (
+    ServerCards.load(api, storage),
+    loadServerBranding(api, storage),
   ).wait;
   runApp(
     CorsairApp(
       dependencies: CorsairDependencies.live(
         config,
         api: api,
-        catalog: catalog,
-        storage: openAppStorage('corsair'),
+        cards: cards,
+        storage: storage,
         branding: branding,
       ),
     ),

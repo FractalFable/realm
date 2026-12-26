@@ -22,6 +22,8 @@ To move here from another server, follow [Restore on a new server](#restore-on-a
 
 Players open `https://<DOMAIN>/`. All REST API calls and real-time match WebSockets (`/api/v1/ws` and `/api/v1/matches/*/ws`) go through `https://<DOMAIN>/api/` and `wss://<DOMAIN>/api/`.
 
+**Without a connection**, a browser that has opened the page once still opens it, with your name and your cards, but without their pictures, for solo matches and building decks. Playing against others needs the server. On a shared device, players should sign out: that removes the account's decks and unfinished matches from it. Decks that have not reached the server yet stay, but only show for that account.
+
 ## Configuration
 
 Settings live in `.env` (non-secret) and `secrets/` (mounted into containers under `/run/secrets/` via [`compose.yaml`](compose.yaml)):

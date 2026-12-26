@@ -379,9 +379,14 @@ void main() {
       ),
     );
     addTearDown(api.close);
-    final catalog = await tester.runAsync(() => loadServerCatalog(api));
+    final catalog = (await tester.runAsync(
+      () => ServerCards.load(api, MemoryAppStorage()),
+    ))?.catalog;
     expect(catalog?.byId.keys, buildDefaultCorsairCatalog().byId.keys);
-    expect(await tester.runAsync(() => loadServerBranding(api)), isNull);
+    expect(
+      await tester.runAsync(() => loadServerBranding(api, MemoryAppStorage())),
+      isNull,
+    );
   });
 
   testWidgets('has the name that the operator chose', (tester) async {

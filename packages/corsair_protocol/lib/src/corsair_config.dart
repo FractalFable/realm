@@ -71,7 +71,13 @@ const getCorsairConfig = Endpoint<EmptyPayload, CorsairConfigDto>.get(
 
 /// The cards that whoever runs the server adds to the built-in ones.
 @immutable
-class const CardPackResponse({required final CardPackManifest? pack}) {
+class const CardPackResponse({
+  required final CardPackManifest? pack,
+
+  /// [CardCatalog.fingerprint] of all cards on the server, with the built-in
+  /// ones. `null` from a server that is older than this field.
+  final String? catalogFingerprint,
+}) {
   /// Decodes a [CardPackResponse] from JSON.
   factory CardPackResponse.fromJson(Map<String, Object?> json) =>
       CardPackResponse(
@@ -80,10 +86,17 @@ class const CardPackResponse({required final CardPackManifest? pack}) {
           final Map<String, Object?> pack => CardPackManifest.fromJson(pack),
           final other => throw ArgumentError.value(other, 'pack'),
         },
+        catalogFingerprint: switch (json['catalogFingerprint']) {
+          final String? value => value,
+          final other => throw ArgumentError.value(other, 'catalogFingerprint'),
+        },
       );
 
   /// Encodes this response to JSON.
-  Map<String, Object?> toJson() => {'pack': pack?.toJson()};
+  Map<String, Object?> toJson() => {
+    'pack': pack?.toJson(),
+    'catalogFingerprint': ?catalogFingerprint,
+  };
 }
 
 /// Fetches the server's custom card pack. The server reads it from where the

@@ -71,6 +71,7 @@ docker compose up --detach --no-build --wait --wait-timeout 120
 
 player=(node "$root/scripts/play_corsair_match.mjs")
 played="$("${player[@]}" play https://localhost)"
+"${player[@]}" offline https://localhost || fail "the app needs a connection"
 
 cards="$(curl -fksS https://localhost/api/v1/corsair/card-pack)"
 grep -q '"OWN-002"' <<< "$cards" || fail "the owner's cards are missing"

@@ -642,6 +642,22 @@ class CardCatalog {
     required this._packByCardId,
   });
 
+  /// Differs between two catalogs if any card does, so that a client can tell
+  /// whether it knows the cards that the server plays with. The same in a
+  /// browser and elsewhere.
+  String get fingerprint {
+    const prime = 0x7FFFFFFF;
+    var (a, b) = (1, 1);
+    final ids = byId.keys.toList()..sort();
+    for (final id in ids) {
+      for (final unit in jsonEncode(byId[id]!.toJson()).codeUnits) {
+        a = (a * 31 + unit) % prime;
+        b = (b * 257 + unit) % prime;
+      }
+    }
+    return '${a.toRadixString(16)}-${b.toRadixString(16)}';
+  }
+
   /// Underlying pack manifest (synthetic aggregate when built via
   /// [CardCatalog.merge]).
   final CardPackManifest manifest;

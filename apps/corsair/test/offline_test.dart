@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_core/corsair_core.dart';
@@ -8,12 +11,201 @@ import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart';
+import 'package:http/testing.dart';
 import 'package:realm_client/realm_client.dart';
+import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
 void main() {
   late MemoryAppStorage storage;
   setUp(() => storage = MemoryAppStorage());
+
+  group('what the server said last time', () {
+    final own = CardPackManifest(
+      packId: 'own',
+      name: 'Example Pack',
+      version: '1',
+      cards: [
+        CardDefinition(
+          id: 'OWN-001',
+          name: 'Example Card',
+          type: .event,
+          colors: const {.red},
+          cost: 1,
+        ),
+      ],
+    );
+
+    ApiClient server(Future<Response> Function(Request request) answer) {
+      final api = ApiClient(
+        config: ClientEndpointConfig.resolve(
+          webOrigin: Uri.parse('http://localhost'),
+        ),
+        httpClient: MockClient(answer),
+      );
+      addTearDown(api.close);
+      return api;
+    }
+
+    ApiClient answering(CardPackManifest? pack) => server(
+      (request) async => Response(
+        jsonEncode(
+          request.url.path == getCardPack.path
+              ? CardPackResponse(
+                  pack: pack,
+                  catalogFingerprint: buildDefaultCorsairCatalog(
+                    customPack: pack,
+                  ).fingerprint,
+                ).toJson()
+              : AppBootstrap(
+                  branding: AppBranding(
+                    name: 'Example',
+                    primaryColorArgb: 0xFF0A0B0C,
+                  ),
+                ).toJson(),
+        ),
+        200,
+      ),
+    );
+    late ApiClient gone;
+    setUp(
+      () => gone = server((_) async => throw ClientException('No connection.')),
+    );
+
+    Future<bool> hasOwn(ApiClient api) async =>
+        (await ServerCards.load(api, storage)).catalog['OWN-001'] != null;
+
+    test('counts without a connection, also after a refusal', () async {
+      expect(await hasOwn(gone), isFalse);
+      expect(await loadServerBranding(gone, storage), isNull);
+      expect(await hasOwn(answering(own)), isTrue);
+      await loadServerBranding(answering(own), storage);
+
+      expect(await hasOwn(gone), isTrue);
+      expect(await hasOwn(server((_) async => Response('', 502))), isTrue);
+      expect((await loadServerBranding(gone, storage))?.name, 'Example');
+    });
+
+    test('goes when the server has something else', () async {
+      await hasOwn(answering(own));
+      expect(await hasOwn(answering(null)), isFalse);
+      expect(await hasOwn(gone), isFalse);
+    });
+
+    test(
+      'damaged, or with the ID of a built-in card, does not count',
+      () async {
+        for (final text in [
+          '{',
+          '[]',
+          jsonEncode(
+            CardPackResponse(
+              pack: CardPackManifest(
+                packId: 'own',
+                name: 'Example Pack',
+                version: '1',
+                cards: [buildStarterCatalog().manifest.cards.first],
+              ),
+            ).toJson(),
+          ),
+        ]) {
+          storage.write('card_pack', text);
+          expect(await hasOwn(gone), isFalse);
+        }
+      },
+    );
+
+    test('is not kept when there is no room, rather than an old one', () async {
+      await hasOwn(answering(own));
+      storage.isFull = true;
+      expect(await hasOwn(answering(null)), isFalse);
+      expect(storage.read('card_pack'), isNull);
+    });
+
+    test('is no reason to open a match with other cards', () async {
+      final changed = CardPackManifest(
+        packId: own.packId,
+        name: own.name,
+        version: own.version,
+        cards: [
+          CardDefinition(
+            id: 'OWN-001',
+            name: 'Example Card',
+            type: .event,
+            colors: const {.red},
+            cost: 2,
+          ),
+        ],
+      );
+      // The server is gone when the app starts, and answers like `later` then.
+      Future<ServerCards> startOffline(ApiClient Function() later) async {
+        await hasOwn(answering(own));
+        final back = later();
+        var isBack = false;
+        final api = server((request) async {
+          if (!isBack) {
+            throw ClientException('No connection.');
+          }
+          final answer = await back.call(getCardPack, const EmptyPayload());
+          return answer.isOk
+              ? Response(jsonEncode(answer.valueOrNull!.toJson()), 200)
+              : Response('', 502);
+        });
+        final cards = await ServerCards.load(api, storage);
+        isBack = true;
+        return cards;
+      }
+
+      Matcher saying(String text) => throwsA(
+        isA<CardsNotCheckedException>().having(
+          (error) => '$error',
+          'message',
+          contains(text),
+        ),
+      );
+      final same = await startOffline(() => answering(own));
+      await same.check();
+      final other = await startOffline(() => answering(changed));
+      await expectLater(other.check(), saying('Reload'));
+      final none = await startOffline(() => answering(null));
+      await expectLater(none.check(), saying('Reload'));
+      final still = await startOffline(() => gone);
+      await expectLater(still.check(), saying('Try again'));
+      await (await ServerCards.load(answering(changed), storage)).check();
+
+      // This page is from before a release that changed a built-in card.
+      final older = ServerCards(answering(null), buildStarterCatalog());
+      await expectLater(older.check(), saying('Reload'));
+      // And this one is newer than its server.
+      final ahead = ServerCards(
+        server((_) async => Response('{"pack":null}', 200)),
+        buildDefaultCorsairCatalog(),
+      );
+      await expectLater(ahead.check(), saying('Reload'));
+    });
+
+    testWidgets('is enough when the server is slow', (tester) async {
+      await tester.runAsync(() => hasOwn(answering(own)));
+      final late = Completer<Response>();
+      CardCatalog? catalog;
+      unawaited(
+        ServerCards.load(
+          server((_) => late.future),
+          storage,
+        ).then((value) => catalog = value.catalog),
+      );
+      await tester.pump(const Duration(seconds: 3));
+      expect(catalog, isNull);
+      await tester.pump(const Duration(seconds: 2));
+      expect(catalog?['OWN-001'], isNotNull);
+
+      // What it says then counts the next time.
+      late.complete(Response(jsonEncode({'pack': null}), 200));
+      await tester.pump();
+      expect(await tester.runAsync(() => hasOwn(gone)), isFalse);
+    });
+  });
 
   group('decks', () {
     final offline = ApiError(code: .networkError, message: 'No connection.');

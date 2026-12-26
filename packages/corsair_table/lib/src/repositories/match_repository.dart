@@ -26,12 +26,16 @@ abstract interface class MatchSessionRepository {
 /// WebSocket-backed [MatchSessionRepository] using `package:web_socket`.
 class WebSocketMatchRepository implements MatchSessionRepository {
   /// Creates a [WebSocketMatchRepository] deriving socket URLs from [_config].
+  ///
+  /// What [_beforeConnect] throws keeps a match from opening.
   WebSocketMatchRepository(
     this._config, {
+    this._beforeConnect,
     Future<WebSocket> Function(Uri url)? connectSocket,
   }) : _connectSocket = connectSocket ?? WebSocket.connect;
 
   final ClientEndpointConfig _config;
+  final Future<void> Function()? _beforeConnect;
   final Future<WebSocket> Function(Uri url) _connectSocket;
   final StreamController<MatchServerMessage> _controller =
       StreamController<MatchServerMessage>.broadcast();
@@ -63,6 +67,10 @@ class WebSocketMatchRepository implements MatchSessionRepository {
     }
     await disconnect();
     final sessionId = ++_sessionId;
+    await _beforeConnect?.call();
+    if (_disposed || sessionId != _sessionId) {
+      return;
+    }
     final socket = await _connectSocket(socketUriFor(matchId));
     if (_disposed || sessionId != _sessionId) {
       await _safeClose(socket);
