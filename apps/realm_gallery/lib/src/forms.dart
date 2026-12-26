@@ -3,7 +3,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'gallery.dart';
 
-/// Shows what opens on top of the page.
+/// Shows what people fill in, and what opens on top of the page.
 class Forms extends StatefulWidget {
   /// Creates the examples.
   const Forms({super.key});
@@ -13,6 +13,16 @@ class Forms extends StatefulWidget {
 }
 
 class _FormsState extends State<Forms> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  int? _table;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
   Future<void> _ask() async {
     final toasts = RealmToasts.of(context);
     final isSure = await showRealmDialog<bool>(
@@ -62,6 +72,47 @@ class _FormsState extends State<Forms> {
     crossAxisAlignment: .stretch,
     spacing: 32,
     children: [
+      Form(
+        key: _form,
+        child: Section(
+          title: 'Fields',
+          children: [
+            RealmTextField(
+              key: const ValueKey('gallery_name'),
+              controller: _name,
+              label: 'Name',
+              hint: 'House lager',
+              helper: 'What guests see on the menu',
+              validator: (name) =>
+                  name!.trim().isEmpty ? 'Please give it a name.' : null,
+            ),
+            const RealmTextField(
+              label: 'Price',
+              keyboardType: TextInputType.number,
+              suffix: Text('EUR'),
+              error: 'This is not a price.',
+            ),
+            const RealmTextField(label: 'Notes', minLines: 3, maxLines: 6),
+            const RealmTextField(label: 'Not now', enabled: false),
+            RealmSelect<int>(
+              key: const ValueKey('gallery_table'),
+              label: 'Table',
+              value: _table,
+              options: [
+                for (final table in const [1, 2, 3])
+                  RealmOption(value: table, child: Text('Table $table')),
+              ],
+              onChanged: (table) => setState(() => _table = table),
+              validator: (table) => table == null ? 'Choose a table.' : null,
+            ),
+            RealmButton(
+              key: const ValueKey('gallery_check'),
+              onPressed: () => _form.currentState!.validate(),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
       Section(
         title: 'On top',
         children: [
@@ -76,8 +127,25 @@ class _FormsState extends State<Forms> {
                 onPressed: _openSheet,
                 child: const Text('Sheet'),
               ),
+              RealmMenuButton<String>(
+                tooltip: 'What to do',
+                options: const [
+                  RealmOption(
+                    value: 'Edited',
+                    icon: Icon(RealmIcons.edit),
+                    child: Text('Edit'),
+                  ),
+                  RealmOption(
+                    value: 'Deleted',
+                    icon: Icon(RealmIcons.delete),
+                    child: Text('Delete'),
+                  ),
+                ],
+                onSelected: RealmToasts.of(context).show,
+              ),
             ],
           ),
+          const RealmSelectableText('A text to select and copy'),
         ],
       ),
     ],
