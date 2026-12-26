@@ -1,23 +1,29 @@
 # Deploying Grimoire
 
-One server runs Grimoire for a person, a family, or a small team: Caddy (HTTPS, the web app from `apps/grimoire` at `/`, and `/api/`), `grimoire_server`, Postgres 16, and a daily backup. Run every command in this folder, `deploy/grimoire`.
+One server runs Grimoire for a person, a family, or a small team: Caddy (HTTPS, the web app from `apps/grimoire` at `/`, and `/api/`), `grimoire_server`, Postgres 16, and a daily backup. Run every `docker compose` command in the folder of the installation: `~/grimoire`, or `deploy/grimoire` of a clone.
 
 Notes are encrypted in the browser before they are sent. The server, its owner, and its backups never see a title, a text, or a passphrase. So **nobody can open the notes of someone who lost both the passphrase and the recovery key**.
 
 ## Install
 
-You need a Linux server with Docker 27 or newer, about 4 GB of memory for the build (2 GB is enough to run it), ports 80 and 443 open, and a domain whose DNS points at the server.
+You need a Linux server with Docker 27 or newer, 2 GB of memory, ports 80 and 443 open, and a domain whose DNS points at the server.
 
-1. Clone the repository and run `./init.sh`. It creates `.env` (from [`.env.example`](.env.example)) and random passwords in `secrets/`. Neither is ever committed.
-2. Set `DOMAIN` in `.env`, and `GRIMOIRE_NAME` and `GRIMOIRE_COLOR` if you like.
-3. `docker compose up --detach --build --wait`. The first build takes several minutes. Caddy gets the HTTPS certificate by itself.
-4. Create the first account. The link works once, within an hour, and whoever opens it gets that account, so do not share it:
+1. Download the newest release and install it. The script asks for the domain, puts everything in `~/grimoire`, creates random passwords in `secrets/`, and starts it. Caddy gets the HTTPS certificate by itself.
+   ```bash
+   app=grimoire
+   url="$(curl -fsS 'https://api.github.com/repos/FractalFable/realm/releases?per_page=100' \
+     | grep -o "https://[^\"]*/$app-v[^\"]*/install.sh" | head -n 1)"
+   curl -fsSL "${url:?there is no release of $app yet}" -o install-$app.sh && sh install-$app.sh
+   ```
+   If there is no release yet, [build it yourself](#build-it-yourself). The first lines of the script list its options, such as `--domain` and `--folder`.
+2. Open the link that the script ends with, and create the first account. It works once, within an hour, and whoever opens it gets that account, so do not share it. Each start of the server makes a new one and ends the one before. To see the newest:
    ```bash
    docker compose logs grimoire_server | grep -o 'https://.*/setup/.*' | tail -1
    docker compose restart grimoire_server   # if it has expired; then look again
    ```
    The app then asks for a passphrase and shows a recovery key. Keep that key on paper or in a password manager.
-5. `docker compose exec backup sh /backup.sh now`, because the first daily backup ran before there was anything to keep.
+3. If you like, set `GRIMOIRE_NAME` and `GRIMOIRE_COLOR` in `.env`, then run `docker compose up --detach --wait`.
+4. `docker compose exec backup sh /backup.sh now`, because the first daily backup ran before there was anything to keep.
 
 ## Accounts
 
@@ -34,6 +40,27 @@ Everybody has their own notes, which no other account can see. There is no page 
 
 ## Update
 
+Run the commands of step 1 under [Install](#install) again. The script finds the installation, makes a backup, replaces the files that come with a release, and restarts. Passwords, settings, data and backups stay. It changes nothing if the backup fails, if you changed one of those files, or if what runs is newer.
+
+**This also moves a clone to the ready-made version.** It stays in its folder, `deploy/grimoire`, and is updated with the script from then on, not with `git pull`.
+
+An older version may not work with the database after an update. So to go back, run the commands in the file `GO_BACK.txt` that the script names at the end, in `.previous/`. They also restore the backup from before the update, and what was entered since is then missing. See [After a restore](#after-a-restore).
+
+## Build it yourself
+
+For code of your own, or a version that has no release yet. The build needs about 4 GB of memory and 15 GB of disk, and takes several minutes the first time.
+
+```bash
+git clone https://github.com/FractalFable/realm.git && cd realm/deploy/grimoire
+./init.sh                                       # creates .env and secrets/
+# set DOMAIN in .env, then:
+docker compose up --detach --build --wait
+```
+
+Then go on with step 2 under [Install](#install). The command there shows the link.
+
+To update:
+
 ```bash
 docker compose exec backup sh /backup.sh now
 git pull
@@ -42,7 +69,7 @@ docker compose pull postgres
 docker compose up --detach --wait --force-recreate
 ```
 
-The server changes its database by itself when it starts. An older version may not work with the database any more, so to go back, also restore the backup from before the update:
+To go back, restore the backup from before the update first, because an older version may restore less carefully:
 
 ```bash
 docker compose stop grimoire_server
@@ -51,14 +78,14 @@ git checkout <the commit from before, which git reflog lists>
 docker compose up --detach --build --wait
 ```
 
-Then see [After a restore](#after-a-restore). Run `git switch develop` before the next update.
+Then see [After a restore](#after-a-restore), and run `git switch develop` before the next update.
 
 ## Backups
 
 - Every day a dump goes to `BACKUP_DIR`. Files older than `BACKUP_KEEP_DAYS` are deleted, but only after a new backup succeeds, and never the newest ones, as many as that number. `docker compose ps` marks `backup` as unhealthy when the newest daily backup is more than 26 hours old.
 - **Copy the backup folder to another machine every day**, for example with `rclone` or `restic`. A backup on the same disk does not survive losing the server.
 - Notes are encrypted in them, but email addresses and password hashes are not, so keep the copies private.
-- They hold the whole database. Keep a copy of `.env` too. `secrets/` needs none.
+- They hold the whole database. Keep a copy of `.env` too, and of `compose.override.yaml` if you made one. `secrets/` needs none.
 
 ## Restore on the same server
 
@@ -74,15 +101,15 @@ This replaces everything in the database. What is there now is saved first as `b
 
 ## Restore on a new server
 
-You need the backup file, and `.env` if you have it. A backup from an older version is fine.
+You need the backup file, and `.env` and `compose.override.yaml` if you have them. A backup from an older version is fine, but the new server must not get an older version than the one that made the backup. If you built it yourself from code that is newer than the newest release, build it again here.
 
-1. Install Docker, point the domain's DNS at the new server, and clone the repository, as under [Install](#install).
-2. Put `.env` in this folder, `deploy/grimoire`, and run `./init.sh`. Without your old `.env`, set `DOMAIN` and the rest again now.
+1. Install Docker, and point the domain's DNS at the new server. Download `grimoire-<version>.tar.gz` of the newest release from the [releases](https://github.com/FractalFable/realm/releases), and unpack it: `mkdir ~/grimoire && tar -xzf grimoire-*.tar.gz -C ~/grimoire --strip-components 1`. (Or clone the repository, as under [Build it yourself](#build-it-yourself), and add `--build` in step 4.)
+2. Put `.env` and `compose.override.yaml` in that folder, go on there, and run `./init.sh`. Without your old `.env`, set `DOMAIN` and the rest again now.
 3. Put the backup file in `BACKUP_DIR`: `mkdir -p backups`, then copy it there.
-4. Restore it, and start everything. The first build takes several minutes.
+4. Restore it, and start everything.
    ```bash
    docker compose run --rm backup restore grimoire-2026-01-31T040000Z.dump
-   docker compose up --detach --build --wait
+   docker compose up --detach --wait
    ```
 
 ## After a restore

@@ -9,7 +9,7 @@ on:
       app:
         description: The app to release
         type: choice
-        options: [tavern, corsair]
+        options: [tavern, corsair, grimoire]
         required: true
       version:
         description: Its new version, such as 0.1.0
@@ -54,7 +54,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          apps='["tavern","corsair"]'
+          apps='["tavern","corsair","grimoire"]'
           if [[ "$EVENT" == workflow_dispatch ]]; then
             [[ "$GITHUB_REF" == refs/heads/develop ]] || { echo "Releases come from develop only."; exit 1; }
             # Also stops a version that is not one, before anything is built.

@@ -18,7 +18,7 @@ To move here from another server, follow [Restore on a new server](#restore-on-a
    If there is no release yet, [build it yourself](#build-it-yourself). The first lines of the script list its options, such as `--domain` and `--folder`.
 2. Copy `secrets/realm_master_key` to a safe place that is not where the backups go: it encrypts the API keys that admins save, and without it a restored backup cannot read them.
 3. The other settings are in `.env`, with an explanation of each: see [Change a setting](#change-a-setting).
-4. The script ends with a link that works once, for an hour. Open it to create the admin account. If it has expired, `docker compose restart tavern_server` puts a new one in `docker compose logs tavern_server`.
+4. The script ends with a link that works once, for an hour. Open it to create the admin account. Each start of the server makes a new one and ends the one before: after a change in `.env`, look in `docker compose logs tavern_server`. If it has expired, run `docker compose restart tavern_server` first.
 5. Admins set the venue's name, color and logo in the staff app, under Settings, Branding, best after the next step: importing a venue replaces its name, color and opening hours. To bring a logo with the file of the next step instead, put it in `branding/`, run `chmod -R a+rX branding`, and use `https://<DOMAIN>/branding/logo.png` as its `logoUrl`. The security policy blocks pictures from other websites.
 6. Load the venue and its menu from a folder with your own `venue.json` and `menu.json` ([examples](../../apps/tavern_server/example) to copy), or enter the menu in the staff app. The server runs as another user, so it must be able to read the folder (`chmod -R a+rX /path/to/files`):
    ```bash
