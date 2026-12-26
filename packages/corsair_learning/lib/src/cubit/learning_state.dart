@@ -68,6 +68,9 @@ final class LearningOnPath extends LearningState {
       ? progress.stepsWon
       : plan.steps.length - 1;
 
+  /// Whether the upgrade of the step on the screen is in the deck.
+  bool get hasUpgrade => !progress.declined.contains(step.upgrade?.id);
+
   /// Whether every step is done.
   bool get isFinished => progress.stepsWon >= plan.steps.length;
 

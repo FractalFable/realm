@@ -108,7 +108,10 @@ void main() {
   test('a declined upgrade leaves the old cards in', () {
     final plan = course.planOf('red')!;
     final first = plan.growingSteps;
-    final deck = plan.deckAt(first + 1, declined: {first});
+    final deck = plan.deckAt(
+      first + 1,
+      declined: {plan.steps[first].upgrade!.id},
+    );
     expect(cardIds(deck), containsAll(['EX01-009', 'EX02-016']));
     expect(cardIds(deck), isNot(contains('EX02-003')));
     expect(cardIds(deck), isNot(contains('EX01-003')));
@@ -295,6 +298,36 @@ void main() {
       expect(() => once.withResult('red', won: true), throwsArgumentError);
     });
 
+    test('another choice of cards is another match with the same result', () {
+      final step = red.growingSteps;
+      final taken = PathProgress(stepsWon: step, matches: 9);
+      final declined = taken.copyWith(
+        declined: {red.steps[step].upgrade!.id, 'gone'},
+      );
+      final names = {
+        for (final progress in [taken, declined])
+          course.matchOf(red, step, progress).name,
+      };
+      expect(names, hasLength(2));
+      for (final name in names) {
+        final after = LearningProgress(paths: {'red': declined})
+            .withResult(name, won: true);
+        expect(after['red'].stepsWon, step + 1);
+      }
+      // A later choice does not change the match of an earlier step.
+      expect(
+        course.matchOf(red, 0, declined).name,
+        course.matchOf(red, 0, taken).name,
+      );
+    });
+
+    test('each upgrade of a path has its own id', () {
+      for (final plan in course.plans) {
+        final ids = plan.path.upgrades.map((upgrade) => upgrade.id);
+        expect(ids.toSet(), hasLength(ids.length));
+      }
+    });
+
     test('playing an earlier step again changes no step', () {
       final progress = LearningProgress(
         paths: {'red': PathProgress(stepsWon: 3, losses: 1, matches: 5)},
@@ -313,7 +346,7 @@ void main() {
 
       final progress = LearningProgress(
         paths: {
-          'red': PathProgress(stepsWon: 7, declined: {6}),
+          'red': PathProgress(stepsWon: 7, declined: {'A+-B'}),
         },
       ).choose('blue');
       expect(progress['blue'].stepsWon, 0);
@@ -322,7 +355,7 @@ void main() {
       );
       expect(again.toJson(), progress.toJson());
       expect(again.pathId, 'blue');
-      expect(again['red'].declined, {6});
+      expect(again['red'].declined, {'A+-B'});
     });
   });
 }

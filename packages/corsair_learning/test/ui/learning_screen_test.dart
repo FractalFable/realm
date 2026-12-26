@@ -153,8 +153,12 @@ void main() {
   testWidgets('a match that has begun goes on', (tester) async {
     await pump(tester, progress: at(1), unfinishedMatch: 'red/1/0');
     expect(find.text('Continue the match'), findsOneWidget);
+    expect(byName('corsair_learning_ends_another'), findsNothing);
     await pump(tester, progress: at(1), unfinishedMatch: 'red/0/0');
     expect(find.text('Play the match'), findsOneWidget);
+    expect(byName('corsair_learning_ends_another'), findsOneWidget);
+    await pump(tester, progress: at(1));
+    expect(byName('corsair_learning_ends_another'), findsNothing);
   });
 
   testWidgets('an upgrade says what it replaces and can be left out', (
@@ -167,8 +171,23 @@ void main() {
     expect(byName('corsair_learning_deck_EX02-003'), findsNothing);
     expect(byName('corsair_learning_deck_EX01-009'), findsOneWidget);
     expect((cubit.state as LearningOnPath).progress.declined, {
-      red.growingSteps,
+      red.steps[red.growingSteps].upgrade!.id,
     });
+    expect(find.text('Not in your deck.'), findsOneWidget);
+    expect(find.textContaining('4 in your deck.'), findsNothing);
+  });
+
+  testWidgets('a match that began with other cards does not go on', (
+    tester,
+  ) async {
+    final step = red.growingSteps;
+    await pump(tester, progress: at(step), unfinishedMatch: 'red/$step/0');
+    expect(find.text('Continue the match'), findsOneWidget);
+    await tap(tester, 'corsair_learning_upgrade');
+    expect(find.text('Play the match'), findsOneWidget);
+    expect(byName('corsair_learning_ends_another'), findsOneWidget);
+    await tap(tester, 'corsair_learning_upgrade');
+    expect(find.text('Continue the match'), findsOneWidget);
   });
 
   testWidgets('only a complete deck can be saved', (tester) async {

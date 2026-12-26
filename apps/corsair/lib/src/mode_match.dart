@@ -26,9 +26,50 @@ class const ModeMatch({
   required final MatchTerms terms,
 });
 
-/// The name of the unfinished match in [slot], or `null` if there is none.
-String? unfinishedModeMatch(AppStorage storage, String slot) =>
-    LocalMatchStore(storage, slot: slot).load(.soloBot)?.record.matchId;
+/// The slots of all solo modes. Their matches go when the player signs out.
+const List<String> modeSlots = [learningSlot];
+
+/// The slot of the learning path.
+const String learningSlot = 'learning';
+
+/// The name of the unfinished match in [slot], or `null` if there is none that
+/// can go on with [catalog]. Plays that match through to find out.
+String? unfinishedModeMatch(
+  AppStorage storage,
+  String slot, {
+  required CardCatalog catalog,
+}) {
+  final matches = LocalMatchStore(storage, slot: slot);
+  final name = matches.load(.soloBot)?.record.matchId;
+  if (name == null) {
+    return null;
+  }
+  final table = TableCubit(catalog: catalog, localMatches: matches);
+  final canResume = table.canResumeLocalMatch(.soloBot);
+  unawaited(table.close());
+  return canResume ? name : null;
+}
+
+/// Builds the table of a mode once, when its page opens. The app builds its
+/// pages again when the cards or the player change, but a match goes on with
+/// what it began with.
+class ModeMatchPage extends StatefulWidget {
+  /// Creates a [ModeMatchPage].
+  const ModeMatchPage({required this.open, super.key});
+
+  /// Makes the table.
+  final ModeMatchScreen Function() open;
+
+  @override
+  State<ModeMatchPage> createState() => _ModeMatchPageState();
+}
+
+class _ModeMatchPageState extends State<ModeMatchPage> {
+  late final ModeMatchScreen _screen = widget.open();
+
+  @override
+  Widget build(BuildContext context) => _screen;
+}
 
 /// The table for a [ModeMatch], with a cubit of its own so that it leaves the
 /// normal matches alone.

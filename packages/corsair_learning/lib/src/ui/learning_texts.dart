@@ -51,7 +51,8 @@ String _names(LearningStep step) =>
   final (title, text) = switch (idea) {
     .turn => (
       'Your turn',
-      'You draw a card and get 2 $resource. Each card costs $resource to '
+      'You draw a card and get 2 $resource. Only the very first turn of a '
+          'match has no card and 1 $resource. Each card costs $resource to '
           'play. When you have done all you want, end your turn.',
     ),
     .attackLeader => (

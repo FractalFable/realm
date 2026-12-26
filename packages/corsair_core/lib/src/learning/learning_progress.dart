@@ -20,20 +20,27 @@ class PathProgress {
     this.stepsWon = 0,
     this.losses = 0,
     this.matches = 0,
-    Set<int> declined = const {},
+    Set<String> declined = const {},
   }) : declined = Set.unmodifiable(declined);
 
   /// Decodes what [toJson] wrote.
   factory PathProgress.fromJson(Map<String, Object?> json) => PathProgress(
-    stepsWon: json['stepsWon']! as int,
-    losses: json['losses']! as int,
-    matches: json['matches']! as int,
+    stepsWon: _count(json['stepsWon']),
+    losses: _count(json['losses']),
+    matches: _count(json['matches']),
     declined: {
-      for (final step in json['declined']! as List<Object?>) step! as int,
+      for (final id in json['declined']! as List<Object?>) id! as String,
     },
   );
 
-  /// Steps that are done. The next one is open.
+  static int _count(Object? json) => switch (json) {
+    final int count when count >= 0 => count,
+    _ => throw FormatException('Not a count: $json'),
+  };
+
+  /// Steps that are done. The next one is open, and the done ones can be played
+  /// again. A number is enough: when a path gets another step in between, the
+  /// player finds it among the done ones.
   final int stepsWon;
 
   /// Matches lost in a row on the open step.
@@ -42,8 +49,8 @@ class PathProgress {
   /// Finished matches of this path. Gives each match its own name.
   final int matches;
 
-  /// Steps whose upgrade the player does not want.
-  final Set<int> declined;
+  /// The [LearningUpgrade.id]s that the player does not want.
+  final Set<String> declined;
 
   /// Encodes this progress to JSON.
   Map<String, Object?> toJson() => {
@@ -58,7 +65,7 @@ class PathProgress {
     int? stepsWon,
     int? losses,
     int? matches,
-    Set<int>? declined,
+    Set<String>? declined,
   }) => PathProgress(
     stepsWon: stepsWon ?? this.stepsWon,
     losses: losses ?? this.losses,
@@ -119,7 +126,7 @@ class LearningProgress {
   /// path changes nothing, so a result never counts twice.
   LearningProgress withResult(String matchName, {required bool won}) {
     final [pathId, stepText, matchText] = switch (matchName.split('/')) {
-      [final path, final step, final match] => [path, step, match],
+      [final path, final step, final match, ...] => [path, step, match],
       _ => throw ArgumentError.value(matchName, 'matchName', 'Not a match.'),
     };
     final step = int.parse(stepText);
@@ -207,7 +214,14 @@ class LearningCourse {
     PathProgress progress, {
     bool hasHelp = false,
   }) => (
-    name: '${plan.path.id}/$index/${progress.matches}',
+    name: [
+      plan.path.id,
+      index,
+      progress.matches,
+      // Another choice of cards is another match.
+      for (final (i, step) in plan.steps.take(index + 1).indexed)
+        if (progress.declined.contains(step.upgrade?.id)) i,
+    ].join('/'),
     deck: plan.deckAt(index, declined: progress.declined),
     opponentDeck: _opponentDeck(plan, index),
     difficulty: plan.steps[index].difficulty,

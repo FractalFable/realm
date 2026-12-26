@@ -39,7 +39,7 @@ class LearningScreen extends StatelessWidget {
   /// Puts a complete deck into the player's decks.
   final ValueChanged<DeckList> onSaveDeck;
 
-  /// Name of the match that the device kept, if there is one.
+  /// Name of the match that the device kept, if it can go on.
   final String? unfinishedMatch;
 
   @override
@@ -92,6 +92,8 @@ class LearningScreen extends StatelessWidget {
         cardBuilder: cardBuilder,
         canContinue:
             unfinishedMatch != null && unfinishedMatch == cubit.match()?.name,
+        endsAnother:
+            unfinishedMatch != null && unfinishedMatch != cubit.match()?.name,
         onSetUpgrade: (isTaken) => cubit.setUpgrade(isTaken: isTaken),
         onPlay: ({required hasHelp}) {
           if (cubit.match(hasHelp: hasHelp) case final match?) {

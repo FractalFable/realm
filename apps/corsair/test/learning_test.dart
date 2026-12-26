@@ -39,6 +39,9 @@ void main() {
 
   PathProgress red() => LearningStore(storage).load()['red'];
 
+  String? unfinished(String slot) =>
+      unfinishedModeMatch(storage, slot, catalog: buildDefaultCorsairCatalog());
+
   TableActive table(WidgetTester tester) =>
       tester.element(find.byType(GameTableScreen)).read<TableCubit>().state
           as TableActive;
@@ -88,7 +91,7 @@ void main() {
 
     await concede(tester);
     expect(red().losses, 1);
-    expect(unfinishedModeMatch(storage, 'learning'), isNull);
+    expect(unfinished('learning'), isNull);
     // Loading the page after the end starts no match that nobody asked for.
     await open(tester, at: CorsairRoutes.learnMatch);
     expect(find.byType(LearningScreen), findsOneWidget);
@@ -132,6 +135,63 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
+  testWidgets('new cards during a match leave the match alone', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var opened = 0;
+    Widget page(String name) => RealmApp(
+      title: 'Test',
+      branding: defaultCorsairBranding(),
+      home: ModeMatchPage(
+        open: () {
+          opened++;
+          return ModeMatchScreen(
+            match: ModeMatch(
+              name: name,
+              slot: 'test',
+              catalog: buildDefaultCorsairCatalog(),
+              deck: buildStarterDeck(.red),
+              opponentDeck: buildStarterDeck(.blue),
+              opponentName: 'Rival',
+              difficulty: .novice,
+              terms: .standard,
+            ),
+            storage: storage,
+            playerHandle: 'You',
+            onEnded: (_, {required won}) {},
+            onLeave: () {},
+          );
+        },
+      ),
+    );
+    await tester.pumpWidget(page('fight-1'));
+    await tester.pumpAndSettle();
+    final hand = table(tester).projectedState.bottomHand;
+    await tester.pumpWidget(page('fight-2'));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+    expect(unfinished('test'), 'fight-1');
+    expect(table(tester).projectedState.bottomHand, hand);
+  });
+
+  testWidgets('a match of other cards does not go on', (tester) async {
+    LearningStore(storage).save(LearningProgress(pathId: 'red'));
+    await open(tester, at: CorsairRoutes.learn);
+    await tap(tester, 'corsair_learning_play');
+    expect(unfinished('learning'), 'red/0/0');
+    final cards = buildStarterPackManifest();
+    expect(
+      unfinishedModeMatch(
+        storage,
+        'learning',
+        catalog: CardCatalog.fromManifest(
+          CardPackManifest.fromJson({...cards.toJson(), 'version': 'other'}),
+        ),
+      ),
+      isNull,
+    );
+  });
+
   testWidgets('a mode hears of the end of a match once', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -159,14 +219,25 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(unfinishedModeMatch(storage, 'test'), isNotNull);
+    expect(unfinished('test'), isNotNull);
     await concede(tester);
     final cubit = tester
         .element(find.byType(GameTableScreen))
         .read<TableCubit>();
-    // Watching it again ends with the same final state.
-    await cubit.loadReplay(record: cubit.localReplayRecord!);
+    final end = cubit.state as TableActive;
+    expect(end.projectedState.isGameOver, isTrue);
+    // The table tells about the ended match again, as when a hint closes.
+    cubit
+      ..emit(const TableIdle())
+      ..emit(end);
     await tester.pumpAndSettle();
+    expect(results, [false]);
+    // Watching it again reaches the end, too.
+    final record = cubit.localReplayRecord!;
+    await cubit.loadReplay(record: record, initialStep: record.actions.length);
+    await tester.pumpAndSettle();
+    expect((cubit.state as TableActive).mode, TableMode.replay);
+    expect((cubit.state as TableActive).projectedState.isGameOver, isTrue);
     expect(results, [false]);
   });
 }

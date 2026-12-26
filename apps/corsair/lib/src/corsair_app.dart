@@ -43,7 +43,6 @@ export 'routes.dart'
 const double corsairMediumBreakpoint = 600;
 
 /// Where the unfinished match of the learning path is kept.
-const String _learningSlot = 'learning';
 
 /// Root Flutter shell for the Corsair online card battle simulator.
 ///
@@ -146,7 +145,11 @@ class _CorsairAppState extends State<CorsairApp> {
             builder: (context, _) => LearningScreen(
               catalog: _activeCatalog,
               cardBuilder: _learningCard,
-              unfinishedMatch: unfinishedModeMatch(_modeStorage, _learningSlot),
+              unfinishedMatch: unfinishedModeMatch(
+                _modeStorage,
+                learningSlot,
+                catalog: _activeCatalog,
+              ),
               onPlay: (match) =>
                   _router.go(CorsairRoutes.learnMatch, extra: match),
               onSaveDeck: (deck) => unawaited(_saveDeck(context, deck)),
@@ -234,7 +237,8 @@ class _CorsairAppState extends State<CorsairApp> {
         // Without a chosen Leader there is nothing to play.
         redirect: (_, _) =>
             _learningCubit.match() == null ? CorsairRoutes.learn : null,
-        builder: (_, state) => _learningTable(state.extra),
+        builder: (_, state) =>
+            ModeMatchPage(open: () => _learningTable(state.extra)),
       ),
       GoRoute(
         path: CorsairRoutes.playGoldfish,
@@ -350,7 +354,7 @@ class _CorsairAppState extends State<CorsairApp> {
   /// The table for the match that the learning screen chose, which is [extra].
   /// It is missing after the page was loaded again, and is an old one if the
   /// player comes back to it with the browser.
-  Widget _learningTable(Object? extra) {
+  ModeMatchScreen _learningTable(Object? extra) {
     final open = _learningCubit.match()!;
     final match = extra is LearningMatch ? extra : open;
     return ModeMatchScreen(
@@ -359,7 +363,7 @@ class _CorsairAppState extends State<CorsairApp> {
       onlyContinues: extra == null || match.name != open.name,
       match: ModeMatch(
         name: match.name,
-        slot: _learningSlot,
+        slot: learningSlot,
         catalog: _activeCatalog,
         deck: match.deck,
         opponentDeck: match.opponentDeck,

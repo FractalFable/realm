@@ -17,6 +17,7 @@ class LearningStepView extends StatefulWidget {
     required this.onSetUpgrade,
     required this.onPlay,
     required this.canContinue,
+    required this.endsAnother,
     super.key,
   });
 
@@ -41,6 +42,9 @@ class LearningStepView extends StatefulWidget {
   /// Whether the match of this step has begun.
   final bool canContinue;
 
+  /// Whether a match of this step takes the place of another unfinished one.
+  final bool endsAnother;
+
   @override
   State<LearningStepView> createState() => _LearningStepViewState();
 }
@@ -57,7 +61,10 @@ class _LearningStepViewState extends State<LearningStepView> {
     final opponent = course.opponentOf(plan, state.stepIndex);
     final surprises = course.surprisesAt(plan, state.stepIndex);
     final copies = {
-      for (final entry in plan.deckAt(state.stepIndex).mainDeck)
+      for (final entry
+          in plan
+              .deckAt(state.stepIndex, declined: state.progress.declined)
+              .mainDeck)
         entry.cardId: entry.count,
     };
     return Column(
@@ -91,7 +98,10 @@ class _LearningStepViewState extends State<LearningStepView> {
               cards: step.newCards,
               cardBuilder: widget.cardBuilder,
               captionOf: (card) => [
-                if (copies[card.id] case final count?) '$count in your deck.',
+                switch (copies[card.id]) {
+                  final count? => '$count in your deck.',
+                  null => 'Not in your deck.',
+                },
                 ?plan.path.notes[card.id],
               ].join(' '),
             ),
@@ -108,8 +118,10 @@ class _LearningStepViewState extends State<LearningStepView> {
                   key: const ValueKey('corsair_learning_upgrade'),
                   padding: .zero,
                   title: const Text('Use the new cards'),
-                  subtitle: const Text('You can change this at any time.'),
-                  value: !state.progress.declined.contains(state.stepIndex),
+                  subtitle: const Text(
+                    'You can change this before each match.',
+                  ),
+                  value: state.hasUpgrade,
                   onChanged: widget.onSetUpgrade,
                 ),
               ),
@@ -122,7 +134,9 @@ class _LearningStepViewState extends State<LearningStepView> {
           children: [
             Text(
               '${opponent.leader.name} '
-              '${opponentLevel(step.difficulty)} and knows as much as you.',
+              '${opponentLevel(step.difficulty)}'
+              // Later on, a better bot plays with a simpler deck.
+              '${step.upgrade == null ? ' and knows as much as you' : ''}.',
             ),
             if (surprises.isNotEmpty) ...[
               Text('Watch out for this:', style: context.texts.label),
@@ -142,6 +156,13 @@ class _LearningStepViewState extends State<LearningStepView> {
                   value: _hasHelp,
                   onChanged: (value) => setState(() => _hasHelp = value),
                 ),
+              ),
+            if (widget.endsAnother)
+              Text(
+                'You have another match that is not over. It ends without a '
+                'result when you start this one.',
+                key: const ValueKey('corsair_learning_ends_another'),
+                style: context.texts.small,
               ),
             LearningButton(
               name: 'corsair_learning_play',

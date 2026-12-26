@@ -73,23 +73,29 @@ class LearningCubit extends Cubit<LearningState> {
 
   /// Shows step [index], if it is open.
   void showStep(int index) {
-    if (state case LearningOnPath(:final openStep) when index <= openStep) {
-      emit(_stateOf(course, _latest, stepIndex: index));
+    if (state case LearningOnPath(:final plan, :final openStep)
+        when index <= openStep) {
+      // The other tab can be on another path.
+      emit(_stateOf(course, _latest.choose(plan.path.id), stepIndex: index));
     }
   }
 
   /// Takes the upgrade of the step on the screen, or keeps the old cards.
   void setUpgrade({required bool isTaken}) {
-    if (state case LearningOnPath(:final plan, :final stepIndex)) {
-      final latest = _latest;
+    if (state case LearningOnPath(
+      :final plan,
+      :final stepIndex,
+      step: LearningStep(:final upgrade?),
+    )) {
+      final latest = _latest.choose(plan.path.id);
       final path = latest[plan.path.id];
       _change(
         latest.withPath(
           plan.path.id,
           path.copyWith(
             declined: isTaken
-                ? path.declined.difference({stepIndex})
-                : {...path.declined, stepIndex},
+                ? path.declined.difference({upgrade.id})
+                : {...path.declined, upgrade.id},
           ),
         ),
         stepIndex: stepIndex,
@@ -111,12 +117,12 @@ class LearningCubit extends Cubit<LearningState> {
     if (identical(before, after)) {
       return;
     }
-    final [pathId, stepText, _] = name.split('/');
+    final [pathId, stepText, ...] = name.split('/');
     final step = int.parse(stepText);
     final opened = after[pathId].stepsWon > before[pathId].stepsWon;
     final plan = course.planOf(pathId);
     _change(
-      after,
+      after.choose(pathId),
       stepIndex: opened ? null : step,
       news: !won
           ? .lost

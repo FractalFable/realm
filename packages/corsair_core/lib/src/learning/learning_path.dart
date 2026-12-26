@@ -38,6 +38,13 @@ class LearningUpgrade {
   /// What goes out, from the deck of the path.
   final List<DeckEntry> replaces;
 
+  /// Names this upgrade by its cards, so that it stays the same one when others
+  /// come before it.
+  String get id => [
+    for (final entry in cards) entry.cardId,
+    for (final entry in replaces) '-${entry.cardId}',
+  ].join('+');
+
   /// Encodes this upgrade to JSON.
   Map<String, Object?> toJson() => {
     'cards': [for (final entry in cards) entry.toJson()],
@@ -299,13 +306,15 @@ class LearningPlan {
     _known.addAll(ideas);
   }
 
-  /// The deck for step [index], without the upgrades of the steps in
-  /// [declined].
-  DeckList deckAt(int index, {Set<int> declined = const {}}) {
+  /// The deck for step [index], without the upgrades whose
+  /// [LearningUpgrade.id] is in [declined].
+  DeckList deckAt(int index, {Set<String> declined = const {}}) {
     if (index >= growingSteps - 1) {
       return path.deckWith([
         for (var i = growingSteps; i <= index && i < steps.length; i++)
-          if (!declined.contains(i)) ?steps[i].upgrade,
+          if (steps[i].upgrade case final upgrade?
+              when !declined.contains(upgrade.id))
+            upgrade,
       ]);
     }
     return _growingDeck({

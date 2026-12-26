@@ -14,6 +14,8 @@ import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
+import 'mode_match.dart';
+
 /// Default neutral white-label branding used when no runtime branding override
 /// is supplied.
 AppBranding defaultCorsairBranding() =>
@@ -161,6 +163,9 @@ final class CorsairDependencies {
         remote: ApiPlayerAuthRepository(api),
         accountDecks: accountDecks,
         localMatches: localMatches,
+        modeMatches: [
+          for (final slot in modeSlots) LocalMatchStore(storage, slot: slot),
+        ],
         sessionStatus: sessionStatus,
         cardLists: cardLists,
       ),
@@ -363,12 +368,16 @@ final class const OfflineFallbackAuthRepository({
   required final PlayerAuthRepository remote,
   final AccountDeckCopy? accountDecks,
   final LocalMatchStore? localMatches,
+  final List<LocalMatchStore> modeMatches = const [],
   final CorsairSessionStatus? sessionStatus,
   final SyncedCardListRepository? cardLists,
 }) implements PlayerAuthRepository {
   void _forget() {
     accountDecks?.forget();
     localMatches?.forgetAll();
+    for (final matches in modeMatches) {
+      matches.forgetAll();
+    }
     cardLists?.forgetAccount();
   }
 

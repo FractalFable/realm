@@ -130,6 +130,22 @@ void main() {
     expect(LearningStore(storage).load()['red'].losses, 0);
   });
 
+  test('a tab stays on its own path', () {
+    final one = open()..choosePath('red');
+    final match = one.match()!.name;
+    open().choosePath('blue');
+    one.matchEnded(match, won: true);
+    expect(onPath(one).plan.path.id, 'red');
+    expect(onPath(one).news, LearningNews.won);
+
+    open().choosePath('blue');
+    one.showStep(0);
+    expect(onPath(one).plan.path.id, 'red');
+    expect(LearningStore(storage).load().pathId, 'blue');
+    one.setUpgrade(isTaken: false);
+    expect(onPath(one).progress.declined, isEmpty, reason: 'no upgrade here');
+  });
+
   test('without room on the device, progress lasts until the app closes', () {
     final cubit = open();
     storage.isFull = true;
@@ -146,6 +162,14 @@ void main() {
 
   test('damaged progress and other cards do not break the screen', () {
     storage.write('learning_progress', '{"paths": 3}');
+    expect(open().state, isA<LearningChoosing>());
+
+    LearningStore(storage).save(
+      LearningProgress(
+        pathId: 'red',
+        paths: {'red': PathProgress(stepsWon: -1)},
+      ),
+    );
     expect(open().state, isA<LearningChoosing>());
 
     LearningStore(storage).save(LearningProgress(pathId: 'gone'));
