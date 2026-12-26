@@ -1,7 +1,7 @@
 import 'package:meta/meta.dart';
 
 import 'ability.dart';
-import 'card_catalog.dart';
+import 'card_catalog.dart' show CardCatalog, CardKeyword;
 
 /// Lists that [_freeze] made.
 final _frozen = Expando<bool>();
@@ -487,9 +487,38 @@ final class const LifeTriggerPrompt({
   };
 }
 
+/// What a player's board shows to somebody who may not see all of it.
+abstract interface class BoardView {
+  PlayerSeat get seat;
+  CardInstance get leader;
+  List<CardInstance> get characters;
+  CardInstance? get stage;
+  int get activeEnergy;
+  int get restedEnergy;
+  List<CardInstance> get trash;
+  int get handCount;
+  int get deckCount;
+  int get lifeCount;
+
+  /// The cards in hand, or none if they are hidden.
+  List<CardInstance> get knownHand;
+}
+
+/// What the rules in `match_rules.dart` need to know about a match. Both the
+/// whole state and what one player sees of it have this.
+abstract interface class MatchView {
+  int get turnNumber;
+  PlayerSeat get activePlayer;
+  ActiveBattle? get battle;
+  List<StatModifier> get powerModifiers;
+  List<StatModifier> get costModifiers;
+  List<KeywordModifier> get keywordModifiers;
+  BoardView boardOf(PlayerSeat seat);
+}
+
 /// All zones owned by one player.
 @immutable
-class PlayerBoardState {
+class PlayerBoardState implements BoardView {
   /// Creates a [PlayerBoardState].
   PlayerBoardState({
     required this.seat,
@@ -510,21 +539,27 @@ class PlayerBoardState {
        trash = _freeze(trash);
 
   /// Seat that owns this board.
+  @override
   final PlayerSeat seat;
 
   /// The player's Leader card (always in play).
+  @override
   final CardInstance leader;
 
   /// Up to [maxCharactersInPlay] Characters currently on the board.
+  @override
   final List<CardInstance> characters;
 
   /// Optional Stage card currently in play (max 1).
+  @override
   final CardInstance? stage;
 
   /// Active (untapped) Energy cards in the Cost Area.
+  @override
   final int activeEnergy;
 
   /// Rested (tapped) Energy cards in the Cost Area.
+  @override
   final int restedEnergy;
 
   /// Remaining Energy cards in the Energy Deck.
@@ -540,7 +575,20 @@ class PlayerBoardState {
   final List<CardInstance> life;
 
   /// Public Trash pile ordered from oldest (index 0) to newest (last).
+  @override
   final List<CardInstance> trash;
+
+  @override
+  int get handCount => hand.length;
+
+  @override
+  int get deckCount => deck.length;
+
+  @override
+  int get lifeCount => life.length;
+
+  @override
+  List<CardInstance> get knownHand => hand;
 
   /// Total Energy currently controlled across all zones (should always be 10).
   int get totalEnergy =>
@@ -731,7 +779,7 @@ class const GameLogEntry({
 
 /// Complete authoritative state of a 1v1 Corsair card battle match.
 @immutable
-class GameState {
+class GameState implements MatchView {
   /// Creates a [GameState].
   GameState({
     required this.matchId,
@@ -763,12 +811,14 @@ class GameState {
 
   /// 1-based match turn counter (1 = first player's 1st turn, 2 = second
   /// player's 1st turn, 3 = first player's 2nd turn, ...).
+  @override
   final int turnNumber;
 
   /// Seat that goes first (decided during setup).
   final PlayerSeat firstPlayer;
 
   /// Seat whose turn is currently active.
+  @override
   final PlayerSeat activePlayer;
 
   /// Current lifecycle/turn phase.
@@ -781,15 +831,19 @@ class GameState {
   final PlayerBoardState p2;
 
   /// Active battle if combat is currently underway in the Main Phase.
+  @override
   final ActiveBattle? battle;
 
   /// Active temporary power modifiers.
+  @override
   final List<StatModifier> powerModifiers;
 
   /// Active temporary cost modifiers.
+  @override
   final List<StatModifier> costModifiers;
 
   /// Active temporary keyword modifiers.
+  @override
   final List<KeywordModifier> keywordModifiers;
 
   /// Interactive choice blocking normal phase actions until resolved.
@@ -817,71 +871,8 @@ class GameState {
   bool get isGameOver => phase == .gameOver;
 
   /// Returns the board owned by [seat].
+  @override
   PlayerBoardState boardOf(PlayerSeat seat) => seat == .p1 ? p1 : p2;
-
-  /// Whether [card] has [keyword] either printed or granted by an active modifier.
-  bool hasKeyword(CardInstance card, CardKeyword keyword, CardCatalog catalog) {
-    if (catalog.require(card.cardId).hasKeyword(keyword)) {
-      return true;
-    }
-    if (keywordModifiers.isEmpty) {
-      return false;
-    }
-    for (final mod in keywordModifiers) {
-      if (mod.targetInstanceId == card.instanceId && mod.keyword == keyword) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /// Computes effective combat power of [card] owned by [owner].
-  int effectivePower(PlayerSeat owner, CardInstance card, CardCatalog catalog) {
-    final def = catalog.require(card.cardId);
-    var power = def.power ?? 0;
-    if (owner == activePlayer) {
-      power += card.attachedEnergy * 1000;
-    }
-    for (final mod in powerModifiers) {
-      if (mod.targetInstanceId == card.instanceId) {
-        power += mod.delta;
-      }
-    }
-    if (battle != null && battle!.targetInstanceId == card.instanceId) {
-      power += battle!.counterPowerBonus;
-    }
-    return power;
-  }
-
-  /// Computes effective Energy cost of [card] (clamped at >= 0).
-  int effectiveCost(CardInstance card, CardCatalog catalog) {
-    final def = catalog.require(card.cardId);
-    var cost = def.cost ?? 0;
-    for (final mod in costModifiers) {
-      if (mod.targetInstanceId == card.instanceId) {
-        cost += mod.delta;
-      }
-    }
-    return cost < 0 ? 0 : cost;
-  }
-
-  /// Finds a card instance currently in play (Leader, Character, or Stage).
-  (PlayerSeat, CardInstance)? findInPlay(String instanceId) {
-    for (final board in [p1, p2]) {
-      if (board.leader.instanceId == instanceId) {
-        return (board.seat, board.leader);
-      }
-      for (final char in board.characters) {
-        if (char.instanceId == instanceId) {
-          return (board.seat, char);
-        }
-      }
-      if (board.stage?.instanceId == instanceId) {
-        return (board.seat, board.stage!);
-      }
-    }
-    return null;
-  }
 
   /// Returns an updated copy of this state.
   GameState copyWith({

@@ -4,6 +4,7 @@ import 'ability.dart';
 import 'card_catalog.dart';
 import 'deck.dart';
 import 'game_state.dart';
+import 'match_rules.dart';
 import 'rng.dart';
 
 /// Machine-readable category of rule rejection returned by [GameEngine].
@@ -1367,8 +1368,17 @@ class const GameEngine(final CardCatalog catalog) {
     return EngineOk(next);
   }
 
+  /// Whether [seat] could use [ability] of [card] now, if it were its turn to
+  /// act. Works on what one player sees of a match, too.
+  bool canActivate(
+    MatchView view,
+    PlayerSeat seat,
+    CardInstance card,
+    CardAbility ability,
+  ) => _canActivateAbility(view, seat, card, ability) == null;
+
   RuleError? _canActivateAbility(
-    GameState state,
+    MatchView state,
     PlayerSeat actor,
     CardInstance card,
     CardAbility ability,
@@ -1386,7 +1396,7 @@ class const GameEngine(final CardCatalog catalog) {
         message: 'This [Once Per Turn] ability was already used this turn.',
       );
     }
-    if (!_conditionsMet(state, actor, ability.conditions)) {
+    if (!state.conditionsMet(actor, ability.conditions, catalog)) {
       return const RuleError(
         code: .abilityUnavailable,
         message: 'Ability conditions are not met.',
@@ -1746,7 +1756,7 @@ class const GameEngine(final CardCatalog catalog) {
           message:
               '${actor.name.toUpperCase()} played [Counter] Event ${def.name}.',
         );
-        if (_conditionsMet(next, actor, ability.conditions) &&
+        if (next.conditionsMet(actor, ability.conditions, catalog) &&
             _canPayCosts(next, actor, card, ability.costs) == null) {
           next = _payCosts(next, actor, card, ability.costs);
           next = _executeEffectQueue(
@@ -1959,7 +1969,7 @@ class const GameEngine(final CardCatalog catalog) {
   // ---------------------------------------------------------------------------
 
   RuleError? _canPayCosts(
-    GameState state,
+    MatchView state,
     PlayerSeat actor,
     CardInstance source,
     List<AbilityCost> costs,
@@ -2009,13 +2019,13 @@ class const GameEngine(final CardCatalog catalog) {
         message: 'Not enough Energy in Cost Area for Return-Energy cost.',
       );
     }
-    if (board.hand.length < neededHandTrash) {
+    if (board.handCount < neededHandTrash) {
       return const RuleError(
         code: .abilityUnavailable,
         message: 'Not enough cards in hand to pay ability cost.',
       );
     }
-    if (board.life.length < neededLife) {
+    if (board.lifeCount < neededLife) {
       return const RuleError(
         code: .abilityUnavailable,
         message: 'Not enough Life cards to pay ability cost.',
@@ -2155,11 +2165,11 @@ class const GameEngine(final CardCatalog catalog) {
           final remDeck = b.deck.sublist(actual);
           final eligible = [
             for (final card in revealed)
-              if (_matchesCardFilter(
-                next,
+              if (next.matchesFilter(
                 controller,
                 card,
                 filter,
+                catalog,
                 sourceInstanceId: sourceInstanceId,
               ))
                 card.instanceId,
@@ -2178,10 +2188,10 @@ class const GameEngine(final CardCatalog catalog) {
               );
           return next;
         case KoAllEffect(:final target):
-          final targets = _findTargets(
-            next,
+          final targets = next.findTargets(
             controller,
             target,
+            catalog,
             sourceInstanceId: sourceInstanceId,
           );
           next = _koCharactersBatch(next, targets, byEffect: true);
@@ -2202,10 +2212,10 @@ class const GameEngine(final CardCatalog catalog) {
             requiredTrait: requiredTrait,
             requiredColor: requiredColor,
           );
-          final candidates = _findTargets(
-            next,
+          final candidates = next.findTargets(
             controller,
             filter,
+            catalog,
             sourceInstanceId: sourceInstanceId,
           );
           if (candidates.isEmpty) {
@@ -2267,10 +2277,10 @@ class const GameEngine(final CardCatalog catalog) {
         case BottomDeckEffect(:final target, :final maxTargets):
         case RestTargetEffect(:final target, :final maxTargets):
         case SetActiveEffect(:final target, :final maxTargets):
-          var candidates = _findTargets(
-            next,
+          var candidates = next.findTargets(
             controller,
             target,
+            catalog,
             sourceInstanceId: sourceInstanceId,
           );
           if (step is KoTargetEffect) {
@@ -2311,10 +2321,10 @@ class const GameEngine(final CardCatalog catalog) {
           if (b.restedEnergy <= 0) {
             continue;
           }
-          final candidates = _findTargets(
-            next,
+          final candidates = next.findTargets(
             controller,
             target,
+            catalog,
             sourceInstanceId: sourceInstanceId,
           );
           if (candidates.isEmpty) {
@@ -2365,88 +2375,6 @@ class const GameEngine(final CardCatalog catalog) {
       .continueLeaderDamage => _continueAfterLeaderDamage(state),
       .finishEndPhase => _finishEndPhase(state, state.activePlayer),
     };
-  }
-
-  List<String> _findTargets(
-    GameState state,
-    PlayerSeat controller,
-    TargetFilter filter, {
-    required String sourceInstanceId,
-  }) {
-    final seats = switch (filter.owner) {
-      .self => [controller],
-      .opponent => [controller.opponent],
-      .any => [controller, controller.opponent],
-    };
-    final out = <String>[];
-    for (final seat in seats) {
-      final board = state.boardOf(seat);
-      final pool = switch (filter.zone) {
-        .leader => [board.leader],
-        .character => board.characters,
-        .leaderOrCharacter => [board.leader, ...board.characters],
-        .hand => board.hand,
-        .trash => board.trash,
-        .life => board.life,
-        .deckTop => board.deck,
-      };
-      for (final card in pool) {
-        if (_matchesCardFilter(
-          state,
-          seat,
-          card,
-          filter,
-          sourceInstanceId: sourceInstanceId,
-        )) {
-          out.add(card.instanceId);
-        }
-      }
-    }
-    return out;
-  }
-
-  bool _matchesCardFilter(
-    GameState state,
-    PlayerSeat owner,
-    CardInstance card,
-    TargetFilter filter, {
-    required String sourceInstanceId,
-  }) {
-    if (filter.excludeSelf && card.instanceId == sourceInstanceId) {
-      return false;
-    }
-    final def = catalog.require(card.cardId);
-    if (filter.cardTypes.isNotEmpty && !filter.cardTypes.contains(def.type)) {
-      return false;
-    }
-    if (filter.requiredColor != null &&
-        !def.colors.contains(filter.requiredColor)) {
-      return false;
-    }
-    if (filter.requiredTrait != null &&
-        !def.traits.contains(filter.requiredTrait)) {
-      return false;
-    }
-    if (filter.mustBeRested && !card.rested) {
-      return false;
-    }
-    if (filter.mustBeActive && card.rested) {
-      return false;
-    }
-    if (filter.maxCost != null) {
-      if (def.type == .leader) {
-        return false;
-      }
-      if (state.effectiveCost(card, catalog) > filter.maxCost!) {
-        return false;
-      }
-    }
-    if (filter.maxPower != null) {
-      if (state.effectivePower(owner, card, catalog) > filter.maxPower!) {
-        return false;
-      }
-    }
-    return true;
   }
 
   GameState _applyTargetedEffect(
@@ -2696,37 +2624,6 @@ class const GameEngine(final CardCatalog catalog) {
   // Trigger Queue & Conditions
   // ---------------------------------------------------------------------------
 
-  bool _conditionsMet(
-    GameState state,
-    PlayerSeat controller,
-    List<AbilityCondition> conditions,
-  ) {
-    if (conditions.isEmpty) {
-      return true;
-    }
-    final board = state.boardOf(controller);
-    final opp = state.boardOf(controller.opponent);
-    for (final condition in conditions) {
-      final ok = switch (condition) {
-        LifeAtMostCondition(:final count) => board.life.length <= count,
-        HandAtMostCondition(:final count) => board.hand.length <= count,
-        ControlsTraitCondition(:final trait, :final minCount) =>
-          [board.leader, ...board.characters, ?board.stage]
-                  .where(
-                    (c) => catalog.require(c.cardId).traits.contains(trait),
-                  )
-                  .length >=
-              minCount,
-        OpponentCharactersAtLeastCondition(:final count) =>
-          opp.characters.length >= count,
-      };
-      if (!ok) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   bool _canTriggerAbility(
     GameState state,
     PlayerSeat controller,
@@ -2743,7 +2640,7 @@ class const GameEngine(final CardCatalog catalog) {
         source.usedOncePerTurnAbilityIds.contains(ability.id)) {
       return false;
     }
-    if (!_conditionsMet(state, controller, ability.conditions)) {
+    if (!state.conditionsMet(controller, ability.conditions, catalog)) {
       return false;
     }
     return _canPayCosts(state, controller, source, ability.costs) == null;
@@ -2844,7 +2741,11 @@ class const GameEngine(final CardCatalog catalog) {
           source.usedOncePerTurnAbilityIds.contains(trigger.abilityId)) {
         continue;
       }
-      if (!_conditionsMet(next, trigger.controller, trigger.conditions)) {
+      if (!next.conditionsMet(
+        trigger.controller,
+        trigger.conditions,
+        catalog,
+      )) {
         continue;
       }
       if (_canPayCosts(next, trigger.controller, source, trigger.costs) !=

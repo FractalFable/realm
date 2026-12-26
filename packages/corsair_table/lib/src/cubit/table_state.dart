@@ -216,64 +216,6 @@ final class const TableError(final String message) extends TableState {
   int get hashCode => Object.hash(TableError, message);
 }
 
-/// Derived combat and card lookup helpers on [ProjectedGameState].
-extension ProjectedGameStateMetrics on ProjectedGameState {
-  /// Computes effective combat power of [card] owned by [owner].
-  int effectivePower(PlayerSeat owner, CardInstance card, CardCatalog catalog) {
-    final def = catalog.require(card.cardId);
-    var power = def.power ?? 0;
-    if (owner == activePlayer) {
-      power += card.attachedEnergy * 1000;
-    }
-    for (final mod in powerModifiers) {
-      if (mod.targetInstanceId == card.instanceId) {
-        power += mod.delta;
-      }
-    }
-    if (battle != null && battle!.targetInstanceId == card.instanceId) {
-      power += battle!.counterPowerBonus;
-    }
-    return power;
-  }
-
-  /// Computes effective Energy cost of [card] clamped to `>= 0`.
-  int effectiveCost(CardInstance card, CardCatalog catalog) {
-    final def = catalog.require(card.cardId);
-    var cost = def.cost ?? 0;
-    for (final mod in costModifiers) {
-      if (mod.targetInstanceId == card.instanceId) {
-        cost += mod.delta;
-      }
-    }
-    return cost < 0 ? 0 : cost;
-  }
-
-  /// Returns unique temporary [CardKeyword]s currently granted to
-  /// [cardInstanceId].
-  Set<CardKeyword> grantedKeywordsFor(String cardInstanceId) => {
-    for (final mod in keywordModifiers)
-      if (mod.targetInstanceId == cardInstanceId) mod.keyword,
-  };
-
-  /// Finds a card instance currently in play (Leader, Character, or Stage).
-  (PlayerSeat, CardInstance)? findInPlay(String instanceId) {
-    for (final board in [p1, p2]) {
-      if (board.leader.instanceId == instanceId) {
-        return (board.seat, board.leader);
-      }
-      for (final character in board.characters) {
-        if (character.instanceId == instanceId) {
-          return (board.seat, character);
-        }
-      }
-      if (board.stage?.instanceId == instanceId) {
-        return (board.seat, board.stage!);
-      }
-    }
-    return null;
-  }
-}
-
 /// Precomputed legal action source and target IDs for highlighting and drag
 /// validation on the playmat.
 @immutable
@@ -360,7 +302,7 @@ final class TableLegalHints {
             for (final c in own.characters)
               if (!c.rested &&
                   c.instanceId != b.targetInstanceId &&
-                  catalog.require(c.cardId).hasKeyword(.blocker))
+                  state.hasKeyword(c, .blocker, catalog))
                 c.instanceId,
           },
         );
@@ -405,7 +347,7 @@ final class TableLegalHints {
           for (final c in own.characters)
             if (!c.rested &&
                 (c.turnPlayed < state.turnNumber ||
-                    catalog.require(c.cardId).hasKeyword(.rush)))
+                    state.hasKeyword(c, .rush, catalog)))
               c.instanceId: targets,
       },
     );

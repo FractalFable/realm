@@ -75,7 +75,7 @@ class const ProjectedLifeSlot({
 
 /// Wire-safe projection of one player's board zones for a specific viewer.
 @immutable
-class ProjectedPlayerBoard {
+class ProjectedPlayerBoard implements BoardView {
   /// Creates an immutable [ProjectedPlayerBoard].
   ProjectedPlayerBoard({
     required this.seat,
@@ -134,33 +134,42 @@ class ProjectedPlayerBoard {
   }
 
   /// Seat that owns this board.
+  @override
   final PlayerSeat seat;
 
   /// The player's Leader card.
+  @override
   final CardInstance leader;
 
   /// Characters currently in play.
+  @override
   final List<CardInstance> characters;
 
   /// Optional Stage card currently in play.
+  @override
   final CardInstance? stage;
 
   /// Active (untapped) Energy cards in the Cost Area.
+  @override
   final int activeEnergy;
 
   /// Rested (tapped) Energy cards in the Cost Area.
+  @override
   final int restedEnergy;
 
   /// Remaining Energy cards in the Energy Deck.
   final int energyDeck;
 
   /// Public Trash pile ordered from oldest to newest.
+  @override
   final List<CardInstance> trash;
 
   /// Number of cards remaining in the Main Deck (contents always hidden).
+  @override
   final int deckCount;
 
   /// Number of cards currently in hand.
+  @override
   final int handCount;
 
   /// Life slots ordered from top (next taken) to bottom.
@@ -168,6 +177,12 @@ class ProjectedPlayerBoard {
 
   /// Hand contents, non-null ONLY when the viewer owns [seat].
   final List<CardInstance>? visibleHand;
+
+  @override
+  int get lifeCount => life.length;
+
+  @override
+  List<CardInstance> get knownHand => visibleHand ?? const [];
 
   /// Encodes this projected board to JSON.
   Map<String, Object?> toJson() => {
@@ -315,7 +330,7 @@ class const ProjectedPendingTrigger({
 /// Guarantees that opponent hands, all Main Deck contents, face-down Life
 /// card IDs, hidden prompt payloads, and `rngState` are never exposed.
 @immutable
-class ProjectedGameState {
+class ProjectedGameState implements MatchView {
   /// Creates an immutable [ProjectedGameState].
   ProjectedGameState({
     required this.matchId,
@@ -394,12 +409,14 @@ class ProjectedGameState {
   final String matchId;
 
   /// 1-based match turn counter.
+  @override
   final int turnNumber;
 
   /// Seat that goes first.
   final PlayerSeat firstPlayer;
 
   /// Seat whose turn is currently active.
+  @override
   final PlayerSeat activePlayer;
 
   /// Current lifecycle/turn phase.
@@ -415,15 +432,19 @@ class ProjectedGameState {
   final ProjectedPlayerBoard p2;
 
   /// Active combat state, if a battle is underway.
+  @override
   final ActiveBattle? battle;
 
   /// Active temporary power modifiers.
+  @override
   final List<StatModifier> powerModifiers;
 
   /// Active temporary cost modifiers.
+  @override
   final List<StatModifier> costModifiers;
 
   /// Active temporary keyword modifiers.
+  @override
   final List<KeywordModifier> keywordModifiers;
 
   /// Projected interactive prompt (redacted when containing hidden info for
@@ -449,6 +470,7 @@ class ProjectedGameState {
   bool get isGameOver => phase == .gameOver;
 
   /// Returns the projected board owned by [seat].
+  @override
   ProjectedPlayerBoard boardOf(PlayerSeat seat) => seat == .p1 ? p1 : p2;
 
   /// Encodes this projected state to JSON (never includes `rngState`).

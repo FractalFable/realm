@@ -2,6 +2,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'ability_labels.dart';
 import 'action_log_sheet.dart';
 import 'card_art.dart';
 import 'card_tile.dart';
@@ -204,7 +205,7 @@ Widget _buildInspectorActivateButton(
             }
           : null,
       child: Text(
-        _formatActivateMainLabel(
+        activateMainLabel(
           ability,
           resourceLabel: resourceLabel,
           alreadyUsed: alreadyUsed,
@@ -212,41 +213,6 @@ Widget _buildInspectorActivateButton(
       ),
     ),
   );
-}
-
-String _formatActivateMainLabel(
-  CardAbility ability, {
-  required String resourceLabel,
-  required bool alreadyUsed,
-}) {
-  final parts = <String>[
-    if (ability.energyRequired > 0) '$resourceLabel x${ability.energyRequired}',
-    for (final cost in ability.costs)
-      switch (cost) {
-        RestEnergyCost(:final amount) => 'Rest $amount $resourceLabel',
-        RestSelfCost() => 'Rest Self',
-        TrashFromHandCost(:final count) => 'Trash $count Hand',
-        ReturnEnergyCost(:final amount) => 'Return $amount $resourceLabel',
-        TrashSelfCost() => 'Trash Self',
-        TakeLifeCost(:final count) => 'Take $count Life',
-      },
-  ];
-  if (parts.isEmpty) {
-    for (final condition in ability.conditions) {
-      parts.add(switch (condition) {
-        LifeAtMostCondition(:final count) => 'Life <=$count',
-        HandAtMostCondition(:final count) => 'Hand <=$count',
-        ControlsTraitCondition(:final trait, :final minCount) =>
-          minCount > 1 ? '${minCount}x $trait' : trait,
-        OpponentCharactersAtLeastCondition(:final count) =>
-          'Opp Chars >=$count',
-      });
-    }
-  }
-  final base = parts.isEmpty
-      ? 'Activate Main'
-      : 'Activate (${parts.join(', ')})';
-  return alreadyUsed ? '$base · Used' : base;
 }
 
 /// Opens the turn-grouped, filterable action log sheet.

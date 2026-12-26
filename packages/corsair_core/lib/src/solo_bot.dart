@@ -2,6 +2,7 @@ import 'ability.dart';
 import 'card_catalog.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
+import 'match_rules.dart';
 
 /// Difficulty tier controlling [SoloBot] decision quality and search budget.
 enum BotDifficulty {
@@ -460,13 +461,14 @@ class const SoloBot(
   ) {
     final def = catalog.require(card.cardId);
     final power = state.effectivePower(seat, card, catalog);
+    bool has(CardKeyword keyword) => state.hasKeyword(card, keyword, catalog);
     final canAttack = _canAttackThisTurn(state, card);
 
     if (effect is SetActiveEffect) {
       final canAttackIfActive =
           def.type == .leader ||
           card.turnPlayed < state.turnNumber ||
-          def.hasKeyword(.rush);
+          has(.rush);
       var score = power;
       if (card.rested) {
         score += 10000;
@@ -474,10 +476,10 @@ class const SoloBot(
       if (canAttackIfActive) {
         score += 8000;
       }
-      if (def.hasKeyword(.doubleAttack) || def.hasKeyword(.banish)) {
+      if (has(.doubleAttack) || has(.banish)) {
         score += 3000;
       }
-      if (def.hasKeyword(.blocker)) {
+      if (has(.blocker)) {
         score += 2000;
       }
       return score;
@@ -486,10 +488,10 @@ class const SoloBot(
     var score = power;
     if (canAttack) {
       score += 12000;
-      if (def.hasKeyword(.doubleAttack)) {
+      if (has(.doubleAttack)) {
         score += 4000;
       }
-      if (def.hasKeyword(.banish)) {
+      if (has(.banish)) {
         score += 3000;
       }
       final opp = state.boardOf(seat.opponent);
@@ -502,7 +504,7 @@ class const SoloBot(
       if (power < oppLeaderPower) {
         score += 3500;
       }
-    } else if (def.hasKeyword(.blocker) && !card.rested) {
+    } else if (has(.blocker) && !card.rested) {
       score += 2000;
     }
     return score;
@@ -555,7 +557,6 @@ class const SoloBot(
     }
 
     final board = state.boardOf(seat);
-    final attackerDef = catalog.require(attackerFound.$2.cardId);
     final targetIsLeader = targetFound.$2.instanceId == board.leader.instanceId;
     final targetDef = catalog.require(targetFound.$2.cardId);
 
@@ -563,8 +564,8 @@ class const SoloBot(
     final isHighThreatOnLeader =
         targetIsLeader &&
         (board.life.length <= 2 ||
-            attackerDef.hasKeyword(.doubleAttack) ||
-            attackerDef.hasKeyword(.banish) ||
+            state.hasKeyword(attackerFound.$2, .doubleAttack, catalog) ||
+            state.hasKeyword(attackerFound.$2, .banish, catalog) ||
             attackerPower >= targetPower + 2000);
     final isValuableCharacter =
         !targetIsLeader &&
@@ -660,7 +661,6 @@ class const SoloBot(
     final needed = attackerPower - defenderPower + 1;
     final board = state.boardOf(seat);
     final targetIsLeader = targetFound.$2.instanceId == board.leader.instanceId;
-    final attackerDef = catalog.require(attackerFound.$2.cardId);
     final targetDef = catalog.require(targetFound.$2.cardId);
 
     final isLethal = targetIsLeader && board.life.isEmpty;
@@ -668,8 +668,8 @@ class const SoloBot(
         ? 100000
         : targetIsLeader
         ? (board.life.length <= 2 ||
-                  attackerDef.hasKeyword(.doubleAttack) ||
-                  attackerDef.hasKeyword(.banish)
+                  state.hasKeyword(attackerFound.$2, .doubleAttack, catalog) ||
+                  state.hasKeyword(attackerFound.$2, .banish, catalog)
               ? 4000
               : 2000)
         : ((targetDef.cost ?? 0) >= 4 || (targetDef.power ?? 0) >= 5000
@@ -1099,7 +1099,8 @@ class const SoloBot(
           final victimCost = victimDef.cost ?? 0;
           if (victimCard.turnPlayed == state.turnNumber ||
               cost < victimCost + 2 ||
-              (victimDef.hasKeyword(.blocker) && !def.hasKeyword(.blocker))) {
+              (state.hasKeyword(victimCard, .blocker, catalog) &&
+                  !def.hasKeyword(.blocker))) {
             continue;
           }
         }
@@ -1693,9 +1694,9 @@ class const SoloBot(
       if (!char.rested) {
         continue;
       }
-      final def = catalog.require(char.cardId);
       final canAttackIfActive =
-          char.turnPlayed < state.turnNumber || def.hasKeyword(.rush);
+          char.turnPlayed < state.turnNumber ||
+          state.hasKeyword(char, .rush, catalog);
       if (!canAttackIfActive) {
         continue;
       }
@@ -1717,37 +1718,14 @@ class const SoloBot(
     PlayerSeat controller,
     TargetFilter filter, {
     required String sourceInstanceId,
-  }) {
-    final seats = switch (filter.owner) {
-      .self => [controller],
-      .opponent => [controller.opponent],
-      .any => [controller, controller.opponent],
-    };
-    for (final seat in seats) {
-      final board = state.boardOf(seat);
-      final pool = switch (filter.zone) {
-        .leader => [board.leader],
-        .character => board.characters,
-        .leaderOrCharacter => [board.leader, ...board.characters],
-        .hand => board.hand,
-        .trash => board.trash,
-        .life => board.life,
-        .deckTop => board.deck,
-      };
-      for (final card in pool) {
-        if (_matchesFilter(
-          state,
-          seat,
-          card,
-          filter,
-          sourceInstanceId: sourceInstanceId,
-        )) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
+  }) => state
+      .findTargets(
+        controller,
+        filter,
+        catalog,
+        sourceInstanceId: sourceInstanceId,
+      )
+      .isNotEmpty;
 
   bool _matchesFilter(
     GameState state,
@@ -1755,40 +1733,13 @@ class const SoloBot(
     CardInstance card,
     TargetFilter filter, {
     required String sourceInstanceId,
-  }) {
-    if (filter.excludeSelf && card.instanceId == sourceInstanceId) {
-      return false;
-    }
-    final def = catalog.require(card.cardId);
-    if (filter.cardTypes.isNotEmpty && !filter.cardTypes.contains(def.type)) {
-      return false;
-    }
-    if (filter.requiredColor != null &&
-        !def.colors.contains(filter.requiredColor)) {
-      return false;
-    }
-    if (filter.requiredTrait != null &&
-        !def.traits.contains(filter.requiredTrait)) {
-      return false;
-    }
-    if (filter.mustBeRested && !card.rested) {
-      return false;
-    }
-    if (filter.mustBeActive && card.rested) {
-      return false;
-    }
-    if (filter.maxCost != null) {
-      if (def.type == .leader ||
-          state.effectiveCost(card, catalog) > filter.maxCost!) {
-        return false;
-      }
-    }
-    if (filter.maxPower != null &&
-        state.effectivePower(owner, card, catalog) > filter.maxPower!) {
-      return false;
-    }
-    return true;
-  }
+  }) => state.matchesFilter(
+    owner,
+    card,
+    filter,
+    catalog,
+    sourceInstanceId: sourceInstanceId,
+  );
 
   // Novice Tier (Deterministic Simplified Play)
   int _ni(GameState s, int n) => (s.sequence + s.turnNumber).abs() % n;
