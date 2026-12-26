@@ -1,5 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import '../cubit/branding_cubit.dart';
@@ -27,7 +28,7 @@ class BrandingScreen extends StatelessWidget {
     final strings = BrandingStrings.of(context);
     return switch (context.watch<BrandingCubit>().state) {
       BrandingLoading() => Center(
-        child: CircularProgressIndicator(semanticsLabel: strings.loading),
+        child: RealmSpinner(semanticsLabel: strings.loading),
       ),
       BrandingFailure(:final error) => Center(
         child: Column(
@@ -37,7 +38,7 @@ class BrandingScreen extends StatelessWidget {
             Text(strings.explain(error), textAlign: .center),
             brandingControl(
               'retry_button',
-              (key) => FilledButton(
+              (key) => RealmButton(
                 key: key,
                 onPressed: context.read<BrandingCubit>().load,
                 child: Text(strings.retry),

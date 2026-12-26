@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/stock_cubit.dart';
 import '../repositories/stock_repository.dart';
@@ -25,12 +26,10 @@ Future<void> tellIfFailed(
   Future<ApiResult<void>> Function(StockRepository stock) change,
 ) async {
   final strings = StockStrings.of(context);
-  final messenger = ScaffoldMessenger.of(context);
+  final toasts = RealmToasts.of(context);
   final result = await context.read<StockCubit>().change(change);
   if (result.errorOrNull case final error? when !isRefusal(result)) {
-    messenger
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(strings.explain(error))));
+    toasts.show(strings.explain(error));
   }
 }
 
@@ -42,17 +41,16 @@ Future<bool> confirmStock(
   required String yes,
 }) async {
   final strings = StockStrings.of(context);
-  final isSure = await showDialog<bool>(
+  final isSure = await showRealmDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => RealmDialog(
       key: const ValueKey('tavern_stock_confirm_dialog'),
-      scrollable: true,
       title: Text(title),
       content: Text(text),
       actions: [
         stockControl(
           'cancel_button',
-          (key) => TextButton(
+          (key) => RealmButton.quiet(
             key: key,
             onPressed: () => Navigator.pop(context),
             child: Text(strings.cancel),
@@ -60,7 +58,7 @@ Future<bool> confirmStock(
         ),
         stockControl(
           'confirm_button',
-          (key) => FilledButton(
+          (key) => RealmButton(
             key: key,
             onPressed: () => Navigator.pop(context, true),
             child: Text(yes),
@@ -129,16 +127,12 @@ class StockNumberField extends StatelessWidget {
     final isLarge = MediaQuery.textScalerOf(context).scale(16) > 20;
     final field = stockControl(
       id,
-      (key) => TextFormField(
+      (key) => RealmTextField(
         key: key,
         controller: controller,
         keyboardType: TextInputType.numberWithOptions(decimal: isLitres),
-        decoration: InputDecoration(
-          border: const OutlineInputBorder(),
-          labelText: isLarge ? null : label,
-          errorMaxLines: 3,
-        ),
-        onFieldSubmitted: (_) => onSubmitted?.call(),
+        label: isLarge ? null : label,
+        onSubmitted: (_) => onSubmitted?.call(),
         validator: (text) {
           final value = isLitres
               ? parseLitres(text ?? '')
@@ -221,9 +215,8 @@ class _StockFormDialogState extends State<StockFormDialog> {
     final strings = StockStrings.of(context);
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_stock_form_dialog'),
-        scrollable: true,
         title: Text(widget.title),
         content: SizedBox(
           width: 400,
@@ -246,9 +239,7 @@ class _StockFormDialogState extends State<StockFormDialog> {
                         child: Text(
                           strings.explain(error),
                           key: const ValueKey('tavern_stock_error'),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: TextStyle(color: context.colors.danger),
                         ),
                       ),
                   ],
@@ -260,7 +251,7 @@ class _StockFormDialogState extends State<StockFormDialog> {
         actions: [
           stockControl(
             'cancel_button',
-            (key) => TextButton(
+            (key) => RealmButton.quiet(
               key: key,
               onPressed: _isBusy ? null : () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -268,7 +259,7 @@ class _StockFormDialogState extends State<StockFormDialog> {
           ),
           stockControl(
             'save_button',
-            (key) => FilledButton(
+            (key) => RealmButton(
               key: key,
               onPressed: _isBusy ? null : _save,
               child: Text(_isBusy ? strings.loading : strings.save),

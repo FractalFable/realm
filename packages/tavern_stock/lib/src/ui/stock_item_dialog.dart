@@ -1,8 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -15,9 +16,9 @@ import 'stock_strings.dart';
 /// Needs a [StockCubit] above [context].
 Future<void> editStockItem(BuildContext context, StockItemDto? item) {
   final cubit = context.read<StockCubit>();
-  return showDialog(
+  return showRealmDialog(
     context: context,
-    barrierDismissible: false, // A stray tap would lose what is typed.
+    canDismiss: false, // A stray tap would lose what is typed.
     builder: (_) => _ItemDialog(cubit: cubit, item: item),
   );
 }
@@ -169,15 +170,11 @@ class _ItemDialogState extends State<_ItemDialog> {
       children: (save) => [
         stockControl(
           'name_field',
-          (key) => TextFormField(
+          (key) => RealmTextField(
             key: key,
             controller: _name,
             textCapitalization: .sentences,
-            decoration: InputDecoration(
-              border: const OutlineInputBorder(),
-              labelText: strings.nameLabel,
-              errorMaxLines: 3,
-            ),
+            label: strings.nameLabel,
             validator: (text) => normalizeStockName(text ?? '') == null
                 ? strings.invalidName
                 : null,
@@ -201,16 +198,14 @@ class _ItemDialogState extends State<_ItemDialog> {
         ),
         ...switch (_menu) {
           null => [
-            Center(
-              child: CircularProgressIndicator(semanticsLabel: strings.loading),
-            ),
+            Center(child: RealmSpinner(semanticsLabel: strings.loading)),
           ],
           Ok(:final value) => [_usesOf(strings, value)],
           Err(:final error) => [
             Text(strings.explain(error)),
             stockControl(
               'retry_menu',
-              (key) => OutlinedButton(
+              (key) => RealmButton.outline(
                 key: key,
                 onPressed: _retryMenu,
                 child: Text(strings.retry),
@@ -232,9 +227,8 @@ class _ItemDialogState extends State<_ItemDialog> {
         ])
           stockControl(
             'kind_$id',
-            (key) => ChoiceChip(
+            (key) => RealmChip(
               key: key,
-              label: Text(label),
               selected: _isPoured == isPoured,
               onSelected: (_) => setState(() {
                 if (_isPoured != isPoured) {
@@ -245,6 +239,7 @@ class _ItemDialogState extends State<_ItemDialog> {
                   }
                 }
               }),
+              child: Text(label),
             ),
           ),
       ],
@@ -284,10 +279,7 @@ class _ItemDialogState extends State<_ItemDialog> {
       children: [
         Semantics(
           header: true,
-          child: Text(
-            strings.uses,
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
+          child: Text(strings.uses, style: context.texts.name),
         ),
         for (final use in _uses)
           if (!use.user.isOption)
@@ -311,27 +303,21 @@ class _ItemDialogState extends State<_ItemDialog> {
       if (names.keys.any((user) => !used.contains(user)))
         stockControl(
           id,
-          (key) => PopupMenuButton<_User>(
+          (key) => RealmMenuButton<_User>.text(
             key: key,
-            tooltip: label,
+            icon: const Icon(RealmIcons.add),
             onSelected: _add,
-            itemBuilder: (_) => [
+            options: [
               for (final MapEntry(key: user, value: name) in names.entries)
                 if (!used.contains(user))
-                  PopupMenuItem(
+                  RealmOption(
                     key: ValueKey('tavern_stock_use_${_idOf(user)}'),
                     value: user,
-                    child: Semantics(
-                      identifier: 'tavern_stock_use_${_idOf(user)}',
-                      child: Text(name),
-                    ),
+                    identifier: 'tavern_stock_use_${_idOf(user)}',
+                    child: Text(name),
                   ),
             ],
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.add),
-              title: Text(label),
-            ),
+            child: Text(label),
           ),
         ),
     ];
@@ -366,10 +352,10 @@ class _ItemDialogState extends State<_ItemDialog> {
       ),
       stockControl(
         'remove_${_idOf(use.user)}',
-        (key) => IconButton(
+        (key) => RealmIconButton(
           key: key,
           tooltip: '${strings.remove}: $name',
-          icon: const Icon(Icons.close),
+          icon: const Icon(RealmIcons.close),
           onPressed: () => _remove(use),
         ),
       ),

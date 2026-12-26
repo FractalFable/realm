@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -43,7 +44,7 @@ class MenuAdminScreen extends StatelessWidget {
     final strings = MenuAdminStrings.of(context);
     return switch (context.watch<MenuAdminCubit>().state) {
       MenuAdminLoading() => Center(
-        child: CircularProgressIndicator(semanticsLabel: strings.loading),
+        child: RealmSpinner(semanticsLabel: strings.loading),
       ),
       MenuAdminFailure(:final error) => Center(
         child: Column(
@@ -53,7 +54,7 @@ class MenuAdminScreen extends StatelessWidget {
             Text(strings.explain(error), textAlign: .center),
             Semantics(
               identifier: 'tavern_menu_admin_retry_button',
-              child: FilledButton(
+              child: RealmButton(
                 key: const ValueKey('tavern_menu_admin_retry_button'),
                 onPressed: context.read<MenuAdminCubit>().load,
                 child: Text(strings.retry),
@@ -110,10 +111,7 @@ class MenuAdminScreen extends StatelessWidget {
     children: [
       Semantics(
         header: true,
-        child: Text(
-          strings.title,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
+        child: Text(strings.title, style: context.texts.heading),
       ),
       Wrap(
         crossAxisAlignment: .center,
@@ -121,20 +119,20 @@ class MenuAdminScreen extends StatelessWidget {
         children: [
           Semantics(
             identifier: 'tavern_menu_admin_refresh_button',
-            child: IconButton(
+            child: RealmIconButton(
               key: const ValueKey('tavern_menu_admin_refresh_button'),
               tooltip: strings.refresh,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(RealmIcons.refresh),
               onPressed: () => _refresh(context),
             ),
           ),
           if (isAdmin) ...[
             Semantics(
               identifier: 'tavern_menu_admin_import_button',
-              child: IconButton(
+              child: RealmIconButton(
                 key: const ValueKey('tavern_menu_admin_import_button'),
                 tooltip: strings.importTitle,
-                icon: const Icon(Icons.table_view_outlined),
+                icon: const Icon(RealmIcons.table),
                 onPressed: () => unawaited(
                   importMenuFile(
                     context,
@@ -146,10 +144,10 @@ class MenuAdminScreen extends StatelessWidget {
             ),
             Semantics(
               identifier: 'tavern_menu_admin_add_category_button',
-              child: FilledButton.icon(
+              child: RealmButton(
                 key: const ValueKey('tavern_menu_admin_add_category_button'),
-                icon: const Icon(Icons.add),
-                label: Text(strings.addCategory),
+                icon: const Icon(RealmIcons.add),
+                child: Text(strings.addCategory),
                 onPressed: () => editMenuCategory(
                   context,
                   title: strings.addCategory,
@@ -171,10 +169,10 @@ class MenuAdminScreen extends StatelessWidget {
 
   Future<void> _refresh(BuildContext context) async {
     final strings = MenuAdminStrings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toasts = RealmToasts.of(context);
     final error = await context.read<MenuAdminCubit>().refresh();
     if (error != null) {
-      say(messenger, strings.explain(error));
+      say(toasts, strings.explain(error));
     }
   }
 }
@@ -198,7 +196,7 @@ class _Category extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = MenuAdminStrings.of(context);
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     final name = category.name.resolve(strings.name);
     return Column(
       crossAxisAlignment: .stretch,
@@ -209,7 +207,7 @@ class _Category extends StatelessWidget {
             Expanded(
               child: Semantics(
                 header: true,
-                child: Text(name, style: textTheme.titleLarge),
+                child: Text(name, style: texts.heading),
               ),
             ),
             if (isAdmin)
@@ -228,7 +226,7 @@ class _Category extends StatelessWidget {
               ),
           ],
         ),
-        const Divider(height: 8),
+        const RealmDivider(space: 8),
         if (category.items.isEmpty) Text(strings.noItems),
         for (final (index, item) in category.items.indexed)
           _Item(
@@ -275,7 +273,7 @@ class _Category extends StatelessWidget {
           ),
         );
       case .delete when category.items.isNotEmpty:
-        say(ScaffoldMessenger.of(context), strings.notEmpty);
+        say(RealmToasts.of(context), strings.notEmpty);
       case .delete:
         if (await confirmDelete(
               context,
@@ -310,11 +308,9 @@ class _Item extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = MenuAdminStrings.of(context);
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
     final name = item.name.resolve(strings.name);
-    final muted = textTheme.bodyMedium?.copyWith(
-      color: colorScheme.onSurfaceVariant,
-    );
+    final muted = texts.body.copyWith(color: colors.inkSoft);
     return Padding(
       key: ValueKey('tavern_menu_admin_item_${item.id}'),
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -324,7 +320,7 @@ class _Item extends StatelessWidget {
             child: Column(
               crossAxisAlignment: .start,
               children: [
-                Text(name, style: textTheme.titleMedium),
+                Text(name, style: texts.name),
                 Text(
                   [
                     strings.formatPrice(item.price),
@@ -351,7 +347,7 @@ class _Item extends StatelessWidget {
                   },
                   style: menu.canOrder(item)
                       ? muted
-                      : muted?.copyWith(color: colorScheme.error),
+                      : muted.copyWith(color: colors.danger),
                 ),
               ],
             ),

@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -30,7 +31,7 @@ class OptionGroupsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = MenuAdminStrings.of(context);
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     return Column(
       crossAxisAlignment: .stretch,
       children: [
@@ -42,15 +43,15 @@ class OptionGroupsSection extends StatelessWidget {
           children: [
             Semantics(
               header: true,
-              child: Text(strings.options, style: textTheme.headlineSmall),
+              child: Text(strings.options, style: texts.heading),
             ),
             if (isAdmin)
               Semantics(
                 identifier: 'tavern_menu_admin_add_group_button',
-                child: FilledButton.tonalIcon(
+                child: RealmButton.soft(
                   key: const ValueKey('tavern_menu_admin_add_group_button'),
-                  icon: const Icon(Icons.add),
-                  label: Text(strings.addGroup),
+                  icon: const Icon(RealmIcons.add),
+                  child: Text(strings.addGroup),
                   onPressed: () =>
                       unawaited(editOptionGroup(context, menu: menu)),
                 ),
@@ -65,7 +66,7 @@ class OptionGroupsSection extends StatelessWidget {
 
   List<Widget> _group(BuildContext context, OptionGroupDto group) {
     final strings = MenuAdminStrings.of(context);
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
     final name = group.name.resolve(strings.name);
     return [
       const SizedBox(height: 16),
@@ -77,13 +78,11 @@ class OptionGroupsSection extends StatelessWidget {
               children: [
                 Semantics(
                   header: true,
-                  child: Text(name, style: textTheme.titleLarge),
+                  child: Text(name, style: texts.heading),
                 ),
                 Text(
                   strings.picks(group),
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  style: texts.body.copyWith(color: colors.inkSoft),
                 ),
               ],
             ),
@@ -97,7 +96,7 @@ class OptionGroupsSection extends StatelessWidget {
             ),
         ],
       ),
-      const Divider(height: 8),
+      const RealmDivider(space: 8),
       for (final option in group.options)
         _Option(key: ValueKey('option ${option.id}'), option: option),
     ];
@@ -136,7 +135,7 @@ class _Option extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = MenuAdminStrings.of(context);
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
     final name = option.name.resolve(strings.name);
     return Padding(
       key: ValueKey('tavern_menu_admin_option_${option.id}'),
@@ -147,7 +146,7 @@ class _Option extends StatelessWidget {
             child: Column(
               crossAxisAlignment: .start,
               children: [
-                Text(name, style: textTheme.titleMedium),
+                Text(name, style: texts.name),
                 Text(
                   [
                     if (option.price.minorUnits == 0)
@@ -159,10 +158,8 @@ class _Option extends StatelessWidget {
                         allergen.label.resolve(strings.name),
                     if (!option.isAvailable) strings.soldOut,
                   ].join(' · '),
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: option.isAvailable
-                        ? colorScheme.onSurfaceVariant
-                        : colorScheme.error,
+                  style: texts.body.copyWith(
+                    color: option.isAvailable ? colors.inkSoft : colors.danger,
                   ),
                 ),
               ],

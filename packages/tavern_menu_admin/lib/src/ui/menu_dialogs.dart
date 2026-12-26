@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_texts/tavern_texts.dart';
@@ -12,19 +13,18 @@ Future<bool> confirmDelete(
   required String name,
   required String text,
 }) async {
-  final isSure = await showDialog<bool>(
+  final isSure = await showRealmDialog<bool>(
     context: context,
     builder: (context) {
       final strings = MenuAdminStrings.of(context);
-      return AlertDialog(
+      return RealmDialog(
         key: const ValueKey('tavern_menu_admin_delete_dialog'),
-        scrollable: true,
         title: Text('${strings.delete}: $name'),
         content: Text(text),
         actions: [
           Semantics(
             identifier: 'tavern_menu_admin_cancel_button',
-            child: TextButton(
+            child: RealmButton.quiet(
               key: const ValueKey('tavern_menu_admin_cancel_button'),
               onPressed: () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -32,7 +32,7 @@ Future<bool> confirmDelete(
           ),
           Semantics(
             identifier: 'tavern_menu_admin_confirm_button',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_menu_admin_confirm_button'),
               onPressed: () => Navigator.pop(context, true),
               child: Text(strings.delete),
@@ -105,9 +105,8 @@ class _SaveDialogState extends State<SaveDialog> {
     final error = _error;
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_menu_admin_save_dialog'),
-        scrollable: true,
         title: Text(widget.title),
         content: SizedBox(
           width: 480,
@@ -130,9 +129,7 @@ class _SaveDialogState extends State<SaveDialog> {
                         child: Text(
                           strings.explain(error),
                           key: const ValueKey('tavern_menu_admin_error'),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: TextStyle(color: context.colors.danger),
                         ),
                       ),
                   ],
@@ -144,7 +141,7 @@ class _SaveDialogState extends State<SaveDialog> {
         actions: [
           Semantics(
             identifier: 'tavern_menu_admin_cancel_button',
-            child: TextButton(
+            child: RealmButton.quiet(
               key: const ValueKey('tavern_menu_admin_cancel_button'),
               onPressed: _isBusy ? null : () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -152,7 +149,7 @@ class _SaveDialogState extends State<SaveDialog> {
           ),
           Semantics(
             identifier: 'tavern_menu_admin_save_button',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_menu_admin_save_button'),
               onPressed: _isBusy ? null : _save,
               child: Text(_isBusy ? strings.loading : strings.save),
@@ -291,13 +288,13 @@ class _AllergenChoiceState extends State<AllergenChoice> {
   @override
   Widget build(BuildContext context) {
     final strings = MenuAdminStrings.of(context);
-    final textTheme = Theme.of(context).textTheme;
+    final texts = context.texts;
     final AllergenChoice(:chosen, :prefix) = widget;
     return Column(
       crossAxisAlignment: .start,
       spacing: 8,
       children: [
-        Text(strings.allergens, style: textTheme.titleSmall),
+        Text(strings.allergens, style: texts.name),
         Wrap(
           spacing: 8,
           runSpacing: 4,
@@ -306,23 +303,22 @@ class _AllergenChoiceState extends State<AllergenChoice> {
               Semantics(
                 identifier:
                     'tavern_menu_admin_${prefix}allergen_${allergen.name}',
-                child: FilterChip(
+                child: RealmChip(
                   key: ValueKey(
                     'tavern_menu_admin_${prefix}allergen_${allergen.name}',
                   ),
-                  label: Text(allergen.label.resolve(strings.name)),
                   selected: chosen.contains(allergen),
                   onSelected: (isSelected) => setState(
                     () => isSelected
                         ? chosen.add(allergen)
                         : chosen.remove(allergen),
                   ),
+                  child: Text(allergen.label.resolve(strings.name)),
                 ),
               ),
           ],
         ),
-        if (chosen.isEmpty)
-          Text(strings.noAllergens, style: textTheme.bodySmall),
+        if (chosen.isEmpty) Text(strings.noAllergens, style: texts.small),
       ],
     );
   }
@@ -366,19 +362,18 @@ class MenuTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     identifier: 'tavern_menu_admin_${id}_field',
-    child: TextFormField(
+    child: RealmTextField(
       key: ValueKey('tavern_menu_admin_${id}_field'),
       controller: controller,
       minLines: 1,
       maxLines: maxLines,
       keyboardType: keyboardType,
       textCapitalization: .sentences,
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: label,
-        suffixText: suffix,
-        errorMaxLines: 3,
-      ),
+      label: label,
+      suffix: switch (suffix) {
+        final suffix? => Text(suffix),
+        null => null,
+      },
       validator: (text) => validator(text ?? ''),
     ),
   );
@@ -397,9 +392,9 @@ Future<void> editMenuCategory(
   required MenuDto menu,
   required SendCategory send,
   MenuCategoryDto? current,
-}) => showDialog(
+}) => showRealmDialog(
   context: context,
-  barrierDismissible: false, // A stray tap would lose what is typed.
+  canDismiss: false, // A stray tap would lose what is typed.
   builder: (_) =>
       _CategoryDialog(title: title, menu: menu, current: current, send: send),
 );
@@ -446,28 +441,22 @@ class _CategoryDialogState extends State<_CategoryDialog> {
         ),
         Semantics(
           identifier: 'tavern_menu_admin_station_field',
-          child: DropdownButtonFormField<PrepStation>(
+          child: RealmSelect<PrepStation>(
             key: const ValueKey('tavern_menu_admin_station_field'),
-            initialValue: _station,
-            isExpanded: true,
-            decoration: InputDecoration(
-              border: const OutlineInputBorder(),
-              labelText: strings.station,
-            ),
-            items: [
+            value: _station,
+            label: strings.station,
+            options: [
               for (final station in PrepStation.values)
-                DropdownMenuItem(
+                RealmOption(
                   value: station,
-                  child: Semantics(
-                    identifier: 'tavern_menu_admin_station_${station.name}',
-                    child: Text(switch (station) {
-                      .bar => strings.bar,
-                      .kitchen => strings.kitchen,
-                    }),
-                  ),
+                  identifier: 'tavern_menu_admin_station_${station.name}',
+                  child: Text(switch (station) {
+                    .bar => strings.bar,
+                    .kitchen => strings.kitchen,
+                  }),
                 ),
             ],
-            onChanged: (station) => _station = station ?? _station,
+            onChanged: (station) => setState(() => _station = station),
           ),
         ),
       ],

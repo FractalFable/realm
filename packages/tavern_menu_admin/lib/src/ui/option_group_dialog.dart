@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_texts/tavern_texts.dart';
@@ -18,9 +19,9 @@ Future<void> editOptionGroup(
   OptionGroupDto? group,
 }) {
   final cubit = context.read<MenuAdminCubit>();
-  return showDialog(
+  return showRealmDialog(
     context: context,
-    barrierDismissible: false, // A stray tap would lose what is typed.
+    canDismiss: false, // A stray tap would lose what is typed.
     builder: (_) => _GroupDialog(
       menu: menu,
       group: group,
@@ -144,14 +145,14 @@ class _GroupDialogState extends State<_GroupDialog> {
           label: strings.atLeast,
           value: _min,
           first: 0,
-          onChanged: (value) => _min = value,
+          onChanged: (value) => setState(() => _min = value),
         ),
         _count(
           id: 'max',
           label: strings.atMost,
           value: _max,
           first: 1,
-          onChanged: (value) => _max = value,
+          onChanged: (value) => setState(() => _max = value),
           validator: (value) =>
               (value ?? 1) < _min ? strings.invalidRange : null,
         ),
@@ -161,14 +162,14 @@ class _GroupDialogState extends State<_GroupDialog> {
         if (_options.length < maxOptionsPerGroup)
           Semantics(
             identifier: 'tavern_menu_admin_add_option_button',
-            child: OutlinedButton.icon(
+            child: RealmButton.outline(
               key: const ValueKey('tavern_menu_admin_add_option_button'),
-              icon: const Icon(Icons.add),
-              label: Text(strings.addOption),
+              icon: const Icon(RealmIcons.add),
+              child: Text(strings.addOption),
               onPressed: () => setState(() => _options.add(_editors())),
             ),
           ),
-        Text(strings.taxHint, style: Theme.of(context).textTheme.bodySmall),
+        Text(strings.taxHint, style: context.texts.small),
       ],
     );
   }
@@ -184,35 +185,27 @@ class _GroupDialogState extends State<_GroupDialog> {
     // Starts over when the number of options changes what it can offer.
     key: ValueKey('$id of ${_options.length}'),
     identifier: 'tavern_menu_admin_${id}_field',
-    child: DropdownButtonFormField<int>(
+    child: RealmSelect<int>(
       key: ValueKey('tavern_menu_admin_${id}_field'),
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        labelText: label,
-        errorMaxLines: 3,
-      ),
-      items: [
+      value: value,
+      label: label,
+      options: [
         for (var count = first; count <= _options.length; count++)
-          DropdownMenuItem(
+          RealmOption(
             value: count,
-            child: Semantics(
-              identifier: 'tavern_menu_admin_${id}_$count',
-              child: Text('$count'),
-            ),
+            identifier: 'tavern_menu_admin_${id}_$count',
+            child: Text('$count'),
           ),
       ],
-      onChanged: (count) => onChanged(count ?? value),
+      onChanged: onChanged,
       validator: validator,
     ),
   );
 
   Widget _option(MenuAdminStrings strings, int index, _OptionEditors option) {
     final title = '${strings.option} ${index + 1}';
-    return Card.outlined(
+    return RealmCard(
       key: ObjectKey(option),
-      margin: .zero,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -221,24 +214,19 @@ class _GroupDialogState extends State<_GroupDialog> {
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
+                Expanded(child: Text(title, style: context.texts.name)),
                 if (index > 0)
                   _button(
                     id: 'option_${index}_up_button',
                     tooltip: '${strings.moveUp}: $title',
-                    icon: Icons.arrow_upward,
+                    icon: RealmIcons.arrowUp,
                     onPressed: () => _moveUp(index),
                   ),
                 if (_options.length > 1)
                   _button(
                     id: 'option_${index}_remove_button',
                     tooltip: '${strings.removeOption}: $title',
-                    icon: Icons.delete_outlined,
+                    icon: RealmIcons.delete,
                     onPressed: () => _remove(option),
                   ),
               ],
@@ -272,7 +260,7 @@ class _GroupDialogState extends State<_GroupDialog> {
     required VoidCallback onPressed,
   }) => Semantics(
     identifier: 'tavern_menu_admin_$id',
-    child: IconButton(
+    child: RealmIconButton(
       key: ValueKey('tavern_menu_admin_$id'),
       tooltip: tooltip,
       icon: Icon(icon),

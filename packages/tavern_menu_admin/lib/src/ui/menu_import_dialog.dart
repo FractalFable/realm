@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -18,14 +19,14 @@ Future<void> importMenuFile(
   required SpreadsheetFiles files,
 }) async {
   final strings = MenuAdminStrings.of(context);
-  final messenger = ScaffoldMessenger.of(context);
-  final isDone = await showDialog<bool>(
+  final toasts = RealmToasts.of(context);
+  final isDone = await showRealmDialog<bool>(
     context: context,
-    barrierDismissible: false, // A stray tap would lose the chosen file.
+    canDismiss: false, // A stray tap would lose the chosen file.
     builder: (_) => _ImportDialog(cubit: cubit, files: files),
   );
   if (isDone ?? false) {
-    say(messenger, strings.imported);
+    say(toasts, strings.imported);
   }
 }
 
@@ -141,7 +142,7 @@ class _ImportDialogState extends State<_ImportDialog> {
   @override
   Widget build(BuildContext context) {
     final strings = MenuAdminStrings.of(context);
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final RealmStyle(:texts, :colors) = RealmStyle.of(context);
     final result = _result;
     final canImport =
         !_isBusy &&
@@ -150,9 +151,8 @@ class _ImportDialogState extends State<_ImportDialog> {
         result.problems.isEmpty;
     return PopScope(
       canPop: !_isBusy,
-      child: AlertDialog(
+      child: RealmDialog(
         key: const ValueKey('tavern_menu_admin_import_dialog'),
-        scrollable: true,
         title: Text(strings.importTitle),
         content: SizedBox(
           width: 480,
@@ -168,13 +168,13 @@ class _ImportDialogState extends State<_ImportDialog> {
                 children: [
                   _button(
                     'download',
-                    Icons.download,
+                    RealmIcons.download,
                     strings.download,
                     _download,
                   ),
                   _button(
                     'choose_file',
-                    Icons.upload_file,
+                    RealmIcons.fileArrowUp,
                     strings.chooseFile,
                     () => unawaited(_choose()),
                   ),
@@ -182,9 +182,9 @@ class _ImportDialogState extends State<_ImportDialog> {
               ),
               Semantics(
                 identifier: 'tavern_menu_admin_whole_menu_switch',
-                child: SwitchListTile(
+                child: RealmSwitchTile(
                   key: const ValueKey('tavern_menu_admin_whole_menu_switch'),
-                  contentPadding: EdgeInsets.zero,
+                  padding: EdgeInsets.zero,
                   title: Text(strings.wholeMenu),
                   subtitle: Text(strings.wholeMenuHint),
                   value: _isWholeMenu,
@@ -201,10 +201,8 @@ class _ImportDialogState extends State<_ImportDialog> {
                         },
                 ),
               ),
-              if (_fileName case final name?)
-                Text(name, style: textTheme.titleMedium),
-              if (_isBusy)
-                LinearProgressIndicator(semanticsLabel: strings.loading),
+              if (_fileName case final name?) Text(name, style: texts.name),
+              if (_isBusy) RealmProgressBar(semanticsLabel: strings.loading),
               Semantics(
                 liveRegion: true,
                 child: Column(
@@ -215,7 +213,7 @@ class _ImportDialogState extends State<_ImportDialog> {
                       Text(
                         notice,
                         key: const ValueKey('tavern_menu_admin_import_notice'),
-                        style: TextStyle(color: colorScheme.error),
+                        style: TextStyle(color: colors.danger),
                       ),
                     if (result != null) ..._summary(strings, result),
                   ],
@@ -227,7 +225,7 @@ class _ImportDialogState extends State<_ImportDialog> {
         actions: [
           Semantics(
             identifier: 'tavern_menu_admin_cancel_button',
-            child: TextButton(
+            child: RealmButton.quiet(
               key: const ValueKey('tavern_menu_admin_cancel_button'),
               onPressed: _isBusy ? null : () => Navigator.pop(context),
               child: Text(strings.cancel),
@@ -235,7 +233,7 @@ class _ImportDialogState extends State<_ImportDialog> {
           ),
           Semantics(
             identifier: 'tavern_menu_admin_import_confirm_button',
-            child: FilledButton(
+            child: RealmButton(
               key: const ValueKey('tavern_menu_admin_import_confirm_button'),
               onPressed: canImport
                   ? () => unawaited(_send(accepted: result))
@@ -255,11 +253,11 @@ class _ImportDialogState extends State<_ImportDialog> {
     VoidCallback onPressed,
   ) => Semantics(
     identifier: 'tavern_menu_admin_${id}_button',
-    child: OutlinedButton.icon(
+    child: RealmButton.outline(
       key: ValueKey('tavern_menu_admin_${id}_button'),
       icon: Icon(icon),
-      label: Text(label),
       onPressed: _isBusy ? null : onPressed,
+      child: Text(label),
     ),
   );
 
@@ -273,7 +271,7 @@ class _ImportDialogState extends State<_ImportDialog> {
       :problems,
     ) = result;
     if (problems.isNotEmpty) {
-      final color = Theme.of(context).colorScheme.error;
+      final color = context.colors.danger;
       return [
         Text(strings.correctFirst, style: TextStyle(color: color)),
         for (final problem in problems) Text(strings.explainProblem(problem)),
@@ -284,7 +282,7 @@ class _ImportDialogState extends State<_ImportDialog> {
     }
     Widget names(List<LocalizedText> gone) => Text(
       [for (final name in gone) name.resolve(strings.name)].join(', '),
-      style: TextStyle(color: Theme.of(context).colorScheme.error),
+      style: TextStyle(color: context.colors.danger),
     );
     return [
       Text('${strings.newItems}: $added'),

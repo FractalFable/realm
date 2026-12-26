@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_branding/tavern_branding.dart';
@@ -36,13 +36,12 @@ void main() {
     addTearDown(cubit.close);
     unawaited(cubit.load());
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildRealmTheme(
-          VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
-          brightness: brightness,
-        ),
-        home: Scaffold(
-          body: MediaQuery.withClampedTextScaling(
+      RealmApp(
+        title: 'Example Realm',
+        branding: VenueBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(
+          child: MediaQuery.withClampedTextScaling(
             minScaleFactor: textScale,
             child: BlocProvider.value(
               value: cubit,
@@ -73,7 +72,7 @@ void main() {
 
   /// The main color of the light preview.
   Color previewed(WidgetTester tester) =>
-      Theme.of(tester.element(find.text('Order').first)).colorScheme.primary;
+      RealmStyle.of(tester.element(find.text('Order').first)).colors.brand;
 
   testWidgets('shows what a change does before it is saved', (tester) async {
     await pump(tester);

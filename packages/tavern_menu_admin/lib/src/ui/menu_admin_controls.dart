@@ -1,42 +1,41 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'menu_admin_strings.dart';
 
 /// Shows [text] for a moment.
-void say(ScaffoldMessengerState messenger, String text) => messenger
-  ..clearSnackBars()
-  ..showSnackBar(SnackBar(content: Text(text)));
+void say(RealmToasts toasts, String text) => toasts.show(text);
 
 /// Waits for [change], and says so if it failed. The app itself deals with
 /// errors about the session.
 Future<void> tell(BuildContext context, Future<ApiResult<void>> change) async {
   final strings = MenuAdminStrings.of(context);
-  final messenger = ScaffoldMessenger.of(context);
+  final toasts = RealmToasts.of(context);
   if ((await change).errorOrNull case final error?
       when error.code != .unauthorized && error.code != .forbidden) {
-    say(messenger, strings.explain(error));
+    say(toasts, strings.explain(error));
   }
 }
 
 /// What an admin can do with an entry on the menu.
 enum MenuAction {
   /// Adds an item to a category.
-  addItem(Icons.add),
+  addItem(RealmIcons.add),
 
   /// Opens the form of the entry.
-  edit(Icons.edit_outlined),
+  edit(RealmIcons.edit),
 
   /// Moves the entry towards the start.
-  up(Icons.arrow_upward),
+  up(RealmIcons.arrowUp),
 
   /// Moves the entry towards the end.
-  down(Icons.arrow_downward),
+  down(RealmIcons.arrowDown),
 
   /// Deletes the entry, after a question.
-  delete(Icons.delete_outlined);
+  delete(RealmIcons.delete);
 
   const MenuAction(this.icon);
 
@@ -90,8 +89,8 @@ class _AvailabilitySwitchState extends State<AvailabilitySwitch> {
   @override
   Widget build(BuildContext context) => Semantics(
     identifier: 'tavern_menu_admin_available_${widget.id}',
-    label: widget.label,
-    child: Switch(
+    child: RealmSwitch(
+      label: widget.label,
       key: ValueKey('tavern_menu_admin_available_${widget.id}'),
       value: _wanted ?? widget.isAvailable,
       onChanged: (value) => unawaited(_set(value)),
@@ -125,25 +124,18 @@ class ActionMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     identifier: 'tavern_menu_admin_$id',
-    child: PopupMenuButton<MenuAction>(
+    child: RealmMenuButton<MenuAction>(
       key: ValueKey('tavern_menu_admin_$id'),
       tooltip: '${MenuAdminStrings.of(context).actions}: $name',
       onSelected: onSelected,
-      itemBuilder: (_) => [
+      options: [
         for (final MapEntry(key: action, value: label) in actions.entries)
-          PopupMenuItem(
+          RealmOption(
             key: ValueKey('tavern_menu_admin_${action.name}'),
             value: action,
-            child: Semantics(
-              identifier: 'tavern_menu_admin_${action.name}',
-              child: Row(
-                spacing: 12,
-                children: [
-                  Icon(action.icon),
-                  Flexible(child: Text(label)),
-                ],
-              ),
-            ),
+            identifier: 'tavern_menu_admin_${action.name}',
+            icon: Icon(action.icon),
+            child: Text(label),
           ),
       ],
     ),
