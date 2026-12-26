@@ -50,8 +50,13 @@ class const SavedLocalMatch({
 }
 
 /// Keeps the last unfinished match of each local mode on this device.
-class const LocalMatchStore(final AppStorage _storage) {
-  static String _name(TableMode mode) => 'local_match.${mode.name}';
+///
+/// A mode with matches of its own, such as a run of several fights, gives a
+/// [slot], so that they and the normal ones don't replace each other.
+class const LocalMatchStore(final AppStorage _storage, {final String? slot}) {
+  String _name(TableMode mode) => slot == null
+      ? 'local_match.${mode.name}'
+      : 'local_match.$slot.${mode.name}';
 
   /// The match that was kept for [mode], or `null` if there is none that this
   /// version can read.
@@ -81,6 +86,7 @@ class const LocalMatchStore(final AppStorage _storage) {
     }
   }
 
-  /// Forgets every match, as when the player signs out.
+  /// Forgets every match of this [slot], as when the player signs out. An app
+  /// that uses other slots has to do it for each of them.
   void forgetAll() => TableMode.values.map(_name).forEach(_storage.remove);
 }

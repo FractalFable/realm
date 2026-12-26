@@ -8,6 +8,7 @@ import 'deck.dart';
 import 'game_rules.dart';
 import 'game_state.dart';
 import 'match_rules.dart';
+import 'match_terms.dart';
 import 'rng.dart';
 
 /// Machine-readable category of rule rejection returned by [GameEngine].
@@ -312,13 +313,17 @@ class const GameEngine(final CardCatalog catalog) {
   GameRules get _rules => catalog.rules;
 
   /// Creates a freshly shuffled match ready for turn-order selection.
+  ///
+  /// Decks have to be legal unless [terms] say otherwise.
   EngineResult<GameState> createMatch({
     required String matchId,
     required DeckList p1Deck,
     required DeckList p2Deck,
     required int seed,
+    MatchTerms terms = .standard,
   }) {
-    final p1Issues = validateDeck(p1Deck, catalog);
+    final validate = terms.freeDecks ? validateFreeDeck : validateDeck;
+    final p1Issues = validate(p1Deck, catalog);
     if (p1Issues.isNotEmpty) {
       return EngineErr(
         RuleError(
@@ -327,7 +332,7 @@ class const GameEngine(final CardCatalog catalog) {
         ),
       );
     }
-    final p2Issues = validateDeck(p2Deck, catalog);
+    final p2Issues = validate(p2Deck, catalog);
     if (p2Issues.isNotEmpty) {
       return EngineErr(
         RuleError(
@@ -335,6 +340,22 @@ class const GameEngine(final CardCatalog catalog) {
           message: 'P2 deck invalid: ${p2Issues.first.message}',
         ),
       );
+    }
+
+    for (final (deck, seat) in [(p1Deck, terms.p1), (p2Deck, terms.p2)]) {
+      final dealt =
+          seat.extraCards + _rules.dealt(catalog.require(deck.leaderId).life!);
+      if (seat.extraCards < 0 ||
+          seat.extraEnergy < 0 ||
+          seat.extraEnergy > _rules.maxEnergy ||
+          dealt >= deck.mainDeckCount) {
+        return const EngineErr(
+          RuleError(
+            code: .invalidDeck,
+            message: 'The head start does not fit the deck.',
+          ),
+        );
+      }
     }
 
     var rng = SeededRng(seed);
@@ -375,11 +396,11 @@ class const GameEngine(final CardCatalog catalog) {
         seat: .p1,
         leader: p1Leader,
         characters: const [],
-        activeEnergy: 0,
+        activeEnergy: terms.p1.extraEnergy,
         restedEnergy: 0,
-        energyDeck: _rules.maxEnergy,
-        deck: p1Shuffled,
-        hand: const [],
+        energyDeck: _rules.maxEnergy - terms.p1.extraEnergy,
+        deck: p1Shuffled.sublist(terms.p1.extraCards),
+        hand: p1Shuffled.sublist(0, terms.p1.extraCards),
         life: const [],
         trash: const [],
       ),
@@ -387,11 +408,11 @@ class const GameEngine(final CardCatalog catalog) {
         seat: .p2,
         leader: p2Leader,
         characters: const [],
-        activeEnergy: 0,
+        activeEnergy: terms.p2.extraEnergy,
         restedEnergy: 0,
-        energyDeck: _rules.maxEnergy,
-        deck: p2Shuffled,
-        hand: const [],
+        energyDeck: _rules.maxEnergy - terms.p2.extraEnergy,
+        deck: p2Shuffled.sublist(terms.p2.extraCards),
+        hand: p2Shuffled.sublist(0, terms.p2.extraCards),
         life: const [],
         trash: const [],
       ),

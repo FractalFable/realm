@@ -78,6 +78,7 @@ class TableCubit extends Cubit<TableState> {
   DeckList? _localP1Deck;
   DeckList? _localP2Deck;
   int? _localSeed;
+  MatchTerms _localTerms = .standard;
   String _localP1Handle = 'Player 1';
   String _localP2Handle = 'Player 2';
   final List<ReplayActionEntry> _localActions = [];
@@ -111,6 +112,7 @@ class TableCubit extends Cubit<TableState> {
       p1Deck: p1Deck,
       p2Deck: p2Deck,
       actions: List<ReplayActionEntry>.of(_localActions),
+      terms: _localTerms,
     );
   }
 
@@ -142,7 +144,8 @@ class TableCubit extends Cubit<TableState> {
   ///
   /// The same [seed] gives the same cards. See [newMatchSeed]. Unless it
   /// [replacesKept], a match that this device kept stays there until the player
-  /// acts in this one.
+  /// acts in this one. [terms] allow other decks and give head starts. A mode
+  /// with fights of its own gives each a [matchId], see [resumeLocalMatch].
   Future<void> startSoloBot({
     required DeckList playerDeck,
     DeckList? botDeck,
@@ -151,6 +154,8 @@ class TableCubit extends Cubit<TableState> {
     String playerHandle = 'You',
     String botHandle = 'Solo Bot',
     bool replacesKept = true,
+    MatchTerms terms = .standard,
+    String? matchId,
   }) async {
     _stopSessionTimers();
     await _disconnectOnline();
@@ -158,13 +163,14 @@ class TableCubit extends Cubit<TableState> {
     final resolvedBotDeck = botDeck ?? _defaultOpponentDeck(playerDeck);
     _startLocalMatch(
       mode: .soloBot,
-      matchId: 'solo_$seed',
+      matchId: matchId ?? 'solo_$seed',
       playerDeck: playerDeck,
       opponentDeck: resolvedBotDeck,
       seed: seed,
       p1Handle: playerHandle,
       p2Handle: botHandle,
       replacesKept: replacesKept,
+      terms: terms,
     );
   }
 
@@ -214,11 +220,12 @@ class TableCubit extends Cubit<TableState> {
 
   /// Continues the match of [mode], solo or goldfish, that this device kept.
   ///
-  /// Returns `false`, and changes nothing, if there is none or if it cannot go
-  /// on with the current cards.
-  Future<bool> resumeLocalMatch(TableMode mode) async {
+  /// Returns `false`, and changes nothing, if there is none, if it cannot go on
+  /// with the current cards, or if it is another one than [matchId].
+  Future<bool> resumeLocalMatch(TableMode mode, {String? matchId}) async {
     final kept = _keptMatch(mode);
-    if (kept == null) {
+    if (kept == null ||
+        (matchId != null && kept.saved.record.matchId != matchId)) {
       return false;
     }
     final (:saved, state: restored) = kept;
@@ -239,6 +246,7 @@ class TableCubit extends Cubit<TableState> {
       seed: record.seed,
       p1Handle: saved.p1Handle,
       p2Handle: saved.p2Handle,
+      terms: record.terms,
     );
     return true;
   }
@@ -851,6 +859,7 @@ class TableCubit extends Cubit<TableState> {
     required String p1Handle,
     required String p2Handle,
     required bool replacesKept,
+    MatchTerms terms = .standard,
   }) {
     _stopReplayTimer();
     _clearLocalMatch();
@@ -859,6 +868,7 @@ class TableCubit extends Cubit<TableState> {
       p1Deck: playerDeck,
       p2Deck: opponentDeck,
       seed: seed,
+      terms: terms,
     );
     switch (created) {
       case EngineOk(:final value):
@@ -870,6 +880,7 @@ class TableCubit extends Cubit<TableState> {
           seed: seed,
           p1Handle: p1Handle,
           p2Handle: p2Handle,
+          terms: terms,
           keep: replacesKept || _localMatches?.load(mode) == null,
         );
       case EngineErr(:final error):
@@ -885,11 +896,13 @@ class TableCubit extends Cubit<TableState> {
     required int seed,
     required String p1Handle,
     required String p2Handle,
+    required MatchTerms terms,
     bool keep = true,
   }) {
     _localP1Deck = p1Deck;
     _localP2Deck = p2Deck;
     _localSeed = seed;
+    _localTerms = terms;
     _localP1Handle = p1Handle;
     _localP2Handle = p2Handle;
     final state = _advanceAutomatedOpponent(initial, mode);
@@ -1269,6 +1282,7 @@ class TableCubit extends Cubit<TableState> {
     _localP1Deck = null;
     _localP2Deck = null;
     _localSeed = null;
+    _localTerms = .standard;
     _localP1Handle = 'Player 1';
     _localP2Handle = 'Player 2';
     _localActions.clear();

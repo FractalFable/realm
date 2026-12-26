@@ -400,11 +400,7 @@ List<DeckValidationIssue> validateDeck(
       ),
     );
   } else if (leader?.life case final life?) {
-    final rules = catalog.rules;
-    final dealt =
-        rules.openingHand +
-        rules.extraCardsForSecond +
-        (rules.lifeAmount ?? life);
+    final dealt = catalog.rules.dealt(life);
     if (dealt >= totalCards) {
       issues.add(
         DeckValidationIssue(
