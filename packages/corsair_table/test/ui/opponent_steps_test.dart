@@ -1,0 +1,447 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/table_effects.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+Finder _key(String name) => find.byKey(ValueKey(name));
+
+const _interval = Duration(milliseconds: 900);
+
+void main() {
+  final catalog = buildStarterCatalog();
+
+  TableActive tableOf(TableCubit cubit) => cubit.state as TableActive;
+
+  /// A match against the bot, at the first turn of the player.
+  Future<TableCubit> start({Duration interval = _interval}) async {
+    final cubit = TableCubit(catalog: catalog, opponentStepInterval: interval);
+    await cubit.startSoloBot(
+      playerDeck: buildStarterDeck(.red),
+      botDeck: buildStarterDeck(.blue),
+    );
+    for (var i = 0; i < 4 && !tableOf(cubit).isViewerMainPhase; i++) {
+      final prompt = tableOf(cubit).projectedState.pendingPrompt;
+      if (prompt case VisiblePrompt(prompt: ChooseTurnOrderPrompt())) {
+        await cubit.submitAction(const ChooseTurnOrderAction(goFirst: true));
+      } else if (prompt case VisiblePrompt(prompt: MulliganPrompt())) {
+        await cubit.submitAction(const MulliganAction(keepHand: true));
+      }
+      cubit.skipOpponentSteps();
+    }
+    expect(tableOf(cubit).isViewerMainPhase, isTrue);
+    return cubit;
+  }
+
+  Future<void> pump(
+    WidgetTester tester,
+    TableCubit cubit, {
+    bool still = false,
+  }) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        FakeAccessibilityFeatures(disableAnimations: still);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(
+          name: 'Example Venue',
+          primaryColorArgb: 0xFF6B2D5C,
+        ),
+        home: BlocProvider.value(value: cubit, child: const GameTableScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('each step of the bot is shown, and ends as without them', (
+    tester,
+  ) async {
+    final direct = await start(interval: Duration.zero);
+    addTearDown(direct.close);
+    await direct.endTurn();
+    final outcome = tableOf(direct).projectedState;
+
+    final cubit = await start();
+    addTearDown(cubit.close);
+    await pump(tester, cubit);
+    final sequences = <int>[];
+    final watch = cubit.stream.listen(
+      (state) => sequences.add((state as TableActive).projectedState.sequence),
+    );
+    addTearDown(watch.cancel);
+    await tester.tap(_key('corsair_end_turn'));
+    await tester.pump();
+    expect(tableOf(cubit).opponentActing, isTrue);
+    expect(tableOf(cubit).isInteractive, isFalse);
+    await tester.pump(const Duration(milliseconds: 200));
+    // At the top, and for a moment in the middle.
+    expect(find.text("Solo Bot's turn"), findsNWidgets(2));
+    // What is kept is already the outcome.
+    expect(cubit.localReplayRecord!.actions.last.seq, outcome.sequence);
+
+    // Nothing the player does gets between the steps.
+    await cubit.endTurn();
+    expect(tableOf(cubit).opponentActing, isTrue);
+
+    for (var i = 0; i < 40 && tableOf(cubit).opponentActing; i++) {
+      await tester.pump(_interval);
+      expect(tester.takeException(), isNull);
+    }
+    expect(tableOf(cubit).opponentActing, isFalse);
+    expect(tableOf(cubit).projectedState.toJson(), outcome.toJson());
+    expect(sequences.length, greaterThan(1));
+    expect(sequences, [...sequences]..sort());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the rest of the steps can be skipped', (tester) async {
+    final cubit = await start();
+    addTearDown(cubit.close);
+    await pump(tester, cubit);
+    expect(_key('corsair_skip_opponent'), findsNothing);
+    await tester.tap(_key('corsair_end_turn'));
+    await tester.pump();
+    await tester.tap(_key('corsair_skip_opponent'));
+    await tester.pumpAndSettle();
+    expect(tableOf(cubit).opponentActing, isFalse);
+    expect(_key('corsair_skip_opponent'), findsNothing);
+    expect(
+      tableOf(cubit).projectedState.sequence,
+      cubit.localReplayRecord!.actions.last.seq,
+    );
+  });
+
+  testWidgets('the player can concede while the bot acts', (tester) async {
+    final cubit = await start();
+    addTearDown(cubit.close);
+    await pump(tester, cubit);
+    await tester.tap(_key('corsair_end_turn'));
+    await tester.pump();
+    await cubit.submitAction(const ConcedeAction());
+    await tester.pumpAndSettle();
+    final table = tableOf(cubit);
+    expect(table.projectedState.winner, PlayerSeat.p2);
+    expect(table.opponentActing, isFalse);
+    await tester.pump(_interval * 2);
+    expect(tableOf(cubit), table);
+  });
+
+  testWidgets('conceding a match that is already lost shows how it ended', (
+    tester,
+  ) async {
+    final cubit = TableCubit(catalog: catalog, opponentStepInterval: _interval);
+    addTearDown(cubit.close);
+    await cubit.startGoldfish(playerDeck: buildStarterDeck(.red));
+    await cubit.submitAction(const ChooseTurnOrderAction(goFirst: false));
+    cubit.skipOpponentSteps();
+    await cubit.submitAction(const MulliganAction(keepHand: true));
+    cubit.skipOpponentSteps();
+    // Going second, the player is the first to run out of cards. The other
+    // player ends the turn before, so that this is still to be shown.
+    bool isLost() {
+      final record = cubit.localReplayRecord!;
+      return replayToStep(
+        catalog,
+        record,
+        record.actions.length,
+      ).valueOrNull!.isGameOver;
+    }
+
+    for (var turn = 0; turn < 60 && !isLost(); turn++) {
+      cubit.skipOpponentSteps();
+      await cubit.endTurn();
+    }
+    expect(tableOf(cubit).opponentActing, isTrue);
+    expect(tableOf(cubit).projectedState.isGameOver, isFalse);
+
+    await cubit.submitAction(const ConcedeAction());
+    final table = tableOf(cubit);
+    expect(table.opponentActing, isFalse);
+    expect(table.projectedState.endReason, EndReason.deckOut);
+    expect(table.errorBanner, isNull);
+  });
+
+  testWidgets('leaving the table stops the steps', (tester) async {
+    final cubit = await start();
+    await cubit.endTurn();
+    expect(tableOf(cubit).opponentActing, isTrue);
+    await cubit.close();
+    await tester.pump(_interval * 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a played card is seen to move, and then is in its place', (
+    tester,
+  ) async {
+    final cubit = await start(interval: Duration.zero);
+    addTearDown(cubit.close);
+    await pump(tester, cubit);
+    final ids = tableOf(cubit).legalHints!.playableHandIds;
+    final id = tableOf(cubit).bottomBoard.visibleHand!
+        .firstWhere(
+          (card) =>
+              ids.contains(card.instanceId) &&
+              catalog.require(card.cardId).type == .character,
+        )
+        .instanceId;
+    double opacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: _key('corsair_card_$id'),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    await cubit.submitAction(PlayCardAction(handInstanceId: id));
+    await tester.pump();
+    expect(opacity(), 0);
+    await tester.pumpAndSettle();
+    expect(opacity(), 1);
+  });
+
+  testWidgets('nothing moves for people who do not want it', (tester) async {
+    final cubit = await start();
+    addTearDown(cubit.close);
+    await pump(tester, cubit, still: true);
+    await tester.tap(_key('corsair_end_turn'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text("Solo Bot's turn"), findsOneWidget);
+    cubit.skipOpponentSteps();
+    await tester.pump();
+    await tester.pump();
+    // It is written at the top, but does not come up in the middle.
+    expect(find.text('Your turn'), findsOneWidget);
+  });
+
+  group('tableEffectsBetween', () {
+    ProjectedPlayerBoard board(
+      PlayerSeat seat, {
+      List<String> characters = const [],
+      List<String> trash = const [],
+      List<String> life = const ['l1', 'l2'],
+      List<String>? hand,
+      int handCount = 3,
+      int deck = 30,
+      int energyOnLeader = 0,
+    }) => ProjectedPlayerBoard(
+      seat: seat,
+      leader: CardInstance(
+        instanceId: '${seat.name}_leader',
+        cardId: 'EX01-001',
+        attachedEnergy: energyOnLeader,
+      ),
+      characters: [
+        for (final id in characters)
+          CardInstance(instanceId: id, cardId: 'EX01-002'),
+      ],
+      activeEnergy: 2,
+      restedEnergy: 0,
+      energyDeck: 8,
+      trash: [
+        for (final id in trash)
+          CardInstance(instanceId: id, cardId: 'EX01-002'),
+      ],
+      deckCount: deck,
+      handCount: hand?.length ?? handCount,
+      life: [
+        for (final id in life) ProjectedLifeSlot(instanceId: id, faceUp: false),
+      ],
+      visibleHand: hand == null
+          ? null
+          : [
+              for (final id in hand)
+                CardInstance(instanceId: id, cardId: 'EX01-002'),
+            ],
+    );
+    ProjectedGameState game({
+      ProjectedPlayerBoard? p1,
+      ProjectedPlayerBoard? p2,
+      PlayerSeat active = .p1,
+      ActiveBattle? battle,
+      ProjectedPrompt? prompt,
+    }) => ProjectedGameState(
+      matchId: 'm',
+      turnNumber: 3,
+      firstPlayer: .p1,
+      activePlayer: active,
+      phase: .main,
+      viewer: .p1,
+      sequence: 1,
+      p1: p1 ?? board(.p1, hand: ['h1']),
+      p2: p2 ?? board(.p2),
+      battle: battle,
+      pendingPrompt: prompt,
+    );
+    List<String> between(ProjectedGameState before, ProjectedGameState after) =>
+        [
+          for (final effect in tableEffectsBetween(before, after))
+            switch (effect) {
+              CardMoved(:final from, :final to, :final style) =>
+                '${from.id}>${to.id} ${style.name}',
+              EnergyAttached(:final to) => 'energy>${to.id}',
+              AttackEnded(:final target, :final landed) =>
+                'attack ${target.id} $landed',
+              TurnPassed(:final seat) => 'turn ${seat.name}',
+            },
+        ];
+
+    test('finds nothing where nothing happened', () {
+      expect(between(game(), game()), isEmpty);
+    });
+
+    test('follows the own cards', () {
+      expect(
+        between(
+          game(),
+          game(
+            p1: board(.p1, hand: ['n1'], characters: ['h1'], deck: 29),
+          ),
+        ),
+        ['card:h1>card:h1 plain', 'deck:p1>card:n1 plain'],
+      );
+    });
+
+    test('shows a card that is used up large, but not a discard of two', () {
+      expect(
+        between(
+          game(),
+          game(
+            p1: board(.p1, hand: [], trash: ['h1']),
+          ),
+        ),
+        ['card:h1>trash:p1 shown'],
+      );
+      expect(
+        between(
+          game(p1: board(.p1, hand: ['h1', 'h2'])),
+          game(
+            p1: board(.p1, hand: [], trash: ['h1', 'h2']),
+          ),
+        ),
+        ['card:h1>trash:p1 plain', 'card:h2>trash:p1 plain'],
+      );
+    });
+
+    test('follows the cards of a hidden hand', () {
+      expect(
+        between(game(), game(p2: board(.p2, handCount: 2, characters: ['x']))),
+        ['hand:p2>card:x plain'],
+      );
+      expect(between(game(), game(p2: board(.p2, handCount: 4, deck: 29))), [
+        'deck:p2>hand:p2 plain',
+      ]);
+      expect(
+        between(
+          game(p2: board(.p2, characters: ['x'])),
+          game(p2: board(.p2, handCount: 4)),
+        ),
+        ['card:x>hand:p2 plain'],
+      );
+    });
+
+    test('shows how an attack ends', () {
+      ActiveBattle at(String target) => ActiveBattle(
+        attackerInstanceId: 'p1_leader',
+        attackerSeat: .p1,
+        targetInstanceId: target,
+        defenderSeat: .p2,
+        step: .counter,
+      );
+      expect(between(game(battle: at('p2_leader')), game()), [
+        'attack card:p2_leader false',
+      ]);
+      expect(
+        between(
+          game(battle: at('p2_leader')),
+          game(p2: board(.p2, life: ['l2'], handCount: 4)),
+        ),
+        ['attack card:p2_leader true', 'life:p2>hand:p2 plain'],
+      );
+      expect(
+        between(
+          game(
+            battle: at('x'),
+            p2: board(.p2, characters: ['x']),
+          ),
+          game(p2: board(.p2, trash: ['x'])),
+        ),
+        ['attack card:x true', 'card:x>trash:p2 knockedOut'],
+      );
+    });
+
+    test('shows a blow when it takes Life, even if the battle goes on', () {
+      const battle = ActiveBattle(
+        attackerInstanceId: 'p1_leader',
+        attackerSeat: .p1,
+        targetInstanceId: 'p2_leader',
+        defenderSeat: .p2,
+        step: .counter,
+      );
+      final hurt = board(.p2, life: ['l2']);
+      expect(between(game(battle: battle), game(battle: battle, p2: hurt)), [
+        'attack card:p2_leader true',
+      ]);
+      expect(
+        between(
+          game(
+            battle: battle,
+            p2: hurt,
+            prompt: const WaitingOnOpponentPrompt(player: .p2),
+          ),
+          game(p2: hurt),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a Life card comes from Life after its Trigger was decided on', () {
+      const battle = ActiveBattle(
+        attackerInstanceId: 'p2_leader',
+        attackerSeat: .p2,
+        targetInstanceId: 'p1_leader',
+        defenderSeat: .p1,
+        step: .damage,
+      );
+      final asked = game(
+        battle: battle,
+        prompt: VisiblePrompt(
+          LifeTriggerPrompt(
+            player: .p1,
+            lifeCard: CardInstance(instanceId: 'l0', cardId: 'EX01-002'),
+          ),
+        ),
+      );
+      expect(between(asked, game(p1: board(.p1, hand: ['h1', 'l0']))), [
+        'life:p1>card:l0 plain',
+      ]);
+      expect(
+        between(
+          asked,
+          game(
+            p1: board(.p1, hand: ['h1'], trash: ['l0']),
+          ),
+        ),
+        ['life:p1>trash:p1 plain'],
+      );
+    });
+
+    test('shows Energy and whose turn it is', () {
+      expect(
+        between(
+          game(active: .p2),
+          game(p1: board(.p1, hand: ['h1'], energyOnLeader: 1)),
+        ),
+        ['energy>card:p1_leader', 'turn p1'],
+      );
+    });
+  });
+}

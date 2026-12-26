@@ -58,6 +58,10 @@ final class const TableActive({
   final bool replayPlaying = false,
   final int replaySpeed = 1,
   final TableLegalHints? legalHints,
+
+  /// Whether the steps of the bot are being shown, one after another. The match
+  /// itself is already past them.
+  final bool opponentActing = false,
 }) extends TableState {
   /// Seat rendered at the bottom of the playmat (always the viewer's seat, or
   /// P1 when spectating).
@@ -81,11 +85,14 @@ final class const TableActive({
   /// Returns the display handle for [seat].
   String handleOf(PlayerSeat seat) => seat == .p1 ? p1Handle : p2Handle;
 
-  /// Whether the viewer can currently submit gameplay actions.
-  bool get isInteractive =>
+  /// Whether the viewer plays in a match that is still going on.
+  bool get isPlaying =>
       mode != .replay &&
       projectedState.viewer.seat != null &&
       !projectedState.isGameOver;
+
+  /// Whether the viewer can currently submit gameplay actions.
+  bool get isInteractive => isPlaying && !opponentActing;
 
   /// Whether it is the viewer's open Main Phase (no pending prompt or battle).
   bool get isViewerMainPhase =>
@@ -128,6 +135,7 @@ final class const TableActive({
     bool? replayPlaying,
     int? replaySpeed,
     TableLegalHints? legalHints,
+    bool? opponentActing,
   }) => TableActive(
     mode: mode ?? this.mode,
     projectedState: projectedState ?? this.projectedState,
@@ -154,6 +162,7 @@ final class const TableActive({
     replayPlaying: replayPlaying ?? this.replayPlaying,
     replaySpeed: replaySpeed ?? this.replaySpeed,
     legalHints: legalHints ?? this.legalHints,
+    opponentActing: opponentActing ?? this.opponentActing,
   );
 
   @override
@@ -178,7 +187,8 @@ final class const TableActive({
           other.replayRecord == replayRecord &&
           other.replayPlaying == replayPlaying &&
           other.replaySpeed == replaySpeed &&
-          other.legalHints == legalHints);
+          other.legalHints == legalHints &&
+          other.opponentActing == opponentActing);
 
   @override
   int get hashCode => Object.hash(
@@ -201,6 +211,7 @@ final class const TableActive({
     replayPlaying,
     replaySpeed,
     legalHints,
+    opponentActing,
   );
 }
 

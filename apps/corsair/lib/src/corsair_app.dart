@@ -39,6 +39,9 @@ export 'routes.dart'
 /// [RealmNavBar].
 const double corsairMediumBreakpoint = 600;
 
+/// How long each step of the bot can be seen before the next.
+const Duration _opponentStepInterval = Duration(milliseconds: 900);
+
 /// Root Flutter shell for the Corsair online card battle simulator.
 ///
 /// Wires shared repositories, feature cubits, adaptive navigation,
@@ -272,6 +275,7 @@ class _CorsairAppState extends State<CorsairApp> {
       catalog: _activeCatalog,
       onlineRepository: deps.matchRepository,
       localMatches: deps.localMatches,
+      opponentStepInterval: _opponentStepInterval,
     );
     _metaCubit = _newMetaCubit(_deckBuilderCubit);
 
@@ -359,6 +363,7 @@ class _CorsairAppState extends State<CorsairApp> {
       catalog: nextCatalog,
       onlineRepository: deps.matchRepository,
       localMatches: deps.localMatches,
+      opponentStepInterval: _opponentStepInterval,
     );
     setState(() {
       _activeCatalog = nextCatalog;

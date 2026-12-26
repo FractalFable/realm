@@ -174,7 +174,7 @@ class const EnergyTokens({
                 runSpacing: 3,
                 children: [
                   for (var i = 0; i < activeEnergy + restedEnergy; i++)
-                    _Token(
+                    EnergyToken(
                       key: ValueKey('corsair_energy_${board.seat.name}_$i'),
                       active: i < activeEnergy,
                       size: large ? 24 : 17,
@@ -191,7 +191,7 @@ class const EnergyTokens({
 }
 
 /// One token: full and with a bolt while active, an empty ring once rested.
-class const _Token({
+class const EnergyToken({
   required final bool active,
   required final double size,
   super.key,
