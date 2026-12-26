@@ -37,6 +37,7 @@ List<ActivityDto> sampleEntries() {
     StockLevel? stockChange,
     bool isPoured = false,
     IntegrationProvider? provider,
+    ActivityChangeDto? change,
   }) => ActivityDto(
     id: 'entry:${minutes += 97}',
     kind: kind,
@@ -54,6 +55,7 @@ List<ActivityDto> sampleEntries() {
     stockChange: stockChange,
     isPoured: isPoured,
     provider: provider,
+    change: change,
   );
   return [
     add(.discount, amount: eur(-440), percentOff: 20, quantity: 5),
@@ -98,5 +100,64 @@ List<ActivityDto> sampleEntries() {
       ),
     add(.keySaved, table: null, provider: .payments, by: 'Bor'),
     add(.keyDeleted, table: null, provider: .aiLlm, by: 'Bor'),
+    for (final (kind, change) in _changes(lager))
+      add(kind, table: null, change: change),
+  ];
+}
+
+List<(ActivityKind, ActivityChangeDto)> _changes(LocalizedText lager) {
+  final milk = LocalizedText(const {'en': 'Milk', 'sl': 'Mleko'});
+  final drinks = LocalizedText(const {'en': 'Drinks', 'sl': 'Pijače'});
+  HappyHourDto happyHour({Set<String>? categories}) => HappyHourDto(
+    id: 'h1',
+    days: const {.monday, .friday},
+    hours: .parse(opens: '17:00', closes: '19:00'),
+    percentOff: 50,
+    categoryIds: categories,
+  );
+  return [
+    (.menuItemAdded, ActivityChangeDto(item: lager, price: eur(380))),
+    (
+      .menuItemChanged,
+      ActivityChangeDto(
+        item: lager,
+        oldItem: LocalizedText(const {'en': 'Pale lager', 'sl': 'Pivo'}),
+        price: eur(400),
+        oldPrice: eur(380),
+        parts: const {
+          .name,
+          .description,
+          .price,
+          .category,
+          .allergens,
+          .choices,
+        },
+      ),
+    ),
+    (.menuItemDeleted, ActivityChangeDto(item: lager)),
+    (.menuCategoryAdded, ActivityChangeDto(item: drinks)),
+    (
+      .menuCategoryChanged,
+      ActivityChangeDto(item: drinks, parts: const {.station}),
+    ),
+    (.menuCategoryDeleted, ActivityChangeDto(item: drinks)),
+    (.optionGroupAdded, ActivityChangeDto(item: milk)),
+    (
+      .optionGroupChanged,
+      ActivityChangeDto(item: milk, parts: const {.range, .options}),
+    ),
+    (.optionGroupDeleted, ActivityChangeDto(item: milk)),
+    (.soldOut, ActivityChangeDto(item: lager)),
+    (.availableAgain, ActivityChangeDto(item: lager)),
+    (
+      .menuImported,
+      ActivityChangeDto(counts: (added: 0, changed: 3, removed: 1)),
+    ),
+    (.happyHourAdded, ActivityChangeDto(happyHour: happyHour())),
+    (
+      .happyHourChanged,
+      ActivityChangeDto(happyHour: happyHour(categories: const {'c1'})),
+    ),
+    (.happyHourDeleted, ActivityChangeDto(happyHour: happyHour())),
   ];
 }

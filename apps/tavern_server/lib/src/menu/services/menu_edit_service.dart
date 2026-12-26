@@ -5,17 +5,23 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import '../repositories/menu_edit_repository.dart';
 import 'menu_import_plan.dart';
 
-/// Checks what staff enter before it goes on the menu.
+/// Checks what staff enter before it goes on the menu. The account `by` is who
+/// enters it.
 class MenuEditService(final MenuEditRepository _menu) {
   /// Marks an item as sold out or available.
-  Future<ApiResult<void>> setAvailability(SetAvailabilityRequest request) =>
-      _ifId(
-        request.id,
-        () => _menu.setAvailability(request.id, value: request.isAvailable),
-      );
+  Future<ApiResult<void>> setAvailability(
+    SetAvailabilityRequest request, {
+    required String by,
+  }) => _ifId(
+    request.id,
+    () => _menu.setAvailability(request.id, value: request.isAvailable, by: by),
+  );
 
   /// Adds or changes an item.
-  Future<ApiResult<void>> saveItem(SaveMenuItemRequest request) async {
+  Future<ApiResult<void>> saveItem(
+    SaveMenuItemRequest request, {
+    required String by,
+  }) async {
     final description = request.description;
     final errors = {
       if (!isMenuName(request.name)) 'name': 'invalid',
@@ -31,7 +37,7 @@ class MenuEditService(final MenuEditRepository _menu) {
     return errors.isEmpty
         ? await _ifId(
             request.categoryId,
-            () => _ifId(request.id, () => _menu.saveItem(request)),
+            () => _ifId(request.id, () => _menu.saveItem(request, by: by)),
           )
         : Err(_invalid(errors));
   }
@@ -41,13 +47,15 @@ class MenuEditService(final MenuEditRepository _menu) {
       _ifId(request.id, () => _menu.moveItem(request.id, isUp: request.isUp));
 
   /// Deletes an item.
-  Future<ApiResult<void>> deleteItem(String id) =>
-      _ifId(id, () => _menu.deleteItem(id));
+  Future<ApiResult<void>> deleteItem(String id, {required String by}) =>
+      _ifId(id, () => _menu.deleteItem(id, by: by));
 
   /// Adds or changes a category.
-  Future<ApiResult<void>> saveCategory(SaveMenuCategoryRequest request) async =>
-      isMenuName(request.name)
-      ? await _ifId(request.id, () => _menu.saveCategory(request))
+  Future<ApiResult<void>> saveCategory(
+    SaveMenuCategoryRequest request, {
+    required String by,
+  }) async => isMenuName(request.name)
+      ? await _ifId(request.id, () => _menu.saveCategory(request, by: by))
       : Err(_invalid(const {'name': 'invalid'}));
 
   /// Moves a category.
@@ -57,21 +65,27 @@ class MenuEditService(final MenuEditRepository _menu) {
   );
 
   /// Deletes an empty category.
-  Future<ApiResult<void>> deleteCategory(String id) =>
-      _ifId(id, () => _menu.deleteCategory(id));
+  Future<ApiResult<void>> deleteCategory(String id, {required String by}) =>
+      _ifId(id, () => _menu.deleteCategory(id, by: by));
 
   /// Marks an option as sold out or available.
   Future<ApiResult<void>> setOptionAvailability(
-    SetAvailabilityRequest request,
-  ) => _ifId(
+    SetAvailabilityRequest request, {
+    required String by,
+  }) => _ifId(
     request.id,
-    () => _menu.setOptionAvailability(request.id, value: request.isAvailable),
+    () => _menu.setOptionAvailability(
+      request.id,
+      value: request.isAvailable,
+      by: by,
+    ),
   );
 
   /// Adds or changes a group of options.
   Future<ApiResult<void>> saveOptionGroup(
-    SaveOptionGroupRequest request,
-  ) async {
+    SaveOptionGroupRequest request, {
+    required String by,
+  }) async {
     final SaveOptionGroupRequest(:name, :min, :max, :options) = request;
     final ids = [for (final option in options) ?option.id];
     final currencies = {
@@ -89,30 +103,44 @@ class MenuEditService(final MenuEditRepository _menu) {
         'price': 'invalid',
     };
     return errors.isEmpty
-        ? await _ifId(request.id, () => _menu.saveOptionGroup(request))
+        ? await _ifId(request.id, () => _menu.saveOptionGroup(request, by: by))
         : Err(_invalid(errors));
   }
 
   /// Deletes a group of options.
-  Future<ApiResult<void>> deleteOptionGroup(String id) =>
-      _ifId(id, () => _menu.deleteOptionGroup(id));
+  Future<ApiResult<void>> deleteOptionGroup(String id, {required String by}) =>
+      _ifId(id, () => _menu.deleteOptionGroup(id, by: by));
 
   /// Says what a menu from a spreadsheet would change, and changes it if that is
   /// what the admin has accepted.
-  Future<ApiResult<MenuImportResult>> import(MenuImportRequest request) async =>
-      Ok(
-        await _menu.replaceWith((old) {
-          final plan = planMenuImport(
-            old,
-            request.text,
-            isWholeMenu: request.isWholeMenu,
-          );
-          final result = plan.result.copyWith(basis: basisOf(old));
-          return plan.menu != null && result == request.accepted
-              ? (plan.menu, result.copyWith(isDone: true))
-              : (null, result);
-        }),
+  Future<ApiResult<MenuImportResult>> import(
+    MenuImportRequest request, {
+    required String by,
+  }) async => Ok(
+    await _menu.replaceWith((old) {
+      final plan = planMenuImport(
+        old,
+        request.text,
+        isWholeMenu: request.isWholeMenu,
       );
+      final result = plan.result.copyWith(basis: basisOf(old));
+      return plan.menu != null && result == request.accepted
+          ? (
+              plan.menu,
+              result.hasChanges
+                  ? ActivityChangeDto(
+                      counts: (
+                        added: result.added,
+                        changed: result.changed,
+                        removed: result.removed.length,
+                      ),
+                    )
+                  : null,
+              result.copyWith(isDone: true),
+            )
+          : (null, null, result);
+    }, by: by),
+  );
 
   /// Whether [id] has a character that Postgres cannot even look for.
   static bool _isImpossible(String id) => id.contains('\u0000');

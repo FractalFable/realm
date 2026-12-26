@@ -16,6 +16,14 @@ final _discount = ActivityDto(
   item: LocalizedText(const {'en': 'Lager', 'sl': 'Pivo'}),
 );
 
+final _change = ActivityChangeDto(
+  item: LocalizedText(const {'en': 'Lager'}),
+  oldItem: LocalizedText(const {'en': 'Pils'}),
+  price: Money(minorUnits: 400, currencyCode: 'EUR'),
+  oldPrice: Money(minorUnits: 380, currencyCode: 'EUR'),
+  parts: const {.price, .name},
+);
+
 final _log = ActivityLogDto(
   entries: [
     _discount,
@@ -50,6 +58,28 @@ final _log = ActivityLogDto(
       by: 'boss@example.com',
       provider: .payments,
     ),
+    ActivityDto(
+      id: 'menuChange:2',
+      kind: .menuItemChanged,
+      at: DateTime.utc(2028),
+      by: 'Ana',
+      change: _change,
+    ),
+    ActivityDto(
+      id: 'menuChange:1',
+      kind: .menuImported,
+      at: DateTime.utc(2027),
+      by: 'Ana',
+      change: ActivityChangeDto(
+        counts: (added: 1, changed: 2, removed: 3),
+        happyHour: HappyHourDto(
+          id: 'h1',
+          days: const {.monday},
+          hours: .parse(opens: '17:00', closes: '19:00'),
+          percentOff: 50,
+        ),
+      ),
+    ),
   ],
   next: '1.keySaved:1',
   people: const [ActivityPersonDto(accountId: 'a1', name: 'Ana')],
@@ -81,6 +111,17 @@ void main() {
     ]) {
       expect(
         () => ActivityDto.fromJson({..._discount.toJson(), field: value}),
+        throwsArgumentError,
+        reason: field,
+      );
+    }
+    for (final (field, value) in [
+      ('parts', ['taste']),
+      ('item', 'Lager'),
+      ('counts', {'added': 1}),
+    ]) {
+      expect(
+        () => ActivityChangeDto.fromJson({..._change.toJson(), field: value}),
         throwsArgumentError,
         reason: field,
       );

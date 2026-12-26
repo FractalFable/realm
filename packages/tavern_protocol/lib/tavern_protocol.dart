@@ -2,6 +2,7 @@
 library;
 
 export 'src/activity.dart';
+export 'src/activity_change.dart';
 export 'src/activity_endpoints.dart';
 export 'src/assistant.dart';
 export 'src/assistant_endpoints.dart';

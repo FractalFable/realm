@@ -220,7 +220,11 @@ void main() {
   });
 
   test('options keep the currency, also while there are no items', () async {
-    final (database, _, _) = await open();
+    final (database, pool, _) = await open();
+    final accounts = await pool.execute(
+      "INSERT INTO accounts (email, role) VALUES ('ana@example.com', 'admin') "
+      'RETURNING id::text',
+    );
     final menu = _menuWithOptions();
     await database.menu.replace(
       MenuDto(
@@ -238,6 +242,7 @@ void main() {
             price: Money(minorUnits: 200, currencyCode: currency),
             allergens: const {},
           ),
+          by: accounts.single.single! as String,
         )).isOk;
     expect(await add('USD'), isFalse);
     expect(await add('EUR'), isTrue);

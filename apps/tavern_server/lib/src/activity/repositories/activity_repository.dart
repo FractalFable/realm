@@ -4,9 +4,9 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../../db/uuid.dart';
 
-/// Reads what staff did from the tables that remember it, in Postgres. There is
-/// no table of its own, so nothing here can say anything else than those. What
-/// they forget is gone here too: the changes of something that is no longer in
+/// Reads what staff did from the tables that remember it, in Postgres. Only what
+/// no other table remembers has one of its own, `staff_changes`. What
+/// the others forget is gone here too: the changes of something that is no longer in
 /// stock, and who made a receipt by hand once its payment is undone.
 class ActivityRepository(final Pool<void> _database) {
   /// How many entries one answer has at most.
@@ -142,7 +142,8 @@ enum _Source(final ActivityGroup group) {
   receiptByHand(.money),
   receiptCorrected(.money),
   stockCounted(.stock),
-  keySaved(.keys);
+  keySaved(.keys),
+  menuChange(.menu);
 
   /// Selects `at`, `id`, `account_id`, and `details` as [ActivityDto] has them.
   String get sql => switch (this) {
@@ -298,7 +299,22 @@ FROM (
   SELECT *, 'keySaved:' || id AS key FROM integration_credential_changes
 ) changes
 WHERE ${_page('changed_at', 'key')}''',
+    menuChange =>
+      '''
+SELECT changed_at AS at, key AS id, account_id,
+  jsonb_build_object('kind', kind, 'change', details) AS details
+FROM (
+  SELECT *, '$name:' || id AS key FROM staff_changes
+  WHERE kind IN (${_kindsOf(group)})
+) changes
+WHERE ${_page('changed_at', 'key')}''',
   };
+
+  /// Leaves out what only a newer server knows.
+  static String _kindsOf(ActivityGroup group) => [
+    for (final kind in ActivityKind.values)
+      if (kind.group == group) "'${kind.name}'",
+  ].join(', ');
 }
 
 final _wrongCursor = ApiError(

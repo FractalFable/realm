@@ -8,6 +8,8 @@ import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import 'change_texts.dart';
+
 /// This package's texts. They move to `realm_l10n` once that package exists.
 enum ActivityStrings {
   en(
@@ -26,14 +28,15 @@ enum ActivityStrings {
       .money: 'Refunds and receipts',
       .stock: 'Stock',
       .keys: 'API keys',
+      .menu: 'Menu',
     },
     nothingYet:
         'Nothing here yet. Discounts, removed items, refunds and more show up '
         'as soon as somebody makes one.',
     nothingFound: 'There is nothing like this.',
     explanation:
-        'Changes to the menu, the settings and staff accounts are not listed '
-        'here. If you delete something from the stock, its entries go too. So '
+        'Changes to the settings and staff accounts are not listed here, and '
+        'neither is moving something on the menu up or down. If you delete something from the stock, its entries go too. So '
         'does the one about a receipt by hand once its payment is undone.',
     unknownPerson: 'Unknown',
     today: 'Today',
@@ -57,14 +60,15 @@ enum ActivityStrings {
       .money: 'Vračila in davčni računi',
       .stock: 'Zaloga',
       .keys: 'Ključi API',
+      .menu: 'Meni',
     },
     nothingYet:
         'Tu še ni ničesar. Popusti, odstranjene postavke, vračila in drugo se '
         'pokažejo, takoj ko jih kdo naredi.',
     nothingFound: 'Ničesar takega ni.',
     explanation:
-        'Spremembe menija, nastavitev in računov osebja tu niso navedene. Če '
-        'kaj izbrišete iz zaloge, izginejo tudi vnosi o tem. Vnos o ročno '
+        'Spremembe nastavitev in računov osebja ter premiki po meniju gor in '
+        'dol tu niso navedeni. Če kaj izbrišete iz zaloge, izginejo tudi vnosi o tem. Vnos o ročno '
         'izdanem računu izgine, ko kdo razveljavi njegovo plačilo.',
     unknownPerson: 'Neznano',
     today: 'Danes',
@@ -163,6 +167,7 @@ enum ActivityStrings {
         'API key deleted: ${_service(entry.provider)}',
         'Ključ API izbrisan: ${_service(entry.provider)}',
       ),
+      final kind => whatChanged(kind, entry.change),
     };
   }
 
@@ -188,6 +193,7 @@ enum ActivityStrings {
       if (entry.reason case final reason?)
         _in('Reason: $reason', 'Razlog: $reason'),
       if (entry.stockChange case final change?) ?_change(entry, change),
+      if (entry.change case final change?) ...moreAbout(change),
     ];
   }
 
@@ -259,10 +265,11 @@ enum ActivityStrings {
     null => null,
     final money =>
       '${entry.kind == .discount && money.minorUnits > 0 ? '+' : ''}'
-          '${_price(money)}',
+          '${price(money)}',
   };
 
-  String _price(Money money) => NumberFormat.simpleCurrency(
+  /// Writes [money] with its currency.
+  String price(Money money) => NumberFormat.simpleCurrency(
     locale: name,
     name: money.currencyCode,
     decimalDigits: money.decimalDigits,

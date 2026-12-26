@@ -192,8 +192,8 @@ export 'src/weather/weather_provider.dart';
 /// orders and calls through [push].
 /// Admins publish [events] and photos, if [capabilities] has them turned on.
 /// Tables play against each other in the quiz of [trivia], if that is on too.
-/// Admins see in [activity] who gave discounts, removed something, or gave money
-/// back. They see in [statistics] how much the venue sells, and in [tillStatistics]
+/// Admins see in [activity] who gave discounts, removed something, gave money
+/// back, or changed the menu. They see in [statistics] how much the venue sells, and in [tillStatistics]
 /// what went through its till, with or without Tavern.
 /// Orders take from the [stock], if the venue counts any. Staff can ask the
 /// [assistant] once the venue has a key for a language model, and see the

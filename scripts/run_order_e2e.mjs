@@ -1143,6 +1143,19 @@ async function lookAtActivity(staff) {
   await staff.page.screenshot({ path: join(outDir, 'activity_money.png') });
 }
 
+/** What the admin did to the menu is in the activity log too. */
+async function lookAtMenuChanges(staff) {
+  await staff.tap('tavern_staff_nav_activity');
+  await staff.tap('tavern_activity_group_field');
+  await staff.tap('tavern_activity_group_menu');
+  await staff.sees('Happy hour deleted: 50% off');
+  await staff.sees('Happy hour added: 50% off');
+  await staff.sees('Menu imported from a spreadsheet');
+  await staff.sees('New items: 1, changed: 1');
+  await staff.seesNo('Reason: Warm beer');
+  await staff.page.screenshot({ path: join(outDir, 'activity_menu.png') });
+}
+
 /** Everything costs half all day, for guests too, until the admin deletes that. */
 async function haveHappyHour(browser, guestUrl, staff) {
   const shoot = (who, name) => who.page.screenshot({ path: join(outDir, `happy_${name}.png`) });
@@ -1647,6 +1660,7 @@ try {
   await switchFeatures(browser, guestUrl, staff);
   await reserveTable(browser, guestUrl, staff);
   await haveHappyHour(browser, guestUrl, staff);
+  await lookAtMenuChanges(staff);
 
   // On a phone, the sections that do not fit are behind a button.
   // A tooltip that is open while the window changes trips an assertion in Flutter.

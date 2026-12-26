@@ -1,32 +1,43 @@
 import 'package:postgres/postgres.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
+import '../../activity/staff_changes.dart';
 import '../../stock/repositories/stock_ledger.dart';
+import 'menu_changes.dart';
 import 'option_groups.dart';
 import 'postgres_menu_repository.dart';
 
 /// Makes single changes to the menu in Postgres.
 ///
-/// If two people change the same thing, the last one wins.
+/// If two people change the same thing, the last one wins. The activity log says
+/// who did what: the account that is called `by` here. Moving something is not in
+/// it.
 final class MenuEditRepository(final Pool<void> _database) {
   /// Marks an item as sold out or available.
-  Future<ApiResult<void>> setAvailability(String id, {required bool value}) =>
-      _edit((tx) async {
-        final result = await _changeOne(
-          tx,
-          'UPDATE menu_items SET is_available = @value WHERE id = @id',
-          {'id': id, 'value': value},
-        );
-        // From now on it is as this person says, and not as the stock says.
-        await forgetSoldOut(tx, .item, id);
-        return result;
-      });
+  Future<ApiResult<void>> setAvailability(
+    String id, {
+    required bool value,
+    required String by,
+  }) => _edit((tx) async {
+    final result = await _setAvailable(
+      tx,
+      'menu_items',
+      id,
+      value: value,
+      by: by,
+    );
+    // From now on it is as this person says, and not as the stock says.
+    await forgetSoldOut(tx, .item, id);
+    return result;
+  });
 
   /// Adds or changes an item.
-  Future<ApiResult<void>> saveItem(SaveMenuItemRequest item) => _edit((
-    tx,
-  ) async {
+  Future<ApiResult<void>> saveItem(
+    SaveMenuItemRequest item, {
+    required String by,
+  }) => _editOne(.item, item.id, by: by, (tx) async {
     final category = await tx.execute(
       Sql.named('SELECT 1 FROM menu_categories WHERE id = @id'),
       parameters: {'id': item.categoryId},
@@ -71,15 +82,15 @@ WHERE id = @id RETURNING id::text''',
     if (saved.isEmpty) {
       return Err(_notFound);
     }
+    final id = saved.single.single! as String;
     if (item.optionGroupIds case final groupIds?) {
-      final id = saved.single.single! as String;
       await tx.execute(
         Sql.named('DELETE FROM menu_item_option_groups WHERE item_id = @id'),
         parameters: {'id': id},
       );
       await insertItemGroups(tx, id, groupIds);
     }
-    return const Ok(null);
+    return Ok(id);
   });
 
   /// Moves an item by one place within its category.
@@ -96,33 +107,43 @@ WHERE id = @id RETURNING id::text''',
   );
 
   /// Deletes an item.
-  Future<ApiResult<void>> deleteItem(String id) => _edit(
-    (tx) => _changeOne(tx, 'DELETE FROM menu_items WHERE id = @id', {'id': id}),
-  );
+  Future<ApiResult<void>> deleteItem(String id, {required String by}) =>
+      _editOne(
+        .item,
+        id,
+        by: by,
+        (tx) => _changeOne(
+          tx,
+          'DELETE FROM menu_items WHERE id = @id RETURNING id::text',
+          {'id': id},
+        ),
+      );
 
   /// Adds or changes a category.
-  Future<ApiResult<void>> saveCategory(SaveMenuCategoryRequest category) =>
-      _edit((tx) {
-        final values = {
-          'name': category.name.toJson(),
-          'station': category.station?.name,
-        };
-        return switch (category.id) {
-          final id? => _changeOne(
-            tx,
-            '''
+  Future<ApiResult<void>> saveCategory(
+    SaveMenuCategoryRequest category, {
+    required String by,
+  }) => _editOne(.category, category.id, by: by, (tx) {
+    final values = {
+      'name': category.name.toJson(),
+      'station': category.station?.name,
+    };
+    return switch (category.id) {
+      final id? => _changeOne(
+        tx,
+        '''
 UPDATE menu_categories SET name = @name:jsonb,
   station = coalesce(@station:text, station)
-WHERE id = @id''',
-            {...values, 'id': id},
-          ),
-          null => _changeOne(tx, '''
+WHERE id = @id RETURNING id::text''',
+        {...values, 'id': id},
+      ),
+      null => _changeOne(tx, '''
 INSERT INTO menu_categories (id, position, name, station)
 SELECT gen_random_uuid()::text, coalesce(max(position) + 1, 0), @name:jsonb,
   coalesce(@station:text, 'bar')
-FROM menu_categories''', values),
-        };
-      });
+FROM menu_categories RETURNING id::text''', values),
+    };
+  });
 
   /// Moves a category by one place.
   Future<ApiResult<void>> moveCategory(String id, {required bool isUp}) =>
@@ -132,27 +153,33 @@ FROM menu_categories''', values),
       );
 
   /// Deletes a category, unless there are items in it.
-  Future<ApiResult<void>> deleteCategory(String id) => _edit((tx) async {
-    final items = await tx.execute(
-      Sql.named('SELECT 1 FROM menu_items WHERE category_id = @id LIMIT 1'),
-      parameters: {'id': id},
-    );
-    return items.isEmpty
-        ? await _changeOne(tx, 'DELETE FROM menu_categories WHERE id = @id', {
-            'id': id,
-          })
-        : Err(_notEmpty);
-  });
+  Future<ApiResult<void>> deleteCategory(String id, {required String by}) =>
+      _editOne(.category, id, by: by, (tx) async {
+        final items = await tx.execute(
+          Sql.named('SELECT 1 FROM menu_items WHERE category_id = @id LIMIT 1'),
+          parameters: {'id': id},
+        );
+        return items.isEmpty
+            ? await _changeOne(
+                tx,
+                'DELETE FROM menu_categories WHERE id = @id RETURNING id::text',
+                {'id': id},
+              )
+            : Err(_notEmpty);
+      });
 
   /// Marks an option as sold out or available.
   Future<ApiResult<void>> setOptionAvailability(
     String id, {
     required bool value,
+    required String by,
   }) => _edit((tx) async {
-    final result = await _changeOne(
+    final result = await _setAvailable(
       tx,
-      'UPDATE menu_options SET is_available = @value WHERE id = @id',
-      {'id': id, 'value': value},
+      'menu_options',
+      id,
+      value: value,
+      by: by,
     );
     await forgetSoldOut(tx, .option, id); // As for an item.
     return result;
@@ -160,8 +187,9 @@ FROM menu_categories''', values),
 
   /// Adds a group of options, or changes one. What was sold out stays so.
   Future<ApiResult<void>> saveOptionGroup(
-    SaveOptionGroupRequest group,
-  ) => _edit((tx) async {
+    SaveOptionGroupRequest group, {
+    required String by,
+  }) => _editOne(.optionGroup, group.id, by: by, (tx) async {
     final saved = await tx.execute(
       Sql.named(
         group.id == null
@@ -219,31 +247,45 @@ WHERE id = @id RETURNING id::text''',
           isAvailable: wasAvailable[option.id] ?? true,
         ),
     ]);
-    return const Ok(null);
+    return Ok(id);
   });
 
   /// Deletes a group of options.
-  Future<ApiResult<void>> deleteOptionGroup(String id) => _edit(
-    (tx) => _changeOne(tx, 'DELETE FROM menu_option_groups WHERE id = @id', {
-      'id': id,
-    }),
-  );
+  Future<ApiResult<void>> deleteOptionGroup(String id, {required String by}) =>
+      _editOne(
+        .optionGroup,
+        id,
+        by: by,
+        (tx) => _changeOne(
+          tx,
+          'DELETE FROM menu_option_groups WHERE id = @id RETURNING id::text',
+          {'id': id},
+        ),
+      );
 
   /// Lets [plan] make a new menu out of the one that there is, while nobody else
-  /// changes it. With `null` it stays as it is. Returns what [plan] says.
+  /// changes it. With `null` it stays as it is. Returns what [plan] says, which
+  /// also says what the activity log has to know, if anything.
   ///
   /// Items and categories with the same id as before stay what they are to the
   /// stock and the recipes. This does not change the groups of options, which
   /// items have them, or what is sold out.
-  Future<T> replaceWith<T>((MenuDto?, T) Function(MenuDto old) plan) =>
-      _database.runTx((tx) async {
-        await _lock(tx);
-        final (menu, answer) = plan(await PostgresMenuRepository.readMenu(tx));
-        if (menu != null) {
-          await _save(tx, menu);
-        }
-        return answer;
-      });
+  Future<T> replaceWith<T>(
+    (MenuDto?, ActivityChangeDto?, T) Function(MenuDto old) plan, {
+    required String by,
+  }) => _database.runTx((tx) async {
+    await _lock(tx);
+    final (menu, change, answer) = plan(
+      await PostgresMenuRepository.readMenu(tx),
+    );
+    if (menu != null) {
+      await _save(tx, menu);
+      if (change != null) {
+        await noteChange(tx, .menuImported, change, by: by);
+      }
+    }
+    return answer;
+  });
 
   static Future<void> _save(TxSession tx, MenuDto menu) async {
     final currency = menu.currencyCode;
@@ -351,13 +393,64 @@ ON CONFLICT (id) DO UPDATE SET category_id = excluded.category_id,
     return result;
   });
 
-  static Future<ApiResult<void>> _changeOne(
+  /// Like [_edit], for a [change] of the [thing] with this [id], or of a new one.
+  /// It returns the id, and the activity log gets what is different then.
+  Future<ApiResult<void>> _editOne(
+    MenuThing thing,
+    String? id,
+    Future<ApiResult<String>> Function(TxSession tx) change, {
+    required String by,
+  }) => _edit((tx) async {
+    final before = await thing.look(tx, id);
+    final result = await change(tx);
+    if (result.valueOrNull case final id?) {
+      final after = await thing.look(tx, id);
+      await thing.note(tx, before: before, after: after, by: by);
+    }
+    return result.map((_) {});
+  });
+
+  /// Runs [sql], which returns the id of the only row that it changes.
+  static Future<ApiResult<String>> _changeOne(
     TxSession tx,
     String sql,
     Map<String, Object?> parameters,
   ) async {
-    final result = await tx.execute(Sql.named(sql), parameters: parameters);
-    return result.affectedRows == 0 ? Err(_notFound) : const Ok(null);
+    final rows = await tx.execute(Sql.named(sql), parameters: parameters);
+    return rows.isEmpty ? Err(_notFound) : Ok(rows.single.single! as String);
+  }
+
+  /// Marks a row of [table] as sold out or available.
+  static Future<ApiResult<void>> _setAvailable(
+    TxSession tx,
+    String table,
+    String id, {
+    required bool value,
+    required String by,
+  }) async {
+    final rows = await tx.execute(
+      Sql.named('SELECT name::jsonb, is_available FROM $table WHERE id = @id'),
+      parameters: {'id': id},
+    );
+    if (rows.isEmpty) {
+      return Err(_notFound);
+    }
+    final [name, wasAvailable] = rows.single;
+    if (wasAvailable != value) {
+      await tx.execute(
+        Sql.named('UPDATE $table SET is_available = @value WHERE id = @id'),
+        parameters: {'id': id, 'value': value},
+      );
+      await noteChange(
+        tx,
+        value ? .availableAgain : .soldOut,
+        ActivityChangeDto(
+          item: LocalizedText.fromJson(name! as Map<String, Object?>),
+        ),
+        by: by,
+      );
+    }
+    return const Ok(null);
   }
 
   /// Moves [id] by one place in [table], within the rows that [among] picks.
