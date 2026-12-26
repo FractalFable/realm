@@ -239,6 +239,13 @@ void main() {
           if (_key('corsair_keep_hand').evaluate().isNotEmpty) {
             await tapKey(tester, 'corsair_keep_hand');
           }
+          // Back to the top, so that no control is cut off by the edge.
+          for (final board in _key(
+            'corsair_toggle_opponent_board',
+          ).evaluate()) {
+            Scrollable.of(board).position.jumpTo(0);
+          }
+          await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           await expectLater(tester, meetsGuideline(textContrastGuideline));
           await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

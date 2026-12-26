@@ -1420,6 +1420,8 @@ void main() {
     }
 
     Future<void> ask() async {
+      await tester.ensureVisible(key('tavern_assistant_example_0'));
+      await tester.pumpAndSettle();
       await tap(key('tavern_assistant_example_0'));
       expect(find.text('OK.'), findsOneWidget);
     }
@@ -1527,6 +1529,8 @@ void main() {
     await context.read<SessionCubit>().refresh();
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(key('tavern_staff_hours'), 100);
+    await tester.ensureVisible(key('tavern_staff_hours'));
+    await tester.pumpAndSettle();
     await tap(key('tavern_staff_hours'));
     expect(find.text('Normal week'), findsOneWidget);
     await tap(key('tavern_staff_settings_back'));

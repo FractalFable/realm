@@ -20,3 +20,19 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   realm_lints: ^0.1.0
+
+flutter:
+  fonts:
+    - family: Realm Hand
+      fonts:
+        - asset: fonts/RealmHand-Regular.ttf
+    - family: Realm Sans
+      fonts:
+        - asset: fonts/RealmSans-Regular.ttf
+        - asset: fonts/RealmSans-Medium.ttf
+          weight: 500
+        - asset: fonts/RealmSans-Bold.ttf
+          weight: 700
+  licenses:
+    - fonts/OFL-alegreyasans.txt
+    - fonts/OFL-fondamento.txt

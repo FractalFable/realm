@@ -297,7 +297,32 @@ async function open(browser, who, url, viewport, time) {
   await page.goto(url);
   await start();
   const find = (id) => page.locator(`[flt-semantics-identifier="${id}"]`).first();
+  // Flutter scrolls and slides a moment after its semantics are told to, and a tap
+  // before it rests lands on a neighbor, such as the same field of another option.
+  const rests = async (id) => {
+    let last;
+    for (let tries = 0; tries < 50; tries++) {
+      const box = await find(id).boundingBox({ timeout: 10000 }).catch(() => null);
+      if (!box || JSON.stringify(box) === last) return box;
+      last = JSON.stringify(box);
+      await page.waitForTimeout(100);
+    }
+  };
+  const show = async (id) => {
+    await find(id).scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
+    const box = await rests(id);
+    if (!box) return;
+    const { width, height } = page.viewportSize();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    if (y >= 0 && y <= height) return;
+    // The browser forgets how far a list is scrolled when Flutter builds its
+    // semantics again, and then cannot scroll back up. The wheel still can.
+    await page.mouse.move(Math.min(Math.max(x, 1), width - 1), height / 2);
+    await page.mouse.wheel(0, y - height / 2);
+    await rests(id);
+  };
   const act = async (id, run) => {
+    await show(id);
     await find(id).click({ timeout: 10000 }).catch(async ({ message }) => {
       await page.screenshot({ path: join(outDir, 'failed.png') }).catch(() => {});
       throw new Error(`${who}: cannot tap ${id}\n${message.slice(0, 1500)}`);
@@ -316,8 +341,11 @@ async function open(browser, who, url, viewport, time) {
         [text, isThere],
         { timeout },
       )
-      .catch(() => {
-        throw new Error(`${who}: ${isThere ? 'does not see' : 'still sees'} "${text}"`);
+      .catch(async () => {
+        const shown = await page.locator('flt-semantics-host').ariaSnapshot().catch(() => '');
+        throw new Error(
+          `${who}: ${isThere ? 'does not see' : 'still sees'} "${text}" in:\n${shown.replace(/\s+/g, ' ').slice(-1500)}`,
+        );
       });
   return {
     page,
@@ -329,6 +357,18 @@ async function open(browser, who, url, viewport, time) {
     type: async (id, text) => {
       for (let tries = 0; tries < 5; tries++) {
         await act(id);
+        // Never type into another field. One that had the focus before the
+        // semantics were on lies outside of them, so only its place tells.
+        const isThere = await find(id).evaluate((node) => {
+          const active = document.activeElement;
+          if (node.contains(active)) return true;
+          const other = active.closest('[flt-semantics-identifier]');
+          if (other && !other.contains(node)) return false;
+          const [own, focus] = [node, active].map((n) => n.getBoundingClientRect());
+          const middle = (focus.top + focus.bottom) / 2;
+          return middle > own.top && middle < own.bottom;
+        });
+        if (!isThere) continue;
         await page.keyboard.press('ControlOrMeta+A');
         await page.keyboard.insertText(text);
         await page.waitForTimeout(200);
@@ -1236,8 +1276,11 @@ try {
   await staff.tap('tavern_staff_nav_statistics');
   await staff.sees('€7.60');
   await staff.sees('Card €3.80');
-  await staff.sees('2 × House lager');
   await staff.page.screenshot({ path: join(outDir, 'statistics.png') });
+  // Further down, where the page only builds it once it is near.
+  await staff.page.mouse.move(700, 500);
+  await staff.page.mouse.wheel(0, 3000);
+  await staff.sees('2 × House lager');
 
   const photos = await publishEvents(staff);
   loaded.clear(); // The staff may have the same addresses as the guests.
