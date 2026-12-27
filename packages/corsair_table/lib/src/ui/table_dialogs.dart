@@ -28,7 +28,7 @@ Future<void> showCardInspectorDialog(
   final activateMainAbilities = definition.abilitiesFor(.activateMain);
   final uniqueGranted = [
     for (final keyword in grantedKeywords)
-      if (!definition.keywords.contains(keyword)) keyword,
+      if (!definition.ownKeywords.contains(keyword)) keyword,
   ];
   return showRealmDialog<void>(
     context: context,

@@ -465,6 +465,11 @@ class const TargetFilter({
     },
   );
 
+  /// Whether it says nothing about the cards but whose and where they are.
+  bool get isWithoutLimits => toJson().keys.every(
+    const {'owner', 'zone', 'cardTypes', 'onlySelf'}.contains,
+  );
+
   static TargetFilter _alternative(
     Map<String, Object?> json,
     TargetOwner owner,

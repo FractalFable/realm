@@ -83,7 +83,7 @@ class _LearningStepViewState extends State<LearningStepView> {
                 'already know.',
               ),
             for (final idea in step.newIdeas)
-              _Idea(idea: idea, resource: resource),
+              _Idea(idea: idea, resource: resource, words: catalog.words),
           ],
         ),
         LearningSection(
@@ -141,7 +141,7 @@ class _LearningStepViewState extends State<LearningStepView> {
             if (surprises.isNotEmpty) ...[
               Text('Watch out for this:', style: context.texts.label),
               for (final idea in surprises)
-                _Idea(idea: idea, resource: resource),
+                _Idea(idea: idea, resource: resource, words: catalog.words),
             ],
             if (state.offersHelp && !widget.canContinue)
               Semantics(
@@ -184,14 +184,19 @@ class _LearningStepViewState extends State<LearningStepView> {
 }
 
 class _Idea extends StatelessWidget {
-  const _Idea({required this.idea, required this.resource});
+  const _Idea({
+    required this.idea,
+    required this.resource,
+    required this.words,
+  });
 
   final LearningIdea idea;
   final String resource;
+  final GameWords words;
 
   @override
   Widget build(BuildContext context) {
-    final (:title, :text) = ideaText(idea, resource: resource);
+    final (:title, :text) = ideaText(idea, resource: resource, words: words);
     return Column(
       key: ValueKey('corsair_learning_idea_${idea.name}'),
       crossAxisAlignment: .stretch,
