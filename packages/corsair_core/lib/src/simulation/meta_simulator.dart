@@ -32,6 +32,16 @@ class const MatchupRecord({
   /// Share of matches won, from 0 to 1, or 0.5 before the first match.
   double get winRate => games == 0 ? 0.5 : (wins + unfinished / 2) / games;
 
+  /// Share of the finished matches won when this deck took the first turn, from
+  /// 0 to 1, or `null` if there are none.
+  double? get winRateGoingFirst => _share(winsGoingFirst, lossesGoingFirst);
+
+  /// Like [winRateGoingFirst], for the matches that the other deck started.
+  double? get winRateGoingSecond => _share(winsGoingSecond, lossesGoingSecond);
+
+  static double? _share(int wins, int losses) =>
+      wins + losses == 0 ? null : wins / (wins + losses);
+
   double get averageTurns => games == 0 ? 0 : totalTurns / games;
 
   /// Range that holds the real win rate with 95% confidence (Wilson interval).
@@ -135,6 +145,46 @@ class MetaReport {
       weights += decks[i].weight;
     }
     return weights == 0 ? 0.5 : sum / weights;
+  }
+
+  /// Expected win rate of [deck] when it takes the first turn, against a random
+  /// player of this meta with another deck. `null` before such a match.
+  ///
+  /// Unlike [winRate], it leaves out the same deck: that matchup is even over
+  /// both turn orders, but nobody knows how it goes for the one who starts.
+  double? winRateGoingFirst(int deck) =>
+      _againstOthers(deck, (record) => record.winRateGoingFirst);
+
+  /// Like [winRateGoingFirst], when the other player takes the first turn.
+  double? winRateGoingSecond(int deck) =>
+      _againstOthers(deck, (record) => record.winRateGoingSecond);
+
+  double? _againstOthers(int deck, double? Function(MatchupRecord) rateOf) {
+    var sum = 0.0;
+    var weights = 0;
+    for (var i = 0; i < decks.length; i++) {
+      if (i == deck) {
+        continue;
+      }
+      if (rateOf(matchup(deck, i)) case final rate?) {
+        sum += decks[i].weight * rate;
+        weights += decks[i].weight;
+      }
+    }
+    return weights == 0 ? null : sum / weights;
+  }
+
+  /// Share of all finished matches that the player with the first turn won, or
+  /// `null` if there are none.
+  double? get firstTurnWinRate {
+    var wins = 0;
+    var losses = 0;
+    // Each match is in two records, and only one of the two went first.
+    for (final record in _records.expand((row) => row)) {
+      wins += record.winsGoingFirst;
+      losses += record.lossesGoingFirst;
+    }
+    return MatchupRecord._share(wins, losses);
   }
 
   /// Positions in [decks], best win rate first.

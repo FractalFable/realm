@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_meta/corsair_meta.dart';
+import 'package:corsair_meta/src/ui/meta_labels.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -199,6 +200,67 @@ void main() {
     );
   });
 
+  testWidgets('names Leaders in the table and shows both turn orders', (
+    tester,
+  ) async {
+    await pump(tester, full);
+    Finder inTable(String text) => find.descendant(
+      of: key('corsair_meta_table'),
+      matching: find.text(text),
+    );
+    final leader = catalog.require(decks[1].deck.leaderId);
+    expect(inTable(shortLeaderName(leader.name)), findsOne);
+    expect(inTable('1'), findsNothing);
+    Finder inCell(String text) => find.descendant(
+      of: key('corsair_meta_cell_0_2'),
+      matching: find.text(text),
+    );
+    expect(inCell('85%'), findsOne);
+    expect(inCell('1st 90%'), findsOne);
+    expect(inCell('2nd 80%'), findsOne);
+    // Red counts twice: (2 * 90% + 50%) / 3.
+    expect(find.text('Going first 77%'), findsOne);
+    expect(find.text('Going second 70%'), findsOne);
+    expect(
+      find.text('The player who goes first wins 52% of all matches.'),
+      findsOne,
+    );
+  });
+
+  testWidgets('numbers decks that share a Leader', (tester) async {
+    final red = decks.first.deck;
+    final twins = MetaReport(
+      decks: [
+        MetaDeck(deck: red),
+        MetaDeck(deck: red),
+        MetaDeck(deck: before),
+      ],
+      records: List.filled(3, List.filled(3, const MatchupRecord())),
+      gamesPerMatchup: 200,
+    );
+    await pump(tester, full.copyWith(report: () => twins));
+    final set = catalog.require(red.leaderId).setCode;
+    final other = catalog.require(before.leaderId).setCode;
+    Finder inTable(String text) => find.descendant(
+      of: key('corsair_meta_table'),
+      matching: find.text(text),
+    );
+    expect(inTable('1. $set'), findsOne);
+    expect(inTable('2. $set'), findsOne);
+    expect(inTable(other), findsOne);
+    // No matches yet.
+    expect(find.text('Going first –'), findsNWidgets(3));
+    expect(find.textContaining('The player who goes first'), findsNothing);
+  });
+
+  test('shortens the names of Leaders', () {
+    expect(shortLeaderName('Captain Vael, Crimson Vanguard'), 'Captain Vael');
+    expect(shortLeaderName('Ann.B.Example'), 'Example');
+    expect(shortLeaderName('Mr.7'), 'Mr.7');
+    expect(shortLeaderName('Mr. Example'), 'Mr. Example');
+    expect(shortLeaderName('Example & Co.'), 'Example & Co.');
+  });
+
   testWidgets('improves a deck, or all, and saves what was found', (
     tester,
   ) async {
@@ -299,7 +361,8 @@ void main() {
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
         expect(
           find.semantics.byLabel(
-            'Sapphire Guild Starter against Crimson Fleet Starter: 85%',
+            'Sapphire Guild Starter against Crimson Fleet Starter: 85%, '
+            'going first 90%, going second 80%',
           ),
           findsOne,
         );

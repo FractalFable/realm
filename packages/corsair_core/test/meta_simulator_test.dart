@@ -92,6 +92,52 @@ void main() {
     expect(other.winRate + record.winRate, 1);
   });
 
+  test('turn orders count apart, without the same deck', () {
+    const record = MatchupRecord(
+      winsGoingFirst: 8,
+      lossesGoingFirst: 2,
+      winsGoingSecond: 6,
+      lossesGoingSecond: 4,
+      unfinished: 2,
+    );
+    const stopped = MatchupRecord(unfinished: 2);
+    expect(record.winRateGoingFirst, 0.8);
+    expect(record.winRateGoingSecond, 0.6);
+    expect(record.reversed.winRateGoingFirst, closeTo(0.4, 1e-9));
+    expect(stopped.winRateGoingFirst, isNull);
+
+    final report = MetaReport(
+      decks: [
+        MetaDeck(deck: red),
+        MetaDeck(deck: blue, weight: 3),
+        MetaDeck(deck: green),
+      ],
+      records: [
+        [const MatchupRecord(), record, record.reversed],
+        [record.reversed, const MatchupRecord(), stopped],
+        [record, stopped, const MatchupRecord()],
+      ],
+      gamesPerMatchup: 22,
+    );
+    // Blue counts three times, and a matchup without a winner not at all.
+    expect(report.winRateGoingFirst(0), closeTo((3 * 0.8 + 0.4) / 4, 1e-9));
+    expect(report.winRateGoingSecond(0), closeTo((3 * 0.6 + 0.2) / 4, 1e-9));
+    expect(report.winRateGoingFirst(1), closeTo(0.4, 1e-9));
+    // 8 of 10 and 4 of 10, twice.
+    expect(report.firstTurnWinRate, closeTo(0.6, 1e-9));
+
+    final empty = MetaReport(
+      decks: [
+        MetaDeck(deck: red),
+        MetaDeck(deck: blue),
+      ],
+      records: List.filled(2, List.filled(2, const MatchupRecord())),
+      gamesPerMatchup: 2,
+    );
+    expect(empty.winRateGoingFirst(0), isNull);
+    expect(empty.firstTurnWinRate, isNull);
+  });
+
   test('the range narrows with more matches and stays between 0 and 1', () {
     const few = MatchupRecord(winsGoingFirst: 6, lossesGoingFirst: 4);
     const many = MatchupRecord(winsGoingFirst: 600, lossesGoingFirst: 400);

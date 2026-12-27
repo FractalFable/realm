@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -6,22 +8,47 @@ import 'meta_labels.dart';
 
 /// Ranking of the decks, and a table of all matchups.
 class MetaResults extends StatefulWidget {
-  const MetaResults({required this.report, super.key});
+  const MetaResults({required this.report, required this.catalog, super.key});
 
   final MetaReport report;
+
+  /// Knows the Leaders of the decks.
+  final CardCatalog catalog;
 
   @override
   State<MetaResults> createState() => _MetaResultsState();
 }
 
+/// How the table names a deck: by the set and the name of its Leader.
+typedef _LeaderLabel = ({String set, String name});
+
 class _MetaResultsState extends State<MetaResults> {
   /// The deck and the opponent whose matchup is shown in full.
   (int, int)? _open;
+
+  _LeaderLabel _leaderOf(int deck) {
+    final id = widget.report.decks[deck].deck.leaderId;
+    final leader = widget.catalog.require(id);
+    return (set: leader.setCode, name: shortLeaderName(leader.name));
+  }
 
   @override
   Widget build(BuildContext context) {
     final report = widget.report;
     final ranking = report.ranking;
+    final leaders = [for (final deck in ranking) _leaderOf(deck)];
+    // Decks with the same Leader also show their place in the ranking.
+    final isShared = [
+      for (final leader in leaders)
+        leaders.where((other) => other == leader).length > 1,
+    ];
+    final labels = [
+      for (final (place, leader) in leaders.indexed)
+        if (isShared[place])
+          (set: '${place + 1}. ${leader.set}'.trim(), name: leader.name)
+        else
+          leader,
+    ];
     final open = _open;
     return MetaSection(
       icon: RealmIcons.chartBar,
@@ -31,21 +58,39 @@ class _MetaResultsState extends State<MetaResults> {
           '${report.gamesPlayed} matches. People can do better with some '
           'decks than it does.',
       children: [
+        if (report.firstTurnWinRate case final rate?)
+          Text(
+            'The player who goes first wins ${percent(rate)} of all matches.',
+            style: context.texts.label,
+          ),
         for (final (place, deck) in ranking.indexed)
           _RankingRow(
             place: place + 1,
             name: report.decks[deck].deck.name,
+            leader: '${leaders[place].set} ${leaders[place].name}'.trim(),
             winRate: report.winRate(deck),
+            goingFirst: report.winRateGoingFirst(deck),
+            goingSecond: report.winRateGoingSecond(deck),
           ),
+        Text(
+          'The number on the right is for a random opponent, who may play the '
+          'same deck. Those matches count as 50%. Going first and going second '
+          'count only matches against other decks.',
+          style: context.texts.small,
+        ),
         const RealmDivider(),
         Text(
-          'Each row shows how often a deck beats the deck of that column. Tap '
-          'a number for more.',
+          'Each row shows how often a deck beats the deck of that column: in '
+          'all matches, when it goes 1st, and when it goes 2nd. Tap a field '
+          'for more.'
+          '${isShared.contains(true) ? ' Decks with the same Leader have '
+                    'their number from the list above.' : ''}',
           style: context.texts.small,
         ),
         _MatchupTable(
           report: report,
           ranking: ranking,
+          labels: labels,
           open: open,
           onOpen: (matchup) => setState(() => _open = matchup),
         ),
@@ -63,17 +108,26 @@ class _RankingRow extends StatelessWidget {
   const _RankingRow({
     required this.place,
     required this.name,
+    required this.leader,
     required this.winRate,
+    required this.goingFirst,
+    required this.goingSecond,
   });
 
   final int place;
   final String name;
+  final String leader;
   final double winRate;
+  final double? goingFirst;
+  final double? goingSecond;
 
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    label: '$place. $name, ${percent(winRate)}',
+    label:
+        '$place. $name, $leader, ${percent(winRate)}, '
+        'going first ${percentOrDash(goingFirst)}, '
+        'going second ${percentOrDash(goingSecond)}',
     excludeSemantics: true,
     child: Column(
       crossAxisAlignment: .stretch,
@@ -87,6 +141,26 @@ class _RankingRow extends StatelessWidget {
           ],
         ),
         RealmProgressBar(value: winRate),
+        Wrap(
+          spacing: 16,
+          children: [
+            Text(leader, style: context.texts.small),
+            // Together on one line, if they fit.
+            Wrap(
+              spacing: 16,
+              children: [
+                Text(
+                  'Going first ${percentOrDash(goingFirst)}',
+                  style: context.texts.small,
+                ),
+                Text(
+                  'Going second ${percentOrDash(goingSecond)}',
+                  style: context.texts.small,
+                ),
+              ],
+            ),
+          ],
+        ),
       ],
     ),
   );
@@ -96,28 +170,40 @@ class _MatchupTable extends StatelessWidget {
   const _MatchupTable({
     required this.report,
     required this.ranking,
+    required this.labels,
     required this.open,
     required this.onOpen,
   });
 
   final MetaReport report;
   final List<int> ranking;
+
+  /// Names of the decks, in the order of [ranking].
+  final List<_LeaderLabel> labels;
   final (int, int)? open;
   final ValueChanged<(int, int)> onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final texts = context.texts;
     final scaler = MediaQuery.textScalerOf(context);
-    final width = 16 + scaler.scale(44);
-    final height = 24 + scaler.scale(24);
-    Widget place(int index) => SizedBox(
-      width: 8 + scaler.scale(24),
-      height: height,
-      child: Center(
-        child: ExcludeSemantics(child: Text('${index + 1}', style: texts.name)),
+    final width = 8 + scaler.scale(14) * 6;
+    // Three lines of text.
+    final height = 12 + scaler.scale(14) * 4;
+    return LayoutBuilder(
+      builder: (context, constraints) => _table(
+        width: width,
+        height: height,
+        // Leaves room for the columns, also with large text.
+        nameWidth: math.min(width, constraints.maxWidth * 0.4),
       ),
     );
+  }
+
+  Widget _table({
+    required double width,
+    required double height,
+    required double nameWidth,
+  }) {
     return Row(
       crossAxisAlignment: .start,
       children: [
@@ -125,7 +211,12 @@ class _MatchupTable extends StatelessWidget {
         Column(
           children: [
             SizedBox(height: height),
-            for (var row = 0; row < ranking.length; row++) place(row),
+            for (final label in labels)
+              SizedBox(
+                width: nameWidth,
+                height: height,
+                child: _LeaderName(label: label, align: .start),
+              ),
           ],
         ),
         Expanded(
@@ -136,10 +227,11 @@ class _MatchupTable extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    for (var column = 0; column < ranking.length; column++)
+                    for (final label in labels)
                       SizedBox(
                         width: width,
-                        child: Center(child: place(column)),
+                        height: height,
+                        child: _LeaderName(label: label, align: .center),
                       ),
                   ],
                 ),
@@ -162,9 +254,7 @@ class _MatchupTable extends StatelessWidget {
                                         '${report.decks[deck].deck.name} '
                                         'against '
                                         '${report.decks[opponent].deck.name}',
-                                    winRate: report
-                                        .matchup(deck, opponent)
-                                        .winRate,
+                                    record: report.matchup(deck, opponent),
                                     isOpen: open == (deck, opponent),
                                     onPressed: () => onOpen((deck, opponent)),
                                   ),
@@ -177,6 +267,45 @@ class _MatchupTable extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The heading of a row or a column. The fields say it to screen readers.
+class _LeaderName extends StatelessWidget {
+  const _LeaderName({required this.label, required this.align});
+
+  final _LeaderLabel label;
+  final TextAlign align;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = context.texts;
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const .symmetric(horizontal: 4),
+        child: Column(
+          mainAxisAlignment: .center,
+          crossAxisAlignment: .stretch,
+          children: [
+            if (label.set.isNotEmpty)
+              Text(
+                label.set,
+                style: texts.tiny,
+                textAlign: align,
+                maxLines: 1,
+                overflow: .ellipsis,
+              ),
+            Text(
+              label.name,
+              style: texts.tiny.copyWith(color: texts.color, fontWeight: .w700),
+              textAlign: align,
+              maxLines: 2,
+              overflow: .ellipsis,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -196,20 +325,24 @@ class _Mirror extends StatelessWidget {
 class _Cell extends StatelessWidget {
   const _Cell({
     required this.label,
-    required this.winRate,
+    required this.record,
     required this.isOpen,
     required this.onPressed,
     super.key,
   });
 
   final String label;
-  final double winRate;
+  final MatchupRecord record;
   final bool isOpen;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final texts = context.texts;
+    final winRate = record.winRate;
+    final first = percentOrDash(record.winRateGoingFirst);
+    final second = percentOrDash(record.winRateGoingSecond);
     final (ground, ink) = switch (winRate) {
       >= 0.55 => (colors.leafSoft, colors.onLeafSoft),
       <= 0.45 => (colors.dangerSoft, colors.onDangerSoft),
@@ -225,11 +358,21 @@ class _Cell extends StatelessWidget {
           borderRadius: .circular(6),
           border: isOpen ? .all(color: colors.brand, width: 2) : null,
         ),
-        child: Center(
-          child: Text(
-            percent(winRate),
-            semanticsLabel: '$label: ${percent(winRate)}',
-            style: context.texts.label.copyWith(color: ink),
+        child: Semantics(
+          label:
+              '$label: ${percent(winRate)}, going first $first, '
+              'going second $second',
+          excludeSemantics: true,
+          child: Column(
+            mainAxisAlignment: .center,
+            children: [
+              Text(
+                percent(winRate),
+                style: texts.label.copyWith(color: ink, fontWeight: .w700),
+              ),
+              Text('1st $first', style: texts.tiny.copyWith(color: ink)),
+              Text('2nd $second', style: texts.tiny.copyWith(color: ink)),
+            ],
           ),
         ),
       ),
@@ -243,16 +386,13 @@ class _MatchupDetails extends StatelessWidget {
   final MetaReport report;
   final (int, int) matchup;
 
-  static double _share(int wins, int losses) =>
-      wins + losses == 0 ? 0.5 : wins / (wins + losses);
-
   @override
   Widget build(BuildContext context) {
     final (deck, opponent) = matchup;
     final record = report.matchup(deck, opponent);
     final (:low, :high) = record.winRateRange;
-    final first = _share(record.winsGoingFirst, record.lossesGoingFirst);
-    final second = _share(record.winsGoingSecond, record.lossesGoingSecond);
+    final first = percentOrDash(record.winRateGoingFirst);
+    final second = percentOrDash(record.winRateGoingSecond);
     return Column(
       key: const ValueKey('corsair_meta_matchup'),
       crossAxisAlignment: .stretch,
@@ -269,7 +409,7 @@ class _MatchupDetails extends StatelessWidget {
           '${percent(high)}.',
         ),
         Text(
-          '${percent(first)} when it goes first, ${percent(second)} when it '
+          '$first when it goes first, $second when it '
           'goes second. A match takes ${record.averageTurns.round()} turns.',
         ),
       ],
