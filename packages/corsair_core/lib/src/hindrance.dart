@@ -81,6 +81,9 @@ class const Hindrance(
   /// the turn of its player is still so in the next one, when all of the
   /// opponent's cards are active again.
   int _exposed(CardInstance card) {
+    if (catalog.require(card.cardId).type != .character) {
+      return 0;
+    }
     final power = state.effectivePower(owner, card, catalog);
     final board = state.boardOf(owner.opponent);
     final isBeatable = [board.leader, ...board.characters].any(
