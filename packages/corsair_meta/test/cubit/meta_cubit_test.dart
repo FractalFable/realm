@@ -109,6 +109,31 @@ void main() {
     expect(states.where((s) => s.job is MetaSimulating).length, lessThan(20));
   });
 
+  test('strong players plan their turns', () async {
+    Future<MetaReport> play(MetaPlayers players) async {
+      final cubit = build()
+        ..setGamesPerMatchup(50)
+        ..setIncluded('tides', isIncluded: false)
+        ..setPlayers(players);
+      final run = cubit.simulate();
+      cubit.setPlayers(.quick);
+      expect(cubit.state.players, players, reason: 'it is running');
+      await run;
+      final report = cubit.state.report!;
+      cubit.reset();
+      expect(cubit.state.players, players);
+      return report;
+    }
+
+    final quick = await play(.quick);
+    final strong = await play(.strong);
+    expect(strong.gamesPlayed, 50);
+    expect(
+      strong.matchup(0, 1).totalTurns,
+      isNot(quick.matchup(0, 1).totalTurns),
+    );
+  });
+
   test('stopping keeps the matchups so far, and a new run is not mixed '
       'with the old one', () async {
     final cubit = build()..setGamesPerMatchup(1000);

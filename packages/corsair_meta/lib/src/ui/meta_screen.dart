@@ -165,6 +165,24 @@ class _Simulation extends StatelessWidget {
           selected: state.gamesPerMatchup,
           onSelected: state.isRunning ? null : cubit.setGamesPerMatchup,
         ),
+        Text(
+          'How well both sides play. Strong players plan their turns, which '
+          'takes several times as long.',
+          style: context.texts.label,
+        ),
+        RealmSegments<MetaPlayers>(
+          segments: [
+            for (final players in MetaPlayers.values)
+              RealmSegment(
+                value: players,
+                key: ValueKey('corsair_meta_players_${players.name}'),
+                identifier: 'corsair_meta_players_${players.name}',
+                child: Text(players.label),
+              ),
+          ],
+          selected: state.players,
+          onSelected: state.isRunning ? null : cubit.setPlayers,
+        ),
         if (state.hasFailed)
           Semantics(
             liveRegion: true,

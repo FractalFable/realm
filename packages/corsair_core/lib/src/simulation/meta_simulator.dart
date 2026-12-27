@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 import '../card_catalog.dart';
 import '../deck.dart';
 import '../game_state.dart';
+import '../planning_bot.dart';
 import '../solo_bot.dart';
 import 'match_simulation.dart';
 
@@ -204,6 +205,7 @@ class MetaSimulator {
     required List<MetaDeck> decks,
     this.gamesPerMatchup = 200,
     this.difficulty = .tactical,
+    this.effort = const PlanningEffort(),
     this.seed = 1,
     GameFormat? format,
   }) : decks = List.unmodifiable(decks) {
@@ -224,13 +226,20 @@ class MetaSimulator {
   final List<MetaDeck> decks;
   final int gamesPerMatchup;
   final BotDifficulty difficulty;
+
+  /// How long the bots think at [BotDifficulty.planning].
+  final PlanningEffort effort;
   final int seed;
 
   /// Plays the matches one pair at a time and gives the report so far after
   /// each. The caller sets the pace, and stops by not asking for more.
   ///
   /// All matchups advance together, so an early report is rough but complete.
-  Iterable<MetaReport> run() sync* {
+  Iterable<MetaReport> run() => steps().nonNulls;
+
+  /// Like [run], with `null` after every move, because a match of bots that
+  /// think can take long.
+  Iterable<MetaReport?> steps() sync* {
     final n = decks.length;
     final records = [
       for (var i = 0; i < n; i++) List.filled(n, const MatchupRecord()),
@@ -238,14 +247,24 @@ class MetaSimulator {
     for (var round = 0; round < gamesPerMatchup ~/ 2; round++) {
       for (var i = 0; i < n; i++) {
         for (var j = i + 1; j < n; j++) {
-          final record = playPair(
-            catalog,
-            deck: decks[i].deck,
-            opponent: decks[j].deck,
-            seed: simulationSeed(seed, round * n * n + i * n + j),
-            difficulty: difficulty,
-            record: records[i][j],
-          );
+          var record = records[i][j];
+          for (final isFirst in const [true, false]) {
+            final (first, second) = isFirst ? (i, j) : (j, i);
+            for (final match in simulateMatchSteps(
+              catalog,
+              first: decks[first].deck,
+              second: decks[second].deck,
+              seed: simulationSeed(seed, round * n * n + i * n + j),
+              difficulty: difficulty,
+              effort: effort,
+            )) {
+              if (match == null) {
+                yield null;
+              } else {
+                record = record.add(match, wentFirst: isFirst);
+              }
+            }
+          }
           records[i][j] = record;
           records[j][i] = record.reversed;
           yield MetaReport(

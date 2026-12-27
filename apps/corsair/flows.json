@@ -317,6 +317,8 @@
         "--tap",
         "corsair_meta_games_50",
         "--tap",
+        "corsair_meta_players_strong",
+        "--tap",
         "corsair_meta_simulate",
         "--expect",
         "Results",

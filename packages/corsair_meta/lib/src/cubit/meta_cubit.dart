@@ -79,7 +79,11 @@ class MetaCubit extends Cubit<MetaState> {
   void reset() {
     _run++;
     emit(
-      MetaState(gamesPerMatchup: state.gamesPerMatchup, effort: state.effort),
+      MetaState(
+        gamesPerMatchup: state.gamesPerMatchup,
+        players: state.players,
+        effort: state.effort,
+      ),
     );
   }
 
@@ -110,6 +114,12 @@ class MetaCubit extends Cubit<MetaState> {
     }
   }
 
+  void setPlayers(MetaPlayers players) {
+    if (!state.isRunning) {
+      emit(state.copyWith(players: players));
+    }
+  }
+
   void setEffort(MetaEffort effort) {
     if (!state.isRunning) {
       emit(state.copyWith(effort: effort));
@@ -136,8 +146,11 @@ class MetaCubit extends Cubit<MetaState> {
         catalog: catalog,
         decks: decks,
         gamesPerMatchup: state.gamesPerMatchup,
+        difficulty: state.players.difficulty,
+        // More guesses take much longer and hardly play better.
+        effort: const PlanningEffort(guesses: 1),
         seed: _newSeed(),
-      ).run(),
+      ).steps(),
       (report, timeLeft) => state.copyWith(
         report: () => report,
         job: MetaSimulating(
@@ -280,10 +293,10 @@ class MetaCubit extends Cubit<MetaState> {
   }
 
   /// Does [steps] a few milliseconds at a time, but at least one, and lets the
-  /// app draw and react in between. A step is two matches, about 50 ms in a
-  /// browser.
-  Future<void> _drive<T>(
-    Iterable<T> Function() steps,
+  /// app draw and react in between. A step is `null` if there is nothing to
+  /// [show] yet.
+  Future<void> _drive<T extends Object>(
+    Iterable<T?> Function() steps,
     MetaState Function(T step, Duration? Function(int done, int total) timeLeft)
     show, {
     required MetaJob first,
@@ -320,9 +333,11 @@ class MetaCubit extends Cubit<MetaState> {
           if (!hasMore) {
             break;
           }
-          last = iterator.current;
-          if (isImportant?.call(iterator.current) ?? false) {
-            emit(show(iterator.current, timeLeft));
+          if (iterator.current case final T step) {
+            last = step;
+            if (isImportant?.call(step) ?? false) {
+              emit(show(step, timeLeft));
+            }
           }
         }
         if (last case final T step when hasMore) {

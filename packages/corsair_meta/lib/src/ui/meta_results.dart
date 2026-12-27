@@ -39,10 +39,21 @@ class _MetaResultsState extends State<MetaResults> {
     return '${shortLeaderName(leader.name)} (${leader.printedId})';
   }
 
+  /// How often people win with the Leader of [deck] against that of [opponent].
+  RealRecord? _realOf(int deck, int opponent) =>
+      widget.catalog.manifest.results?.matchup(
+        widget.report.decks[deck].deck.leaderId,
+        widget.report.decks[opponent].deck.leaderId,
+      );
+
   @override
   Widget build(BuildContext context) {
     final report = widget.report;
     final ranking = report.ranking;
+    final source = widget.catalog.manifest.results?.source;
+    final hasReal =
+        source != null &&
+        ranking.any((a) => ranking.any((b) => a != b && _realOf(a, b) != null));
     final leaders = [for (final deck in ranking) _leaderOf(deck)];
     // Decks with the same Leader also show their place in the ranking.
     final isShared = [
@@ -94,10 +105,18 @@ class _MetaResultsState extends State<MetaResults> {
                     'their number from the list above.' : ''}',
           style: context.texts.small,
         ),
+        if (hasReal)
+          Text(
+            '“Real” is how often people win with that Leader against the '
+            'other, with all kinds of decks. Trust it more than the computer. '
+            '$source',
+            style: context.texts.small,
+          ),
         // Without its headings, copied numbers say nothing.
         SelectionContainer.disabled(
           child: _MatchupTable(
             report: report,
+            realOf: hasReal ? _realOf : null,
             ranking: ranking,
             labels: labels,
             open: open,
@@ -107,7 +126,11 @@ class _MetaResultsState extends State<MetaResults> {
         if (open != null)
           Semantics(
             liveRegion: true,
-            child: _MatchupDetails(report: report, matchup: open),
+            child: _MatchupDetails(
+              report: report,
+              matchup: open,
+              real: _realOf(open.$1, open.$2),
+            ),
           ),
       ],
     );
@@ -179,6 +202,7 @@ class _RankingRow extends StatelessWidget {
 class _MatchupTable extends StatelessWidget {
   const _MatchupTable({
     required this.report,
+    required this.realOf,
     required this.ranking,
     required this.labels,
     required this.open,
@@ -186,6 +210,9 @@ class _MatchupTable extends StatelessWidget {
   });
 
   final MetaReport report;
+
+  /// Results of people, or `null` if there are none for these decks.
+  final RealRecord? Function(int deck, int opponent)? realOf;
   final List<int> ranking;
 
   /// Names of the decks, in the order of [ranking].
@@ -197,8 +224,8 @@ class _MatchupTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
     final width = 8 + scaler.scale(14) * 6;
-    // Three lines of text.
-    final height = 12 + scaler.scale(14) * 4;
+    // Three lines of text, or four.
+    final height = 12 + scaler.scale(14) * (realOf == null ? 4 : 5);
     return LayoutBuilder(
       builder: (context, constraints) => _table(
         width: width,
@@ -265,6 +292,7 @@ class _MatchupTable extends StatelessWidget {
                                         'against '
                                         '${report.decks[opponent].deck.name}',
                                     record: report.matchup(deck, opponent),
+                                    real: realOf?.call(deck, opponent),
                                     isOpen: open == (deck, opponent),
                                     onPressed: () => onOpen((deck, opponent)),
                                   ),
@@ -336,6 +364,7 @@ class _Cell extends StatelessWidget {
   const _Cell({
     required this.label,
     required this.record,
+    required this.real,
     required this.isOpen,
     required this.onPressed,
     super.key,
@@ -343,6 +372,7 @@ class _Cell extends StatelessWidget {
 
   final String label;
   final MatchupRecord record;
+  final RealRecord? real;
   final bool isOpen;
   final VoidCallback onPressed;
 
@@ -351,6 +381,7 @@ class _Cell extends StatelessWidget {
     final colors = context.colors;
     final texts = context.texts;
     final winRate = record.winRate;
+    final real = this.real;
     final first = percentOrDash(record.winRateGoingFirst);
     final second = percentOrDash(record.winRateGoingSecond);
     final (ground, ink) = switch (winRate) {
@@ -371,7 +402,8 @@ class _Cell extends StatelessWidget {
         child: Semantics(
           label:
               '$label: ${percent(winRate)}, going first $first, '
-              'going second $second',
+              'going second $second'
+              '${real == null ? '' : ', real ${percent(real.winRate)}'}',
           excludeSemantics: true,
           child: Column(
             mainAxisAlignment: .center,
@@ -382,6 +414,11 @@ class _Cell extends StatelessWidget {
               ),
               Text('1st $first', style: texts.tiny.copyWith(color: ink)),
               Text('2nd $second', style: texts.tiny.copyWith(color: ink)),
+              if (real != null)
+                Text(
+                  'Real ${percent(real.winRate)}',
+                  style: texts.tiny.copyWith(color: ink, fontWeight: .w700),
+                ),
             ],
           ),
         ),
@@ -391,10 +428,15 @@ class _Cell extends StatelessWidget {
 }
 
 class _MatchupDetails extends StatelessWidget {
-  const _MatchupDetails({required this.report, required this.matchup});
+  const _MatchupDetails({
+    required this.report,
+    required this.matchup,
+    required this.real,
+  });
 
   final MetaReport report;
   final (int, int) matchup;
+  final RealRecord? real;
 
   @override
   Widget build(BuildContext context) {
@@ -414,14 +456,19 @@ class _MatchupDetails extends StatelessWidget {
           style: context.texts.name,
         ),
         Text(
-          'Wins ${percent(record.winRate)} of ${record.games} matches. The '
-          'real rate is most likely between ${percent(low)} and '
-          '${percent(high)}.',
+          'Wins ${percent(record.winRate)} of ${record.games} matches. With '
+          'many more, the computer would most likely win between '
+          '${percent(low)} and ${percent(high)}.',
         ),
         Text(
           '$first when it goes first, $second when it '
           'goes second. A match takes ${record.averageTurns.round()} turns.',
         ),
+        if (real case (:final winRate, :final matches))
+          Text(
+            'People win ${percent(winRate)} of $matches real matches between '
+            'these Leaders.',
+          ),
       ],
     );
   }

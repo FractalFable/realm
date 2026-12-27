@@ -118,10 +118,11 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
 
 - **Meta simulator (`src/simulation/`)**: bots play both seats, `tactical` unless told otherwise. The statistics show how decks do when that bot plays them, so a deck that needs long plans may do better with people.
   - `simulateMatch` plays one match with a fixed turn order. Take seeds from `simulationSeed`, because neighboring seeds shuffle alike.
-  - `MetaSimulator` plays each pair of decks, half of the matches with each deck going first. `MetaReport` has the matchups (`MatchupRecord`, with a 95% range) and the win rate against the whole meta by each deck's `weight`.
+  - `MetaSimulator` plays each pair of decks, half of the matches with each deck going first. `MetaReport` has the matchups (`MatchupRecord`, with a 95% range) and the win rate against the whole meta by each deck's `weight`. `steps()` also gives `null` after every move, so that the app stays responsive.
+  - A pack can bring `bot` (`PlanningWeights` for its cards, which `planning` then uses) and `results` (`RealResults`: win rates of people by Leader, as `{source, matchups: [[leader, opponent, percent, matches]]}`, each pair once). The Meta screen shows those beside the simulated ones. They never change a simulation.
   - `DeckImprover` swaps cards of one deck, but never its Leader. Swaps compete in the same matches, and the winner must lead by more than luck. New matches then compare the first and the last deck. If they do not confirm the gain, the deck stays as it was.
   - `MetaEvolution` lets all decks of a meta improve in turn, also against their own last list, because a popular deck often meets itself.
-  - All of them are lazy iterables that do a pair of matches per step (about 20 ms), so a caller can show progress, give the browser time to draw, or stop. `MetaCubit` (`corsair_meta`, `/meta`) does that on the UI thread, at about 25 ms per match in Chrome.
+  - All of them are lazy iterables that do a pair of matches per step (about 20 ms, or one move in `MetaSimulator.steps()`), so a caller can show progress, give the browser time to draw, or stop. `MetaCubit` (`corsair_meta`, `/meta`) does that on the UI thread, at about 25 ms per match in Chrome.
 
 ## 2. Packs, Formats & Deck Tools
 

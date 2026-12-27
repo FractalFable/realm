@@ -25,6 +25,17 @@ class const MetaCandidate({
       );
 }
 
+/// How well both sides play in a simulation.
+enum MetaPlayers {
+  quick('Quick', .tactical),
+  strong('Strong', .planning);
+
+  const MetaPlayers(this.label, this.difficulty);
+
+  final String label;
+  final BotDifficulty difficulty;
+}
+
 /// How long decks look for improvements.
 enum MetaEffort {
   quick('Quick', ImproverEffort(rounds: 6, pairsPerSwap: 80, finalPairs: 150)),
@@ -116,6 +127,7 @@ class MetaState {
   MetaState({
     List<MetaCandidate> decks = const [],
     this.gamesPerMatchup = 200,
+    this.players = .quick,
     this.effort = .quick,
     this.job = const MetaIdle(),
     this.report,
@@ -127,6 +139,9 @@ class MetaState {
   /// The decks to choose from.
   final List<MetaCandidate> decks;
   final int gamesPerMatchup;
+
+  /// Who plays the next simulation.
+  final MetaPlayers players;
   final MetaEffort effort;
   final MetaJob job;
 
@@ -158,6 +173,7 @@ class MetaState {
   MetaState copyWith({
     List<MetaCandidate>? decks,
     int? gamesPerMatchup,
+    MetaPlayers? players,
     MetaEffort? effort,
     MetaJob? job,
     MetaReport? Function()? report,
@@ -166,6 +182,7 @@ class MetaState {
   }) => MetaState(
     decks: decks ?? this.decks,
     gamesPerMatchup: gamesPerMatchup ?? this.gamesPerMatchup,
+    players: players ?? this.players,
     effort: effort ?? this.effort,
     job: job ?? this.job,
     report: report == null ? this.report : report(),
