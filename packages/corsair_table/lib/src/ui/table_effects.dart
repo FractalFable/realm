@@ -53,6 +53,9 @@ final class const CardMoved({
 
   /// Whether it was face down before.
   final bool turnsUp = false,
+
+  /// Whether it went from a deck to a hand.
+  final bool isDrawn = false,
 }) extends TableEffect;
 
 /// Energy was attached to a card.
@@ -88,6 +91,49 @@ bool goesOnFrom(TableActive before, TableActive after) {
           : to.sequence > from.sequence);
 }
 
+/// Whether [table] is a match in which nobody has had a turn. The bot can have
+/// chosen who begins before the table is seen, so the hands may be there.
+bool isBeforeFirstTurn(TableActive table) =>
+    table.mode != .replay &&
+    switch (table.projectedState.phase) {
+      .chooseTurnOrder || .mulligan => true,
+      _ => false,
+    };
+
+/// Who put back an opening hand for a new one between [before] and [after].
+Set<PlayerSeat> newHandsBetween(
+  ProjectedGameState before,
+  ProjectedGameState after,
+) => {
+  for (final entry in after.log.skip(before.log.length))
+    // Only the words say it.
+    if (entry.type == 'mulligan' && !entry.message.contains('kept the'))
+      ?entry.actor,
+};
+
+/// How the hands came to a table that opens with them.
+List<TableEffect> openingEffects(ProjectedGameState state) => [
+  for (final seat in PlayerSeat.values) ..._handOf(state.boardOf(seat)),
+];
+
+Iterable<CardMoved> _handOf(ProjectedPlayerBoard board) =>
+    switch (board.visibleHand) {
+      final hand? => hand.map((card) => _drawn(board.seat, card)),
+      null => Iterable.generate(
+        board.handCount,
+        (_) => _drawn(board.seat, null),
+      ),
+    };
+
+CardMoved _drawn(PlayerSeat seat, CardInstance? card) => CardMoved(
+  seat: seat,
+  from: .deck(seat),
+  to: card == null ? .hand(seat) : .card(card.instanceId),
+  card: card,
+  turnsUp: card != null,
+  isDrawn: true,
+);
+
 /// What happened between [before] and [after], in the order to show it.
 List<TableEffect> tableEffectsBetween(
   ProjectedGameState before,
@@ -95,12 +141,15 @@ List<TableEffect> tableEffectsBetween(
 ) => [
   ?_blowBetween(before, after),
   for (final seat in PlayerSeat.values)
-    ..._movesOf(
-      before.boardOf(seat),
-      after.boardOf(seat),
-      asked: before.pendingPrompt,
-      damaged: before.battle?.step == .damage,
-    ),
+    if (newHandsBetween(before, after).contains(seat))
+      ..._handOf(after.boardOf(seat))
+    else
+      ..._movesOf(
+        before.boardOf(seat),
+        after.boardOf(seat),
+        asked: before.pendingPrompt,
+        damaged: before.battle?.step == .damage,
+      ),
   if (!after.isGameOver)
     if (before.activePlayer != after.activePlayer)
       TurnPassed(after.activePlayer)
@@ -249,13 +298,16 @@ Iterable<TableEffect> _movesOf(
   if (after.visibleHand case final hand?) {
     for (final card in hand) {
       if (wasInHand.contains(card.instanceId)) continue;
-      yield CardMoved(
-        seat: seat,
-        from: origin(card.instanceId),
-        to: .card(card.instanceId),
-        card: card,
-        turnsUp: true,
-      );
+      final from = origin(card.instanceId);
+      yield from == TablePlace.deck(seat)
+          ? _drawn(seat, card)
+          : CardMoved(
+              seat: seat,
+              from: from,
+              to: .card(card.instanceId),
+              card: card,
+              turnsUp: true,
+            );
     }
     return;
   }
@@ -268,12 +320,9 @@ Iterable<TableEffect> _movesOf(
   final taken = wasLife.difference(stillLife).difference(shown).length;
   final drawn = before.deckCount - after.deckCount;
   for (var i = 0; i < math.min(gained, taken + drawn); i++) {
-    yield CardMoved(
-      seat: seat,
-      from: i < taken ? .life(seat) : .deck(seat),
-      to: .hand(seat),
-      card: null,
-    );
+    yield i < taken
+        ? CardMoved(seat: seat, from: .life(seat), to: .hand(seat), card: null)
+        : _drawn(seat, null);
   }
 }
 
@@ -283,6 +332,11 @@ class const TableEffects({
   required final TableActive active,
   required final CardCatalog catalog,
   required final Widget child,
+
+  /// Called when a card leaves a deck for a hand, so that it is heard when it
+  /// is seen, however many there are. Called once for two that leave together,
+  /// and for all that are simply there.
+  final VoidCallback? onDraw,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -296,6 +350,29 @@ class _TableEffectsState extends State<TableEffects> {
 
   /// Cards that are still on their way to where they already are.
   Set<TablePlace> _arriving = const {};
+
+  /// Cards that are drawn after a shuffle wait until it has been heard.
+  static const _shuffling = Duration(milliseconds: 800);
+
+  bool _hasOpened = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_hasOpened) return;
+    _hasOpened = true;
+    if (isBeforeFirstTurn(widget.active)) _showOpening();
+  }
+
+  void _showOpening() {
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    _showSoon(
+      openingEffects(widget.active.projectedState),
+      const {},
+      firstDraw: _shuffling,
+      onDraw: widget.onDraw,
+    );
+  }
 
   @override
   void dispose() {
@@ -331,14 +408,26 @@ class _TableEffectsState extends State<TableEffects> {
     super.didUpdateWidget(oldWidget);
     final before = oldWidget.active;
     final after = widget.active;
-    if (MediaQuery.disableAnimationsOf(context) || !goesOnFrom(before, after)) {
+    if (before.projectedState.matchId != after.projectedState.matchId) {
+      if (isBeforeFirstTurn(after)) _showOpening();
       return;
     }
+    if (!goesOnFrom(before, after)) return;
     final effects = tableEffectsBetween(
       before.projectedState,
       after.projectedState,
     );
-    if (effects.isEmpty) return;
+    final isNewHand = newHandsBetween(
+      before.projectedState,
+      after.projectedState,
+    ).isNotEmpty;
+    // What was missed while the connection was gone is over.
+    final onDraw = before.reconnecting ? null : widget.onDraw;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      // A new hand is heard as a shuffle.
+      if (!isNewHand && effects.any(_isDrawn)) onDraw?.call();
+      return;
+    }
     // The places as they are before this update, and those that are new after.
     final places = {
       for (final effect in effects)
@@ -357,6 +446,25 @@ class _TableEffectsState extends State<TableEffects> {
       for (final seat in PlayerSeat.values)
         TablePlace.life(seat): ?_rectOf(.life(seat)),
     };
+    _showSoon(
+      effects,
+      rects,
+      firstDraw: isNewHand ? _shuffling : .zero,
+      onDraw: onDraw,
+    );
+  }
+
+  static bool _isDrawn(TableEffect effect) =>
+      effect is CardMoved && effect.isDrawn;
+
+  /// Starts [effects] when the places to which they go are there.
+  void _showSoon(
+    List<TableEffect> effects,
+    Map<TablePlace, Rect> before, {
+    required Duration firstDraw,
+    required VoidCallback? onDraw,
+  }) {
+    if (effects.isEmpty) return;
     _arriving = {
       ..._arriving,
       for (final effect in effects)
@@ -364,15 +472,32 @@ class _TableEffectsState extends State<TableEffects> {
     };
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      setState(() => _start(effects, rects));
+      setState(() => _start(effects, before, firstDraw, onDraw));
     });
   }
 
-  void _start(List<TableEffect> effects, Map<TablePlace, Rect> before) {
+  void _start(
+    List<TableEffect> effects,
+    Map<TablePlace, Rect> before,
+    Duration firstDraw,
+    VoidCallback? onDraw,
+  ) {
+    // A hand that was put back while it was dealt.
+    _running.removeWhere(
+      (widget) =>
+          widget is _Flight &&
+          widget.move.isDrawn &&
+          widget.move.to.isCard &&
+          !_anchors.containsKey(widget.move.to),
+    );
     // The blow comes first, and then what follows from it.
     var delay = effects.any((effect) => effect is AttackEnded)
         ? const Duration(milliseconds: 180)
         : Duration.zero;
+    // Both players draw at the same time.
+    final draws = <PlayerSeat, Duration>{};
+    final heard = <Duration>{};
+    var isThereAtOnce = false;
     final shown = <TablePlace>{};
     // The boards move when the banner between them gets lower or higher, and
     // take with them the place that a card has just left.
@@ -391,20 +516,31 @@ class _TableEffectsState extends State<TableEffects> {
               ? onBoard(seat, from)
               : before[from] ?? _rectOf(from);
           final end = _rectOf(to) ?? before[to];
-          if (start == null || end == null) continue;
+          if (start == null || end == null) {
+            if (effect.isDrawn) isThereAtOnce = true;
+            continue;
+          }
           shown.add(to);
+          final leaves = effect.isDrawn
+              ? draws[seat] ?? delay + firstDraw
+              : delay;
           final flight = _Flight(
             key: UniqueKey(),
             move: effect,
             from: start,
             to: end,
-            delay: delay,
+            delay: leaves,
+            onStart: effect.isDrawn && heard.add(leaves) ? onDraw : null,
             definition: widget.catalog[effect.card?.cardId ?? ''],
             words: widget.catalog.words,
             onDone: _onDone,
           );
           _running.add(flight);
-          delay += const Duration(milliseconds: 70);
+          if (effect.isDrawn) {
+            draws[seat] = leaves + const Duration(milliseconds: 90);
+          } else {
+            delay += const Duration(milliseconds: 70);
+          }
         case EnergyAttached(:final seat, :final to):
           final start = before[TablePlace.energy(seat)];
           final end = _rectOf(to);
@@ -444,6 +580,7 @@ class _TableEffectsState extends State<TableEffects> {
           );
       }
     }
+    if (isThereAtOnce) onDraw?.call();
     // Where nothing can be seen to move, the card is simply there.
     _arriving = {
       for (final place in _arriving)
@@ -608,6 +745,9 @@ class const _Once({
   required final VoidCallback onDone,
   required final Widget Function(BuildContext context, double t) builder,
   final Duration delay = Duration.zero,
+
+  /// Called when the delay is over.
+  final VoidCallback? onStart,
 }) extends StatefulWidget {
   @override
   State<_Once> createState() => _OnceState();
@@ -619,14 +759,28 @@ class _OnceState extends State<_Once> with SingleTickerProviderStateMixin {
     duration: widget.delay + widget.duration,
   );
 
+  bool _hasStarted = false;
+
   @override
   void initState() {
     super.initState();
-    _controller.addStatusListener((status) {
-      if (status.isCompleted) widget.onDone();
-    });
-    _controller.forward();
+    _controller
+      ..addListener(_startWhenDue)
+      ..addStatusListener((status) {
+        if (status.isCompleted) widget.onDone();
+      })
+      ..forward();
   }
+
+  void _startWhenDue() {
+    if (_hasStarted || _controller.value < _start) return;
+    _hasStarted = true;
+    widget.onStart?.call();
+  }
+
+  /// The part of the whole time that is the delay.
+  double get _start =>
+      widget.delay.inMicroseconds / _controller.duration!.inMicroseconds;
 
   @override
   void dispose() {
@@ -637,14 +791,10 @@ class _OnceState extends State<_Once> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _controller,
-    builder: (context, _) {
-      final total = _controller.duration!.inMicroseconds;
-      final start = widget.delay.inMicroseconds / total;
-      return widget.builder(
-        context,
-        ((_controller.value - start) / (1 - start)).clamp(0, 1),
-      );
-    },
+    builder: (context, _) => widget.builder(
+      context,
+      ((_controller.value - _start) / (1 - _start)).clamp(0, 1),
+    ),
   );
 }
 
@@ -664,6 +814,7 @@ class const _Flight({
   required final CardDefinition? definition,
   required final GameWords words,
   required final ValueChanged<Widget> onDone,
+  required final VoidCallback? onStart,
   super.key,
 }) extends StatelessWidget {
   /// The width of a card that is as large as it can be in [place].
@@ -700,6 +851,7 @@ class const _Flight({
     final danger = context.colors.danger;
     return _Once(
       delay: delay,
+      onStart: onStart,
       duration: Duration(
         milliseconds: switch (move.style) {
           .plain => 340,

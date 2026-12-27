@@ -21,6 +21,9 @@ final class _Heard implements SoundOutput {
   final List<bool> stops = [];
 
   @override
+  void prepare() {}
+
+  @override
   void stop({bool onlyWaiting = false}) => stops.add(onlyWaiting);
 
   List<TableSound> get sounds => [for (final (sound, _) in all) sound];
@@ -192,14 +195,7 @@ void main() {
     }
     expect(
       all,
-      containsAll(<TableSound>[
-        .draw,
-        .hit,
-        .fendedOff,
-        .damage,
-        .knockOut,
-        .ability,
-      ]),
+      containsAll(<TableSound>[.hit, .fendedOff, .damage, .knockOut, .ability]),
     );
   });
 
@@ -279,26 +275,6 @@ void main() {
     expect(tableSoundsBetween(from, to.copyWith(replayStep: 3)), isEmpty);
   });
 
-  test('cards that are drawn at once are heard one by one, up to five', () {
-    final asked = step(created(), const ChooseTurnOrderAction(goFirst: true));
-    final board = asked.p1;
-    final more = asked.copyWith(
-      sequence: asked.sequence + 1,
-      p1: board.copyWith(
-        hand: [...board.hand, ...board.deck.take(7)],
-        deck: board.deck.skip(7).toList(),
-      ),
-    );
-    for (final view in ViewerRole.values) {
-      final sounds = tableSoundsBetween(
-        table(asked, view: view),
-        table(more, view: view),
-      );
-      expect(sounds.map((s) => s.sound), List.filled(5, TableSound.draw));
-      expect({for (final sound in sounds) sound.after}, hasLength(5));
-    }
-  });
-
   test('a reaction of the other player is heard, an own one is not', () {
     final state = table(created());
     TableActive after(PlayerSeat seat) =>
@@ -358,6 +334,219 @@ void main() {
         ..volume = 5
         ..play(.damage);
       expect(output.all, [(TableSound.damage, 1.0), (TableSound.damage, 0.25)]);
+    });
+  });
+
+  group('a card is heard as it leaves the deck', () {
+    late _Heard output;
+    late TableActive shown;
+    late TableCubit cubit;
+
+    /// The table gets a new state just after the first of the two frames.
+    Future<void> show(WidgetTester tester, TableActive next) async {
+      cubit.emit(shown = next);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Future<void> open(
+      WidgetTester tester,
+      TableActive first, {
+      bool disableAnimations = false,
+    }) async {
+      output = _Heard();
+      final sounds = GameSounds(MemoryAppStorage(), output: output);
+      addTearDown(sounds.dispose);
+      cubit = TableCubit(catalog: catalog);
+      addTearDown(cubit.close);
+      cubit.emit(shown = first);
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        SoundScope(
+          sounds: sounds,
+          child: RealmApp(
+            title: 'Example Realm',
+            branding: AppBranding(
+              name: 'Example Venue',
+              primaryColorArgb: 0xFF6B2D5C,
+            ),
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(disableAnimations: disableAnimations),
+                child: BlocProvider.value(
+                  value: cubit,
+                  child: const GameTableScreen(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    int drawn() => output.sounds.where((sound) => sound == .draw).length;
+
+    /// How many cards of the hand have arrived.
+    int inHand(WidgetTester tester) => [
+      for (final card in shown.projectedState.boardOf(.p1).visibleHand!)
+        ...tester
+            .widgetList<Opacity>(
+              find.descendant(
+                of: _key('hand_place_${card.instanceId}'),
+                matching: find.byType(Opacity),
+              ),
+            )
+            .take(1),
+    ].where((place) => place.opacity == 1).length;
+
+    /// Lets the cards come, and checks that none is there before it is heard.
+    Future<void> watch(WidgetTester tester, int before) async {
+      for (var i = 0; i < 150; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final arrived = inHand(tester) - before;
+        expect(drawn(), greaterThanOrEqualTo(arrived), reason: 'frame $i');
+      }
+    }
+
+    // The player is asked first, and so also about a new hand.
+    final start = created(seed: 2);
+    final dealt = step(start, const ChooseTurnOrderAction(goFirst: true));
+    assert(dealt.pendingPrompt?.player == .p1, 'It is the other player.');
+
+    testWidgets('when the player chose who begins', (tester) async {
+      await open(tester, table(start));
+      await tester.pumpAndSettle();
+      expect(output.sounds, [TableSound.shuffle]);
+      await show(tester, table(dealt));
+      expect((drawn(), inHand(tester)), (0, 0));
+      await watch(tester, 0);
+      expect((drawn(), inHand(tester)), (5, 5));
+    });
+
+    testWidgets('when the table opens with the hands dealt', (tester) async {
+      await open(tester, table(dealt));
+      expect(output.sounds, [TableSound.shuffle]);
+      expect(inHand(tester), 0);
+      // The deck is shuffled first.
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect((drawn(), inHand(tester)), (0, 0));
+      await watch(tester, 0);
+      expect((drawn(), inHand(tester)), (5, 5));
+    });
+
+    testWidgets('when another match starts at the same table', (tester) async {
+      await open(tester, table(start));
+      await tester.pumpAndSettle();
+      final next = engine
+          .createMatch(
+            matchId: 'again',
+            p1Deck: buildStarterDeck(.red),
+            p2Deck: buildStarterDeck(.blue),
+            seed: 8,
+          )
+          .valueOrNull!;
+      output.all.clear();
+      await show(
+        tester,
+        table(step(next, const ChooseTurnOrderAction(goFirst: false))),
+      );
+      expect(output.sounds, [TableSound.shuffle]);
+      expect(inHand(tester), 0);
+      await watch(tester, 0);
+      expect((drawn(), inHand(tester)), (5, 5));
+    });
+
+    testWidgets('when the player takes a new hand', (tester) async {
+      await open(tester, table(dealt));
+      await tester.pumpAndSettle();
+      output.all.clear();
+      await show(
+        tester,
+        table(step(dealt, const MulliganAction(keepHand: false))),
+      );
+      expect(output.sounds, [TableSound.shuffle]);
+      expect(inHand(tester), 0);
+      await watch(tester, 0);
+      expect((drawn(), inHand(tester)), (5, 5));
+    });
+
+    testWidgets('when the other player takes a new hand', (tester) async {
+      final asked = step(dealt, const MulliganAction(keepHand: true));
+      await open(tester, table(asked));
+      await tester.pumpAndSettle();
+      output.all.clear();
+      await show(
+        tester,
+        table(step(asked, const MulliganAction(keepHand: false))),
+      );
+      expect((drawn(), inHand(tester)), (0, 5));
+      await tester.pumpAndSettle();
+      expect(output.sounds.first, TableSound.shuffle);
+      expect(drawn(), 5);
+    });
+
+    testWidgets('each of many that are drawn at once', (tester) async {
+      await open(tester, table(dealt));
+      await tester.pumpAndSettle();
+      output.all.clear();
+      final board = dealt.p1;
+      await show(
+        tester,
+        table(
+          dealt.copyWith(
+            sequence: dealt.sequence + 1,
+            p1: board.copyWith(
+              hand: [...board.hand, ...board.deck.take(7)],
+              deck: board.deck.skip(7).toList(),
+            ),
+          ),
+        ),
+      );
+      await watch(tester, 5);
+      expect((drawn(), inHand(tester)), (7, 12));
+    });
+
+    testWidgets('when a turn begins', (tester) async {
+      final (before, after, _) = played(3).firstWhere(
+        (step) =>
+            step.$1.activePlayer == .p2 &&
+            step.$2.activePlayer == .p1 &&
+            step.$2.p1.hand.length == step.$1.p1.hand.length + 1,
+      );
+      await open(tester, table(before));
+      await tester.pumpAndSettle();
+      output.all.clear();
+      final had = inHand(tester);
+      await show(tester, table(after));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect((drawn(), inHand(tester)), (1, had));
+      await tester.pumpAndSettle();
+      expect((drawn(), inHand(tester)), (1, had + 1));
+    });
+
+    testWidgets('and once, where animations are off', (tester) async {
+      await open(tester, table(start), disableAnimations: true);
+      await tester.pumpAndSettle();
+      await show(tester, table(dealt));
+      await tester.pumpAndSettle();
+      expect(output.sounds, [TableSound.shuffle, TableSound.draw]);
+      expect(inHand(tester), 5);
+    });
+
+    testWidgets('but not when it was missed', (tester) async {
+      await open(
+        tester,
+        table(start, mode: .online).copyWith(reconnecting: true),
+      );
+      await tester.pump(const Duration(seconds: 3));
+      output.all.clear();
+      await show(tester, table(dealt, mode: .online));
+      await tester.pump(const Duration(seconds: 3));
+      expect(output.all, isEmpty);
     });
   });
 
@@ -452,7 +641,10 @@ void main() {
           );
           await tester.pumpAndSettle();
         }
-        expect(output.sounds, [TableSound.shuffle]);
+        expect(output.sounds, [
+          TableSound.shuffle,
+          ...List.filled(5, TableSound.draw),
+        ]);
         output.stops.clear();
         await tester.pumpWidget(const SizedBox());
         expect(output.stops, [true]);

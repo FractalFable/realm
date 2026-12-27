@@ -44,11 +44,9 @@ enum TableSound(
 /// A sound, and how long after the change it is played.
 typedef TimedSound = ({TableSound sound, Duration after});
 
-/// Cards that are drawn at once are not all heard.
-const _mostDraws = 5;
-
 /// What is heard when the table changes, at the times at which `TableEffects`
-/// shows it.
+/// shows it. It says itself when a card is drawn, because many can come one by
+/// one.
 ///
 /// Both states are what the viewer may see, so no sound tells a secret.
 List<TimedSound> tableSoundsBetween(TableActive before, TableActive after) => [
@@ -64,23 +62,15 @@ List<TimedSound> tableSoundsBetween(TableActive before, TableActive after) => [
 
 /// What is heard when a table opens with [table].
 List<TimedSound> tableSoundsAtStart(TableActive table) => [
-  if (_isBeforeFirstTurn(table)) _at(.shuffle),
+  if (isBeforeFirstTurn(table)) _at(.shuffle),
 ];
 
 TimedSound _at(TableSound sound, [int milliseconds = 0]) =>
     (sound: sound, after: Duration(milliseconds: milliseconds));
 
-/// The bot can have chosen who begins before the table is seen.
-bool _isBeforeFirstTurn(TableActive table) =>
-    table.mode != .replay &&
-    switch (table.projectedState.phase) {
-      .chooseTurnOrder || .mulligan => true,
-      _ => false,
-    };
-
 bool _isDealt(TableActive before, TableActive after) =>
     before.projectedState.matchId != after.projectedState.matchId &&
-    _isBeforeFirstTurn(after);
+    isBeforeFirstTurn(after);
 
 Iterable<TimedSound> _newReaction(TableActive before, TableActive after) sync* {
   final reaction = after.emotes[after.topSeat];
@@ -93,7 +83,10 @@ Iterable<TimedSound> _matchSounds(TableActive before, TableActive after) sync* {
   final was = before.projectedState;
   final now = after.projectedState;
   final news = now.log.skip(was.log.length).toList();
-  final kinds = {for (final entry in news) ?_soundOf(entry)};
+  final kinds = {
+    if (newHandsBetween(was, now).isNotEmpty) TableSound.shuffle,
+    for (final entry in news) ?_soundOf(entry),
+  };
 
   // The blow comes first, and then what follows from it.
   for (final sound in kinds) {
@@ -102,18 +95,13 @@ Iterable<TimedSound> _matchSounds(TableActive before, TableActive after) sync* {
 
   final effects = tableEffectsBetween(was, now);
   final wait = kinds.contains(TableSound.hit) ? 180 : 0;
-  var draws = 0;
   final others = <TableSound>{};
   for (final effect in effects) {
     switch (effect) {
-      case CardMoved(:final from, :final to, :final style, :final seat):
-        final isDraw =
-            from == TablePlace.deck(seat) &&
-            to != TablePlace.trash(seat) &&
-            !_isInPlay(now, to);
-        if (isDraw) {
-          draws++;
-        } else if (_isInPlay(now, to)) {
+      case CardMoved(isDrawn: true):
+        break;
+      case CardMoved(:final to, :final style, :final seat):
+        if (_isInPlay(now, to)) {
           others.add(.play);
         } else if (style == .shown) {
           // A Counter has a sound of its own.
@@ -134,13 +122,6 @@ Iterable<TimedSound> _matchSounds(TableActive before, TableActive after) sync* {
   }
   for (final sound in others) {
     yield _at(sound, wait);
-  }
-  final firstDraw = others.contains(TableSound.yourTurn) ? 350 : wait;
-  // A new hand is heard as a shuffle.
-  if (!kinds.contains(TableSound.shuffle)) {
-    for (var i = 0; i < draws && i < _mostDraws; i++) {
-      yield _at(.draw, firstDraw + i * 90);
-    }
   }
   if (now.isGameOver && !was.isGameOver) {
     final seat = now.viewer.seat;
@@ -167,7 +148,6 @@ TableSound? _soundOf(GameLogEntry entry) => switch (entry.type) {
   'abilityTriggered' ||
   'lifeTriggerActivated' => .ability,
   // Only the words say whether the deck was shuffled.
-  'mulligan' when !entry.message.contains('kept the') => .shuffle,
   'searchResolved' when entry.message.contains('shuffled') => .shuffle,
   _ => null,
 };
