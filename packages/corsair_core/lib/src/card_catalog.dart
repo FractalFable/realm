@@ -460,6 +460,24 @@ class CardDefinition {
       keywords.isNotEmpty ||
       abilities.any((a) => a.trigger != .lifeTrigger);
 
+  /// The [keywords], and what the card gives itself all the time because its
+  /// own text says so, without any condition. Nobody has to tell a player about
+  /// these.
+  Set<CardKeyword> get ownKeywords => {
+    ...keywords,
+    for (final ability in abilitiesFor(.continuous))
+      if (ability.conditions.isEmpty && ability.energyRequired == 0)
+        for (final effect in ability.effects)
+          if (effect
+              case GrantKeywordEffect(
+                :final target,
+                :final keyword,
+                against: null,
+              )
+              when target.onlySelf && target.isWithoutLimits)
+            keyword,
+  };
+
   /// Returns whether this card has [keyword].
   bool hasKeyword(CardKeyword keyword) => keywords.contains(keyword);
 

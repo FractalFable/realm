@@ -54,7 +54,7 @@ class const CardPreview({
       for (final keyword in {
         ...definition.keywords,
         ...grantedKeywords,
-      }.difference(printed.keywords))
+      }.difference(printed.ownKeywords))
         '+${cardKeywordLabel(keyword, words)}',
     ];
     final art = switch (artWidth) {

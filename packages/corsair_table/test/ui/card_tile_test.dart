@@ -296,6 +296,53 @@ void main() {
     expect(_key('corsair_tile_trigger_pill'), findsOneWidget);
   });
 
+  testWidgets('only what is not on the card itself has a label', (
+    tester,
+  ) async {
+    const words = GameWords();
+    CardDefinition rock({required bool always}) => CardDefinition(
+      id: 'TEST-ROCK',
+      name: 'Example Rock',
+      type: .character,
+      colors: const {.black},
+      cost: 5,
+      power: 5000,
+      effectText: 'Effects of the opponent cannot remove this card.',
+      abilities: [
+        CardAbility(
+          id: 'always',
+          trigger: .continuous,
+          conditions: [if (!always) const OpponentTurnCondition()],
+          effects: const [
+            GrantKeywordEffect(
+              target: TargetFilter(
+                zone: .character,
+                owner: .self,
+                onlySelf: true,
+              ),
+              keyword: .effectProof,
+              duration: .continuous,
+            ),
+          ],
+        ),
+      ],
+    );
+    final label = find.text('+${words.keyword(.effectProof)}');
+    for (final always in [true, false]) {
+      await _pumpTile(
+        tester,
+        BoardCardTile(
+          definition: rock(always: always),
+          words: words,
+          instance: CardInstance(instanceId: 'c', cardId: 'TEST-ROCK'),
+          grantedKeywords: const {.effectProof},
+          onTap: () {},
+        ),
+      );
+      expect(label, always ? findsNothing : findsOneWidget);
+    }
+  });
+
   testWidgets(
     'reports enriched semantics for deltas, trigger, battle, resourceLabel, and selected state',
     (tester) async {
@@ -693,18 +740,18 @@ void main() {
       await _pumpTile(tester, inHand(baseChar));
       expect(_key('corsair_custom_border'), findsNothing);
 
-      // An Event has no power, whatever is on the picture.
+      // An Event does not fight, whatever is on the picture. The power is only
+      // covered.
       await _pumpTile(
         tester,
         inHand(triggerTextEvent.asCustom(pictured: baseChar)),
       );
-      expect(
-        find.descendant(
-          of: _key('corsair_lost_power'),
-          matching: find.text('5000'),
-        ),
-        findsOneWidget,
-      );
+      expect(_key('corsair_lost_power'), findsOneWidget);
+      expect(_key('corsair_lost_counter'), findsOneWidget);
+      expect(find.text('5000'), findsNothing);
+      expect(_key('corsair_lost_keyword_blocker'), findsNothing);
+      expect(_key('corsair_tile_changed_counter_pill'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('without')), findsNothing);
 
       // Something in play can give it back.
       await _pumpTile(

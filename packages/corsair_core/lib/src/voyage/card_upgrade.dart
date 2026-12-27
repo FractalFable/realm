@@ -215,13 +215,13 @@ const List<CardUpgrade> standardUpgrades = [
   CardUpgrade(
     id: 'evasive',
     name: 'Slippery',
-    text: '[Evasive] It cannot be blocked.',
+    text: 'It cannot be blocked.',
     keywords: {.evasive},
   ),
   CardUpgrade(
     id: 'steadfast',
     name: 'Stubborn',
-    text: '[Steadfast] Effects cannot K.O. it.',
+    text: 'Effects cannot K.O. it.',
     keywords: {.steadfast},
   ),
   CardUpgrade(

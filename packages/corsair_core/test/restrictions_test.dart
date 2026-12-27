@@ -695,6 +695,58 @@ void main() {
     expect(_use(state, 'pusher').p2.characters.single.rested, isTrue);
   });
 
+  test('what a card always gives itself is its own, not something new', () {
+    Map<String, Object?> grant({
+      bool onlySelf = true,
+      Object? against,
+      bool? rested,
+    }) => {
+      'kind': 'grantKeyword',
+      'target': {
+        'zone': 'character',
+        'owner': 'self',
+        'onlySelf': onlySelf,
+        'mustBeRested': ?rested,
+      },
+      'keyword': 'effectProof',
+      'against': ?against,
+    };
+    Set<CardKeyword> own(
+      Map<String, Object?> effect, [
+      Map<String, Object?> more = const {},
+    ]) => CardDefinition.fromJson({
+      'id': 'ROCK',
+      'name': 'Rock',
+      'type': 'character',
+      'colors': ['red'],
+      'cost': 1,
+      'power': 1000,
+      'keywords': ['blocker'],
+      'abilities': [
+        {
+          'id': 'always',
+          'trigger': 'continuous',
+          'effects': [effect],
+          ...more,
+        },
+      ],
+    }).ownKeywords;
+
+    expect(own(grant()), {CardKeyword.blocker, CardKeyword.effectProof});
+    for (final other in [
+      own(grant(onlySelf: false)),
+      own(grant(rested: true)),
+      own(grant(), {'energyRequired': 1}),
+      own(grant(), {
+        'conditions': [
+          {'kind': 'opponentTurn'},
+        ],
+      }),
+    ]) {
+      expect(other, {CardKeyword.blocker});
+    }
+  });
+
   test('what cannot be rested is no target for that, and pays no cost', () {
     final state = _state(
       own: [_one('PUSHER'), _one('TIRED')],

@@ -51,10 +51,12 @@ String colorsOf(CardDefinition card) => [
 ].join(' and ');
 
 /// Name and explanation of [idea], for somebody who has never heard of it.
-/// [resource] is what the cards call Energy.
+/// [resource] is what the cards call Energy, and [words] has the names of the
+/// keywords.
 ({String title, String text}) ideaText(
   LearningIdea idea, {
   String resource = 'Energy',
+  GameWords words = const GameWords(),
 }) {
   final (title, text) = switch (idea) {
     .turn => (
@@ -198,12 +200,15 @@ String colorsOf(CardDefinition card) => [
           'is one more hit that you survive.',
     ),
     .evasive => (
-      'Evasive',
-      'Nobody can block its attack. That makes it good for the last hits.',
+      'Cannot be blocked',
+      '[${words.keyword(.evasive)}]: nobody can block its attack. That makes it good for the last hits.',
     ),
     .steadfast => (
-      'Steadfast',
-      'Effects cannot knock it out. It only falls in a battle.',
+      'Hard to get rid of',
+      '[${words.keyword(.steadfast)}] means that effects cannot K.O. it. Other '
+          'cards survive every battle, or your opponent cannot K.O. them with '
+          'effects, or cannot remove them at all. Everything else still works, '
+          'so their power can go down.',
     ),
     .fromTrash => (
       'Back from the trash',

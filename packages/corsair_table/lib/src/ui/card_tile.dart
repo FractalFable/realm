@@ -96,7 +96,7 @@ class BoardCardTile extends StatelessWidget {
 
   /// Temporary keywords dynamically granted by active modifiers.
   ///
-  /// Keywords already printed on [definition] are not duplicated as granted
+  /// What [definition] says itself (its `ownKeywords`) is not shown as granted
   /// badges.
   final Set<CardKeyword> grantedKeywords;
 
@@ -341,7 +341,7 @@ class _Marks {
   late final bool showsCounter =
       !inPlay &&
       (counter != printed.counter ||
-          pictured != null && counter != pictured!.counter);
+          _fights && pictured != null && counter != pictured!.counter);
 
   late final bool showsLife =
       definition.type == .leader &&
@@ -353,17 +353,27 @@ class _Marks {
   };
 
   /// Keywords that the card has, and that are not on its picture.
-  late final Set<CardKeyword> newKeywords = _now.difference(
-    (pictured ?? printed).keywords,
-  );
+  late final Set<CardKeyword> newKeywords = _now
+      .difference((pictured ?? printed).keywords)
+      // The text on the card says these, whatever its picture is.
+      .difference(definition.ownKeywords.difference(definition.keywords));
 
   /// Keywords on the picture that the card does not have.
-  late final Set<CardKeyword> lostKeywords =
-      pictured?.keywords.difference(_now) ?? const {};
+  late final Set<CardKeyword> lostKeywords = _fights
+      ? pictured?.keywords.difference(_now) ?? const {}
+      : const {};
+
+  /// Whether the card is one that fights. Nobody expects the keywords, the
+  /// trigger, or the counter of a Character from an Event that has its picture,
+  /// and what the picture says is covered.
+  late final bool _fights =
+      definition.type == .leader || definition.type == .character;
 
   /// Whether the picture has a trigger that the card does not have.
   late final bool lostTrigger =
-      (pictured?.hasLifeTrigger ?? false) && !definition.hasLifeTrigger;
+      _fights &&
+      (pictured?.hasLifeTrigger ?? false) &&
+      !definition.hasLifeTrigger;
 
   /// What a screen reader says about the card.
   List<String> semantics(GameWords words) => [
@@ -381,8 +391,9 @@ class _Marks {
       '${words.life.toLowerCase()} ${definition.life ?? 0}',
     if (counter > 0) '${words.counter.toLowerCase()} $counter',
     if (definition.hasLifeTrigger) words.trigger.toLowerCase(),
-    for (final keyword in definition.keywords) cardKeywordLabel(keyword, words),
-    for (final keyword in grantedKeywords.difference(definition.keywords))
+    for (final keyword in _now.intersection(definition.ownKeywords))
+      cardKeywordLabel(keyword, words),
+    for (final keyword in grantedKeywords.difference(definition.ownKeywords))
       'granted ${cardKeywordLabel(keyword, words)}',
     if (definition.changes case final changes?) ...[
       if (changes.before == null) 'custom card' else 'upgraded',
@@ -436,8 +447,6 @@ class CardMarks extends StatelessWidget {
       Key? key,
       IconData? icon,
       bool isLost = false,
-      double fontSize = 9.5,
-      Size covers = .zero,
     }) => ConstrainedBox(
       constraints: BoxConstraints(maxWidth: width * 0.8),
       child: _StatPill(
@@ -447,14 +456,32 @@ class CardMarks extends StatelessWidget {
         background: isLost ? colors.dangerSoft : colors.emberSoft,
         foreground: isLost ? colors.onDangerSoft : colors.onEmberSoft,
         borderColor: isLost ? colors.danger : colors.ember,
-        fontSize: fontSize,
+        fontSize: 9.5,
         isStruck: isLost,
-        covers: covers,
       ),
     );
+    // Nothing but a cover for a number that the card does not have.
+    Widget cover(String name) =>
+        ColoredBox(key: ValueKey('corsair_lost_$name'), color: colors.surface);
     return Stack(
       fit: .expand,
       children: [
+        if (power == null && pictured?.power != null)
+          Positioned(
+            top: 0,
+            right: 0,
+            width: width * 0.5,
+            height: width * 0.18,
+            child: cover('power'),
+          ),
+        if (!_marks._fights && (pictured?.counter ?? 0) > 0)
+          Positioned(
+            top: BoardCardTile.heightFor(width) * 0.31,
+            left: 0,
+            width: width * 0.09,
+            height: BoardCardTile.heightFor(width) * 0.3,
+            child: cover('counter'),
+          ),
         Positioned(
           top: DrawnCard.inset,
           left: DrawnCard.inset,
@@ -525,14 +552,6 @@ class CardMarks extends StatelessWidget {
                   covers: pictured == null
                       ? Size(width * 0.38, width * 0.12)
                       : Size(width * 0.46, width * 0.15),
-                )
-              else if (power == null && pictured?.power != null)
-                pill(
-                  key: const ValueKey('corsair_lost_power'),
-                  '${pictured!.power}',
-                  isLost: true,
-                  fontSize: 14,
-                  covers: Size(width * 0.46, width * 0.15),
                 ),
               if (attachedEnergy > 0)
                 _StatPill(
