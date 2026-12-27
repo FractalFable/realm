@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 
+import '../deck.dart';
+
 /// Reads one object of a pack's `voyage` part, and says where a mistake is.
 ///
 /// Every mistake is a [FormatException], also a key that nobody knows, because
@@ -11,6 +13,16 @@ class VoyageReader {
     for (final key in json.keys) {
       if (!keys.contains(key)) {
         throw FormatException('$where: unknown key "$key"');
+      }
+    }
+  }
+
+  /// Creates a [VoyageReader] for [json], whose keys are IDs of cards.
+  VoyageReader.byCard(this.json, this.where) {
+    final ids = <String>{};
+    for (final id in json.keys) {
+      if (!ids.add(id.toUpperCase())) {
+        throw FormatException('$where: "$id" twice');
       }
     }
   }
@@ -104,6 +116,14 @@ class VoyageReader {
     }
     return _wrong(key, 'one of ${values.map((v) => v.name).join(', ')}');
   }
+
+  /// The cards of a deck.
+  List<DeckEntry> deck(String key) => [
+    for (final entry in objects(key))
+      VoyageReader(entry, '$where.$key', const {
+        'cardId', 'count', //
+      }).guard(key, () => DeckEntry.fromJson(entry)),
+  ];
 
   /// What [read] makes of [key], with its mistakes turned into messages.
   T guard<T>(String key, T Function() read) {
