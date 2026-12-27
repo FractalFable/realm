@@ -1,4 +1,5 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:realm_client/realm_client.dart';
 
 /// The order in which a player looks at cards. It is only how they are shown:
 /// the match goes on with the real order, and nobody else learns of it.
@@ -14,6 +15,14 @@ enum CardSort {
 
   /// Characters, then events, then stages.
   type;
+
+  /// What was chosen last on this device for the cards called [name].
+  static CardSort recall(AppStorage? storage, String name) =>
+      values.asNameMap()[storage?.read('sort.$name')] ?? .none;
+
+  /// Keeps this choice for the next match.
+  void keep(AppStorage? storage, String name) =>
+      storage?.write('sort.$name', this.name);
 
   /// What the choice is called. [unsorted] names the order of the match.
   String labelIn(GameWords words, {required String unsorted}) => switch (this) {

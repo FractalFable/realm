@@ -207,3 +207,9 @@ String triggerBadgeLabel(GameWords words) {
       ? 'TRG'
       : word.characters.take(3).toString().toUpperCase();
 }
+
+/// What [card] does as a Life card. Most packs name the trigger in the text.
+String triggerTextOf(CardDefinition card, GameWords words) =>
+    card.triggerText.isEmpty || card.triggerText.startsWith('[')
+    ? card.triggerText
+    : '[${words.trigger}] ${card.triggerText}';

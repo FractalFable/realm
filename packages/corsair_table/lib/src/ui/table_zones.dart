@@ -142,71 +142,50 @@ class const EmptySlot({
   }
 }
 
-/// The Energy of a player as tokens that can be counted.
-class const EnergyTokens({
+/// The Energy of a player: how much is active, of all that is in play.
+class const EnergyCount({
   required final ProjectedPlayerBoard board,
 
   /// What the operator calls Energy.
   required final String label,
-  required final bool compact,
 
-  /// Whether the tokens are to be seen from further away.
-  final bool large = false,
-
-  /// Whether the tokens come below the words, in a narrow column.
-  final bool stacked = false,
-
-  /// Whether there is only room for how much is active, without the tokens.
-  final bool countOnly = false,
+  /// Whether it is to be seen from further away.
+  final bool isLarge = false,
   super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final texts = context.texts;
+    final ink = context.colors.ink;
     final ProjectedPlayerBoard(:activeEnergy, :restedEnergy, :energyDeck) =
         board;
     final cards = [board.leader, ...board.characters];
     final attached = cards.fold(0, (sum, card) => sum + card.attachedEnergy);
-    final message =
-        '$label: $activeEnergy active, $restedEnergy rested, '
-        '$attached attached to cards, $energyDeck left in its deck';
-    final left = Text(
-      compact ? '+$energyDeck' : '+$energyDeck left',
-      style: context.texts.tiny,
-    );
     return Semantics(
       container: true,
       child: RealmTooltip(
-        message: message,
+        message:
+            '$label: $activeEnergy active, $restedEnergy rested, '
+            '$attached attached to cards, $energyDeck left in its deck',
         child: ExcludeSemantics(
           child: Wrap(
-            spacing: 6,
-            runSpacing: 2,
+            spacing: isLarge ? 8 : 5,
             crossAxisAlignment: .center,
             children: [
               Text(
-                '$label $activeEnergy/${activeEnergy + restedEnergy}',
-                style: context.texts.small.copyWith(
-                  color: colors.ink,
-                  fontWeight: .w600,
+                label,
+                style: texts.small.copyWith(color: ink, fontWeight: .w600),
+              ),
+              Text(
+                '$activeEnergy/${activeEnergy + restedEnergy + attached}',
+                key: ValueKey('corsair_energy_${board.seat.name}'),
+                style: (isLarge ? texts.title : texts.name).copyWith(
+                  fontFamily: texts.name.fontFamily,
+                  color: ink,
+                  fontWeight: .w800,
+                  height: 1.1,
                 ),
               ),
-              if (!countOnly) ...[
-                if (stacked) left,
-                Wrap(
-                  spacing: 3,
-                  runSpacing: 3,
-                  children: [
-                    for (var i = 0; i < activeEnergy + restedEnergy; i++)
-                      EnergyToken(
-                        key: ValueKey('corsair_energy_${board.seat.name}_$i'),
-                        active: i < activeEnergy,
-                        size: large ? 24 : 17,
-                      ),
-                  ],
-                ),
-                if (!stacked) left,
-              ],
             ],
           ),
         ),

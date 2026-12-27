@@ -183,6 +183,7 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
       listener: _onTable,
       child: GameTableScreen(
         onBack: widget.onLeave,
+        storage: widget.storage,
         cardArtBuilder: (context, card, fallback) => CorsairCardArt(
           card: card,
           catalog: _match.catalog,

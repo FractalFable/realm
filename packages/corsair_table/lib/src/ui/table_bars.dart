@@ -123,7 +123,16 @@ _Status _statusOf(
         ],
       );
     }
-    return _Status(key: key, title: title, tone: .asked, buttons: buttons);
+    return _Status(
+      key: key,
+      title: title,
+      // The rest of the card can be long, and this is what counts.
+      note: asked is LifeTriggerPrompt
+          ? triggerTextOf(catalog.require(asked.lifeCard.cardId), words)
+          : null,
+      tone: .asked,
+      buttons: buttons,
+    );
   }
 
   if (onCancelRoom != null) {
@@ -819,7 +828,7 @@ class const _PlayerStrip({
   /// In one line, as in the bar of a phone.
   required final bool inLine,
 
-  /// Whether the tokens are to be seen from further away.
+  /// Whether it is to be seen from further away.
   final bool isLarge = false,
 
   /// Beside the name.
@@ -828,6 +837,9 @@ class const _PlayerStrip({
   @override
   Widget build(BuildContext context) {
     final hasTurn = active.projectedState.activePlayer == board.seat;
+    // Large text needs the line for what there is to do.
+    final hasHandLine =
+        isLarge && MediaQuery.textScalerOf(context).scale(10) <= 13;
     final name = Text(
       handle,
       maxLines: 1,
@@ -840,33 +852,14 @@ class const _PlayerStrip({
         ? null
         : EffectAnchor(
             place: .hand(board.seat),
-            child: Semantics(
-              container: true,
-              label: 'Hand: ${board.handCount}',
-              excludeSemantics: true,
-              child: Row(
-                mainAxisSize: .min,
-                spacing: 4,
-                children: [
-                  const CardBackTile(width: 16, height: 22),
-                  Text(
-                    '${board.handCount}',
-                    style: context.texts.name.copyWith(
-                      color: context.colors.ink,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            child: _HandCount(count: board.handCount, isLarge: hasHandLine),
           );
     final energy = EffectAnchor(
       place: .energy(board.seat),
-      child: EnergyTokens(
+      child: EnergyCount(
         board: board,
         label: catalog.words.energy,
-        compact: inLine,
-        stacked: !inLine,
-        large: isLarge,
+        isLarge: isLarge,
       ),
     );
     return ReactionBubbleArea(
@@ -886,12 +879,99 @@ class const _PlayerStrip({
                   spacing: 8,
                   children: [
                     Expanded(child: name),
-                    ?hand,
+                    if (!hasHandLine) ?hand,
                     ?trailing,
                   ],
                 ),
+                if (hasHandLine) ?hand,
                 Align(alignment: .centerLeft, child: energy),
               ],
+            ),
+    );
+  }
+}
+
+/// How many cards are in a hand that the viewer cannot see. What somebody can
+/// still do depends on it, so it has to be found at a glance.
+class const _HandCount({
+  required final int count,
+
+  /// Whether there is a line for it, with the back of each card.
+  required final bool isLarge,
+}) extends StatelessWidget {
+  static const _back = Size(28, 39);
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = context.texts;
+    final colors = context.colors;
+    final label = Text(
+      'Hand',
+      style: texts.small.copyWith(color: colors.ink, fontWeight: .w600),
+    );
+    final number = Text(
+      '$count',
+      style: (isLarge ? texts.title : texts.name).copyWith(
+        fontFamily: texts.name.fontFamily,
+        color: colors.ink,
+        fontWeight: .w800,
+        height: 1.1,
+      ),
+    );
+    return Semantics(
+      container: true,
+      label: 'Hand: $count',
+      excludeSemantics: true,
+      child: isLarge
+          ? Row(
+              spacing: 8,
+              children: [
+                label,
+                number,
+                Expanded(
+                  child: SizedBox(
+                    height: _back.height,
+                    child: LayoutBuilder(
+                      builder: (_, box) {
+                        // Closer to each other the more there are.
+                        final step = count < 2
+                            ? 0.0
+                            : math.min(
+                                _back.width * 0.7,
+                                (box.maxWidth - _back.width) / (count - 1),
+                              );
+                        return Stack(
+                          children: [
+                            for (var i = 0; i < count; i++)
+                              Positioned(
+                                left: i * step,
+                                child: CardBackTile(
+                                  width: _back.width,
+                                  height: _back.height,
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.leafSoft,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: colors.lineStrong),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                child: Row(
+                  mainAxisSize: .min,
+                  spacing: 5,
+                  children: [label, number],
+                ),
+              ),
             ),
     );
   }
@@ -984,13 +1064,11 @@ class const _BottomBar({
     );
     final isOver = active.projectedState.isGameOver;
     final seated = _isSeated(active);
-    Widget energy({bool countOnly = false}) => EffectAnchor(
+    final energy = EffectAnchor(
       place: .energy(active.bottomSeat),
-      child: EnergyTokens(
+      child: EnergyCount(
         board: active.bottomBoard,
         label: catalog.words.energy,
-        compact: true,
-        countOnly: countOnly,
       ),
     );
     final below = [
@@ -1005,7 +1083,7 @@ class const _BottomBar({
           inLine: true,
         )
       else if (!isOver)
-        energy(),
+        energy,
     ];
     Widget name = Text(
       status.title,
@@ -1111,8 +1189,7 @@ class const _BottomBar({
                                   ),
                                 ),
                               ),
-                              // Only the numbers: the note needs the room.
-                              energy(countOnly: true),
+                              energy,
                             ],
                           ),
                         )
@@ -1169,6 +1246,7 @@ class const _SideRail({
   PreviewedCard? _card() {
     final view = active.projectedState;
     final source = switch (_askedOf(active)) {
+      LifeTriggerPrompt(:final lifeCard) when isTall => lifeCard.cardId,
       ConfirmAbilityPrompt(:final trigger) => trigger.sourceCardId,
       ChooseOptionPrompt(:final sourceInstanceId) ||
       SelectTargetsPrompt(
@@ -1204,24 +1282,41 @@ class const _SideRail({
   @override
   Widget build(BuildContext context) {
     final seated = _isSeated(active);
+    const icon = Icon(RealmIcons.arrowsDownUp);
+    final sorts = [
+      for (final sort in CardSort.values)
+        RealmOption(
+          key: ValueKey('corsair_hand_sort_${sort.name}'),
+          identifier: 'corsair_hand_sort_${sort.name}',
+          value: sort,
+          child: Text(sort.labelIn(catalog.words, unsorted: 'As drawn')),
+        ),
+    ];
     final sort = Semantics(
       identifier: 'corsair_hand_sort',
-      child: RealmMenuButton<CardSort>(
-        key: const ValueKey('corsair_hand_sort'),
-        tooltip: 'Sort hand',
-        icon: const Icon(RealmIcons.arrowsDownUp),
-        selected: handSort,
-        onSelected: onSortHand,
-        options: [
-          for (final sort in CardSort.values)
-            RealmOption(
-              key: ValueKey('corsair_hand_sort_${sort.name}'),
-              identifier: 'corsair_hand_sort_${sort.name}',
-              value: sort,
-              child: Text(sort.labelIn(catalog.words, unsorted: 'As drawn')),
+      child: handSort == .none
+          ? RealmMenuButton<CardSort>(
+              key: const ValueKey('corsair_hand_sort'),
+              tooltip: 'Sort hand',
+              icon: icon,
+              selected: handSort,
+              onSelected: onSortHand,
+              options: sorts,
+            )
+          // It stays on, so it says how the hand is sorted.
+          : RealmMenuButton<CardSort>.text(
+              key: const ValueKey('corsair_hand_sort'),
+              icon: icon,
+              selected: handSort,
+              onSelected: onSortHand,
+              options: sorts,
+              child: Text(
+                handSort.labelIn(catalog.words, unsorted: ''),
+                semanticsLabel:
+                    'Hand sorted by '
+                    '${handSort.labelIn(catalog.words, unsorted: '')}',
+              ),
             ),
-        ],
-      ),
     );
     return ColoredBox(
       color: context.colors.ground,
@@ -1268,7 +1363,13 @@ class const _SideRail({
                   spacing: 8,
                   children: [
                     if (isRoomy)
-                      Expanded(child: DockedCardPreview(card: _card())),
+                      Expanded(
+                        child: DockedCardPreview(
+                          card: _card(),
+                          // The question has the text that counts.
+                          isPictureFirst: _askedOf(active) is LifeTriggerPrompt,
+                        ),
+                      ),
                     ConstrainedBox(
                       constraints: BoxConstraints(
                         maxHeight: math.max(0, box.maxHeight - 8),

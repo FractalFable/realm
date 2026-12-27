@@ -509,6 +509,31 @@ class _TableEffectsState extends State<TableEffects> {
   }
 }
 
+/// Puts [child] on top of what [TableEffects] shows, in the place that it has
+/// below it. An attack is on the table, so its arrow must not cross a panel.
+class const AboveTableEffects({required final Widget child, super.key})
+    extends StatefulWidget {
+  @override
+  State<AboveTableEffects> createState() => _AboveTableEffectsState();
+}
+
+class _AboveTableEffectsState extends State<AboveTableEffects> {
+  final _portal = OverlayPortalController()..show();
+
+  @override
+  Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
+    controller: _portal,
+    overlayChildBuilder: (_, place) => Transform(
+      transform: place.childPaintTransform,
+      child: Align(
+        alignment: .topLeft,
+        child: SizedBox.fromSize(size: place.childSize, child: widget.child),
+      ),
+    ),
+    child: const SizedBox.expand(),
+  );
+}
+
 class const _EffectScope({
   required final _TableEffectsState table,
   required final Set<TablePlace> arriving,
@@ -919,9 +944,31 @@ class _AttackLineState extends State<_AttackLine>
       table: widget.table,
       battle: widget.battle,
       progress: _controller,
-      color: context.colors.danger,
-      edge: context.colors.raised,
     ),
+  );
+}
+
+/// The way of an attack [from] one card [to] another, and how thick it is. It
+/// is bent, so that it is no edge of a card and no line of the table.
+@visibleForTesting
+({Path line, double width}) attackLineBetween(Rect from, Rect to) {
+  final way = to.center - from.center;
+  final size = math.min(from.width, to.width);
+  if (way.distance < 1) return (line: Path(), width: 0);
+  final along = way / way.distance;
+  // To the left of the cards: the power is on the right.
+  final across = Offset(-along.dy, along.dx) * (along.dy < 0 ? -1 : 1);
+  // From picture to picture: names, costs, and powers are further out.
+  final start = from.center + along * from.height * 0.08;
+  final goal = to.center - along * to.height * 0.08;
+  final bend = across * (way.distance * 0.3).clamp(size * 0.3, size * 0.75);
+  final third = (goal - start) / 3;
+  final (a, b) = (start + third + bend, goal - third + bend);
+  return (
+    line: Path()
+      ..moveTo(start.dx, start.dy)
+      ..cubicTo(a.dx, a.dy, b.dx, b.dy, goal.dx, goal.dy),
+    width: (size * 0.05).clamp(4.5, 10),
   );
 }
 
@@ -929,54 +976,52 @@ class _AttackLinePainter({
   required final _TableEffectsState table,
   required final ActiveBattle battle,
   required final Animation<double> progress,
-  required final Color color,
-  required final Color edge,
 }) extends CustomPainter {
   // Where the cards are is only asked while painting, when they have a place.
   this : super(repaint: Listenable.merge([progress, table._scrolled]));
+
+  // The same in every theme: it is seen on top of pictures.
+  static const _color = Color(0xFFFF2A2A);
+  static const _light = Color(0xFFFFFFFF);
+  static const _dark = Color(0xFF101010);
 
   @override
   void paint(Canvas canvas, Size size) {
     final from = table._rectOf(.card(battle.attackerInstanceId));
     final to = table._rectOf(.card(battle.targetInstanceId));
     if (from == null || to == null) return;
-    final down = to.center.dy > from.center.dy;
-    // From edge to edge, so that it covers neither name nor power.
-    final edgeOfAttacker = down ? from.bottomCenter : from.topCenter;
-    final edgeOfTarget = down ? to.topCenter : to.bottomCenter;
-    // Cards that face each other are so close that it starts and ends on them.
-    final isClose = (edgeOfTarget - edgeOfAttacker).distance < 60;
-    final reach = isClose ? from.height * (down ? 0.16 : -0.16) : 0.0;
-    final start = edgeOfAttacker.translate(0, -reach);
-    final goal = edgeOfTarget.translate(0, reach);
-    final way = goal - start;
+    final (:line, :width) = attackLineBetween(from, to);
+    final metric = line.computeMetrics().firstOrNull;
+    if (metric == null) return;
+    final head = width * 3.2;
+    final reached =
+        metric.length * Curves.easeOutCubic.transform(progress.value);
+    final tip = metric.getTangentForOffset(reached)!.position;
+    final shaft = metric.extractPath(0, math.max(0, reached - head * 0.8));
+    // Along the last part of the way, which bends less than the very end.
+    final neck = metric
+        .getTangentForOffset(math.max(0, reached - head))!
+        .position;
+    final way = tip - neck;
     if (way.distance < 1) return;
-    final tip = start + way * Curves.easeOutCubic.transform(progress.value);
     final along = way / way.distance;
-    final across = Offset(-along.dy, along.dx);
-    const head = 20.0;
-    final neck = tip - along * head;
-    final arrow = Path()
-      ..moveTo(tip.dx, tip.dy)
-      ..lineTo(
-        neck.dx + across.dx * head * 0.7,
-        neck.dy + across.dy * head * 0.7,
-      )
-      ..lineTo(
-        neck.dx - across.dx * head * 0.7,
-        neck.dy - across.dy * head * 0.7,
-      )
-      ..close();
-    for (final (color, extra) in [(edge, 4.0), (this.color, 0.0)]) {
+    final across = Offset(-along.dy, along.dx) * head * 0.68;
+    final foot = tip - along * head;
+    final arrow = Path()..addPolygon([tip, foot + across, foot - across], true);
+    // A dark and a light line around it, so that it stands out from any card.
+    for (final (color, around) in [
+      (_dark, width * 0.95),
+      (_light, width * 0.5),
+      (_color, 0.0),
+    ]) {
       final paint = Paint()
         ..color = color
-        ..strokeWidth = 6 + extra
         ..strokeCap = .round
         ..strokeJoin = .round
         ..style = .stroke;
       canvas
-        ..drawLine(start, neck, paint)
-        ..drawPath(arrow, paint..strokeWidth = extra)
+        ..drawPath(shaft, paint..strokeWidth = width + around)
+        ..drawPath(arrow, paint..strokeWidth = width * 0.3 + around)
         ..drawPath(arrow, Paint()..color = color);
     }
   }

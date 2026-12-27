@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -338,7 +339,7 @@ void main() {
         expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
       }
       expect(find.bySemanticsLabel(RegExp('^Hand: ')), findsNWidgets(2));
-      expect(_key('corsair_energy_p1_4'), findsOneWidget);
+      expect(_key('corsair_energy_p1'), findsOneWidget);
       expect(_key('corsair_end_turn'), findsNothing);
     }
   });
@@ -362,6 +363,28 @@ void main() {
       title.size.height,
       greaterThanOrEqualTo(title.getMaxIntrinsicHeight(title.size.width)),
     );
+  });
+
+  testWidgets('the size of the other hand is written out', (tester) async {
+    for (final size in const [
+      Size(1920, 945),
+      Size(1366, 650),
+      Size(844, 390),
+      Size(390, 844),
+      Size(320, 568),
+    ]) {
+      await pump(tester, size);
+      expect(find.text('Hand').hitTestable(), findsOneWidget, reason: '$size');
+      expect(find.bySemanticsLabel('Hand: 4'), findsOneWidget);
+      if (size.width > 1000) {
+        // A back for each card, beside the ones that are elsewhere.
+        final backs = find.descendant(
+          of: find.bySemanticsLabel('Hand: 4'),
+          matching: find.byType(CardBackTile),
+        );
+        expect(backs, findsNWidgets(4));
+      }
+    }
   });
 
   testWidgets('an extra turn is told before it starts', (tester) async {
@@ -419,7 +442,7 @@ void main() {
     for (final text in [
       _key('corsair_status_note'),
       _key('corsair_prompt_step_title'),
-      find.textContaining(RegExp(r'^Energy \d')).last,
+      _key('corsair_energy_p1'),
     ]) {
       final box = tester.renderObject<RenderBox>(text);
       expect(tester.getRect(text).width, greaterThan(box.size.width * 0.85));
@@ -524,6 +547,46 @@ void main() {
       await tap(size.width > 600 ? 'corsair_hand_sort' : 'corsair_table_menu');
       await tap('corsair_hand_sort_cost');
       expect(costs(), sorted);
+      if (size.width > 600) expect(find.text('Cost'), findsOneWidget);
+
+      // It stays on for a card that comes later: the cheapest goes first.
+      final state = midGame(catalog, 'layout');
+      final cheapest = catalog.search().where(
+        (card) => card.type != .leader && card.cost! <= sorted.first,
+      );
+      final cheap = cheapest.reduce(
+        (a, b) => a.cost! < b.cost! || a.name.compareTo(b.name) < 0 ? a : b,
+      );
+      repo.emit(
+        MatchSnapshotMessage(
+          state: ProjectedGameState.fromJson({
+            ...state.toJson(),
+            'sequence': state.sequence + 1,
+            'p1': {
+              ...state.p1.toJson(),
+              'visibleHand': [
+                for (final card in [
+                  ...state.p1.visibleHand!,
+                  CardInstance(instanceId: 'drawn', cardId: cheap.id),
+                ])
+                  card.toJson(),
+              ],
+            },
+          }),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(costs(), sorted);
+      expect(
+        rectOf(tester, 'corsair_hand_drawn').left,
+        lessThan(
+          state.p1.visibleHand!
+              .map((c) => rectOf(tester, 'corsair_hand_${c.instanceId}').left)
+              .reduce(math.min),
+        ),
+      );
       // Nobody else learns of it.
       expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
 
@@ -595,18 +658,12 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     await pump(tester, const Size(390, 844));
-    for (var i = 0; i < 5; i++) {
-      // The first three are active: only those have a bolt.
-      expect(
-        find.descendant(
-          of: _key('corsair_energy_p1_$i'),
-          matching: find.byIcon(RealmIcons.lightning),
-        ),
-        i < 3 ? findsOneWidget : findsNothing,
-      );
-      expect(_key('corsair_energy_p1_$i'), findsOneWidget);
-    }
-    expect(_key('corsair_energy_p1_5'), findsNothing);
+    // Active, of all in play: also the rested and what cards have.
+    expect(tester.widget<Text>(_key('corsair_energy_p1')).data, '3/8');
+    expect(
+      tester.widget<Text>(_key('corsair_energy_p2')).data,
+      matches(r'^3/\d+$'),
+    );
     expect(
       find.byTooltip(
         'Energy: 3 active, 2 rested, 3 attached to cards, 2 left in its deck',
@@ -616,7 +673,7 @@ void main() {
     expect(
       tester.getSemantics(
         find.ancestor(
-          of: _key('corsair_energy_p1_0'),
+          of: _key('corsair_energy_p1'),
           matching: find.byType(RealmTooltip),
         ),
       ),

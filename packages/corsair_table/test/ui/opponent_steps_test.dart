@@ -456,4 +456,46 @@ void main() {
       );
     });
   });
+
+  test('an attack is a curve from card to card, beside the powers', () {
+    const card = Size(195, 272);
+    const attacker = Offset(105, 10);
+    for (final target in const [
+      Offset(105, 305),
+      Offset(920, 305),
+      Offset(512, 305),
+    ]) {
+      for (final (from, to) in [
+        (attacker & card, target & card),
+        (target & card, attacker & card),
+      ]) {
+        final (:line, :width) = attackLineBetween(from, to);
+        final metric = line.computeMetrics().single;
+        Offset at(double part) =>
+            metric.getTangentForOffset(metric.length * part)!.position;
+        expect(from.deflate(40).contains(at(0)), isTrue);
+        expect(to.deflate(40).contains(at(1)), isTrue);
+        final straight = Offset.lerp(at(0), at(1), 0.5)!;
+        expect((at(0.5) - straight).distance, greaterThan(40));
+        for (final rect in [from, to]) {
+          // The power, in the upper right corner.
+          final power = Rect.fromLTRB(
+            rect.center.dx + 20,
+            rect.top,
+            rect.right,
+            rect.top + 50,
+          ).inflate(width / 2);
+          if (target.dx != attacker.dx) continue;
+          for (var part = 0.0; part <= 1; part += 0.02) {
+            expect(power.contains(at(part)), isFalse);
+          }
+        }
+      }
+    }
+    // Before the cards have a place, there is nothing to draw.
+    expect(
+      attackLineBetween(attacker & card, attacker & card).line.computeMetrics(),
+      isEmpty,
+    );
+  });
 }

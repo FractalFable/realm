@@ -120,7 +120,7 @@ void main() {
       // It uses the words of this game.
       expect(find.text('Wick'), findsNWidgets(2));
       expect(find.textContaining('Ashes'), findsNWidgets(2));
-      expect(find.textContaining('Oil '), findsNWidgets(2));
+      expect(find.text('Oil'), findsNWidgets(2));
       expect(find.bySemanticsLabel('Empty Ally 1 slot'), findsNWidgets(2));
       expect(
         find.textContaining(RegExp(r'\b(Life|Trash|Energy|Characters?)\b')),
