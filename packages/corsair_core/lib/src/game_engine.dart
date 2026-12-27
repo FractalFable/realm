@@ -974,19 +974,51 @@ class const GameEngine(final CardCatalog catalog) {
     var next = _bumpSeq(state).copyWith(clearPrompt: true);
     final board = next.boardOf(actor);
     CardInstance? picked;
-    final toBottom = <CardInstance>[];
+    final others = <CardInstance>[];
     for (final card in prompt.revealedCards) {
       if (card.instanceId == chosenInstanceId) {
         picked = card;
       } else {
-        toBottom.add(card);
+        others.add(card);
       }
     }
+    final search = prompt.search;
+    final effects = [
+      if (picked != null && search != null && search.play)
+        PlayCardEffect(target: search.filter, chosenId: picked.instanceId),
+      ...prompt.remainingEffects,
+    ];
+    final coming = [?picked, ...board.hand]
+        .where(
+          (card) =>
+              catalog.require(card.cardId).type == .character &&
+              effects.any(
+                (e) => e is PlayCardEffect && e.chosenId == card.instanceId,
+              ),
+        )
+        .length;
+    final eligible = [
+      for (final card in others)
+        if (prompt.eligibleInstanceIds.contains(card.instanceId) &&
+            (search == null ||
+                !search.play ||
+                _canPutIntoPlay(state, actor, card, others: coming)))
+          card.instanceId,
+    ];
+    final goesOn =
+        picked != null && prompt.picksLeft > 1 && eligible.isNotEmpty;
+    final rest = goesOn ? const <CardInstance>[] : others;
+    final to = search?.rest ?? .deckBottom;
     next = next.withBoard(
       actor,
       board.copyWith(
         hand: picked == null ? board.hand : [...board.hand, picked],
-        deck: [...board.deck, ...toBottom],
+        deck: [
+          if (to == .deckTop) ...rest,
+          ...board.deck,
+          if (to == .deckBottom) ...rest,
+        ],
+        trash: [...board.trash, if (to == .trash) ...rest],
       ),
     );
     next = _appendLog(
@@ -996,9 +1028,28 @@ class const GameEngine(final CardCatalog catalog) {
       kind: 'search',
       sourceInstanceId: prompt.sourceInstanceId,
       message: picked == null
-          ? '${actor.name.toUpperCase()} returned ${toBottom.length} searched cards to deck bottom.'
-          : '${actor.name.toUpperCase()} revealed ${catalog.require(picked.cardId).name} and added it to hand.',
+          ? '${actor.name.toUpperCase()} ${to == .trash ? 'trashed' : 'returned'} ${others.length} searched cards${switch (to) {
+              .deckTop => ' to deck top',
+              .deckBottom => ' to deck bottom',
+              _ => '',
+            }}.'
+          : '${actor.name.toUpperCase()} revealed ${catalog.require(picked.cardId).name}${search != null && search.play ? '' : ' and added it to hand'}.',
     );
+    if (goesOn) {
+      return EngineOk(
+        next.copyWith(
+          pendingPrompt: SelectFromRevealedPrompt(
+            player: actor,
+            sourceInstanceId: prompt.sourceInstanceId,
+            revealedCards: others,
+            eligibleInstanceIds: eligible,
+            picksLeft: prompt.picksLeft - 1,
+            search: search,
+            remainingEffects: effects,
+          ),
+        ),
+      );
+    }
 
     if (_isDeckOut(next, actor)) {
       return EngineOk(_deckOutLoss(next, actor));
@@ -1009,7 +1060,7 @@ class const GameEngine(final CardCatalog catalog) {
       controller: actor,
       sourceInstanceId: prompt.sourceInstanceId,
       abilityId: 'search',
-      effects: prompt.remainingEffects,
+      effects: effects,
     );
     return EngineOk(next);
   }
@@ -1576,6 +1627,7 @@ class const GameEngine(final CardCatalog catalog) {
         ),
       );
     }
+    final chosen = _chosenCosts(next, actor, card, ability.costs);
     next = _payCosts(next, actor, card, ability.costs);
     next = _appendLog(
       next,
@@ -1591,7 +1643,7 @@ class const GameEngine(final CardCatalog catalog) {
       controller: actor,
       sourceInstanceId: card.instanceId,
       abilityId: ability.id,
-      effects: [..._chosenCosts(ability.costs), ...ability.effects],
+      effects: [...chosen, ...ability.effects],
     );
     return EngineOk(next);
   }
@@ -1951,13 +2003,14 @@ class const GameEngine(final CardCatalog catalog) {
               sourceInstanceId: card.instanceId,
             ) &&
             _canPayCosts(next, actor, card, ability.costs) == null) {
+          final chosen = _chosenCosts(next, actor, card, ability.costs);
           next = _payCosts(next, actor, card, ability.costs);
           next = _executeEffectQueue(
             next,
             controller: actor,
             sourceInstanceId: card.instanceId,
             abilityId: ability.id,
-            effects: [..._chosenCosts(ability.costs), ...ability.effects],
+            effects: [...chosen, ...ability.effects],
           );
         }
         return EngineOk(next);
@@ -2155,6 +2208,7 @@ class const GameEngine(final CardCatalog catalog) {
     final board = state.boardOf(actor);
     var neededActiveEnergy = 0;
     var neededAnyEnergy = 0;
+    var attachedEnergy = 0;
     var neededHandTrash = 0;
     var neededLife = 0;
 
@@ -2186,8 +2240,21 @@ class const GameEngine(final CardCatalog catalog) {
               message: 'No matching card in hand to pay ability cost.',
             );
           }
-        case ReturnEnergyCost(:final amount):
+        case ReturnEnergyCost(:final amount, :final choice):
           neededAnyEnergy += amount;
+          if (choice) {
+            attachedEnergy = [
+              board.leader,
+              ...board.characters,
+            ].fold(0, (sum, card) => sum + card.attachedEnergy);
+          }
+        case CardsCost(:final step, :final count):
+          if (_payable(state, actor, source, costs, step).length < count) {
+            return const RuleError(
+              code: .abilityUnavailable,
+              message: 'Not enough matching cards to pay ability cost.',
+            );
+          }
         case TrashSelfCost():
           if (state.findInPlay(source.instanceId) == null) {
             return const RuleError(
@@ -2206,7 +2273,8 @@ class const GameEngine(final CardCatalog catalog) {
         message: 'Not enough active Energy to pay ability cost.',
       );
     }
-    if (board.activeEnergy + board.restedEnergy < neededAnyEnergy) {
+    if (board.activeEnergy + board.restedEnergy + attachedEnergy <
+        neededAnyEnergy) {
       return const RuleError(
         code: .insufficientEnergy,
         message: 'Not enough Energy in Cost Area for Return-Energy cost.',
@@ -2252,7 +2320,9 @@ class const GameEngine(final CardCatalog catalog) {
             source.instanceId,
             (c) => c.copyWith(rested: true),
           );
-        case TrashFromHandCost():
+        case TrashFromHandCost() ||
+            CardsCost() ||
+            ReturnEnergyCost(choice: true):
           break; // See [_chosenCosts].
         case ReturnEnergyCost(:final amount):
           final b = next.boardOf(actor);
@@ -2285,16 +2355,127 @@ class const GameEngine(final CardCatalog catalog) {
 
   /// The part of [costs] that the player has to choose, as steps before the
   /// effects.
-  List<EffectStep> _chosenCosts(List<AbilityCost> costs) => [
-    for (final cost in costs)
-      if (cost case TrashFromHandCost(:final count, :final filter))
-        MoveCardsEffect(
-          target: filter ?? const TargetFilter(owner: .self, zone: .hand),
-          to: .trash,
-          minTargets: count,
-          maxTargets: count,
-        ),
-  ];
+  ///
+  /// Asked before anything is paid.
+  List<EffectStep> _chosenCosts(
+    MatchView state,
+    PlayerSeat actor,
+    CardInstance source,
+    List<AbilityCost> costs,
+  ) {
+    EffectStep fixed(CardsCost cost) => cost.stepOn(
+      TargetFilter(
+        owner: cost.target.owner,
+        zone: cost.target.zone,
+        orZone: cost.target.orZone,
+        onlyIds: _payable(state, actor, source, costs, cost.step).toSet(),
+      ),
+    );
+    return [
+      for (final cost in costs)
+        ...switch (cost) {
+          TrashFromHandCost(:final count, :final filter) => [
+            fixed(
+              CardsCost(
+                kind: .moveCards,
+                target: filter ?? const TargetFilter(owner: .self, zone: .hand),
+                count: count,
+              ),
+            ),
+          ],
+          CardsCost() => [fixed(cost)],
+          ReturnEnergyCost(:final amount, choice: true) => [
+            ReturnEnergyEffect(amount),
+          ],
+          _ => const <EffectStep>[],
+        },
+    ];
+  }
+
+  /// The cards that can pay for [step], one of [costs].
+  List<String> _payable(
+    MatchView state,
+    PlayerSeat actor,
+    CardInstance source,
+    List<AbilityCost> costs,
+    TargetedEffect step,
+  ) {
+    // Another cost may use this card first.
+    final usesSelf = costs.any(
+      (c) =>
+          c is TrashSelfCost || c is RestSelfCost && step is RestTargetEffect,
+    );
+    return [
+      for (final id in _candidates(state, actor, step, source.instanceId))
+        if (!usesSelf || id != source.instanceId) id,
+    ];
+  }
+
+  /// The cards that [effect] can do something to.
+  List<String> _candidates(
+    MatchView state,
+    PlayerSeat controller,
+    TargetedEffect effect,
+    String sourceInstanceId,
+  ) {
+    final found = state.findTargets(
+      controller,
+      effect.target,
+      catalog,
+      sourceInstanceId: sourceInstanceId,
+    );
+    return switch (effect) {
+      KoTargetEffect() => [
+        for (final id in found)
+          if (state.findInPlay(id) case (_, final card)
+              when catalog.require(card.cardId).type == .character &&
+                  // A cost was checked before anything was paid.
+                  (effect.target.onlyIds != null ||
+                      !state.hasKeyword(card, .steadfast, catalog)))
+            id,
+      ],
+      // A Leader never moves.
+      MoveCardsEffect() => [
+        for (final id in found)
+          if (PlayerSeat.values.every(
+            (seat) => state.boardOf(seat).leader.instanceId != id,
+          ))
+            id,
+      ],
+      _ => found,
+    };
+  }
+
+  /// Where [seat] has Energy, as [ReturnEnergyEffect] calls it.
+  List<String> _energySources(GameState state, PlayerSeat seat) {
+    final board = state.boardOf(seat);
+    return [
+      if (board.restedEnergy > 0) ReturnEnergyEffect.rested,
+      if (board.activeEnergy > 0) ReturnEnergyEffect.active,
+      for (final card in [board.leader, ...board.characters])
+        if (card.attachedEnergy > 0) card.instanceId,
+    ];
+  }
+
+  GameState _returnEnergy(GameState state, PlayerSeat seat, String from) {
+    final next = _updateInPlayCard(
+      state,
+      seat,
+      from,
+      (card) => card.copyWith(attachedEnergy: card.attachedEnergy - 1),
+    );
+    final board = next.boardOf(seat);
+    return next.withBoard(
+      seat,
+      board.copyWith(
+        energyDeck: board.energyDeck + 1,
+        activeEnergy:
+            board.activeEnergy - (from == ReturnEnergyEffect.active ? 1 : 0),
+        restedEnergy:
+            board.restedEnergy - (from == ReturnEnergyEffect.rested ? 1 : 0),
+      ),
+    );
+  }
 
   /// Which of [candidates] an effect reaches without a choice, or `null` if
   /// the player has to choose.
@@ -2373,7 +2554,7 @@ class const GameEngine(final CardCatalog catalog) {
               return _deckOutLoss(next, controller);
             }
           }
-        case SearchTopDeckEffect(:final lookCount, :final filter):
+        case SearchTopDeckEffect(:final lookCount, :final filter, :final play):
           final b = next.boardOf(controller);
           final actual = lookCount > b.deck.length ? b.deck.length : lookCount;
           if (actual == 0) {
@@ -2383,13 +2564,14 @@ class const GameEngine(final CardCatalog catalog) {
           final remDeck = b.deck.sublist(actual);
           final eligible = [
             for (final card in revealed)
-              if (next.matchesFilter(
-                controller,
-                card,
-                filter,
-                catalog,
-                sourceInstanceId: sourceInstanceId,
-              ))
+              if ((!play || _canPutIntoPlay(next, controller, card)) &&
+                  next.matchesFilter(
+                    controller,
+                    card,
+                    filter,
+                    catalog,
+                    sourceInstanceId: sourceInstanceId,
+                  ))
                 card.instanceId,
           ];
           next = next
@@ -2400,6 +2582,8 @@ class const GameEngine(final CardCatalog catalog) {
                   sourceInstanceId: sourceInstanceId,
                   revealedCards: revealed,
                   eligibleInstanceIds: eligible,
+                  picksLeft: step.maxPicks,
+                  search: step,
                   remainingEffects: remaining,
                 ),
               );
@@ -2483,6 +2667,27 @@ class const GameEngine(final CardCatalog catalog) {
               remainingEffects: remaining,
             ),
           );
+        case ReturnEnergyEffect(:final amount):
+          final sources = _energySources(next, controller);
+          if (amount <= 0 || sources.isEmpty) {
+            continue;
+          }
+          if (sources.length == 1) {
+            next = _returnEnergy(next, controller, sources.single);
+            return resolve([ReturnEnergyEffect(amount - 1), ...remaining]);
+          }
+          return next.copyWith(
+            pendingPrompt: SelectTargetsPrompt(
+              player: controller,
+              sourceInstanceId: sourceInstanceId,
+              abilityId: abilityId,
+              candidateInstanceIds: sources,
+              minTargets: 1,
+              maxTargets: 1,
+              pendingEffect: step,
+              remainingEffects: [ReturnEnergyEffect(amount - 1), ...remaining],
+            ),
+          );
         case SetEnergyActiveEffect(:final count):
           final b = next.boardOf(controller);
           final turned = min(count, b.restedEnergy);
@@ -2538,30 +2743,15 @@ class const GameEngine(final CardCatalog catalog) {
             );
           }
           next = _playWithoutCost(next, controller, card, rested: rested);
-        case TargetedEffect(:final target, :final maxTargets):
-          var candidates = next.findTargets(
+        case TargetedEffect(:final maxTargets):
+          var candidates = _candidates(
+            next,
             controller,
-            target,
-            catalog,
-            sourceInstanceId: sourceInstanceId,
+            step,
+            sourceInstanceId,
           );
-          if (step is KoTargetEffect) {
-            candidates = [
-              for (final id in candidates)
-                if (next.findInPlay(id) case (_, final card)
-                    when !next.hasKeyword(card, .steadfast, catalog))
-                  id,
-            ];
-          } else if (step is PlayCardEffect) {
+          if (step is PlayCardEffect) {
             candidates = _playable(next, controller, candidates);
-          } else if (step is MoveCardsEffect) {
-            candidates = [
-              for (final id in candidates)
-                if (PlayerSeat.values.every(
-                  (seat) => next.boardOf(seat).leader.instanceId != id,
-                ))
-                  id,
-            ];
           }
           if (candidates.isEmpty) {
             continue;
@@ -2638,7 +2828,11 @@ class const GameEngine(final CardCatalog catalog) {
     required List<String> targetIds,
   }) {
     if (effect is KoTargetEffect) {
-      return _koCharactersBatch(state, targetIds, byEffect: true);
+      return _koCharactersBatch(
+        state,
+        targetIds,
+        byEffect: effect.target.onlyIds == null,
+      );
     }
     if (effect is ReturnFromTrashEffect) {
       return _returnCardsFromTrashToHand(state, targetIds);
@@ -2648,6 +2842,23 @@ class const GameEngine(final CardCatalog catalog) {
     }
     if (effect is DrawThenTrashEffect) {
       return _trashCardsFromHand(state, controller, targetIds);
+    }
+    if (effect is ReturnEnergyEffect) {
+      return targetIds.fold(
+        state,
+        (next, id) => _returnEnergy(next, controller, id),
+      );
+    }
+    if (effect is RevealFromHandEffect) {
+      return _appendLog(
+        state,
+        actor: controller,
+        type: 'cardsRevealed',
+        kind: 'ability',
+        message:
+            '${controller.name.toUpperCase()} revealed ${[for (final id in targetIds)
+              if (_findCard(state, id) case (_, final card)?) catalog.require(card.cardId).name].join(', ')}.',
+      );
     }
     if (effect is MoveCardsEffect) {
       return _moveCards(state, targetIds, effect.to);
@@ -2710,6 +2921,7 @@ class const GameEngine(final CardCatalog catalog) {
         case DrawThenTrashEffect():
         case MoveCardsEffect():
         case PlayCardEffect():
+        case RevealFromHandEffect():
           break;
         case BounceToHandEffect():
           next = _moveCharacterToZone(
@@ -2760,6 +2972,7 @@ class const GameEngine(final CardCatalog catalog) {
         case TrashTopLifeEffect():
         case RecoverLifeFromDeckEffect():
         case SetEnergyActiveEffect():
+        case ReturnEnergyEffect():
         case ConditionalEffect():
         case UseAbilityEffect():
           break;
@@ -2839,20 +3052,27 @@ class const GameEngine(final CardCatalog catalog) {
     PlayerSeat controller,
     List<String> ids,
   ) {
-    final hasRoom =
-        _rules.fullBoard == .replace ||
-        state.boardOf(controller).characters.length < _rules.maxCharacters;
     return [
       for (final id in ids)
-        if (_findCard(state, id) case (_, final card)?)
-          if (switch (catalog.require(card.cardId).type) {
-            .character => hasRoom,
-            .stage => true,
-            .leader || .event => false,
-          })
-            id,
+        if (_findCard(state, id) case (_, final card)?
+            when _canPutIntoPlay(state, controller, card))
+          id,
     ];
   }
+
+  bool _canPutIntoPlay(
+    GameState state,
+    PlayerSeat controller,
+    CardInstance card, {
+    int others = 0,
+  }) => switch (catalog.require(card.cardId).type) {
+    .character =>
+      _rules.fullBoard == .replace ||
+          state.boardOf(controller).characters.length + others <
+              _rules.maxCharacters,
+    .stage => true,
+    .leader || .event => false,
+  };
 
   GameState _playWithoutCost(
     GameState state,
@@ -3173,6 +3393,12 @@ class const GameEngine(final CardCatalog catalog) {
         ),
       );
     }
+    final chosen = _chosenCosts(
+      next,
+      trigger.controller,
+      source,
+      trigger.costs,
+    );
     next = _payCosts(next, trigger.controller, source, trigger.costs);
     final isPublic =
         inPlay != null ||
@@ -3193,7 +3419,7 @@ class const GameEngine(final CardCatalog catalog) {
       controller: trigger.controller,
       sourceInstanceId: trigger.sourceInstanceId,
       abilityId: trigger.abilityId,
-      effects: [..._chosenCosts(trigger.costs), ...trigger.effects],
+      effects: [...chosen, ...trigger.effects],
     );
   }
 

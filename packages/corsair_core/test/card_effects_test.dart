@@ -514,6 +514,461 @@ void main() {
     );
   });
 
+  group('costs that the player chooses', () {
+    CardCatalog withCost(
+      Map<String, Object?> cost, {
+      bool takeOnlyTarget = false,
+    }) => _catalog(
+      takeOnlyTarget: takeOnlyTarget,
+      more: [
+        _card(
+          'PAYER',
+          cost: 0,
+          abilities: [
+            _ability(
+              const [
+                {'kind': 'draw', 'count': 1},
+              ],
+              costs: [cost],
+            ),
+          ],
+        ),
+      ],
+    );
+    final state = _state(
+      _board(
+        .p1,
+        characters: [_one('PLAIN', id: 'mate', energy: 1)],
+        hand: [_one('PAYER'), _one('BIG')],
+      ),
+    );
+
+    test('Energy goes back from wherever they say, one after the other', () {
+      final catalog = withCost(const {
+        'kind': 'returnEnergy',
+        'amount': 2,
+        'choice': true,
+      });
+      final first =
+          _play(state, 'PAYER', catalog: catalog).pendingPrompt!
+              as SelectTargetsPrompt;
+      expect(first.candidateInstanceIds, [
+        ReturnEnergyEffect.rested,
+        ReturnEnergyEffect.active,
+        'mate',
+      ]);
+      final next = _play(
+        state,
+        'PAYER',
+        catalog: catalog,
+        answers: [
+          _pick(['mate']),
+          _pick([ReturnEnergyEffect.active]),
+        ],
+      );
+      expect(next.findInPlay('mate')!.$2.attachedEnergy, 0);
+      expect((next.p1.activeEnergy, next.p1.restedEnergy), (1, 3));
+      expect(next.p1.energyDeck, state.p1.energyDeck + 2);
+      expect(next.p1.totalEnergy, state.p1.totalEnergy);
+      expect(next.p1.hand, hasLength(2));
+    });
+
+    test('attached Energy alone is enough, and needs no choice', () {
+      final next = _play(
+        state.withBoard(
+          .p1,
+          state.p1.copyWith(activeEnergy: 0, restedEnergy: 0, energyDeck: 9),
+        ),
+        'PAYER',
+        catalog: withCost(const {
+          'kind': 'returnEnergy',
+          'amount': 1,
+          'choice': true,
+        }),
+      );
+      expect(next.pendingPrompt, isNull);
+      expect(next.p1.energyDeck, 10);
+      expect(next.p1.hand, hasLength(2));
+    });
+
+    test('cards are shown, rested, moved, or K.O.', () {
+      final shown = _play(
+        state,
+        'PAYER',
+        catalog: withCost({
+          'kind': 'revealFromHand',
+          'filter': _at('hand', more: const {'minCost': 5}),
+          'count': 1,
+        }),
+      );
+      expect(shown.log.map((e) => e.message), contains('P1 revealed BIG.'));
+      expect(shown.p1.hand, hasLength(2));
+
+      GameState paid(String kind, [Map<String, Object?> more = const {}]) =>
+          _play(
+            state,
+            'PAYER',
+            catalog: withCost({
+              'kind': kind,
+              'target': _at(
+                'character',
+                more: const {'mustBeActive': true, 'excludeSelf': true},
+              ),
+              'count': 1,
+              ...more,
+            }),
+          );
+      expect(paid('restCards').findInPlay('mate')!.$2.rested, isTrue);
+      expect(_ids(paid('koCards').p1.trash), ['mate']);
+      expect(
+        paid('moveCards', const {'to': 'hand'}).p1.hand.map((c) => c.cardId),
+        ['BIG', 'PLAIN', 'PLAIN'],
+      );
+    });
+
+    test('nothing happens without enough cards', () {
+      final next = _play(
+        state,
+        'PAYER',
+        catalog: withCost({
+          'kind': 'koCards',
+          'target': _at('character'),
+          'count': 3,
+        }),
+      );
+      expect(next.pendingPrompt, isNull);
+      expect(next.p1.hand, hasLength(1));
+    });
+
+    test('the card itself cannot pay twice', () {
+      final engine = GameEngine(
+        _catalog(
+          more: [
+            for (final (id, self, kind) in [
+              ('RESTER', 'restSelf', 'restCards'),
+              ('LEAVER', 'trashSelf', 'koCards'),
+            ])
+              _card(
+                id,
+                abilities: [
+                  _ability(
+                    const [
+                      {'kind': 'draw', 'count': 1},
+                    ],
+                    trigger: 'activateMain',
+                    costs: [
+                      {'kind': self},
+                      {
+                        'kind': kind,
+                        'target': _at(
+                          'character',
+                          more: const {'mustBeActive': true},
+                        ),
+                        'count': 1,
+                      },
+                    ],
+                  ),
+                ],
+              ),
+          ],
+        ),
+      );
+      for (final id in ['RESTER', 'LEAVER']) {
+        for (final alone in [true, false]) {
+          expect(
+            engine
+                .legalActions(
+                  _state(
+                    _board(
+                      .p1,
+                      characters: [_one(id), if (!alone) _one('PLAIN')],
+                    ),
+                  ),
+                  .p1,
+                )
+                .whereType<ActivateAbilityAction>(),
+            hasLength(alone ? 0 : 1),
+          );
+        }
+      }
+    });
+
+    test('what is paid first does not change what fits', () {
+      final catalog = _catalog(
+        more: [
+          _card(
+            'CROWD',
+            abilities: [
+              {
+                'id': 'strong',
+                'trigger': 'continuous',
+                'conditions': const [
+                  {'kind': 'count', 'of': 'characters', 'min': 3},
+                ],
+                'effects': [
+                  {
+                    'kind': 'modifyPower',
+                    'target': _at('character'),
+                    'delta': 1000,
+                  },
+                ],
+              },
+            ],
+          ),
+          _card(
+            'LEAVER',
+            abilities: [
+              _ability(
+                const [
+                  {'kind': 'draw', 'count': 1},
+                ],
+                trigger: 'activateMain',
+                costs: [
+                  const {'kind': 'trashSelf'},
+                  {
+                    'kind': 'koCards',
+                    'target': _at('character', more: const {'minPower': 5000}),
+                    'count': 1,
+                  },
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      final next = GameEngine(catalog)
+          .applyAction(
+            _state(
+              _board(
+                .p1,
+                characters: [_one('LEAVER'), _one('CROWD'), _one('PLAIN')],
+              ),
+            ),
+            .p1,
+            const ActivateAbilityAction(
+              sourceInstanceId: 'leaver',
+              abilityId: 'a',
+            ),
+          )
+          .valueOrNull!;
+      final prompt = next.pendingPrompt! as SelectTargetsPrompt;
+      expect(prompt.candidateInstanceIds, ['crowd', 'plain']);
+      expect(next.p1.hand, isEmpty);
+    });
+
+    test('a K.O. is paid even if paying the rest would prevent it', () {
+      final catalog = _catalog(
+        more: [
+          _card(
+            'SHELTER',
+            abilities: [
+              {
+                'id': 'safe',
+                'trigger': 'continuous',
+                'conditions': const [
+                  {'kind': 'count', 'of': 'hand', 'max': 1},
+                ],
+                'effects': [
+                  {
+                    'kind': 'grantKeyword',
+                    'target': _at('character'),
+                    'keyword': 'steadfast',
+                  },
+                ],
+              },
+              _ability(
+                const [
+                  {'kind': 'draw', 'count': 1},
+                ],
+                trigger: 'activateMain',
+                costs: [
+                  const {'kind': 'trashFromHand', 'count': 1},
+                  {'kind': 'koCards', 'target': _at('character'), 'count': 1},
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      final engine = GameEngine(catalog);
+      var next = _state(
+        _board(
+          .p1,
+          characters: [
+            _one('SHELTER'),
+            _one('PLAIN', id: 'mate'),
+          ],
+          hand: [_one('BIG'), _one('TRICK')],
+        ),
+      );
+      for (final action in <GameAction>[
+        const ActivateAbilityAction(
+          sourceInstanceId: 'shelter',
+          abilityId: 'a',
+        ),
+        _pick(['big']),
+        _pick(['mate']),
+      ]) {
+        next = engine.applyAction(next, .p1, action).valueOrNull!;
+      }
+      expect(_ids(next.p1.trash), ['big', 'mate']);
+      expect(next.p1.hand, hasLength(2));
+    });
+
+    test('a K.O. does not offer the Leader', () {
+      final prompt =
+          _play(
+                state,
+                'PAYER',
+                catalog: withCost({
+                  'kind': 'koCards',
+                  'target': _at('leaderOrCharacter'),
+                  'count': 1,
+                }),
+              ).pendingPrompt!
+              as SelectTargetsPrompt;
+      expect(prompt.candidateInstanceIds, ['mate', 'payer']);
+    });
+
+    test('two that could take the same cards are refused', () {
+      for (final other in [
+        {'kind': 'trashFromHand', 'count': 1},
+        {
+          'kind': 'moveCards',
+          'target': _at('field'),
+          'to': 'trash',
+          'count': 1,
+        },
+        {'kind': 'restCards', 'target': _at('trash'), 'count': 1},
+        {'kind': 'moveCards', 'target': _at('trash'), 'to': 'hand', 'count': 1},
+      ]) {
+        expect(
+          () => _card(
+            'BAD',
+            abilities: [
+              _ability(
+                const [
+                  {'kind': 'draw', 'count': 1},
+                ],
+                costs: [
+                  {'kind': 'revealFromHand', 'filter': _at('hand'), 'count': 1},
+                  {'kind': 'koCards', 'target': _at('character'), 'count': 1},
+                  other,
+                ],
+              ),
+            ],
+          ),
+          throwsArgumentError,
+        );
+      }
+    });
+  });
+
+  group('searching', () {
+    GameState search(
+      Map<String, Object?> how,
+      List<String> picks, {
+      List<CardInstance> characters = const [],
+      String whenFull = 'replace',
+    }) => _play(
+      _state(
+        _board(.p1, hand: [_one('SEEKER')], characters: characters).copyWith(
+          deck: [
+            for (final (i, id) in [
+              'GREETER',
+              'PLAIN',
+              'BIG',
+              'TRICK',
+              'DOCK',
+            ].indexed)
+              _one(id, id: 'top$i'),
+          ],
+        ),
+      ),
+      'SEEKER',
+      catalog: _catalog(
+        whenFull: whenFull,
+        more: [
+          _card(
+            'SEEKER',
+            cost: 0,
+            abilities: [
+              _ability([
+                {
+                  'kind': 'searchTopDeck',
+                  'lookCount': 4,
+                  'filter': _at('deckTop'),
+                  ...how,
+                },
+              ]),
+            ],
+          ),
+        ],
+      ),
+      answers: [
+        for (final id in picks) SelectRevealedCardAction(chosenInstanceId: id),
+      ],
+    );
+
+    test('can take more than one, and trash the others', () {
+      const how = {'maxPicks': 2, 'rest': 'trash'};
+      final asked =
+          search(how, ['top0']).pendingPrompt! as SelectFromRevealedPrompt;
+      expect(asked.eligibleInstanceIds, ['top1', 'top2', 'top3']);
+      expect(asked.picksLeft, 1);
+      final next = search(how, ['top0', 'top2']);
+      expect(_ids(next.p1.hand), ['top0', 'top2']);
+      expect(_ids(next.p1.trash), ['top1', 'top3']);
+      expect(_ids(next.p1.deck), ['top4']);
+    });
+
+    test('can put a card into play', () {
+      final next = search(const {'to': 'play', 'rest': 'deckTop'}, ['top0']);
+      expect(_ids(next.p1.characters), ['seeker', 'top0']);
+      // The one that came into play draws a card.
+      expect(_ids(next.p1.hand), ['top1']);
+      expect(_ids(next.p1.deck), ['top2', 'top3', 'top4']);
+
+      final asked =
+          search(
+                const {'to': 'play'},
+                [],
+                whenFull: 'refuse',
+                characters: [
+                  for (var i = 0; i < 4; i++) _one('PLAIN', id: 'c$i'),
+                ],
+              ).pendingPrompt!
+              as SelectFromRevealedPrompt;
+      expect(asked.eligibleInstanceIds, isEmpty);
+    });
+
+    test('a Stage that comes into play takes no room', () {
+      final asked =
+          search(
+                const {'to': 'play', 'maxPicks': 2, 'lookCount': 5},
+                ['top4'],
+                whenFull: 'refuse',
+                characters: [
+                  for (var i = 0; i < 3; i++) _one('PLAIN', id: 'c$i'),
+                ],
+              ).pendingPrompt!
+              as SelectFromRevealedPrompt;
+      expect(asked.eligibleInstanceIds, ['top0', 'top1', 'top2']);
+    });
+
+    test('does not offer more Characters than there is room for', () {
+      final next = search(
+        const {'to': 'play', 'maxPicks': 3},
+        ['top0'],
+        whenFull: 'refuse',
+        characters: [for (var i = 0; i < 3; i++) _one('PLAIN', id: 'c$i')],
+      );
+      expect(next.pendingPrompt, isNull);
+      expect(next.p1.characters.last.instanceId, 'top0');
+      expect(next.p1.characters, hasLength(5));
+    });
+  });
+
   test('filters by printed values, colors, and part of a trait', () {
     final catalog = _catalog();
     final state = _state(_board(.p1, characters: [_one('BIG'), _one('PLAIN')]))

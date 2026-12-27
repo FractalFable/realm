@@ -72,6 +72,9 @@ class CorsairApp extends StatefulWidget {
 
 class _CorsairAppState extends State<CorsairApp> {
   late Brightness? _brightness = widget.brightness;
+
+  /// The last one that turned out to be no different from [_activeCatalog].
+  CardCatalog? _sameCatalog;
   late CardCatalog _activeCatalog =
       widget.dependencies.initialCatalog ?? buildDefaultCorsairCatalog();
   late final CatalogCubit _catalogCubit;
@@ -343,9 +346,13 @@ class _CorsairAppState extends State<CorsairApp> {
       return;
     }
     if (identical(state.catalog, _activeCatalog) ||
-        (jsonEncode(state.catalog.packs) == jsonEncode(_activeCatalog.packs) &&
-            state.catalog.manifest.resourceLabel ==
-                _activeCatalog.manifest.resourceLabel)) {
+        identical(state.catalog, _sameCatalog)) {
+      return;
+    }
+    if (jsonEncode(state.catalog.packs) == jsonEncode(_activeCatalog.packs) &&
+        state.catalog.manifest.resourceLabel ==
+            _activeCatalog.manifest.resourceLabel) {
+      _sameCatalog = state.catalog;
       return;
     }
     final oldDecks = _deckBuilderCubit;
@@ -366,6 +373,7 @@ class _CorsairAppState extends State<CorsairApp> {
     );
     setState(() {
       _activeCatalog = nextCatalog;
+      _sameCatalog = null;
       _deckBuilderCubit = nextDecks;
       _tableCubit = nextTable;
       _metaCubit = _newMetaCubit(nextDecks);
