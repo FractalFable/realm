@@ -178,7 +178,12 @@ class const PracticeMatch({
       if (prompt is ChooseTurnOrderPrompt) {
         action = ChooseTurnOrderAction(goFirst: seat == .p1);
       } else {
-        final legal = engine.legalActions(state, seat);
+        // The bot chooses between these, too.
+        final legal = simple.withoutWaste(
+          engine.legalActions(state, seat),
+          state,
+          seat,
+        );
         final distinct = legal.length == 1
             ? legal
             : PlanningBot.distinctMoves(

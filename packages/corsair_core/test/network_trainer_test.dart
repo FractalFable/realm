@@ -107,6 +107,34 @@ void main() {
       expect(compared, greaterThan(10));
     });
 
+    test('has every move that the bot chooses, with any deck', () {
+      final all = [
+        for (final color in CardColor.values) buildStarterDeck(color),
+      ];
+      for (var i = 0; i < 24; i++) {
+        final first = all[i % all.length];
+        final second = all[(i * 5 + 1) % all.length];
+        final match = PracticeMatch.play(
+          catalog,
+          first: first,
+          second: second,
+          seed: i,
+          firstBot: botWith(random(i)),
+          secondBot: botWith(null),
+          curiosity: .5,
+        );
+        var choices = 0;
+        match.replay(
+          catalog,
+          first: first,
+          second: second,
+          onTurn: (_) {},
+          onDecision: (_, _, _, _) => choices++,
+        );
+        expect(choices, greaterThan(10));
+      }
+    });
+
     test('refuses damaged records', () {
       final bytes = match.decisions;
       for (final broken in [
