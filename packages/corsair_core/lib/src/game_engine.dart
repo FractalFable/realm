@@ -1042,6 +1042,8 @@ class const GameEngine(final CardCatalog catalog) {
     final controller = prompt.controller;
     final toPlay = switch (effect) {
       PlayCardEffect(chosenId: null) => effect.eachOf(chosenIds),
+      WithTargetEffect(:final effects) => withChosen(effects, chosenIds),
+      PayOrMoreEffect(:final cost) => [cost.paidWith(chosenIds)],
       MoveCardsEffect(:final to) when to.ends != null => effect.eachOf(
         chosenIds,
       ),
@@ -1056,7 +1058,7 @@ class const GameEngine(final CardCatalog catalog) {
       _ => const <EffectStep>[],
     };
     var next = _bumpSeq(state).copyWith(clearPrompt: true);
-    if (toPlay.isEmpty) {
+    if (toPlay.isEmpty && effect is! WithTargetEffect) {
       final waiting = _offerInstead(
         next,
         _removal(
@@ -1089,7 +1091,12 @@ class const GameEngine(final CardCatalog catalog) {
       controller: controller,
       sourceInstanceId: prompt.sourceInstanceId,
       abilityId: prompt.abilityId,
-      effects: [...toPlay, ...prompt.remainingEffects],
+      effects: [
+        ...toPlay,
+        ...effect is PayOrMoreEffect
+            ? withPaid(prompt.remainingEffects, chosenIds.length)
+            : prompt.remainingEffects,
+      ],
     );
     return EngineOk(next);
   }
@@ -2780,7 +2787,7 @@ class const GameEngine(final CardCatalog catalog) {
     var next = state;
     for (final cost in costs) {
       switch (cost) {
-        case RestEnergyCost(:final amount):
+        case RestEnergyCost(:final amount, orMore: false):
           final b = next.boardOf(actor);
           next = next.withBoard(
             actor,
@@ -2794,6 +2801,7 @@ class const GameEngine(final CardCatalog catalog) {
         case TrashFromHandCost() ||
             CardsCost() ||
             AttachEnergyCost() ||
+            RestEnergyCost(orMore: true) ||
             TurnLifeCost(orBottom: true) ||
             TakeLifeCost(orBottom: true) ||
             TrashLifeCost() ||
@@ -2852,30 +2860,36 @@ class const GameEngine(final CardCatalog catalog) {
     List<AbilityCost> costs, {
     String? saves,
   }) {
-    EffectStep fixed(CardsCost cost) => cost.stepOn(
-      TargetFilter(
+    EffectStep fixed(CardsCost cost) {
+      final ids = _payable(
+        state,
+        actor,
+        source,
+        costs,
+        cost.step,
+        saves: saves,
+      );
+      final target = TargetFilter(
         owner: cost.target.owner,
         zone: cost.target.zone,
         orZone: cost.target.orZone,
-        onlyIds: _payable(
-          state,
-          actor,
-          source,
-          costs,
-          cost.step,
-          saves: saves,
-        ).toSet(),
-      ),
-    );
+        onlyIds: ids.toSet(),
+      );
+      return cost.orMore
+          ? PayOrMoreEffect(cost.on(target), maxTargets: ids.length)
+          : cost.stepOn(target);
+    }
+
     return [
       for (final cost in costs)
         ...switch (cost) {
-          TrashFromHandCost(:final count, :final filter) => [
+          TrashFromHandCost(:final count, :final filter, :final orMore) => [
             fixed(
               CardsCost(
                 kind: .moveCards,
                 target: filter ?? const TargetFilter(owner: .self, zone: .hand),
                 count: count,
+                orMore: orMore,
               ),
             ),
           ],
@@ -2890,6 +2904,9 @@ class const GameEngine(final CardCatalog catalog) {
             _fromOwnLife(count, .trash, orBottom: orBottom),
           ],
           AttachEnergyCost(:final step) => [step],
+          RestEnergyCost(:final amount, orMore: true) => [
+            RestEnergyCardsEffect(count: amount, owner: .self, orMore: true),
+          ],
           TurnLifeCost(:final count, :final faceUp, orBottom: true) => [
             TurnLifeEffect(faceUp: faceUp, count: count, orBottom: true),
           ],
@@ -3093,6 +3110,8 @@ class const GameEngine(final CardCatalog catalog) {
   List<String>? _withoutChoice(TargetedEffect effect, List<String> candidates) {
     final takesAll =
         effect.allTargets ||
+        // They were chosen before.
+        effect.target.chosenIds != null ||
         candidates.length <= effect.minTargets ||
         _rules.takesOnlyTarget &&
             candidates.length == 1 &&
@@ -3442,6 +3461,34 @@ class const GameEngine(final CardCatalog catalog) {
               remainingEffects: remaining,
             ),
           );
+        case RestEnergyCardsEffect(:final count, orMore: true):
+          return next.copyWith(
+            pendingPrompt: ChooseOptionPrompt(
+              player: controller,
+              controller: controller,
+              sourceInstanceId: sourceInstanceId,
+              abilityId: abilityId,
+              labels: [
+                for (
+                  var n = count;
+                  n <= next.boardOf(controller).activeEnergy;
+                  n++
+                )
+                  'Rest $n ${catalog.words.energy}',
+              ],
+              options: [
+                for (
+                  var n = count;
+                  n <= next.boardOf(controller).activeEnergy;
+                  n++
+                )
+                  [
+                    RestEnergyCardsEffect(count: n, owner: .self),
+                    ...withPaid(remaining, n),
+                  ],
+              ],
+            ),
+          );
         case RestEnergyCardsEffect(:final count, :final owner):
           final seat = owner == .self ? controller : controller.opponent;
           final b = next.boardOf(seat);
@@ -3552,7 +3599,9 @@ class const GameEngine(final CardCatalog catalog) {
             continue;
           }
           if (targets.length == 1 &&
-              (step.minTargets == 1 || _rules.takesOnlyTarget)) {
+              (step.minTargets == 1 ||
+                  _rules.takesOnlyTarget ||
+                  step.target.chosenIds != null)) {
             return resolve([step.to(targets.single), ...remaining]);
           }
           return next.copyWith(
@@ -3668,7 +3717,7 @@ class const GameEngine(final CardCatalog catalog) {
             faceUp: faceUp,
             bottom: step.fromBottom,
           );
-        case ModifyPowerEffect(:final per?):
+        case ModifyPowerEffect(:final per?) || ModifyCostEffect(:final per?):
           final times = next.timesOf(
             controller,
             per,
@@ -3676,7 +3725,14 @@ class const GameEngine(final CardCatalog catalog) {
             sourceInstanceId: sourceInstanceId,
           );
           if (times > 0) {
-            return resolve([step.counted(times), ...remaining]);
+            return resolve([
+              switch (step) {
+                ModifyPowerEffect() => step.counted(times),
+                ModifyCostEffect() => step.counted(times),
+                _ => step,
+              },
+              ...remaining,
+            ]);
           }
         case SetBasePowerEffect(sameAs: _?):
           final power = next.basePowerOf(
@@ -3912,6 +3968,9 @@ class const GameEngine(final CardCatalog catalog) {
             );
           }
           if (candidates.isEmpty) {
+            if (step is PayOrMoreEffect) {
+              return resolve(withPaid(remaining, 0));
+            }
             continue;
           }
           List<String>? byChance;
@@ -3928,6 +3987,18 @@ class const GameEngine(final CardCatalog catalog) {
             }
             if (step is MoveCardsEffect && step.to.ends != null) {
               return resolve([...step.eachOf(reached), ...remaining]);
+            }
+            if (step is WithTargetEffect) {
+              return resolve([
+                ...withChosen(step.effects, reached),
+                ...remaining,
+              ]);
+            }
+            if (step is PayOrMoreEffect) {
+              return resolve([
+                step.cost.paidWith(reached),
+                ...withPaid(remaining, reached.length),
+              ]);
             }
             final removal = _removal(
               next,
@@ -3980,7 +4051,8 @@ class const GameEngine(final CardCatalog catalog) {
           if (candidates.isEmpty) {
             continue;
           }
-          if (candidates.length == 1 && _rules.takesOnlyTarget) {
+          if (candidates.length == 1 &&
+              (_rules.takesOnlyTarget || target.chosenIds != null)) {
             next = _applyTargetedEffect(
               next,
               controller: controller,
@@ -4200,6 +4272,8 @@ class const GameEngine(final CardCatalog catalog) {
         case MoveCardsEffect():
         case PlayCardEffect():
         case ActivateEventEffect():
+        case WithTargetEffect():
+        case PayOrMoreEffect():
         case RedirectAttackEffect():
         case AttachEnergyEffect():
         case RevealFromHandEffect():
@@ -4298,7 +4372,7 @@ class const GameEngine(final CardCatalog catalog) {
     final own = state.boardOf(controller);
     bool enough(int there, int wanted) => there >= (fully ? max(1, wanted) : 1);
     return switch (step) {
-      ModifyPowerEffect(:final per?)
+      ModifyPowerEffect(:final per?) || ModifyCostEffect(:final per?)
           when state.timesOf(
                 controller,
                 per,
@@ -5069,13 +5143,10 @@ class const GameEngine(final CardCatalog catalog) {
     CardInstance card, {
     required TargetZone from,
   }) {
-    // What it put off before it left was about the card that it was then.
+    // What was put off before it left was about the card that it was then.
     List<PendingTrigger> detached(List<PendingTrigger> triggers) => [
       for (final t in triggers)
-        if (t.delayed && t.sourceInstanceId == card.instanceId)
-          t.withoutSource
-        else
-          t,
+        if (t.delayed) t.withoutCard(card.instanceId) else t,
     ];
     var next = state.copyWith(
       atEndOfTurn: detached(state.atEndOfTurn),

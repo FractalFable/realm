@@ -284,6 +284,13 @@ extension MatchRules on MatchView {
     _Continuous continuous,
     String sourceInstanceId,
   ) {
+    if (per.isPaid) {
+      // Before a cost is paid, that much is certain.
+      return 1;
+    }
+    if (per.times case final times?) {
+      return times;
+    }
     final count = switch (per.filter) {
       final filter? => _find(
         controller,
@@ -436,6 +443,10 @@ extension MatchRules on MatchView {
   ) {
     if (filter.onlyIds case final ids?) {
       return ids.contains(card.instanceId);
+    }
+    if (filter.chosen ||
+        !(filter.chosenIds?.contains(card.instanceId) ?? true)) {
+      return false;
     }
     final isSource = card.instanceId == sourceInstanceId;
     if (filter.excludeSelf && isSource || filter.onlySelf && !isSource) {
@@ -695,13 +706,8 @@ extension MatchRules on MatchView {
           _ => null,
         };
         final times = switch (effect) {
-          ModifyPowerEffect(:final per?) => _times(
-            seat,
-            per,
-            catalog,
-            _Continuous.none,
-            card.instanceId,
-          ),
+          ModifyPowerEffect(:final per?) || ModifyCostEffect(:final per?) =>
+            _times(seat, per, catalog, _Continuous.none, card.instanceId),
           _ => 1,
         };
         for (final id in _find(
@@ -719,7 +725,7 @@ extension MatchRules on MatchView {
                 result.basePower[id] = max(result.basePower[id] ?? base, base);
               }
             case ModifyCostEffect(:final delta):
-              result.cost[id] = (result.cost[id] ?? 0) + delta;
+              result.cost[id] = (result.cost[id] ?? 0) + delta * times;
             case GrantKeywordEffect(:final against?):
               (result.battleProof[id] ??= []).add((seat, against));
             case GrantKeywordEffect(:final keyword):
