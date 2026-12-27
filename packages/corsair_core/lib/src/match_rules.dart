@@ -303,8 +303,8 @@ extension MatchRules on MatchView {
       owner != controller &&
               (hasKeyword(card, .effectProof, catalog) ||
                   hasKeyword(card, .koProof, catalog)) ||
-          switch (findInPlay(sourceInstanceId) ?? _inTrash(sourceInstanceId)) {
-            (_, final source) => _isAgainst(
+          switch (_anywhere(sourceInstanceId)) {
+            final source? => _isAgainst(
               card,
               .koProof,
               controller,
@@ -454,15 +454,25 @@ extension MatchRules on MatchView {
     return highest;
   }
 
-  int _cost(CardInstance card, CardCatalog catalog, _Continuous continuous) {
+  int _cost(CardInstance card, CardCatalog catalog, _Continuous continuous) =>
+      max(0, _unlimitedCost(card, catalog, continuous));
+
+  /// What [card] would cost if a cost could be less than nothing.
+  int unlimitedCost(CardInstance card, CardCatalog catalog) =>
+      _unlimitedCost(card, catalog, _continuous(catalog));
+
+  int _unlimitedCost(
+    CardInstance card,
+    CardCatalog catalog,
+    _Continuous continuous,
+  ) {
     var cost = catalog.require(card.cardId).cost ?? 0;
     for (final mod in costModifiers) {
       if (mod.targetInstanceId == card.instanceId) {
         cost += mod.delta;
       }
     }
-    cost += continuous.cost[card.instanceId] ?? 0;
-    return cost < 0 ? 0 : cost;
+    return cost + (continuous.cost[card.instanceId] ?? 0);
   }
 
   /// The IDs of the cards that match [filter] for an ability of [controller].
@@ -635,6 +645,28 @@ extension MatchRules on MatchView {
       }
     }
     return true;
+  }
+
+  /// The card [id], if it is not hidden. An ability can go on after its card
+  /// has gone somewhere else to pay for it.
+  CardInstance? _anywhere(String id) {
+    for (final seat in PlayerSeat.values) {
+      final board = boardOf(seat);
+      for (final zone in const [
+        TargetZone.field,
+        TargetZone.trash,
+        TargetZone.hand,
+        TargetZone.life,
+        TargetZone.deckTop,
+      ]) {
+        for (final card in _pool(board, zone)) {
+          if (card.instanceId == id) {
+            return card;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   (PlayerSeat, CardInstance)? _inTrash(String id) {

@@ -2913,7 +2913,8 @@ class const GameEngine(final CardCatalog catalog) {
     CardInstance source,
     List<AbilityCost> costs,
   ) {
-    var next = state;
+    // What an earlier ability has moved is not about this one.
+    var next = state.copyWith(moved: 0);
     for (final cost in costs) {
       switch (cost) {
         case RestEnergyCost(:final amount, orMore: false):
@@ -3027,8 +3028,12 @@ class const GameEngine(final CardCatalog catalog) {
               when step is MoveCardsEffect && step.fromPile =>
             [step],
           CardsCost() => [fixed(cost)],
-          TakeLifeCost(:final count, orBottom: true) => [
-            _fromOwnLife(count, .hand, orBottom: true),
+          TakeLifeCost(orBottom: true) => [
+            _fromOwnLife(
+              cost.countWith(state.boardOf(actor).lifeCount),
+              .hand,
+              orBottom: true,
+            ),
           ],
           TrashLifeCost(:final orBottom) => [
             _fromOwnLife(
@@ -3290,6 +3295,9 @@ class const GameEngine(final CardCatalog catalog) {
       }
       final step = effects[i];
       if (_isForbidden(next, controller, sourceInstanceId, step)) {
+        if (_startsToMove(step)) {
+          next = next.copyWith(moved: 0);
+        }
         continue;
       }
       final remaining = effects.sublist(i + 1);
@@ -3386,6 +3394,7 @@ class const GameEngine(final CardCatalog catalog) {
                 trash: [...b.trash, ..._faceDown(b.life.sublist(0, actual))],
               ),
             );
+            next = next.copyWith(moved: actual);
             next = _reactToLifeLost(
               before,
               next,
@@ -4357,7 +4366,17 @@ class const GameEngine(final CardCatalog catalog) {
         effect is BounceToHandEffect ||
         effect is BottomDeckEffect ||
         effect is ReturnFromTrashEffect) {
-      next = next.copyWith(moved: next.moved + targetIds.length);
+      next = next.copyWith(
+        moved:
+            state.moved +
+            targetIds
+                .where(
+                  (id) =>
+                      state.findInPlay(id) == null ||
+                      next.findInPlay(id) == null,
+                )
+                .length,
+      );
     }
     return effect is KoTargetEffect
         ? next
@@ -4499,7 +4518,7 @@ class const GameEngine(final CardCatalog catalog) {
             ],
           );
         case ModifyCostEffect(:final delta, :final value, :final duration):
-          final cost = next.effectiveCost(found.$2, catalog);
+          final cost = next.unlimitedCost(found.$2, catalog);
           next = next.copyWith(
             costModifiers: [
               ...next.costModifiers,
@@ -4681,6 +4700,8 @@ class const GameEngine(final CardCatalog catalog) {
     BounceToHandEffect() ||
     BottomDeckEffect() ||
     ReturnFromTrashEffect() ||
+    TrashDownToEffect() ||
+    TrashTopLifeEffect() ||
     DrawCardsEffect() ||
     DrawThenTrashEffect() => true,
     _ => false,
@@ -4716,7 +4737,10 @@ class const GameEngine(final CardCatalog catalog) {
       return false;
     }
     return switch (step) {
-      ModifyPowerEffect(:final per?) || ModifyCostEffect(:final per?)
+      ModifyPowerEffect(:final per?) ||
+      ModifyCostEffect(:final per?) ||
+      DrawCardsEffect(:final per?) ||
+      DrawThenTrashEffect(:final per?)
           when state.timesOf(
                 controller,
                 per,
@@ -5755,6 +5779,7 @@ class const GameEngine(final CardCatalog catalog) {
     required List<String> targetIds,
     required List<EffectStep> remaining,
   }) => PendingRemoval(
+    moved: state.moved,
     controller: controller,
     sourceInstanceId: sourceInstanceId,
     abilityId: abilityId,
@@ -5857,7 +5882,7 @@ class const GameEngine(final CardCatalog catalog) {
         // It may have paid for another one.
         if (!removal.leaving.contains(id) || state.findInPlay(id) != null) id,
     ];
-    final next = state.copyWith(pendingRemovals: others);
+    final next = state.copyWith(pendingRemovals: others, moved: removal.moved);
     if (removal.effect case final effect?) {
       return _executeEffectQueue(
         _applyTargetedEffect(

@@ -88,6 +88,55 @@ final _pack = CardPackManifest.parse(
         ],
       ),
       _card(
+        'STEADY',
+        more: {
+          'keywords': ['steadfast'],
+        },
+      ),
+      _card(
+        'STAND_IN',
+        effects: [
+          {'kind': 'draw', 'count': 2},
+        ],
+        ability: {
+          'trigger': 'insteadOfKo',
+          'by': ['effect'],
+        },
+      ),
+      _card(
+        'STORM',
+        effects: [
+          {'kind': 'koAll', 'target': _at('character', 'opponent')},
+          {'kind': 'draw', 'count': 1, 'per': _moved},
+        ],
+      ),
+      _card(
+        'FEVER',
+        effects: [
+          {
+            'kind': 'modifyCost',
+            'target': _at('character', 'opponent'),
+            'delta': -5,
+            'duration': 'thisTurn',
+          },
+          {
+            'kind': 'setCost',
+            'target': _at('character', 'opponent'),
+            'cost': 4,
+            'duration': 'thisTurn',
+          },
+        ],
+      ),
+      _card(
+        'DIVER',
+        effects: _draw,
+        ability: {
+          'costs': [
+            {'kind': 'takeLife', 'all': true, 'orBottom': true},
+          ],
+        },
+      ),
+      _card(
         'RENEWER',
         effects: [
           {
@@ -415,6 +464,16 @@ void main() {
       expect(_ids(_use(before, 'renewer').p1.deck), _ids(state.p1.deck));
     });
 
+    test('leave out what stayed or was replaced', () {
+      final state = _use(
+        _state(['STORM'], theirs: ['STEADY', 'STAND_IN', 'PLAIN']),
+        'storm',
+      );
+      expect(_ids(state.p2.characters), ['steady', 'stand_in']);
+      expect(state.p2.hand, hasLength(2));
+      expect(state.p1.hand, hasLength(1));
+    });
+
     test('count what was drawn', () {
       final state = _use(_state(['MUSTER', 'PLAIN', 'GUARD']), 'muster');
       expect(state.p1.hand, hasLength(2));
@@ -516,6 +575,14 @@ void main() {
     expect(_power(state, 'tough'), 9000);
   });
 
+  test('setCost does not depend on a cost below nothing', () {
+    var state = _use(_state(['FEVER'], theirs: ['TOUGH']), 'fever');
+    while (state.pendingPrompt != null) {
+      state = _choose(state, ['tough']);
+    }
+    expect(state.effectiveCost(state.findInPlay('tough')!.$2, _catalog), 4);
+  });
+
   test('filters can say what a card must not have', () {
     const cards = ['PLAIN', 'TOUGH', 'FEAST'];
     for (final (id, stronger) in [
@@ -564,6 +631,8 @@ void main() {
     expect((trashed.p1.life.length, trashed.p1.trash.length), (0, 4));
     final taken = _use(_state(['PILGRIM']), 'pilgrim');
     expect((taken.p1.life.length, taken.p1.hand.length), (0, 5));
+    final either = _use(_state(['DIVER']), 'diver');
+    expect((either.p1.life.length, either.p1.hand.length), (0, 5));
     final empty = _state(['PILGRIM', 'MARTYR']);
     final none = empty.withBoard(.p1, empty.p1.copyWith(life: const []));
     expect(_canUse(none, 'pilgrim'), isFalse);
@@ -614,6 +683,7 @@ void main() {
       ),
       contains('no step before'),
     );
+    expect(of({'kind': 'draw', 'count': 1, 'per': _moved}), isNotNull);
     expect(
       of(_more(_at('character', 'self', {'triggerCard': true}))),
       isNotNull,

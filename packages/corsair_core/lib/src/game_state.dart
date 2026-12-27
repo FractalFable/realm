@@ -977,6 +977,9 @@ class const PendingRemoval({
 
   /// What the same ability does after that.
   final List<EffectStep> remainingEffects = const [],
+
+  /// What [GameState.moved] was before any replacement was used.
+  final int moved = 0,
 }) {
   /// Whether they are K.O.'d, and do not just leave.
   bool get isKo => effect == null || effect is KoTargetEffect;
@@ -1002,6 +1005,7 @@ class const PendingRemoval({
         leaving: leaving,
         offered: offered ?? this.offered,
         remainingEffects: remainingEffects,
+        moved: moved,
       );
 }
 

@@ -811,11 +811,13 @@ class CardDefinition {
             '"cannotAttack".',
       GrantKeywordEffect(:final against?)
           when !only(against, const {
-            .leader,
-            .character,
-            .leaderOrCharacter,
-          }) =>
-        'is "against" cards that do not battle.',
+                .leader,
+                .character,
+                .leaderOrCharacter,
+              }) ||
+              against.cardTypes.contains(CardType.event) ||
+              against.cardTypes.contains(CardType.stage) =>
+        'is "against" cards that are not a Leader or a Character.',
       ForbidEffect(duration: .continuous) =>
         'forbids something without an end.',
       ForbidEffect(what: .play, :final filter?)
@@ -1058,6 +1060,8 @@ class CardDefinition {
     // Its own effects may need anything.
     WithTargetEffect() => const {},
     TargetedEffect(:final target) => target.zones.expand(_partsOf).toSet(),
+    // Nobody knows before how much that will be.
+    DrawThenTrashEffect(per: _?) || DrawCardsEffect(per: _?) => const {},
     DrawThenTrashEffect() => const {TargetZone.hand, TargetZone.deckTop},
     ReturnEnergyEffect() || RestEnergyCardsEffect() => const {Countable.energy},
     AttachEnergyEffect(:final target) => {

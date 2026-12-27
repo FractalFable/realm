@@ -1635,9 +1635,8 @@ String? bindingProblem(Map<String, Object?> json) {
       counts && (paying.isEmpty || paying.single == 'returnEnergy')) {
     return 'needs one cost with "orMore" that "paid" can count, and no other.';
   }
-  if (json['trigger'] == 'continuous' && _mentions(json, .moved)) {
-    return 'is always on, so there is no step before that could have "moved" '
-        'cards.';
+  if (_countsMovedTooEarly(json)) {
+    return 'has no step before that could have "moved" cards.';
   }
   if (_playsOtherLife(json)) {
     return 'can play a card from "life" only right within "revealTopLife", '
@@ -1646,6 +1645,33 @@ String? bindingProblem(Map<String, Object?> json) {
   return mentionsChosen(json)
       ? 'says "chosen" outside of "withTarget", "then", and "revealTopLife".'
       : null;
+}
+
+/// Whether [ability] asks for what was moved before anything can have been.
+bool _countsMovedTooEarly(Map<String, Object?> ability) {
+  var hasMoved = false;
+  bool isEarly(Object? json) {
+    if (json is List<Object?>) {
+      return json.any(isEarly);
+    }
+    if (json is! Map<String, Object?>) {
+      return false;
+    }
+    if (json['of'] == Known.moved.name && !hasMoved ||
+        json.values.any(isEarly)) {
+      return true;
+    }
+    hasMoved |= const {
+      'koTarget', 'koAll', 'bounceToHand', 'bottomDeck', 'moveCards', //
+      'returnFromTrash', 'draw', 'drawThenTrash', 'trashTopLife',
+      'trashLifeDownTo', 'discardDownTo',
+    }.contains(json['kind']);
+    return false;
+  }
+
+  return isEarly(ability['effects']) ||
+      _mentions(ability['costs'], .moved) ||
+      _mentions(ability['conditions'], .moved);
 }
 
 /// Whether [json] plays a Life card other than the one that is shown.
