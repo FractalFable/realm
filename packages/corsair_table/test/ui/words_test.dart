@@ -81,6 +81,19 @@ void main() {
     );
     expect(label(const RestEnergyCost(2)), 'Activate (Rest 2 Oil)');
     expect(label(const TakeLifeCost(1)), 'Activate (Take 1 Wick)');
+    for (final (delta, text) in [(-5000, '-5000'), (1000, '+1000')]) {
+      expect(
+        label(
+          CardsCost(
+            kind: .modifyPower,
+            target: const TargetFilter(owner: .self, zone: .leader),
+            count: 1,
+            delta: delta,
+          ),
+        ),
+        'Activate ($text Power)',
+      );
+    }
     expect(label(const TrashFromHandCost(1)), 'Activate (1 Hand to Ashes)');
     expect(
       conditionLabel(const LifeAtMostCondition(2), words: words),

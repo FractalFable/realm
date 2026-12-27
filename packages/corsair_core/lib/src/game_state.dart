@@ -220,6 +220,9 @@ class const StatModifier({
   required final int delta,
   required final ModifierDuration duration,
   required final PlayerSeat sourceSeat,
+
+  /// Whether [delta] takes the place of the printed number.
+  final bool isBase = false,
 }) {
   /// Decodes a [StatModifier] from JSON.
   factory StatModifier.fromJson(Map<String, Object?> json) => StatModifier(
@@ -227,6 +230,7 @@ class const StatModifier({
     delta: json['delta']! as int,
     duration: ModifierDuration.fromName(json['duration']! as String),
     sourceSeat: PlayerSeat.fromName(json['sourceSeat']! as String),
+    isBase: json['isBase'] as bool? ?? false,
   );
 
   /// Encodes this modifier to JSON.
@@ -235,6 +239,7 @@ class const StatModifier({
     'delta': delta,
     'duration': duration.name,
     'sourceSeat': sourceSeat.name,
+    if (isBase) 'isBase': true,
   };
 }
 
@@ -721,6 +726,7 @@ class PendingTrigger {
     this.oncePerTurn = false,
     this.optional = false,
     this.saves,
+    this.delayed = false,
   }) : effects = List.unmodifiable(effects),
        costs = List.unmodifiable(costs),
        conditions = List.unmodifiable(conditions);
@@ -748,6 +754,7 @@ class PendingTrigger {
     oncePerTurn: (json['oncePerTurn'] as bool?) ?? false,
     optional: (json['optional'] as bool?) ?? false,
     saves: json['saves'] as String?,
+    delayed: json['delayed'] as bool? ?? false,
   );
 
   /// Seat controlling the triggered ability.
@@ -787,6 +794,21 @@ class PendingTrigger {
   /// how it leaves.
   final String? saves;
 
+  /// Whether its ability has started already and put this off. Then it happens
+  /// even without its source.
+  final bool delayed;
+
+  /// This without a card that it could be about.
+  PendingTrigger get withoutSource => PendingTrigger(
+    controller: controller,
+    sourceInstanceId: '',
+    sourceCardId: sourceCardId,
+    abilityId: abilityId,
+    trigger: trigger,
+    effects: effects,
+    delayed: delayed,
+  );
+
   /// Encodes this trigger to JSON for authoritative snapshots.
   Map<String, Object?> toJson() => {
     'controller': controller.name,
@@ -802,6 +824,7 @@ class PendingTrigger {
     if (oncePerTurn) 'oncePerTurn': true,
     if (optional) 'optional': true,
     if (saves != null) 'saves': saves,
+    if (delayed) 'delayed': true,
   };
 }
 
@@ -931,6 +954,8 @@ class GameState implements MatchView {
     this.pendingPrompt,
     List<PendingTrigger> pendingTriggers = const [],
     List<PendingRemoval> pendingRemovals = const [],
+    List<PendingTrigger> atEndOfTurn = const [],
+    this.turnEnding = false,
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
@@ -939,6 +964,7 @@ class GameState implements MatchView {
        keywordModifiers = _freeze(keywordModifiers),
        pendingTriggers = _freeze(pendingTriggers),
        pendingRemovals = _freeze(pendingRemovals),
+       atEndOfTurn = _freeze(atEndOfTurn),
        log = _freeze(log);
 
   /// Match identifier.
@@ -994,6 +1020,12 @@ class GameState implements MatchView {
   /// [pendingTriggers].
   final List<PendingRemoval> pendingRemovals;
 
+  /// What abilities have put off until the end of this turn.
+  final List<PendingTrigger> atEndOfTurn;
+
+  /// Whether the last phase of the turn is over, and only those are left.
+  final bool turnEnding;
+
   /// Deterministic 32-bit PRNG state for subsequent shuffles.
   final int rngState;
 
@@ -1034,6 +1066,8 @@ class GameState implements MatchView {
     bool clearPrompt = false,
     List<PendingTrigger>? pendingTriggers,
     List<PendingRemoval>? pendingRemovals,
+    List<PendingTrigger>? atEndOfTurn,
+    bool? turnEnding,
     int? rngState,
     int? sequence,
     PlayerSeat? winner,
@@ -1055,6 +1089,8 @@ class GameState implements MatchView {
     pendingPrompt: clearPrompt ? null : (pendingPrompt ?? this.pendingPrompt),
     pendingTriggers: pendingTriggers ?? this.pendingTriggers,
     pendingRemovals: pendingRemovals ?? this.pendingRemovals,
+    atEndOfTurn: atEndOfTurn ?? this.atEndOfTurn,
+    turnEnding: turnEnding ?? this.turnEnding,
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,
     winner: winner ?? this.winner,

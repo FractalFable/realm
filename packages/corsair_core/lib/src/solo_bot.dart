@@ -322,6 +322,7 @@ class const SoloBot(
           null => 0,
         },
         CardsCost(kind: .revealFromHand) => 0,
+        CardsCost(kind: .modifyPower, :final delta) => delta < 0 ? -delta : 0,
         CardsCost(kind: .restCards, :final count) => count * 800,
         CardsCost(:final target, :final count) =>
           target.zone == .trash
@@ -416,6 +417,31 @@ class const SoloBot(
           def,
           options.first.effects,
         ),
+        AtEndOfTurnEffect(:final effects) => _stepsNow(
+          state,
+          seat,
+          sourceInstanceId,
+          def,
+          effects,
+        ),
+        ModifyPowerEffect(:final per?) => [
+          step.counted(
+            state.timesOf(
+              seat,
+              per,
+              catalog,
+              sourceInstanceId: sourceInstanceId,
+            ),
+          ),
+        ],
+        // Good for an own card, and bad for one of the opponent.
+        SetBasePowerEffect(:final target, :final duration) => [
+          ModifyPowerEffect(
+            target: target,
+            delta: target.owner == .self ? 2000 : -2000,
+            duration: duration,
+          ),
+        ],
         UseAbilityEffect(:final trigger) => [
           for (final ability in def.abilitiesFor(trigger))
             ..._stepsNow(state, seat, sourceInstanceId, def, ability.effects),
@@ -561,6 +587,7 @@ class const SoloBot(
       MoveCardsEffect() ||
       RestTargetEffect() => true,
       ModifyPowerEffect(:final delta) => delta < 0,
+      SetBasePowerEffect(:final target) => target.owner == .opponent,
       ModifyCostEffect(:final delta) => delta < 0,
       GrantKeywordEffect(:final keyword) => keyword.hinders,
       ReturnFromTrashEffect() ||
@@ -583,6 +610,7 @@ class const SoloBot(
       TurnLifeEffect() ||
       ChooseOneEffect() ||
       MayDoEffect() ||
+      AtEndOfTurnEffect() ||
       RecoverLifeFromDeckEffect() => false,
     };
 
@@ -1317,6 +1345,7 @@ class const SoloBot(
           final owned = target.zone == .hand ? board.hand : board.characters;
           if (cost.kind != .restCards &&
               cost.kind != .revealFromHand &&
+              cost.kind != .modifyPower &&
               target.zone != .trash &&
               owned.length <= count) {
             return false;
@@ -1625,6 +1654,8 @@ class const SoloBot(
                   TurnLifeEffect() ||
                   ChooseOneEffect() ||
                   MayDoEffect() ||
+                  SetBasePowerEffect() ||
+                  AtEndOfTurnEffect() ||
                   RevealFromHandEffect() ||
                   ReturnEnergyEffect():
                 break;
@@ -2033,6 +2064,8 @@ class const SoloBot(
             TurnLifeEffect() ||
             ChooseOneEffect() ||
             MayDoEffect() ||
+            SetBasePowerEffect() ||
+            AtEndOfTurnEffect() ||
             ReturnEnergyEffect():
           break;
       }
