@@ -89,6 +89,7 @@ class _CorsairAppState extends State<CorsairApp> {
   late VoyageCubit _voyageCubit;
   late final AppStorage _modeStorage =
       widget.dependencies.storage ?? MemoryAppStorage();
+  late final GameSounds _sounds = GameSounds(_modeStorage);
   StreamSubscription<DeckBuilderState>? _decksSubscription;
 
   StreamSubscription<CatalogState>? _catalogSubscription;
@@ -520,6 +521,7 @@ class _CorsairAppState extends State<CorsairApp> {
     _lifecycle.dispose();
     _stopAskingBeforeExit();
     _router.dispose();
+    _sounds.dispose();
     unawaited(_catalogCubit.close());
     unawaited(_authCubit.close());
     unawaited(_lobbyCubit.close());
@@ -715,11 +717,14 @@ class _CorsairAppState extends State<CorsairApp> {
           BlocProvider<LearningCubit>.value(value: _learningCubit),
           BlocProvider<VoyageCubit>.value(value: _voyageCubit),
         ],
-        child: RealmApp.router(
-          title: branding.name,
-          branding: branding,
-          brightness: _brightness,
-          routerConfig: _router,
+        child: SoundScope(
+          sounds: _sounds,
+          child: RealmApp.router(
+            title: branding.name,
+            branding: branding,
+            brightness: _brightness,
+            routerConfig: _router,
+          ),
         ),
       ),
     );
@@ -763,6 +768,7 @@ class _CorsairShell extends StatelessWidget {
     final selectedIndex = CorsairTab.values.indexOf(activeTab);
     final brightness = RealmStyle.of(context).brightness;
     final authState = context.watch<PlayerAuthCubit>().state;
+    final sounds = SoundScope.maybeOf(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -785,6 +791,21 @@ class _CorsairShell extends StatelessWidget {
                       onPressed: () => onSelectTab(.account),
                       icon: const Icon(RealmIcons.user, size: 18),
                       child: Text(authState.profile.handle),
+                    ),
+                  ),
+                ),
+              if (sounds != null)
+                Semantics(
+                  identifier: 'corsair_sound_button',
+                  child: RealmIconButton(
+                    key: const ValueKey('corsair_sound_button'),
+                    tooltip: sounds.isOn ? 'Sound' : 'Sound (off)',
+                    onPressed: () =>
+                        unawaited(showSoundDialog(context, sounds)),
+                    icon: Icon(
+                      sounds.isOn
+                          ? RealmIcons.speaker
+                          : RealmIcons.speakerSlash,
                     ),
                   ),
                 ),

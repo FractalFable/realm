@@ -764,6 +764,13 @@ class const _TableIcons({
           active.emotesMuted ? 'Show reactions' : 'Hide reactions',
           cubit.toggleMuteEmotes,
         ),
+      if (SoundScope.maybeOf(context) case final sounds?)
+        option(
+          'corsair_table_sound',
+          'Sound',
+          () => unawaited(showSoundDialog(context, sounds)),
+          icon: sounds.isOn ? RealmIcons.speaker : RealmIcons.speakerSlash,
+        ),
       if (hasShortcuts)
         option(
           'corsair_shortcuts_help',

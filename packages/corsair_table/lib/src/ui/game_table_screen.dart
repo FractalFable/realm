@@ -11,6 +11,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
+import '../sound/sound_scope.dart';
 import 'ability_labels.dart';
 import 'action_log_sheet.dart';
 import 'arrange_cards.dart';
@@ -401,10 +402,13 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       },
       child: Focus(
         autofocus: true,
-        child: TableEffects(
+        child: TableSounds(
           active: widget.active,
-          catalog: widget.catalog,
-          child: _buildScaffold(context),
+          child: TableEffects(
+            active: widget.active,
+            catalog: widget.catalog,
+            child: _buildScaffold(context),
+          ),
         ),
       ),
     );

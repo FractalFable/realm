@@ -176,6 +176,25 @@
       ]
     },
     {
+      "name": "sound_settings",
+      "args": [
+        "--tap",
+        "corsair_sound_button",
+        "--tap",
+        "corsair_sound_switch",
+        "--tap",
+        "corsair_sound_close",
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_table_sound",
+        "--expect",
+        "Play sounds"
+      ]
+    },
+    {
       "name": "solo_reactions",
       "args": [
         "--tap",

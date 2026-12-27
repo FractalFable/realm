@@ -75,6 +75,19 @@ final class const TurnPassed(
   final bool another = false,
 }) extends TableEffect;
 
+/// Whether [after] is the same match as [before], one step or more later.
+bool goesOnFrom(TableActive before, TableActive after) {
+  final from = before.projectedState;
+  final to = after.projectedState;
+  return from.matchId == to.matchId &&
+      from.viewer == to.viewer &&
+      before.mode == after.mode &&
+      (after.mode == .replay
+          // Not while somebody looks for a place in the replay.
+          ? after.replayStep == (before.replayStep ?? 0) + 1
+          : to.sequence > from.sequence);
+}
+
 /// What happened between [before] and [after], in the order to show it.
 List<TableEffect> tableEffectsBetween(
   ProjectedGameState before,
@@ -313,24 +326,12 @@ class _TableEffectsState extends State<TableEffects> {
         : rect;
   }
 
-  bool _follows(TableActive before, TableActive after) {
-    final from = before.projectedState;
-    final to = after.projectedState;
-    return from.matchId == to.matchId &&
-        from.viewer == to.viewer &&
-        before.mode == after.mode &&
-        (after.mode == .replay
-            // Not while somebody looks for a place in the replay.
-            ? after.replayStep == (before.replayStep ?? 0) + 1
-            : to.sequence > from.sequence);
-  }
-
   @override
   void didUpdateWidget(TableEffects oldWidget) {
     super.didUpdateWidget(oldWidget);
     final before = oldWidget.active;
     final after = widget.active;
-    if (MediaQuery.disableAnimationsOf(context) || !_follows(before, after)) {
+    if (MediaQuery.disableAnimationsOf(context) || !goesOnFrom(before, after)) {
       return;
     }
     final effects = tableEffectsBetween(

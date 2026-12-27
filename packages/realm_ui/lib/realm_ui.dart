@@ -21,7 +21,8 @@ export 'src/widgets/dialog.dart';
 export 'src/widgets/form_page.dart' show RealmFormPage;
 export 'src/widgets/menu.dart' show RealmMenuButton, RealmOption, showRealmMenu;
 export 'src/widgets/page.dart';
-export 'src/widgets/pressable.dart' show PressTint, RealmPressable;
+export 'src/widgets/pressable.dart'
+    show PressListener, PressTint, RealmPressable;
 export 'src/widgets/progress.dart'
     show RealmBadge, RealmProgressBar, RealmSpinner;
 export 'src/widgets/select.dart' show RealmSelect;

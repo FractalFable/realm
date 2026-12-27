@@ -1,12 +1,13 @@
 # packages/corsair_table
 
 - **Purpose**: Responsive interactive card battle playmat, solo bot, goldfish, online match, and replay UI.
-- **Allowed deps**: `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`, `web_socket`. Do not import any other `corsair_<feature>` package.
+- **Allowed deps**: `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`, `web`, `web_socket`. Do not import any other `corsair_<feature>` package.
 - **Public API**: `lib/corsair_table.dart` exports:
   - `MatchSessionRepository`, `WebSocketMatchRepository`, `FakeMatchSessionRepository`
   - `LocalMatchStore`, `SavedLocalMatch`, `MatchLogStore`
   - `TableMode`, `TableState`, `TableIdle`, `TableConnecting`, `TableActive`, `TableError`, `ProjectedGameStateMetrics`
   - `TableCubit`
+  - `GameSounds`, `SoundOutput`, `SoundScope`, `TableSound`, `showSoundDialog`
   - `GameTableScreen`, `BoardCardTile`, `CardBackTile`, `cardWidthFor`, `cardColorAccent`, `cardKeywordLabel`
   - `showCardInspectorDialog`, `showActionLogSheet`, `ActionLogSheet`, `ActionLogFilter`, `showReportProblemDialog`, `showTrashViewerDialog`, `confirmConcedeDialog`
 - **Commands**: `dart format packages/corsair_table`, `dart analyze --fatal-infos packages/corsair_table`, `(cd packages/corsair_table && flutter test --reporter=failures-only)`.
