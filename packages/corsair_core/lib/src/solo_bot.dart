@@ -2707,7 +2707,12 @@ class const SoloBot(
     List<GameAction> legal,
   ) {
     final (cat, rid) = _searchCatalogFor(catalog);
-    final ctx = _TacticalCtx(SoloBot(cat), GameEngine(cat), rid, seat);
+    final ctx = _TacticalCtx(
+      SoloBot(cat),
+      GameEngine(cat, writesLog: false),
+      rid,
+      seat,
+    );
     final r = ctx.redact(s);
     if (s.pendingPrompt case final p?) return ctx.prompt(s, r, p, legal);
     if (s.battle case final b?) return ctx.battle(r, b, legal);

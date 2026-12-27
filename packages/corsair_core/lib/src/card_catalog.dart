@@ -334,6 +334,9 @@ class CardDefinition {
   /// `EX01-003+SHARP`.
   String get printedId => id.split('+').first;
 
+  /// The [name] and the [printedId], because many cards have the same name.
+  String get nameWithId => '$name ($printedId)';
+
   /// Its [name], and those that it has, too.
   Iterable<String> get names => [name]
       .followedBy(rules.whereType<AlsoNamedEffect>().expand((e) => e.names));

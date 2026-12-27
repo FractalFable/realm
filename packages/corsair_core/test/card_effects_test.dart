@@ -601,7 +601,10 @@ void main() {
           'count': 1,
         }),
       );
-      expect(shown.log.map((e) => e.message), contains('P1 revealed BIG.'));
+      expect(
+        shown.log.map((e) => e.message),
+        contains('P1 revealed BIG (BIG).'),
+      );
       expect(shown.p1.hand, hasLength(2));
 
       GameState paid(String kind, [Map<String, Object?> more = const {}]) =>
