@@ -73,6 +73,61 @@ void main() {
       }
     });
 
+    test('shows the same table again', () {
+      final match = PracticeMatch.play(
+        catalog,
+        first: decks[0],
+        second: decks[1],
+        seed: 9,
+        firstBot: botWith(random(3)),
+        secondBot: botWith(random(3)),
+        curiosity: 0,
+      );
+      final bot = botWith(random(3));
+      final choices = replayed(match).choices;
+
+      // On any other table the bot would not think the same again.
+      var compared = 0;
+      for (final (state, seat, moves, shares) in choices) {
+        final PlannedMove(moves: planned, :scores) = bot.decide(state, seat);
+        final best = shares.indexOf(shares.reduce(math.max));
+        if (scores.length > 1 && scores[0] - scores[1] > .05) {
+          expect(moves[best].toJson(), planned.first.toJson());
+          // The share of the second one says how far it is behind.
+          final second = moves.indexWhere(
+            (move) => '${move.toJson()}' == '${planned[1].toJson()}',
+          );
+          expect(
+            shares[second] / shares[best],
+            closeTo(math.exp(scores[1] - scores[0]), .02),
+          );
+          compared++;
+        }
+      }
+      expect(compared, greaterThan(10));
+    });
+
+    test('refuses damaged records', () {
+      final bytes = match.decisions;
+      for (final broken in [
+        bytes.sublist(0, bytes.length - 1),
+        bytes.sublist(0, bytes.length ~/ 2),
+        Uint8List.fromList([...bytes, 0]),
+        Uint8List.fromList([200, ...bytes.skip(1)]),
+      ]) {
+        expect(
+          () => replayed(
+            PracticeMatch(
+              seed: match.seed,
+              winner: match.winner,
+              decisions: broken,
+            ),
+          ),
+          throwsStateError,
+        );
+      }
+    });
+
     test('refuses to go another way than before', () {
       expect(
         () => match.replay(
@@ -117,13 +172,13 @@ void main() {
           }
 
           final value = network.values[i];
-          const step = 1 / 1024;
+          const step = 1 / 4096;
           final slope =
               (missAt(value + step) - missAt(value - step)) / 2 / step;
           network.values[i] = value;
           expect(
             slope,
-            closeTo(slopes[i], .02 + slopes[i].abs() * .05),
+            closeTo(slopes[i], .002 + slopes[i].abs() * .02),
             reason: 'number $i',
           );
         }

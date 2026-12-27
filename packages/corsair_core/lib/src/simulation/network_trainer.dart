@@ -15,7 +15,9 @@ import 'match_simulation.dart';
 ///
 /// It has only what the bot thought at each decision. [replay] plays the match
 /// again to see the table, so a later network can look at other things. That
-/// needs the same cards and the same version of the engine.
+/// needs the same cards, decks, and version of the engine. Whoever keeps
+/// matches has to note these, because [replay] notices most differences but
+/// not all.
 class const PracticeMatch({
   required final int seed,
 
@@ -63,6 +65,9 @@ class const PracticeMatch({
         for (final move in planned.moves)
           distinct.indexWhere((other) => _isSame(move, other)),
       ];
+      if (numbers.any((number) => number < 0 || number > 255)) {
+        throw StateError('A move does not fit into the record.');
+      }
       decisions.add([
         numbers[chosen],
         numbers.length,
@@ -83,8 +88,8 @@ class const PracticeMatch({
   /// Shows [onTurn] the start of each turn after the first, and [onDecision]
   /// each choice with how good its moves were, which adds up to 1.
   ///
-  /// Throws a [StateError] if the match goes another way than before, because
-  /// the cards or the engine have changed.
+  /// Throws a [StateError] if the match can't go the same way as before, because
+  /// the cards or the engine have changed or [decisions] are damaged.
   void replay(
     CardCatalog catalog, {
     required DeckList first,
@@ -100,21 +105,18 @@ class const PracticeMatch({
   }) {
     var at = 0;
     final last = _walk(catalog, first, second, seed, (state, seat, distinct) {
-      if (at + 2 > decisions.length) {
-        throw StateError('This match was played with other rules.');
-      }
-      final chosen = decisions[at];
-      final count = decisions[at + 1];
-      at += 2;
+      int next(int limit) => at < decisions.length && decisions[at] < limit
+          ? decisions[at++]
+          : throw StateError('This match was played with other rules.');
+      final chosen = next(distinct.length);
+      final count = next(256);
       final shares = List<double>.filled(distinct.length, 0);
       var sum = 0;
-      for (var i = 0; i < count; i++, at += 2) {
-        final number = decisions[at];
-        if (number >= distinct.length) {
-          throw StateError('This match was played with other rules.');
-        }
-        shares[number] = decisions[at + 1].toDouble();
-        sum += decisions[at + 1];
+      for (var i = 0; i < count; i++) {
+        final number = next(distinct.length);
+        final share = next(256);
+        shares[number] += share;
+        sum += share;
       }
       for (var i = 0; i < shares.length; i++) {
         shares[i] /= math.max(1, sum);
@@ -390,6 +392,9 @@ class NetworkTrainer {
   /// Goes one step of about [pace] with each number, down the sum of [slopes]
   /// over [count] matches.
   void step(Iterable<Float32List> slopes, int count, {double pace = .001}) {
+    if (count <= 0) {
+      throw ArgumentError.value(count, 'count', 'must be positive.');
+    }
     // Adam: steps of about the same size for each number.
     steps++;
     final fresh = 1 / (1 - math.pow(.9, steps));
