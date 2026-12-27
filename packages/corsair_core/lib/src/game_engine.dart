@@ -1261,9 +1261,25 @@ class const GameEngine(final CardCatalog catalog) {
       ),
     );
     if (picked != null && !toHand) {
+      final b = _put(
+        next.boardOf(actor),
+        picked,
+        search.to,
+        faceUp: search.faceUp,
+      );
+      // The first pick stays above the others.
+      final above = search.maxPicks - prompt.picksLeft;
       next = next.withBoard(
         actor,
-        _put(next.boardOf(actor), picked, search.to, faceUp: search.faceUp),
+        search.to == .lifeTop && above > 0
+            ? b.copyWith(
+                life: [
+                  ...b.life.sublist(1, above + 1),
+                  b.life.first,
+                  ...b.life.sublist(above + 1),
+                ],
+              )
+            : b,
       );
     }
     next = _appendLog(

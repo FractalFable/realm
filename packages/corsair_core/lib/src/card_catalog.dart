@@ -501,6 +501,11 @@ class CardDefinition {
         refuse('cannot have "orMore" with that cost.');
       }
       if (ability.costs.any(
+        (c) => c is CardsCost && c.faceUp && !(c.to?.isLife ?? false),
+      )) {
+        refuse('can only have "faceUp" for cards that go to Life.');
+      }
+      if (ability.costs.any(
         (c) => switch (c) {
           RestEnergyCost(:final amount, orMore: true) => amount < 1,
           TrashFromHandCost(:final count, orMore: true) => count < 1,

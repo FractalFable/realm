@@ -98,10 +98,10 @@ class const SoloBot(
       lifeCard,
       legal,
     ),
-    SelectFromRevealedPrompt(:final revealedCards) => _chooseRevealedCard(
+    final SelectFromRevealedPrompt prompt => _chooseRevealedCard(
       state,
       seat,
-      revealedCards,
+      prompt,
       legal,
     ),
     SelectTargetsPrompt() => _chooseTargets(state, seat, prompt, legal),
@@ -553,7 +553,7 @@ class const SoloBot(
   GameAction _chooseRevealedCard(
     GameState state,
     PlayerSeat seat,
-    List<CardInstance> revealedCards,
+    SelectFromRevealedPrompt prompt,
     List<GameAction> legal,
   ) {
     final board = state.boardOf(seat);
@@ -562,10 +562,12 @@ class const SoloBot(
         board.restedEnergy +
         board.leader.attachedEnergy +
         board.characters.fold<int>(0, (sum, c) => sum + c.attachedEnergy);
-    final byId = {for (final c in revealedCards) c.instanceId: c};
+    final byId = {for (final c in prompt.revealedCards) c.instanceId: c};
+    // The deck keeps what is better than the trash.
+    final isLost = prompt.search?.to == .trash;
 
     SelectRevealedCardAction? bestAction;
-    var bestScore = -1;
+    int? bestScore;
     for (final action in legal) {
       if (action is! SelectRevealedCardAction) {
         continue;
@@ -578,8 +580,9 @@ class const SoloBot(
       if (card == null) {
         continue;
       }
-      final score = _cardWorth(catalog.require(card.cardId), totalEnergy);
-      if (score > bestScore) {
+      final worth = _cardWorth(catalog.require(card.cardId), totalEnergy);
+      final score = isLost ? -worth : worth;
+      if (score > (bestScore ?? (isLost ? score - 1 : -1))) {
         bestScore = score;
         bestAction = action;
       }
@@ -734,6 +737,7 @@ class const SoloBot(
 
     SelectTargetsAction? best;
     var bestScore = -1000000;
+    final useful = <(String, int)>[];
     for (final action in singleTargets) {
       final targetId = action.targetInstanceIds.first;
       final found = state.findInPlay(targetId);
@@ -750,12 +754,26 @@ class const SoloBot(
       final score = isHarmful
           ? _scoreOpponentThreat(state, owner, card, effect)
           : _scoreFriendlyBuffTarget(state, seat, card, effect);
+      if (score > 0) {
+        useful.add((targetId, score));
+      }
       if (score > bestScore) {
         bestScore = score;
         best = action;
       }
     }
 
+    // Costs of any size stay as small as they can be.
+    if (prompt.maxTargets > 1 &&
+        useful.length > 1 &&
+        prompt.pendingEffect is! PayOrMoreEffect) {
+      useful.sort((a, b) => b.$2.compareTo(a.$2));
+      return SelectTargetsAction(
+        targetInstanceIds: [
+          for (final (id, _) in useful.take(prompt.maxTargets)) id,
+        ],
+      );
+    }
     if (best != null) {
       return best;
     }
@@ -2530,10 +2548,10 @@ class _TacticalCtx {
       lifeCard,
       legal,
     ),
-    SelectFromRevealedPrompt(:final revealedCards) => bot._chooseRevealedCard(
+    final SelectFromRevealedPrompt prompt => bot._chooseRevealedCard(
       r,
       seat,
-      revealedCards,
+      prompt,
       legal,
     ),
     SelectTargetsPrompt() => _targets(r, p, legal),

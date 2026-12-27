@@ -126,6 +126,7 @@ final _pack = CardPackManifest.parse(
         ('DIGGER', {'maxPicks': 2, 'to': 'trash'}),
         ('SEEKER', {'to': 'lifeTop'}),
         ('HERALD', {'to': 'lifeTop', 'faceUp': true}),
+        ('ORACLE', {'to': 'lifeTop', 'maxPicks': 3}),
       ])
         _card(
           id,
@@ -352,6 +353,58 @@ void main() {
     });
   });
 
+  test('the first of several picks for Life is on top', () {
+    final asked = _use(_state(['ORACLE']), 'oracle');
+    final top = _ids(
+      (asked.pendingPrompt! as SelectFromRevealedPrompt).revealedCards,
+    );
+    final next = _pick(_pick(_pick(asked, top[2]), top[0]), top[1]);
+    expect(_ids(next.p1.life), [
+      top[2],
+      top[0],
+      top[1],
+      ..._ids(asked.p1.life),
+    ]);
+  });
+
+  // The novice plays at random.
+  for (final difficulty in const [
+    BotDifficulty.standard,
+    BotDifficulty.tactical,
+  ]) {
+    test('the ${difficulty.name} solo opponent uses all there is', () {
+      final bot = SoloBot(_catalog, difficulty: difficulty);
+      final asked = _use(_state(['GIVER', 'PLAIN', 'GIANT']), 'giver');
+      final given = bot.chooseAction(asked, .p1) as SelectTargetsAction;
+      expect(given.targetInstanceIds, hasLength(2));
+
+      var digging = _use(_state(['DIGGER']), 'digger');
+      final prompt = digging.pendingPrompt! as SelectFromRevealedPrompt;
+      final cards = [...prompt.revealedCards];
+      final better = CardInstance(
+        instanceId: cards[0].instanceId,
+        cardId: 'GIANT',
+      );
+      digging = digging.copyWith(
+        pendingPrompt: SelectFromRevealedPrompt(
+          player: .p1,
+          sourceInstanceId: prompt.sourceInstanceId,
+          revealedCards: [better, ...cards.skip(1)],
+          eligibleInstanceIds: prompt.eligibleInstanceIds,
+          picksLeft: 2,
+          search: prompt.search,
+        ),
+      );
+      expect(
+        (bot.chooseAction(
+          digging,
+          .p1,
+        ) as SelectRevealedCardAction).chosenInstanceId,
+        cards[1].instanceId,
+      );
+    });
+  }
+
   test('a hand that the opponent picks from loses a card by chance', () {
     final state = _state(['LOSER'], cards: 4);
     final next = _use(state, 'loser');
@@ -451,6 +504,14 @@ void main() {
     ]);
     refuses(_draw, [
       {'kind': 'koCards', 'target': _at('character', 'opponent'), 'count': 1},
+    ]);
+    refuses(_draw, [
+      {
+        'kind': 'restCards',
+        'target': _at('character', 'self', {'mustBeActive': true}),
+        'count': 1,
+        'faceUp': true,
+      },
     ]);
     refuses(_draw, [
       {
