@@ -90,6 +90,37 @@ void main() {
       LearningIdea.fromTrash,
       LearningIdea.condition,
     });
+    const choice = CardAbility(
+      id: 'choice',
+      trigger: .onPlay,
+      costs: [TurnLifeCost(1, faceUp: true)],
+      effects: [
+        ChooseOneEffect(
+          options: [
+            EffectOption(
+              label: 'A',
+              effects: [AddEnergyEffect(count: 1, active: true)],
+            ),
+            EffectOption(label: 'B', effects: [DrawCardsEffect(1)]),
+          ],
+        ),
+        MayDoEffect(
+          effects: [DrawThenTrashEffect(drawCount: 0, trashCount: 1)],
+          ifDone: [
+            KoTargetEffect(
+              target: TargetFilter(owner: .opponent, zone: .character),
+            ),
+          ],
+        ),
+      ],
+    );
+    expect(learningIdeasOf(plainWith(choice)), {
+      LearningIdea.onPlay,
+      LearningIdea.knockOut,
+      LearningIdea.gainEnergy,
+      LearningIdea.changeLife,
+      LearningIdea.drawAndTrash,
+    });
     // Moving cards teaches something else for each way they go.
     for (final (owner, zone, to, idea)
         in <(TargetOwner, TargetZone, CardDestination, LearningIdea?)>[
@@ -101,6 +132,8 @@ void main() {
           (.self, .trash, .hand, .fromTrash),
           (.self, .trash, .deckBottom, null),
           (.self, .trash, .lifeTop, .changeLife),
+          (.opponent, .character, .lifeTopOrBottom, .changeLife),
+          (.self, .life, .hand, .changeLife),
         ]) {
       final card = plainWith(
         CardAbility(

@@ -1070,6 +1070,9 @@ class TableCubit extends Cubit<TableState> {
           activateTrigger: false,
         ),
         ConfirmAbilityPrompt() => const ConfirmAbilityAction(use: false),
+        ChooseOptionPrompt(:final labels) => ChooseOptionAction(
+          labels.length - 1,
+        ),
         SelectFromRevealedPrompt() => const SelectRevealedCardAction(),
         SelectTargetsPrompt(:final minTargets, :final candidateInstanceIds) =>
           SelectTargetsAction(

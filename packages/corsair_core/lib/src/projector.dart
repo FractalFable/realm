@@ -184,6 +184,9 @@ class ProjectedPlayerBoard implements BoardView {
   int get lifeCount => life.length;
 
   @override
+  List<bool> get lifeFaceUp => [for (final slot in life) slot.faceUp];
+
+  @override
   List<CardInstance> get knownHand => visibleHand ?? const [];
 
   /// Encodes this projected board to JSON.
@@ -240,6 +243,22 @@ sealed class ProjectedPrompt {
           minTargets: json['minTargets']! as int,
           maxTargets: json['maxTargets']! as int,
           pendingEffect: EffectStep.fromJson(_castMap(json['pendingEffect'])),
+          controller: switch (json['controller']) {
+            final String seat => PlayerSeat.fromName(seat),
+            _ => null,
+          },
+        ),
+      ),
+      'chooseOption' => VisiblePrompt(
+        ChooseOptionPrompt(
+          player: player,
+          controller: PlayerSeat.fromName(json['controller']! as String),
+          sourceInstanceId: json['sourceInstanceId']! as String,
+          abilityId: json['abilityId']! as String,
+          labels: [
+            for (final label in json['labels']! as List<Object?>)
+              label! as String,
+          ],
         ),
       ),
       'selectFromRevealed' => VisiblePrompt(
@@ -634,6 +653,7 @@ ProjectedPrompt? _projectPrompt(PendingPrompt? prompt, ViewerRole viewer) {
           : VisiblePrompt(prompt),
     SelectFromRevealedPrompt() ||
     LifeTriggerPrompt() ||
+    ChooseOptionPrompt() ||
     ConfirmAbilityPrompt() =>
       prompt.player == viewerSeat
           ? VisiblePrompt(prompt)

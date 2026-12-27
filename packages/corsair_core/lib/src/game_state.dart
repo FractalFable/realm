@@ -387,11 +387,16 @@ final class SelectTargetsPrompt extends PendingPrompt {
     required this.maxTargets,
     required this.pendingEffect,
     List<EffectStep> remainingEffects = const [],
-  }) : candidateInstanceIds = List.unmodifiable(candidateInstanceIds),
+    PlayerSeat? controller,
+  }) : controller = controller ?? player,
+       candidateInstanceIds = List.unmodifiable(candidateInstanceIds),
        remainingEffects = List.unmodifiable(remainingEffects);
 
   @override
   final PlayerSeat player;
+
+  /// Whose ability it is, if that is not the [player] who chooses.
+  final PlayerSeat controller;
 
   /// Card instance whose ability is resolving.
   final String sourceInstanceId;
@@ -424,6 +429,35 @@ final class SelectTargetsPrompt extends PendingPrompt {
     'minTargets': minTargets,
     'maxTargets': maxTargets,
     'pendingEffect': pendingEffect.toJson(),
+    if (controller != player) 'controller': controller.name,
+  };
+}
+
+/// Player picks one of several things that an ability can do.
+@immutable
+final class const ChooseOptionPrompt({
+  @override required final PlayerSeat player,
+
+  /// Whose ability it is.
+  required final PlayerSeat controller,
+  required final String sourceInstanceId,
+  required final String abilityId,
+
+  /// What the player reads. The last one is the one to take without an answer.
+  required final List<String> labels,
+
+  /// What each of [labels] does. Clients do not get it.
+  final List<List<EffectStep>> options = const [],
+  final List<EffectStep> remainingEffects = const [],
+}) extends PendingPrompt {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'chooseOption',
+    'player': player.name,
+    'controller': controller.name,
+    'sourceInstanceId': sourceInstanceId,
+    'abilityId': abilityId,
+    'labels': labels,
   };
 }
 
@@ -503,6 +537,9 @@ abstract interface class BoardView {
   int get handCount;
   int get deckCount;
   int get lifeCount;
+
+  /// Which Life cards both players see, from the top.
+  List<bool> get lifeFaceUp;
 
   /// The cards in hand, or none if they are hidden.
   List<CardInstance> get knownHand;
@@ -590,6 +627,9 @@ class PlayerBoardState implements BoardView {
 
   @override
   int get lifeCount => life.length;
+
+  @override
+  List<bool> get lifeFaceUp => [for (final card in life) card.faceUp];
 
   @override
   List<CardInstance> get knownHand => hand;

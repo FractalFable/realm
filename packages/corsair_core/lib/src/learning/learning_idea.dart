@@ -84,7 +84,7 @@ Set<LearningIdea> learningIdeasOf(CardDefinition card) {
       for (final cost in ability.costs)
         ?switch (cost) {
           ReturnEnergyCost() => .returnEnergy,
-          TakeLifeCost() => .changeLife,
+          TakeLifeCost() || TrashLifeCost() || TurnLifeCost() => .changeLife,
           _ => null,
         },
       ...ability.effects.expand(_ideasOfEffect),
@@ -127,6 +127,13 @@ Iterable<LearningIdea> _ideasOfEffect(EffectStep effect) => switch (effect) {
     ...effects.expand(_ideasOfEffect),
     ...otherwise.expand(_ideasOfEffect),
   ],
+  ChooseOneEffect(:final options) => [
+    for (final option in options) ...option.effects.expand(_ideasOfEffect),
+  ],
+  MayDoEffect(:final effects, :final ifDone) => [
+    ...effects.expand(_ideasOfEffect),
+    ...ifDone.expand(_ideasOfEffect),
+  ],
   _ => [?_ideaOfEffect(effect)],
 };
 
@@ -143,11 +150,13 @@ LearningIdea? _ideaOfEffect(EffectStep effect) => switch (effect) {
   SetEnergyActiveEffect() => .gainEnergy,
   PlayCardEffect(target: TargetFilter(zone: .trash)) => .fromTrash,
   PlayCardEffect() => .playForFree,
-  MoveCardsEffect(to: .lifeTop) => .changeLife,
+  MoveCardsEffect(to: CardDestination(isLife: true)) ||
+  MoveCardsEffect(target: TargetFilter(zone: .life)) ||
+  TurnLifeEffect() => .changeLife,
   MoveCardsEffect(target: TargetFilter(zone: .trash), to: .hand) => .fromTrash,
   MoveCardsEffect(
     target: TargetFilter(owner: .opponent || .any, zone: .character || .field),
-    to: .hand || .deckTop || .deckBottom,
+    to: .hand || .deckTop || .deckBottom || .deckTopOrBottom,
   ) =>
     .sendAway,
   TrashTopLifeEffect() || RecoverLifeFromDeckEffect() => .changeLife,

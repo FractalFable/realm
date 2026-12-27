@@ -24,6 +24,8 @@ String activateMainLabel(
         },
         TrashSelfCost() => 'Self to ${words.trash}',
         TakeLifeCost(:final count) => 'Take $count ${words.life}',
+        TrashLifeCost(:final count) => '$count ${words.life} to ${words.trash}',
+        TurnLifeCost(:final count) => 'Turn $count ${words.life}',
       },
   ];
   if (parts.isEmpty) {

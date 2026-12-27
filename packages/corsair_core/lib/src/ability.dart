@@ -436,7 +436,18 @@ sealed class AbilityCost {
           count: _reqInt(json, 'count'),
         ),
         'trashSelf' => const TrashSelfCost(),
-        'takeLife' => TakeLifeCost(_reqInt(json, 'count')),
+        'takeLife' => TakeLifeCost(
+          _reqInt(json, 'count'),
+          orBottom: _optBool(json, 'orBottom'),
+        ),
+        'trashLife' => TrashLifeCost(
+          _reqInt(json, 'count'),
+          orBottom: _optBool(json, 'orBottom'),
+        ),
+        'turnLife' => TurnLifeCost(
+          _reqInt(json, 'count'),
+          faceUp: _reqBool(json, 'faceUp'),
+        ),
         final other => throw ArgumentError.value(
           other,
           'kind',
@@ -562,9 +573,47 @@ final class const TrashSelfCost() extends AbilityCost {
 
 /// Adds [count] cards from the top of the activating player's Life to hand.
 @immutable
-final class const TakeLifeCost(final int count) extends AbilityCost {
+final class const TakeLifeCost(
+  final int count, {
+
+  /// Whether the player may take them from the bottom instead.
+  final bool orBottom = false,
+}) extends AbilityCost {
   @override
-  Map<String, Object?> toJson() => {'kind': 'takeLife', 'count': count};
+  Map<String, Object?> toJson() => {
+    'kind': 'takeLife',
+    'count': count,
+    if (orBottom) 'orBottom': true,
+  };
+}
+
+/// Trashes [count] of the player's own Life cards from the top.
+@immutable
+final class const TrashLifeCost(
+  final int count, {
+
+  /// Whether the player may trash them from the bottom instead.
+  final bool orBottom = false,
+}) extends AbilityCost {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'trashLife',
+    'count': count,
+    if (orBottom) 'orBottom': true,
+  };
+}
+
+/// Turns the top [count] of the player's own Life cards, which all have to lie
+/// the other way.
+@immutable
+final class const TurnLifeCost(final int count, {required final bool faceUp})
+    extends AbilityCost {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'turnLife',
+    'count': count,
+    'faceUp': faceUp,
+  };
 }
 
 /// Atomic effect step executed in sequence when an ability resolves.
@@ -690,6 +739,32 @@ sealed class EffectStep {
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
           minTargets: _optInt(json, 'minTargets') ?? 0,
           allTargets: _optBool(json, 'allTargets'),
+          faceUp: _optBool(json, 'faceUp'),
+          orBottom: _optBool(json, 'orBottom'),
+          byOpponent: _optChooser(json),
+          chosenId: _optString(json, 'chosenId'),
+        ),
+        'turnLife' => TurnLifeEffect(
+          all: _optBool(json, 'all'),
+          count: _optInt(json, 'count') ?? 1,
+          faceUp: _reqBool(json, 'faceUp'),
+        ),
+        'chooseOne' => ChooseOneEffect(
+          options: [
+            for (final raw in _reqList(json, 'options'))
+              EffectOption.fromJson(_asMap(raw, 'options')),
+          ],
+          byOpponent: _optChooser(json),
+        ),
+        'mayDo' => MayDoEffect(
+          effects: [
+            for (final raw in _reqList(json, 'effects'))
+              EffectStep.fromJson(_asMap(raw, 'effects')),
+          ],
+          ifDone: [
+            for (final raw in _optList(json, 'ifDone'))
+              EffectStep.fromJson(_asMap(raw, 'ifDone')),
+          ],
         ),
         'playCard' => PlayCardEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
@@ -753,7 +828,23 @@ enum CardDestination {
   trash,
   deckTop,
   deckBottom,
-  lifeTop;
+  lifeTop,
+  lifeBottom,
+
+  /// The player who moves the card chooses one of the two ends for each.
+  lifeTopOrBottom,
+  deckTopOrBottom;
+
+  /// The two ends to choose from, or `null` if there is no choice.
+  (CardDestination, CardDestination)? get ends => switch (this) {
+    .lifeTopOrBottom => const (.lifeTop, .lifeBottom),
+    .deckTopOrBottom => const (.deckTop, .deckBottom),
+    _ => null,
+  };
+
+  /// Whether cards end among the Life cards.
+  bool get isLife =>
+      this == .lifeTop || this == .lifeBottom || this == .lifeTopOrBottom;
 
   /// Parses a [CardDestination] from its wire [name].
   static CardDestination fromName(String name) =>
@@ -769,13 +860,140 @@ final class const MoveCardsEffect({
   @override final int maxTargets = 1,
   @override final int minTargets = 0,
   @override final bool allTargets = false,
+
+  /// Whether both players see the cards among the Life cards.
+  final bool faceUp = false,
+
+  /// For cards on a pile (see [fromPile]): whether the player may take them
+  /// from the bottom instead of the top.
+  final bool orBottom = false,
+
+  /// Whether the opponent of the controller chooses the cards.
+  final bool byOpponent = false,
+
+  /// The one card to move, once it is chosen but not where it goes.
+  final String? chosenId,
+
+  /// Set by the engine once the bottom of a pile is chosen.
+  final bool fromBottom = false,
 }) extends TargetedEffect {
+  /// Whether it takes the next cards of a pile that nobody looks at. Then
+  /// [target] can only say whose pile it is.
+  bool get fromPile => target.zone == .life || target.zone == .deckTop;
+
+  /// This step for each of [ids], which are chosen.
+  List<MoveCardsEffect> eachOf(List<String> ids) => [
+    for (final id in ids) _with(chosenId: id),
+  ];
+
+  /// This step with a place for the cards.
+  MoveCardsEffect placedAt(CardDestination to) => _with(to: to);
+
+  /// This step once the player has said yes to it.
+  MoveCardsEffect get agreed => _with(minTargets: maxTargets);
+
+  /// This step from one end of its pile, without any choice left.
+  MoveCardsEffect takenFrom({required bool bottom}) =>
+      _with(fromBottom: bottom, minTargets: maxTargets, orBottom: false);
+
+  MoveCardsEffect _with({
+    CardDestination? to,
+    int? minTargets,
+    bool? orBottom,
+    String? chosenId,
+    bool? fromBottom,
+  }) => MoveCardsEffect(
+    target: target,
+    to: to ?? this.to,
+    maxTargets: maxTargets,
+    minTargets: minTargets ?? this.minTargets,
+    allTargets: allTargets,
+    faceUp: faceUp,
+    orBottom: orBottom ?? this.orBottom,
+    byOpponent: byOpponent,
+    chosenId: chosenId ?? this.chosenId,
+    fromBottom: fromBottom ?? this.fromBottom,
+  );
+
   @override
   Map<String, Object?> toJson() => {
     'kind': 'moveCards',
     'target': target.toJson(),
     'to': to.name,
     ..._reach,
+    if (faceUp) 'faceUp': true,
+    if (orBottom) 'orBottom': true,
+    if (byOpponent) 'chosenBy': 'opponent',
+    if (chosenId != null) 'chosenId': chosenId,
+  };
+}
+
+/// Turns the controller's top [count] Life cards, or [all] of them.
+@immutable
+final class const TurnLifeEffect({
+  required final bool faceUp,
+  final int count = 1,
+  final bool all = false,
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'turnLife',
+    if (all) 'all': true else 'count': count,
+    'faceUp': faceUp,
+  };
+}
+
+/// One of the choices of a [ChooseOneEffect].
+@immutable
+class const EffectOption({
+  required final String label,
+  required final List<EffectStep> effects,
+}) {
+  /// Decodes an [EffectOption] from JSON.
+  factory EffectOption.fromJson(Map<String, Object?> json) => EffectOption(
+    label: _reqString(json, 'label'),
+    effects: [
+      for (final raw in _reqList(json, 'effects'))
+        EffectStep.fromJson(_asMap(raw, 'effects')),
+    ],
+  );
+
+  /// Encodes this option to JSON.
+  Map<String, Object?> toJson() => {
+    'label': label,
+    'effects': [for (final e in effects) e.toJson()],
+  };
+}
+
+/// A player picks one of [options], and the controller does its effects.
+@immutable
+final class const ChooseOneEffect({
+  required final List<EffectOption> options,
+
+  /// Whether the opponent of the controller picks.
+  final bool byOpponent = false,
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'chooseOne',
+    'options': [for (final option in options) option.toJson()],
+    if (byOpponent) 'chosenBy': 'opponent',
+  };
+}
+
+/// Asks the controller whether to do [effects]. If they do, [ifDone] follows.
+///
+/// With [ifDone], they are only asked if all of [effects] can be done.
+@immutable
+final class const MayDoEffect({
+  required final List<EffectStep> effects,
+  final List<EffectStep> ifDone = const [],
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'mayDo',
+    'effects': [for (final e in effects) e.toJson()],
+    if (ifDone.isNotEmpty) 'ifDone': [for (final e in ifDone) e.toJson()],
   };
 }
 
@@ -1523,6 +1741,25 @@ int? _optIntWith(
     throw ArgumentError.value(value, key, 'Expected "$key" or "$other".');
   }
   return value;
+}
+
+/// Whether the opponent makes the choice, from "chosenBy".
+bool _optChooser(Map<String, Object?> json) =>
+    switch (_optString(json, 'chosenBy')) {
+      null || 'self' => false,
+      'opponent' => true,
+      final other => throw ArgumentError.value(
+        other,
+        'chosenBy',
+        'Expected "self" or "opponent".',
+      ),
+    };
+
+bool _reqBool(Map<String, Object?> json, String key) {
+  if (json[key] == null) {
+    throw ArgumentError.value(null, key, 'Expected bool.');
+  }
+  return _optBool(json, key);
 }
 
 bool _optBool(Map<String, Object?> json, String key) {
