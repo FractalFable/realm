@@ -5,6 +5,25 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'solo_setup_dialog.dart';
 
+/// A solo mode with a screen of its own.
+@immutable
+class const SoloMode({
+  /// Key and identifier of its button: `corsair_mode_<name>_button`.
+  required final String name,
+
+  /// In front of [label].
+  required final IconData icon,
+
+  /// What the button says.
+  required final String label,
+
+  /// For whom this is, in a sentence.
+  required final String hint,
+
+  /// Opens the mode.
+  required final VoidCallback onOpen,
+});
+
 /// How to play without other people, for which nobody has to sign in.
 class SoloPlayCard extends StatelessWidget {
   /// Creates a [SoloPlayCard].
@@ -15,7 +34,11 @@ class SoloPlayCard extends StatelessWidget {
     this.onPlayGoldfish,
     this.onContinueSolo,
     this.onContinueGoldfish,
+    this.modes = const [],
   });
+
+  /// More to play alone, below the single matches.
+  final List<SoloMode> modes;
 
   /// Goes on with the unfinished match against the bot, if there is one. The
   /// other ways to play then replace it.
@@ -110,6 +133,19 @@ class SoloPlayCard extends StatelessWidget {
           textAlign: .center,
           style: context.texts.small,
         ),
+      ],
+      for (final mode in modes) ...[
+        const RealmDivider(space: 16),
+        Semantics(
+          identifier: 'corsair_mode_${mode.name}_button',
+          child: RealmButton.soft(
+            key: ValueKey('corsair_mode_${mode.name}_button'),
+            onPressed: mode.onOpen,
+            icon: Icon(mode.icon),
+            child: Text(mode.label),
+          ),
+        ),
+        Text(mode.hint, textAlign: .center, style: context.texts.small),
       ],
     ],
   );

@@ -31,4 +31,8 @@ class const LearningStore(final AppStorage _storage, {final String? packId}) {
   /// Keeps [progress]. Returns `false` if the device has no room for it.
   bool save(LearningProgress progress) =>
       _storage.write(_name, jsonEncode(progress.toJson()));
+
+  /// Counts the end of match [name] while its paths are not on the screen.
+  void addResult(String name, {required bool won}) =>
+      save(load().withResult(name, won: won));
 }

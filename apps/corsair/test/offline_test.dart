@@ -434,6 +434,7 @@ void main() {
         remote: server,
         accountDecks: copy,
         localMatches: LocalMatchStore(storage),
+        modeMatches: [LocalMatchStore(storage, slot: 'learning')],
         cardLists: SyncedCardListRepository(
           remote: FakeCardLists(),
           storage: storage,
@@ -445,6 +446,7 @@ void main() {
         copy.save(owner, [deck]);
         storage
           ..write('local_match.soloBot', '{}')
+          ..write('local_match.learning.soloBot', '{}')
           ..write('card_lists.account', '{}');
       }
 

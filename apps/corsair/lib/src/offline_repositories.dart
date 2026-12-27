@@ -14,6 +14,8 @@ import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
+import 'mode_match.dart';
+
 /// Default neutral white-label branding used when no runtime branding override
 /// is supplied.
 AppBranding defaultCorsairBranding() =>
@@ -61,6 +63,7 @@ final class CorsairDependencies {
     this.initialCatalog,
     this.matchRepository,
     this.localMatches,
+    this.storage,
     this.branding,
     this.sessionStatus,
     this.onDispose,
@@ -77,6 +80,7 @@ final class CorsairDependencies {
     CardListRepository? cardListRepository,
     MatchSessionRepository? matchRepository,
     LocalMatchStore? localMatches,
+    AppStorage? storage,
     AppBranding? branding,
   }) {
     final defaultCatalog = catalog ?? buildDefaultCorsairCatalog();
@@ -98,6 +102,7 @@ final class CorsairDependencies {
       cardListRepository: cardListRepository ?? FakeCardListRepository(),
       matchRepository: fakeMatch,
       localMatches: localMatches,
+      storage: storage,
       branding: branding,
       onDispose: () {
         if (lobbyRepository == null && fakeLobby is FakeLobbyRepository) {
@@ -161,6 +166,9 @@ final class CorsairDependencies {
         remote: ApiPlayerAuthRepository(api),
         accountDecks: accountDecks,
         localMatches: localMatches,
+        modeMatches: [
+          for (final slot in modeSlots) LocalMatchStore(storage, slot: slot),
+        ],
         sessionStatus: sessionStatus,
         cardLists: cardLists,
       ),
@@ -168,6 +176,7 @@ final class CorsairDependencies {
       cardListRepository: cardLists,
       matchRepository: matchRepository,
       localMatches: localMatches,
+      storage: storage,
       branding: branding,
       sessionStatus: sessionStatus,
       onDispose: () {
@@ -203,6 +212,10 @@ final class CorsairDependencies {
   /// Where an unfinished solo match stays when the page closes, or `null` to
   /// forget it.
   final LocalMatchStore? localMatches;
+
+  /// Where the solo modes keep their progress and their unfinished matches, or
+  /// `null` to forget both with the page.
+  final AppStorage? storage;
 
   /// Optional white-label branding override (defaults to neutral Corsair).
   final AppBranding? branding;
@@ -359,12 +372,16 @@ final class const OfflineFallbackAuthRepository({
   required final PlayerAuthRepository remote,
   final AccountDeckCopy? accountDecks,
   final LocalMatchStore? localMatches,
+  final List<LocalMatchStore> modeMatches = const [],
   final CorsairSessionStatus? sessionStatus,
   final SyncedCardListRepository? cardLists,
 }) implements PlayerAuthRepository {
   void _forget() {
     accountDecks?.forget();
     localMatches?.forgetAll();
+    for (final matches in modeMatches) {
+      matches.forgetAll();
+    }
     cardLists?.forgetAccount();
   }
 

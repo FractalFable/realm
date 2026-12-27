@@ -1,0 +1,187 @@
+import 'dart:async';
+
+import 'package:corsair_catalog/corsair_catalog.dart';
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_client/realm_client.dart';
+
+/// A match against the bot that belongs to a solo mode with matches of its own.
+@immutable
+class const ModeMatch({
+  /// Which match of the mode this is. A match that was left is only continued
+  /// under the same name.
+  required final String name,
+
+  /// Whose matches these are. Each mode keeps one unfinished match.
+  required final String slot,
+
+  /// The cards of this match, which can be others than those of the app.
+  required final CardCatalog catalog,
+  required final DeckList deck,
+  required final DeckList opponentDeck,
+  required final String opponentName,
+  required final BotDifficulty difficulty,
+  required final MatchTerms terms,
+});
+
+/// How long each step of the bot is shown, in every solo match.
+const Duration opponentStepInterval = Duration(milliseconds: 900);
+
+/// The slots of all solo modes. Their matches go when the player signs out.
+const List<String> modeSlots = [learningSlot];
+
+/// The slot of the learning path.
+const String learningSlot = 'learning';
+
+/// The name of the unfinished match in [slot], or `null` if there is none that
+/// can go on with [catalog]. Plays that match through to find out.
+String? unfinishedModeMatch(
+  AppStorage storage,
+  String slot, {
+  required CardCatalog catalog,
+}) {
+  final matches = LocalMatchStore(storage, slot: slot);
+  final name = matches.load(.soloBot)?.record.matchId;
+  if (name == null) {
+    return null;
+  }
+  final table = TableCubit(catalog: catalog, localMatches: matches);
+  final canResume = table.canResumeLocalMatch(.soloBot);
+  unawaited(table.close());
+  return canResume ? name : null;
+}
+
+/// Builds the table of a mode once, when its page opens. The app builds its
+/// pages again when the cards or the player change, but a match goes on with
+/// what it began with.
+class ModeMatchPage extends StatefulWidget {
+  /// Creates a [ModeMatchPage].
+  const ModeMatchPage({required this.open, super.key});
+
+  /// Makes the table.
+  final ModeMatchScreen Function() open;
+
+  @override
+  State<ModeMatchPage> createState() => _ModeMatchPageState();
+}
+
+class _ModeMatchPageState extends State<ModeMatchPage> {
+  late final ModeMatchScreen _screen = widget.open();
+
+  @override
+  Widget build(BuildContext context) => _screen;
+}
+
+/// The table for a [ModeMatch], with a cubit of its own so that it leaves the
+/// normal matches alone.
+class ModeMatchScreen extends StatefulWidget {
+  /// Creates a [ModeMatchScreen].
+  const ModeMatchScreen({
+    required this.match,
+    required this.storage,
+    required this.playerHandle,
+    required this.onEnded,
+    required this.onLeave,
+    super.key,
+    this.onlyContinues = false,
+  });
+
+  /// What to play. Fixed once the table is open.
+  final ModeMatch match;
+
+  /// Keeps the match while it is unfinished.
+  final AppStorage storage;
+
+  /// What the player is called.
+  final String playerHandle;
+
+  /// Called once with the last state, in which the player sits at `bottomSeat`.
+  /// This comes before the last steps of the bot are shown, so that a player who
+  /// leaves or closes the page meanwhile still gets the result.
+  /// A concession counts as a loss, and leaving the table does not end a match.
+  final void Function(TableActive end, {required bool won}) onEnded;
+
+  /// Goes back to the mode.
+  final VoidCallback onLeave;
+
+  /// Whether to leave at once if [match] has not begun, as when the page was
+  /// loaded again after its end.
+  final bool onlyContinues;
+
+  @override
+  State<ModeMatchScreen> createState() => _ModeMatchScreenState();
+}
+
+class _ModeMatchScreenState extends State<ModeMatchScreen> {
+  late final ModeMatch _match = widget.match;
+  late final TableCubit _table = TableCubit(
+    catalog: _match.catalog,
+    localMatches: LocalMatchStore(widget.storage, slot: _match.slot),
+    opponentStepInterval: opponentStepInterval,
+  );
+  bool _hasEnded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_open());
+  }
+
+  @override
+  void dispose() {
+    unawaited(_table.close());
+    super.dispose();
+  }
+
+  Future<void> _open() async {
+    if (await _table.resumeLocalMatch(.soloBot, matchId: _match.name)) {
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    if (widget.onlyContinues) {
+      widget.onLeave();
+      return;
+    }
+    await _table.startSoloBot(
+      playerDeck: _match.deck,
+      botDeck: _match.opponentDeck,
+      difficulty: _match.difficulty,
+      seed: newMatchSeed(),
+      playerHandle: widget.playerHandle,
+      botHandle: _match.opponentName,
+      terms: _match.terms,
+      matchId: _match.name,
+    );
+  }
+
+  void _onTable(BuildContext context, TableState state) {
+    if (_hasEnded) {
+      return;
+    }
+    if (_table.localOutcome case final end?
+        when end.projectedState.isGameOver) {
+      _hasEnded = true;
+      widget.onEnded(end, won: end.projectedState.winner == end.bottomSeat);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocProvider.value(
+    value: _table,
+    child: BlocListener<TableCubit, TableState>(
+      listener: _onTable,
+      child: GameTableScreen(
+        onBack: widget.onLeave,
+        cardArtBuilder: (context, card, fallback) => CorsairCardArt(
+          card: card,
+          catalog: _match.catalog,
+          fallback: fallback,
+        ),
+      ),
+    ),
+  );
+}
