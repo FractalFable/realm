@@ -338,6 +338,51 @@ void main() {
     );
   });
 
+  for (final size in const [Size(390, 844), Size(844, 390), Size(1920, 945)]) {
+    testWidgets('the opening hand comes with who goes first at $size', (
+      tester,
+    ) async {
+      final repo = FakeMatchSessionRepository();
+      addTearDown(repo.dispose);
+      final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+      addTearDown(cubit.close);
+      await cubit.joinOnlineMatch(matchId: 'opening-test');
+      final initial = GameEngine(catalog)
+          .createMatch(
+            matchId: 'opening-test',
+            p1Deck: redDeck,
+            p2Deck: blueDeck,
+            seed: 5,
+          )
+          .valueOrNull!;
+      for (final (sequence, first, text) in const [
+        (1, PlayerSeat.p1, 'You go first'),
+        (2, PlayerSeat.p2, 'You go second'),
+      ]) {
+        repo.emit(
+          MatchSnapshotMessage(
+            state: projectGameState(
+              initial.copyWith(
+                phase: .mulligan,
+                firstPlayer: first,
+                sequence: sequence,
+                pendingPrompt: const MulliganPrompt(player: .p1),
+              ),
+              .p1,
+            ),
+            p1Handle: 'Alpha',
+            p2Handle: 'Beta',
+          ),
+        );
+        await pumpTable(tester, cubit, size: size);
+        expect(tester.takeException(), isNull);
+        expect(find.text(text).hitTestable(), findsOneWidget);
+        expect(_key('corsair_mulligan').hitTestable(), findsOneWidget);
+        expect(_key('corsair_keep_hand').hitTestable(), findsOneWidget);
+      }
+    });
+  }
+
   testWidgets('supports drag-and-drop for Energy, hand card, and attacker', (
     tester,
   ) async {
