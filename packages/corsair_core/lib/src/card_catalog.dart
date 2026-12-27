@@ -71,6 +71,9 @@ enum CardKeyword {
 
   /// Does not leave play through effects of the opponent.
   effectProof,
+
+  /// Not K.O.'d by effects of the opponent, but they can remove it otherwise.
+  koProof,
   cannotAttack,
   cannotBlock,
 
@@ -433,7 +436,8 @@ class CardDefinition {
           if (effect is ConditionalEffect) ...effect.conditions,
       ])) {
         switch (condition) {
-          case MatchingCardsCondition(:final filter)
+          case MatchingCardsCondition(:final filter) ||
+                  OnlyMatchingCondition(:final filter)
               when filter.zones.any(
                 (z) => z == .hand || z == .life || z == .deckTop,
               ):
@@ -465,6 +469,11 @@ class CardDefinition {
       }
       if (ability.costs.whereType<ReturnEnergyCost>().length > 1) {
         refuse('has two costs that return Energy.');
+      }
+      if (ability.costs.any(
+        (c) => c is ReturnEnergyCost && c.orMore && c.activeOnly,
+      )) {
+        refuse('cannot have "orMore" together with "activeOnly".');
       }
       final orEnergy = ability.costs.where((c) => c is CardsCost && c.orEnergy);
       if (orEnergy.length > 1 ||
@@ -654,10 +663,22 @@ class CardDefinition {
           when !only(filter, const {.character}) || filter.onlySelf =>
         'forbids to block, so its "filter" needs the zone "character".',
       RestTargetEffect(:final target, orEnergy: true)
-          when target.owner == .any =>
-        'has "orEnergy", so it needs one owner.',
+          when target.owner == .any || effect.allTargets =>
+        'has "orEnergy", so it needs one owner, and no "allTargets".',
       RestEnergyCardsEffect(owner: .any) || ReturnEnergyEffect(owner: .any) =>
         'does something to Energy, so it needs one owner.',
+      TrashDownToEffect(:final count, :final owner)
+          when count < 0 || owner == .any =>
+        'needs one owner, and how many cards are left.',
+      ReturnEnergyEffect(orMore: true, activeOnly: true) =>
+        'cannot have "orMore" together with "activeOnly".',
+      DrawCardsEffect(:final upToHand?, :final perTriggerCard)
+          when perTriggerCard || upToHand < 1 =>
+        'can only draw up to one or more cards, and not for each card, too.',
+      SetBasePowerEffect(:final sameAs?)
+          when !_isInPlay(sameAs) ||
+              sameAs.cardTypes.contains(CardType.stage) =>
+        'takes the power of a card that has none.',
       RevealFromHandEffect(:final target)
           when target.owner != .self || !only(target, const {.hand}) =>
         "can only show cards from its player's own hand.",
@@ -844,12 +865,14 @@ class CardDefinition {
         return 'cannot mean itself among the cards of the opponent.';
       }
       if (target.zone == .hand) {
-        if (effect is! ModifyCostEffect ||
-            !target.onlySelf ||
-            type == .leader ||
-            ability.energyRequired > 0) {
-          return 'can change nothing in hand but its own cost, without '
-              'attached Energy.';
+        if (effect is! ModifyCostEffect || target.orZone != null) {
+          return 'can change nothing in hand but the cost.';
+        }
+        if (target.onlySelf
+            ? type == .leader || ability.energyRequired > 0
+            : type == .event || target.owner != .self) {
+          return "can only change its own cost, or that of its player's hand "
+              'while it is in play.';
         }
         continue;
       }

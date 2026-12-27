@@ -262,6 +262,12 @@ class const SoloBot(
     PlayerSeat seat,
     ChooseOptionPrompt prompt,
   ) {
+    if (prompt.options.every(
+      (effects) => effects.firstOrNull is ReturnEnergyEffect,
+    )) {
+      // As few as possible.
+      return const ChooseOptionAction(0);
+    }
     final controller = prompt.controller;
     final source = [
       for (final owner in PlayerSeat.values) ...[
@@ -434,6 +440,11 @@ class const SoloBot(
             ),
           ),
         ],
+        DrawCardsEffect(upToHand: _?) => [
+          if (step.countWith(state.boardOf(seat).hand.length) case final n
+              when n > 0)
+            DrawCardsEffect(n),
+        ],
         // Good for an own card, and bad for one of the opponent.
         SetBasePowerEffect(:final target, :final duration) => [
           ModifyPowerEffect(
@@ -601,6 +612,7 @@ class const SoloBot(
       RevealTopDeckEffect() ||
       ArrangeCardsEffect() ||
       TrashTopLifeEffect() ||
+      TrashDownToEffect() ||
       PlayCardEffect() ||
       SetEnergyActiveEffect() ||
       RestEnergyCardsEffect() ||
@@ -1623,6 +1635,16 @@ class const SoloBot(
                 if (opp.life.isNotEmpty) {
                   score += 2200;
                 }
+              case TrashDownToEffect(
+                :final count,
+                :final life,
+                owner: .opponent,
+              ):
+                if ((life ? opp.life : opp.hand).length > count) {
+                  score += 2200;
+                }
+              case TrashDownToEffect():
+                break;
               case RecoverLifeFromDeckEffect():
                 if (board.life.length <= 4) {
                   score += 1600;
@@ -1937,6 +1959,11 @@ class const SoloBot(
           }
         case TrashTopLifeEffect(:final targetOwner):
           if (targetOwner == .opponent && opp.life.isNotEmpty) {
+            anyBeneficial = true;
+          }
+        case TrashDownToEffect(:final count, :final life, :final owner):
+          if (owner == .opponent &&
+              (life ? opp.life : opp.hand).length > count) {
             anyBeneficial = true;
           }
         case SearchTopDeckEffect() ||
@@ -2306,6 +2333,7 @@ class _TacticalCtx {
     .attacksActive: 1200,
     .battleProof: 2000,
     .effectProof: 1500,
+    .koProof: 1000,
     .cannotAttack: -2200,
     .cannotBlock: -300,
     .cannotBeRested: -2200,
