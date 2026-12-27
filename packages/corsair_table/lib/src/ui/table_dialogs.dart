@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'ability_labels.dart';
 import 'card_art.dart';
+import 'card_sort.dart';
 import 'card_tile.dart';
 
 /// Opens a dialog inspecting [definition] and optional live [instance] stats,
@@ -237,71 +240,122 @@ Future<void> showTrashViewerDialog(
   required List<CardInstance> cards,
   required CardCatalog catalog,
   CardArtBuilder? artBuilder,
+  CardSort sort = .none,
+  ValueChanged<CardSort>? onSort,
 }) => showRealmDialog<void>(
   context: context,
-  builder: (dialogContext) {
-    final colors = dialogContext.colors;
-    final texts = dialogContext.texts;
+  builder: (_) => _TrashDialog(
+    title: title,
+    cards: cards,
+    catalog: catalog,
+    artBuilder: artBuilder,
+    sort: sort,
+    onSort: onSort,
+  ),
+);
+
+class const _TrashDialog({
+  required final String title,
+  required final List<CardInstance> cards,
+  required final CardCatalog catalog,
+  required final CardArtBuilder? artBuilder,
+  required final CardSort sort,
+  required final ValueChanged<CardSort>? onSort,
+}) extends StatefulWidget {
+  @override
+  State<_TrashDialog> createState() => _TrashDialogState();
+}
+
+class _TrashDialogState extends State<_TrashDialog> {
+  late CardSort _sort = widget.sort;
+
+  void _choose(CardSort sort) {
+    setState(() => _sort = sort);
+    widget.onSort?.call(sort);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final catalog = widget.catalog;
     final words = catalog.words;
-    final reversed = cards.reversed.toList();
-    final summary = _trashTypeSummary(cards, catalog);
+    final cards = _sort.apply(widget.cards.reversed.toList(), catalog);
+    final summary = _trashTypeSummary(widget.cards, catalog);
+    final isWide = MediaQuery.sizeOf(context).width >= 700;
     return RealmDialog(
       key: const ValueKey('corsair_trash_dialog'),
-      title: Text('$title (${cards.length})'),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: reversed.isEmpty
-            ? Text('${words.trash}: no cards.')
-            : Column(
-                crossAxisAlignment: .start,
-                mainAxisSize: .min,
-                spacing: 10,
-                children: [
+      maxWidth: isWide ? 900 : 560,
+      title: Text('${widget.title} (${cards.length})'),
+      content: cards.isEmpty
+          ? Text('${words.trash}: no cards.')
+          : Column(
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
+              spacing: 10,
+              children: [
+                if (summary.isNotEmpty)
                   Text(
-                    summary.isEmpty
-                        ? 'Newest first · Tap a card to inspect'
-                        : '$summary · Newest first · Tap a card to inspect',
+                    summary,
                     key: const ValueKey('corsair_trash_summary'),
-                    style: texts.small.copyWith(color: colors.inkSoft),
+                    style: context.texts.small,
                   ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final card in reversed)
-                        if (catalog[card.cardId] case final def?)
-                          BoardCardTile(
-                            definition: def,
-                            words: catalog.words,
-                            instance: card,
-                            compact: true,
-                            artBuilder: artBuilder,
-                            onTap: () => showCardInspectorDialog(
-                              dialogContext,
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final sort in CardSort.values)
+                      Semantics(
+                        identifier: 'corsair_trash_sort_${sort.name}',
+                        child: RealmChip(
+                          key: ValueKey('corsair_trash_sort_${sort.name}'),
+                          selected: sort == _sort,
+                          onSelected: (_) => _choose(sort),
+                          child: Text(sort.labelIn(words, unsorted: 'Newest')),
+                        ),
+                      ),
+                  ],
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final card in cards)
+                      if (catalog[card.cardId] case final def?)
+                        BoardCardTile(
+                          key: ValueKey(
+                            'corsair_trash_card_${card.instanceId}',
+                          ),
+                          definition: def,
+                          words: words,
+                          instance: card,
+                          width: isWide ? 156 : 92,
+                          artBuilder: widget.artBuilder,
+                          onTap: () => unawaited(
+                            showCardInspectorDialog(
+                              context,
                               definition: def,
-                              words: catalog.words,
+                              words: words,
                               instance: card,
-                              artBuilder: artBuilder,
+                              artBuilder: widget.artBuilder,
                             ),
                           ),
-                    ],
-                  ),
-                ],
-              ),
-      ),
+                        ),
+                  ],
+                ),
+              ],
+            ),
       actions: [
         Semantics(
           identifier: 'corsair_trash_close',
           child: RealmButton.quiet(
             key: const ValueKey('corsair_trash_close'),
-            onPressed: () => Navigator.of(dialogContext).pop(),
+            onPressed: () => Navigator.of(context).pop(),
             child: const Text('Close'),
           ),
         ),
       ],
     );
-  },
-);
+  }
+}
 
 String _trashTypeSummary(List<CardInstance> cards, CardCatalog catalog) {
   final words = catalog.words;

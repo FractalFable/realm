@@ -113,14 +113,7 @@ void main() {
       // Three places for Characters on each side, and no Energy on cards.
       expect(find.byType(EmptySlot), findsNWidgets(2 * (3 + 1)));
       expect(_key('corsair_attach_energy'), findsNothing);
-      expect(find.text('Plans'), findsOneWidget);
-      expect(
-        find.text(
-          'Your Plans Phase — tap a hand card to play, or tap a card in play '
-          'to use its ability.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.textContaining(' · Plans'), findsOneWidget);
       expect(table().legalHints!.attackTargetsByAttacker, isEmpty);
       expect(table().legalHints!.playableHandIds, isNotEmpty);
 
@@ -135,11 +128,7 @@ void main() {
       );
 
       await tapEnd('End Plans');
-      expect(find.text('Clash'), findsOneWidget);
-      expect(
-        find.text('Your Clash Phase — tap a ready card to attack.'),
-        findsOneWidget,
-      );
+      expect(find.textContaining(' · Clash'), findsOneWidget);
       expect(table().legalHints!.playableHandIds, isEmpty);
       final own = table().bottomBoard;
       cubit.selectHandCard(own.visibleHand!.first.instanceId);
@@ -148,10 +137,7 @@ void main() {
 
       cubit.selectAttacker(own.leader.instanceId);
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('tap opponent Leader or a rested or ready'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Attack with '), findsOneWidget);
       final life = table().topBoard.life.length;
       await cubit.tapBoardTarget(table().topBoard.leader.instanceId);
       await tester.pumpAndSettle();
@@ -161,7 +147,7 @@ void main() {
 
       final turn = table().projectedState.turnNumber;
       await tapEnd('End Clash');
-      expect(find.text('regroup'), findsOneWidget);
+      expect(find.textContaining(' · regroup'), findsOneWidget);
       await tapEnd('End Turn');
       await putDownCards(cubit);
       await tester.pumpAndSettle();
@@ -225,8 +211,13 @@ void main() {
     expect(TableMetrics.placesFor(allowed: 20), 8);
     expect(TableMetrics.placesFor(allowed: 20, inPlay: 9), 10);
     const screen = Size(1280, 800);
-    final five = TableMetrics.fit(screen, textScale: 1);
-    final eight = TableMetrics.fit(screen, textScale: 1, places: 8);
+    final five = TableMetrics.fit(screen, isPhone: false, textScale: 1);
+    final eight = TableMetrics.fit(
+      screen,
+      isPhone: false,
+      textScale: 1,
+      places: 8,
+    );
     expect(five.cardWidth, greaterThanOrEqualTo(eight.cardWidth));
     expect(eight.cardWidth, greaterThanOrEqualTo(54));
   });

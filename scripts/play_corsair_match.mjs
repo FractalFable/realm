@@ -151,7 +151,7 @@ async function offline() {
     await page.goto(new URL('#/play/solo', address).href);
     await page.waitForFunction(() => localStorage.getItem('corsair.local_match.soloBot'), null, { timeout: 30_000 });
     await page.locator('flt-semantics-placeholder').evaluate((button) => button.click());
-    await page.locator('[flt-semantics-identifier="corsair_concede"]').first().waitFor({ state: 'attached', timeout: 30_000 });
+    await page.locator('[flt-semantics-identifier="corsair_table_menu"]').first().waitFor({ state: 'attached', timeout: 30_000 });
     return kept();
   };
   const match = await start();

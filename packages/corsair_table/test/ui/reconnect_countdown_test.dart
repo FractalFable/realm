@@ -543,7 +543,7 @@ void main() {
           find.byKey(const ValueKey('corsair_opponent_offline_chip')),
           findsNothing,
         );
-        expect(find.text('Online'), findsOneWidget);
+        expect(find.text('Opponent Offline'), findsNothing);
 
         // Completing reconnect + snapshot clears Reconnecting banner.
         pending.complete();

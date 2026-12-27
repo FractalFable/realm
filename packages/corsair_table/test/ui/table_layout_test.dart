@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -105,7 +106,7 @@ void main() {
     await loader.load();
   });
 
-  Future<void> pump(
+  Future<FakeMatchSessionRepository> pump(
     WidgetTester tester,
     Size size, {
     Brightness brightness = .light,
@@ -145,6 +146,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    return repo;
   }
 
   Rect rectOf(WidgetTester tester, String key) => tester.getRect(_key(key));
@@ -264,8 +266,8 @@ void main() {
 
   testWidgets('cards are large on a monitor', (tester) async {
     await pump(tester, const Size(1920, 1080));
-    expect(rectOf(tester, 'corsair_card_a1').width, greaterThan(225));
-    expect(rectOf(tester, 'corsair_hand_h1').width, greaterThan(160));
+    expect(rectOf(tester, 'corsair_card_a1').width, greaterThan(190));
+    expect(rectOf(tester, 'corsair_hand_h1').width, greaterThan(235));
   });
 
   testWidgets('a card gets large while the mouse rests on it', (tester) async {
@@ -274,15 +276,268 @@ void main() {
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
     await mouse.moveTo(rectOf(tester, 'corsair_card_a1').center);
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 40));
     expect(_key('corsair_card_preview'), findsNothing);
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 80));
     final preview = rectOf(tester, 'corsair_card_preview');
-    expect(preview.overlaps(rectOf(tester, 'corsair_card_a1')), isFalse);
+    for (final id in [..._p1Characters, ..._p2Characters]) {
+      expect(preview.overlaps(rectOf(tester, 'corsair_card_$id')), isFalse);
+    }
+    expect(preview.overlaps(rectOf(tester, 'corsair_end_turn')), isFalse);
     await mouse.moveTo(Offset.zero);
     await tester.pump();
     expect(_key('corsair_card_preview'), findsNothing);
   });
+
+  testWidgets('a card that is gone is no longer shown', (tester) async {
+    final repo = await pump(tester, const Size(1280, 800));
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(rectOf(tester, 'corsair_hand_h4').center);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(_key('corsair_card_preview'), findsOneWidget);
+    final state = midGame(catalog, 'layout');
+    repo.emit(
+      MatchSnapshotMessage(
+        state: ProjectedGameState.fromJson({
+          ...state.toJson(),
+          'sequence': state.sequence + 1,
+          'p1': {...state.p1.toJson(), 'visibleHand': const <Object?>[]},
+        }),
+        p1Handle: 'Alpha',
+        p2Handle: 'Beta',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_key('corsair_hand_h4'), findsNothing);
+    expect(_key('corsair_card_preview'), findsNothing);
+  });
+
+  testWidgets('a spectator sees who both players are at every size', (
+    tester,
+  ) async {
+    for (final size in const [Size(390, 844), Size(844, 390)]) {
+      final repo = await pump(tester, size);
+      final state = midGame(catalog, 'layout');
+      repo.emit(
+        MatchSnapshotMessage(
+          state: ProjectedGameState.fromJson({
+            ...state.toJson(),
+            'sequence': state.sequence + 1,
+            'viewer': ViewerRole.spectator.name,
+            'p1': {...state.p1.toJson(), 'visibleHand': null},
+          }),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      for (final text in ['Alpha', 'Beta']) {
+        expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
+      }
+      expect(find.bySemanticsLabel(RegExp('^Hand: ')), findsNWidgets(2));
+      expect(_key('corsair_energy_p1_4'), findsOneWidget);
+      expect(_key('corsair_end_turn'), findsNothing);
+    }
+  });
+
+  testWidgets('a long card name has its two lines on a small phone', (
+    tester,
+  ) async {
+    await pump(tester, const Size(360, 700));
+    await tester.tap(_key('corsair_card_a1'));
+    await tester.pumpAndSettle();
+    final title = tester.renderObject<RenderParagraph>(
+      find.descendant(
+        of: _key('corsair_prompt_step_title'),
+        matching: find.byType(RichText),
+        matchRoot: true,
+      ),
+    );
+    expect(title.text.toPlainText(), contains('EX01'));
+    expect(title.didExceedMaxLines, isFalse);
+    expect(
+      title.size.height,
+      greaterThanOrEqualTo(title.getMaxIntrinsicHeight(title.size.width)),
+    );
+  });
+
+  testWidgets('an extra turn is told before it starts', (tester) async {
+    for (final size in const [Size(390, 844), Size(1920, 945)]) {
+      final repo = await pump(tester, size);
+      expect(_key('corsair_extra_turn'), findsNothing);
+      final state = midGame(catalog, 'layout');
+      repo.emit(
+        MatchSnapshotMessage(
+          state: ProjectedGameState.fromJson({
+            ...state.toJson(),
+            'sequence': state.sequence + 1,
+            'nextTurnOf': state.activePlayer.name,
+          }),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(_key('corsair_extra_turn').hitTestable(), findsOneWidget);
+    }
+  });
+
+  testWidgets('a long error leaves the buttons in a low column', (
+    tester,
+  ) async {
+    const size = Size(844, 390);
+    final repo = await pump(tester, size);
+    repo
+      ..emit(const MatchPresenceMessage(seat: .p2, connected: false))
+      ..emit(
+        MatchActionRejectedMessage(
+          code: .notYourTurn,
+          message: 'This could not be sent, for a long reason. ' * 6,
+          currentSequence: midGame(catalog, 'layout').sequence,
+        ),
+      );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(_key('corsair_error_banner').hitTestable(), findsOneWidget);
+    expect(_key('corsair_dismiss_error').hitTestable(), findsOneWidget);
+    expect(_key('corsair_end_turn').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a phone tells what waits, and keeps the Energy in sight', (
+    tester,
+  ) async {
+    final repo = await pump(tester, const Size(390, 844));
+    // A Character that was played this turn can do nothing.
+    await tester.tap(_key('corsair_card_a2'));
+    await tester.pumpAndSettle();
+    expect(_key('corsair_status_note').hitTestable(), findsOneWidget);
+    // Both lines can be read: nothing is cut off, or made much smaller to fit.
+    for (final text in [
+      _key('corsair_status_note'),
+      _key('corsair_prompt_step_title'),
+      find.textContaining(RegExp(r'^Energy \d')).last,
+    ]) {
+      final box = tester.renderObject<RenderBox>(text);
+      expect(tester.getRect(text).width, greaterThan(box.size.width * 0.85));
+      expect(
+        tester
+            .renderObject<RenderParagraph>(
+              find.descendant(
+                of: text,
+                matching: find.byType(RichText),
+                matchRoot: true,
+              ),
+            )
+            .didExceedMaxLines,
+        isFalse,
+      );
+    }
+
+    final state = midGame(catalog, 'layout');
+    repo.emit(
+      MatchSnapshotMessage(
+        state: ProjectedGameState.fromJson({
+          ...state.toJson(),
+          'sequence': state.sequence + 1,
+          'pendingTriggers': [
+            const ProjectedPendingTrigger(
+              controller: .p2,
+              abilityId: 'hidden',
+              trigger: .onPlay,
+            ).toJson(),
+          ],
+        }),
+        p1Handle: 'Alpha',
+        p2Handle: 'Beta',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_show_triggers'));
+    await tester.pumpAndSettle();
+    expect(_key('corsair_trigger_chip_0'), findsOneWidget);
+  });
+
+  for (final size in const [
+    Size(844, 390),
+    Size(1366, 650),
+    Size(1920, 945),
+    Size(390, 664),
+  ]) {
+    testWidgets('nothing covers a card, also while a player speaks, at $size', (
+      tester,
+    ) async {
+      final repo = await pump(tester, size);
+      for (final seat in PlayerSeat.values) {
+        repo.emit(
+          MatchEmoteMessage(seat: seat, emote: .wellPlayed, sentAtMs: 1),
+        );
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final cards = [
+        for (final id in [..._p1Characters, ..._p2Characters])
+          rectOf(tester, 'corsair_card_$id'),
+        rectOf(tester, 'corsair_hand_sheet'),
+      ];
+      for (final key in [
+        'corsair_emote_pill_p1',
+        'corsair_emote_pill_p2',
+        'corsair_turn_status',
+        'corsair_end_turn',
+        'corsair_combat_log',
+      ]) {
+        final place = rectOf(tester, key);
+        for (final card in cards) {
+          expect(place.overlaps(card), isFalse, reason: '$key $place $card');
+        }
+      }
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+    });
+  }
+
+  for (final size in const [Size(1366, 650), Size(390, 844)]) {
+    testWidgets('the hand and a trash can be sorted at $size', (tester) async {
+      final repo = await pump(tester, size);
+      Future<void> tap(String key) async {
+        await tester.tap(_key(key));
+        await tester.pumpAndSettle();
+      }
+
+      List<int> costs() {
+        final hand = midGame(catalog, 'layout').p1.visibleHand!.toList()
+          ..sort((a, b) {
+            double left(CardInstance card) =>
+                rectOf(tester, 'corsair_hand_${card.instanceId}').left;
+            return left(a).compareTo(left(b));
+          });
+        return [for (final card in hand) catalog.require(card.cardId).cost!];
+      }
+
+      final drawn = costs();
+      final sorted = [...drawn]..sort();
+      expect(drawn, isNot(sorted));
+      await tap(size.width > 600 ? 'corsair_hand_sort' : 'corsair_table_menu');
+      await tap('corsair_hand_sort_cost');
+      expect(costs(), sorted);
+      // Nobody else learns of it.
+      expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
+
+      // The next trash opens as the last one was left.
+      await tap('corsair_trash_p2');
+      await tap('corsair_trash_sort_type');
+      await tap('corsair_trash_close');
+      await tap('corsair_trash_p1');
+      expect(
+        tester.widget<RealmChip>(_key('corsair_trash_sort_type')).selected,
+        isTrue,
+      );
+    });
+  }
 
   // It may cover the player's own board, where nothing can be chosen for it.
   for (final size in const [

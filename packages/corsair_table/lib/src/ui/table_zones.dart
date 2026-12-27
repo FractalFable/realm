@@ -28,11 +28,14 @@ class const TableMetrics._({
   /// The room between two places.
   required final double gap,
 }) {
-  /// Finds the largest cards with which both boards and the hand fit on
-  /// [screen].
+  /// Finds the largest cards with which both boards and the hand fit into
+  /// [room], which is the page without its bars.
   factory TableMetrics.fit(
-    Size screen, {
+    Size room, {
     required double textScale,
+
+    /// Whether the bars are above and below the table and not beside it.
+    required bool isPhone,
 
     /// How many places for Characters a board shows.
     int places = 5,
@@ -40,25 +43,26 @@ class const TableMetrics._({
     // Beside the Characters, or in a row of their own: Life, the Leader, the
     // Stage, and the two piles.
     final across = math.max(places, 5);
-    final compact = screen.width < 600;
     final grow = textScale.clamp(1.0, 1.6);
-    final gap = compact ? 4.0 : 8.0;
-    final width = screen.width - (compact ? 12 : 24);
+    final gap = room.width < 700 ? 4.0 : 8.0;
+    final width = room.width - (isPhone ? 12 : 24);
     TableMetrics layout({required bool stacked}) {
       final rows = stacked ? 4 : 2;
-      // The top bar, the hint, and on a phone the buttons below the hand.
-      final around = compact
-          ? 196 * grow
-          : (isShort(screen.height) ? 110 : 126) * grow;
-      final height = screen.height - around - (rows + 2) * gap;
-      final least = (compact ? 48 : 56) * grow;
+      // The lines around the boards, and the edges of the hand.
+      final height = room.height - 22 - (rows + 2) * gap;
+      final least = (isPhone ? 48 : 56) * grow;
+      // Life and the piles are narrower than a card, but not too narrow.
+      final gaps = (places + 3) * gap;
+      final beside = (width - gaps) / (places + 2 + 2 * _sideShare);
       final byWidth = stacked
           ? (width - (across - 1) * gap) / across
-          : (width - 2 * least - (places + 3) * gap) / (places + 2);
+          : beside * _sideShare >= least
+          ? beside
+          : (width - 2 * least - gaps) / (places + 2);
       // The hand gets a little less than a row of the table, but on a phone
       // that would be too little to read.
       final byHeight =
-          height / (rows + (compact ? 1 : 0.76)) / BoardCardTile.ratio;
+          height / (rows + (isPhone ? 1 : 0.76)) / BoardCardTile.ratio;
       final card = math.max(math.min(byHeight, byWidth), least);
       final cardWidth = math.min(card, byWidth).floorToDouble();
       final rest = height - rows * BoardCardTile.heightFor(cardWidth);
@@ -66,11 +70,17 @@ class const TableMetrics._({
         stacked: stacked,
         cardWidth: cardWidth,
         handCardWidth: (rest / BoardCardTile.ratio)
-            .clamp(least, math.max(least, cardWidth * (stacked ? 1.6 : 1)))
+            .clamp(
+              least,
+              math.max(
+                math.max(least, 110),
+                cardWidth * (stacked ? 1.6 : 1.25),
+              ),
+            )
             .floorToDouble(),
         sideWidth: stacked
             ? cardWidth
-            : ((width - (places + 2) * cardWidth - (places + 3) * gap) / 2)
+            : ((width - (places + 2) * cardWidth - gaps) / 2)
                   .clamp(least, math.max(least, cardWidth * 0.8))
                   .floorToDouble(),
         gap: gap,
@@ -79,12 +89,11 @@ class const TableMetrics._({
 
     final two = layout(stacked: true);
     final one = layout(stacked: false);
-    return compact || two.cardWidth > one.cardWidth ? two : one;
+    return isPhone || two.cardWidth > one.cardWidth ? two : one;
   }
 
-  /// Whether a screen is so low that the bars have to be thin, as on a phone
-  /// that lies on its side.
-  static bool isShort(double height) => height < 500;
+  /// How wide Life and the piles are at least, beside a card.
+  static const _sideShare = 0.42;
 
   /// The most places for Characters on a board that are drawn while empty.
   static const maxPlaces = 8;
@@ -95,6 +104,9 @@ class const TableMetrics._({
       math.min(allowed, math.max(inPlay + 1, maxPlaces));
 
   double get cardHeight => BoardCardTile.heightFor(cardWidth);
+
+  /// How high a board is, with its edges.
+  double get boardHeight => (stacked ? 2 : 1) * (cardHeight + gap) + gap + 2;
 
   double get handCardHeight => BoardCardTile.heightFor(handCardWidth);
 }
@@ -143,6 +155,9 @@ class const EnergyTokens({
 
   /// Whether the tokens come below the words, in a narrow column.
   final bool stacked = false,
+
+  /// Whether there is only room for how much is active, without the tokens.
+  final bool countOnly = false,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -176,20 +191,22 @@ class const EnergyTokens({
                   fontWeight: .w600,
                 ),
               ),
-              if (stacked) left,
-              Wrap(
-                spacing: 3,
-                runSpacing: 3,
-                children: [
-                  for (var i = 0; i < activeEnergy + restedEnergy; i++)
-                    EnergyToken(
-                      key: ValueKey('corsair_energy_${board.seat.name}_$i'),
-                      active: i < activeEnergy,
-                      size: large ? 24 : 17,
-                    ),
-                ],
-              ),
-              if (!stacked) left,
+              if (!countOnly) ...[
+                if (stacked) left,
+                Wrap(
+                  spacing: 3,
+                  runSpacing: 3,
+                  children: [
+                    for (var i = 0; i < activeEnergy + restedEnergy; i++)
+                      EnergyToken(
+                        key: ValueKey('corsair_energy_${board.seat.name}_$i'),
+                        active: i < activeEnergy,
+                        size: large ? 24 : 17,
+                      ),
+                  ],
+                ),
+                if (!stacked) left,
+              ],
             ],
           ),
         ),
@@ -306,52 +323,5 @@ class const CardPile({
     return onPressed == null
         ? pile
         : RealmPressable(onPressed: onPressed, corners: corners, child: pile);
-  }
-}
-
-/// Says whose turn it is, so that nobody has to look for it.
-class const TurnMarker({
-  required final String handle,
-
-  /// Whether that is the person who looks at the table.
-  required final bool mine,
-  super.key,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final color = mine ? colors.onBrand : colors.ink;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-        decoration: BoxDecoration(
-          color: mine ? colors.brand : colors.sunken,
-          borderRadius: Leaf.small,
-        ),
-        child: Row(
-          mainAxisSize: .min,
-          spacing: 6,
-          children: [
-            Icon(
-              mine ? RealmIcons.play : RealmIcons.hourglass,
-              color: color,
-              size: 16,
-            ),
-            Flexible(
-              child: Text(
-                mine ? 'Your turn' : "$handle's turn",
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: context.texts.small.copyWith(
-                  color: color,
-                  fontWeight: .w700,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

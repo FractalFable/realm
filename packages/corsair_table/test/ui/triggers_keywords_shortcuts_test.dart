@@ -332,7 +332,7 @@ void main() {
         // Space ends Turn 1 -> goldfish passes Turn 2 -> Turn 3 starts.
         await tester.sendKeyEvent(LogicalKeyboardKey.space);
         await tester.pumpAndSettle();
-        expect(find.text('Turn 3'), findsOneWidget);
+        expect(find.textContaining('Turn 3 · '), findsOneWidget);
       },
     );
 
@@ -446,6 +446,8 @@ void main() {
         await startTurn1Main(cubit);
         await pumpTable(tester, cubit);
 
+        await tester.tap(_key('corsair_table_menu'));
+        await tester.pumpAndSettle();
         final btn = _key('corsair_shortcuts_help');
         expect(btn, findsOneWidget);
         final semFinder = find.ancestor(
@@ -457,11 +459,7 @@ void main() {
           ),
         );
         expect(semFinder, findsOneWidget);
-        expect(
-          tester.getSemantics(semFinder).identifier,
-          'corsair_shortcuts_help',
-        );
-        expect(tester.getSemantics(btn).tooltip, 'Keyboard shortcuts');
+        expect(find.text('Keyboard shortcuts'), findsOneWidget);
 
         await tester.tap(btn);
         await tester.pumpAndSettle();

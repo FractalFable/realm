@@ -375,7 +375,7 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         expect(_key('corsair_prompt_step_title'), findsOneWidget);
-        expect(_key('corsair_prompt_instructions'), findsOneWidget);
+        expect(_key('corsair_go_first').hitTestable(), findsOneWidget);
       },
     );
   }
