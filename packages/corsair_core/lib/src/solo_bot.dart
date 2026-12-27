@@ -51,8 +51,15 @@ class const SoloBot(
   static final Expando<(CardCatalog, String)> _searchCatalogCache = Expando();
 
   /// Selects the best legal [GameAction] for [seat] in [state].
-  GameAction chooseAction(GameState state, PlayerSeat seat) {
-    final legal = GameEngine(catalog).legalActions(state, seat);
+  GameAction chooseAction(GameState state, PlayerSeat seat) =>
+      chooseFrom(GameEngine(catalog).legalActions(state, seat), state, seat);
+
+  /// [chooseAction] for a caller that already has the [legal] actions.
+  GameAction chooseFrom(
+    List<GameAction> legal,
+    GameState state,
+    PlayerSeat seat,
+  ) {
     if (legal.isEmpty) {
       throw StateError(
         'No legal actions available for ${seat.name} in phase ${state.phase.name}.',

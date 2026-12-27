@@ -35,6 +35,7 @@ List<String> playBotMatches() {
       moves.add('${difficulty.name} $seed ${seat.name} ${action.toJson()}');
     }
   }
+  moves.addAll(_networkMoves(catalog, engine));
   final decks = [
     for (final color in <CardColor>[.red, .yellow])
       MetaDeck(deck: buildStarterDeck(color)),
@@ -50,4 +51,35 @@ List<String> playBotMatches() {
     ),
   ).run(decks.first.deck).last;
   return moves..add('${done.gamesPlayed} ${done.deck.toJson()}');
+}
+
+/// Moves of a bot with a network, and exactly how good it finds them.
+List<String> _networkMoves(CardCatalog catalog, GameEngine engine) {
+  final deck = buildStarterDeck(.red);
+  final network = BotNetwork.untrained([
+    deck.leaderId,
+    for (final entry in deck.mainDeck) entry.cardId,
+  ]);
+  // An untrained one has zeros there, which would hide a difference.
+  for (var i = network.layout.valueAt; i < network.values.length; i++) {
+    network.values[i] += (i * 37 % 101 - 50) / 500;
+  }
+  final bot = PlanningBot(catalog, weights: PlanningWeights(network: network));
+  var state = engine
+      .createMatch(matchId: 'parity', p1Deck: deck, p2Deck: deck, seed: 11)
+      .valueOrNull!;
+  final moves = <String>[];
+  while (!state.isGameOver) {
+    final seat =
+        state.pendingPrompt?.player ??
+        state.battle?.defenderSeat ??
+        state.activePlayer;
+    final planned = bot.decide(state, seat);
+    state = engine.applyAction(state, seat, planned.action).valueOrNull!;
+    moves.add(
+      'network ${planned.action.toJson()} '
+      '${planned.scores.first.toStringAsFixed(6)}',
+    );
+  }
+  return moves;
 }

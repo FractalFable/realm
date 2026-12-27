@@ -1,0 +1,840 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'card_catalog.dart';
+import 'game_engine.dart';
+import 'game_state.dart';
+import 'json_fields.dart';
+import 'match_rules.dart';
+import 'planning_bot.dart';
+import 'rng.dart';
+
+/// A small neural network that knows single cards. It tells how likely a player
+/// wins, and which moves look good. `NetworkTrainer` teaches it.
+///
+/// It adds up one row of numbers for each card that lies somewhere, and mixes
+/// the sums in two layers. A move gets a score from the rows of what it is
+/// about. Cards that it has never seen count only through what
+/// [PositionFeature] says about them.
+class BotNetwork {
+  BotNetwork._(this.cards, this.values)
+    : _placeOf = {for (final (i, id) in cards.indexed) id: i},
+      layout = NetworkLayout(cards.length);
+
+  /// One that uses [values] itself, which has to fit [cards].
+  factory BotNetwork.of(List<String> cards, Float32List values) {
+    if (values.length != NetworkLayout(cards.length).length) {
+      throw ArgumentError.value(values.length, 'values', 'must fit the cards.');
+    }
+    return BotNetwork._(cards, values);
+  }
+
+  /// One that knows nothing yet, but plays like the simple bot, because that is
+  /// the best start.
+  factory BotNetwork.untrained(Iterable<String> cards, {int seed = 1}) {
+    final ids = {...cards}.toList()..sort();
+    final network = BotNetwork._(
+      ids,
+      Float32List(NetworkLayout(ids.length).length),
+    );
+    final NetworkLayout(:hiddenAt, :valueAt, :length) = network.layout;
+    var rng = SeededRng(seed);
+    for (var i = 0; i < length; i++) {
+      final (random, next) = rng.nextUint32();
+      rng = next;
+      final size = i < hiddenAt
+          ? .1
+          : i < valueAt
+          ? .2
+          : 0.0;
+      network.values[i] = (random / 0x80000000 - 1) * size;
+    }
+    network.values[network.layout.moveRow(MoveFeature.usual.index) +
+            NetworkLayout.second] =
+        1;
+    return network;
+  }
+
+  /// Reads what [toJson] wrote.
+  factory BotNetwork.fromJson(Object? json) {
+    final fields = JsonFields(json, 'the network of the bot');
+    if (fields.number('version') != _version) {
+      fields.refuse('version', 'is for another version of the app.');
+    }
+    final cards = fields.texts('cards');
+    if ({...cards}.length != cards.length) {
+      fields.refuse('cards', 'has a card twice.');
+    }
+    final layout = NetworkLayout(cards.length);
+    final sizes = fields.list('sizes');
+    final Uint8List bytes;
+    try {
+      bytes = base64Decode(fields.text('values'));
+    } on FormatException {
+      fields.refuse('values', 'is damaged.');
+    }
+    fields.done();
+    final parts = layout.parts;
+    if (bytes.length != layout.length * 2 ||
+        sizes.length != parts.length ||
+        sizes.any((size) => size is! num || !size.isFinite || size <= 0)) {
+      fields.refuse('values', 'does not fit its cards.');
+    }
+    final data = ByteData.sublistView(bytes);
+    final values = Float32List(layout.length);
+    for (final (part, (from, to)) in parts.indexed) {
+      final size = (sizes[part]! as num).toDouble();
+      for (var i = from; i < to; i++) {
+        values[i] = data.getInt16(i * 2, Endian.little) * size;
+      }
+    }
+    return BotNetwork._(cards, values);
+  }
+
+  /// Goes up when the numbers mean something else than before.
+  static const _version = 1;
+
+  /// The cards that it knows, by ID. Some may be missing in a card pack, which
+  /// does no harm.
+  final List<String> cards;
+
+  /// All its numbers, in the order of [layout]. The trainer changes them.
+  final Float32List values;
+  final NetworkLayout layout;
+  final Map<String, int> _placeOf;
+
+  /// Where [cardId] is in [cards], or `null` if it does not know it.
+  int? placeOf(String cardId) => _placeOf[cardId];
+
+  /// A copy that also knows [more] cards. They start with nothing.
+  BotNetwork knowing(Iterable<String> more) {
+    final all = {...cards, ...more}.toList()..sort();
+    final result = BotNetwork._(
+      all,
+      Float32List(NetworkLayout(all.length).length),
+    );
+    final to = result.layout;
+    void copy(int from, int at, int count) =>
+        result.values.setRange(at, at + count, values, from);
+    for (final (i, id) in cards.indexed) {
+      final j = result._placeOf[id]!;
+      for (final zone in CardZone.values) {
+        copy(layout.cardRow(zone, i), to.cardRow(zone, j), NetworkLayout.first);
+      }
+      for (final role in CardRole.values) {
+        copy(
+          layout.moveRow(NetworkLayout.moveCard(role, i)),
+          to.moveRow(NetworkLayout.moveCard(role, j)),
+          NetworkLayout.second + 1,
+        );
+      }
+    }
+    copy(layout.denseAt, to.denseAt, layout.moveAt - layout.denseAt);
+    copy(
+      layout.moveAt,
+      to.moveAt,
+      MoveFeature.values.length * (NetworkLayout.second + 1),
+    );
+    return result;
+  }
+
+  /// The same numbers in a list of its own.
+  BotNetwork copy() => BotNetwork._(cards, Float32List.fromList(values));
+
+  /// Keeps 16 bits of each number, so a bot of 250 cards needs about 800 KB.
+  ///
+  /// Throws a [StateError] if a training went so wrong that a number is not
+  /// finite.
+  Map<String, Object?> toJson() {
+    final data = ByteData(layout.length * 2);
+    final sizes = <double>[];
+    for (final (from, to) in layout.parts) {
+      var most = 1e-9;
+      for (var i = from; i < to; i++) {
+        if (!values[i].isFinite) {
+          throw StateError('Number $i of the network is ${values[i]}.');
+        }
+        most = math.max(most, values[i].abs());
+      }
+      final size = most / 32767;
+      sizes.add(size);
+      for (var i = from; i < to; i++) {
+        data.setInt16(i * 2, (values[i] / size).round(), Endian.little);
+      }
+    }
+    return {
+      'version': _version,
+      'cards': cards,
+      'sizes': sizes,
+      'values': base64Encode(data.buffer.asUint8List()),
+    };
+  }
+}
+
+/// Where the numbers of a [BotNetwork] with [cards] cards are.
+class const NetworkLayout(final int cards) {
+  /// Sums in the first and in the second layer.
+  static const first = 48;
+  static const second = 32;
+
+  /// What the player whose view it is has, what the other one has, and what is
+  /// going on.
+  static final int dense =
+      2 * PositionFeature.values.length + SituationFeature.values.length;
+
+  int get denseAt => CardZone.values.length * cards * first;
+  int get hiddenAt => denseAt + dense * first;
+
+  /// After the second layer and what it adds to each sum.
+  int get valueAt => hiddenAt + first * second + second;
+
+  /// After the value of each second sum and of each dense number.
+  int get moveAt => valueAt + second + dense;
+  int get length =>
+      moveAt +
+      (MoveFeature.values.length + CardRole.values.length * cards) *
+          (second + 1);
+
+  /// Ranges of numbers that are about the same size.
+  List<(int, int)> get parts => [
+    (0, denseAt),
+    (denseAt, hiddenAt),
+    (hiddenAt, valueAt),
+    (valueAt, moveAt),
+    (moveAt, length),
+  ];
+
+  int cardRow(CardZone zone, int card) => (zone.index * cards + card) * first;
+  int moveRow(int feature) => moveAt + feature * (second + 1);
+
+  /// Which row a move has because it is about the card at [card].
+  static int moveCard(CardRole role, int card) =>
+      MoveFeature.values.length + card * CardRole.values.length + role.index;
+}
+
+/// Where a card can lie, for the player whose view it is.
+enum CardZone {
+  leader,
+  hand,
+  play,
+  rested,
+  stage,
+  trash,
+  theirLeader,
+
+  /// Only when the network judges a whole table, with guessed cards.
+  theirHand,
+  theirPlay,
+  theirRested,
+  theirStage,
+  theirTrash,
+
+  /// The card that asks for a choice, and the two in a battle.
+  asking,
+  attacking,
+  attacked,
+}
+
+/// What a move can do with a card.
+enum CardRole {
+  play,
+  activate,
+  attackWith,
+  attackLeaderWith,
+  attack,
+  attach,
+  block,
+  counter,
+  chooseOwn,
+  chooseTheirs,
+  take,
+
+  /// The card that asks.
+  use,
+  refuse,
+  top,
+  bottom,
+}
+
+/// What is going on besides what [PositionFeature] says.
+enum SituationFeature {
+  always,
+  ownTurn,
+  goesFirst,
+  turn,
+  activeEnergy,
+  theirActiveEnergy,
+  theirHand,
+
+  /// Cards that can still attack, and Energy on them.
+  readyAttackers,
+  attachedEnergy,
+  inBattle,
+  defending,
+  leaderIsAttacked,
+
+  /// How far the attack is ahead, in thousands.
+  lead,
+  choosesTargets,
+  choosesCard,
+  confirms,
+  firstHand,
+  lifeTrigger,
+}
+
+/// What a move is, apart from its cards.
+enum MoveFeature {
+  /// What the simple bot would do.
+  usual,
+  goFirst,
+  goSecond,
+  keepHand,
+  newHand,
+  attach,
+  attachToLeader,
+  attachToRested,
+  playCharacter,
+  playEvent,
+  playStage,
+  replaceCharacter,
+  playCost,
+  energyLeft,
+  activate,
+  attackLeader,
+  attackCharacter,
+  attackerIsLeader,
+  noBlock,
+  block,
+  counterCard,
+  counterEvent,
+  counterAmount,
+  passCounter,
+  useTrigger,
+  leaveTrigger,
+  chooseOwn,
+  chooseTheirs,
+  chooseNothing,
+  take,
+  takeNothing,
+  use,
+  refuse,
+  option1,
+  option2,
+  option3,
+  option4,
+  endTurn,
+  endTurnWithEnergy,
+  endTurnWithAttackers,
+
+  /// How far an attack is ahead, in steps of 1000. The last ones are 5000 and
+  /// more.
+  leaderBehind,
+  leader0,
+  leader1,
+  leader2,
+  leader3,
+  leader4,
+  leader5,
+  characterBehind,
+  character0,
+  character1,
+  character2,
+  character3,
+  character4,
+  character5,
+
+  /// The same after Energy was attached.
+  attachedBehind,
+  attached0,
+  attached1,
+  attached2,
+  attached3,
+  attached4,
+  attached5,
+
+  /// The same after a block or a Counter, or without one.
+  defenseHolds,
+  defense0,
+  defense1,
+  defense2,
+  defense3,
+  defense4,
+  defense5,
+}
+
+/// What a [BotNetwork] sees of one moment, in lists that are used again for the
+/// next one.
+class NetworkInput {
+  NetworkInput(this.network, this.catalog);
+
+  final BotNetwork network;
+  final CardCatalog catalog;
+
+  /// The first [rowCount] are where the rows of cards start.
+  Int32List rows = Int32List(256);
+  int rowCount = 0;
+  final Float64List dense = Float64List(NetworkLayout.dense);
+
+  /// The features of move `i` are from `moveStarts[i]` to `moveStarts[i + 1]`.
+  final List<int> moveStarts = [];
+  final List<int> moveFeatures = [];
+  final List<double> moveAmounts = [];
+
+  int get moveCount => moveStarts.length - 1;
+
+  /// About how big each [PositionFeature] gets, to bring all to the same size.
+  static final List<double> _sizes = [
+    for (final feature in PositionFeature.values)
+      switch (feature) {
+        .lifeTimesHand => 15,
+        .cost || .power || .energy || .trash => 10,
+        .powerTimesEnergy => 10,
+        .hand || .counter || .playable || .playableCost => 5,
+        .leaderPower || .hits || .deckOut => 5,
+        .characters || .attackers || .lifeTimesEnergy => 3,
+        .strongCharacters || .dearCharacters || .rested => 2,
+        _ => 1,
+      },
+  ];
+
+  /// What depends on cards that the other player hides.
+  static const _hidden = <PositionFeature>[
+    .counter,
+    .playable,
+    .playableCost,
+    .danger,
+  ];
+
+  /// Reads [state] as [seat] sees it, or with all cards if [seesAll].
+  void readState(GameState state, PlayerSeat seat, {required bool seesAll}) {
+    rowCount = 0;
+    final own = state.boardOf(seat);
+    final other = state.boardOf(seat.opponent);
+    _addCard(.leader, own.leader.cardId);
+    _addCard(.theirLeader, other.leader.cardId);
+    _addCards(.hand, own.hand);
+    if (seesAll) {
+      _addCards(.theirHand, other.hand);
+    }
+    for (final card in own.characters) {
+      _addCard(card.rested ? .rested : .play, card.cardId);
+    }
+    for (final card in other.characters) {
+      _addCard(card.rested ? .theirRested : .theirPlay, card.cardId);
+    }
+    if (own.stage case final stage?) {
+      _addCard(.stage, stage.cardId);
+    }
+    if (other.stage case final stage?) {
+      _addCard(.theirStage, stage.cardId);
+    }
+    _addCards(.trash, own.trash);
+    _addCards(.theirTrash, other.trash);
+
+    final count = PositionFeature.values.length;
+    final mine = PositionFeature.of(state, seat, catalog);
+    final theirs = PositionFeature.of(state, seat.opponent, catalog);
+    for (var i = 0; i < count; i++) {
+      dense[i] = mine[i] / _sizes[i];
+      dense[count + i] = theirs[i] / _sizes[i];
+    }
+    if (!seesAll) {
+      for (final feature in _hidden) {
+        dense[count + feature.index] = 0;
+      }
+    }
+    dense.fillRange(2 * count, dense.length, 0);
+    void put(SituationFeature feature, num amount) =>
+        dense[2 * count + feature.index] = amount.toDouble();
+    put(.always, 1);
+    put(.ownTurn, state.activePlayer == seat ? 1 : 0);
+    put(.goesFirst, state.firstPlayer == seat ? 1 : 0);
+    put(.turn, math.min(state.turnNumber, 20) / 10);
+    put(.activeEnergy, own.activeEnergy / 5);
+    put(.theirActiveEnergy, other.activeEnergy / 5);
+    put(.theirHand, other.hand.length / 5);
+    var ready = 0;
+    var attached = 0;
+    final active = state.boardOf(state.activePlayer);
+    for (final card in [active.leader, ...active.characters]) {
+      attached += card.attachedEnergy;
+      if (state.canAttack(card, catalog)) {
+        ready++;
+      }
+    }
+    put(.readyAttackers, ready / 3);
+    put(.attachedEnergy, attached / 5);
+    if (state.battle case final battle?) {
+      put(.inBattle, 1);
+      put(.defending, battle.defenderSeat == seat ? 1 : 0);
+      put(.lead, (_leadOf(state) ?? 0) / 5000);
+      if (state.findInPlay(battle.attackerInstanceId) case (_, final card)) {
+        _addCard(.attacking, card.cardId);
+      }
+      if (state.findInPlay(battle.targetInstanceId) case (_, final card)) {
+        _addCard(.attacked, card.cardId);
+        put(
+          .leaderIsAttacked,
+          catalog.require(card.cardId).type == .leader ? 1 : 0,
+        );
+      }
+    }
+    switch (state.pendingPrompt) {
+      case SelectTargetsPrompt():
+        put(.choosesTargets, 1);
+      case SelectFromRevealedPrompt() || ArrangeCardsPrompt():
+        put(.choosesCard, 1);
+      case ConfirmAbilityPrompt() || ChooseOptionPrompt():
+        put(.confirms, 1);
+      case MulliganPrompt() || ChooseTurnOrderPrompt():
+        put(.firstHand, 1);
+      case LifeTriggerPrompt():
+        put(.lifeTrigger, 1);
+      case null:
+    }
+    if (_askingIn(state) case final id?) {
+      _addCard(.asking, id);
+    }
+  }
+
+  void _addCards(CardZone zone, List<CardInstance> cards) {
+    for (final card in cards) {
+      _addCard(zone, card.cardId);
+    }
+  }
+
+  void _addCard(CardZone zone, String cardId) {
+    final place = network.placeOf(cardId);
+    if (place == null) {
+      return;
+    }
+    if (rowCount == rows.length) {
+      rows = Int32List(rowCount * 2)..setRange(0, rowCount, rows);
+    }
+    rows[rowCount++] = network.layout.cardRow(zone, place);
+  }
+
+  int? _leadOf(GameState state, {String? targetId}) {
+    final battle = state.battle;
+    final attacker = battle == null
+        ? null
+        : state.findInPlay(battle.attackerInstanceId);
+    final target = battle == null
+        ? null
+        : state.findInPlay(targetId ?? battle.targetInstanceId);
+    return attacker == null || target == null
+        ? null
+        : state.effectivePower(attacker.$1, attacker.$2, catalog) -
+              state.effectivePower(target.$1, target.$2, catalog);
+  }
+
+  /// The ID of the card whose ability waits for an answer.
+  String? _askingIn(GameState state) => switch (state.pendingPrompt) {
+    ConfirmAbilityPrompt(:final trigger) => trigger.sourceCardId,
+    LifeTriggerPrompt(:final lifeCard) => lifeCard.cardId,
+    SelectTargetsPrompt(:final sourceInstanceId) ||
+    ChooseOptionPrompt(:final sourceInstanceId) ||
+    SelectFromRevealedPrompt(:final sourceInstanceId) ||
+    ArrangeCardsPrompt(
+      :final sourceInstanceId,
+    ) => _openCards(state)[sourceInstanceId]?.cardId,
+    _ => null,
+  };
+
+  /// All cards that the player who chooses can see, by instance.
+  Map<String, CardInstance> _openCards(GameState state) {
+    final prompt = state.pendingPrompt;
+    final chooser = prompt?.player;
+    return {
+      for (final seat in PlayerSeat.values)
+        for (final card in [
+          ...state.cardsInPlay(seat),
+          ...state.boardOf(seat).trash,
+          if (seat == chooser) ...state.boardOf(seat).hand,
+          for (final card in state.boardOf(seat).life)
+            if (card.faceUp) card,
+        ])
+          card.instanceId: card,
+      for (final card in switch (prompt) {
+        SelectFromRevealedPrompt(:final revealedCards) => revealedCards,
+        ArrangeCardsPrompt(:final cards) => cards,
+        _ => const <CardInstance>[],
+      })
+        card.instanceId: card,
+    };
+  }
+
+  static MoveFeature _step(MoveFeature behind, int lead) =>
+      MoveFeature.values[behind.index +
+          (lead < 0 ? 0 : 1 + math.min(5, lead ~/ 1000))];
+
+  /// Reads the [moves] that [seat] has in [state]. The simple bot would take
+  /// [usual].
+  void readMoves(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> moves,
+    GameAction usual,
+  ) {
+    moveStarts.clear();
+    moveFeatures.clear();
+    moveAmounts.clear();
+    void add(MoveFeature feature, [double amount = 1]) {
+      moveFeatures.add(feature.index);
+      moveAmounts.add(amount);
+    }
+
+    void about(CardRole role, String? cardId) {
+      final place = cardId == null ? null : network.placeOf(cardId);
+      if (place != null) {
+        moveFeatures.add(NetworkLayout.moveCard(role, place));
+        moveAmounts.add(1);
+      }
+    }
+
+    final own = state.boardOf(seat);
+    final other = state.boardOf(seat.opponent);
+    final asking = _askingIn(state);
+    final open = state.pendingPrompt == null
+        ? const <String, CardInstance>{}
+        : _openCards(state);
+    CardInstance inHand(String id) =>
+        own.hand.firstWhere((card) => card.instanceId == id);
+    final lead = state.battle == null ? null : _leadOf(state);
+    for (final move in moves) {
+      moveStarts.add(moveFeatures.length);
+      if (identical(move, usual)) {
+        add(.usual);
+      }
+      switch (move) {
+        case ChooseTurnOrderAction(:final goFirst):
+          add(goFirst ? .goFirst : .goSecond);
+        case MulliganAction(:final keepHand):
+          add(keepHand ? .keepHand : .newHand);
+        case AttachEnergyAction(:final targetInstanceId, :final amount):
+          final (_, card) = state.findInPlay(targetInstanceId)!;
+          add(.attach);
+          about(.attach, card.cardId);
+          if (identical(card, own.leader)) {
+            add(.attachToLeader);
+          }
+          if (!state.canAttack(card, catalog)) {
+            add(.attachToRested);
+          } else {
+            add(
+              _step(
+                .attachedBehind,
+                state.effectivePower(seat, card, catalog) +
+                    1000 * amount -
+                    state.effectivePower(seat.opponent, other.leader, catalog),
+              ),
+            );
+          }
+        case PlayCardAction(
+          :final handInstanceId,
+          :final trashCharacterInstanceId,
+        ):
+          final card = inHand(handInstanceId);
+          final cost = state.effectiveCost(card, catalog);
+          about(.play, card.cardId);
+          add(switch (catalog.require(card.cardId).type) {
+            .event => .playEvent,
+            .stage => .playStage,
+            _ => .playCharacter,
+          });
+          add(.playCost, cost / 5);
+          add(.energyLeft, (own.activeEnergy - cost) / 5);
+          if (trashCharacterInstanceId != null) {
+            add(.replaceCharacter);
+            about(
+              .chooseOwn,
+              state.findInPlay(trashCharacterInstanceId)?.$2.cardId,
+            );
+          }
+        case ActivateAbilityAction(:final sourceInstanceId):
+          add(.activate);
+          about(.activate, state.findInPlay(sourceInstanceId)?.$2.cardId);
+        case DeclareAttackAction(
+          :final attackerInstanceId,
+          :final targetInstanceId,
+        ):
+          final (_, attacker) = state.findInPlay(attackerInstanceId)!;
+          final (_, target) = state.findInPlay(targetInstanceId)!;
+          final ahead =
+              state.effectivePower(seat, attacker, catalog) -
+              state.effectivePower(seat.opponent, target, catalog);
+          if (identical(attacker, own.leader)) {
+            add(.attackerIsLeader);
+          }
+          if (identical(target, other.leader)) {
+            add(.attackLeader);
+            add(_step(.leaderBehind, ahead));
+            about(.attackLeaderWith, attacker.cardId);
+          } else {
+            add(.attackCharacter);
+            add(_step(.characterBehind, ahead));
+            about(.attackWith, attacker.cardId);
+            about(.attack, target.cardId);
+          }
+        case DeclareBlockerAction(blockerInstanceId: null):
+          add(.noBlock);
+          add(_step(.defenseHolds, lead ?? 0));
+        case DeclareBlockerAction(:final blockerInstanceId?):
+          add(.block);
+          add(
+            _step(
+              .defenseHolds,
+              _leadOf(state, targetId: blockerInstanceId) ?? 0,
+            ),
+          );
+          about(.block, state.findInPlay(blockerInstanceId)?.$2.cardId);
+        case PlayCounterCardAction(:final handInstanceId):
+          final card = inHand(handInstanceId);
+          final amount = state.counterOf(card, catalog);
+          about(.counter, card.cardId);
+          if (amount > 0) {
+            add(.counterCard);
+            add(.counterAmount, amount / 1000);
+            add(_step(.defenseHolds, (lead ?? 0) - amount));
+          } else {
+            add(.counterEvent);
+          }
+        case PassCounterStepAction():
+          add(.passCounter);
+          add(_step(.defenseHolds, lead ?? 0));
+        case ResolveLifeTriggerAction(:final activateTrigger):
+          add(activateTrigger ? .useTrigger : .leaveTrigger);
+          about(activateTrigger ? .use : .refuse, asking);
+        case SelectTargetsAction(:final targetInstanceIds):
+          if (targetInstanceIds.isEmpty) {
+            add(.chooseNothing);
+            about(.refuse, asking);
+          }
+          for (final id in targetInstanceIds) {
+            // Instances start with the seat that owned them from the start.
+            final isOwn = id.startsWith(seat.name);
+            add(isOwn ? .chooseOwn : .chooseTheirs);
+            about(isOwn ? .chooseOwn : .chooseTheirs, open[id]?.cardId);
+          }
+        case SelectRevealedCardAction(:final chosenInstanceId):
+          add(chosenInstanceId == null ? .takeNothing : .take);
+          about(.take, open[chosenInstanceId]?.cardId);
+        case ConfirmAbilityAction(:final use):
+          add(use ? .use : .refuse);
+          about(use ? .use : .refuse, asking);
+        case ChooseOptionAction(:final index):
+          add(
+            MoveFeature.values[MoveFeature.option1.index + math.min(3, index)],
+          );
+          about(index == 0 ? .use : .refuse, asking);
+        case ArrangeCardsAction(:final top, :final bottom):
+          about(.top, open[top.firstOrNull]?.cardId);
+          for (final id in bottom) {
+            about(.bottom, open[id]?.cardId);
+          }
+        case EndMainPhaseAction():
+          add(.endTurn);
+          add(.endTurnWithEnergy, own.activeEnergy / 5);
+          var ready = 0;
+          for (final card in [own.leader, ...own.characters]) {
+            ready += state.canAttack(card, catalog) ? 1 : 0;
+          }
+          add(.endTurnWithAttackers, ready / 3);
+        case ConcedeAction():
+      }
+    }
+    moveStarts.add(moveFeatures.length);
+  }
+}
+
+/// Runs a [BotNetwork] forward for a [NetworkInput], and keeps the sums for the
+/// trainer.
+class NetworkRun {
+  NetworkRun(this.network);
+
+  final BotNetwork network;
+  final Float64List firstSums = Float64List(NetworkLayout.first);
+  final Float64List secondSums = Float64List(NetworkLayout.second);
+
+  /// Works out both layers for the state in [input].
+  void readState(NetworkInput input) {
+    const first = NetworkLayout.first;
+    const second = NetworkLayout.second;
+    final values = network.values;
+    final layout = network.layout;
+    final sums = firstSums..fillRange(0, first, 0);
+    final rows = input.rows;
+    for (var r = 0; r < input.rowCount; r++) {
+      final row = rows[r];
+      for (var i = 0; i < first; i++) {
+        sums[i] += values[row + i];
+      }
+    }
+    var row = layout.denseAt;
+    for (final amount in input.dense) {
+      if (amount != 0) {
+        for (var i = 0; i < first; i++) {
+          sums[i] += amount * values[row + i];
+        }
+      }
+      row += first;
+    }
+    final added = layout.hiddenAt + first * second;
+    for (var j = 0; j < second; j++) {
+      secondSums[j] = values[added + j];
+    }
+    row = layout.hiddenAt;
+    for (var i = 0; i < first; i++) {
+      final sum = sums[i];
+      if (sum > 0) {
+        for (var j = 0; j < second; j++) {
+          secondSums[j] += sum * values[row + j];
+        }
+      }
+      row += second;
+    }
+    for (var j = 0; j < second; j++) {
+      if (secondSums[j] < 0) {
+        secondSums[j] = 0;
+      }
+    }
+  }
+
+  /// How far the player is ahead. 0 is an even match, and `1 / (1 + exp(-x))`
+  /// is the chance to win.
+  double leadOf(NetworkInput input) {
+    final values = network.values;
+    final at = network.layout.valueAt;
+    var sum = 0.0;
+    for (var j = 0; j < NetworkLayout.second; j++) {
+      sum += secondSums[j] * values[at + j];
+    }
+    final dense = input.dense;
+    for (var i = 0; i < dense.length; i++) {
+      sum += dense[i] * values[at + NetworkLayout.second + i];
+    }
+    return sum;
+  }
+
+  /// How good each move in [input] looks. A move that is 1 ahead of another is
+  /// about three times as likely to be the best.
+  Float64List scoresOf(NetworkInput input) {
+    const second = NetworkLayout.second;
+    final values = network.values;
+    final result = Float64List(input.moveCount);
+    for (var m = 0; m < result.length; m++) {
+      var sum = 0.0;
+      for (var f = input.moveStarts[m]; f < input.moveStarts[m + 1]; f++) {
+        final row = network.layout.moveRow(input.moveFeatures[f]);
+        var part = values[row + second];
+        for (var j = 0; j < second; j++) {
+          part += secondSums[j] * values[row + j];
+        }
+        sum += part * input.moveAmounts[f];
+      }
+      result[m] = sum;
+    }
+    return result;
+  }
+}
