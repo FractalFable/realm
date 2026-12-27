@@ -46,7 +46,8 @@ class const CorsairStart({
   State<CorsairStart> createState() => _CorsairStartState();
 }
 
-class _CorsairStartState extends State<CorsairStart> {
+class _CorsairStartState extends State<CorsairStart>
+    with WidgetsBindingObserver {
   late ApiClient _api = widget.opening._api;
   late final AppBranding _branding =
       widget.opening._branding ?? defaultCorsairBranding();
@@ -63,17 +64,39 @@ class _CorsairStartState extends State<CorsairStart> {
   @override
   void initState() {
     super.initState();
-    final address = WidgetsBinding.instance.platformDispatcher.defaultRouteName;
-    if (Uri.tryParse(address)?.pathSegments case ['invite', final code]) {
-      _inviteCode = code;
-    }
+    WidgetsBinding.instance.addObserver(this);
+    _inviteCode = _inviteIn(
+      Uri.tryParse(WidgetsBinding.instance.platformDispatcher.defaultRouteName),
+    );
     if (widget.opening._cards case final cards?) {
       _app = _open(cards);
     }
   }
 
+  static String? _inviteIn(Uri? address) => switch (address?.pathSegments) {
+    ['invite', final code] => code,
+    _ => null,
+  };
+
+  /// While the sign-in page is open, there is no router that sees an invite
+  /// link, or another address, that somebody opens in the same tab.
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async {
+    if (_app != null) {
+      return false;
+    }
+    setState(() {
+      _inviteCode = _inviteIn(routeInformation.uri);
+      _location = '${routeInformation.uri}';
+    });
+    return true;
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_app == null) {
       _api.close();
     }
@@ -101,16 +124,20 @@ class _CorsairStartState extends State<CorsairStart> {
     }
   }
 
-  Future<void> _signedIn() async {
+  /// Opens the app. Returns whether the server has said which cards it has.
+  Future<bool> _signedIn() async {
     final cards = await ServerCards.load(_api, widget.storage);
     if (!mounted) {
-      return;
+      return true;
     }
     if (cards == null) {
       // The browser did not keep the session. The page starts over.
       _api.close();
       setState(() => _api = widget.openApi());
-      return;
+      return true;
+    }
+    if (!cards.isKnown) {
+      return false;
     }
     setState(() {
       if (_inviteCode != null) {
@@ -119,6 +146,7 @@ class _CorsairStartState extends State<CorsairStart> {
       }
       _app = _open(cards);
     });
+    return true;
   }
 
   @override
@@ -144,7 +172,9 @@ class const _SignInFirst({
   required final AppStorage storage,
   required final AppBranding branding,
   required final String? inviteCode,
-  required final Future<void> Function() onSignedIn,
+
+  /// Returns whether it worked.
+  required final Future<bool> Function() onSignedIn,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -152,10 +182,14 @@ class const _SignInFirst({
 }
 
 class _SignInFirstState extends State<_SignInFirst> {
+  /// Whether the cards did not come after signing in.
+  bool _hasFailed = false;
+
   late final _auth = PlayerAuthCubit(
     OfflineFallbackAuthRepository.keeping(
       widget.storage,
       remote: ApiPlayerAuthRepository(widget.api),
+      accountDecks: AccountDeckCopy(widget.storage),
       cardLists: SyncedCardListRepository(
         remote: ApiCardLists(widget.api),
         storage: widget.storage,
@@ -168,6 +202,14 @@ class _SignInFirstState extends State<_SignInFirst> {
   void initState() {
     super.initState();
     unawaited(_auth.bootstrap());
+  }
+
+  Future<void> _open() async {
+    setState(() => _hasFailed = false);
+    final hasOpened = await widget.onSignedIn();
+    if (mounted && !hasOpened) {
+      setState(() => _hasFailed = true);
+    }
   }
 
   @override
@@ -183,27 +225,67 @@ class _SignInFirstState extends State<_SignInFirst> {
       title: widget.branding.name,
       branding: widget.branding,
       // For the text fields. It leaves the address of the page alone, which the
-      // app opens afterwards.
+      // app opens afterwards. It gets its page anew when that changes.
       still: Navigator(
-        onGenerateRoute: (_) => PageRouteBuilder<void>(
-          pageBuilder: (_, _, _) => RealmPage(
-            child: BlocConsumer<PlayerAuthCubit, PlayerAuthState>(
-              listenWhen: (_, state) => state is PlayerAuthSignedIn,
-              listener: (_, _) => unawaited(widget.onSignedIn()),
-              builder: (_, state) => state is PlayerAuthSignedOut
-                  ? CorsairSignInScreen(
-                      title: widget.branding.name,
-                      inviteCode: widget.inviteCode,
-                    )
-                  : const Center(
-                      child: RealmSpinner(
-                        key: ValueKey('corsair_start_loading'),
-                        semanticsLabel: 'Opening the game',
-                      ),
+        pages: [
+          _StillPage(
+            child: RealmPage(
+              child: BlocConsumer<PlayerAuthCubit, PlayerAuthState>(
+                listenWhen: (_, state) => state is PlayerAuthSignedIn,
+                listener: (_, _) => unawaited(_open()),
+                builder: (_, state) => switch (state) {
+                  PlayerAuthSignedOut() => CorsairSignInScreen(
+                    key: ValueKey(widget.inviteCode),
+                    title: widget.branding.name,
+                    inviteCode: widget.inviteCode,
+                  ),
+                  _ when _hasFailed => _NoCards(onRetry: _open),
+                  _ => const Center(
+                    child: RealmSpinner(
+                      key: ValueKey('corsair_start_loading'),
+                      semanticsLabel: 'Opening the game',
                     ),
+                  ),
+                },
+              ),
             ),
           ),
-        ),
+        ],
+        onDidRemovePage: (_) {},
+      ),
+    ),
+  );
+}
+
+class const _StillPage({required final Widget child}) extends Page<void> {
+  @override
+  Route<void> createRoute(BuildContext context) => PageRouteBuilder(
+    settings: this,
+    pageBuilder: (context, _, _) =>
+        (ModalRoute.settingsOf(context)! as _StillPage).child,
+  );
+}
+
+class const _NoCards({required final VoidCallback onRetry})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const .all(24),
+      child: Column(
+        mainAxisSize: .min,
+        spacing: 16,
+        children: [
+          const Text(
+            'The cards did not arrive. Check your connection.',
+            textAlign: .center,
+          ),
+          RealmButton(
+            key: const ValueKey('corsair_start_retry'),
+            onPressed: onRetry,
+            child: const Text('Try again'),
+          ),
+        ],
       ),
     ),
   );

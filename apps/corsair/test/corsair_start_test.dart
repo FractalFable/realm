@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:corsair/src/corsair_app.dart';
@@ -22,6 +23,12 @@ class _Server {
   bool isSignedIn = false;
   bool isGone = false;
 
+  /// Whether it cannot give its cards for the moment.
+  bool isBusy = false;
+
+  /// What the answer with the decks waits for.
+  Future<void> decksPause = Future.value();
+
   /// Whether the browser keeps the session after signing in.
   bool keepsSession = true;
   final invites = <String?>[];
@@ -37,6 +44,13 @@ class _Server {
     final http = MockClient((request) async {
       if (isGone) {
         throw ClientException('No connection.');
+      }
+      if (isBusy && request.url.path == getCardPack.path) {
+        return Response('', 503);
+      }
+      if (request.url.path == listDecks.path) {
+        await decksPause;
+        return Response(jsonEncode(DeckListResponse(decks: []).toJson()), 200);
       }
       final answer = _answer(request);
       return answer == null
@@ -218,6 +232,43 @@ void main() {
     expect(find.byType(CorsairProfileScreen), findsOneWidget);
   });
 
+  testWidgets('an address opened on the sign-in page counts', (tester) async {
+    await start(tester);
+    Future<void> open(String address) async {
+      await tester.binding.handlePushRoute(address);
+      await settle(tester);
+    }
+
+    await open('/invite/code-2');
+    expect(field('handle'), findsOneWidget);
+    await open(CorsairRoutes.profile);
+    expect(field('handle'), findsNothing);
+    await submit(tester);
+    expect(find.byType(CorsairProfileScreen), findsOneWidget);
+
+    // The app has a router for that.
+    await open(CorsairRoutes.lobby);
+    expect(find.byType(CorsairLobbyScreen), findsOneWidget);
+  });
+
+  testWidgets('cards that do not come after signing in can be asked again', (
+    tester,
+  ) async {
+    await start(tester);
+    server.isBusy = true;
+    await submit(tester);
+    expect(app, findsNothing);
+    final retry = find.byKey(const ValueKey('corsair_start_retry'));
+    await tester.tap(retry);
+    await settle(tester);
+    expect(retry, findsOneWidget);
+
+    server.isBusy = false;
+    await tester.tap(retry);
+    await settle(tester);
+    expect(gameOf(tester), 'lanterns');
+  });
+
   testWidgets('a session that the browser loses leads back to signing in', (
     tester,
   ) async {
@@ -228,6 +279,29 @@ void main() {
     server.keepsSession = true;
     await submit(tester);
     expect(gameOf(tester), 'lanterns');
+  });
+
+  test('decks that come after signing out are not kept', () async {
+    server.isSignedIn = true;
+    final api = server.connect();
+    addTearDown(api.close);
+    final app = CorsairDependencies.live(
+      ClientEndpointConfig.resolve(webOrigin: Uri.parse('http://localhost')),
+      api: api,
+      cards: (await ServerCards.load(api, storage))!,
+      storage: storage,
+    );
+    app.sessionStatus!.accountId = 'ana';
+    await app.deckRepository.listDecks();
+    expect(storage.read('account_decks'), isNotNull);
+
+    final pause = Completer<void>();
+    server.decksPause = pause.future;
+    final late = app.deckRepository.listDecks();
+    await app.authRepository.signOut();
+    pause.complete();
+    await late;
+    expect(storage.read('account_decks'), isNull);
   });
 
   testWidgets('without own cards guests can play', (tester) async {

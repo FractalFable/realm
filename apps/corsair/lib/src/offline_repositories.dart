@@ -138,6 +138,7 @@ final class CorsairDependencies {
     );
     final sessionStatus = CorsairSessionStatus();
     final localDecks = LocalDeckRepository(catalog: catalog, storage: storage);
+    final accountDecks = AccountDeckCopy(storage);
     final cardLists = SyncedCardListRepository(
       remote: ApiCardLists(api),
       storage: storage,
@@ -157,13 +158,14 @@ final class CorsairDependencies {
       deckRepository: OfflineFallbackDeckRepository(
         remote: ApiDeckRepository(api),
         local: localDecks,
-        accountDecks: AccountDeckCopy(storage),
+        accountDecks: accountDecks,
         storage: storage,
         sessionStatus: sessionStatus,
       ),
       authRepository: OfflineFallbackAuthRepository.keeping(
         storage,
         remote: ApiPlayerAuthRepository(api),
+        accountDecks: accountDecks,
         sessionStatus: sessionStatus,
         cardLists: cardLists,
         onSignedOut: onSignedOut,
@@ -227,7 +229,12 @@ final class CorsairDependencies {
 /// the latter with their own rules.
 final class ServerCards {
   /// Creates the [catalog] of a page that asks [_api] about it.
-  ServerCards(this._api, this.catalog, {this.isOnlyForPlayers = false});
+  ServerCards(
+    this._api,
+    this.catalog, {
+    this.isOnlyForPlayers = false,
+    this.isKnown = true,
+  });
 
   /// Without an answer, those that the server had last time still count: decks
   /// and a match on this device can have them. Load them before the app starts:
@@ -253,6 +260,7 @@ final class ServerCards {
           api,
           buildDefaultCorsairCatalog(customPack: pack),
           isOnlyForPlayers: pack != null,
+          isKnown: json != null,
         );
       },
     );
@@ -268,6 +276,10 @@ final class ServerCards {
 
   /// Whether [catalog] has cards that nobody should see who is not signed in.
   final bool isOnlyForPlayers;
+
+  /// Whether the server has said, now or last time, which cards it has. If not,
+  /// [catalog] has only the built-in ones.
+  final bool isKnown;
 
   /// All cards.
   final CardCatalog catalog;
@@ -393,15 +405,19 @@ final class const OfflineFallbackAuthRepository({
   final VoidCallback? onSignedOut,
 }) implements PlayerAuthRepository {
   /// Creates one that looks after all that [storage] keeps of an account.
+  ///
+  /// It has to share [accountDecks] with the repository of the decks, so that
+  /// an answer that comes after signing out is not kept.
   OfflineFallbackAuthRepository.keeping(
     AppStorage storage, {
     required PlayerAuthRepository remote,
+    required AccountDeckCopy accountDecks,
     required SyncedCardListRepository cardLists,
     CorsairSessionStatus? sessionStatus,
     VoidCallback? onSignedOut,
   }) : this(
          remote: remote,
-         accountDecks: AccountDeckCopy(storage),
+         accountDecks: accountDecks,
          localMatches: LocalMatchStore(storage),
          modeMatches: [
            for (final slot in modeSlots) LocalMatchStore(storage, slot: slot),

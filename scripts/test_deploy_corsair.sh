@@ -80,7 +80,7 @@ for path in api/v1/corsair/card-pack branding/cards.json api/v1/corsair/branding
   [[ "$(answer "$path")" == 401 ]] || fail "guests can get /$path"
 done
 curl -fksS --cookie-jar "$session" --output /dev/null --json '{"email": "red@example.com", "password": "seven calm harbors"}' \
-  https://localhost/api/v1/auth/sign-in
+  --header 'Sec-Fetch-Site: same-origin' https://localhost/api/v1/auth/sign-in
 for path in api/v1/corsair/card-pack branding/cards.json; do
   [[ "$(answer "$path")" == 200 ]] || fail "players cannot get /$path"
   grep -q '"OWN-002"' "$kept/answer" || fail "the owner's cards are missing in /$path"
