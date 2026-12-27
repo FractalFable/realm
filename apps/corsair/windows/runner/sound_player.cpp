@@ -181,10 +181,15 @@ HRESULT SoundPlayer::Decode(const std::vector<uint8_t>& file, Sound* sound) {
 }
 
 bool SoundPlayer::Open() {
+  if (breakdown_.happened) {
+    Close();
+    breakdown_.happened = false;
+  }
   if (speakers_) {
     return true;
   }
   if (FAILED(::XAudio2Create(&engine_)) ||
+      FAILED(engine_->RegisterForCallbacks(&breakdown_)) ||
       FAILED(engine_->CreateMasteringVoice(&speakers_))) {
     Close();
     return false;

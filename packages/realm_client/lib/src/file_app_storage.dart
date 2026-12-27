@@ -18,9 +18,9 @@ final class const FileAppStorage(final Directory _folder)
   bool write(String name, String text) =>
       _try(() {
         _folder.createSync(recursive: true);
-        // If the app ends in the middle, the old text is still there.
+        // If the app or the power goes in the middle, the old text is still there.
         File('${_file(name).path}.new')
-          ..writeAsStringSync(text)
+          ..writeAsStringSync(text, flush: true)
           ..renameSync(_file(name).path);
         return true;
       }) ??

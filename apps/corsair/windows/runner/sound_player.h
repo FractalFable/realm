@@ -8,6 +8,7 @@
 #include <wrl/client.h>
 #include <xaudio2.h>
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -33,6 +34,16 @@ class SoundPlayer {
     std::vector<BYTE> samples;
   };
 
+  // Hears when the engine breaks. It calls from a thread of its own.
+  struct Breakdown : public IXAudio2EngineCallback {
+    void STDMETHODCALLTYPE OnProcessingPassStart() override {}
+    void STDMETHODCALLTYPE OnProcessingPassEnd() override {}
+    void STDMETHODCALLTYPE OnCriticalError(HRESULT) override {
+      happened = true;
+    }
+    std::atomic<bool> happened{false};
+  };
+
   // Decodes the MP3 |file|. Leaves |sound| without samples if it cannot.
   static HRESULT Decode(const std::vector<uint8_t>& file, Sound* sound);
 
@@ -51,6 +62,7 @@ class SoundPlayer {
   // The voices play from the samples in here, so nothing in it ever changes.
   std::map<std::string, Sound> sounds_;
 
+  Breakdown breakdown_;
   Microsoft::WRL::ComPtr<IXAudio2> engine_;
   IXAudio2MasteringVoice* speakers_ = nullptr;
   std::vector<IXAudio2SourceVoice*> voices_;

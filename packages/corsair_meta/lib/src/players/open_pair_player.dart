@@ -29,6 +29,7 @@ class _IsolatePairWorker(final Map<String, Object?> _cards)
   SendPort? _pairs;
   Completer<Object?>? _answer;
   bool _isClosed = false;
+  bool _hasEnded = false;
 
   @override
   Future<void> start() async {
@@ -50,19 +51,25 @@ class _IsolatePairWorker(final Map<String, Object?> _cards)
 
   void _receive(Object? message) {
     final answer = _answer;
+    // The isolate says nothing when it ends.
+    _hasEnded = message == null;
     if (answer == null || answer.isCompleted) {
       return;
     }
-    // The isolate says nothing when it ends.
-    if (message == null) {
-      answer.completeError(const PairWorkerLost('Its isolate ended.'));
+    if (_hasEnded) {
+      answer.completeError(_ended);
     } else {
       answer.complete(message);
     }
   }
 
+  static const _ended = PairWorkerLost('Its isolate ended.');
+
   @override
   Future<MatchupRecord> play(MatchPair pair) async {
+    if (_hasEnded) {
+      throw _ended;
+    }
     final answer = _answer = Completer();
     _pairs!.send(pair.toJson());
     return switch (await answer.future) {
