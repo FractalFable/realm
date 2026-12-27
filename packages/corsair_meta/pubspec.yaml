@@ -28,6 +28,7 @@ dev_dependencies:
 flutter:
   assets:
     - path: assets/match_worker.js
+      platforms: [web]
       transformers:
         - package: realm_web_worker
           args: ["--entry=package:corsair_meta/src/players/match_worker.dart"]

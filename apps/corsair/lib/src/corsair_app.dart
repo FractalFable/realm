@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
@@ -345,6 +346,7 @@ class _CorsairAppState extends State<CorsairApp> {
 
     _lifecycle = AppLifecycleListener(
       onResume: () => unawaited(_cardListsCubit.refresh()),
+      onExitRequested: _askBeforeExit,
     );
     _stopAskingBeforeExit = askBeforePageExit(
       () => _deckBuilderCubit.hasWorkToLose,
@@ -357,6 +359,23 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_deckBuilderCubit.load());
     unawaited(_lobbyCubit.load());
     unawaited(_cardListsCubit.load());
+  }
+
+  bool _isAskingBeforeExit = false;
+
+  /// Asks about unsaved changes when the window of the app closes. A page in a
+  /// browser cannot do that, so there the browser asks ([askBeforePageExit]).
+  Future<AppExitResponse> _askBeforeExit() async {
+    final context = _router.routerDelegate.navigatorKey.currentContext;
+    if (context == null || _isAskingBeforeExit) {
+      return context == null ? .exit : .cancel;
+    }
+    _isAskingBeforeExit = true;
+    try {
+      return await confirmLeavingDeck(context) ? .exit : .cancel;
+    } finally {
+      _isAskingBeforeExit = false;
+    }
   }
 
   LearningCubit _newLearningCubit(CardCatalog catalog) => LearningCubit(

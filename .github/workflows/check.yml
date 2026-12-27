@@ -178,12 +178,66 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
           ./scripts/pr_gate.py "$RUNNER_TEMP/body.md"
 
-  # Which apps' releases this change could break: a JSON list, often empty.
+  # The Windows app of Corsair. Other changes than those in `release_plan` can only
+  # break what the tests see on Linux, too.
+  windows:
+    needs: release_plan
+    if: needs.release_plan.outputs.windows == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - id: pin
+        run: echo "flutter=$(tr -d '[:space:]' < .flutter-version)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.pin.outputs.flutter }}
+          cache: true
+      - run: flutter pub get
+      - run: dart test --reporter=failures-only
+        working-directory: packages/realm_client
+      - run: flutter test --no-pub --reporter=expanded integration_test -d windows
+        working-directory: apps/corsair
+        env:
+          SCREENSHOTS: ${{ runner.temp }}
+      - run: flutter build windows --no-pub --release
+        working-directory: apps/corsair
+      - name: Open and close the app
+        shell: pwsh
+        working-directory: apps/corsair/build/windows/x64/runner/Release
+        run: |
+          $app = Start-Process ./corsair.exe -PassThru
+          Start-Sleep -Seconds 20
+          $app.Refresh()
+          if ($app.HasExited) { throw "It ended by itself with $($app.ExitCode)." }
+          if ($app.MainWindowTitle -ne 'Corsair') { throw "It shows no window." }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$env:RUNNER_TEMP/windows-app.png")
+          [void]$app.CloseMainWindow()
+          if (-not $app.WaitForExit(15000)) { throw "It does not close." }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: ${{ runner.temp }}/windows-*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Which apps' releases this change could break: a JSON list, often empty. And
+  # whether it could break the Windows app.
   release_plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       apps: ${{ steps.plan.outputs.apps }}
+      windows: ${{ steps.plan.outputs.windows }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -192,6 +246,12 @@ jobs:
         run: |
           apps="$(./scripts/changes.py --releases)" # its own line, so a failure stops the job
           echo "apps=$apps" | tee -a "$GITHUB_OUTPUT"
+          files="$(git diff --name-only origin/develop...HEAD)"
+          windows=false
+          if grep -qE '^(\.flutter-version|pubspec\.|apps/corsair/(windows/|integration_test/|pubspec\.yaml|lib/main\.dart)|packages/(corsair|realm)_[a-z_]+/pubspec\.yaml|packages/realm_client/|packages/corsair_meta/lib/src/players/|packages/corsair_table/(lib/src/sound|sounds)/|\.github/workflows/check\.yml)' <<< "$files"; then
+            windows=true
+          fi
+          echo "windows=$windows" | tee -a "$GITHUB_OUTPUT"
 
   # Builds and tests those releases as release.yml does, without the upload.
   release:
@@ -203,10 +263,10 @@ jobs:
       version: 0.0.0
 
   # The one status that branch rules require. Add every new job to `needs`.
-  # Only `release` may be skipped, and only if the plan says there is nothing to build.
+  # Only `release` and `windows` may be skipped, and only if the plan says so.
   check:
     if: always()
-    needs: [tests, flows, deploy, deploy_corsair, deploy_grimoire, gate, release_plan, release]
+    needs: [tests, flows, deploy, deploy_corsair, deploy_grimoire, gate, release_plan, release, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -214,6 +274,8 @@ jobs:
     steps:
       - run: |
           jq 'map_values(.result)' <<< "$NEEDS"
-          jq -e '(.release_plan.outputs.apps == "[]") as $nothing | to_entries | all(
-            .value.result == "success" or (.key == "release" and .value.result == "skipped" and $nothing)
+          jq -e '.release_plan.outputs as $plan | to_entries | all(
+            .value.result == "success" or (.value.result == "skipped" and (
+              (.key == "release" and $plan.apps == "[]") or (.key == "windows" and $plan.windows == "false")
+            ))
           )' <<< "$NEEDS"

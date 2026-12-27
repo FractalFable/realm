@@ -190,7 +190,7 @@ final class LocalDeckRepository implements DeckRepository {
         ApiError(
           code: .internalError,
           message:
-              'This browser has no room for it. Export the deck and keep the '
+              'This device has no room for it. Export the deck and keep the '
               'text somewhere else.',
         ),
       );
@@ -213,7 +213,7 @@ final class LocalDeckRepository implements DeckRepository {
         : Err(
             ApiError(
               code: .internalError,
-              message: 'This browser does not allow changes to its storage.',
+              message: 'This device does not allow changes to its storage.',
             ),
           );
   }

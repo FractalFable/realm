@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
@@ -449,6 +450,35 @@ void main() {
     await signOut('corsair_decks_leave_discard');
     expect(find.byType(CorsairSignInScreen), findsOneWidget);
     expect(cards(), 50);
+  });
+
+  testWidgets('closing the window asks about unsaved deck changes', (
+    tester,
+  ) async {
+    Finder key(String name) => find.byKey(ValueKey(name));
+    await tester.pumpWidget(CorsairApp(dependencies: _testDependencies()));
+    await tester.pumpAndSettle();
+    Future<AppExitResponse> close() => tester.binding.handleRequestAppExit();
+    expect(await close(), AppExitResponse.exit);
+
+    tester
+        .element(key('corsair_shell_scaffold'))
+        .read<DeckBuilderCubit>()
+        .removeCard('EX01-002');
+    final first = close();
+    await tester.pumpAndSettle();
+    // Whoever presses it again still has the question to answer.
+    expect(await close(), AppExitResponse.cancel);
+    expect(key('corsair_decks_leave_dialog'), findsOneWidget);
+    await tester.tap(key('corsair_decks_leave_cancel'));
+    await tester.pumpAndSettle();
+    expect(await first, AppExitResponse.cancel);
+
+    final second = close();
+    await tester.pumpAndSettle();
+    await tester.tap(key('corsair_decks_leave_discard'));
+    await tester.pumpAndSettle();
+    expect(await second, AppExitResponse.exit);
   });
 
   testWidgets('an invite link opens registration, then the profile', (
