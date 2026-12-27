@@ -63,6 +63,9 @@ class BotNetwork {
       fields.refuse('version', 'is for another version of the app.');
     }
     final cards = fields.texts('cards');
+    if ({...cards}.length != cards.length) {
+      fields.refuse('cards', 'has a card twice.');
+    }
     final layout = NetworkLayout(cards.length);
     final sizes = fields.list('sizes');
     final Uint8List bytes;
@@ -75,7 +78,7 @@ class BotNetwork {
     final parts = layout.parts;
     if (bytes.length != layout.length * 2 ||
         sizes.length != parts.length ||
-        sizes.any((size) => size is! num || !size.isFinite)) {
+        sizes.any((size) => size is! num || !size.isFinite || size <= 0)) {
       fields.refuse('values', 'does not fit its cards.');
     }
     final data = ByteData.sublistView(bytes);
@@ -92,7 +95,8 @@ class BotNetwork {
   /// Goes up when the numbers mean something else than before.
   static const _version = 1;
 
-  /// The cards that it knows, by ID.
+  /// The cards that it knows, by ID. Some may be missing in a card pack, which
+  /// does no harm.
   final List<String> cards;
 
   /// All its numbers, in the order of [layout]. The trainer changes them.
@@ -138,13 +142,19 @@ class BotNetwork {
   /// The same numbers in a list of its own.
   BotNetwork copy() => BotNetwork._(cards, Float32List.fromList(values));
 
-  /// Keeps 16 bits of each number, so a bot of 250 cards needs about 600 KB.
+  /// Keeps 16 bits of each number, so a bot of 250 cards needs about 800 KB.
+  ///
+  /// Throws a [StateError] if a training went so wrong that a number is not
+  /// finite.
   Map<String, Object?> toJson() {
     final data = ByteData(layout.length * 2);
     final sizes = <double>[];
     for (final (from, to) in layout.parts) {
       var most = 1e-9;
       for (var i = from; i < to; i++) {
+        if (!values[i].isFinite) {
+          throw StateError('Number $i of the network is ${values[i]}.');
+        }
         most = math.max(most, values[i].abs());
       }
       final size = most / 32767;

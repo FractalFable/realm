@@ -109,10 +109,29 @@ void main() {
       {...json, 'values': 'AAAA'},
       {...json, 'values': '!'},
       {...json, 'version': 99},
+      {
+        ...json,
+        'cards': [cards.first, ...cards.skip(2), cards.first],
+      },
+      {
+        ...json,
+        'sizes': [0, 1, 1, 1, 1],
+      },
+      {
+        ...json,
+        'sizes': [1, 1],
+      },
       {...json, 'cards': cards.skip(1).toList()},
     ]) {
       expect(() => BotNetwork.fromJson(broken), throwsArgumentError);
     }
+  });
+
+  test('is not written if a number got lost', () {
+    final network = random(3);
+    network.values[5] = double.nan;
+
+    expect(network.toJson, throwsStateError);
   });
 
   test('thinks the same after it got to know more cards', () {
