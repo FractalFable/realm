@@ -31,8 +31,8 @@ class const CardPreview({
   /// Puts the text beside the picture instead of below it.
   final bool wide = false,
 
-  /// How wide a text beside the picture is that is there to be read: large, and
-  /// all of it. Without one, it takes what is left, small and cut off.
+  /// How wide a text is that is there to be read: large, and all of it. Without
+  /// one, it takes what is left, small and cut off.
   final double? readingWidth,
 
   /// Buttons below the text.
@@ -81,8 +81,8 @@ class const CardPreview({
       children: [
         Text(
           definition.nameWithId,
-          maxLines: 2,
-          overflow: .ellipsis,
+          maxLines: isReading ? null : 2,
+          overflow: isReading ? null : .ellipsis,
           style: isReading ? texts.name.copyWith(fontSize: 21) : texts.name,
         ),
         if (changes.isNotEmpty)
@@ -134,34 +134,47 @@ class const CardPreview({
       child: Padding(padding: EdgeInsets.all(padding), child: child),
     );
     if (readingWidth case final width?) {
-      // The panel ends with the text, so that more of the table is in sight.
-      return Row(
-        crossAxisAlignment: .start,
-        mainAxisSize: .min,
-        spacing: 8,
-        children: [
-          if (art != null)
-            DecoratedBox(
+      final picture = art == null
+          ? null
+          : DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(artWidth! * 0.05),
                 boxShadow: shadow,
               ),
               child: art,
-            ),
-          // A very long text gets smaller, but none of it is cut off.
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: width,
-              maxHeight: BoardCardTile.heightFor(artWidth ?? width),
-            ),
-            child: FittedBox(
-              fit: .scaleDown,
-              alignment: .topLeft,
-              child: SizedBox(width: width, child: onPanel(text, padding: 14)),
-            ),
-          ),
-        ],
+            );
+      // The panel ends with the text, so that more of the table is in sight. A
+      // very long text gets smaller, but none of it is cut off.
+      final panel = FittedBox(
+        fit: .scaleDown,
+        alignment: .topLeft,
+        child: SizedBox(width: width, child: onPanel(text, padding: 14)),
       );
+      return wide
+          ? Row(
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
+              spacing: 8,
+              children: [
+                ?picture,
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: width,
+                    maxHeight: BoardCardTile.heightFor(artWidth ?? width),
+                  ),
+                  child: panel,
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
+              spacing: 8,
+              children: [
+                ?picture,
+                Flexible(child: panel),
+              ],
+            );
     }
     return onPanel(
       wide
@@ -294,7 +307,8 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
       key: const ValueKey('corsair_card_preview'),
       card: card,
       artWidth: isNarrow ? math.min(300, room.width * 0.55) : width,
-      readingWidth: isNarrow ? null : width * 0.85,
+      wide: !isNarrow,
+      readingWidth: isNarrow ? math.min(360, room.width) : width * 0.85,
     );
   }
 }

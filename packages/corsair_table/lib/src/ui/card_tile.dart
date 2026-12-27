@@ -523,7 +523,7 @@ class CardMarks extends StatelessWidget {
                   fontSize: 16,
                   // The printed number, which is longer on some other cards.
                   covers: pictured == null
-                      ? Size(width * 0.36, width * 0.12)
+                      ? Size(width * 0.38, width * 0.12)
                       : Size(width * 0.46, width * 0.15),
                 )
               else if (power == null && pictured?.power != null)

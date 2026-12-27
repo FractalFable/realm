@@ -277,6 +277,7 @@ void main() {
     (Size(1366, 650), 300),
     (Size(844, 390), 160),
     (Size(620, 800), 240),
+    (Size(390, 844), 200),
   ]) {
     testWidgets('a card gets large while the mouse rests on it at $size', (
       tester,
@@ -318,61 +319,66 @@ void main() {
     });
   }
 
-  testWidgets('a large card shows its upgrades, and all of a long text', (
-    tester,
-  ) async {
-    final long = 'A long rules text that goes on. ' * 40;
-    final better = upgradedCard(
-      CardDefinition(
-        id: 'VOY-009',
-        name: 'Example Captain',
-        type: .character,
-        colors: const {.red},
-        cost: 4,
-        power: 5000,
-        effectText: long,
-      ),
-      [
-        for (final upgrade in standardUpgrades)
-          if (const {'power', 'cost', 'rush'}.contains(upgrade.id)) upgrade,
-      ],
-    );
-    await tester.binding.setSurfaceSize(const Size(1366, 650));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      RealmApp(
-        title: 'Example Realm',
-        branding: AppBranding(
-          name: 'Example Venue',
-          primaryColorArgb: 0xFF0B6E4F,
+  for (final size in const [Size(1366, 650), Size(390, 844)]) {
+    testWidgets('a large card shows its upgrades and a long text at $size', (
+      tester,
+    ) async {
+      final long = 'A long rules text that goes on. ' * 40;
+      final better = upgradedCard(
+        CardDefinition(
+          id: 'VOY-009',
+          name: 'Example Captain',
+          type: .character,
+          colors: const {.red},
+          cost: 4,
+          power: 5000,
+          effectText: long,
         ),
-        home: CardPreviewHost(
-          child: Align(
-            alignment: .topLeft,
-            child: PreviewOnHover(
-              card: PreviewedCard(definition: better, words: const GameWords()),
-              child: const SizedBox(width: 100, height: 140),
+        [
+          for (final upgrade in standardUpgrades)
+            if (const {'power', 'cost', 'rush'}.contains(upgrade.id)) upgrade,
+        ],
+      );
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(
+            name: 'Example Venue',
+            primaryColorArgb: 0xFF0B6E4F,
+          ),
+          home: CardPreviewHost(
+            child: Align(
+              alignment: .topLeft,
+              child: PreviewOnHover(
+                card: PreviewedCard(
+                  definition: better,
+                  words: const GameWords(),
+                ),
+                child: const SizedBox(width: 100, height: 140),
+              ),
             ),
           ),
         ),
-      ),
-    );
-    final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.addPointer(location: const Offset(1300, 600));
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(const Offset(50, 70));
-    await tester.pump(CardPreviewHost.delay);
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-    final preview = _key('corsair_card_preview');
-    Finder within(Finder finder) =>
-        find.descendant(of: preview, matching: finder);
-    expect(within(find.text('Cost 3 · Power 6000 · +Rush')), findsOneWidget);
-    expect(within(find.text('+Rush')), findsOneWidget);
-    final text = within(find.text(better.effectText));
-    expect(tester.widget<Text>(text).maxLines, isNull);
-    expect(tester.getRect(text).bottom, lessThanOrEqualTo(650));
-  });
+      );
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(location: Offset(size.width - 5, 600));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(const Offset(50, 70));
+      await tester.pump(CardPreviewHost.delay);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final preview = _key('corsair_card_preview');
+      Finder within(Finder finder) =>
+          find.descendant(of: preview, matching: finder);
+      expect(within(find.text('Cost 3 · Power 6000 · +Rush')), findsOneWidget);
+      expect(within(find.text('+Rush')), findsOneWidget);
+      final text = within(find.text(better.effectText));
+      expect(tester.widget<Text>(text).maxLines, isNull);
+      expect(tester.getRect(text).bottom, lessThanOrEqualTo(size.height));
+    });
+  }
 
   testWidgets('a card that is gone is no longer shown', (tester) async {
     final repo = await pump(tester, const Size(1280, 800));
