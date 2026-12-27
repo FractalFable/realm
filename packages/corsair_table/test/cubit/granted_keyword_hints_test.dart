@@ -84,6 +84,48 @@ void main() {
       hints(seen(granted: const [.rush])).attackTargetsByAttacker,
       contains('new'),
     );
+    // A card that may not be played is no hint either.
+    Set<String> playable(List<Restriction> restrictions) =>
+        TableLegalHints.fromProjectedState(
+          ProjectedGameState(
+            matchId: 'm',
+            turnNumber: 5,
+            firstPlayer: .p1,
+            activePlayer: .p1,
+            phase: .main,
+            viewer: .p1,
+            p1: ProjectedPlayerBoard(
+              seat: .p1,
+              leader: CardInstance(instanceId: 'p1_leader', cardId: 'LEAD'),
+              characters: const [],
+              activeEnergy: 5,
+              restedEnergy: 0,
+              energyDeck: 5,
+              trash: const [],
+              deckCount: 30,
+              handCount: 1,
+              visibleHand: [CardInstance(instanceId: 'held', cardId: 'PLAIN')],
+              life: const [],
+            ),
+            p2: board(.p2),
+            sequence: 1,
+            restrictions: restrictions,
+          ),
+          catalog,
+        ).playableHandIds;
+    expect(playable(const []), {'held'});
+    expect(
+      playable(const [
+        Restriction(
+          what: .play,
+          filter: TargetFilter(owner: .self, zone: .hand),
+          duration: .thisTurn,
+          sourceSeat: .p1,
+        ),
+      ]),
+      isEmpty,
+    );
+
     const battle = ActiveBattle(
       attackerSeat: .p2,
       attackerInstanceId: 'p2_leader',

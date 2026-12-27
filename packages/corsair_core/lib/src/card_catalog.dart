@@ -325,6 +325,19 @@ class CardDefinition {
   /// `EX01-003+SHARP`.
   String get printedId => id.split('+').first;
 
+  /// Its [name], and those that it has, too.
+  Iterable<String> get names => [name].followedBy(
+    abilities
+        .expand((ability) => ability.effects)
+        .whereType<AlsoNamedEffect>()
+        .expand((effect) => effect.names),
+  );
+
+  /// Whether a deck can have as many copies as fit.
+  bool get isUnlimited => abilities.any(
+    (ability) => ability.effects.any((e) => e is AnyNumberInDeckEffect),
+  );
+
   /// Whether this card has non-empty rules text but no automated ability script.
   bool get isUnscripted =>
       effectText.trim().isNotEmpty && abilities.isEmpty && keywords.isEmpty;
@@ -448,7 +461,11 @@ class CardDefinition {
               !step.target.excludeSelf) {
             refuse('is paid from the trash, so it needs "excludeSelf".');
           }
-          if (step.target.owner != .self) {
+          // A card in play can be moved away from either player.
+          if (step.target.owner != .self &&
+              !(step is MoveCardsEffect &&
+                  step.target.owner == .any &&
+                  _isInPlay(step.target))) {
             refuse("can only be paid with its player's own cards.");
           }
           if (step is ModifyPowerEffect &&
@@ -484,8 +501,12 @@ class CardDefinition {
         if (_continuousProblem(type, ability) case final problem?) {
           refuse('is continuous, so it $problem');
         }
-      } else if (_allSteps(ability.effects)
-          .any((e) => _reach(e)?.$1 == .continuous)) {
+      } else if (_allSteps(ability.effects).any(
+        (e) =>
+            _reach(e)?.$1 == .continuous ||
+            e is AlsoNamedEffect ||
+            e is AnyNumberInDeckEffect,
+      )) {
         refuse('needs a duration for its effects.');
       }
     }
@@ -560,6 +581,25 @@ class CardDefinition {
           when _allSteps(effects)
               .any((e) => e is AtEndOfTurnEffect || e is UseAbilityEffect) =>
         'cannot put that off until the end of the turn.',
+      AlsoNamedEffect(:final names) when names.isEmpty => 'has no names.',
+      GrantKeywordEffect(against: _?, :final keyword)
+          when keyword != .battleProof =>
+        'can only have "against" with "battleProof".',
+      GrantKeywordEffect(:final against?)
+          when !only(against, const {
+            .leader,
+            .character,
+            .leaderOrCharacter,
+          }) =>
+        'is "against" cards that do not battle.',
+      ForbidEffect(duration: .continuous) =>
+        'forbids something without an end.',
+      ForbidEffect(what: .play, :final filter)
+          when !only(filter, const {.hand}) || filter.onlySelf =>
+        'forbids to play cards, so its "filter" needs the zone "hand".',
+      ForbidEffect(what: .block, :final filter)
+          when !only(filter, const {.character}) || filter.onlySelf =>
+        'forbids to block, so its "filter" needs the zone "character".',
       RestTargetEffect(:final target, orEnergy: true)
           when target.owner == .any =>
         'has "orEnergy", so it needs one owner.',
@@ -731,10 +771,16 @@ class CardDefinition {
       return 'cannot have costs or limits.';
     }
     for (final effect in ability.effects) {
+      if (effect is AlsoNamedEffect || effect is AnyNumberInDeckEffect) {
+        if (ability.conditions.isNotEmpty || ability.energyRequired > 0) {
+          return 'is a rule of the card, so it cannot have conditions.';
+        }
+        continue;
+      }
       final reach = _reach(effect);
       if (reach == null || reach.$1 != .continuous) {
-        return 'can only change power or cost, or give keywords, without a '
-            'duration.';
+        return 'can only change power or cost, give keywords, or change '
+            'rules of the card, without a duration.';
       }
       final target = reach.$2;
       if (target.onlySelf && target.owner == .opponent) {
@@ -1444,7 +1490,11 @@ class CardCatalog {
         (format?.bannedBaseIds.contains(normalized) ?? false)) {
       return 0;
     }
-    var limit = manifest.restrictedBaseIds[normalized] ?? rules.copies;
+    var limit =
+        manifest.restrictedBaseIds[normalized] ??
+        (this[normalized]?.isUnlimited ?? false
+            ? rules.maxDeckSize
+            : rules.copies);
     final formatLimit = format?.restrictedBaseIds[normalized];
     if (formatLimit != null && formatLimit < limit) {
       limit = formatLimit;

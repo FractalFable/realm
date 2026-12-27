@@ -388,6 +388,7 @@ class ProjectedGameState implements MatchView {
     List<StatModifier> powerModifiers = const [],
     List<StatModifier> costModifiers = const [],
     List<KeywordModifier> keywordModifiers = const [],
+    List<Restriction> restrictions = const [],
     this.pendingPrompt,
     List<ProjectedPendingTrigger> pendingTriggers = const [],
     this.winner,
@@ -396,6 +397,7 @@ class ProjectedGameState implements MatchView {
   }) : powerModifiers = List.unmodifiable(powerModifiers),
        costModifiers = List.unmodifiable(costModifiers),
        keywordModifiers = List.unmodifiable(keywordModifiers),
+       restrictions = List.unmodifiable(restrictions),
        pendingTriggers = List.unmodifiable(pendingTriggers),
        log = List.unmodifiable(log);
 
@@ -427,6 +429,10 @@ class ProjectedGameState implements MatchView {
       for (final raw
           in (json['keywordModifiers'] as List<Object?>?) ?? const [])
         KeywordModifier.fromJson(_castMap(raw)),
+    ],
+    restrictions: [
+      for (final raw in (json['restrictions'] as List<Object?>?) ?? const [])
+        Restriction.fromJson(_castMap(raw)),
     ],
     pendingPrompt: json['pendingPrompt'] == null
         ? null
@@ -494,6 +500,10 @@ class ProjectedGameState implements MatchView {
   @override
   final List<KeywordModifier> keywordModifiers;
 
+  /// What players may not do with some of their cards at the moment.
+  @override
+  final List<Restriction> restrictions;
+
   /// Projected interactive prompt (redacted when containing hidden info for
   /// another seat).
   final ProjectedPrompt? pendingPrompt;
@@ -545,6 +555,8 @@ class ProjectedGameState implements MatchView {
     'costModifiers': [for (final m in costModifiers) m.toJson()],
     if (keywordModifiers.isNotEmpty)
       'keywordModifiers': [for (final m in keywordModifiers) m.toJson()],
+    if (restrictions.isNotEmpty)
+      'restrictions': [for (final r in restrictions) r.toJson()],
     if (pendingPrompt != null) 'pendingPrompt': pendingPrompt!.toJson(),
     if (pendingTriggers.isNotEmpty)
       'pendingTriggers': [for (final t in pendingTriggers) t.toJson()],
@@ -572,6 +584,7 @@ ProjectedGameState projectGameState(GameState state, ViewerRole viewer) =>
       powerModifiers: state.powerModifiers,
       costModifiers: state.costModifiers,
       keywordModifiers: state.keywordModifiers,
+      restrictions: state.restrictions,
       pendingPrompt: _projectPrompt(state.pendingPrompt, viewer),
       pendingTriggers: _projectPendingTriggers(state),
       sequence: state.sequence,

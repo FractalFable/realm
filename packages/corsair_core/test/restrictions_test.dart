@@ -37,6 +37,12 @@ Map<String, Object?> _on(
   ...more,
 };
 
+const _slash = {
+  'owner': 'opponent',
+  'zone': 'leaderOrCharacter',
+  'requiredAttribute': 'slash',
+};
+
 final _catalog = CardCatalog.fromManifest(
   CardPackManifest.fromJson({
     'packId': 'test',
@@ -112,6 +118,171 @@ final _catalog = CardCatalog.fromManifest(
       _card(
         'DREAMER',
         trigger: 'endOfTurn',
+        effects: [
+          {'kind': 'draw', 'count': 1},
+        ],
+      ),
+      {
+        ..._card('SLASHER', power: 6000),
+        'attributes': ['slash'],
+      },
+      _card(
+        'WARY',
+        trigger: 'continuous',
+        effects: [
+          _on(
+            'grantKeyword',
+            owner: 'self',
+            more: {'keyword': 'battleProof', 'against': _slash},
+          ),
+        ],
+      ),
+      _card(
+        'COACH',
+        effects: [
+          _on(
+            'grantKeyword',
+            owner: 'self',
+            more: {
+              'keyword': 'battleProof',
+              'against': _slash,
+              'duration': 'untilEndOfOpponentTurn',
+              'allTargets': true,
+            },
+          ),
+        ],
+      ),
+      _card(
+        'PATIENT',
+        effects: [
+          {
+            'kind': 'forbidPlay',
+            'filter': {
+              'owner': 'self',
+              'zone': 'hand',
+              'cardTypes': ['character'],
+              'minBaseCost': 3,
+            },
+            'duration': 'thisTurn',
+          },
+        ],
+      ),
+      _card(
+        'SEALED',
+        effects: [
+          {
+            'kind': 'forbidPlay',
+            'filter': {'owner': 'self', 'zone': 'hand'},
+            'duration': 'thisTurn',
+            'fromHand': true,
+          },
+        ],
+      ),
+      _card(
+        'CALLER',
+        effects: [
+          {
+            'kind': 'playCard',
+            'target': {'owner': 'self', 'zone': 'hand', 'orZone': 'trash'},
+            'minTargets': 1,
+          },
+        ],
+      ),
+      _card(
+        'FINDER',
+        effects: [
+          {
+            'kind': 'searchTopDeck',
+            'lookCount': 1,
+            'filter': {'owner': 'self', 'zone': 'deckTop'},
+            'to': 'play',
+          },
+        ],
+      ),
+      _card(
+        'WARDEN',
+        costs: [
+          {'kind': 'restSelf'},
+        ],
+        effects: [
+          {
+            'kind': 'forbidPlay',
+            'filter': {'owner': 'opponent', 'zone': 'hand'},
+            'duration': 'untilEndOfOpponentTurn',
+          },
+        ],
+      ),
+      _card('BIG', cost: 3),
+      _card(
+        'SNEAK',
+        power: 6000,
+        trigger: 'whenAttacking',
+        effects: [
+          {
+            'kind': 'forbidBlock',
+            'filter': {
+              'owner': 'opponent',
+              'zone': 'character',
+              'maxPower': 4000,
+            },
+            'duration': 'thisBattle',
+          },
+        ],
+      ),
+      _card(
+        'DOUBLE',
+        trigger: 'continuous',
+        effects: [
+          {
+            'kind': 'alsoNamed',
+            'names': ['PLAIN'],
+          },
+          {'kind': 'anyNumberInDeck'},
+        ],
+      ),
+      _card(
+        'NAMER',
+        effects: [
+          _on(
+            'koTarget',
+            more: {
+              'target': {
+                'owner': 'opponent',
+                'zone': 'character',
+                'names': ['PLAIN'],
+              },
+              'minTargets': 1,
+            },
+          ),
+        ],
+      ),
+      _card(
+        'SPARER',
+        effects: [
+          {
+            'kind': 'koAll',
+            'target': {
+              'owner': 'opponent',
+              'zone': 'character',
+              'excludedNames': ['PLAIN'],
+            },
+          },
+        ],
+      ),
+      _card(
+        'MOVER',
+        costs: [
+          {
+            'kind': 'moveCards',
+            'target': {
+              'owner': 'any',
+              'zone': 'character',
+              'names': ['DOUBLE'],
+            },
+            'to': 'deckBottom',
+            'count': 1,
+          },
+        ],
         effects: [
           {'kind': 'draw', 'count': 1},
         ],
@@ -300,6 +471,212 @@ void main() {
     // The built-in rules take the only target there is.
     final hit = _use(state, 'smasher');
     expect(hit.p2.characters, isEmpty);
+  });
+
+  test('a card can be battle-proof against some cards only', () {
+    final rested = _one('PLAIN', rested: true);
+    GameState fought(GameState state, PlayerSeat seat, String attacker) => _do(
+      _do(state, seat, _attack(attacker, 'plain')),
+      seat.opponent,
+      const PassCounterStepAction(),
+    );
+    bool survives(GameState state, String attacker) =>
+        fought(state, .p1, attacker).p2.characters.length == 2;
+
+    final attackers = [_one('SLASHER'), _one('SNEAK')];
+    final always = _state(own: attackers, theirs: [rested, _one('WARY')]);
+    expect(survives(always, 'slasher'), isTrue);
+    expect(survives(always, 'sneak'), isFalse);
+
+    var given = _state(own: [_one('COACH'), _one('PLAIN')]);
+    given = _use(given, 'coach');
+    final seen = ProjectedGameState.fromJson(
+      jsonDecode(jsonEncode(projectGameState(given, .p2).toJson()))
+          as Map<String, Object?>,
+    );
+    expect(seen.keywordModifiers.first.against, isNotNull);
+    given = _do(given, .p1, const EndMainPhaseAction());
+    given = given
+        .withBoard(.p2, given.p2.copyWith(characters: attackers))
+        .withBoard(
+          .p1,
+          given.p1.copyWith(
+            characters: [
+              for (final c in given.p1.characters) c.copyWith(rested: true),
+            ],
+          ),
+        );
+    expect(fought(given, .p2, 'slasher').p1.characters, hasLength(2));
+    expect(fought(given, .p2, 'sneak').p1.characters, hasLength(1));
+  });
+
+  test('a player who may not play some cards cannot do it in any way', () {
+    final state = _state(
+      own: [_one('PATIENT'), _one('CALLER')],
+      hand: [_one('BIG'), _one('PLAIN')],
+    );
+    Set<String> playable(GameState state) => {
+      for (final action in _engine.legalActions(state, .p1))
+        if (action is PlayCardAction) action.handInstanceId,
+    };
+    expect(playable(state), {'big', 'plain'});
+    var next = _use(state, 'patient');
+    expect(playable(next), {'plain'});
+    expect(
+      _refusal(next, .p1, const PlayCardAction(handInstanceId: 'big')),
+      RuleErrorCode.abilityUnavailable,
+    );
+    final seen = ProjectedGameState.fromJson(
+      jsonDecode(jsonEncode(projectGameState(next, .p1).toJson()))
+          as Map<String, Object?>,
+    );
+    expect(seen.mayPlay(.p1, _one('BIG'), _catalog, fromHand: true), isFalse);
+    expect(seen.mayPlay(.p2, _one('BIG'), _catalog, fromHand: true), isTrue);
+
+    // An effect cannot play it either.
+    final called = _use(next, 'caller');
+    expect(called.pendingPrompt, isNull);
+    expect([for (final c in called.p1.hand) c.instanceId], ['big']);
+
+    next = _do(next, .p1, const EndMainPhaseAction());
+    expect(next.restrictions, isEmpty);
+  });
+
+  test('it can be about the cards in hand only', () {
+    var next = _state(
+      own: [_one('SEALED'), _one('CALLER'), _one('FINDER')],
+      hand: [_one('PLAIN')],
+    );
+    next = next.withBoard(.p1, next.p1.copyWith(trash: [_one('BIG')]));
+    next = _use(next, 'sealed');
+    expect(
+      _engine.legalActions(next, .p1).whereType<PlayCardAction>(),
+      isEmpty,
+    );
+    next = _use(next, 'caller');
+    expect(next.p1.trash, isEmpty);
+    expect(next.p1.hand, hasLength(1));
+
+    // A search takes a card into the hand first, but plays it from the deck.
+    next = _use(next, 'finder');
+    next = _do(
+      next,
+      .p1,
+      const SelectRevealedCardAction(chosenInstanceId: 'p1_d0'),
+    );
+    expect(next.p1.hand, hasLength(1));
+    expect(next.p1.characters.last.instanceId, 'p1_d0');
+  });
+
+  test('the bot keeps the opponent from playing cards', () {
+    final bot = SoloBot(_catalog);
+    var next = _state(own: [_one('WARDEN')]);
+    while (next.activePlayer == .p1) {
+      final seat = next.pendingPrompt?.player ?? next.battle?.defenderSeat;
+      next = _do(next, seat ?? .p1, bot.chooseAction(next, seat ?? .p1));
+    }
+    expect(next.restrictions, hasLength(1));
+    expect(_do(next, .p2, const EndMainPhaseAction()).restrictions, isEmpty);
+  });
+
+  test('Blockers that match do not block in that battle', () {
+    GameState attacked(List<CardInstance> theirs) => _do(
+      _state(own: [_one('SNEAK')], theirs: theirs),
+      .p1,
+      _attack('sneak', 'p2_leader'),
+    );
+    expect(attacked([_one('GUARD')]).battle?.step, isNot(BattleStep.block));
+    final strong = _one('GUARD').copyWith();
+    final next = _do(
+      _state(own: [_one('SNEAK')], theirs: [strong]).copyWith(
+        powerModifiers: const [
+          StatModifier(
+            targetInstanceId: 'guard',
+            delta: 1000,
+            duration: .thisTurn,
+            sourceSeat: .p2,
+          ),
+        ],
+      ),
+      .p1,
+      _attack('sneak', 'p2_leader'),
+    );
+    expect(next.battle?.step, BattleStep.block);
+  });
+
+  test('a card can have more names, and more copies in a deck', () {
+    final state = _state(
+      own: [_one('NAMER'), _one('SPARER')],
+      theirs: [_one('DOUBLE')],
+    );
+    expect(_use(state, 'namer').p2.characters, isEmpty);
+    expect(_use(state, 'sparer').p2.characters, hasLength(1));
+    expect(_catalog.maxCopiesFor('DOUBLE'), 50);
+    expect(_catalog.maxCopiesFor('PLAIN'), 4);
+    final deck = DeckList(
+      name: 'D',
+      leaderId: 'LEAD',
+      mainDeck: const [DeckEntry(cardId: 'DOUBLE', count: 50)],
+    );
+    expect(validateDeck(deck, _catalog), isEmpty);
+  });
+
+  test('a card of either player can pay by leaving play', () {
+    final next = _use(
+      _state(own: [_one('MOVER')], theirs: [_one('DOUBLE')]),
+      'mover',
+    );
+    expect(next.p2.characters, isEmpty);
+    expect(next.p2.deck.last.instanceId, 'double');
+    expect(next.p1.hand, hasLength(1));
+  });
+
+  test('parts that make no sense are refused', () {
+    const hand = {'owner': 'self', 'zone': 'hand'};
+    const cards = {'owner': 'opponent', 'zone': 'character'};
+    for (final (trigger, effect) in <(String, Map<String, Object?>)>[
+      (
+        'onPlay',
+        {'kind': 'forbidPlay', 'filter': cards, 'duration': 'thisTurn'},
+      ),
+      (
+        'onPlay',
+        {'kind': 'forbidPlay', 'filter': hand, 'duration': 'continuous'},
+      ),
+      (
+        'onPlay',
+        {'kind': 'forbidBlock', 'filter': hand, 'duration': 'thisTurn'},
+      ),
+      (
+        'continuous',
+        {'kind': 'forbidBlock', 'filter': cards, 'duration': 'thisTurn'},
+      ),
+      (
+        'onPlay',
+        {
+          'kind': 'alsoNamed',
+          'names': ['A'],
+        },
+      ),
+      ('continuous', {'kind': 'alsoNamed', 'names': <String>[]}),
+      ('onPlay', {'kind': 'anyNumberInDeck'}),
+      (
+        'continuous',
+        _on('grantKeyword', more: {'keyword': 'rush', 'against': _slash}),
+      ),
+      (
+        'continuous',
+        _on('grantKeyword', more: {'keyword': 'battleProof', 'against': hand}),
+      ),
+    ]) {
+      expect(
+        () => CardDefinition.fromJson(
+          _card('BAD', trigger: trigger, effects: [effect]),
+        ),
+        throwsArgumentError,
+        reason: '$effect',
+      );
+    }
   });
 
   test('effect-proof cards stay in play, whatever the opponent does', () {
