@@ -812,6 +812,16 @@ class const SoloBot(
         orElse: () => legal.first,
       );
     }
+    if (effect is SwapBasePowerEffect) {
+      return _bestSwap(state, seat, effect, prompt.sourceInstanceId, [
+            for (final action in legal)
+              if (action is SelectTargetsAction &&
+                  action.targetInstanceIds.length == 1)
+                action,
+          ]) ??
+          _findEmptyTargetSelection(legal) ??
+          legal.first;
+    }
     if (effect is DrawThenTrashEffect ||
         prompt.controller != seat ||
         effect is TargetedEffect &&
@@ -850,17 +860,6 @@ class const SoloBot(
     final emptySelection = _findEmptyTargetSelection(legal);
     if (singleTargets.isEmpty) {
       return emptySelection ?? legal.first;
-    }
-
-    if (effect is SwapBasePowerEffect) {
-      final best = _bestSwap(
-        state,
-        seat,
-        effect,
-        prompt.sourceInstanceId,
-        singleTargets,
-      );
-      return best ?? emptySelection ?? singleTargets.first;
     }
 
     final isHarmful = switch (effect) {

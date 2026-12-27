@@ -149,6 +149,11 @@ final _pack = CardPackManifest.parse(
         ],
         ability: {'trigger': 'continuous'},
       ),
+      _card('CHEAP', more: {'cost': 1, 'power': 10000}),
+      _card(
+        'TAKER',
+        effects: [_swap(_at('character', 'opponent'), _at('character'))],
+      ),
       _card('MIXER', effects: [_swap(_at('character'), _at('character'))]),
       _card(
         'CALLER',
@@ -538,6 +543,15 @@ void main() {
       expect(_power(state, 'small'), 5000);
       expect(_power(state, 'burner'), 2000);
       expect(_power(state, 'giant'), 9000);
+      // A choice of its own card comes second here.
+      state = _use(
+        _state(['TAKER', 'SMALL', 'CHEAP'], theirs: ['GIANT']),
+        'taker',
+      );
+      state = _do(state, bot.chooseAction(state, .p1));
+      state = _do(state, bot.chooseAction(state, .p1));
+      expect(_power(state, 'small'), 9000);
+      expect(_power(state, 'giant'), 2000);
       state = _use(_state(['TRADER'], theirs: ['SMALLER']), 'trader');
       state = _do(state, bot.chooseAction(state, .p1));
       expect(state.pendingPrompt, isNull);
@@ -708,6 +722,22 @@ void main() {
           'kind': 'mayDo',
           'effects': [
             {'kind': 'dealDamage', 'owner': 'self'},
+          ],
+        },
+        perMoved,
+      ],
+      [
+        ko,
+        {
+          'kind': 'chooseOne',
+          'options': [
+            {
+              'label': 'A',
+              'effects': [
+                {'kind': 'dealDamage', 'owner': 'self'},
+              ],
+            },
+            {'label': 'B', 'effects': _draw},
           ],
         },
         perMoved,

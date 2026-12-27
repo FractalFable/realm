@@ -1685,6 +1685,7 @@ String? bindingProblem(Map<String, Object?> json) {
 /// Whether [ability] asks for what was moved before anything can have been.
 bool _countsMovedTooEarly(Map<String, Object?> ability) {
   var hasMoved = false;
+  var damages = 0;
   bool isEarly(Object? json) {
     if (json is List<Object?>) {
       return json.any(isEarly);
@@ -1694,13 +1695,21 @@ bool _countsMovedTooEarly(Map<String, Object?> ability) {
     }
     // What comes at the end of the turn is a new ability.
     final before = hasMoved && json['kind'] == 'atEndOfTurn';
+    final damagesBefore = damages;
     hasMoved &= !before;
     if (json['of'] == Known.moved.name && !hasMoved ||
         json.values.any(isEarly)) {
       return true;
     }
-    // The answer to a life trigger comes before what follows damage.
-    hasMoved = json['kind'] != 'dealDamage' && (hasMoved || before);
+    // The answer to a life trigger comes before what follows damage, also if
+    // only one of several ways leads there.
+    final isForked =
+        json['kind'] == 'chooseOne' || json.containsKey('otherwise');
+    damages += json['kind'] == 'dealDamage' ? 1 : 0;
+    hasMoved =
+        json['kind'] != 'dealDamage' &&
+        !(isForked && damages > damagesBefore) &&
+        (hasMoved || before);
     hasMoved |= const {
       'koTarget', 'koAll', 'bounceToHand', 'bottomDeck', 'moveCards', //
       'returnFromTrash', 'draw', 'drawThenTrash', 'trashTopLife',
