@@ -142,24 +142,46 @@ SoloOpponentSummary summarizeSoloOpponentDeck(
   );
 }
 
-/// The starter decks that the bot can play: those of [catalog] that are legal
-/// there, or else all built-in ones.
-List<DeckList> soloOpponentDecks({CardCatalog? catalog}) => [
-  for (final starter in catalog?.starterDecks ?? builtInStarterDecks)
-    if (catalog == null || validateDeck(starter.deck, catalog).isEmpty)
+/// The decks that the bot can play: the player's [ownDecks], then the starter
+/// decks of [catalog], or else all built-in ones. Only those that are legal in
+/// [catalog]. An own deck that is still the same as a starter deck is there
+/// once.
+List<DeckList> soloOpponentDecks({
+  CardCatalog? catalog,
+  List<DeckList> ownDecks = const [],
+}) {
+  final starters = [
+    for (final starter in catalog?.starterDecks ?? builtInStarterDecks)
       starter.deck,
-];
+  ];
+  return [
+    for (final deck in [
+      ...ownDecks.where((own) => !starters.any((d) => _isSameDeck(own, d))),
+      ...starters,
+    ])
+      if (catalog == null || validateDeck(deck, catalog).isEmpty) deck,
+  ];
+}
+
+bool _isSameDeck(DeckList a, DeckList b) =>
+    a.name == b.name &&
+    a.leaderId == b.leaderId &&
+    a.mainDeck.length == b.mainDeck.length &&
+    a.mainDeck.toSet().containsAll(b.mainDeck);
 
 /// Opens the modal dialog for picking solo bot difficulty and opponent deck.
+/// The bot can also play the player's [ownDecks].
 Future<SoloSetupDraft?> showSoloSetupDialog(
   BuildContext context, {
   CardCatalog? catalog,
+  List<DeckList> ownDecks = const [],
   DeckList? initialOpponentDeck,
   BotDifficulty initialDifficulty = .standard,
 }) => showRealmDialog<SoloSetupDraft>(
   context: context,
   builder: (_) => _SoloSetupDialog(
     catalog: catalog,
+    ownDecks: ownDecks,
     initialOpponentDeck: initialOpponentDeck,
     initialDifficulty: initialDifficulty,
   ),
@@ -168,11 +190,13 @@ Future<SoloSetupDraft?> showSoloSetupDialog(
 class _SoloSetupDialog extends StatefulWidget {
   const _SoloSetupDialog({
     this.catalog,
+    this.ownDecks = const [],
     this.initialOpponentDeck,
     this.initialDifficulty = .standard,
   });
 
   final CardCatalog? catalog;
+  final List<DeckList> ownDecks;
   final DeckList? initialOpponentDeck;
   final BotDifficulty initialDifficulty;
 
@@ -185,6 +209,7 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
       widget.catalog ?? buildDefaultCorsairCatalog();
   late final List<DeckList> _opponentDecks = soloOpponentDecks(
     catalog: widget.catalog,
+    ownDecks: widget.ownDecks,
   );
   late BotDifficulty _difficulty = widget.initialDifficulty;
 
@@ -196,8 +221,15 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
     return _opponentDecks
             .where((deck) => deck.leaderId == initial)
             .firstOrNull ??
-        _previewCatalog.opponentDeck();
+        _previewCatalog.opponentDeck() ??
+        _opponentDecks.firstOrNull;
   }
+
+  /// Own decks are marked, because a changed starter deck can keep its name.
+  String _labelOf(DeckList deck) => [
+    '${deck.name} (${deck.leaderId})',
+    if (widget.ownDecks.contains(deck)) 'Your deck',
+  ].join(' • ');
 
   void _submit() {
     final selected = _selectedDeck;
@@ -271,10 +303,7 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
                 value: selectedDeck,
                 options: [
                   for (final deck in _opponentDecks)
-                    RealmOption(
-                      value: deck,
-                      child: Text('${deck.name} (${deck.leaderId})'),
-                    ),
+                    RealmOption(value: deck, child: Text(_labelOf(deck))),
                 ],
                 onChanged: (value) => setState(() => _selectedDeck = value),
               ),

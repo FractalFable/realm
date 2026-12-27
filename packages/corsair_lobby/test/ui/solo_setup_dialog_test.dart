@@ -11,6 +11,7 @@ void main() {
     WidgetTester tester, {
     required void Function(SoloSetupDraft? draft) onResult,
     CardCatalog? catalog,
+    List<DeckList> ownDecks = const [],
     DeckList? initialOpponentDeck,
     Brightness brightness = .light,
     int seedColorArgb = 0xFF0E6BA8,
@@ -37,6 +38,7 @@ void main() {
                   final draft = await showSoloSetupDialog(
                     context,
                     catalog: catalog,
+                    ownDecks: ownDecks,
                     initialOpponentDeck: initialOpponentDeck,
                   );
                   onResult(draft);
@@ -420,6 +422,49 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(result?.opponentDeck.name, 'Second Lights');
+  });
+
+  test('own decks come first, without illegal ones and copies of starters', () {
+    final catalog = buildDefaultCorsairCatalog();
+    final red = buildStarterDeck(.red);
+    DeckList own(String name, List<DeckEntry> cards) =>
+        DeckList(name: name, leaderId: red.leaderId, mainDeck: cards);
+    final names = soloOpponentDecks(
+      catalog: catalog,
+      ownDecks: [
+        own('Mine', red.mainDeck),
+        own('Too few cards', red.mainDeck.sublist(1)),
+        own(red.name, red.mainDeck.reversed.toList()),
+      ],
+    ).map((deck) => deck.name).toList();
+    expect(names.first, 'Mine');
+    expect(names, isNot(contains('Too few cards')));
+    expect(names.where((name) => name == red.name), hasLength(1));
+    expect(names, hasLength(8));
+  });
+
+  testWidgets('gives the bot a deck of the player', (tester) async {
+    final red = buildStarterDeck(.red);
+    SoloSetupDraft? result;
+    await pumpHost(
+      tester,
+      catalog: buildDefaultCorsairCatalog(),
+      ownDecks: [
+        DeckList(name: 'Mine', leaderId: red.leaderId, mainDeck: red.mainDeck),
+      ],
+      onResult: (draft) => result = draft,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mine (${red.leaderId}) • Your deck'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_solo_setup_start_button')),
+    );
+    await tester.pumpAndSettle();
+    expect(result?.opponentDeck.name, 'Mine');
   });
 
   testWidgets('cancel returns null without error', (tester) async {
