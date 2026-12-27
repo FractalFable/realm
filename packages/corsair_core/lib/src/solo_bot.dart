@@ -1,4 +1,4 @@
-import 'dart:math' show min;
+import 'dart:math' show max, min;
 
 import 'ability.dart';
 import 'card_catalog.dart';
@@ -220,6 +220,54 @@ class const SoloBot(
       score += 800;
     }
     return score;
+  }
+
+  /// The choice that leads to the most power for [seat] against the opponent, or
+  /// `null` if none is worth it.
+  SelectTargetsAction? _bestSwap(
+    GameState state,
+    PlayerSeat seat,
+    SwapBasePowerEffect effect,
+    String sourceInstanceId,
+    List<SelectTargetsAction> choices,
+  ) {
+    (int, int) sideAndPower(String id) => switch (state.findInPlay(id)) {
+      (final owner, final card) => (
+        owner == seat ? 1 : -1,
+        state.basePower(card, catalog) ?? 0,
+      ),
+      null => (0, 0),
+    };
+    int gain(String a, String b) {
+      final (sideA, powerA) = sideAndPower(a);
+      final (sideB, powerB) = sideAndPower(b);
+      return (sideA - sideB) * (powerB - powerA);
+    }
+
+    final firstId = effect.firstId;
+    final others = firstId != null
+        ? const <String>[]
+        : state.findTargets(
+            seat,
+            effect.second,
+            catalog,
+            sourceInstanceId: sourceInstanceId,
+          );
+    SelectTargetsAction? best;
+    var most = 0;
+    for (final choice in choices) {
+      final id = choice.targetInstanceIds.single;
+      final worth = firstId != null
+          ? gain(firstId, id)
+          : others
+                .where((other) => other != id)
+                .map((other) => gain(id, other))
+                .fold(0, max);
+      if (worth > most) {
+        (best, most) = (choice, worth);
+      }
+    }
+    return best;
   }
 
   /// Puts good cards on top of a pile of [seat], and bad ones on top of one of
@@ -764,6 +812,16 @@ class const SoloBot(
         orElse: () => legal.first,
       );
     }
+    if (effect is SwapBasePowerEffect) {
+      return _bestSwap(state, seat, effect, prompt.sourceInstanceId, [
+            for (final action in legal)
+              if (action is SelectTargetsAction &&
+                  action.targetInstanceIds.length == 1)
+                action,
+          ]) ??
+          _findEmptyTargetSelection(legal) ??
+          legal.first;
+    }
     if (effect is DrawThenTrashEffect ||
         prompt.controller != seat ||
         effect is TargetedEffect &&
@@ -814,7 +872,8 @@ class const SoloBot(
       ModifyPowerEffect(value: _?, :final target) ||
       ModifyCostEffect(value: _?, :final target) => target.owner != .self,
       ModifyPowerEffect(:final delta) => delta < 0,
-      SetBasePowerEffect(:final target) => target.owner == .opponent,
+      SetBasePowerEffect(:final target) ||
+      SwapBasePowerEffect(:final target) => target.owner == .opponent,
       ModifyCostEffect(:final delta) => delta < 0,
       GrantKeywordEffect(:final keyword) => keyword.hinders,
       AttachEnergyEffect(:final owner) => owner == .opponent,
@@ -845,6 +904,8 @@ class const SoloBot(
       ChooseOneEffect() ||
       MayDoEffect() ||
       AtEndOfTurnEffect() ||
+      DealDamageEffect() ||
+      RevealHandEffect() ||
       ForbidEffect() ||
       GuessTopDeckEffect() ||
       ModifyCounterEffect() ||
@@ -1917,6 +1978,12 @@ class const SoloBot(
                 }
               case DrawCardsEffect() || SearchTopDeckEffect():
                 score += 1300;
+              case DealDamageEffect(:final owner, :final count):
+                score += owner == .opponent
+                    ? 2600 * count
+                    : board.life.length < count
+                    ? -100000
+                    : -900 * count;
               case RevealTopDeckEffect() || ArrangeCardsEffect():
                 score += 500;
               case RestTargetEffect(:final target):
@@ -1947,6 +2014,8 @@ class const SoloBot(
                   MayDoEffect() ||
                   SetBasePowerEffect() ||
                   AtEndOfTurnEffect() ||
+                  RevealHandEffect() ||
+                  SwapBasePowerEffect() ||
                   ForbidEffect() ||
                   GuessTopDeckEffect() ||
                   ModifyCounterEffect() ||
@@ -2401,6 +2470,12 @@ class const SoloBot(
           )) {
             anyBeneficial = true;
           }
+        case DealDamageEffect(:final owner, :final count):
+          if (owner == .opponent) {
+            anyBeneficial = true;
+          } else if (board.life.length < count) {
+            return false;
+          }
         case AttachRestedEnergyEffect():
           if (board.restedEnergy > 0 && _hasActiveAttacker(state, seat)) {
             anyBeneficial = true;
@@ -2421,6 +2496,8 @@ class const SoloBot(
             MayDoEffect() ||
             SetBasePowerEffect() ||
             AtEndOfTurnEffect() ||
+            RevealHandEffect() ||
+            SwapBasePowerEffect() ||
             WithTargetEffect() ||
             PayOrMoreEffect() ||
             ReturnEnergyEffect(owner: .self || .any):
@@ -2670,6 +2747,7 @@ class _TacticalCtx {
     .steadfast: 1500,
     .rushCharacters: 300,
     .attacksActive: 1200,
+    .drawsAttacks: 800,
     .battleProof: 2000,
     .effectProof: 1500,
     .koProof: 1000,

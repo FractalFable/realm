@@ -252,6 +252,12 @@ extension MatchRules on MatchView {
         when _isAgainst(attacker, .cannotAttack, owner, card, catalog)) {
       return false;
     }
+    if (!hasKeyword(card, .drawsAttacks, catalog) &&
+        findInPlay(card.instanceId) != null &&
+        cardsInPlay(findInPlay(card.instanceId)!.$1)
+            .any((other) => hasKeyword(other, .drawsAttacks, catalog))) {
+      return false;
+    }
     return switch (catalog.require(card.cardId).type) {
       .leader =>
         targets.contains(AttackTarget.leader) &&
@@ -376,6 +382,10 @@ extension MatchRules on MatchView {
     }
     return base ?? catalog.require(card.cardId).power;
   }
+
+  /// The power that [card] has before anything adds to it, if it has one.
+  int? basePower(CardInstance card, CardCatalog catalog) =>
+      _basePower(card, catalog, _continuous(catalog));
 
   /// How often something counts that is [per] an amount.
   int timesOf(

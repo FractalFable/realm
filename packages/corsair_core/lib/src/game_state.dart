@@ -677,12 +677,16 @@ final class const ArrangeCardsPrompt({
 final class const LifeTriggerPrompt({
   @override required final PlayerSeat player,
   required final CardInstance lifeCard,
+
+  /// Whose effect dealt the damage, or `null` if an attack did.
+  final PlayerSeat? effectOf,
 }) extends PendingPrompt {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'lifeTrigger',
     'player': player.name,
     'lifeCard': lifeCard.toJson(),
+    'effectOf': ?effectOf?.name,
   };
 }
 

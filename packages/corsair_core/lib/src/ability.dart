@@ -1029,6 +1029,35 @@ sealed class EffectStep {
         'faceUpLife' => FaceUpLifeEffect(
           CardDestination.fromName(_reqString(json, 'to')),
         ),
+        'dealDamage' => DealDamageEffect(
+          owner: _optOwner(json),
+          count: _optInt(json, 'count') ?? 1,
+        ),
+        'revealHand' => RevealHandEffect(
+          owner: _optOwner(json),
+          count: _optInt(json, 'count'),
+          filter: switch (json['filter']) {
+            null => null,
+            final filter => TargetFilter.fromJson(_asMap(filter, 'filter')),
+          },
+          effects: [
+            for (final raw in _optList(json, 'effects'))
+              EffectStep.fromJson(_asMap(raw, 'effects')),
+          ],
+        ),
+        'swapBasePower' => switch (_reqList(json, 'targets')) {
+          [final first, final second] => SwapBasePowerEffect(
+            first: TargetFilter.fromJson(_asMap(first, 'targets')),
+            second: TargetFilter.fromJson(_asMap(second, 'targets')),
+            duration: ModifierDuration._of(json),
+            firstId: _optString(json, 'firstId'),
+          ),
+          final other => throw ArgumentError.value(
+            other,
+            'targets',
+            'Needs one filter for each of the two cards.',
+          ),
+        },
         'atEndOfTurn' => AtEndOfTurnEffect([
           for (final raw in _reqList(json, 'effects'))
             EffectStep.fromJson(_asMap(raw, 'effects')),
@@ -1638,18 +1667,25 @@ String? bindingProblem(Map<String, Object?> json) {
   if (_countsMovedTooEarly(json)) {
     return 'has no step before that could have "moved" cards.';
   }
-  if (_playsOtherLife(json)) {
-    return 'can play a card from "life" only right within "revealTopLife", '
-        'with "chosen".';
+  for (final (zone, kind) in const [
+    ('life', 'revealTopLife'),
+    ('deckTop', 'revealTopDeck'),
+  ]) {
+    if (_playsUnseen(json, zone, kind)) {
+      return 'can play a card from "$zone" only right within "$kind", '
+          'with "chosen".';
+    }
   }
   return mentionsChosen(json)
-      ? 'says "chosen" outside of "withTarget", "then", and "revealTopLife".'
+      ? 'says "chosen" outside of "withTarget", "then", "revealTopLife", and '
+            '"revealTopDeck".'
       : null;
 }
 
 /// Whether [ability] asks for what was moved before anything can have been.
 bool _countsMovedTooEarly(Map<String, Object?> ability) {
   var hasMoved = false;
+  var damages = 0;
   bool isEarly(Object? json) {
     if (json is List<Object?>) {
       return json.any(isEarly);
@@ -1657,10 +1693,23 @@ bool _countsMovedTooEarly(Map<String, Object?> ability) {
     if (json is! Map<String, Object?>) {
       return false;
     }
+    // What comes at the end of the turn is a new ability.
+    final before = hasMoved && json['kind'] == 'atEndOfTurn';
+    final damagesBefore = damages;
+    hasMoved &= !before;
     if (json['of'] == Known.moved.name && !hasMoved ||
         json.values.any(isEarly)) {
       return true;
     }
+    // The answer to a life trigger comes before what follows damage, also if
+    // only one of several ways leads there.
+    final isForked =
+        json['kind'] == 'chooseOne' || json.containsKey('otherwise');
+    damages += json['kind'] == 'dealDamage' ? 1 : 0;
+    hasMoved =
+        json['kind'] != 'dealDamage' &&
+        !(isForked && damages > damagesBefore) &&
+        (hasMoved || before);
     hasMoved |= const {
       'koTarget', 'koAll', 'bounceToHand', 'bottomDeck', 'moveCards', //
       'returnFromTrash', 'draw', 'drawThenTrash', 'trashTopLife',
@@ -1674,22 +1723,28 @@ bool _countsMovedTooEarly(Map<String, Object?> ability) {
       _mentions(ability['conditions'], .moved);
 }
 
-/// Whether [json] plays a Life card other than the one that is shown.
-bool _playsOtherLife(Object? json, {bool isShown = false}) => switch (json) {
+/// Whether [json] plays a card of the pile [zone] other than the one that a
+/// step of [kind] shows.
+bool _playsUnseen(
+  Object? json,
+  String zone,
+  String kind, {
+  bool isShown = false,
+}) => switch (json) {
   final Map<String, Object?> map =>
     map['kind'] == 'playCard' &&
-            (map['target'] as Map<String, Object?>?)?['zone'] == 'life' &&
+            (map['target'] as Map<String, Object?>?)?['zone'] == zone &&
             !isShown ||
         map.entries.any(
-          (e) => _playsOtherLife(
+          (e) => _playsUnseen(
             e.value,
-            isShown: _choosesAgain(map, e.key)
-                ? map['kind'] == 'revealTopLife'
-                : isShown,
+            zone,
+            kind,
+            isShown: _choosesAgain(map, e.key) ? map['kind'] == kind : isShown,
           ),
         ),
   final List<Object?> list => list.any(
-    (item) => _playsOtherLife(item, isShown: isShown),
+    (item) => _playsUnseen(item, zone, kind, isShown: isShown),
   ),
   _ => false,
 };
@@ -1843,7 +1898,9 @@ bool mentionsTriggerCard(Object? json) => switch (json) {
 
 /// Whether what is under [key] of a step is about other cards than the step.
 bool _choosesAgain(Map<String, Object?> step, String key) =>
-    (step['kind'] == 'withTarget' || step['kind'] == 'revealTopLife') &&
+    const {
+          'withTarget', 'revealTopLife', 'revealTopDeck', //
+        }.contains(step['kind']) &&
         key == 'effects' ||
     step['kind'] == 'playCard' && key == 'then';
 
@@ -2230,6 +2287,76 @@ final class const FaceUpLifeEffect(final CardDestination to)
     extends CardRuleEffect {
   @override
   Map<String, Object?> toJson() => {'kind': 'faceUpLife', 'to': to.name};
+}
+
+/// Deals [count] damage to [owner], as an attack on their Leader would. They
+/// lose without Life, and can use the life triggers of what they lose.
+@immutable
+final class const DealDamageEffect({
+  required final TargetOwner owner,
+  final int count = 1,
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'dealDamage',
+    'owner': owner.name,
+    'count': count,
+  };
+}
+
+/// Shows the hand of [owner] to both players, or [count] cards of it at random.
+/// If one of those fits [filter], [effects] follow.
+@immutable
+final class const RevealHandEffect({
+  required final TargetOwner owner,
+  final int? count,
+  final TargetFilter? filter,
+  final List<EffectStep> effects = const [],
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'revealHand',
+    'owner': owner.name,
+    'count': ?count,
+    'filter': ?filter?.toJson(),
+    if (effects.isNotEmpty) 'effects': [for (final e in effects) e.toJson()],
+  };
+}
+
+/// Gives a card that fits [first] and another one that fits [second] the base
+/// power of each other. The player can decline. As always, the highest base
+/// power that something gives a card is the one that counts.
+@immutable
+final class const SwapBasePowerEffect({
+  required final TargetFilter first,
+  required final TargetFilter second,
+  required final ModifierDuration duration,
+
+  /// Set by the engine once the first card is chosen.
+  final String? firstId,
+}) extends TargetedEffect {
+  /// This effect once the first card is chosen.
+  SwapBasePowerEffect from(String id) => SwapBasePowerEffect(
+    first: first,
+    second: second,
+    duration: duration,
+    firstId: id,
+  );
+
+  @override
+  TargetFilter get target => firstId == null ? first : second;
+  @override
+  int get maxTargets => 1;
+  @override
+  int get minTargets => firstId == null ? 0 : 1;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'swapBasePower',
+    'targets': [first.toJson(), second.toJson()],
+    'duration': duration.name,
+    'firstId': ?firstId,
+  };
 }
 
 /// Does [effects] at the end of this turn, after the abilities for that time.
