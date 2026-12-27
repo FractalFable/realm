@@ -4,6 +4,7 @@ import 'ability.dart';
 import 'card_catalog.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
+import 'hindrance.dart';
 import 'lethal_math.dart';
 import 'match_rules.dart';
 import 'planning_bot.dart';
@@ -1011,6 +1012,12 @@ class const SoloBot(
       return fighter;
     }
 
+    final staysRested = switch (prompt.pendingEffect) {
+      WithTargetEffect(:final effects) => effects.any(
+        (step) => step is GrantKeywordEffect && step.keyword == .staysRested,
+      ),
+      _ => false,
+    };
     SelectTargetsAction? best;
     var bestScore = -1000000;
     final useful = <(String, int)>[];
@@ -1028,7 +1035,13 @@ class const SoloBot(
         continue;
       }
       final score = isHarmful
-          ? _scoreOpponentThreat(state, owner, card, effect)
+          ? _scoreOpponentThreat(
+              state,
+              owner,
+              card,
+              effect,
+              staysRested: staysRested,
+            )
           : _scoreFriendlyBuffTarget(state, seat, card, effect);
       if (identical(action, fighter)) {
         useful.add((targetId, 1000000));
@@ -1152,11 +1165,21 @@ class const SoloBot(
     GameState state,
     PlayerSeat owner,
     CardInstance card,
-    EffectStep effect,
-  ) {
+    EffectStep effect, {
+    required bool staysRested,
+  }) {
     final power = state.effectivePower(owner, card, catalog);
     final cost = state.effectiveCost(card, catalog);
     var score = power + cost * 1200;
+    final loss = Hindrance(
+      state,
+      catalog,
+      owner,
+    ).lossOf(card, effect, staysRested: staysRested);
+    if (loss != null) {
+      // How strong the card is only decides between equal losses.
+      return loss + score ~/ 100;
+    }
     if (state.hasKeyword(card, .blocker, catalog)) {
       score += 3500;
     }
@@ -1176,9 +1199,6 @@ class const SoloBot(
     }
     if (state.hasKeyword(card, .rush, catalog)) {
       score += 1500;
-    }
-    if (effect is RestTargetEffect) {
-      score += card.rested ? -50000 : 2000;
     }
     if (effect is GrantKeywordEffect &&
         effect.keyword == .staysRested &&
@@ -3517,6 +3537,11 @@ class _TacticalCtx {
     }
     if (legal.length == 1) return legal.first;
     final fb = bot._chooseTargets(s, seat, p, legal);
+    // The look ahead values these the same for any card.
+    if (p.pendingEffect case GrantKeywordEffect(:final keyword)
+        when keyword.hinders && keyword != .staysRested) {
+      return fb;
+    }
     return _pick(s, _uniq([fb, ...legal], 8), _lowest, battle: false) ?? fb;
   }
 
