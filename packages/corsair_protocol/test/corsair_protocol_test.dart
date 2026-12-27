@@ -26,10 +26,7 @@ void main() {
   });
 
   test('CorsairConfigDto round-trips JSON cleanly', () {
-    const dto = CorsairConfigDto(
-      registrationMode: .open,
-      packVersion: '1.0.0',
-    );
+    const dto = CorsairConfigDto(registrationMode: .open, packVersion: '1.0.0');
     expect(CorsairConfigDto.fromJson(dto.toJson()), equals(dto));
   });
 

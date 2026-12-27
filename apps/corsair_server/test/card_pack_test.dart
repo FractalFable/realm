@@ -200,12 +200,14 @@ void main() {
       final server = await openCorsairServer(postgres, cardPack: _pack());
       final guest = server.openBrowser();
       Future<List<ApiErrorCode?>> refusals(TestBrowser browser) async => [
-        (await browser.call(getCardPack, const EmptyPayload()))
-            .errorOrNull
-            ?.code,
-        (await browser.call(checkBrandingAccess, const EmptyPayload()))
-            .errorOrNull
-            ?.code,
+        (await browser.call(
+          getCardPack,
+          const EmptyPayload(),
+        )).errorOrNull?.code,
+        (await browser.call(
+          checkBrandingAccess,
+          const EmptyPayload(),
+        )).errorOrNull?.code,
       ];
       expect(await refusals(guest), everyElement(ApiErrorCode.unauthorized));
 
