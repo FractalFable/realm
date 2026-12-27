@@ -13,6 +13,7 @@ import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
 import 'ability_labels.dart';
 import 'action_log_sheet.dart';
+import 'arrange_cards.dart';
 import 'card_art.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
@@ -2220,6 +2221,29 @@ class _PromptBanner extends StatelessWidget {
           pendingMultiTargets: pendingMultiTargets,
           onToggleMultiTarget: onToggleMultiTarget,
           onConfirmMultiTargets: onConfirmMultiTargets,
+        ),
+        final ArrangeCardsPrompt prompt => Column(
+          crossAxisAlignment: .stretch,
+          mainAxisSize: .min,
+          spacing: 8,
+          children: [
+            _PromptHeader(
+              title:
+                  '${prompt.owner == prompt.player ? 'Your' : "Opponent's"} '
+                  '${prompt.life ? catalog.words.life : 'Deck'}',
+              instructions: prompt.toBottom
+                  ? 'Order the cards, on the top or the bottom.'
+                  : 'Order the cards. The first is the top one.',
+            ),
+            ArrangeCards(
+              key: ValueKey(
+                'corsair_arrange_${active.projectedState.sequence}',
+              ),
+              prompt: prompt,
+              catalog: catalog,
+              onDone: (action) => unawaited(cubit.submitAction(action)),
+            ),
+          ],
         ),
         final SelectFromRevealedPrompt revealedPrompt =>
           _SelectRevealedPromptBody(prompt: revealedPrompt, catalog: catalog),

@@ -121,6 +121,22 @@ void main() {
       LearningIdea.changeLife,
       LearningIdea.drawAndTrash,
     });
+    const shown = CardAbility(
+      id: 'shown',
+      trigger: .onPlay,
+      effects: [
+        RevealTopDeckEffect(
+          filter: TargetFilter(owner: .self, zone: .deckTop),
+          effects: [TurnLifeEffect(faceUp: true)],
+        ),
+        ArrangeCardsEffect(count: 2),
+      ],
+    );
+    expect(learningIdeasOf(plainWith(shown)), {
+      LearningIdea.onPlay,
+      LearningIdea.searchDeck,
+      LearningIdea.changeLife,
+    });
     // Moving cards teaches something else for each way they go.
     for (final (owner, zone, to, idea)
         in <(TargetOwner, TargetZone, CardDestination, LearningIdea?)>[

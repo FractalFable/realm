@@ -86,6 +86,12 @@ class const SoloBot(
     MulliganPrompt() => _chooseMulligan(state, seat, legal),
     ConfirmAbilityPrompt(:final trigger) => _chooseToUse(state, seat, trigger),
     final ChooseOptionPrompt prompt => _chooseOption(state, seat, prompt),
+    final ArrangeCardsPrompt prompt => _chooseArrangement(
+      state,
+      seat,
+      prompt,
+      legal,
+    ),
     LifeTriggerPrompt(:final lifeCard) => _chooseLifeTrigger(
       state,
       seat,
@@ -183,6 +189,70 @@ class const SoloBot(
             sourceInstanceId: trigger.sourceInstanceId,
             allowInBattle: state.battle != null,
           ),
+    );
+  }
+
+  /// How much a player with [totalEnergy] wants to have [def] in hand.
+  static int _cardWorth(CardDefinition def, int totalEnergy) {
+    final cost = def.cost ?? 0;
+    var score = (def.power ?? 0) ~/ 10 + def.counter;
+    if (def.type == .character) {
+      score += 1000;
+    }
+    if (cost <= totalEnergy + 2) {
+      score += 1500;
+    }
+    if (def.counter >= 2000) {
+      score += 1200;
+    }
+    if (def.hasKeyword(.rush) ||
+        def.hasKeyword(.doubleAttack) ||
+        def.hasKeyword(.banish)) {
+      score += 1200;
+    }
+    if (def.hasKeyword(.blocker) || def.hasKeyword(.steadfast)) {
+      score += 900;
+    }
+    if (def.hasKeyword(.evasive)) {
+      score += 1000;
+    }
+    if (def.abilitiesFor(.onPlay).isNotEmpty) {
+      score += 800;
+    }
+    return score;
+  }
+
+  /// Puts good cards on top of a pile of [seat], and bad ones on top of one of
+  /// the opponent.
+  GameAction _chooseArrangement(
+    GameState state,
+    PlayerSeat seat,
+    ArrangeCardsPrompt prompt,
+    List<GameAction> legal,
+  ) {
+    final owner = state.boardOf(prompt.owner);
+    final energy = owner.totalEnergy - owner.energyDeck;
+    final worth = {
+      for (final card in prompt.cards)
+        if (catalog.require(card.cardId) case final def)
+          card.instanceId:
+              _cardWorth(def, energy) +
+              (prompt.life && def.abilitiesFor(.lifeTrigger).isNotEmpty
+                  ? 3000
+                  : 0),
+    };
+    int score(ArrangeCardsAction action) {
+      var sum = 0;
+      for (final (i, weight) in const [4, 2, 1].indexed) {
+        // An unknown card of the pile is an average one.
+        final value = worth[action.top.elementAtOrNull(i)] ?? 3000;
+        sum += value * weight;
+      }
+      return prompt.owner == seat ? sum : -sum;
+    }
+
+    return legal.whereType<ArrangeCardsAction>().reduce(
+      (a, b) => score(b) > score(a) ? b : a,
     );
   }
 
@@ -414,32 +484,7 @@ class const SoloBot(
       if (card == null) {
         continue;
       }
-      final def = catalog.require(card.cardId);
-      final cost = def.cost ?? 0;
-      var score = (def.power ?? 0) ~/ 10 + def.counter;
-      if (def.type == .character) {
-        score += 1000;
-      }
-      if (cost <= totalEnergy + 2) {
-        score += 1500;
-      }
-      if (def.counter >= 2000) {
-        score += 1200;
-      }
-      if (def.hasKeyword(.rush) ||
-          def.hasKeyword(.doubleAttack) ||
-          def.hasKeyword(.banish)) {
-        score += 1200;
-      }
-      if (def.hasKeyword(.blocker) || def.hasKeyword(.steadfast)) {
-        score += 900;
-      }
-      if (def.hasKeyword(.evasive)) {
-        score += 1000;
-      }
-      if (def.abilitiesFor(.onPlay).isNotEmpty) {
-        score += 800;
-      }
+      final score = _cardWorth(catalog.require(card.cardId), totalEnergy);
       if (score > bestScore) {
         bestScore = score;
         bestAction = action;
@@ -526,6 +571,8 @@ class const SoloBot(
       DrawCardsEffect() ||
       AddEnergyEffect() ||
       SearchTopDeckEffect() ||
+      RevealTopDeckEffect() ||
+      ArrangeCardsEffect() ||
       TrashTopLifeEffect() ||
       PlayCardEffect() ||
       SetEnergyActiveEffect() ||
@@ -1550,6 +1597,8 @@ class const SoloBot(
                 }
               case DrawCardsEffect() || SearchTopDeckEffect():
                 score += 1300;
+              case RevealTopDeckEffect() || ArrangeCardsEffect():
+                score += 500;
               case RestTargetEffect(:final target):
                 if (state.turnNumber >= catalog.rules.firstAttackTurn &&
                     _hasMatchingTarget(
@@ -1852,7 +1901,9 @@ class const SoloBot(
           if (targetOwner == .opponent && opp.life.isNotEmpty) {
             anyBeneficial = true;
           }
-        case SearchTopDeckEffect():
+        case SearchTopDeckEffect() ||
+            RevealTopDeckEffect() ||
+            ArrangeCardsEffect():
           if (board.deck.length > 3) {
             anyBeneficial = true;
           }
@@ -2245,6 +2296,7 @@ class _TacticalCtx {
     ChooseOptionPrompt() =>
       _pick(r, _uniq(legal, 8), _lowest, battle: false) ??
           bot._chooseOption(r, seat, p),
+    ArrangeCardsPrompt() => bot._chooseArrangement(r, seat, p, legal),
     LifeTriggerPrompt(:final lifeCard) => bot._chooseLifeTrigger(
       r,
       seat,
@@ -2456,6 +2508,13 @@ class _TacticalCtx {
           cur = step(cur, player, bot._chooseToUse(cur, player, trigger));
         case final ChooseOptionPrompt choice when _take():
           cur = step(cur, seat, bot._chooseOption(cur, seat, choice));
+        case final ArrangeCardsPrompt arrange when _take():
+          final all = engine.legalActions(cur, seat);
+          cur = step(
+            cur,
+            seat,
+            bot._chooseArrangement(cur, seat, arrange, all),
+          );
         case SelectTargetsPrompt(:final pendingEffect) when _take():
           more =
               pendingEffect is MoveCardsEffect ||

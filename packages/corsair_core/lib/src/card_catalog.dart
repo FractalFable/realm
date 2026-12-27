@@ -500,6 +500,7 @@ class CardDefinition {
       ],
       if (e is ChooseOneEffect)
         for (final option in e.options) ..._allSteps(option.effects),
+      if (e is RevealTopDeckEffect) ..._allSteps(e.effects),
       if (e is MayDoEffect) ...[
         ..._allSteps(e.effects),
         ..._allSteps(e.ifDone),
@@ -539,8 +540,16 @@ class CardDefinition {
                 CardDestination.deckTop,
                 CardDestination.deckBottom,
                 CardDestination.trash,
+                CardDestination.deckTopOrBottom,
               }.contains(rest) =>
         'searches in a way that is not possible.',
+      SearchTopDeckEffect(play: false, rested: true) =>
+        'can only have "rested" for cards that come into play.',
+      RevealTopDeckEffect(:final to?) when to.ends != null || to == .deckTop =>
+        'cannot move a revealed card there.',
+      ArrangeCardsEffect(life: false, :final owner) when owner != .self =>
+        "can only arrange its player's own deck.",
+      ArrangeCardsEffect(:final count?) when count < 1 => 'arranges no cards.',
       MoveCardsEffect(chosenId: _?) =>
         'has "chosenId", which only the engine sets.',
       MoveCardsEffect(:final faceUp, :final to) when faceUp && !to.isLife =>

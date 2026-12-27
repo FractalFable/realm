@@ -56,6 +56,12 @@ final _catalog = CardCatalog.fromManifest(
       },
       {..._card('PLAIN'), 'abilities': <Object?>[]},
       {..._card('LOOT'), 'abilities': <Object?>[]},
+      {
+        ..._card('GEM'),
+        'abilities': <Object?>[],
+        'counter': 2000,
+        'keywords': ['rush'],
+      },
       // Costs.
       _card(
         'TAKER',
@@ -145,6 +151,98 @@ final _catalog = CardCatalog.fromManifest(
           }),
         ],
       ),
+      // Looking at cards.
+      _card(
+        'SCOUT',
+        effects: [
+          {'kind': 'arrangeTopDeck', 'count': 3},
+          ..._draw,
+        ],
+      ),
+      _card(
+        'SEER',
+        effects: [
+          {'kind': 'arrangeTopLife', 'owner': 'any', 'count': 1},
+          ..._draw,
+        ],
+      ),
+      _card(
+        'SPY',
+        effects: [
+          {'kind': 'arrangeLife', 'owner': 'opponent'},
+        ],
+      ),
+      _card(
+        'GAMBLER',
+        effects: [
+          {
+            'kind': 'revealTopDeck',
+            'filter': {
+              ..._at('deckTop'),
+              'names': ['LOOT'],
+            },
+            'effects': [
+              {'kind': 'setEnergyActive', 'count': 1},
+            ],
+            'to': 'deckBottom',
+          },
+        ],
+      ),
+      _card(
+        'PROPHET',
+        effects: [
+          {
+            'kind': 'revealTopDeck',
+            'filter': _at('deckTop'),
+            'effects': [
+              {'kind': 'arrangeTopDeck', 'count': 2},
+            ],
+            'to': 'hand',
+          },
+        ],
+      ),
+      _card(
+        'DRAWER',
+        effects: [
+          {
+            'kind': 'revealTopDeck',
+            'filter': _at('deckTop'),
+            'effects': _draw,
+            'to': 'deckBottom',
+          },
+        ],
+      ),
+      _card(
+        'CAPTAIN',
+        effects: [
+          {
+            'kind': 'searchTopDeck',
+            'lookCount': 4,
+            'maxPicks': 2,
+            'filter': _at('deckTop'),
+            'to': 'play',
+            'rest': 'deckTopOrBottom',
+          },
+        ],
+      ),
+      _card(
+        'RECRUITER',
+        effects: [
+          {
+            'kind': 'searchTopDeck',
+            'lookCount': 3,
+            'filter': {
+              ..._at('deckTop'),
+              'names': ['LOOT'],
+            },
+            'to': 'play',
+            'rested': true,
+            'rest': 'deckTopOrBottom',
+            'reveal': true,
+          },
+          ..._draw,
+        ],
+      ),
       // Choices.
       _card(
         'TURNER',
@@ -213,6 +311,7 @@ GameState _state(
   int life = 4,
   int faceUp = 0,
   int deck = 10,
+  List<String> onDeck = const [],
   List<String> theirs = const [],
   List<String> theirTrash = const [],
 }) {
@@ -232,6 +331,11 @@ GameState _state(
     restedEnergy: 1,
     energyDeck: 4,
     deck: [
+      for (final id in onDeck)
+        CardInstance(
+          instanceId: '${seat.name}_${id.toLowerCase()}',
+          cardId: id,
+        ),
       for (var i = 0; i < deck; i++)
         CardInstance(instanceId: '${seat.name}_d$i', cardId: 'PLAIN'),
     ],
@@ -467,6 +571,188 @@ void main() {
     });
   });
 
+  group('looking at cards', () {
+    test('cards go back on top or to the bottom in any order', () {
+      final asked = _use(_state('SCOUT'));
+      expect(asked.p1.deck, hasLength(10));
+      expect(
+        projectGameState(asked, .p2).pendingPrompt,
+        isA<WaitingOnOpponentPrompt>(),
+      );
+      final seen = ProjectedGameState.fromJson(
+        projectGameState(asked, .p1).toJson(),
+      ).pendingPrompt;
+      final prompt = (seen! as VisiblePrompt).prompt as ArrangeCardsPrompt;
+      expect(_ids(prompt.cards), ['p1_d0', 'p1_d1', 'p1_d2']);
+      expect(
+        (prompt.owner, prompt.life, prompt.toBottom),
+        (PlayerSeat.p1, false, true),
+      );
+
+      final done = _do(
+        asked,
+        const ArrangeCardsAction(top: ['p1_d2', 'p1_d0'], bottom: ['p1_d1']),
+      );
+      expect(_ids(done.p1.hand), ['p1_d2']);
+      expect(done.p1.deck.first.instanceId, 'p1_d0');
+      expect(done.p1.deck.last.instanceId, 'p1_d1');
+
+      for (final wrong in const [
+        ArrangeCardsAction(top: ['p1_d0', 'p1_d1']),
+        ArrangeCardsAction(top: ['p1_d0', 'p1_d1', 'p1_d3']),
+        ArrangeCardsAction(top: ['p1_d0', 'p1_d1'], bottom: ['p1_d1']),
+      ]) {
+        final result = _engine.applyAction(asked, .p1, wrong);
+        expect(result.errorOrNull?.code, RuleErrorCode.invalidPromptResponse);
+      }
+    });
+
+    test('the player says whose Life they look at', () {
+      final asked = _use(_state('SEER', faceUp: 1));
+      expect(_choice(asked).labels, ['Your Life', "Opponent's Life", 'None']);
+      final done = _do(
+        _pick(asked, "Opponent's Life"),
+        const ArrangeCardsAction(top: [], bottom: ['p2_l0']),
+      );
+      expect(done.p2.life.last.instanceId, 'p2_l0');
+      expect(done.p2.lifeFaceUp, [false, false, false, true]);
+      expect(_pick(asked, 'None').p1.hand, hasLength(1));
+      // Without any Life, the rest still happens.
+      expect(_use(_state('SEER', life: 0)).p1.hand, hasLength(1));
+    });
+
+    test('a whole pile only changes its order', () {
+      final asked = _use(_state('SPY', life: 2));
+      final wrong = _engine.applyAction(
+        asked,
+        .p1,
+        const ArrangeCardsAction(top: ['p2_l0'], bottom: ['p2_l1']),
+      );
+      expect(wrong.errorOrNull, isNotNull);
+      final done = _do(
+        asked,
+        const ArrangeCardsAction(top: ['p2_l1', 'p2_l0']),
+      );
+      expect(_ids(done.p2.life), ['p2_l1', 'p2_l0']);
+    });
+
+    test('the top card is shown, and does its work only if it fits', () {
+      final fits = _use(_state('GAMBLER', onDeck: ['LOOT']));
+      expect(fits.p1.restedEnergy, 0);
+      expect(fits.p1.deck.last.instanceId, 'p1_loot');
+      expect(fits.log.any((e) => e.message.contains('revealed LOOT')), isTrue);
+      final not = _use(_state('GAMBLER'));
+      expect(not.p1.restedEnergy, 1);
+      expect(not.p1.deck.first.instanceId, 'p1_d0');
+      expect(not.log.any((e) => e.message.contains('revealed PLAIN')), isTrue);
+      expect(_use(_state('GAMBLER', deck: 0)).p1.restedEnergy, 1);
+    });
+
+    test('a found card comes into play rested, and the rest is arranged', () {
+      var next = _use(_state('RECRUITER', onDeck: ['LOOT']));
+      expect(
+        next.log.any((e) => e.message.contains('revealed LOOT, PLAIN, PLAIN')),
+        isTrue,
+      );
+      next = _do(
+        next,
+        const SelectRevealedCardAction(chosenInstanceId: 'p1_loot'),
+      );
+      final played = next.p1.characters.last;
+      expect((played.instanceId, played.rested), ('p1_loot', true));
+      next = _do(
+        next,
+        const ArrangeCardsAction(top: ['p1_d1'], bottom: ['p1_d0']),
+      );
+      expect(_ids(next.p1.hand), ['p1_d1']);
+      expect(next.p1.deck.last.instanceId, 'p1_d0');
+    });
+
+    test('a shown card is still moved after another question', () {
+      final asked = _use(_state('PROPHET'));
+      final done = _do(
+        asked,
+        const ArrangeCardsAction(top: ['p1_d1'], bottom: ['p1_d0']),
+      );
+      expect(_ids(done.p1.hand), ['p1_d0']);
+      expect(done.p1.deck.first.instanceId, 'p1_d1');
+    });
+
+    test('a shown card that was drawn stays in hand', () {
+      final done = _use(_state('DRAWER'));
+      expect(_ids(done.p1.hand), ['p1_d0']);
+      expect(done.p1.deck.last.instanceId, 'p1_d9');
+    });
+
+    test('the rest is arranged after all cards that come into play', () {
+      var next = _use(_state('CAPTAIN'));
+      next = _do(
+        next,
+        const SelectRevealedCardAction(chosenInstanceId: 'p1_d1'),
+      );
+      expect(next.pendingPrompt, isA<SelectFromRevealedPrompt>());
+      List<String> toArrange(GameState state) =>
+          _ids((state.pendingPrompt! as ArrangeCardsPrompt).cards);
+      final one = _do(next, const SelectRevealedCardAction());
+      expect(_ids(one.p1.characters), ['captain', 'p1_d1']);
+      expect(toArrange(one), ['p1_d0', 'p1_d2', 'p1_d3']);
+      final two = _do(
+        next,
+        const SelectRevealedCardAction(chosenInstanceId: 'p1_d3'),
+      );
+      expect(_ids(two.p1.characters), containsAll(['p1_d1', 'p1_d3']));
+      expect(toArrange(two), ['p1_d0', 'p1_d2']);
+    });
+
+    test('making room comes before the rest is arranged', () {
+      final state = _state('CAPTAIN');
+      final full = state.p1.copyWith(
+        characters: [
+          ...state.p1.characters,
+          for (var i = 0; i < 4; i++)
+            CardInstance(instanceId: 'full$i', cardId: 'PLAIN'),
+        ],
+      );
+      var next = _do(
+        _use(state.withBoard(.p1, full)),
+        const SelectRevealedCardAction(chosenInstanceId: 'p1_d0'),
+      );
+      if (next.pendingPrompt is SelectFromRevealedPrompt) {
+        next = _do(next, const SelectRevealedCardAction());
+      }
+      expect(next.pendingPrompt, isA<SelectTargetsPrompt>());
+      next = _choose(next, ['full0']);
+      expect(_ids(next.p1.characters), contains('p1_d0'));
+      expect(next.pendingPrompt, isA<ArrangeCardsPrompt>());
+      expect(next.p1.deck, hasLength(9));
+    });
+
+    test('the solo opponent keeps good cards for itself', () {
+      final bot = SoloBot(_catalog);
+      GameState play(GameState asked) {
+        var state = asked;
+        while (state.pendingPrompt != null) {
+          state = _do(state, bot.chooseAction(state, .p1));
+        }
+        return state;
+      }
+
+      final scouted = play(_use(_state('SCOUT', onDeck: ['PLAIN', 'GEM'])));
+      expect(scouted.p1.hand.single.cardId, 'GEM');
+      final state = _state('SPY', life: 2);
+      final theirs = state.p2.copyWith(
+        life: [
+          CardInstance(instanceId: 'gem', cardId: 'GEM'),
+          CardInstance(instanceId: 'plain', cardId: 'PLAIN'),
+        ],
+      );
+      final spied = play(_use(state.withBoard(.p2, theirs)));
+      expect(_ids(spied.p2.life), ['plain', 'gem']);
+      play(_use(_state('SEER')));
+      play(_use(_state('RECRUITER', onDeck: ['LOOT'])));
+    });
+  });
+
   group('choices', () {
     test('the opponent picks, and the ability goes on for its player', () {
       final asked = _use(_state('DEALER'));
@@ -548,6 +834,8 @@ void main() {
     }
     final action = GameAction.fromJson(const ChooseOptionAction(1).toJson());
     expect((action as ChooseOptionAction).index, 1);
+    const arranged = ArrangeCardsAction(top: ['a'], bottom: ['b']);
+    expect(GameAction.fromJson(arranged.toJson()).toJson(), arranged.toJson());
   });
 
   test('parts that make no sense are refused', () {
@@ -561,6 +849,19 @@ void main() {
       {'kind': 'turnLife', 'count': 0, 'faceUp': true},
       {'kind': 'turnLife', 'count': 1},
       {'kind': 'mayDo', 'effects': <Object?>[]},
+      {'kind': 'arrangeTopDeck', 'count': 0},
+      {'kind': 'arrangeTopDeck', 'count': 1, 'owner': 'opponent'},
+      {
+        'kind': 'revealTopDeck',
+        'filter': _at('deckTop'),
+        'to': 'deckTopOrBottom',
+      },
+      {
+        'kind': 'searchTopDeck',
+        'lookCount': 3,
+        'filter': _at('deckTop'),
+        'rested': true,
+      },
       {
         'kind': 'mayDo',
         'effects': [_move(_at('hand'), 'trash')],

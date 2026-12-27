@@ -510,6 +510,40 @@ final class SelectFromRevealedPrompt extends PendingPrompt {
   };
 }
 
+/// Player looks at the top [cards] of a pile, and puts each back on the top or
+/// the bottom. The cards stay on the pile meanwhile.
+@immutable
+final class const ArrangeCardsPrompt({
+  @override required final PlayerSeat player,
+  required final String sourceInstanceId,
+  required final String abilityId,
+
+  /// Whose pile it is.
+  required final PlayerSeat owner,
+
+  /// Whether it is their Life, not their deck.
+  required final bool life,
+
+  /// From the top.
+  required final List<CardInstance> cards,
+
+  /// Whether cards can go to the bottom.
+  required final bool toBottom,
+  final List<EffectStep> remainingEffects = const [],
+}) extends PendingPrompt {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'arrangeCards',
+    'player': player.name,
+    'sourceInstanceId': sourceInstanceId,
+    'abilityId': abilityId,
+    'owner': owner.name,
+    'life': life,
+    'cards': [for (final card in cards) card.toJson()],
+    'toBottom': toBottom,
+  };
+}
+
 /// Defender took Life damage from a card with a `[Trigger]` ability and chooses
 /// whether to activate the Trigger (then trash) or add the card to hand.
 @immutable

@@ -208,6 +208,39 @@ void main() {
       isA<ChooseOptionAction>().having((a) => a.index, 'index', 1),
     );
 
+    final [first, second, third, ...] = initial.p1.deck;
+    await show(
+      ArrangeCardsPrompt(
+        player: .p1,
+        sourceInstanceId: initial.p1.leader.instanceId,
+        abilityId: 'a',
+        owner: .p1,
+        life: false,
+        cards: [first, second, third],
+        toBottom: true,
+      ),
+    );
+    expect(find.text('Your Deck'), findsOneWidget);
+    // It fits on a phone, too.
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    await tester.pumpAndSettle();
+    for (final part in ['arrange_done', 'across_${first.instanceId}']) {
+      expect(_key('corsair_$part').hitTestable(), findsOneWidget);
+    }
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_earlier_${third.instanceId}'));
+    await tester.pump();
+    await tester.tap(_key('corsair_across_${first.instanceId}'));
+    await tester.pump();
+    await tester.tap(_key('corsair_arrange_done'));
+    await tester.pumpAndSettle();
+    final arranged =
+        repo.sentMessages.whereType<SubmitMatchActionMessage>().last.action
+            as ArrangeCardsAction;
+    expect(arranged.top, [third.instanceId, second.instanceId]);
+    expect(arranged.bottom, [first.instanceId]);
+
     await show(
       SelectTargetsPrompt(
         player: .p1,

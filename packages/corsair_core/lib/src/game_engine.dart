@@ -126,6 +126,10 @@ sealed class GameAction {
         ),
         'confirmAbility' => ConfirmAbilityAction(use: json['use']! as bool),
         'chooseOption' => ChooseOptionAction(json['index']! as int),
+        'arrangeCards' => ArrangeCardsAction(
+          top: _idsOf(json['top']),
+          bottom: _idsOf(json['bottom']),
+        ),
         'endMainPhase' => const EndMainPhaseAction(),
         'concede' => const ConcedeAction(),
         final other => throw ArgumentError.value(
@@ -300,6 +304,27 @@ final class const ConfirmAbilityAction({required final bool use})
 final class const ChooseOptionAction(final int index) extends GameAction {
   @override
   Map<String, Object?> toJson() => {'kind': 'chooseOption', 'index': index};
+}
+
+List<String> _idsOf(Object? raw) => [
+  for (final id in raw! as List<Object?>) id! as String,
+];
+
+/// Answers an [ArrangeCardsPrompt] with every card in one of the lists.
+@immutable
+final class const ArrangeCardsAction({
+  /// The cards for the top. The first is the top card.
+  required final List<String> top,
+
+  /// The cards for the bottom. The last is the bottom card.
+  final List<String> bottom = const [],
+}) extends GameAction {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'arrangeCards',
+    'top': top,
+    'bottom': bottom,
+  };
 }
 
 /// Ends the Main Phase and passes the turn to the opponent.
@@ -567,6 +592,7 @@ class const GameEngine(final CardCatalog catalog) {
         ChooseOptionPrompt(:final labels) => [
           for (var i = 0; i < labels.length; i++) ChooseOptionAction(i),
         ],
+        final ArrangeCardsPrompt prompt => _arrangements(prompt),
         SelectFromRevealedPrompt(:final eligibleInstanceIds) => [
           for (final id in eligibleInstanceIds)
             SelectRevealedCardAction(chosenInstanceId: id),
@@ -794,6 +820,8 @@ class const GameEngine(final CardCatalog catalog) {
             effects: [...options[index], ...remainingEffects],
           ),
         ),
+      (final ArrangeCardsPrompt p, final ArrangeCardsAction arranged) =>
+        _resolveArrange(state, p, arranged),
       (
         final SelectFromRevealedPrompt p,
         SelectRevealedCardAction(:final chosenInstanceId),
@@ -1009,6 +1037,88 @@ class const GameEngine(final CardCatalog catalog) {
     return EngineOk(next);
   }
 
+  /// Some of the many answers: every split of up to five cards into top and
+  /// bottom, and every card as the top one.
+  static List<ArrangeCardsAction> _arrangements(ArrangeCardsPrompt prompt) {
+    final ids = [for (final card in prompt.cards) card.instanceId];
+    final splits = !prompt.toBottom
+        ? 1
+        : ids.length <= 5
+        ? 1 << ids.length
+        : 2;
+    bool goesDown(int split, int i) =>
+        ids.length <= 5 ? split & (1 << i) != 0 : split == 1;
+    return [
+      for (var split = 0; split < splits; split++)
+        ArrangeCardsAction(
+          top: [
+            for (final (i, id) in ids.indexed)
+              if (!goesDown(split, i)) id,
+          ],
+          bottom: [
+            for (final (i, id) in ids.indexed)
+              if (goesDown(split, i)) id,
+          ],
+        ),
+      for (final id in ids.skip(1))
+        ArrangeCardsAction(top: [id, ...ids.where((other) => other != id)]),
+    ];
+  }
+
+  EngineResult<GameState> _resolveArrange(
+    GameState state,
+    ArrangeCardsPrompt prompt,
+    ArrangeCardsAction arranged,
+  ) {
+    final byId = {for (final card in prompt.cards) card.instanceId: card};
+    final ids = [...arranged.top, ...arranged.bottom];
+    if (ids.length != byId.length ||
+        ids.toSet().length != ids.length ||
+        !ids.every(byId.containsKey) ||
+        !prompt.toBottom && arranged.bottom.isNotEmpty) {
+      return const EngineErr(
+        RuleError(
+          code: .invalidPromptResponse,
+          message: 'Every card needs one place.',
+        ),
+      );
+    }
+    final board = state.boardOf(prompt.owner);
+    final pile = [
+      for (final id in arranged.top) byId[id]!,
+      ...(prompt.life ? board.life : board.deck).skip(prompt.cards.length),
+      for (final id in arranged.bottom) byId[id]!,
+    ];
+    final next = _appendLog(
+      _bumpSeq(state)
+          .copyWith(clearPrompt: true)
+          .withBoard(
+            prompt.owner,
+            prompt.life
+                ? board.copyWith(life: pile)
+                : board.copyWith(deck: pile),
+          ),
+      actor: prompt.player,
+      type: 'cardsArranged',
+      kind: 'ability',
+      message:
+          '${prompt.player.name.toUpperCase()} looked at ${ids.length} '
+          '${prompt.life ? 'Life' : 'deck'} '
+          'card${ids.length == 1 ? '' : 's'} of '
+          '${prompt.owner.name.toUpperCase()} and put '
+          '${arranged.bottom.length} at the bottom.',
+    );
+    return EngineOk(
+      _executeEffectQueue(
+        next,
+        controller: prompt.player,
+        sourceInstanceId: prompt.sourceInstanceId,
+        abilityId: prompt.abilityId,
+        effects: prompt.remainingEffects,
+      ),
+    );
+  }
+
   EngineResult<GameState> _resolveSelectRevealed(
     GameState state,
     PlayerSeat actor,
@@ -1039,7 +1149,11 @@ class const GameEngine(final CardCatalog catalog) {
     final search = prompt.search;
     final effects = [
       if (picked != null && search != null && search.play)
-        PlayCardEffect(target: search.filter, chosenId: picked.instanceId),
+        PlayCardEffect(
+          target: search.filter,
+          chosenId: picked.instanceId,
+          rested: search.rested,
+        ),
       ...prompt.remainingEffects,
     ];
     final coming = [?picked, ...board.hand]
@@ -1068,7 +1182,7 @@ class const GameEngine(final CardCatalog catalog) {
       board.copyWith(
         hand: picked == null ? board.hand : [...board.hand, picked],
         deck: [
-          if (to == .deckTop) ...rest,
+          if (to == .deckTop || to == .deckTopOrBottom) ...rest,
           ...board.deck,
           if (to == .deckBottom) ...rest,
         ],
@@ -1109,12 +1223,21 @@ class const GameEngine(final CardCatalog catalog) {
       return EngineOk(_deckOutLoss(next, actor));
     }
 
+    // The cards that it plays come before the rest finds its place.
+    final played = effects
+        .takeWhile((e) => e is PlayCardEffect && e.chosenId != null)
+        .length;
     next = _executeEffectQueue(
       next,
       controller: actor,
       sourceInstanceId: prompt.sourceInstanceId,
       abilityId: 'search',
-      effects: effects,
+      effects: [
+        ...effects.take(played),
+        if (to == .deckTopOrBottom && rest.isNotEmpty)
+          ArrangeCardsEffect(count: rest.length),
+        ...effects.skip(played),
+      ],
     );
     return EngineOk(next);
   }
@@ -2800,6 +2923,9 @@ class const GameEngine(final CardCatalog catalog) {
           }
           final revealed = b.deck.sublist(0, actual);
           final remDeck = b.deck.sublist(actual);
+          if (step.reveal) {
+            next = _logRevealed(next, controller, sourceInstanceId, revealed);
+          }
           final eligible = [
             for (final card in revealed)
               if ((!play || _canPutIntoPlay(next, controller, card)) &&
@@ -2826,6 +2952,84 @@ class const GameEngine(final CardCatalog catalog) {
                 ),
               );
           return next;
+        case RevealTopDeckEffect(:final filter, :final to, :final revealedId):
+          final b = next.boardOf(controller);
+          if (revealedId != null) {
+            final card = b.deck
+                .where((card) => card.instanceId == revealedId)
+                .firstOrNull;
+            if (card != null && to != null) {
+              next = next.withBoard(
+                controller,
+                _put(b.copyWith(deck: [...b.deck]..remove(card)), card, to),
+              );
+              if (_isDeckOut(next, controller)) {
+                return _deckOutLoss(next, controller);
+              }
+            }
+            continue;
+          }
+          final top = b.deck.firstOrNull;
+          if (top == null) {
+            continue;
+          }
+          next = _logRevealed(next, controller, sourceInstanceId, [top]);
+          if (next.matchesFilter(
+            controller,
+            top,
+            filter,
+            catalog,
+            sourceInstanceId: sourceInstanceId,
+          )) {
+            return resolve([
+              ...step.effects,
+              RevealTopDeckEffect(
+                filter: filter,
+                to: to,
+                revealedId: top.instanceId,
+              ),
+              ...remaining,
+            ]);
+          }
+        case ArrangeCardsEffect(:final count, :final life, :final owner):
+          List<CardInstance> pile(PlayerSeat seat) =>
+              life ? next.boardOf(seat).life : next.boardOf(seat).deck;
+          if (owner == .any) {
+            final name = life ? catalog.words.life : 'Deck';
+            final options = {
+              if (pile(controller).isNotEmpty)
+                'Your $name': [ArrangeCardsEffect(count: count, life: life)],
+              if (pile(controller.opponent).isNotEmpty)
+                "Opponent's $name": [
+                  ArrangeCardsEffect(
+                    count: count,
+                    life: life,
+                    owner: .opponent,
+                  ),
+                ],
+            };
+            if (options.isEmpty) {
+              continue;
+            }
+            return ask({...options, 'None': const []});
+          }
+          final seat = owner == .self ? controller : controller.opponent;
+          final cards = pile(seat).take(count ?? pile(seat).length).toList();
+          if (cards.isEmpty) {
+            continue;
+          }
+          return next.copyWith(
+            pendingPrompt: ArrangeCardsPrompt(
+              player: controller,
+              sourceInstanceId: sourceInstanceId,
+              abilityId: abilityId,
+              owner: seat,
+              life: life,
+              cards: cards,
+              toBottom: count != null,
+              remainingEffects: remaining,
+            ),
+          );
         case KoAllEffect(:final target):
           final targets = next.findTargets(
             controller,
@@ -3263,15 +3467,10 @@ class const GameEngine(final CardCatalog catalog) {
       );
     }
     if (effect is RevealFromHandEffect) {
-      return _appendLog(
-        state,
-        actor: controller,
-        type: 'cardsRevealed',
-        kind: 'ability',
-        message:
-            '${controller.name.toUpperCase()} revealed ${[for (final id in targetIds)
-              if (_findCard(state, id) case (_, final card)?) catalog.require(card.cardId).name].join(', ')}.',
-      );
+      return _logRevealed(state, controller, sourceInstanceId, [
+        for (final id in targetIds)
+          if (_findCard(state, id) case (_, final card)?) card,
+      ]);
     }
     if (effect is MoveCardsEffect) {
       final next = _moveCards(
@@ -3392,11 +3591,30 @@ class const GameEngine(final CardCatalog catalog) {
         case TurnLifeEffect():
         case ChooseOneEffect():
         case MayDoEffect():
+        case RevealTopDeckEffect():
+        case ArrangeCardsEffect():
           break;
       }
     }
     return next;
   }
+
+  /// Tells both players which cards [seat] shows them.
+  GameState _logRevealed(
+    GameState state,
+    PlayerSeat seat,
+    String sourceInstanceId,
+    List<CardInstance> cards,
+  ) => _appendLog(
+    state,
+    actor: seat,
+    type: 'cardsRevealed',
+    kind: 'ability',
+    sourceInstanceId: sourceInstanceId,
+    message:
+        '${seat.name.toUpperCase()} revealed '
+        '${[for (final c in cards) catalog.require(c.cardId).name].join(', ')}.',
+  );
 
   /// Whether [controller] could do [step] now: all of it if [fully], or else
   /// some of it. A card pack can only ask for [fully] with the effects that
@@ -3448,6 +3666,13 @@ class const GameEngine(final CardCatalog catalog) {
             .length,
         all ? own.life.length : count,
       ),
+      RevealTopDeckEffect() ||
+      SearchTopDeckEffect() ||
+      ArrangeCardsEffect(life: false) => own.deck.isNotEmpty,
+      ArrangeCardsEffect(:final owner) =>
+        owner != .opponent && own.life.isNotEmpty ||
+            owner != .self &&
+                state.boardOf(controller.opponent).life.isNotEmpty,
       _ => true,
     };
   }

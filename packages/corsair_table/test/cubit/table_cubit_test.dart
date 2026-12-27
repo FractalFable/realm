@@ -70,6 +70,10 @@ Future<void> _finishSetup(TableCubit cubit) async {
           );
         case SelectFromRevealedPrompt():
           await cubit.submitAction(const SelectRevealedCardAction());
+        case ArrangeCardsPrompt(:final cards):
+          await cubit.submitAction(
+            ArrangeCardsAction(top: [for (final c in cards) c.instanceId]),
+          );
         case ChooseOptionPrompt():
           await cubit.submitAction(const ChooseOptionAction(0));
         case ConfirmAbilityPrompt():

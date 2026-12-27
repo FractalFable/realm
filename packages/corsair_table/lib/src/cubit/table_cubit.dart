@@ -1073,6 +1073,9 @@ class TableCubit extends Cubit<TableState> {
         ChooseOptionPrompt(:final labels) => ChooseOptionAction(
           labels.length - 1,
         ),
+        ArrangeCardsPrompt(:final cards) => ArrangeCardsAction(
+          top: [for (final card in cards) card.instanceId],
+        ),
         SelectFromRevealedPrompt() => const SelectRevealedCardAction(),
         SelectTargetsPrompt(:final minTargets, :final candidateInstanceIds) =>
           SelectTargetsAction(

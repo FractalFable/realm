@@ -58,7 +58,8 @@ enum LearningIdea {
 }
 
 /// What a player has to understand to use [card], in the order of teaching.
-/// Empty for a plain card, which only has numbers.
+/// Empty for a plain card, which has only numbers or says all there is to
+/// know.
 ///
 /// Follows the abilities that the engine runs, not the printed text.
 Set<LearningIdea> learningIdeasOf(CardDefinition card) {
@@ -134,12 +135,13 @@ Iterable<LearningIdea> _ideasOfEffect(EffectStep effect) => switch (effect) {
     ...effects.expand(_ideasOfEffect),
     ...ifDone.expand(_ideasOfEffect),
   ],
+  RevealTopDeckEffect(:final effects) => effects.expand(_ideasOfEffect),
   _ => [?_ideaOfEffect(effect)],
 };
 
 /// `null` for effects that explain themselves, such as drawing a card.
 LearningIdea? _ideaOfEffect(EffectStep effect) => switch (effect) {
-  SearchTopDeckEffect() => .searchDeck,
+  SearchTopDeckEffect() || ArrangeCardsEffect(life: false) => .searchDeck,
   KoTargetEffect() || KoAllEffect() => .knockOut,
   RestTargetEffect() => .rest,
   BounceToHandEffect() || BottomDeckEffect() => .sendAway,
@@ -152,7 +154,8 @@ LearningIdea? _ideaOfEffect(EffectStep effect) => switch (effect) {
   PlayCardEffect() => .playForFree,
   MoveCardsEffect(to: CardDestination(isLife: true)) ||
   MoveCardsEffect(target: TargetFilter(zone: .life)) ||
-  TurnLifeEffect() => .changeLife,
+  TurnLifeEffect() ||
+  ArrangeCardsEffect() => .changeLife,
   MoveCardsEffect(target: TargetFilter(zone: .trash), to: .hand) => .fromTrash,
   MoveCardsEffect(
     target: TargetFilter(owner: .opponent || .any, zone: .character || .field),
