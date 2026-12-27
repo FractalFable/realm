@@ -43,7 +43,7 @@ class DeckList {
     leaderId: (json['leaderId']! as String).trim().toUpperCase(),
     mainDeck: [
       for (final raw in json['mainDeck']! as List<Object?>)
-        DeckEntry.fromJson(Map<String, Object?>.from(raw! as Map)),
+        DeckEntry.fromJson((raw! as Map).cast<String, Object?>()),
     ],
   );
 

@@ -269,6 +269,115 @@ void main() {
     }, 'must be at least 1');
   });
 
+  test('parse names every card that has something unknown or wrong', () {
+    Map<String, Object?> card(String id, Map<String, Object?> more) => {
+      'id': id,
+      'name': id,
+      'type': 'character',
+      'colors': ['red'],
+      'cost': 1,
+      'power': 1000,
+      ...more,
+    };
+    Map<String, Object?> ability(Map<String, Object?> target) => {
+      'abilities': [
+        {
+          'id': 'a',
+          'trigger': 'onPlay',
+          'effects': [
+            {
+              'kind': 'koTarget',
+              'target': {'owner': 'opponent', 'zone': 'character', ...target},
+            },
+          ],
+        },
+      ],
+    };
+    String messageOf(List<Object?> cards, [Map<String, Object?>? more]) {
+      try {
+        CardPackManifest.parse(
+          jsonEncode({
+            'packId': 'x',
+            'name': 'X',
+            'version': '1',
+            'cards': cards,
+            ...?more,
+          }),
+        );
+      } on FormatException catch (error) {
+        return error.message;
+      }
+      return '';
+    }
+
+    final good = card('GOOD', ability(const {'maxCost': 3}));
+    expect(messageOf([good]), isEmpty);
+    final message = messageOf([
+      card('TYPO', ability(const {'attribute': 'slash'})),
+      good,
+      card('CHEAP', const {'cost': '1'}),
+      card('ODD', ability(const {'zone': 'moon'})),
+      'nonsense',
+      card(
+        'EITHER',
+        ability(const {
+          'anyOf': [
+            {'maxCost': 3},
+            {'maxCots': 3},
+          ],
+        }),
+      ),
+    ]);
+    expect(message, contains('5 cards have a mistake.'));
+    expect(
+      message,
+      contains('"abilities.effects.target.anyOf.maxCots" of card "EITHER"'),
+    );
+    expect(
+      message,
+      contains(
+        '"abilities.effects.target.attribute" of card "TYPO" is not something '
+        'that this version knows.',
+      ),
+    );
+    expect(message, contains('card "CHEAP" has a wrong type'));
+    expect(message, contains('(in card "ODD", "zone")'));
+    expect(message, contains('card number 5 must be an object.'));
+    expect(message, isNot(contains('GOOD')));
+
+    final many = messageOf([
+      for (var i = 0; i < 25; i++) card('C$i', const {'luck': 7}),
+    ]);
+    expect(many, contains('25 cards have a mistake.'));
+    expect(many.split('\n'), hasLength(22));
+    expect(many, endsWith('And 5 more.'));
+
+    expect(
+      messageOf(
+        [good],
+        const {
+          'learning': [
+            {
+              'id': 'first',
+              'deck': {
+                'name': 'D',
+                'leaderId': 'GOOD',
+                'mainDeck': [
+                  {'cardId': 'GOOD', 'count': 2, 'cuont': 4},
+                ],
+              },
+            },
+          ],
+        },
+      ),
+      contains('cuont'),
+    );
+    expect(
+      messageOf([good], const {'motto': 'Ahoy'}),
+      contains('"motto" of the pack is not something that this version knows.'),
+    );
+  });
+
   test('parse also refuses decks that do not fit beside a voyage', () {
     String pack(int moths, List<String> pool) => jsonEncode(
       lanternPackJson({
