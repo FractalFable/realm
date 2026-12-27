@@ -668,7 +668,8 @@ class const GameEngine(final CardCatalog catalog) {
             : const <CardInstance>[]) {
       final def = catalog.require(card.cardId);
       final cost = state.effectiveCost(card, catalog);
-      if (board.activeEnergy < cost) {
+      if (board.activeEnergy < cost ||
+          !state.mayPlay(actor, card, catalog, fromHand: true)) {
         continue;
       }
       if (def.type == .event) {
@@ -1150,7 +1151,7 @@ class const GameEngine(final CardCatalog catalog) {
     final effects = [
       if (picked != null && search != null && search.play)
         PlayCardEffect(
-          target: search.filter,
+          target: const TargetFilter(owner: .self, zone: .deckTop),
           chosenId: picked.instanceId,
           rested: search.rested,
         ),
@@ -1170,7 +1171,13 @@ class const GameEngine(final CardCatalog catalog) {
         if (prompt.eligibleInstanceIds.contains(card.instanceId) &&
             (search == null ||
                 !search.play ||
-                _canPutIntoPlay(state, actor, card, others: coming)))
+                _canPutIntoPlay(
+                  state,
+                  actor,
+                  card,
+                  fromHand: false,
+                  others: coming,
+                )))
           card.instanceId,
     ];
     final goesOn =
@@ -1306,6 +1313,10 @@ class const GameEngine(final CardCatalog catalog) {
       for (final m in state.keywordModifiers)
         // That one lasts until the refresh in which it counts.
         if (m.keyword == .staysRested || lasts(m.duration, m.sourceSeat)) m,
+    ],
+    restrictions: [
+      for (final r in state.restrictions)
+        if (lasts(r.duration, r.sourceSeat)) r,
     ],
   );
 
@@ -1689,6 +1700,14 @@ class const GameEngine(final CardCatalog catalog) {
 
     final card = board.hand[handIdx];
     final def = catalog.require(card.cardId);
+    if (!state.mayPlay(actor, card, catalog, fromHand: true)) {
+      return EngineErr(
+        RuleError(
+          code: .abilityUnavailable,
+          message: 'An effect keeps you from playing ${def.name} now.',
+        ),
+      );
+    }
     final cost = state.effectiveCost(card, catalog);
     if (board.activeEnergy < cost) {
       return EngineErr(
@@ -2961,7 +2980,13 @@ class const GameEngine(final CardCatalog catalog) {
           }
           final eligible = [
             for (final card in revealed)
-              if ((!play || _canPutIntoPlay(next, controller, card)) &&
+              if ((!play ||
+                      _canPutIntoPlay(
+                        next,
+                        controller,
+                        card,
+                        fromHand: false,
+                      )) &&
                   next.matchesFilter(
                     controller,
                     card,
@@ -3111,12 +3136,17 @@ class const GameEngine(final CardCatalog catalog) {
             requiredTrait: requiredTrait,
             requiredColor: requiredColor,
           );
-          final candidates = next.findTargets(
-            controller,
-            filter,
-            catalog,
-            sourceInstanceId: sourceInstanceId,
-          );
+          final candidates = [
+            for (final id in next.findTargets(
+              controller,
+              filter,
+              catalog,
+              sourceInstanceId: sourceInstanceId,
+            ))
+              if (_findCard(next, id) case (_, final card)?
+                  when next.mayPlay(controller, card, catalog, fromHand: false))
+                id,
+          ];
           if (candidates.isEmpty) {
             continue;
           }
@@ -3266,6 +3296,26 @@ class const GameEngine(final CardCatalog catalog) {
           if (times > 0) {
             return resolve([step.counted(times), ...remaining]);
           }
+        case ForbidEffect(
+          :final what,
+          :final filter,
+          :final duration,
+          :final fromHand,
+        ):
+          next = next.copyWith(
+            restrictions: [
+              ...next.restrictions,
+              Restriction(
+                what: what,
+                filter: filter,
+                duration: duration,
+                sourceSeat: controller,
+                fromHand: fromHand,
+              ),
+            ],
+          );
+        case AlsoNamedEffect() || AnyNumberInDeckEffect():
+          break;
         case AtEndOfTurnEffect(:final effects):
           next = next.copyWith(
             atEndOfTurn: [
@@ -3407,7 +3457,24 @@ class const GameEngine(final CardCatalog catalog) {
           );
         case PlayCardEffect(:final chosenId?, :final rested):
           final card = _findCard(next, chosenId)?.$2;
-          if (card == null || _playable(next, controller, [chosenId]).isEmpty) {
+          final from = card == null
+              ? null
+              : _originOf(
+                  next,
+                  controller,
+                  card,
+                  step,
+                  sourceInstanceId,
+                  abilityId,
+                );
+          if (card == null ||
+              from == null ||
+              !_canPutIntoPlay(
+                next,
+                controller,
+                card,
+                fromHand: from == .hand,
+              )) {
             continue;
           }
           final characters = next.boardOf(controller).characters;
@@ -3433,13 +3500,7 @@ class const GameEngine(final CardCatalog catalog) {
             controller,
             card,
             rested: rested,
-            from: _isLifeTrigger(card, sourceInstanceId, abilityId)
-                ? .life
-                : step.target.zone == .deckTop
-                ? .deckTop
-                : next.boardOf(controller).hand.contains(card)
-                ? .hand
-                : .trash,
+            from: from,
           );
         case TargetedEffect(:final maxTargets):
           var candidates = _candidates(
@@ -3449,7 +3510,14 @@ class const GameEngine(final CardCatalog catalog) {
             sourceInstanceId,
           );
           if (step is PlayCardEffect) {
-            candidates = _playable(next, controller, candidates);
+            candidates = _playable(
+              next,
+              controller,
+              candidates,
+              step,
+              sourceInstanceId,
+              abilityId,
+            );
           }
           if (candidates.isEmpty) {
             continue;
@@ -3653,7 +3721,11 @@ class const GameEngine(final CardCatalog catalog) {
               ),
             ],
           );
-        case GrantKeywordEffect(:final keyword, :final duration):
+        case GrantKeywordEffect(
+          :final keyword,
+          :final duration,
+          :final against,
+        ):
           next = next.copyWith(
             keywordModifiers: [
               ...next.keywordModifiers,
@@ -3662,6 +3734,7 @@ class const GameEngine(final CardCatalog catalog) {
                 keyword: keyword,
                 duration: duration,
                 sourceSeat: controller,
+                against: against,
               ),
             ],
           );
@@ -3728,6 +3801,9 @@ class const GameEngine(final CardCatalog catalog) {
         case RevealTopDeckEffect():
         case ArrangeCardsEffect():
         case AtEndOfTurnEffect():
+        case ForbidEffect():
+        case AlsoNamedEffect():
+        case AnyNumberInDeckEffect():
           break;
       }
     }
@@ -3790,6 +3866,9 @@ class const GameEngine(final CardCatalog catalog) {
           state,
           controller,
           ids,
+          step,
+          sourceInstanceId,
+          null,
         ).length,
         final ids when step is RestTargetEffect && step.orEnergy =>
           ids.length +
@@ -4029,28 +4108,65 @@ class const GameEngine(final CardCatalog catalog) {
     GameState state,
     PlayerSeat controller,
     List<String> ids,
+    PlayCardEffect effect,
+    String sourceInstanceId,
+    String? abilityId,
   ) {
     return [
       for (final id in ids)
         if (_findCard(state, id) case (_, final card)?
-            when _canPutIntoPlay(state, controller, card))
+            when _canPutIntoPlay(
+              state,
+              controller,
+              card,
+              fromHand:
+                  _originOf(
+                    state,
+                    controller,
+                    card,
+                    effect,
+                    sourceInstanceId,
+                    abilityId,
+                  ) ==
+                  .hand,
+            ))
           id,
     ];
   }
+
+  /// Where [card] comes from if [effect] plays it. A search and a Life card
+  /// go through the hand, but do not come from there.
+  TargetZone _originOf(
+    GameState state,
+    PlayerSeat controller,
+    CardInstance card,
+    PlayCardEffect effect,
+    String sourceInstanceId,
+    String? abilityId,
+  ) => abilityId != null && _isLifeTrigger(card, sourceInstanceId, abilityId)
+      ? .life
+      : effect.target.zone == .deckTop
+      ? .deckTop
+      : state.boardOf(controller).hand.contains(card)
+      ? .hand
+      : .trash;
 
   bool _canPutIntoPlay(
     GameState state,
     PlayerSeat controller,
     CardInstance card, {
+    required bool fromHand,
     int others = 0,
-  }) => switch (catalog.require(card.cardId).type) {
-    .character =>
-      _rules.fullBoard == .replace ||
-          state.boardOf(controller).characters.length + others <
-              _rules.maxCharacters,
-    .stage => true,
-    .leader || .event => false,
-  };
+  }) =>
+      state.mayPlay(controller, card, catalog, fromHand: fromHand) &&
+      switch (catalog.require(card.cardId).type) {
+        .character =>
+          _rules.fullBoard == .replace ||
+              state.boardOf(controller).characters.length + others <
+                  _rules.maxCharacters,
+        .stage => true,
+        .leader || .event => false,
+      };
 
   GameState _playWithoutCost(
     GameState state,
@@ -4587,8 +4703,7 @@ class const GameEngine(final CardCatalog catalog) {
       final card = removal.leaving.contains(id)
           ? state.findInPlay(id)?.$2
           : null;
-      if (card == null ||
-          savedBy != null && state.hasKeyword(card, savedBy, catalog)) {
+      if (card == null || _isSaved(state, card, savedBy)) {
         continue;
       }
       final event = _Happening(
@@ -4803,6 +4918,13 @@ class const GameEngine(final CardCatalog catalog) {
 
   /// K.O.s multiple characters simultaneously, queuing their `onKO` triggers
   /// ordered by turn player first, then original board position.
+  bool _isSaved(GameState state, CardInstance card, CardKeyword? savedBy) =>
+      switch (savedBy) {
+        null => false,
+        .battleProof => state.isBattleProof(card, catalog),
+        _ => state.hasKeyword(card, savedBy, catalog),
+      };
+
   GameState _koCharactersBatch(
     GameState state,
     List<String> targetIds, {
@@ -4825,7 +4947,7 @@ class const GameEngine(final CardCatalog catalog) {
       if (def.type != .character) {
         continue;
       }
-      if (savedBy != null && state.hasKeyword(card, savedBy, catalog)) {
+      if (_isSaved(state, card, savedBy)) {
         continue;
       }
       victims.add((seat, _boardPosition(state, seat, id), card));

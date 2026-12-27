@@ -680,6 +680,19 @@ sealed class EffectStep {
           minTargets: _optInt(json, 'minTargets') ?? 0,
           allTargets: _optBool(json, 'allTargets'),
         ),
+        'forbidPlay' => ForbidEffect(
+          .play,
+          filter: TargetFilter.fromJson(_reqMap(json, 'filter')),
+          duration: ModifierDuration.fromName(_reqString(json, 'duration')),
+          fromHand: _optBool(json, 'fromHand'),
+        ),
+        'forbidBlock' => ForbidEffect(
+          .block,
+          filter: TargetFilter.fromJson(_reqMap(json, 'filter')),
+          duration: ModifierDuration.fromName(_reqString(json, 'duration')),
+        ),
+        'alsoNamed' => AlsoNamedEffect(_optStringList(json, 'names')),
+        'anyNumberInDeck' => const AnyNumberInDeckEffect(),
         'atEndOfTurn' => AtEndOfTurnEffect([
           for (final raw in _reqList(json, 'effects'))
             EffectStep.fromJson(_asMap(raw, 'effects')),
@@ -795,6 +808,10 @@ sealed class EffectStep {
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
           minTargets: _optInt(json, 'minTargets') ?? 0,
           allTargets: _optBool(json, 'allTargets'),
+          against: switch (json['against']) {
+            null => null,
+            final filter => TargetFilter.fromJson(_asMap(filter, 'against')),
+          },
         ),
         'returnFromTrash' => ReturnFromTrashEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
@@ -1227,6 +1244,48 @@ final class const SetBasePowerEffect({
   };
 }
 
+/// What a [ForbidEffect] is about.
+enum Forbidden { play, block }
+
+/// Keeps a player from doing something with the cards that match [filter],
+/// also with those that come later.
+@immutable
+final class const ForbidEffect(
+  final Forbidden what, {
+  required final TargetFilter filter,
+  required final ModifierDuration duration,
+
+  /// Whether cards from other places than the hand can still be played.
+  final bool fromHand = false,
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': switch (what) {
+      .play => 'forbidPlay',
+      .block => 'forbidBlock',
+    },
+    'filter': filter.toJson(),
+    'duration': duration.name,
+    if (fromHand) 'fromHand': true,
+  };
+}
+
+/// Gives the card more [names], everywhere and always. For an ability that is
+/// always on.
+@immutable
+final class const AlsoNamedEffect(final List<String> names) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'alsoNamed', 'names': names};
+}
+
+/// Lets a deck have as many copies of the card as fit. For an ability that is
+/// always on.
+@immutable
+final class const AnyNumberInDeckEffect() extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'anyNumberInDeck'};
+}
+
 /// Does [effects] at the end of this turn, after the abilities for that time.
 @immutable
 final class const AtEndOfTurnEffect(final List<EffectStep> effects)
@@ -1577,6 +1636,9 @@ final class const GrantKeywordEffect({
   @override final int maxTargets = 1,
   @override final int minTargets = 0,
   @override final bool allTargets = false,
+
+  /// Against which cards `battleProof` helps, if not against all.
+  final TargetFilter? against,
 }) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
@@ -1585,6 +1647,7 @@ final class const GrantKeywordEffect({
     'keyword': keyword.name,
     'duration': duration.name,
     ..._reach,
+    if (against != null) 'against': against!.toJson(),
   };
 }
 

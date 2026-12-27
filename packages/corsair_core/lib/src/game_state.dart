@@ -243,6 +243,40 @@ class const StatModifier({
   };
 }
 
+/// Something that a player may not do for a while.
+@immutable
+class const Restriction({
+  required final Forbidden what,
+
+  /// Whose cards, and which. The owner is as [sourceSeat] sees it.
+  required final TargetFilter filter,
+  required final ModifierDuration duration,
+  required final PlayerSeat sourceSeat,
+
+  /// Whether cards from other places than the hand can still be played.
+  final bool fromHand = false,
+}) {
+  /// Decodes a [Restriction] from JSON.
+  factory Restriction.fromJson(Map<String, Object?> json) => Restriction(
+    what: Forbidden.values.byName(json['what']! as String),
+    filter: TargetFilter.fromJson(
+      (json['filter']! as Map).cast<String, Object?>(),
+    ),
+    duration: ModifierDuration.fromName(json['duration']! as String),
+    sourceSeat: PlayerSeat.fromName(json['sourceSeat']! as String),
+    fromHand: json['fromHand'] as bool? ?? false,
+  );
+
+  /// Encodes this to JSON.
+  Map<String, Object?> toJson() => {
+    'what': what.name,
+    'filter': filter.toJson(),
+    'duration': duration.name,
+    'sourceSeat': sourceSeat.name,
+    if (fromHand) 'fromHand': true,
+  };
+}
+
 /// Temporary [CardKeyword] granted to a single card instance.
 @immutable
 class const KeywordModifier({
@@ -250,6 +284,9 @@ class const KeywordModifier({
   required final CardKeyword keyword,
   required final ModifierDuration duration,
   required final PlayerSeat sourceSeat,
+
+  /// Against which cards it helps, if not against all.
+  final TargetFilter? against,
 }) {
   /// Decodes a [KeywordModifier] from JSON.
   factory KeywordModifier.fromJson(Map<String, Object?> json) =>
@@ -258,6 +295,12 @@ class const KeywordModifier({
         keyword: CardKeyword.fromName(json['keyword']! as String),
         duration: ModifierDuration.fromName(json['duration']! as String),
         sourceSeat: PlayerSeat.fromName(json['sourceSeat']! as String),
+        against: switch (json['against']) {
+          final Map<Object?, Object?> filter => TargetFilter.fromJson(
+            filter.cast<String, Object?>(),
+          ),
+          _ => null,
+        },
       );
 
   /// Encodes this modifier to JSON.
@@ -266,6 +309,7 @@ class const KeywordModifier({
     'keyword': keyword.name,
     'duration': duration.name,
     'sourceSeat': sourceSeat.name,
+    if (against != null) 'against': against!.toJson(),
   };
 }
 
@@ -593,6 +637,7 @@ abstract interface class MatchView {
   List<StatModifier> get powerModifiers;
   List<StatModifier> get costModifiers;
   List<KeywordModifier> get keywordModifiers;
+  List<Restriction> get restrictions;
   BoardView boardOf(PlayerSeat seat);
 }
 
@@ -951,6 +996,7 @@ class GameState implements MatchView {
     List<StatModifier> powerModifiers = const [],
     List<StatModifier> costModifiers = const [],
     List<KeywordModifier> keywordModifiers = const [],
+    List<Restriction> restrictions = const [],
     this.pendingPrompt,
     List<PendingTrigger> pendingTriggers = const [],
     List<PendingRemoval> pendingRemovals = const [],
@@ -962,6 +1008,7 @@ class GameState implements MatchView {
   }) : powerModifiers = _freeze(powerModifiers),
        costModifiers = _freeze(costModifiers),
        keywordModifiers = _freeze(keywordModifiers),
+       restrictions = _freeze(restrictions),
        pendingTriggers = _freeze(pendingTriggers),
        pendingRemovals = _freeze(pendingRemovals),
        atEndOfTurn = _freeze(atEndOfTurn),
@@ -1009,6 +1056,10 @@ class GameState implements MatchView {
   /// Active temporary keyword modifiers.
   @override
   final List<KeywordModifier> keywordModifiers;
+
+  /// What players may not do with some of their cards at the moment.
+  @override
+  final List<Restriction> restrictions;
 
   /// Interactive choice blocking normal phase actions until resolved.
   final PendingPrompt? pendingPrompt;
@@ -1062,6 +1113,7 @@ class GameState implements MatchView {
     List<StatModifier>? powerModifiers,
     List<StatModifier>? costModifiers,
     List<KeywordModifier>? keywordModifiers,
+    List<Restriction>? restrictions,
     PendingPrompt? pendingPrompt,
     bool clearPrompt = false,
     List<PendingTrigger>? pendingTriggers,
@@ -1086,6 +1138,7 @@ class GameState implements MatchView {
     powerModifiers: powerModifiers ?? this.powerModifiers,
     costModifiers: costModifiers ?? this.costModifiers,
     keywordModifiers: keywordModifiers ?? this.keywordModifiers,
+    restrictions: restrictions ?? this.restrictions,
     pendingPrompt: clearPrompt ? null : (pendingPrompt ?? this.pendingPrompt),
     pendingTriggers: pendingTriggers ?? this.pendingTriggers,
     pendingRemovals: pendingRemovals ?? this.pendingRemovals,

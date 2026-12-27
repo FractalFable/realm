@@ -12,6 +12,9 @@ class _Continuous {
   final cost = <String, int>{};
   final keywords = <String, Set<CardKeyword>>{};
 
+  /// Against which cards some are battle proof, as which player sees them.
+  final battleProof = <String, List<(PlayerSeat, TargetFilter)>>{};
+
   static final none = _Continuous();
 }
 
@@ -62,12 +65,70 @@ extension MatchRules on MatchView {
     _Continuous continuous,
   ) {
     for (final mod in keywordModifiers) {
-      if (mod.targetInstanceId == card.instanceId && mod.keyword == keyword) {
+      if (mod.targetInstanceId == card.instanceId &&
+          mod.keyword == keyword &&
+          mod.against == null) {
         return true;
       }
     }
     return continuous.keywords[card.instanceId]?.contains(keyword) ?? false;
   }
+
+  /// Whether [card] is not K.O.'d in the battle that is going on.
+  bool isBattleProof(CardInstance card, CardCatalog catalog) {
+    final continuous = _continuous(catalog);
+    if (_hasKeyword(card, .battleProof, catalog, continuous)) {
+      return true;
+    }
+    final foeId = card.instanceId == battle?.attackerInstanceId
+        ? battle?.targetInstanceId
+        : battle?.attackerInstanceId;
+    final foe = foeId == null ? null : findInPlay(foeId);
+    return foe != null &&
+        [
+          for (final mod in keywordModifiers)
+            if (mod.targetInstanceId == card.instanceId)
+              if (mod.against case final against?) (mod.sourceSeat, against),
+          ...?continuous.battleProof[card.instanceId],
+        ].any((one) => _isMeant(one.$1, one.$2, foe.$1, foe.$2, catalog));
+  }
+
+  /// Whether [filter] of [controller] means [card] of [owner], wherever the
+  /// card is.
+  bool _isMeant(
+    PlayerSeat controller,
+    TargetFilter filter,
+    PlayerSeat owner,
+    CardInstance card,
+    CardCatalog catalog,
+  ) =>
+      switch (filter.owner) {
+        .self => owner == controller,
+        .opponent => owner != controller,
+        .any => true,
+      } &&
+      _matches(
+        owner,
+        card,
+        filter,
+        catalog,
+        _continuous(catalog),
+        '',
+        controller,
+      );
+
+  /// Whether nothing keeps [seat] from playing [card].
+  bool mayPlay(
+    PlayerSeat seat,
+    CardInstance card,
+    CardCatalog catalog, {
+    required bool fromHand,
+  }) => !restrictions.any(
+    (r) =>
+        r.what == .play &&
+        (fromHand || !r.fromHand) &&
+        _isMeant(r.sourceSeat, r.filter, seat, card, catalog),
+  );
 
   /// Whether [card], in play, could declare an attack in this turn.
   bool canAttack(CardInstance card, CardCatalog catalog) =>
@@ -119,7 +180,15 @@ extension MatchRules on MatchView {
       !card.rested &&
       hasKeyword(card, .blocker, catalog) &&
       !hasKeyword(card, .cannotBlock, catalog) &&
-      !hasKeyword(card, .cannotBeRested, catalog);
+      !hasKeyword(card, .cannotBeRested, catalog) &&
+      switch (findInPlay(card.instanceId)) {
+        (final owner, _) => !restrictions.any(
+          (r) =>
+              r.what == .block &&
+              _isMeant(r.sourceSeat, r.filter, owner, card, catalog),
+        ),
+        null => true,
+      };
 
   /// Whether a keyword keeps [card] of [owner] from what [effect] of
   /// [controller] would do to it.
@@ -143,7 +212,8 @@ extension MatchRules on MatchView {
   /// The keywords that effects give to [card] at the moment.
   Set<CardKeyword> grantedKeywords(CardInstance card, CardCatalog catalog) => {
     for (final mod in keywordModifiers)
-      if (mod.targetInstanceId == card.instanceId) mod.keyword,
+      if (mod.targetInstanceId == card.instanceId && mod.against == null)
+        mod.keyword,
     ...?_continuous(catalog).keywords[card.instanceId],
   };
 
@@ -340,8 +410,9 @@ extension MatchRules on MatchView {
             !def.traits.contains(filter.requiredTrait) ||
         filter.anyTraits.isNotEmpty &&
             !def.traits.any(filter.anyTraits.contains) ||
-        filter.names.isNotEmpty && !filter.names.contains(def.name) ||
-        filter.excludedNames.contains(def.name) ||
+        filter.names.isNotEmpty && !def.names.any(filter.names.contains) ||
+        filter.excludedNames.isNotEmpty &&
+            def.names.any(filter.excludedNames.contains) ||
         filter.requiredAttribute != null &&
             !def.attributes.contains(filter.requiredAttribute) ||
         filter.hasLifeTrigger != null &&
@@ -592,6 +663,8 @@ extension MatchRules on MatchView {
               result.basePower[id] = max(result.basePower[id] ?? power, power);
             case ModifyCostEffect(:final delta):
               result.cost[id] = (result.cost[id] ?? 0) + delta;
+            case GrantKeywordEffect(:final against?):
+              (result.battleProof[id] ??= []).add((seat, against));
             case GrantKeywordEffect(:final keyword):
               (result.keywords[id] ??= {}).add(keyword);
             default:
