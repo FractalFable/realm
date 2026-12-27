@@ -260,7 +260,7 @@ class DeckCardTile extends StatelessWidget {
           identifier: '${keyPrefix}_remove_${card.id}',
           child: RealmIconButton(
             key: ValueKey('${keyPrefix}_remove_${card.id}'),
-            tooltip: 'Remove ${card.name}',
+            tooltip: 'Remove ${card.nameWithId}',
             onPressed: count > 0 ? onRemove : null,
             icon: const Icon(RealmIcons.minusCircle),
           ),
@@ -278,7 +278,7 @@ class DeckCardTile extends StatelessWidget {
           identifier: '${keyPrefix}_add_${card.id}',
           child: RealmIconButton(
             key: ValueKey('${keyPrefix}_add_${card.id}'),
-            tooltip: 'Add ${card.name}',
+            tooltip: 'Add ${card.nameWithId}',
             onPressed: onAdd,
             icon: const Icon(RealmIcons.plusCircle),
           ),

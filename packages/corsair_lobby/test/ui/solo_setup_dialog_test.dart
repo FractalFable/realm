@@ -98,7 +98,7 @@ void main() {
 
       expect(summary.deckName, deck.name);
       expect(summary.leaderId, deck.leaderId);
-      expect(summary.leaderName, leader.name);
+      expect(summary.leaderName, leader.nameWithId);
       expect(summary.leaderLife, leader.life);
       expect(summary.leaderPower, leader.power);
       expect(summary.leaderColors, [

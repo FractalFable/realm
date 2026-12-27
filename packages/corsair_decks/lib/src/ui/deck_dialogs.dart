@@ -297,7 +297,7 @@ class _StarterDeckCard extends StatelessWidget {
                         ),
                         if (leader != null)
                           Text(
-                            '${leader.name} · ${words.life} ${leader.life ?? 0} · '
+                            '${leader.nameWithId} · ${words.life} ${leader.life ?? 0} · '
                             'Power ${leader.power ?? 0}',
                             style: texts.tiny.copyWith(color: colors.inkSoft),
                             maxLines: 1,

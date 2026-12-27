@@ -199,7 +199,7 @@ class BoardCardTile extends StatelessWidget {
     final foregroundColor = selected ? colors.onBrandSoft : colors.ink;
 
     final semanticsParts = <String>[
-      definition.name,
+      definition.nameWithId,
       words.cardType(definition.type).toLowerCase(),
       if (cost != null)
         if (costModified)
@@ -223,7 +223,6 @@ class BoardCardTile extends StatelessWidget {
       if (rested) 'rested',
       if (inBattle) 'in battle',
       ?cue?.semantics,
-      definition.id,
     ];
 
     return Semantics(

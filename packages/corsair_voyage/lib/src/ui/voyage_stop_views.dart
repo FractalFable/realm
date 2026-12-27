@@ -425,7 +425,8 @@ class VoyageOverView extends _StopView {
         ),
       ),
       Text(
-        'You won ${counted(run.wins, 'fight')} with ${engine.leaderIn(run).name} '
+        'You won ${counted(run.wins, 'fight')} with '
+        '${engine.leaderIn(run).nameWithId} '
         '${hasWon ? 'and beat every boss.' : 'and came as far as sea '
                   '${run.sea}.'} '
         'Have a last look at your deck, or set out again.',

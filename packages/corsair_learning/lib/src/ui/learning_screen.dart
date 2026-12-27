@@ -128,7 +128,7 @@ class _Overview extends StatelessWidget {
     final won = state.isFinished ? steps : state.progress.stepsWon;
     return LearningSection(
       icon: RealmIcons.compass,
-      title: '${state.plan.leader.name} (${colorsOf(state.plan.leader)})',
+      title: '${state.plan.leader.nameWithId}, ${colorsOf(state.plan.leader)}',
       children: [
         Text(
           state.isFinished
@@ -214,11 +214,7 @@ class _Deck extends StatelessWidget {
             spacing: 12,
             children: [
               Text('${entry.count} ×', style: context.texts.label),
-              Expanded(
-                child: Text(
-                  cardLabel(state.plan, catalog.require(entry.cardId)),
-                ),
-              ),
+              Expanded(child: Text(catalog.require(entry.cardId).nameWithId)),
             ],
           ),
         if (state.isDeckComplete)

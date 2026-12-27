@@ -356,9 +356,9 @@ void main() {
           ),
           isSemantics(
             label:
-                'Example Sentinel, character, cost 2 (base 4), '
+                'Example Sentinel (TEST-SEM), character, cost 2 (base 4), '
                 'power 7000 (base 5000), +2 Mana, counter 1000, trigger, '
-                'Blocker, granted Rush, rested, in battle, TEST-SEM',
+                'Blocker, granted Rush, rested, in battle',
             isButton: true,
             hasSelectedState: true,
             isSelected: true,
@@ -380,8 +380,8 @@ void main() {
           tester.getSemantics(find.bySemanticsLabel(RegExp('Example Scout'))),
           isSemantics(
             label:
-                'Example Scout, character, cost 4, power 5000, counter 1000, '
-                'Blocker, TEST-001',
+                'Example Scout (TEST-001), character, cost 4, power 5000, '
+                'counter 1000, Blocker',
             isButton: true,
             hasSelectedState: false,
             hasTapAction: true,

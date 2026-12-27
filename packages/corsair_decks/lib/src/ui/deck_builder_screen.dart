@@ -799,6 +799,7 @@ class _DeckEntryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final label = card?.name ?? entry.cardId;
+    final what = card?.nameWithId ?? entry.cardId;
     final subtitle = card == null
         ? 'Unknown card'
         : '${card!.id} • Cost ${card!.cost ?? 0} • ${words.cardType(card!.type)}';
@@ -839,7 +840,7 @@ class _DeckEntryRow extends StatelessWidget {
             ),
             RealmIconButton(
               key: ValueKey('corsair_decks_deck_remove_${entry.cardId}'),
-              tooltip: 'Remove one $label',
+              tooltip: 'Remove one $what',
               onPressed: onRemove,
               icon: const Icon(RealmIcons.remove),
             ),
@@ -853,7 +854,7 @@ class _DeckEntryRow extends StatelessWidget {
             ),
             RealmIconButton(
               key: ValueKey('corsair_decks_deck_add_${entry.cardId}'),
-              tooltip: 'Add one $label',
+              tooltip: 'Add one $what',
               onPressed: card != null ? onAdd : null,
               icon: const Icon(RealmIcons.add),
             ),

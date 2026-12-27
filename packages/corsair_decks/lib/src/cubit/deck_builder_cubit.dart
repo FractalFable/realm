@@ -236,7 +236,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         emit(
           ready.copyWith(
             statusMessage: () =>
-                '"${card.name}" cannot be the ${catalog.words.leader}.',
+                '${card.nameWithId} cannot be the ${catalog.words.leader}.',
           ),
         );
         return;
@@ -298,7 +298,8 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         emit(
           ready.copyWith(
             statusMessage: () =>
-                "${card.name} does not match ${leader.name}'s color.",
+                '${card.nameWithId} does not match the color of '
+                '${leader.nameWithId}.',
           ),
         );
         return;
@@ -308,7 +309,8 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         emit(
           ready.copyWith(
             statusMessage: () =>
-                '${leader.name} does not allow ${card.name} in its deck.',
+                '${leader.nameWithId} does not allow ${card.nameWithId} in its '
+                'deck.',
           ),
         );
         return;

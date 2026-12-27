@@ -147,7 +147,10 @@ void main() {
       expect(ready().filteredPool(cards).map((c) => c.id), ['MILLER']);
       cubit.addCard('STRAY');
       expect(ready().totalMainDeckCards, 0);
-      expect(ready().statusMessage, 'PURIST does not allow STRAY in its deck.');
+      expect(
+        ready().statusMessage,
+        'PURIST (PURIST) does not allow STRAY (STRAY) in its deck.',
+      );
       cubit.addCard('MILLER');
       expect(ready().totalMainDeckCards, 1);
     });

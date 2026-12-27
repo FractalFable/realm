@@ -257,7 +257,7 @@ class DeckLabel extends StatelessWidget {
           TextSpan(
             text: leader == null
                 ? '${words.leader} ${deck.leaderId}'
-                : '${leader.name} • ${colors.map(soloColorLabel).join(' / ')}',
+                : '${leader.nameWithId} • ${colors.map(soloColorLabel).join(' / ')}',
             style: context.texts.small,
           ),
         ],

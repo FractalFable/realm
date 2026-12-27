@@ -369,6 +369,7 @@ class _CardRow extends StatelessWidget {
     final texts = context.texts;
     final (:cardId, :card, :copies) = entry;
     final name = card?.name ?? cardId;
+    final what = card?.nameWithId ?? cardId;
 
     Widget button(String action, String label, VoidCallback onPressed) =>
         Semantics(
@@ -376,7 +377,7 @@ class _CardRow extends StatelessWidget {
           child: RealmButton.quiet(
             key: ValueKey('corsair_lists_${action}_${kind.key}_$cardId'),
             onPressed: onPressed,
-            child: Text(label, semanticsLabel: '$label, $name'),
+            child: Text(label, semanticsLabel: '$label, $what'),
           ),
         );
     void got(int n) => unawaited(
@@ -416,7 +417,7 @@ class _CardRow extends StatelessWidget {
         ],
         CopiesStepper(
           name: 'corsair_lists_${kind.key}_$cardId',
-          what: '${kind.what} of $name',
+          what: '${kind.what} of $what',
           copies: copies,
           onStep: (n) => unawaited(kind.step(cubit, cardId, n)),
         ),

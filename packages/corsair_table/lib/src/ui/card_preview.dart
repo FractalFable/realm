@@ -61,7 +61,7 @@ class const CardPreview({
       spacing: 4,
       children: [
         Text(
-          definition.name,
+          definition.nameWithId,
           maxLines: 2,
           overflow: .ellipsis,
           style: texts.name,

@@ -613,14 +613,16 @@ void main() {
         expect(
           find.descendant(
             of: _key('corsair_block_p1_blocker'),
-            matching: find.text('Block: Shielded Cutlass (2000)'),
+            matching: find.text(
+              'Block: Shielded Cutlass (EX01-010), 2000 power',
+            ),
           ),
           findsOneWidget,
         );
         expect(
           find.descendant(
             of: _key('corsair_block_p1_granted'),
-            matching: find.text('Block: Dusk Reaver (6000)'),
+            matching: find.text('Block: Dusk Reaver (EX01-061), 6000 power'),
           ),
           findsOneWidget,
         );
@@ -961,7 +963,10 @@ void main() {
       show(restedEnergy: 1);
       await pumpTable(tester, cubit);
       await tapKey(tester, 'corsair_card_stage');
-      expect(hint('Test Harbor selected — use its ability'), findsOneWidget);
+      expect(
+        hint('Test Harbor (TEST-STAGE) selected — use its'),
+        findsOneWidget,
+      );
 
       // A Stage never attacks, so a tap on the opponent sends nothing.
       await tapKey(tester, 'corsair_card_${base.p2.leader.instanceId}');
@@ -1046,7 +1051,8 @@ void main() {
           find.descendant(
             of: _key('corsair_center_hint_banner'),
             matching: find.textContaining(
-              'Attack with Captain Vael, Crimson Vanguard (5000)',
+              'Attack with Captain Vael, Crimson Vanguard (EX01-001), 5000'
+              ' power',
             ),
           ),
           findsOneWidget,
@@ -1079,7 +1085,7 @@ void main() {
         expect(
           find.descendant(
             of: _key('corsair_center_hint_banner'),
-            matching: find.textContaining('(6000)'),
+            matching: find.textContaining('6000 power'),
           ),
           findsOneWidget,
         );

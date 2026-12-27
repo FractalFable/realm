@@ -132,7 +132,7 @@ SoloOpponentSummary summarizeSoloOpponentDeck(
     stageCount: stageCount,
     triggerCount: triggerCount,
     counterCardCount: counterCardCount,
-    leaderName: leader?.name,
+    leaderName: leader?.nameWithId,
     leaderLife: leader?.life,
     leaderPower: leader?.power,
     leaderColors: List.unmodifiable(leaderColors),

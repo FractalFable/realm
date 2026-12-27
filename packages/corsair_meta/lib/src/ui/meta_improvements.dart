@@ -190,10 +190,10 @@ class _Improvement extends StatelessWidget {
           for (final MapEntry(key: card, value: copies) in changes)
             Text(
               '${copies > 0 ? '+' : '−'}${copies.abs()} '
-              '${catalog.require(card).name}',
+              '${catalog.require(card).nameWithId}',
               semanticsLabel:
                   '${copies.abs()} ${copies > 0 ? 'more' : 'fewer'}: '
-                  '${catalog.require(card).name}',
+                  '${catalog.require(card).nameWithId}',
               style: context.texts.label.copyWith(
                 color: copies > 0 ? context.colors.leaf : context.colors.danger,
               ),

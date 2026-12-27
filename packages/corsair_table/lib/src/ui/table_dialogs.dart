@@ -382,7 +382,7 @@ Future<String?> showReplaceCharacterDialog(
                             ),
                           )
                         : null,
-                    title: Text(def?.name ?? character.cardId),
+                    title: Text(def?.nameWithId ?? character.cardId),
                     subtitle: Text(
                       _replaceCharacterSubtitle(character, def, words: words),
                     ),

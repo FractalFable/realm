@@ -133,7 +133,6 @@ void main() {
       [for (var i = 0; i < 2; i++) stepTitle(plan, plan.growingSteps + i)],
       ['Upgrade: Twin (EX02-003)', 'Upgrade: Twin (EX02-016)'],
     );
-    expect(cardLabel(plan, cards.require('EX02-017')), isNot(contains('(')));
   });
 
   testWidgets('choosing a Leader shows the first step and its match', (

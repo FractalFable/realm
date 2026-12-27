@@ -287,7 +287,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('No better build found.'), findsOneWidget);
-    expect(find.text('+4 ${catalog.require('EX01-013').name}'), findsOneWidget);
+    expect(
+      find.text('+4 ${catalog.require('EX01-013').nameWithId}'),
+      findsOneWidget,
+    );
     expect(key('corsair_meta_save_blue'), findsNothing);
   });
 

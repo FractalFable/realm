@@ -684,7 +684,7 @@ class CardDetailSheet extends StatelessWidget {
             scopesRoute: true,
             namesRoute: true,
             explicitChildNodes: true,
-            label: card.name,
+            label: card.nameWithId,
             child: RealmCard(
               margin: const EdgeInsets.all(16),
               child: CardDetailSheet(

@@ -140,7 +140,7 @@ void main() {
           expect(
             find.descendant(
               of: _key('corsair_trigger_chip_0'),
-              matching: find.text('$p1LeaderName · When Attacking'),
+              matching: find.text('$p1LeaderName (EX01-001) · When Attacking'),
             ),
             findsOneWidget,
           );
@@ -507,8 +507,8 @@ void main() {
       tester.getSemantics(find.bySemanticsLabel(RegExp('Example Defender'))),
       isSemantics(
         label:
-            'Example Defender, character, cost 2, power 3000, counter 1000, '
-            'Blocker, TEST-001',
+            'Example Defender (TEST-001), character, cost 2, power 3000, '
+            'counter 1000, Blocker',
         isButton: true,
         hasTapAction: true,
         hasLongPressAction: true,
