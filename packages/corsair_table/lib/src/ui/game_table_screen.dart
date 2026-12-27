@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
-import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -17,6 +16,7 @@ import 'arrange_cards.dart';
 import 'card_art.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
+import 'reactions.dart';
 import 'table_dialogs.dart';
 import 'table_effects.dart';
 import 'table_zones.dart';
@@ -842,33 +842,19 @@ class _TopBar extends StatelessWidget {
         ),
     ];
     final actions = <Widget>[
-      if (isOnline && projected.viewer.seat != null)
-        Semantics(
-          identifier: 'corsair_emote_picker_button',
-          child: RealmMenuButton<MatchEmote>(
-            key: const ValueKey('corsair_emote_picker_button'),
-            tooltip: 'Send emote',
-            icon: const Icon(RealmIcons.smiley),
-            onSelected: active.reconnecting
-                ? null
-                : (emote) =>
-                      unawaited(context.read<TableCubit>().sendEmote(emote)),
-            options: [
-              for (final emote in MatchEmote.values)
-                RealmOption<MatchEmote>(
-                  key: ValueKey('corsair_emote_option_${emote.name}'),
-                  value: emote,
-                  child: Text(_emoteLabel(emote)),
-                ),
-            ],
-          ),
+      if (active.hasReactions)
+        ReactionButton(
+          onSelected: active.reconnecting || active.emoteCoolingDown
+              ? null
+              : (emote) =>
+                    unawaited(context.read<TableCubit>().sendEmote(emote)),
         ),
       if (isOnline && !compact)
         Semantics(
           identifier: 'corsair_mute_emotes_button',
           child: RealmIconButton(
             key: const ValueKey('corsair_mute_emotes_button'),
-            tooltip: active.emotesMuted ? 'Unmute emotes' : 'Mute emotes',
+            tooltip: active.emotesMuted ? 'Show reactions' : 'Hide reactions',
             icon: Icon(
               active.emotesMuted
                   ? RealmIcons.chatSlash
@@ -912,7 +898,7 @@ class _TopBar extends StatelessWidget {
                   identifier: 'corsair_mute_emotes_button',
                   value: context.read<TableCubit>().toggleMuteEmotes,
                   child: Text(
-                    active.emotesMuted ? 'Unmute emotes' : 'Mute emotes',
+                    active.emotesMuted ? 'Show reactions' : 'Hide reactions',
                   ),
                 ),
               if (active.isPlaying)
@@ -1141,46 +1127,6 @@ class _ReconnectingBanner extends StatelessWidget {
   }
 }
 
-class _EmotePill extends StatelessWidget {
-  const _EmotePill({required this.seat, required this.emote});
-
-  final PlayerSeat seat;
-  final MatchEmote emote;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Semantics(
-      liveRegion: true,
-      child: DecoratedBox(
-        key: ValueKey('corsair_emote_pill_${seat.name}'),
-        decoration: BoxDecoration(
-          color: colors.night,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          child: Text(
-            _emoteLabel(emote),
-            style: context.texts.small.copyWith(
-              color: colors.onNight,
-              fontWeight: .w700,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-String _emoteLabel(MatchEmote emote) => switch (emote) {
-  .gg => 'GG',
-  .nicePlay => 'Nice play!',
-  .wellPlayed => 'Well played!',
-  .thinking => 'Thinking…',
-  .oops => 'Oops!',
-};
-
 class _ErrorBanner extends StatelessWidget {
   const _ErrorBanner({required this.message, required this.onDismiss});
 
@@ -1385,11 +1331,17 @@ class _BoardZoneSection extends StatelessWidget {
       ),
       child: boardRows,
     );
+    Widget withReaction(Widget child) => ReactionBubbleArea(
+      seat: seat,
+      handle: handle,
+      reaction: active.emotes[seat],
+      isBottom: isBottom,
+      child: child,
+    );
     if (!isBottom || !active.allows(.play, catalog)) {
-      return _withEmoteOverlay(context, zoneBox);
+      return withReaction(zoneBox);
     }
-    return _withEmoteOverlay(
-      context,
+    return withReaction(
       DragTarget<TableDragPayload>(
         key: const ValueKey('corsair_own_board_drop_zone'),
         onWillAcceptWithDetails: (d) => d.data is HandCardDrag,
@@ -1416,38 +1368,6 @@ class _BoardZoneSection extends StatelessWidget {
                 child: zoneBox,
               ),
       ),
-    );
-  }
-
-  Widget _withEmoteOverlay(BuildContext context, Widget child) {
-    final seatEmote = active.activeEmote?.seat == board.seat
-        ? active.activeEmote
-        : null;
-    final dur = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 180);
-    return Stack(
-      clipBehavior: .none,
-      children: [
-        child,
-        Positioned(
-          top: 4,
-          left: 0,
-          right: 0,
-          child: IgnorePointer(
-            child: Align(
-              alignment: .topCenter,
-              child: AnimatedOpacity(
-                opacity: seatEmote == null ? 0 : 1,
-                duration: dur,
-                child: seatEmote == null
-                    ? const SizedBox.shrink()
-                    : _EmotePill(seat: board.seat, emote: seatEmote.emote),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 

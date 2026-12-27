@@ -127,6 +127,19 @@
       ]
     },
     {
+      "name": "solo_reactions",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_emote_picker_button",
+        "--tap",
+        "corsair_emote_option_nicePlay",
+        "--expect",
+        "Solo Bot: Thanks!"
+      ]
+    },
+    {
       "name": "deck_stats_and_formats",
       "args": [
         "--tap",

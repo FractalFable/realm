@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,6 +74,7 @@ void main() {
         catalog: catalog,
         onlineRepository: repo,
         reconnectDelay: (_) => backoffGate.future,
+        emoteCooldown: Duration.zero,
       );
       addTearDown(cubit.close);
 
@@ -106,6 +108,7 @@ void main() {
         ),
       );
 
+      await pumpEventQueue();
       repo.sendError = Exception('Emote rate limited');
       await cubit.sendEmote(.oops);
       expect(
@@ -183,11 +186,9 @@ void main() {
           const MatchEmoteMessage(seat: .p2, emote: .thinking, sentAtMs: 1000),
         );
         await pumpEventQueue();
-        expect((cubit.state as TableActive).activeEmote, (
-          seat: PlayerSeat.p2,
-          emote: MatchEmote.thinking,
-          sentAtMs: 1000,
-        ));
+        expect((cubit.state as TableActive).emotes, {
+          PlayerSeat.p2: (emote: MatchEmote.thinking, sentAtMs: 1000),
+        });
 
         // Snapshot preserves active emote while unmuted.
         repo.emit(
@@ -199,12 +200,12 @@ void main() {
         );
         await pumpEventQueue();
         expect(
-          (cubit.state as TableActive).activeEmote?.emote,
+          (cubit.state as TableActive).emotes[PlayerSeat.p2]?.emote,
           MatchEmote.thinking,
         );
 
         await Future<void>.delayed(const Duration(milliseconds: 70));
-        expect((cubit.state as TableActive).activeEmote, isNull);
+        expect((cubit.state as TableActive).emotes, isEmpty);
 
         // Muting clears active emote immediately and suppresses incoming ones.
         repo.emit(
@@ -217,23 +218,112 @@ void main() {
         await pumpEventQueue();
         cubit.toggleMuteEmotes();
         expect((cubit.state as TableActive).emotesMuted, isTrue);
-        expect((cubit.state as TableActive).activeEmote, isNull);
+        expect((cubit.state as TableActive).emotes, isEmpty);
 
         repo.emit(
           const MatchEmoteMessage(seat: .p2, emote: .oops, sentAtMs: 3000),
         );
         await pumpEventQueue();
-        expect((cubit.state as TableActive).activeEmote, isNull);
+        expect((cubit.state as TableActive).emotes, isEmpty);
 
-        // Unmuting restores display of new emotes.
-        cubit.toggleMuteEmotes();
+        // The opponent sees the viewer's own, so the viewer does, too.
         repo.emit(
-          const MatchEmoteMessage(seat: .p1, emote: .gg, sentAtMs: 4000),
+          const MatchEmoteMessage(seat: .p1, emote: .wow, sentAtMs: 3500),
         );
         await pumpEventQueue();
-        expect((cubit.state as TableActive).activeEmote?.emote, MatchEmote.gg);
+        expect((cubit.state as TableActive).emotes.keys, [PlayerSeat.p1]);
+
+        // Unmuting restores display of new emotes, next to those of the viewer.
+        cubit.toggleMuteEmotes();
+        repo.emit(
+          const MatchEmoteMessage(seat: .p2, emote: .gg, sentAtMs: 4000),
+        );
+        await pumpEventQueue();
+        expect(
+          (cubit.state as TableActive).emotes.map(
+            (k, v) => MapEntry(k, v.emote),
+          ),
+          {PlayerSeat.p1: MatchEmote.wow, PlayerSeat.p2: MatchEmote.gg},
+        );
       },
     );
+
+    testWidgets('waits between two, counted from when the server had it', (
+      tester,
+    ) async {
+      final repo = FakeMatchSessionRepository();
+      final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+      await cubit.joinOnlineMatch(matchId: 'online-em');
+      final snapshot = MatchSnapshotMessage(
+        state: p1Snapshot,
+        p1Handle: 'Captain',
+        p2Handle: 'Rival',
+      );
+      repo.emit(snapshot);
+      await tester.pump();
+      bool waits() => (cubit.state as TableActive).emoteCoolingDown;
+
+      await cubit.sendEmote(.hello);
+      await cubit.sendEmote(.wow);
+      expect(repo.sentMessages, hasLength(1));
+      await tester.pump(const Duration(seconds: 1));
+      repo
+        ..emit(const MatchEmoteMessage(seat: .p1, emote: .hello, sentAtMs: 1))
+        ..emit(snapshot);
+      await tester.pump();
+      await tester.pump(MatchEmote.cooldown - const Duration(seconds: 1));
+      expect(waits(), isTrue);
+      await tester.pump(const Duration(seconds: 1));
+      expect(waits(), isFalse);
+
+      // What was not sent does not count.
+      repo.sendError = Exception('gone');
+      await cubit.sendEmote(.wow);
+      expect(waits(), isFalse);
+      addTearDown(cubit.close);
+      addTearDown(repo.dispose);
+    });
+
+    testWidgets('the bot answers, but not after the match was left', (
+      tester,
+    ) async {
+      final cubit = TableCubit(catalog: catalog);
+      Future<void> start() =>
+          cubit.startSoloBot(playerDeck: buildStarterDeck(.red), seed: 2);
+      Map<PlayerSeat, MatchEmote> shown() => {
+        for (final MapEntry(:key, :value)
+            in (cubit.state as TableActive).emotes.entries)
+          key: value.emote,
+      };
+      await start();
+      await cubit.sendEmote(.nicePlay);
+      expect(shown(), {PlayerSeat.p1: MatchEmote.nicePlay});
+      await tester.pump(cubit.botEmoteDelay);
+      expect(shown(), {
+        PlayerSeat.p1: MatchEmote.nicePlay,
+        PlayerSeat.p2: MatchEmote.thanks,
+      });
+      await tester.pump(cubit.emoteDisplayDuration);
+      expect(shown(), isEmpty);
+
+      // It has no answer to this one.
+      await cubit.sendEmote(.oops);
+      await tester.pump(cubit.botEmoteDelay);
+      expect(shown(), {PlayerSeat.p1: MatchEmote.oops});
+      await tester.pump(MatchEmote.cooldown);
+
+      await cubit.sendEmote(.hello);
+      await start();
+      expect((cubit.state as TableActive).emoteCoolingDown, isFalse);
+      await tester.pump(cubit.botEmoteDelay);
+      expect(shown(), isEmpty);
+
+      // Nobody is there to read them.
+      await cubit.startGoldfish(playerDeck: buildStarterDeck(.red));
+      await cubit.sendEmote(.hello);
+      expect(shown(), isEmpty);
+      addTearDown(cubit.close);
+    });
   });
 
   group('GameTableScreen preset emotes UI', () {
@@ -325,8 +415,21 @@ void main() {
                 MatchEmote.nicePlay,
               ),
             );
+            // The button waits, and the keyboard still works on the table.
+            expect(
+              tester
+                  .widget<RealmMenuButton<MatchEmote>>(pickerFinder)
+                  .onSelected,
+              isNull,
+            );
+            await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+            await tester.pumpAndSettle();
+            expect(find.byType(ActionLogSheet), findsOneWidget);
+            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            await tester.pumpAndSettle();
+            expect(find.byType(ActionLogSheet), findsNothing);
 
-            // Incoming emote renders floating pill above sender seat and clears after ~3s.
+            // Incoming emote renders speech bubble on the sender's side and clears after ~3s.
             repo.emit(
               const MatchEmoteMessage(
                 seat: .p2,
@@ -368,16 +471,17 @@ void main() {
 
             // Mute clears active pill immediately and suppresses future ones.
             repo.emit(
-              const MatchEmoteMessage(seat: .p1, emote: .gg, sentAtMs: 6000),
+              const MatchEmoteMessage(seat: .p2, emote: .gg, sentAtMs: 6000),
             );
             await tester.pump();
             await tester.pump();
-            expect(find.text('GG'), findsOneWidget);
+            expect(find.text('Good game!'), findsOneWidget);
+            expect(find.bySemanticsLabel('Rival: Good game!'), findsOneWidget);
 
             await tester.tap(muteFinder);
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 250));
-            expect(find.text('GG'), findsNothing);
+            expect(find.text('Good game!'), findsNothing);
 
             repo.emit(
               const MatchEmoteMessage(seat: .p2, emote: .oops, sentAtMs: 7000),
@@ -468,5 +572,74 @@ void main() {
       expect(picker.onSelected, isNull);
       expect(tester.takeException(), isNull);
     });
+
+    for (final (size, textScale) in const [
+      (Size(320, 640), 2.0),
+      (Size(390, 844), 2.0),
+      (Size(844, 390), 1.0),
+      (Size(1280, 800), 2.0),
+    ]) {
+      testWidgets('both bubbles fit at $size with text x$textScale', (
+        tester,
+      ) async {
+        final repo = FakeMatchSessionRepository();
+        addTearDown(repo.dispose);
+        final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+        addTearDown(cubit.close);
+        await cubit.joinOnlineMatch(matchId: 'online-em');
+        repo.emit(
+          MatchSnapshotMessage(
+            state: p1Snapshot,
+            p1Handle: 'Captain',
+            p2Handle: 'Rival',
+          ),
+        );
+        await tester.pump();
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          RealmApp(
+            title: 'Example Realm',
+            branding: VenueBranding(
+              name: 'Example Venue',
+              primaryColorArgb: 0xFF6B2D5C,
+            ),
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                textScaler: TextScaler.linear(textScale),
+              ),
+              child: BlocProvider.value(
+                value: cubit,
+                child: const GameTableScreen(),
+              ),
+            ),
+          ),
+        );
+        repo
+          ..emit(
+            const MatchEmoteMessage(seat: .p1, emote: .wellPlayed, sentAtMs: 1),
+          )
+          ..emit(
+            const MatchEmoteMessage(seat: .p2, emote: .goodLuck, sentAtMs: 2),
+          );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final own = tester.getRect(
+          find.byKey(const ValueKey('corsair_emote_pill_p1')),
+        );
+        final theirs = tester.getRect(
+          find.byKey(const ValueKey('corsair_emote_pill_p2')),
+        );
+        expect(theirs.bottom, lessThanOrEqualTo(own.top));
+        expect(own.left, greaterThanOrEqualTo(0));
+        expect(own.right, lessThanOrEqualTo(size.width));
+        expect(own.bottom, lessThanOrEqualTo(size.height));
+        expect(theirs.top, greaterThanOrEqualTo(0));
+        await tester.pump(MatchEmote.cooldown);
+        await tester.pump(const Duration(milliseconds: 300));
+      });
+    }
   });
 }

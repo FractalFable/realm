@@ -1,12 +1,12 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
-import 'package:meta/meta.dart';
+import 'package:flutter/foundation.dart';
 
 /// Play mode active on the game table.
 enum TableMode { soloBot, goldfish, online, replay }
 
-/// Transient preset emote displayed above a player seat.
-typedef ActiveEmote = ({PlayerSeat seat, MatchEmote emote, int sentAtMs});
+/// A reaction that a player has just sent.
+typedef ActiveEmote = ({MatchEmote emote, int sentAtMs});
 
 /// UI state emitted by `TableCubit`.
 @immutable
@@ -46,8 +46,15 @@ final class const TableActive({
   final bool opponentConnected = true,
   final bool reconnecting = false,
   final int? opponentReconnectDeadlineMs,
-  final ActiveEmote? activeEmote,
+
+  /// The reactions being shown, by who sent them.
+  final Map<PlayerSeat, ActiveEmote> emotes = const {},
+
+  /// Whether the reactions of others are hidden.
   final bool emotesMuted = false,
+
+  /// Whether the viewer has to wait before the next reaction.
+  final bool emoteCoolingDown = false,
   final String? selectedHandInstanceId,
   final String? selectedAttackerInstanceId,
   final bool attachingEnergy = false,
@@ -91,6 +98,11 @@ final class const TableActive({
       projectedState.viewer.seat != null &&
       !projectedState.isGameOver;
 
+  /// Whether there is somebody to whom the viewer can send reactions.
+  bool get hasReactions =>
+      projectedState.viewer.seat != null &&
+      (mode == .online || mode == .soloBot);
+
   /// Whether the viewer can currently submit gameplay actions.
   bool get isInteractive => isPlaying && !opponentActing;
 
@@ -126,9 +138,9 @@ final class const TableActive({
     bool? reconnecting,
     int? opponentReconnectDeadlineMs,
     bool clearOpponentReconnectDeadline = false,
-    ActiveEmote? activeEmote,
-    bool clearActiveEmote = false,
+    Map<PlayerSeat, ActiveEmote>? emotes,
     bool? emotesMuted,
+    bool? emoteCoolingDown,
     String? selectedHandInstanceId,
     bool clearSelectedHand = false,
     String? selectedAttackerInstanceId,
@@ -153,8 +165,9 @@ final class const TableActive({
     opponentReconnectDeadlineMs: clearOpponentReconnectDeadline
         ? null
         : (opponentReconnectDeadlineMs ?? this.opponentReconnectDeadlineMs),
-    activeEmote: clearActiveEmote ? null : (activeEmote ?? this.activeEmote),
+    emotes: emotes ?? this.emotes,
     emotesMuted: emotesMuted ?? this.emotesMuted,
+    emoteCoolingDown: emoteCoolingDown ?? this.emoteCoolingDown,
     selectedHandInstanceId: clearSelectedHand
         ? null
         : (selectedHandInstanceId ?? this.selectedHandInstanceId),
@@ -183,8 +196,9 @@ final class const TableActive({
           other.opponentConnected == opponentConnected &&
           other.reconnecting == reconnecting &&
           other.opponentReconnectDeadlineMs == opponentReconnectDeadlineMs &&
-          other.activeEmote == activeEmote &&
+          mapEquals(other.emotes, emotes) &&
           other.emotesMuted == emotesMuted &&
+          other.emoteCoolingDown == emoteCoolingDown &&
           other.selectedHandInstanceId == selectedHandInstanceId &&
           other.selectedAttackerInstanceId == selectedAttackerInstanceId &&
           other.attachingEnergy == attachingEnergy &&
@@ -206,8 +220,12 @@ final class const TableActive({
     opponentConnected,
     reconnecting,
     opponentReconnectDeadlineMs,
-    activeEmote,
-    emotesMuted,
+    Object.hash(
+      emotes[PlayerSeat.p1],
+      emotes[PlayerSeat.p2],
+      emotesMuted,
+      emoteCoolingDown,
+    ),
     selectedHandInstanceId,
     selectedAttackerInstanceId,
     attachingEnergy,

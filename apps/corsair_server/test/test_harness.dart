@@ -108,7 +108,7 @@ Future<RunningCorsairServer> openCorsairServer(
   String name = 'Corsair',
   int primaryColorArgb = 0xFF1D4ED8,
   Duration disconnectGrace = const Duration(seconds: 90),
-  Duration emoteCooldown = const Duration(seconds: 2),
+  Duration emoteCooldown = MatchEmote.cooldown,
   int maxInboundBytes = 16 * 1024,
   int maxMessagesPerWindow = 60,
   Duration rateLimitWindow = const Duration(seconds: 5),
