@@ -43,11 +43,16 @@ class const CardPreview({
     final texts = context.texts;
     final PreviewedCard(:definition, :words, :power, :cost, :grantedKeywords) =
         card;
-    // The picture has what is printed on it.
+    final printed = definition.changes?.before ?? definition;
+    final nowCost = cost ?? definition.cost;
+    final nowPower = power ?? definition.power;
     final changes = [
-      if (cost != null && cost != definition.cost) 'Cost $cost',
-      if (power != null && power != definition.power) 'Power $power',
-      for (final keyword in grantedKeywords.difference(definition.keywords))
+      if (nowCost != null && nowCost != printed.cost) 'Cost $nowCost',
+      if (nowPower != null && nowPower != printed.power) 'Power $nowPower',
+      for (final keyword in {
+        ...definition.keywords,
+        ...grantedKeywords,
+      }.difference(printed.keywords))
         '+${cardKeywordLabel(keyword, words)}',
     ];
     final art = switch (artWidth) {
@@ -55,6 +60,9 @@ class const CardPreview({
         definition: definition,
         words: words,
         width: width,
+        cost: cost,
+        power: power,
+        grantedKeywords: grantedKeywords,
       ),
       null => null,
     };

@@ -172,6 +172,17 @@ CardDefinition upgradedCard(CardDefinition card, List<CardUpgrade> upgrades) {
     abilities: abilities,
     imagePath: card.imagePath,
     setCode: card.setCode,
+    changes: CardChanges(
+      before: card,
+      names: [
+        for (final upgrade in upgrades)
+          if (upgrade.abilities.isNotEmpty ||
+              upgrade.replacesAbilities ||
+              upgrade.replacedText != null)
+            upgrade.name,
+      ],
+      pictured: card.changes?.pictured,
+    ),
   );
 }
 

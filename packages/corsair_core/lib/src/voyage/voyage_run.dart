@@ -23,7 +23,11 @@ sealed class VoyageStop {
         ),
         'harbor' => const AtHarbor(),
         'encounter' => AtEncounter(json['id']! as String),
-        'news' => AfterEncounter(_texts(json['news'])),
+        'news' => AfterEncounter(
+          _texts(json['news']),
+          // Older runs do not have them.
+          cards: _texts(json['cards'] ?? const <Object?>[]),
+        ),
         'over' => VoyageOver(hasWon: json['hasWon']! as bool),
         final other => throw FormatException('Not a stop: $other'),
       };
@@ -132,13 +136,20 @@ final class AtEncounter extends VoyageStop {
 
 /// Reads what came of an encounter.
 final class AfterEncounter extends VoyageStop {
-  const AfterEncounter(this.news);
+  const AfterEncounter(this.news, {this.cards = const []});
 
   /// What the player won and lost, a sentence each.
   final List<String> news;
 
+  /// The cards that joined the deck or got better.
+  final List<String> cards;
+
   @override
-  Map<String, Object?> toJson() => {'kind': 'news', 'news': news};
+  Map<String, Object?> toJson() => {
+    'kind': 'news',
+    'news': news,
+    if (cards.isNotEmpty) 'cards': cards,
+  };
 }
 
 /// Has beaten the last boss, or lost the last life.

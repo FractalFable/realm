@@ -164,22 +164,16 @@ class BoardCardTile extends StatelessWidget {
     final colors = context.colors;
     final rested = instance?.rested ?? false;
     final attachedEnergy = instance?.attachedEnergy ?? 0;
-    final power = definition.type == .stage
-        ? null
-        : effectivePower ?? definition.power;
-    final cost = effectiveCost ?? definition.cost;
-    final costModified =
-        cost != null && definition.cost != null && cost != definition.cost;
-    final powerModified =
-        power != null && definition.power != null && power != definition.power;
-    final counterModified = !inPlay && counter != definition.counter;
-    final hasTrigger =
-        definition.triggerText.isNotEmpty ||
-        definition.abilities.any((a) => a.trigger == .lifeTrigger);
-    final uniqueGranted = [
-      for (final keyword in grantedKeywords)
-        if (!definition.keywords.contains(keyword)) keyword,
-    ];
+    final marks = _Marks(
+      definition: definition,
+      cost: effectiveCost,
+      power: effectivePower,
+      counter: counter,
+      grantedKeywords: grantedKeywords,
+      attachedEnergy: attachedEnergy,
+      inPlay: inPlay,
+    );
+    final hasTrigger = definition.hasLifeTrigger;
     final width = this.width ?? (compact ? 92.0 : 114.0);
     final height = heightFor(width);
     // The words grow with the card, which grows with the size of text.
@@ -202,32 +196,9 @@ class BoardCardTile extends StatelessWidget {
         ? colors.ember
         : colors.leaf;
     final borderWidth = (selected || inBattle || highlighted) ? 3.0 : 1.0;
-    // In play, the number that counts is always in the same corner. A card in
-    // the hand has only what differs from the printed one.
-    final showsPower = power != null && (inPlay || powerModified);
 
     final semanticsParts = <String>[
-      definition.nameWithId,
-      words.cardType(definition.type).toLowerCase(),
-      if (cost != null)
-        if (costModified)
-          'cost $cost (base ${definition.cost})'
-        else
-          'cost $cost',
-      if (power != null)
-        if (powerModified)
-          'power $power (base ${definition.power})'
-        else
-          'power $power',
-      if (attachedEnergy > 0) '+$attachedEnergy ${words.energy}',
-      if (definition.type == .leader)
-        '${words.life.toLowerCase()} ${definition.life ?? 0}',
-      if (counter > 0) '${words.counter.toLowerCase()} $counter',
-      if (hasTrigger) words.trigger.toLowerCase(),
-      for (final keyword in definition.keywords)
-        cardKeywordLabel(keyword, words),
-      for (final keyword in uniqueGranted)
-        'granted ${cardKeywordLabel(keyword, words)}',
+      ...marks.semantics(words),
       if (rested) 'rested',
       if (inBattle) 'in battle',
       if (place != null) 'chosen as number $place',
@@ -275,10 +246,11 @@ class BoardCardTile extends StatelessWidget {
                           fallback: DrawnCard(
                             definition: definition,
                             words: words,
-                            counter: inPlay || counterModified ? 0 : counter,
+                            counter: inPlay || marks.showsCounter ? 0 : counter,
                             hasTrigger: !inPlay && hasTrigger,
-                            showsCost: !costModified,
-                            showsPower: !showsPower,
+                            showsCost: !marks.showsCost,
+                            showsPower: !marks.showsPower,
+                            showsLife: !marks.showsLife,
                           ),
                         ),
                         if (faded || rested)
@@ -290,80 +262,16 @@ class BoardCardTile extends StatelessWidget {
                               alpha: faded ? 0.5 : 0.25,
                             ),
                           ),
-                        Positioned(
-                          top: DrawnCard.inset,
-                          left: DrawnCard.inset,
-                          right: DrawnCard.inset,
-                          child: _Changes(
-                            left: [
-                              if (costModified && definition.type != .leader)
-                                _StatPill.changed(
-                                  context,
-                                  key: const ValueKey('corsair_tile_cost_pill'),
-                                  value: cost,
-                                  isUp: cost > definition.cost!,
-                                  isGood: cost < definition.cost!,
-                                )
-                              else if (cost != null ||
-                                  definition.type == .leader)
-                                // The printed number stays free.
-                                SizedBox(
-                                  height: math.max(width * 0.16, 20 * scale),
-                                ),
-                              if (counterModified)
-                                _StatPill(
-                                  key: const ValueKey(
-                                    'corsair_tile_changed_counter_pill',
-                                  ),
-                                  icon: RealmIcons.shieldCheck,
-                                  label: _formatCounterPill(counter),
-                                  background: colors.emberSoft,
-                                  foreground: colors.onEmberSoft,
-                                  borderColor: colors.ember,
-                                ),
-                              for (final keyword in uniqueGranted)
-                                _StatPill(
-                                  key: ValueKey(
-                                    'corsair_granted_keyword_${keyword.name}',
-                                  ),
-                                  label: '+${cardKeywordLabel(keyword, words)}',
-                                  background: colors.emberSoft,
-                                  foreground: colors.onEmberSoft,
-                                  borderColor: colors.ember,
-                                  fontSize: 9.5,
-                                ),
-                            ],
-                            right: [
-                              if (showsPower)
-                                if (powerModified)
-                                  _StatPill.changed(
-                                    context,
-                                    key: const ValueKey(
-                                      'corsair_tile_power_pill',
-                                    ),
-                                    value: power,
-                                    isUp: power > definition.power!,
-                                    isGood: power > definition.power!,
-                                    fontSize: 16,
-                                  )
-                                else
-                                  _StatPill(
-                                    label: '$power',
-                                    background: colors.surface,
-                                    foreground: colors.ink,
-                                    fontSize: 16,
-                                  ),
-                              if (attachedEnergy > 0)
-                                _StatPill(
-                                  key: const ValueKey(
-                                    'corsair_tile_energy_pill',
-                                  ),
-                                  icon: RealmIcons.lightning,
-                                  label: '+$attachedEnergy',
-                                  background: colors.brand,
-                                  foreground: colors.onBrand,
-                                ),
-                            ],
+                        _CustomBorder(
+                          isShown: definition.changes != null,
+                          width: width,
+                          // Inside the one that says what can be done with it.
+                          inset: borderWidth > 1 ? borderWidth : 0,
+                          child: CardMarks._(
+                            marks,
+                            words: words,
+                            width: width,
+                            scale: scale,
                           ),
                         ),
                         if (cue != null && cue.isAsked)
@@ -382,6 +290,318 @@ class BoardCardTile extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The numbers and words of a card that its picture does not have.
+class _Marks {
+  _Marks({
+    required this.definition,
+    required int? cost,
+    required int? power,
+    required this.counter,
+    required this.grantedKeywords,
+    required this.inPlay,
+    this.attachedEnergy = 0,
+  }) : cost = cost ?? definition.cost,
+       power = definition.type == .stage ? null : power ?? definition.power;
+
+  final CardDefinition definition;
+  final int? cost;
+  final int? power;
+  final int counter;
+  final Set<CardKeyword> grantedKeywords;
+  final int attachedEnergy;
+  final bool inPlay;
+
+  /// The card without its upgrades.
+  late final CardDefinition printed = definition.changes?.before ?? definition;
+
+  /// Another card that is on the picture, so that all numbers there are wrong.
+  late final CardDefinition? pictured = definition.changes?.pictured;
+
+  late final bool costModified =
+      cost != null && printed.cost != null && cost != printed.cost;
+  late final bool powerModified =
+      power != null && printed.power != null && power != printed.power;
+
+  late final bool showsCost =
+      definition.type != .leader &&
+      cost != null &&
+      (costModified || pictured != null);
+
+  // In play, the number that counts is always in the same corner. A card in the
+  // hand has only what differs from the printed one.
+  late final bool showsPower =
+      power != null && (inPlay || powerModified || pictured != null);
+
+  late final bool showsCounter =
+      !inPlay &&
+      (counter != printed.counter ||
+          pictured != null && counter != pictured!.counter);
+
+  late final bool showsLife =
+      definition.type == .leader &&
+      (definition.life != printed.life || pictured != null);
+
+  late final Set<CardKeyword> _now = {
+    ...definition.keywords,
+    ...grantedKeywords,
+  };
+
+  /// Keywords that the card has, and that are not on its picture.
+  late final Set<CardKeyword> newKeywords = _now.difference(
+    (pictured ?? printed).keywords,
+  );
+
+  /// Keywords on the picture that the card does not have.
+  late final Set<CardKeyword> lostKeywords =
+      pictured?.keywords.difference(_now) ?? const {};
+
+  /// Whether the picture has a trigger that the card does not have.
+  late final bool lostTrigger =
+      (pictured?.hasLifeTrigger ?? false) && !definition.hasLifeTrigger;
+
+  /// What a screen reader says about the card.
+  List<String> semantics(GameWords words) => [
+    definition.nameWithId,
+    words.cardType(definition.type).toLowerCase(),
+    if (cost != null)
+      if (costModified) 'cost $cost (base ${printed.cost})' else 'cost $cost',
+    if (power != null)
+      if (powerModified)
+        'power $power (base ${printed.power})'
+      else
+        'power $power',
+    if (attachedEnergy > 0) '+$attachedEnergy ${words.energy}',
+    if (definition.type == .leader)
+      '${words.life.toLowerCase()} ${definition.life ?? 0}',
+    if (counter > 0) '${words.counter.toLowerCase()} $counter',
+    if (definition.hasLifeTrigger) words.trigger.toLowerCase(),
+    for (final keyword in definition.keywords) cardKeywordLabel(keyword, words),
+    for (final keyword in grantedKeywords.difference(definition.keywords))
+      'granted ${cardKeywordLabel(keyword, words)}',
+    if (definition.changes case final changes?) ...[
+      if (changes.before == null) 'custom card' else 'upgraded',
+      ...changes.names,
+    ],
+    for (final keyword in lostKeywords)
+      'without ${cardKeywordLabel(keyword, words)}',
+    if (lostTrigger) 'without ${words.trigger.toLowerCase()}',
+  ];
+}
+
+/// What the picture of a card does not say, on top of it: changed numbers, new
+/// keywords and abilities, and printed ones that are not true. The name of the
+/// card is there, too, if the picture is that of another one.
+class CardMarks extends StatelessWidget {
+  const CardMarks._(
+    this._marks, {
+    required this.words,
+    required this.width,
+    required this.scale,
+  });
+
+  final _Marks _marks;
+
+  /// What the game calls its parts.
+  final GameWords words;
+
+  /// How wide the card is.
+  final double width;
+
+  /// How much larger its words are than usual.
+  final double scale;
+
+  /// From here on, there is room to read what the card does.
+  static const _readableWidth = 150.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final _Marks(
+      :definition,
+      :printed,
+      :pictured,
+      :cost,
+      :power,
+      :counter,
+      :attachedEnergy,
+    ) = _marks;
+    Widget pill(
+      String label, {
+      Key? key,
+      IconData? icon,
+      bool isLost = false,
+      double fontSize = 9.5,
+      Size covers = .zero,
+    }) => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: width * 0.8),
+      child: _StatPill(
+        key: key,
+        icon: icon,
+        label: label,
+        background: isLost ? colors.dangerSoft : colors.emberSoft,
+        foreground: isLost ? colors.onDangerSoft : colors.onEmberSoft,
+        borderColor: isLost ? colors.danger : colors.ember,
+        fontSize: fontSize,
+        isStruck: isLost,
+        covers: covers,
+      ),
+    );
+    return Stack(
+      fit: .expand,
+      children: [
+        Positioned(
+          top: DrawnCard.inset,
+          left: DrawnCard.inset,
+          right: DrawnCard.inset,
+          child: _Changes(
+            left: [
+              if (_marks.showsCost)
+                _StatPill.number(
+                  context,
+                  key: const ValueKey('corsair_tile_cost_pill'),
+                  value: cost!,
+                  printed: printed.cost,
+                  isLowGood: true,
+                  fontSize: 14,
+                  covers: Size(width * 0.2, width * 0.16),
+                )
+              else if (_marks.showsLife)
+                _StatPill.number(
+                  context,
+                  key: const ValueKey('corsair_tile_changed_life_pill'),
+                  icon: RealmIcons.heart,
+                  value: definition.life!,
+                  printed: printed.life,
+                )
+              else if (cost != null || definition.type == .leader)
+                // The printed number stays free.
+                SizedBox(height: math.max(width * 0.16, 20 * scale)),
+              if (_marks.showsCounter)
+                _StatPill(
+                  key: const ValueKey('corsair_tile_changed_counter_pill'),
+                  icon: RealmIcons.shieldCheck,
+                  label: _formatCounterPill(counter),
+                  background: colors.emberSoft,
+                  foreground: colors.onEmberSoft,
+                  borderColor: colors.ember,
+                ),
+              for (final keyword in _marks.newKeywords)
+                pill(
+                  key: ValueKey('corsair_granted_keyword_${keyword.name}'),
+                  '+${cardKeywordLabel(keyword, words)}',
+                ),
+              for (final name in definition.changes?.names ?? const <String>[])
+                pill(name, icon: RealmIcons.sparkle),
+              for (final keyword in _marks.lostKeywords)
+                pill(
+                  key: ValueKey('corsair_lost_keyword_${keyword.name}'),
+                  cardKeywordLabel(keyword, words),
+                  isLost: true,
+                ),
+              if (_marks.lostTrigger)
+                pill(
+                  key: const ValueKey('corsair_lost_trigger'),
+                  words.trigger,
+                  isLost: true,
+                ),
+            ],
+            right: [
+              if (_marks.showsPower)
+                _StatPill.number(
+                  context,
+                  key: _marks.powerModified
+                      ? const ValueKey('corsair_tile_power_pill')
+                      : null,
+                  value: power!,
+                  printed: printed.power,
+                  fontSize: 16,
+                  // The number of another card has another length.
+                  covers: pictured == null
+                      ? .zero
+                      : Size(width * 0.46, width * 0.15),
+                )
+              else if (power == null && pictured?.power != null)
+                pill(
+                  key: const ValueKey('corsair_lost_power'),
+                  '${pictured!.power}',
+                  isLost: true,
+                  fontSize: 14,
+                  covers: Size(width * 0.46, width * 0.15),
+                ),
+              if (attachedEnergy > 0)
+                _StatPill(
+                  key: const ValueKey('corsair_tile_energy_pill'),
+                  icon: RealmIcons.lightning,
+                  label: '+$attachedEnergy',
+                  background: colors.brand,
+                  foreground: colors.onBrand,
+                ),
+            ],
+          ),
+        ),
+        if (pictured != null)
+          Align(
+            alignment: .bottomCenter,
+            child: _TrueText(
+              definition: definition,
+              isReadable: width >= _readableWidth,
+              // Down from where the text of a printed card begins.
+              height: BoardCardTile.heightFor(width) * 0.4,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The name of a card, and what it does if [isReadable], above those that are
+/// printed on the picture of another card.
+class const _TrueText({
+  required final CardDefinition definition,
+  required final bool isReadable,
+
+  /// How tall it is at least.
+  required final double height,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final style = context.texts.tiny.copyWith(
+      color: colors.ink,
+      fontSize: 10,
+      height: 1.15,
+    );
+    return Container(
+      key: const ValueKey('corsair_tile_true_text'),
+      color: colors.raised,
+      constraints: BoxConstraints(minHeight: height),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 3, 6, 5),
+        child: Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
+          spacing: 2,
+          children: [
+            Text(
+              definition.nameWithId,
+              maxLines: 2,
+              overflow: .ellipsis,
+              style: style.copyWith(fontWeight: .w700),
+            ),
+            if (isReadable && definition.effectText.isNotEmpty)
+              Text(
+                definition.effectText,
+                maxLines: 5,
+                overflow: .ellipsis,
+                style: style.copyWith(fontSize: 8.5),
+              ),
+          ],
         ),
       ),
     );
@@ -452,36 +672,108 @@ class const _CueSign({
   }
 }
 
-/// A card that is only looked at: its picture, or a drawn one of that size.
+/// The border of an upgraded card and of one that only voyages have, so that the
+/// player sees at once that there is something to read.
+class const _CustomBorder({
+  required final bool isShown,
+
+  /// That of the card.
+  required final double width,
+  required final Widget child,
+  final double inset = 0,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    if (!isShown) {
+      return child;
+    }
+    final thickness = (width * 0.035).clamp(3.0, 7.0);
+    return Padding(
+      padding: EdgeInsets.all(inset),
+      child: DecoratedBox(
+        key: const ValueKey('corsair_custom_border'),
+        position: .foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(
+            math.max(10, width * 0.05) - inset,
+          ),
+          border: Border.all(color: context.colors.rare, width: thickness),
+        ),
+        child: Padding(padding: EdgeInsets.all(thickness - 1), child: child),
+      ),
+    );
+  }
+}
+
+/// A card that is only looked at: its picture, or a drawn one of that size, with
+/// the same marks as on the table.
 class const LargeCard({
   required final CardDefinition definition,
   required final GameWords words,
   required final double width,
   final CardArtBuilder? artBuilder,
+
+  /// What it counts now, instead of what [definition] says.
+  final int? cost,
+  final int? power,
+  final Set<CardKeyword> grantedKeywords = const {},
   super.key,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(width * 0.05),
-    child: SizedBox(
-      width: width,
-      height: BoardCardTile.heightFor(width),
-      child: CardArt(
-        card: definition,
-        builder: artBuilder,
-        fallback: MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: .linear((width / 110).clamp(1, 2.6))),
-          child: DrawnCard(
-            definition: definition,
-            words: words,
-            counter: definition.counter,
-            hasTrigger: definition.triggerText.isNotEmpty,
+  Widget build(BuildContext context) {
+    final marks = _Marks(
+      definition: definition,
+      cost: cost,
+      power: power,
+      counter: definition.counter,
+      grantedKeywords: grantedKeywords,
+      inPlay: false,
+    );
+    final scale = (width / 110).clamp(1.0, 2.6);
+    return Semantics(
+      label: marks.semantics(words).join(', '),
+      child: ExcludeSemantics(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(math.max(10, width * 0.05)),
+          child: SizedBox(
+            width: width,
+            height: BoardCardTile.heightFor(width),
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: .linear(scale)),
+              child: Stack(
+                fit: .expand,
+                children: [
+                  CardArt(
+                    card: definition,
+                    builder: artBuilder,
+                    fallback: DrawnCard(
+                      definition: definition,
+                      words: words,
+                      counter: marks.showsCounter ? 0 : definition.counter,
+                      hasTrigger: definition.hasLifeTrigger,
+                      showsCost: !marks.showsCost,
+                      showsPower: !marks.showsPower,
+                      showsLife: !marks.showsLife,
+                    ),
+                  ),
+                  _CustomBorder(
+                    isShown: definition.changes != null,
+                    width: width,
+                    child: CardMarks._(
+                      marks,
+                      words: words,
+                      width: width,
+                      scale: scale,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Leans a rested card to the side, and makes it a little smaller, so that it
@@ -515,9 +807,10 @@ class const DrawnCard({
   required final int counter,
   required final bool hasTrigger,
 
-  /// Whether its cost and its power are on it, or on something above it.
+  /// Whether its cost, power, and Life are on it, or on something above it.
   final bool showsCost = true,
   final bool showsPower = true,
+  final bool showsLife = true,
   super.key,
 }) extends StatelessWidget {
   /// How far its numbers are from its edges.
@@ -569,7 +862,7 @@ class const DrawnCard({
                   right: inset,
                   child: _Changes(
                     left: [
-                      if (type == .leader)
+                      if (type == .leader && showsLife)
                         _StatPill(
                           key: const ValueKey('corsair_tile_life_pill'),
                           label:
@@ -578,7 +871,7 @@ class const DrawnCard({
                           background: colors.leafSoft,
                           foreground: colors.onLeafSoft,
                         )
-                      else if (cost != null && showsCost)
+                      else if (cost != null && showsCost && type != .leader)
                         _StatPill(
                           key: const ValueKey('corsair_tile_cost_pill'),
                           label: '$cost',
@@ -729,7 +1022,7 @@ class _ColorStrip extends StatelessWidget {
 }
 
 String _formatCounterPill(int counter) =>
-    counter % 1000 == 0 ? '+${counter ~/ 1000}k' : '+$counter';
+    counter > 0 && counter % 1000 == 0 ? '+${counter ~/ 1000}k' : '+$counter';
 
 class _StatPill extends StatelessWidget {
   const _StatPill({
@@ -740,30 +1033,44 @@ class _StatPill extends StatelessWidget {
     this.icon,
     this.borderColor,
     this.fontSize = 11,
+    this.isStruck = false,
+    this.covers = .zero,
     super.key,
   });
 
-  /// A number that is not the printed one.
-  factory _StatPill.changed(
+  /// The number [value], with an arrow and a color if it is not the [printed]
+  /// one.
+  factory _StatPill.number(
     BuildContext context, {
     required int value,
-    required bool isUp,
-    required bool isGood,
+    required int? printed,
+    bool isLowGood = false,
+    IconData? icon,
     double fontSize = 11,
+    Size covers = .zero,
     Key? key,
   }) {
     final colors = context.colors;
-    final (background, foreground, border) = isGood
+    final isUp = value > (printed ?? value);
+    final (background, foreground, border) = value == (printed ?? value)
+        ? (colors.surface, colors.ink, null)
+        : isUp != isLowGood
         ? (colors.leafSoft, colors.onLeafSoft, colors.leaf)
         : (colors.dangerSoft, colors.onDangerSoft, colors.danger);
     return _StatPill(
       key: key,
-      prefix: isUp ? '↑' : '↓',
+      icon: icon,
+      prefix: border == null
+          ? null
+          : isUp
+          ? '↑'
+          : '↓',
       label: '$value',
       background: background,
       foreground: foreground,
       borderColor: border,
       fontSize: fontSize,
+      covers: covers,
     );
   }
 
@@ -775,6 +1082,12 @@ class _StatPill extends StatelessWidget {
   final Color? borderColor;
   final double fontSize;
 
+  /// Whether it is not true, although it is printed.
+  final bool isStruck;
+
+  /// How large it is at least, to hide the printed number.
+  final Size covers;
+
   @override
   Widget build(BuildContext context) {
     final style = context.texts.tiny.copyWith(
@@ -782,6 +1095,8 @@ class _StatPill extends StatelessWidget {
       fontWeight: .w700,
       fontSize: fontSize,
       height: 1.1,
+      decoration: isStruck ? .lineThrough : null,
+      decorationThickness: 2,
     );
     final labelText = Text(
       label,
@@ -803,7 +1118,7 @@ class _StatPill extends StatelessWidget {
                 const SizedBox(width: 2),
               ],
               if (prefix != null) Text(prefix!, style: style),
-              labelText,
+              Flexible(child: labelText),
             ],
           );
     return DecoratedBox(
@@ -814,7 +1129,15 @@ class _StatPill extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-        child: content,
+        child: covers == .zero
+            ? content
+            : ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: covers.width - 8,
+                  minHeight: covers.height - 2,
+                ),
+                child: Center(widthFactor: 1, heightFactor: 1, child: content),
+              ),
       ),
     );
   }

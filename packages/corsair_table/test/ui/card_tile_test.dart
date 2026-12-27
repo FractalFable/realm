@@ -602,4 +602,175 @@ void main() {
     // The new counter is there once.
     expect(_key('corsair_tile_counter_pill'), findsNothing);
   });
+
+  group('a card of a voyage', () {
+    Widget picture(BuildContext _, CardDefinition _, Widget _) =>
+        const SizedBox.expand();
+    BoardCardTile inHand(CardDefinition card, {int? cost}) => BoardCardTile(
+      definition: card,
+      words: const GameWords(),
+      artBuilder: picture,
+      effectiveCost: cost,
+    );
+    CardUpgrade standard(String id) =>
+        standardUpgrades.firstWhere((upgrade) => upgrade.id == id);
+    final better = upgradedCard(baseChar, [
+      standard('cost'),
+      standard('power'),
+      standard('counter'),
+      standard('rush'),
+      standard('draw'),
+    ]);
+
+    testWidgets('shows in the hand what its upgrades changed', (tester) async {
+      await _pumpTile(tester, inHand(better));
+      Finder within(String key, String text) =>
+          find.descendant(of: _key(key), matching: find.text(text));
+      expect(within('corsair_tile_cost_pill', '3'), findsOneWidget);
+      expect(within('corsair_tile_cost_pill', '↓'), findsOneWidget);
+      expect(within('corsair_tile_power_pill', '6000'), findsOneWidget);
+      expect(
+        within('corsair_tile_changed_counter_pill', '+2k'),
+        findsOneWidget,
+      );
+      expect(find.text('+Rush'), findsOneWidget);
+      expect(find.text('Clever'), findsOneWidget);
+      // It is printed on the picture, and true.
+      expect(find.textContaining('Blocker'), findsNothing);
+      expect(_key('corsair_tile_true_text'), findsNothing);
+      expect(
+        find.bySemanticsLabel(RegExp(r'cost 3 \(base 4\).*Clever')),
+        findsOneWidget,
+      );
+
+      // An effect that takes the upgrade back makes the picture right.
+      await _pumpTile(tester, inHand(better, cost: 4));
+      expect(_key('corsair_tile_cost_pill'), findsNothing);
+    });
+
+    testWidgets('says what is wrong on the picture of another card', (
+      tester,
+    ) async {
+      final own = CardDefinition(
+        id: 'VOY-001',
+        name: 'Example Giant',
+        type: .character,
+        colors: const {.red},
+        cost: 4,
+        power: 9000,
+        keywords: const {.rush},
+        effectText: 'It is very large.',
+      ).asCustom(pictured: baseChar);
+      await _pumpTile(tester, inHand(own));
+      final lost = tester.widget<Text>(
+        find.descendant(
+          of: _key('corsair_lost_keyword_blocker'),
+          matching: find.byType(Text),
+        ),
+      );
+      expect(lost.data, 'Blocker');
+      expect(lost.style!.decoration, TextDecoration.lineThrough);
+      expect(find.text('+Rush'), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
+      expect(find.text('9000'), findsOneWidget);
+      expect(find.text('+0'), findsOneWidget);
+      expect(find.textContaining('Example Giant ('), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('without Blocker')), findsOneWidget);
+
+      // Its border says that there is something to read, whatever else does.
+      for (final cue in [null, CardCue.values.first]) {
+        await _pumpTile(
+          tester,
+          BoardCardTile(
+            definition: own,
+            words: const GameWords(),
+            highlighted: cue != null,
+          ),
+        );
+        expect(_key('corsair_custom_border'), findsOneWidget);
+      }
+      expect(find.bySemanticsLabel(RegExp('custom card')), findsOneWidget);
+      await _pumpTile(tester, inHand(baseChar));
+      expect(_key('corsair_custom_border'), findsNothing);
+
+      // An Event has no power, whatever is on the picture.
+      await _pumpTile(
+        tester,
+        inHand(triggerTextEvent.asCustom(pictured: baseChar)),
+      );
+      expect(
+        find.descendant(
+          of: _key('corsair_lost_power'),
+          matching: find.text('5000'),
+        ),
+        findsOneWidget,
+      );
+
+      // Something in play can give it back.
+      await _pumpTile(
+        tester,
+        BoardCardTile(
+          definition: own,
+          words: const GameWords(),
+          artBuilder: picture,
+          inPlay: true,
+          grantedKeywords: const {.blocker},
+        ),
+      );
+      expect(_key('corsair_lost_keyword_blocker'), findsNothing);
+
+      // Large, there is room for the text.
+      await _pumpTile(
+        tester,
+        LargeCard(
+          definition: own,
+          words: const GameWords(),
+          width: 200,
+          artBuilder: picture,
+        ),
+      );
+      expect(find.text('It is very large.'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('custom card.*without Blocker')),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Blocker'), findsNothing);
+    });
+
+    for (final width in [48.0, 64.0, 100.0, 160.0, 240.0]) {
+      testWidgets('fits at $width', (tester) async {
+        final card = upgradedCard(
+          CardDefinition(
+            id: 'VOY-002',
+            name: 'Example Admiral of the Endless Northern Fleet',
+            type: .character,
+            colors: const {.red, .blue},
+            cost: 9,
+            power: 12000,
+            effectText: 'A long text. ' * 30,
+          ).asCustom(pictured: triggerAbilityChar),
+          [for (final upgrade in standardUpgrades) upgrade],
+        );
+        await _pumpTile(
+          tester,
+          Row(
+            mainAxisSize: .min,
+            children: [
+              BoardCardTile(
+                definition: card,
+                words: const GameWords(),
+                width: width > 160 ? 100 : width,
+              ),
+              LargeCard(
+                definition: card,
+                words: const GameWords(),
+                width: width,
+              ),
+            ],
+          ),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
 }

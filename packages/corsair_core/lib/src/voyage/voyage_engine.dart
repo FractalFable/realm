@@ -141,7 +141,13 @@ class VoyageEngine {
   final DeckForge _customForge;
 
   late final Map<String, CardDefinition> _customCards = {
-    for (final card in content.cards) card.id: card,
+    for (final card in content.cards)
+      card.id: card.asCustom(pictured: _byPicture[base.imageUriFor(card)]),
+  };
+
+  /// The normal cards by their pictures, which those of voyages can borrow.
+  late final Map<Uri?, CardDefinition> _byPicture = {
+    for (final card in base.byId.values) ?base.imageUriFor(card): card,
   };
 
   late final Map<String, Treasure> _treasures = {
@@ -371,6 +377,10 @@ class VoyageEngine {
           hasRemoval: stop.hasRemoval,
         ),
         BeforeFight() when fightKindOf(run) == null => const OnMap(),
+        AfterEncounter(:final news, :final cards) => AfterEncounter(
+          news,
+          cards: [...cards.where(exists)],
+        ),
         AtEncounter(:final id)
             when !content.encounters.any((other) => other.id == id) =>
           const OnMap(),
@@ -573,6 +583,7 @@ class VoyageEngine {
     }
     final choice = choices[index];
     final news = <String>[];
+    final cards = <String>{};
     var next = run;
     if (choice.gold != 0) {
       next = next.copyWith(gold: next.gold + choice.gold);
@@ -615,6 +626,7 @@ class VoyageEngine {
       ..._cardOffers(next, choice.cards),
     ]) {
       next = _withCard(next, id);
+      cards.add(id);
       news.add(
         '$copiesPerOffer copies of ${card(id).nameWithId} join your deck.',
       );
@@ -629,11 +641,17 @@ class VoyageEngine {
     )) {
       final upgrade = upgradesFor(next, id).first;
       next = _withUpgrade(next, id, upgrade.id);
+      cards.add(id);
       news.add('${card(id).nameWithId} becomes better. ${upgrade.text}');
     }
     return news.isEmpty
         ? _onward(next)
-        : next.copyWith(stop: AfterEncounter(List.unmodifiable(news)));
+        : next.copyWith(
+            stop: AfterEncounter(
+              List.unmodifiable(news),
+              cards: List.unmodifiable(cards),
+            ),
+          );
   }
 
   VoyageRun _withCard(VoyageRun run, String id) => run.copyWith(

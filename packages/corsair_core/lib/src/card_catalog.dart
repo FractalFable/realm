@@ -144,6 +144,21 @@ String normalizeBaseCardId(String cardId) {
   return underscore == -1 ? trimmed : trimmed.substring(0, underscore);
 }
 
+/// What is special about an upgraded card, or one that only voyages have. Its
+/// picture stays the same.
+@immutable
+class const CardChanges({
+  /// The card before its upgrades, or `null` if it has none.
+  final CardDefinition? before,
+
+  /// The names of the upgrades that no number and no keyword shows.
+  final List<String> names = const [],
+
+  /// The card on the picture if that is another one, so that nothing printed
+  /// there is true.
+  final CardDefinition? pictured,
+});
+
 /// Immutable metadata and scripted abilities for one card printing.
 @immutable
 class CardDefinition {
@@ -165,6 +180,7 @@ class CardDefinition {
     List<CardAbility> abilities = const [],
     String? imagePath,
     String setCode = '',
+    CardChanges? changes,
   }) {
     final cleanId = id.trim().toUpperCase();
     final cleanName = name.trim();
@@ -217,6 +233,7 @@ class CardDefinition {
       abilities: List.unmodifiable(abilities),
       imagePath: imagePath,
       setCode: setCode.isEmpty ? _inferSetCode(cleanId) : setCode,
+      changes: changes,
     );
   }
 
@@ -238,6 +255,7 @@ class CardDefinition {
     required this.abilities,
     required this.imagePath,
     required this.setCode,
+    this.changes,
   });
 
   /// Decodes a [CardDefinition] from an external card pack JSON object.
@@ -331,6 +349,33 @@ class CardDefinition {
 
   /// Expansion/set code (e.g. `EX01`, `EX01`, `SET01`).
   final String setCode;
+
+  /// What a voyage did to this card, or `null` if it is a normal one. Only for
+  /// the screen: it is not part of [toJson].
+  final CardChanges? changes;
+
+  /// This card as one that only voyages have, with the picture of [pictured] if
+  /// it borrows one.
+  CardDefinition asCustom({CardDefinition? pictured}) => CardDefinition._(
+    id: id,
+    baseCardId: baseCardId,
+    name: name,
+    type: type,
+    colors: colors,
+    cost: cost,
+    power: power,
+    life: life,
+    counter: counter,
+    attributes: attributes,
+    traits: traits,
+    keywords: keywords,
+    effectText: effectText,
+    triggerText: triggerText,
+    abilities: abilities,
+    imagePath: imagePath,
+    setCode: setCode,
+    changes: CardChanges(pictured: pictured),
+  );
 
   /// The [id] without the upgrades of a voyage: `EX01-003` for
   /// `EX01-003+SHARP`.

@@ -118,7 +118,7 @@ class _UpgradePageState extends State<_UpgradePage> {
               if (engine.upgradesFor(run, id).isNotEmpty)
                 VoyageCard(
                   picture: cardBuilder(engine.cardIn(run, id)),
-                  captions: [_countText(run, id)],
+                  captions: _captions(engine, run, id),
                   button: VoyageButton(
                     name: 'corsair_voyage_pick_$id',
                     label: 'Upgrade',
@@ -132,6 +132,11 @@ class _UpgradePageState extends State<_UpgradePage> {
     );
   }
 }
+
+List<String> _captions(VoyageEngine engine, VoyageRun run, String id) => [
+  _countText(run, id),
+  ?upgradesText(engine.cardIn(run, id)),
+];
 
 String _countText(VoyageRun run, String id) {
   final upgrades = run.upgrades[id]?.length ?? 0;
@@ -213,7 +218,7 @@ class _RemovalPage extends StatelessWidget {
             for (final id in removable)
               VoyageCard(
                 picture: cardBuilder(engine.cardIn(run, id)),
-                captions: [_countText(run, id)],
+                captions: _captions(engine, run, id),
                 button: VoyageButton(
                   name: 'corsair_voyage_pick_$id',
                   label: 'Remove',
@@ -228,14 +233,12 @@ class _RemovalPage extends StatelessWidget {
   }
 }
 
-/// Shows the whole deck and the treasures. [onGiveUp] is `null` once the voyage
-/// is over.
+/// Shows the whole deck and the treasures.
 Future<void> showVoyageDeck(
   BuildContext context, {
   required VoyageEngine engine,
   required VoyageRun run,
   required VoyageCardBuilder cardBuilder,
-  required VoidCallback? onGiveUp,
 }) => showRealmPage<void>(
   context: context,
   canDismiss: true,
@@ -256,34 +259,31 @@ Future<void> showVoyageDeck(
         children: [
           VoyageCard(
             picture: cardBuilder(engine.leaderIn(run)),
-            captions: ['Your ${engine.base.words.leader}'],
+            captions: [
+              'Your ${engine.base.words.leader}',
+              ?upgradesText(engine.leaderIn(run)),
+            ],
           ),
           for (final id in deckOrder(engine, run))
             VoyageCard(
               picture: cardBuilder(engine.cardIn(run, id)),
-              captions: [_countText(run, id)],
+              captions: _captions(engine, run, id),
             ),
         ],
       ),
-      if (onGiveUp != null)
-        VoyageButton(
-          name: 'corsair_voyage_give_up',
-          label: 'Give Up This Voyage',
-          icon: RealmIcons.flagPennant,
-          kind: RealmButton.quiet,
-          onPressed: () => _askGiveUp(context, onGiveUp).ignore(),
-        ),
     ],
   ),
 );
 
-Future<void> _askGiveUp(BuildContext context, VoidCallback onGiveUp) async {
-  final navigator = Navigator.of(context);
+/// Gives up the voyage of [cubit] for a new one, if the player is sure.
+Future<void> askForNewVoyage(BuildContext context, VoyageCubit cubit) async {
   final isSure = await showRealmDialog<bool>(
     context: context,
     builder: (context) => RealmDialog(
-      title: const Text('Give up this voyage?'),
-      content: const Text('You lose this deck and everything in it.'),
+      title: const Text('Start a new voyage?'),
+      content: const Text(
+        'This one ends here. You lose its deck and everything in it.',
+      ),
       actions: [
         VoyageButton(
           name: 'corsair_voyage_keep_going',
@@ -292,8 +292,8 @@ Future<void> _askGiveUp(BuildContext context, VoidCallback onGiveUp) async {
           onPressed: () => Navigator.pop(context, false),
         ),
         VoyageButton(
-          name: 'corsair_voyage_confirm_give_up',
-          label: 'Give Up',
+          name: 'corsair_voyage_confirm_new',
+          label: 'New Voyage',
           kind: RealmButton.danger,
           onPressed: () => Navigator.pop(context, true),
         ),
@@ -301,8 +301,9 @@ Future<void> _askGiveUp(BuildContext context, VoidCallback onGiveUp) async {
     ),
   );
   if (isSure ?? false) {
-    navigator.pop();
-    onGiveUp();
+    cubit
+      ..act(cubit.engine.giveUp)
+      ..startAgain();
   }
 }
 
@@ -346,7 +347,7 @@ class VoyagePage extends StatelessWidget {
           padding: const .all(16),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
+              constraints: const BoxConstraints(maxWidth: cardPageWidth),
               child: Column(
                 crossAxisAlignment: .stretch,
                 spacing: 16,

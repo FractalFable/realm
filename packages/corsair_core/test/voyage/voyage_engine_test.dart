@@ -644,4 +644,83 @@ void main() {
       allOf(contains('2 active Steam'), isNot(contains('Energy'))),
     );
   });
+
+  test('a custom card with the picture of a normal one is marked', () {
+    CardDefinition own(String id, String image) => CardDefinition.fromJson({
+      ...catalog.require('EX01-002').toJson(),
+      'id': id,
+      'imagePath': image,
+    });
+    final content = VoyageContent(
+      cards: [own('VOY-001', 'a.webp'), own('VOY-002', 'b.webp')],
+    );
+    final engine = VoyageEngine(
+      CardCatalog.merge([
+        ...catalog.packs,
+        CardPackManifest(
+          packId: 'own',
+          name: 'Own',
+          version: '1',
+          imageBaseUrl: Uri.parse('https://example.com/own/'),
+          cards: [own('OWN-001', 'a.webp')],
+          voyage: content,
+        ),
+        // Another picture with the same path.
+        CardPackManifest(
+          packId: 'other',
+          name: 'Other',
+          version: '1',
+          imageBaseUrl: Uri.parse('https://example.com/other/'),
+          cards: [own('OTH-001', 'a.webp')],
+        ),
+      ]),
+      content: content,
+    );
+    expect(engine.card('VOY-001').changes?.pictured?.id, 'OWN-001');
+    final drawn = engine.card('VOY-002').changes;
+    expect((drawn != null, drawn?.pictured), (true, null));
+    expect(engine.card('OWN-001').changes, isNull);
+  });
+
+  test('the news of an encounter name the cards that changed', () {
+    var hasNews = false;
+    for (var seed = 1; seed <= 5; seed++) {
+      final run = start(seed);
+      for (final encounter in voyage.content.encounters) {
+        for (final (index, choice) in encounter.choices.indexed) {
+          final before = run.copyWith(
+            gold: 200,
+            stop: AtEncounter(encounter.id),
+          );
+          final after = voyage.choose(before, index);
+          final changed = {
+            for (final id in after.deck.keys)
+              if (after.deck[id]! > (before.deck[id] ?? 0) ||
+                  after.upgrades[id]?.length != before.upgrades[id]?.length)
+                id,
+          };
+          final stop = after.stop;
+          final named = stop is AfterEncounter ? stop.cards : const <String>[];
+          expect(named.toSet(), changed, reason: '${encounter.id} $choice');
+          expect(named.length, changed.length);
+          hasNews |= named.isNotEmpty;
+          if (stop is AfterEncounter) {
+            expect((reopened(after).stop as AfterEncounter).cards, stop.cards);
+          }
+        }
+      }
+    }
+    expect(hasNews, isTrue);
+
+    // One from before there were cards in it, and one whose card is gone.
+    final old = VoyageStop.fromJson(const {
+      'kind': 'news',
+      'news': ['A'],
+    });
+    expect((old as AfterEncounter).cards, isEmpty);
+    final gone = voyage.repaired(
+      start().copyWith(stop: const AfterEncounter(['A'], cards: ['GONE-1'])),
+    );
+    expect((gone!.stop as AfterEncounter).cards, isEmpty);
+  });
 }

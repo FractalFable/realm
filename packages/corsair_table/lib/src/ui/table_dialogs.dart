@@ -24,6 +24,7 @@ Future<void> showCardInspectorDialog(
   CardArtBuilder? artBuilder,
 }) {
   final art = artBuilder ?? CardArtScope.maybeOf(context);
+  final printed = definition.changes?.before ?? definition;
   final activateMainAbilities = definition.abilitiesFor(.activateMain);
   final uniqueGranted = [
     for (final keyword in grantedKeywords)
@@ -37,11 +38,9 @@ Future<void> showCardInspectorDialog(
       final power = effectivePower ?? definition.power;
       final cost = effectiveCost ?? definition.cost;
       final costModified =
-          cost != null && definition.cost != null && cost != definition.cost;
+          cost != null && printed.cost != null && cost != printed.cost;
       final powerModified =
-          power != null &&
-          definition.power != null &&
-          power != definition.power;
+          power != null && printed.power != null && power != printed.power;
       return RealmDialog(
         key: const ValueKey('corsair_card_inspector_dialog'),
         title: RealmSelectionArea(
@@ -72,6 +71,9 @@ Future<void> showCardInspectorDialog(
                     words: words,
                     width: 240,
                     artBuilder: art,
+                    cost: effectiveCost,
+                    power: effectivePower,
+                    grantedKeywords: grantedKeywords,
                   ),
                 ),
               Wrap(
@@ -83,14 +85,14 @@ Future<void> showCardInspectorDialog(
                       key: const ValueKey('corsair_inspector_cost_tag'),
                       tone: !costModified
                           ? .calm
-                          : (cost < definition.cost! ? .good : .attention),
+                          : (cost < printed.cost! ? .good : .attention),
                       child: costModified
                           ? Row(
                               mainAxisSize: .min,
                               spacing: 4,
                               children: [
                                 Text('Cost: $cost'),
-                                Text('(base ${definition.cost})'),
+                                Text('(base ${printed.cost})'),
                               ],
                             )
                           : Text('Cost: $cost'),
@@ -100,14 +102,14 @@ Future<void> showCardInspectorDialog(
                       key: const ValueKey('corsair_inspector_power_tag'),
                       tone: !powerModified
                           ? .calm
-                          : (power > definition.power! ? .good : .bad),
+                          : (power > printed.power! ? .good : .bad),
                       child: powerModified
                           ? Row(
                               mainAxisSize: .min,
                               spacing: 4,
                               children: [
                                 Text('Power: $power'),
-                                Text('(base ${definition.power})'),
+                                Text('(base ${printed.power})'),
                               ],
                             )
                           : Text('Power: $power'),

@@ -51,6 +51,7 @@ class VoyageScreen extends StatelessWidget {
         ),
         final VoyageChoosing state => _Scroll(
           name: 'start',
+          hasCards: true,
           child: VoyageStartView(
             cubit: cubit,
             state: state,
@@ -77,6 +78,10 @@ class VoyageScreen extends StatelessWidget {
             Expanded(
               child: _Scroll(
                 name: '${run.sea}/${run.row}/${run.stop.runtimeType}',
+                hasCards: switch (run.stop) {
+                  AtReward() || AtMarket() || AfterEncounter() => true,
+                  _ => false,
+                },
                 child: _stop(cubit, run),
               ),
             ),
@@ -123,11 +128,11 @@ class VoyageScreen extends StatelessWidget {
       cardBuilder: cardBuilder,
       encounter: cubit.engine.encounter(id),
     ),
-    AfterEncounter(:final news) => VoyageNewsView(
+    final AfterEncounter stop => VoyageNewsView(
       cubit: cubit,
       run: run,
       cardBuilder: cardBuilder,
-      news: news,
+      stop: stop,
     ),
     VoyageOver(:final hasWon) => VoyageOverView(
       cubit: cubit,
@@ -140,9 +145,16 @@ class VoyageScreen extends StatelessWidget {
 
 /// Starts at the top again for every stop.
 class _Scroll extends StatelessWidget {
-  const _Scroll({required this.name, required this.child});
+  const _Scroll({
+    required this.name,
+    required this.child,
+    this.hasCards = false,
+  });
 
   final String name;
+
+  /// Whether it gets all the width it can use.
+  final bool hasCards;
   final Widget child;
 
   @override
@@ -151,14 +163,15 @@ class _Scroll extends StatelessWidget {
     padding: const .all(16),
     child: Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
+        constraints: BoxConstraints(maxWidth: hasCards ? cardPageWidth : 760),
         child: RealmSelectionArea(child: child),
       ),
     ),
   );
 }
 
-/// The lives, the gold, and the way to the deck, above every stop.
+/// The lives, the gold, and the ways to the deck and to a new voyage, above
+/// every stop.
 class _Status extends StatelessWidget {
   const _Status({
     required this.cubit,
@@ -228,25 +241,53 @@ class _Status extends StatelessWidget {
               ),
             ],
           ),
-          VoyageButton(
-            name: 'corsair_voyage_deck',
-            label: 'Deck (${run.deckSize})',
-            icon: RealmIcons.cards,
-            kind: RealmButton.quiet,
-            onPressed: () => unawaited(
-              showVoyageDeck(
-                context,
-                engine: cubit.engine,
-                run: run,
-                cardBuilder: cardBuilder,
-                onGiveUp: run.stop is VoyageOver
-                    ? null
-                    : () => cubit.act(cubit.engine.giveUp),
+          Row(
+            mainAxisSize: .min,
+            children: [
+              // At the end, the page itself has a button for it.
+              if (run.stop is! VoyageOver) _newVoyage(context),
+              VoyageButton(
+                name: 'corsair_voyage_deck',
+                label: 'Deck (${run.deckSize})',
+                icon: RealmIcons.cards,
+                kind: RealmButton.quiet,
+                onPressed: () => unawaited(
+                  showVoyageDeck(
+                    context,
+                    engine: cubit.engine,
+                    run: run,
+                    cardBuilder: cardBuilder,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
     ),
   );
+
+  Widget _newVoyage(BuildContext context) {
+    const name = 'corsair_voyage_new';
+    const label = 'New Voyage';
+    void ask() => askForNewVoyage(context, cubit).ignore();
+    // On a phone there is only room for the icon.
+    return MediaQuery.sizeOf(context).width < 520
+        ? Semantics(
+            identifier: name,
+            child: RealmIconButton(
+              key: const ValueKey(name),
+              tooltip: label,
+              icon: const Icon(RealmIcons.flagPennant),
+              onPressed: ask,
+            ),
+          )
+        : VoyageButton(
+            name: name,
+            label: label,
+            icon: RealmIcons.flagPennant,
+            kind: RealmButton.quiet,
+            onPressed: ask,
+          );
+  }
 }

@@ -82,6 +82,7 @@ class CorsairCardFrame extends StatelessWidget {
     this.effectivePower,
     this.rested = false,
     this.compact = false,
+    this.showsAllText = false,
     this.selected = false,
     this.onTap,
   });
@@ -104,6 +105,9 @@ class CorsairCardFrame extends StatelessWidget {
   /// Whether to render a condensed layout for tight spaces (e.g. playmat slots).
   final bool compact;
 
+  /// Whether its texts have all the lines that they need.
+  final bool showsAllText;
+
   /// Whether this card is visually highlighted as selected.
   final bool selected;
 
@@ -120,19 +124,23 @@ class CorsairCardFrame extends StatelessWidget {
         : [primaryPalette.accent, primaryPalette.accent];
 
     final displayPower = effectivePower ?? card.power;
-    final isPowerModified =
-        effectivePower != null &&
-        card.power != null &&
-        effectivePower != card.power;
+    final before = card.changes?.before ?? card;
+    final isPowerModified = displayPower != before.power;
     final words = catalog?.words ?? const GameWords();
     final imageUri = catalog?.imageUriFor(card);
 
     final borderColor = selected
         ? colors.brand
+        : card.changes != null
+        ? colors.rare
         : rested
         ? colors.lineStrong
         : colors.line;
-    final borderWidth = selected ? 2.5 : 1.0;
+    final borderWidth = selected
+        ? 2.5
+        : card.changes != null
+        ? 4.0
+        : 1.0;
     final surfaceColor = rested
         ? colors.sunken
         : selected
@@ -245,6 +253,7 @@ class CorsairCardFrame extends StatelessWidget {
                       _KeywordBadge(
                         words: words,
                         keyword: keyword,
+                        isNew: !before.keywords.contains(keyword),
                         compact: compact,
                       ),
                   ],
@@ -253,8 +262,12 @@ class CorsairCardFrame extends StatelessWidget {
                   (!compact || card.keywords.isEmpty))
                 Text(
                   card.effectText,
-                  maxLines: compact || card.keywords.isNotEmpty ? 2 : 3,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: showsAllText
+                      ? null
+                      : compact || card.keywords.isNotEmpty
+                      ? 2
+                      : 3,
+                  overflow: showsAllText ? null : TextOverflow.ellipsis,
                   style: (compact ? texts.tiny : texts.small).copyWith(
                     color: colors.ink,
                   ),
@@ -262,8 +275,8 @@ class CorsairCardFrame extends StatelessWidget {
               if (!compact && card.triggerText.isNotEmpty)
                 Text(
                   '${words.trigger}: ${card.triggerText}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: showsAllText ? null : 1,
+                  overflow: showsAllText ? null : TextOverflow.ellipsis,
                   style: texts.tiny.copyWith(
                     color: colors.inkSoft,
                     fontWeight: FontWeight.w600,
@@ -325,9 +338,16 @@ class _StatBadgeRow extends StatelessWidget {
   final bool rested;
   final bool compact;
 
+  /// [text] with an arrow if [now] is not the number [before] the upgrades.
+  static String _changed(String text, int now, int? before) =>
+      before == null || now == before
+      ? text
+      : '$text ${now > before ? '↑' : '↓'}';
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final before = card.changes?.before ?? card;
     return Wrap(
       spacing: 4,
       runSpacing: 4,
@@ -336,20 +356,28 @@ class _StatBadgeRow extends StatelessWidget {
         if (card.type == .leader && card.life != null)
           _SolidBadge(
             text: '${words.life} ${card.life}',
-            background: primaryPalette.accent,
-            foreground: primaryPalette.onAccent,
+            background: card.life == before.life
+                ? primaryPalette.accent
+                : colors.brand,
+            foreground: card.life == before.life
+                ? primaryPalette.onAccent
+                : colors.onBrand,
             compact: compact,
           )
         else if (card.cost case final cost?)
           _SolidBadge(
-            text: 'Cost $cost',
-            background: primaryPalette.accent,
-            foreground: primaryPalette.onAccent,
+            text: _changed('Cost $cost', cost, before.cost),
+            background: cost == before.cost
+                ? primaryPalette.accent
+                : colors.brand,
+            foreground: cost == before.cost
+                ? primaryPalette.onAccent
+                : colors.onBrand,
             compact: compact,
           ),
         if (displayPower case final power?)
           _SolidBadge(
-            text: '$power',
+            text: _changed('$power', card.power ?? power, before.power),
             background: isPowerModified ? colors.brand : colors.leafSoft,
             foreground: isPowerModified ? colors.onBrand : colors.onLeafSoft,
             compact: compact,
@@ -357,8 +385,12 @@ class _StatBadgeRow extends StatelessWidget {
         if (card.counter > 0)
           _SolidBadge(
             text: '+${card.counter}',
-            background: colors.emberSoft,
-            foreground: colors.onEmberSoft,
+            background: card.counter == before.counter
+                ? colors.emberSoft
+                : colors.brand,
+            foreground: card.counter == before.counter
+                ? colors.onEmberSoft
+                : colors.onBrand,
             compact: compact,
           ),
         if (attachedEnergy > 0)
@@ -419,11 +451,15 @@ class _KeywordBadge extends StatelessWidget {
   const _KeywordBadge({
     required this.words,
     required this.keyword,
+    required this.isNew,
     required this.compact,
   });
 
   final GameWords words;
   final CardKeyword keyword;
+
+  /// Whether an upgrade brought it.
+  final bool isNew;
   final bool compact;
 
   @override
@@ -431,7 +467,7 @@ class _KeywordBadge extends StatelessWidget {
     final colors = context.colors;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.sunken,
+        color: isNew ? colors.brandSoft : colors.sunken,
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: colors.line),
       ),
@@ -443,7 +479,7 @@ class _KeywordBadge extends StatelessWidget {
         child: Text(
           words.keyword(keyword),
           style: context.texts.tiny.copyWith(
-            color: colors.ink,
+            color: isNew ? colors.onBrandSoft : colors.ink,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -875,6 +911,9 @@ class CardDetailSheet extends StatelessWidget {
                                 _KeywordBadge(
                                   words: words,
                                   keyword: keyword,
+                                  isNew: !(card.changes?.before ?? card)
+                                      .keywords
+                                      .contains(keyword),
                                   compact: false,
                                 ),
                             ],

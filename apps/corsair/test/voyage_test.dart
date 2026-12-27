@@ -163,6 +163,86 @@ void main() {
     expect(byName('corsair_voyage_start_0'), findsOneWidget);
   });
 
+  testWidgets('upgrades are on the pictures, between fights and in the hand', (
+    tester,
+  ) async {
+    final cards = CardCatalog.merge([
+      for (final pack in buildDefaultCorsairCatalog().packs)
+        CardPackManifest(
+          packId: pack.packId,
+          name: pack.name,
+          version: pack.version,
+          imageBaseUrl: Uri.parse('https://example.com/cards/'),
+          cards: [
+            for (final card in pack.cards)
+              CardDefinition.fromJson({
+                ...card.toJson(),
+                'imagePath': '${card.id}.webp',
+              }),
+          ],
+        ),
+    ]);
+    final engine = VoyageEngine(cards);
+    final leader = engine.startLeaders(5).first;
+    final begun = engine.sail(engine.start(seed: 5, leaderId: leader.id), 0);
+    final dear = {
+      for (final id in begun.deck.keys)
+        if (engine.card(id).cost! > 0) id,
+    };
+    VoyageStore(storage).save(
+      begun.copyWith(
+        upgrades: {
+          for (final id in dear) id: ['cost'],
+        },
+      ),
+    );
+    final offline = CorsairDependencies.offline(storage: storage);
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: CorsairDependencies(
+          storage: storage,
+          catalogRepository: FakeCatalogRepository(initialCatalog: cards),
+          deckRepository: offline.deckRepository,
+          lobbyRepository: offline.lobbyRepository,
+          authRepository: offline.authRepository,
+          cardListRepository: offline.cardListRepository,
+        ),
+        initialLocation: CorsairRoutes.voyage,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'corsair_voyage_deck');
+    final large = find.byWidgetPredicate(
+      (widget) =>
+          widget is LargeCard &&
+          dear.contains(widget.definition.id.split('+').first),
+    );
+    expect(large, findsNWidgets(dear.length));
+    expect(
+      find.descendant(of: large, matching: byName('corsair_tile_cost_pill')),
+      findsNWidgets(dear.length),
+    );
+    await tap(tester, 'corsair_voyage_deck_back');
+    await tap(tester, 'corsair_voyage_fight');
+    final hand = (table(tester).state as TableActive).bottomBoard.visibleHand!;
+    final changed = [
+      for (final card in hand)
+        if (dear.contains(card.cardId.split('+').first)) card,
+    ];
+    expect(changed, isNotEmpty);
+    for (final card in changed) {
+      expect(
+        find.descendant(
+          of: byName('corsair_hand_${card.instanceId}'),
+          matching: byName('corsair_tile_cost_pill'),
+        ),
+        findsOneWidget,
+      );
+    }
+  });
+
   testWidgets('without a fight, its address leads to the voyage', (
     tester,
   ) async {

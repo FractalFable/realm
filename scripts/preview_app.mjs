@@ -141,9 +141,12 @@ try {
         await target.waitFor({ state: 'attached', timeout: 5000 }).catch(() => {
           throw new Error(`identifier not found: ${id} (see --list)`);
         });
-        if (text === undefined) await target.click({ timeout: 5000 });
-        else {
+        // One behind a bar at the edge counts as visible, so nothing scrolls to it.
+        await target.click({ timeout: 2500 }).catch(async () => {
+          await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
           await target.click({ timeout: 5000 });
+        });
+        if (text !== undefined) {
           await page.waitForTimeout(150); // Flutter empties the field once it has the focus.
           await page.keyboard.insertText(text);
         }
