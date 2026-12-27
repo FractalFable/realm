@@ -718,11 +718,12 @@ class const SoloBot(
     };
 
     // Counter Event played during our opponent's attack: buff the battle target!
+    SelectTargetsAction? fighter;
     final battle = state.battle;
     if (!isHarmful && battle != null && battle.defenderSeat == seat) {
       for (final action in singleTargets) {
         if (action.targetInstanceIds.first == battle.targetInstanceId) {
-          return action;
+          fighter = action;
         }
       }
     }
@@ -730,9 +731,15 @@ class const SoloBot(
     if (!isHarmful && battle != null && battle.attackerSeat == seat) {
       for (final action in singleTargets) {
         if (action.targetInstanceIds.first == battle.attackerInstanceId) {
-          return action;
+          fighter = action;
         }
       }
+    }
+    // Costs of any size stay as small as they can be.
+    final several =
+        prompt.maxTargets > 1 && prompt.pendingEffect is! PayOrMoreEffect;
+    if (fighter != null && !several) {
+      return fighter;
     }
 
     SelectTargetsAction? best;
@@ -754,7 +761,9 @@ class const SoloBot(
       final score = isHarmful
           ? _scoreOpponentThreat(state, owner, card, effect)
           : _scoreFriendlyBuffTarget(state, seat, card, effect);
-      if (score > 0) {
+      if (identical(action, fighter)) {
+        useful.add((targetId, 1000000));
+      } else if (score > 0) {
         useful.add((targetId, score));
       }
       if (score > bestScore) {
@@ -763,10 +772,7 @@ class const SoloBot(
       }
     }
 
-    // Costs of any size stay as small as they can be.
-    if (prompt.maxTargets > 1 &&
-        useful.length > 1 &&
-        prompt.pendingEffect is! PayOrMoreEffect) {
+    if (several && useful.length > 1) {
       useful.sort((a, b) => b.$2.compareTo(a.$2));
       return SelectTargetsAction(
         targetInstanceIds: [
@@ -774,10 +780,7 @@ class const SoloBot(
         ],
       );
     }
-    if (best != null) {
-      return best;
-    }
-    return emptySelection ?? singleTargets.first;
+    return fighter ?? best ?? emptySelection ?? singleTargets.first;
   }
 
   GameAction _chooseHandTrash(

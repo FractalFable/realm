@@ -58,6 +58,7 @@ final _pack = CardPackManifest.parse(
       for (final (id, more) in [
         ('GIVER', {'count': 1, 'maxTargets': 2}),
         ('RAIN', {'count': 1, 'allTargets': true}),
+        ('CHARGER', {'count': 1, 'maxTargets': 2}),
         ('STORM', {'count': 2, 'allTargets': true}),
       ])
         _card(
@@ -69,6 +70,7 @@ final _pack = CardPackManifest.parse(
               ...more,
             },
           ],
+          ability: {if (id == 'CHARGER') 'trigger': 'whenAttacking'},
         ),
       _card(
         'KEEPER',
@@ -377,6 +379,17 @@ void main() {
       final asked = _use(_state(['GIVER', 'PLAIN', 'GIANT']), 'giver');
       final given = bot.chooseAction(asked, .p1) as SelectTargetsAction;
       expect(given.targetInstanceIds, hasLength(2));
+
+      final attacking = _do(
+        _state(['CHARGER', 'GIANT']),
+        const DeclareAttackAction(
+          attackerInstanceId: 'charger',
+          targetInstanceId: 'p2_leader',
+        ),
+      );
+      final both = bot.chooseAction(attacking, .p1) as SelectTargetsAction;
+      expect(both.targetInstanceIds, hasLength(2));
+      expect(both.targetInstanceIds.first, 'charger');
 
       var digging = _use(_state(['DIGGER']), 'digger');
       final prompt = digging.pendingPrompt! as SelectFromRevealedPrompt;
