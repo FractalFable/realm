@@ -35,7 +35,7 @@ SimulatedMatch simulateMatch(
   BotDifficulty? secondDifficulty,
   MatchTerms terms = .standard,
 }) {
-  final engine = GameEngine(catalog);
+  final engine = GameEngine(catalog, writesLog: false);
   final bot = SoloBot(catalog, difficulty: difficulty);
   final secondBot = secondDifficulty == null
       ? bot
@@ -61,8 +61,7 @@ SimulatedMatch simulateMatch(
         ? ChooseTurnOrderAction(goFirst: seat == .p1)
         : (seat == .p1 ? bot : secondBot).chooseAction(state, seat);
     state = switch (engine.applyAction(state, seat, action)) {
-      // Nobody reads the log, and it would be copied with every new entry.
-      EngineOk(:final value) => value.copyWith(log: const []),
+      EngineOk(:final value) => value,
       EngineErr(:final error) => throw StateError('Bot move refused: $error'),
     };
   }

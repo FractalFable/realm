@@ -447,14 +447,17 @@ void main() {
         );
         final after = _use(state, 'spy');
         expect(_power(after, 'spy'), power);
-        expect(after.log.last.message, contains(id));
+        expect(
+          after.log.where((e) => e.type == 'cardsRevealed').single.message,
+          contains(id),
+        );
         expect(after.p2.hand, state.p2.hand);
       }
     });
 
     test('shows some at random, and nothing of an empty hand', () {
       var state = _use(_state(['PEEKER'], cards: 3), 'peeker');
-      expect(state.log.last.message, 'P2 revealed PLAIN.');
+      expect(state.log.last.message, 'P2 revealed PLAIN (PLAIN).');
       expect(_ids(state.p2.hand), ['p2_h0', 'p2_h1', 'p2_h2']);
       state = _use(_state(['PEEKER']), 'peeker');
       expect(state.log.last.type, isNot('cardsRevealed'));

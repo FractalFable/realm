@@ -448,7 +448,7 @@ void main() {
   group('moves', () {
     test('a Character goes to the Life of its owner, on either end', () {
       final asked = _choose(_use(_state('JAILER')), ['rival']);
-      final done = _pick(asked, 'PLAIN: Bottom of Life');
+      final done = _pick(asked, 'PLAIN (PLAIN): Bottom of Life');
       expect(_ids(done.p2.life).last, 'rival');
       expect(done.p2.lifeFaceUp, [false, false, false, false, true]);
       expect(done.p2.characters, isEmpty);
@@ -468,13 +468,13 @@ void main() {
     test('each of several cards can go to either end', () {
       final state = _state('SORTER', hand: ['LOOT', 'PLAIN', 'TAKER']);
       var next = _choose(_use(state), ['loot', 'taker']);
-      next = _pick(next, 'LOOT: Top of the Deck');
+      next = _pick(next, 'LOOT (LOOT): Top of the Deck');
       // The opponent does not learn what goes there.
       expect(
         projectGameState(next, .p2).pendingPrompt,
         isA<WaitingOnOpponentPrompt>(),
       );
-      next = _pick(next, 'TAKER: Bottom of the Deck');
+      next = _pick(next, 'TAKER (TAKER): Bottom of the Deck');
       expect(next.p1.deck.first.instanceId, 'loot');
       expect(next.p1.deck.last.instanceId, 'taker');
       expect(_ids(next.p1.hand), ['plain']);
@@ -519,7 +519,7 @@ void main() {
     test('a card that left to save another one is not moved again', () {
       final state = _state('WARDEN', theirs: ['CLINGER']);
       var next = _choose(_use(state), ['clinger', 'rival']);
-      next = _pick(next, 'CLINGER: Top of Life');
+      next = _pick(next, 'CLINGER (CLINGER): Top of Life');
       next = _do(next, const ConfirmAbilityAction(use: true));
       expect(next.pendingPrompt, isNull);
       expect(_ids(next.p2.characters), ['clinger']);
@@ -537,7 +537,7 @@ void main() {
         (placed.player, placed.controller),
         (PlayerSeat.p2, PlayerSeat.p1),
       );
-      final done = _pick(asked, 'LOOT: Top of the Deck');
+      final done = _pick(asked, 'LOOT (LOOT): Top of the Deck');
       expect(done.p2.deck.first.instanceId, 'loot');
     });
 
@@ -651,7 +651,9 @@ void main() {
     test('a found card comes into play rested, and the rest is arranged', () {
       var next = _use(_state('RECRUITER', onDeck: ['LOOT']));
       expect(
-        next.log.any((e) => e.message.contains('revealed LOOT, PLAIN, PLAIN')),
+        next.log.any(
+          (e) => e.message.contains('revealed LOOT (LOOT), PLAIN (PLAIN), '),
+        ),
         isTrue,
       );
       next = _do(

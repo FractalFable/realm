@@ -7,6 +7,7 @@ import 'card_catalog.dart';
 import 'deck.dart';
 import 'game_rules.dart';
 import 'game_state.dart';
+import 'match_log_writer.dart';
 import 'match_rules.dart';
 import 'match_terms.dart';
 import 'rng.dart';
@@ -342,8 +343,16 @@ final class const ConcedeAction() extends GameAction {
 }
 
 /// Pure, deterministic Corsair card battle rules engine shared by server and client.
-class const GameEngine(final CardCatalog catalog) {
+class const GameEngine(
+  final CardCatalog catalog, {
+
+  /// Whether [GameState.log] grows. Matches that nobody looks at are faster
+  /// without it.
+  final bool writesLog = true,
+}) {
   GameRules get _rules => catalog.rules;
+
+  MatchLogWriter get _writer => MatchLogWriter(catalog);
 
   /// Creates a freshly shuffled match ready for turn-order selection.
   ///
@@ -464,14 +473,17 @@ class const GameEngine(final CardCatalog catalog) {
           type: 'matchStarted',
           kind: 'matchLifecycle',
           message:
-              '${decider.name.toUpperCase()} won the roll and chooses turn order.',
+              '${decider.name.toUpperCase()} won the roll and may choose who goes first.',
         ),
       ],
     );
     return EngineOk(
       _rules.choosesTurnOrder
           ? state
-          : _advance(_startWith(state, decider, first: decider)),
+          : _logged(
+              state,
+              (state) => _advance(_startWith(state, decider, first: decider)),
+            ),
     );
   }
 
@@ -481,10 +493,22 @@ class const GameEngine(final CardCatalog catalog) {
     GameState state,
     PlayerSeat actor,
     GameAction action,
-  ) => switch (_apply(state, actor, action)) {
-    EngineOk(:final value) => EngineOk(_advance(value)),
-    final refused => refused,
-  };
+  ) {
+    final marked = writesLog ? _writer.begin(state) : state;
+    return switch (_apply(marked, actor, action)) {
+      EngineOk(:final value) => EngineOk(_finishLog(_advance(value))),
+      final refused => refused,
+    };
+  }
+
+  /// What [change] makes of [state], with a log if this engine writes one.
+  GameState _logged(
+    GameState state,
+    GameState Function(GameState state) change,
+  ) => _finishLog(change(writesLog ? _writer.begin(state) : state));
+
+  GameState _finishLog(GameState state) =>
+      state.mark == null ? state : _writer.end(_writer.catchUp(state));
 
   EngineResult<GameState> _apply(
     GameState state,
@@ -804,10 +828,11 @@ class const GameEngine(final CardCatalog catalog) {
                   _bumpSeq(state).copyWith(clearPrompt: true),
                   trigger,
                 )
-              : _bumpSeq(state).copyWith(clearPrompt: true),
+              : _declined(_bumpSeq(state).copyWith(clearPrompt: true), trigger),
         ),
       (
         ChooseOptionPrompt(
+          :final labels,
           :final controller,
           :final sourceInstanceId,
           :final abilityId,
@@ -819,7 +844,16 @@ class const GameEngine(final CardCatalog catalog) {
           when index >= 0 && index < options.length =>
         EngineOk(
           _executeEffectQueue(
-            _bumpSeq(state).copyWith(clearPrompt: true),
+            _appendLog(
+              _bumpSeq(state).copyWith(clearPrompt: true),
+              actor: actor,
+              type: 'optionChosen',
+              kind: 'ability',
+              // It can name a card that the other player does not see.
+              message: '',
+              hidden: '${actor.name.toUpperCase()} chose "${labels[index]}".',
+              hiddenFor: actor,
+            ),
             controller: controller,
             sourceInstanceId: sourceInstanceId,
             abilityId: abilityId,
@@ -912,7 +946,18 @@ class const GameEngine(final CardCatalog catalog) {
       type: 'mulligan',
       kind: 'matchLifecycle',
       message:
-          '${actor.name.toUpperCase()} ${keepHand ? 'kept' : 'mulliganed'} opening hand.',
+          '${actor.name.toUpperCase()} ${keepHand ? 'kept the' : 'drew a new'} opening hand.',
+      hidden: keepHand
+          ? '${actor.name.toUpperCase()} kept the opening hand: '
+                '${_namesOf(next.boardOf(actor).hand)}.'
+          : '${actor.name.toUpperCase()} put back '
+                '${_namesOf(state.boardOf(actor).hand)}, and drew '
+                '${_namesOf(next.boardOf(actor).hand)}.',
+      hiddenFor: actor,
+      explained: {
+        for (final card in next.boardOf(actor).hand) card.instanceId,
+        for (final card in state.boardOf(actor).hand) card.instanceId,
+      },
     );
 
     if (actor == next.firstPlayer) {
@@ -953,11 +998,11 @@ class const GameEngine(final CardCatalog catalog) {
         )
       : .hand;
 
-  static String _nameOf(CardDestination to) => switch (to) {
+  String _nameOf(CardDestination to) => switch (to) {
     .hand => 'hand',
-    .trash => 'trash',
+    .trash => catalog.words.trash,
     .deckTop || .deckBottom || .deckTopOrBottom || .deckShuffled => 'deck',
-    .lifeTop || .lifeBottom || .lifeTopOrBottom => 'Life',
+    .lifeTop || .lifeBottom || .lifeTopOrBottom => catalog.words.life,
   };
 
   EngineResult<GameState> _resolveLifeTrigger(
@@ -980,8 +1025,14 @@ class const GameEngine(final CardCatalog catalog) {
         type: 'lifeAddedToHand',
         kind: 'life',
         message:
-            '${defender.name.toUpperCase()} added Life card to '
-            '${_nameOf(to)}.',
+            '${defender.name.toUpperCase()} added the ${catalog.words.life} '
+            'card to ${_nameOf(to)}.',
+        hidden: to == .hand
+            ? '${defender.name.toUpperCase()} added ${def.nameWithId} from '
+                  '${catalog.words.life} to hand.'
+            : null,
+        hiddenFor: defender,
+        explained: {if (to == .hand) lifeCard.instanceId},
       );
       return EngineOk(
         to == .hand
@@ -1007,7 +1058,9 @@ class const GameEngine(final CardCatalog catalog) {
       kind: 'ability',
       sourceInstanceId: lifeCard.instanceId,
       message:
-          '${defender.name.toUpperCase()} activated [Trigger] of ${def.name}.',
+          '${defender.name.toUpperCase()} used the '
+          '[${catalog.words.trigger}] of ${def.nameWithId}.',
+      explained: {lifeCard.instanceId},
     );
     final triggers = _collectCardTriggers(
       next,
@@ -1193,10 +1246,17 @@ class const GameEngine(final CardCatalog catalog) {
       kind: 'ability',
       message:
           '${prompt.player.name.toUpperCase()} looked at ${ids.length} '
-          '${prompt.life ? 'Life' : 'deck'} '
+          '${prompt.life ? catalog.words.life : 'deck'} '
           'card${ids.length == 1 ? '' : 's'} of '
           '${prompt.owner.name.toUpperCase()} and put '
           '${arranged.bottom.length} at the bottom.',
+      hidden:
+          '${prompt.player.name.toUpperCase()} looked at the '
+          '${prompt.life ? catalog.words.life : 'deck'} of '
+          '${prompt.owner.name.toUpperCase()}. From the top: '
+          '${arranged.top.isEmpty ? 'nothing' : _namesOf([for (final id in arranged.top) byId[id]!])}'
+          '${arranged.bottom.isEmpty ? '' : '. At the bottom: ${_namesOf([for (final id in arranged.bottom) byId[id]!])}'}.',
+      hiddenFor: prompt.player,
     );
     return EngineOk(
       _executeEffectQueue(
@@ -1308,24 +1368,52 @@ class const GameEngine(final CardCatalog catalog) {
             : b,
       );
     }
+    final name = picked == null
+        ? ''
+        : catalog.require(picked.cardId).nameWithId;
+    final intoLife = !toHand && search.to.isLife;
+    // The opponent does not see which one goes face down to Life.
+    final isSecret = picked != null && intoLife && !search.faceUp;
+    // Cards that go to the trash have an entry of their own.
+    final where = goesOn
+        ? ''
+        : search != null && search.lookCount == null
+        ? 'shuffled the deck'
+        : rest.isEmpty || to == .trash
+        ? ''
+        : 'put ${rest.length} card${rest.length == 1 ? '' : 's'} ${switch (to) {
+            .deckTop => 'on top of the deck',
+            .deckBottom => 'at the bottom of the deck',
+            _ => 'back',
+          }}';
+    String resolved(String card) =>
+        '${actor.name.toUpperCase()} '
+        '${picked == null
+            ? 'took none of them'
+            : intoLife
+            ? 'added $card to ${catalog.words.life}'
+            : !toHand
+            ? 'put $card into ${catalog.words.trash}'
+            : 'revealed $card${search != null && search.play ? '' : ' and added it to hand'}'}'
+        '${where.isEmpty
+            ? ''
+            : picked == null
+            ? ' and '
+            : ', and '}$where.';
     next = _appendLog(
       next,
       actor: actor,
       type: 'searchResolved',
       kind: 'search',
       sourceInstanceId: prompt.sourceInstanceId,
-      message: picked == null
-          ? '${actor.name.toUpperCase()} ${to == .trash ? 'trashed' : 'returned'} ${others.length} searched cards${switch (to) {
-              .deckTop => ' to deck top',
-              .deckBottom => ' to deck bottom',
-              _ => '',
-            }}.'
-          : !toHand && search.to.isLife && !search.faceUp
-          // The opponent does not see which one.
-          ? '${actor.name.toUpperCase()} added a card to Life.'
-          : !toHand
-          ? '${actor.name.toUpperCase()} put ${catalog.require(picked.cardId).name} into the ${search.to.isLife ? 'Life cards' : 'trash'}.'
-          : '${actor.name.toUpperCase()} revealed ${catalog.require(picked.cardId).name}${search != null && search.play ? '' : ' and added it to hand'}.',
+      message: resolved(isSecret ? 'a card' : name),
+      hidden: isSecret ? resolved(name) : null,
+      hiddenFor: actor,
+      explained: {
+        ?picked?.instanceId,
+        if (to != .trash)
+          for (final card in rest) card.instanceId,
+      },
     );
     if (goesOn) {
       return EngineOk(
@@ -1414,7 +1502,8 @@ class const GameEngine(final CardCatalog catalog) {
       actor: active,
       type: 'turnStarted',
       kind: 'turn',
-      message: 'Turn $turnNumber (${active.name.toUpperCase()}) started.',
+      message:
+          "Turn $turnNumber started. It is ${active.name.toUpperCase()}'s turn.",
     );
   }
 
@@ -1479,12 +1568,14 @@ class const GameEngine(final CardCatalog catalog) {
           winner: loser.opponent,
           reason: .zeroLifeDamage,
           actor: loser.opponent,
-          message: '${loser.name.toUpperCase()} has no Life left!',
+          message:
+              '${loser.name.toUpperCase()} ran out of ${catalog.words.life}!',
         );
       }
       if (next.pendingPrompt != null) {
         return next;
       }
+      next = _writer.catchUp(next);
       if (next.pendingRemovals.isNotEmpty) {
         next = _resolveRemoval(next);
       } else if (next.pendingTriggers.isNotEmpty) {
@@ -1750,7 +1841,10 @@ class const GameEngine(final CardCatalog catalog) {
           actor: active,
           type: 'energyGained',
           kind: 'energy',
-          message: '${active.name.toUpperCase()} gained $added Energy.',
+          message:
+              '${active.name.toUpperCase()} gained $added '
+              '${catalog.words.energy}.',
+          explainsEnergy: true,
         );
       case .discardDownTo:
         return _executeEffectQueue(
@@ -1846,7 +1940,10 @@ class const GameEngine(final CardCatalog catalog) {
         kind: 'energy',
         targetInstanceIds: [board.leader.instanceId],
         message:
-            '${actor.name.toUpperCase()} attached ${action.amount} Energy to Leader.',
+            '${actor.name.toUpperCase()} attached ${action.amount} '
+            '${catalog.words.energy} to ${catalog.require(board.leader.cardId).nameWithId}'
+            '${_powerNow(next, board.leader.instanceId)}.',
+        explainsEnergy: true,
       );
       return EngineOk(_reactToAttached(next, action.targetInstanceId));
     }
@@ -1881,7 +1978,10 @@ class const GameEngine(final CardCatalog catalog) {
       kind: 'energy',
       targetInstanceIds: [target.instanceId],
       message:
-          '${actor.name.toUpperCase()} attached ${action.amount} Energy to ${catalog.require(target.cardId).name}.',
+          '${actor.name.toUpperCase()} attached ${action.amount} '
+          '${catalog.words.energy} to ${catalog.require(target.cardId).nameWithId}'
+          '${_powerNow(next, target.instanceId)}.',
+      explainsEnergy: true,
     );
     return EngineOk(_reactToAttached(next, target.instanceId));
   }
@@ -1907,7 +2007,7 @@ class const GameEngine(final CardCatalog catalog) {
       return EngineErr(
         RuleError(
           code: .abilityUnavailable,
-          message: 'An effect keeps you from playing ${def.name} now.',
+          message: 'An effect keeps you from playing ${def.nameWithId} now.',
         ),
       );
     }
@@ -1916,7 +2016,7 @@ class const GameEngine(final CardCatalog catalog) {
       return EngineErr(
         RuleError(
           code: .insufficientEnergy,
-          message: 'Need $cost active Energy to play ${def.name}.',
+          message: 'Need $cost active Energy to play ${def.nameWithId}.',
         ),
       );
     }
@@ -1986,7 +2086,7 @@ class const GameEngine(final CardCatalog catalog) {
         return EngineErr(
           RuleError(
             code: .wrongPhase,
-            message: '${def.name} is a Counter-only Event.',
+            message: '${def.nameWithId} is a Counter-only Event.',
           ),
         );
       }
@@ -2013,7 +2113,10 @@ class const GameEngine(final CardCatalog catalog) {
         if (action.trashCharacterInstanceId != null)
           action.trashCharacterInstanceId!,
       ],
-      message: '${actor.name.toUpperCase()} played ${def.name} (cost $cost).',
+      message:
+          '${actor.name.toUpperCase()} played ${def.nameWithId} for $cost ${catalog.words.energy}.',
+      explained: {card.instanceId},
+      explainsEnergy: true,
     );
 
     // Resolve [On Play] / [Main] abilities on the played card via the trigger queue.
@@ -2090,7 +2193,9 @@ class const GameEngine(final CardCatalog catalog) {
       kind: 'ability',
       sourceInstanceId: card.instanceId,
       message:
-          '${actor.name.toUpperCase()} activated ${def.name} (${ability.id}).',
+          '${actor.name.toUpperCase()} used '
+          '${_abilityNameOf(ability.trigger)} of ${def.nameWithId}.',
+      abilityId: ability.id,
     );
     next = _executeEffectQueue(
       next,
@@ -2217,7 +2322,7 @@ class const GameEngine(final CardCatalog catalog) {
       return EngineErr(
         RuleError(
           code: .cannotAttackNow,
-          message: 'An effect keeps ${attackerDef.name} from attacking.',
+          message: 'An effect keeps ${attackerDef.nameWithId} from attacking.',
         ),
       );
     }
@@ -2269,7 +2374,10 @@ class const GameEngine(final CardCatalog catalog) {
       sourceInstanceId: attacker.instanceId,
       targetInstanceIds: [target.instanceId],
       message:
-          '${actor.name.toUpperCase()} attacked ${catalog.require(target.cardId).name} with ${attackerDef.name}.',
+          "${actor.name.toUpperCase()} attacked ${actor.opponent.name.toUpperCase()}'s "
+          '${_withPower(next, target.instanceId)} with '
+          '${_withPower(next, attacker.instanceId)}.',
+      explained: {attacker.instanceId},
     );
 
     return EngineOk(_enterPhase(next, _rules.attack.start));
@@ -2345,7 +2453,6 @@ class const GameEngine(final CardCatalog catalog) {
           blockerUsed: true,
         ),
       );
-      final blockerDef = catalog.require(blocker.cardId);
       next = _appendLog(
         next,
         actor: actor,
@@ -2353,7 +2460,10 @@ class const GameEngine(final CardCatalog catalog) {
         kind: 'block',
         sourceInstanceId: blocker.instanceId,
         targetInstanceIds: [battle.attackerInstanceId],
-        message: '${actor.name.toUpperCase()} blocked with ${blockerDef.name}.',
+        message:
+            '${actor.name.toUpperCase()} blocked with '
+            '${_withPower(next, blocker.instanceId)}.',
+        explained: {blocker.instanceId},
       );
 
       final blockTriggers = _collectCardTriggers(
@@ -2402,7 +2512,7 @@ class const GameEngine(final CardCatalog catalog) {
           return EngineErr(
             RuleError(
               code: .invalidCounter,
-              message: '${def.name} has no Counter value.',
+              message: '${def.nameWithId} has no Counter value.',
             ),
           );
         }
@@ -2429,7 +2539,9 @@ class const GameEngine(final CardCatalog catalog) {
           sourceInstanceId: card.instanceId,
           targetInstanceIds: [battle.targetInstanceId],
           message:
-              '${actor.name.toUpperCase()} countered with ${def.name} (+$counter).',
+              '${actor.name.toUpperCase()} countered with ${def.nameWithId} '
+              '(+$counter)${_powerNow(next, battle.targetInstanceId)}.',
+          explained: {card.instanceId},
         );
         return EngineOk(next);
       }
@@ -2442,7 +2554,7 @@ class const GameEngine(final CardCatalog catalog) {
             RuleError(
               code: .insufficientEnergy,
               message:
-                  'Need $cost active Energy to play Counter Event ${def.name}.',
+                  'Need $cost active Energy to play Counter Event ${def.nameWithId}.',
             ),
           );
         }
@@ -2466,7 +2578,10 @@ class const GameEngine(final CardCatalog catalog) {
           sourceInstanceId: card.instanceId,
           targetInstanceIds: [battle.targetInstanceId],
           message:
-              '${actor.name.toUpperCase()} played [Counter] Event ${def.name}.',
+              '${actor.name.toUpperCase()} played the '
+              '[${catalog.words.counter}] ${def.nameWithId} for $cost ${catalog.words.energy}.',
+          explained: {card.instanceId},
+          explainsEnergy: true,
         );
         if (next.conditionsMet(
               actor,
@@ -2491,7 +2606,7 @@ class const GameEngine(final CardCatalog catalog) {
       return EngineErr(
         RuleError(
           code: .invalidCounter,
-          message: '${def.name} cannot be played during Counter Step.',
+          message: '${def.nameWithId} cannot be played during Counter Step.',
         ),
       );
     }
@@ -2542,9 +2657,17 @@ class const GameEngine(final CardCatalog catalog) {
         kind: 'battle',
         sourceInstanceId: battle.attackerInstanceId,
         targetInstanceIds: [battle.targetInstanceId],
-        message:
-            'Attack failed ($attackerPower '
-            '${attackerPower == defenderPower ? '=' : '<'} $defenderPower).',
+        message: 'The attack failed ($attackerPower against $defenderPower).',
+      );
+    } else {
+      next = _appendLog(
+        next,
+        actor: battle.attackerSeat,
+        type: 'attackHit',
+        kind: 'battle',
+        sourceInstanceId: battle.attackerInstanceId,
+        targetInstanceIds: [battle.targetInstanceId],
+        message: 'The attack hit ($attackerPower against $defenderPower).',
       );
     }
     if (!hits || targetDef.type == .character) {
@@ -2570,19 +2693,19 @@ class const GameEngine(final CardCatalog catalog) {
     final defenderBoard = state.boardOf(battle.defenderSeat);
     if (defenderBoard.life.isEmpty) {
       return _finishMatch(
-        state,
+        next,
         winner: battle.attackerSeat,
         reason: .zeroLifeDamage,
         actor: battle.attackerSeat,
         message:
-            '${battle.attackerSeat.name.toUpperCase()} dealt lethal damage at 0 Life!',
+            '${battle.attackerSeat.name.toUpperCase()} dealt the last damage at 0 ${catalog.words.life}!',
       );
     }
 
     final requestedHits = state.hasKeyword(attacker, .doubleAttack, catalog)
         ? 2
         : 1;
-    return state.copyWith(
+    return next.copyWith(
       battle: battle.copyWith(
         step: .damage,
         remainingLeaderDamage: min(requestedHits, defenderBoard.life.length),
@@ -2680,7 +2803,9 @@ class const GameEngine(final CardCatalog catalog) {
         sourceInstanceId: battle.attackerInstanceId,
         targetInstanceIds: [defenderBoard.leader.instanceId],
         message:
-            '${battle.defenderSeat.name.toUpperCase()} lost 1 Life to [Banish] (sent to Trash).',
+            '${battle.defenderSeat.name.toUpperCase()} lost 1 ${catalog.words.life} to [${catalog.words.keyword(.banish)}]: '
+            '${catalog.require(topLife.cardId).nameWithId} went to ${catalog.words.trash}.',
+        explained: {topLife.instanceId},
       );
       return next;
     }
@@ -2695,7 +2820,13 @@ class const GameEngine(final CardCatalog catalog) {
         sourceInstanceId: battle.attackerInstanceId,
         targetInstanceIds: [defenderBoard.leader.instanceId],
         message:
-            '${battle.defenderSeat.name.toUpperCase()} took 1 Life and may activate [Trigger].',
+            '${battle.defenderSeat.name.toUpperCase()} took 1 ${catalog.words.life} and may use its '
+            '[${catalog.words.trigger}].',
+        hidden:
+            '${battle.defenderSeat.name.toUpperCase()} took 1 ${catalog.words.life}: '
+            '${lifeDef.nameWithId}. Its [${catalog.words.trigger}] can be used.',
+        hiddenFor: battle.defenderSeat,
+        explained: {topLife.instanceId},
       );
       return next.copyWith(
         pendingPrompt: LifeTriggerPrompt(
@@ -2720,7 +2851,14 @@ class const GameEngine(final CardCatalog catalog) {
       sourceInstanceId: battle.attackerInstanceId,
       targetInstanceIds: [defenderBoard.leader.instanceId],
       message:
-          '${battle.defenderSeat.name.toUpperCase()} took 1 Life into ${_nameOf(to)}.',
+          '${battle.defenderSeat.name.toUpperCase()} took 1 ${catalog.words.life} into ${_nameOf(to)}'
+          '${to == .hand ? '' : ': ${lifeDef.nameWithId}'}.',
+      hidden: to == .hand
+          ? '${battle.defenderSeat.name.toUpperCase()} took 1 '
+                '${catalog.words.life} into hand: ${lifeDef.nameWithId}.'
+          : null,
+      hiddenFor: battle.defenderSeat,
+      explained: {topLife.instanceId},
     );
     return to == .hand ? _reactToLifeInHand(next, battle.defenderSeat) : next;
   }
@@ -3312,7 +3450,27 @@ class const GameEngine(final CardCatalog catalog) {
     return takesAll ? candidates : null;
   }
 
+  /// Does [effects] one after the other, and writes down what each has done.
   GameState _executeEffectQueue(
+    GameState state, {
+    required PlayerSeat controller,
+    required String sourceInstanceId,
+    required String abilityId,
+    required List<EffectStep> effects,
+  }) => _writer.catchUp(
+    _runEffects(
+      state,
+      controller: controller,
+      sourceInstanceId: sourceInstanceId,
+      abilityId: abilityId,
+      effects: effects,
+    ),
+    actor: controller,
+    sourceInstanceId: sourceInstanceId,
+    abilityId: abilityId,
+  );
+
+  GameState _runEffects(
     GameState state, {
     required PlayerSeat controller,
     required String sourceInstanceId,
@@ -3332,7 +3490,20 @@ class const GameEngine(final CardCatalog catalog) {
         return next;
       }
       final step = effects[i];
+      next = _writer.catchUp(
+        next,
+        actor: controller,
+        sourceInstanceId: sourceInstanceId,
+        abilityId: abilityId,
+      );
+      void note(String why) {
+        if (_findCard(next, sourceInstanceId) case (_, final card)?) {
+          _note(next, card.cardId, abilityId, '${step.toJson()['kind']}: $why');
+        }
+      }
+
       if (_isForbidden(next, controller, sourceInstanceId, step)) {
+        note('an earlier effect forbids it');
         if (_startsToMove(step)) {
           next = next.copyWith(moved: 0);
         }
@@ -4054,7 +4225,8 @@ class const GameEngine(final CardCatalog catalog) {
               winner: seat.opponent,
               reason: .zeroLifeDamage,
               actor: controller,
-              message: '${seat.name.toUpperCase()} took damage at 0 Life!',
+              message:
+                  '${seat.name.toUpperCase()} took damage at 0 ${catalog.words.life}!',
             );
           }
           final to = _handFromLife(next, seat, top);
@@ -4072,10 +4244,17 @@ class const GameEngine(final CardCatalog catalog) {
             sourceInstanceId: sourceInstanceId,
             targetInstanceIds: [board.leader.instanceId],
             message: hasTrigger
-                ? '${seat.name.toUpperCase()} took 1 Life and may activate '
-                      '[Trigger].'
-                : '${seat.name.toUpperCase()} took 1 Life into '
-                      '${_nameOf(to)}.',
+                ? '${seat.name.toUpperCase()} took 1 ${catalog.words.life} '
+                      'and may use its [${catalog.words.trigger}].'
+                : '${seat.name.toUpperCase()} took 1 ${catalog.words.life} '
+                      'into ${_nameOf(to)}'
+                      '${to == .hand ? '' : ': ${catalog.require(top.cardId).nameWithId}'}.',
+            hidden: hasTrigger || to == .hand
+                ? '${seat.name.toUpperCase()} took 1 ${catalog.words.life}: '
+                      '${catalog.require(top.cardId).nameWithId}.'
+                : null,
+            hiddenFor: seat,
+            explained: {top.instanceId},
           );
           next = _reactToLifeLost(before, next, [top], effectOf: controller);
           final more = [
@@ -4201,7 +4380,7 @@ class const GameEngine(final CardCatalog catalog) {
             final name = to.isLife ? life : 'the Deck';
             final moved = chosenId == null ? null : _findCard(next, chosenId);
             final card = switch (moved) {
-              (_, final card) => '${catalog.require(card.cardId).name}: ',
+              (_, final card) => '${catalog.require(card.cardId).nameWithId}: ',
               null => '',
             };
             return ask({
@@ -4332,6 +4511,7 @@ class const GameEngine(final CardCatalog catalog) {
             );
           }
           if (candidates.isEmpty) {
+            note('no card fits');
             if (step is PayOrMoreEffect) {
               return resolve(withPaid(remaining, 0));
             }
@@ -4591,7 +4771,7 @@ class const GameEngine(final CardCatalog catalog) {
               targetInstanceIds: targetIds,
               message:
                   '${controller.name.toUpperCase()} turned the attack to '
-                  '${catalog.require(state.findInPlay(targetIds.single)!.$2.cardId).name}.',
+                  '${catalog.require(state.findInPlay(targetIds.single)!.$2.cardId).nameWithId}.',
             );
     }
     if (effect is ActivateEventEffect) {
@@ -4805,7 +4985,7 @@ class const GameEngine(final CardCatalog catalog) {
     sourceInstanceId: sourceInstanceId,
     message:
         '${seat.name.toUpperCase()} revealed '
-        '${[for (final c in cards) catalog.require(c.cardId).name].join(', ')}.',
+        '${[for (final c in cards) catalog.require(c.cardId).nameWithId].join(', ')}.',
   );
 
   /// Whether an earlier effect keeps [controller] from doing [step].
@@ -5079,8 +5259,10 @@ class const GameEngine(final CardCatalog catalog) {
     kind: 'energy',
     targetInstanceIds: [targetId],
     message:
-        '${controller.name.toUpperCase()} attached $count Energy to '
-        '${catalog.require(state.findInPlay(targetId)!.$2.cardId).name}.',
+        '${controller.name.toUpperCase()} attached $count '
+        '${catalog.words.energy} to '
+        '${catalog.require(state.findInPlay(targetId)!.$2.cardId).nameWithId}.',
+    explainsEnergy: true,
   );
 
   /// Uses the Event [id] in the hand of [controller] without its cost.
@@ -5107,7 +5289,8 @@ class const GameEngine(final CardCatalog catalog) {
       sourceInstanceId: id,
       message:
           '${controller.name.toUpperCase()} used '
-          '${catalog.require(card.cardId).name}.',
+          '${catalog.require(card.cardId).nameWithId}.',
+      explained: {card.instanceId},
     );
     next = _asNewCard(next, card);
     return _reactToPlay(next, controller, card, from: from);
@@ -5132,6 +5315,12 @@ class const GameEngine(final CardCatalog catalog) {
         ? _handFromLife(state, owner, card)
         : step.to;
     board = _putAll(board, cards, placeOf, faceUp: step.faceUp);
+    final isOpen = cards.every(
+      (card) =>
+          card.faceUp ||
+          placeOf(card) == .trash ||
+          step.faceUp && step.to.isLife,
+    );
     final next = _appendLog(
       state.withBoard(owner, board).copyWith(moved: state.moved + count),
       actor: controller,
@@ -5139,8 +5328,16 @@ class const GameEngine(final CardCatalog catalog) {
       kind: isLife ? 'life' : 'ability',
       message:
           '${owner.name.toUpperCase()} moved $count '
-          '${isLife ? 'Life' : 'deck'} card${count == 1 ? '' : 's'} to '
-          '${{for (final card in cards) _nameOf(placeOf(card))}.join(' and ')}.',
+          '${isLife ? catalog.words.life : 'deck'} card${count == 1 ? '' : 's'} to '
+          '${{for (final card in cards) _nameOf(placeOf(card))}.join(' and ')}'
+          '${isOpen ? ': ${_namesOf(cards)}' : ''}.',
+      hidden: isOpen
+          ? null
+          : '${owner.name.toUpperCase()} moved ${_namesOf(cards)} from '
+                '${isLife ? catalog.words.life : 'the deck'} to '
+                '${{for (final card in cards) _nameOf(placeOf(card))}.join(' and ')}.',
+      hiddenFor: step.to == .hand ? owner : null,
+      explained: {for (final card in cards) card.instanceId},
     );
     if (!isLife || step.to.isLife) {
       return next;
@@ -5442,7 +5639,16 @@ class const GameEngine(final CardCatalog catalog) {
       type: 'cardPlayed',
       kind: 'play',
       sourceInstanceId: played.instanceId,
-      message: '${controller.name.toUpperCase()} played ${def.name}.',
+      message:
+          '${controller.name.toUpperCase()} played ${def.nameWithId}'
+          '${switch (from) {
+            .hand => ' from hand',
+            .trash => ' from ${catalog.words.trash}',
+            .life => ' from ${catalog.words.life}',
+            .deckTop => ' from the deck',
+            _ => '',
+          }}.',
+      explained: {card.instanceId},
     );
     next = _asNewCard(next, played);
     return _reactToPlay(next, controller, played, from: from);
@@ -5519,7 +5725,8 @@ class const GameEngine(final CardCatalog catalog) {
         kind: 'play',
         sourceInstanceId: played.instanceId,
         message:
-            '${controller.name.toUpperCase()} played ${catalog.require(played.cardId).name} from Trash.',
+            '${controller.name.toUpperCase()} played ${catalog.require(played.cardId).nameWithId} from ${catalog.words.trash}.',
+        explained: {played.instanceId},
       );
       next = _asNewCard(next, played);
       next = _reactToPlay(next, controller, played, from: .trash);
@@ -5584,7 +5791,8 @@ class const GameEngine(final CardCatalog catalog) {
   // Trigger Queue & Conditions
   // ---------------------------------------------------------------------------
 
-  bool _canTriggerAbility(
+  /// Why [ability] cannot trigger now, or `null` if it can.
+  String? _whyNotTriggered(
     GameState state,
     PlayerSeat controller,
     CardInstance source,
@@ -5595,11 +5803,11 @@ class const GameEngine(final CardCatalog catalog) {
         ability.trigger != .lifeTrigger &&
         ability.trigger != .onPlay &&
         source.attachedEnergy < ability.energyRequired) {
-      return false;
+      return 'too little ${catalog.words.energy} is attached';
     }
     if (ability.oncePerTurn &&
         source.usedOncePerTurnAbilityIds.contains(ability.id)) {
-      return false;
+      return 'it was used in this turn';
     }
     if (!state.conditionsMet(
       controller,
@@ -5607,16 +5815,15 @@ class const GameEngine(final CardCatalog catalog) {
       catalog,
       sourceInstanceId: source.instanceId,
     )) {
-      return false;
+      return 'its conditions do not hold';
     }
     return _canPayCosts(
-          state,
-          controller,
-          source,
-          ability.costs,
-          saves: saves,
-        ) ==
-        null;
+      state,
+      controller,
+      source,
+      ability.costs,
+      saves: saves,
+    )?.message;
   }
 
   /// Whether [ability] of [source] reacts to or replaces [event].
@@ -5681,16 +5888,20 @@ class const GameEngine(final CardCatalog catalog) {
     final saves = timing.replaces ? event?.cards.single : null;
     for (final printed in def.abilitiesFor(timing)) {
       final ability = event == null ? printed : printed.about(event.cards);
-      if ((event == null
-              ? ability.by.isEmpty
-              : _isAbout(ability, controller, source, event)) &&
-          _canTriggerAbility(
-            state,
-            controller,
-            source,
-            ability,
-            saves: saves,
-          )) {
+      if (event == null
+          ? ability.by.isEmpty
+          : _isAbout(ability, controller, source, event)) {
+        final why = _whyNotTriggered(
+          state,
+          controller,
+          source,
+          ability,
+          saves: saves,
+        );
+        if (why != null) {
+          _note(state, source.cardId, ability.id, why);
+          continue;
+        }
         out.add(
           PendingTrigger(
             controller: controller,
@@ -6114,6 +6325,11 @@ class const GameEngine(final CardCatalog catalog) {
     bool ask = false,
   }) {
     var next = state;
+    GameState skipped(String why) {
+      _note(next, trigger.sourceCardId, trigger.abilityId, why);
+      return next;
+    }
+
     final inPlay = next.findInPlay(trigger.sourceInstanceId);
     final requiresInPlay =
         !trigger.delayed &&
@@ -6122,7 +6338,7 @@ class const GameEngine(final CardCatalog catalog) {
         trigger.trigger != .counter &&
         trigger.trigger != .onPlay;
     if (requiresInPlay && inPlay == null) {
-      return next;
+      return skipped('it has left play');
     }
     final source =
         inPlay?.$2 ??
@@ -6131,16 +6347,16 @@ class const GameEngine(final CardCatalog catalog) {
           cardId: trigger.sourceCardId,
         );
     if (requiresInPlay && source.attachedEnergy < trigger.energyRequired) {
-      return next;
+      return skipped('too little ${catalog.words.energy} is attached');
     }
     if (inPlay != null &&
         !trigger.delayed &&
         next.hasKeyword(source, .silenced, catalog)) {
-      return next;
+      return skipped('it is silenced');
     }
     if (trigger.oncePerTurn &&
         source.usedOncePerTurnAbilityIds.contains(trigger.abilityId)) {
-      return next;
+      return skipped('it was used in this turn');
     }
     if (!next.conditionsMet(
       trigger.controller,
@@ -6148,7 +6364,7 @@ class const GameEngine(final CardCatalog catalog) {
       catalog,
       sourceInstanceId: source.instanceId,
     )) {
-      return next;
+      return skipped('its conditions no longer hold');
     }
     if (_canPayCosts(
           next,
@@ -6158,7 +6374,7 @@ class const GameEngine(final CardCatalog catalog) {
           saves: trigger.saves,
         ) !=
         null) {
-      return next;
+      return skipped('its cost can no longer be paid');
     }
     if (ask) {
       return next.copyWith(pendingPrompt: ConfirmAbilityPrompt(trigger));
@@ -6204,8 +6420,14 @@ class const GameEngine(final CardCatalog catalog) {
       kind: 'ability',
       sourceInstanceId: isPublic ? source.instanceId : null,
       message: isPublic
-          ? '${trigger.controller.name.toUpperCase()} triggered ${catalog.require(source.cardId).name} (${trigger.abilityId}).'
-          : '${trigger.controller.name.toUpperCase()} triggered an ability.',
+          ? '${_abilityNameOf(trigger.trigger)} of ${catalog.require(source.cardId).nameWithId} happened.'
+          : '${trigger.controller.name.toUpperCase()} used an ability.',
+      hidden: isPublic
+          ? null
+          : '${_abilityNameOf(trigger.trigger)} of '
+                '${catalog.require(source.cardId).nameWithId} happened.',
+      hiddenFor: trigger.controller,
+      abilityId: isPublic ? trigger.abilityId : null,
     );
     return _executeEffectQueue(
       next,
@@ -6276,7 +6498,10 @@ class const GameEngine(final CardCatalog catalog) {
         type: 'characterKo',
         kind: 'ko',
         targetInstanceIds: [card.instanceId],
-        message: "${catalog.require(card.cardId).name} was K.O.'d.",
+        message:
+            "${seat.name.toUpperCase()}'s ${catalog.require(card.cardId).nameWithId} "
+            "was K.O.'d.",
+        explained: {card.instanceId},
       );
     }
     _Happening ko(CardInstance card) => _Happening(
@@ -6475,6 +6700,8 @@ class const GameEngine(final CardCatalog catalog) {
   GameState _bumpSeq(GameState state) =>
       state.copyWith(sequence: state.sequence + 1);
 
+  /// Adds an entry, and after it others for what has changed besides that.
+  /// See [MatchLogWriter.catchUp] for [explained] and [explainsEnergy].
   GameState _appendLog(
     GameState state, {
     required PlayerSeat? actor,
@@ -6483,21 +6710,103 @@ class const GameEngine(final CardCatalog catalog) {
     String? kind,
     String? sourceInstanceId,
     List<String> targetInstanceIds = const [],
-  }) => state.copyWith(
-    log: [
-      ...state.log,
-      GameLogEntry(
-        sequence: state.sequence,
-        turnNumber: state.turnNumber,
-        actor: actor,
-        type: type,
-        message: message,
-        kind: kind,
-        sourceInstanceId: sourceInstanceId,
-        targetInstanceIds: targetInstanceIds,
-      ),
-    ],
-  );
+    String? abilityId,
+    String? hidden,
+    PlayerSeat? hiddenFor,
+    Set<String> explained = const {},
+    bool explainsEnergy = false,
+  }) => state.mark == null
+      ? state
+      : _writer.catchUp(
+          state.copyWith(
+            log: [
+              ...state.log,
+              GameLogEntry(
+                sequence: state.sequence,
+                turnNumber: state.turnNumber,
+                actor: actor,
+                type: type,
+                message: message,
+                kind: kind,
+                sourceInstanceId: sourceInstanceId,
+                targetInstanceIds: targetInstanceIds,
+                abilityId: abilityId,
+                hidden: hidden,
+                hiddenFor: hidden == null ? null : hiddenFor,
+              ),
+            ],
+          ),
+          actor: actor,
+          sourceInstanceId: sourceInstanceId,
+          explained: explained,
+          explainsEnergy: explainsEnergy,
+        );
+
+  String _namesOf(List<CardInstance> cards) => joinInWords([
+    for (final c in cards) catalog.require(c.cardId).nameWithId,
+  ]);
+
+  /// The card [id] in play with its power, as in "Name (AB01-001, 5000)".
+  String _withPower(GameState state, String id) =>
+      switch (state.findInPlay(id)) {
+        (final seat, final card) => switch (catalog.require(card.cardId)) {
+          final def =>
+            '${def.name} (${def.printedId}, '
+                '${state.effectivePower(seat, card, catalog)})',
+        },
+        null => 'a card',
+      };
+
+  String _powerNow(GameState state, String id) =>
+      switch (state.findInPlay(id)) {
+        (final seat, final card) =>
+          '. ${catalog.require(card.cardId).nameWithId} now has '
+              '${state.effectivePower(seat, card, catalog)} power',
+        null => '',
+      };
+
+  /// What the log calls an ability with [trigger].
+  String _abilityNameOf(AbilityTrigger trigger) => switch (trigger) {
+    .onPlay => '[On Play]',
+    .whenAttacking => '[When Attacking]',
+    .onBlock => '[On Block]',
+    .onKO => '[On ${catalog.words.knockedOut}]',
+    .activateMain => '[Activate: Main]',
+    .counter => '[${catalog.words.counter}]',
+    .lifeTrigger => '[${catalog.words.trigger}]',
+    .endOfTurn => '[End of Turn]',
+    .yourTurnAura => '[Start of Turn]',
+    .onOpponentAttack => "[On Opponent's Attack]",
+    .onAttacked => '[When Attacked]',
+    .endOfOpponentTurn => "[End of Opponent's Turn]",
+    .onGameStart => '[Start of Game]',
+    _ => 'An ability',
+  };
+
+  /// [state] after its player did not use the optional ability of [trigger].
+  GameState _declined(GameState state, PendingTrigger trigger) {
+    final name = catalog.require(trigger.sourceCardId).nameWithId;
+    final isPublic = state.findInPlay(trigger.sourceInstanceId) != null;
+    final text =
+        '${trigger.controller.name.toUpperCase()} did not use '
+        '${_abilityNameOf(trigger.trigger)} of $name.';
+    return _appendLog(
+      state,
+      actor: trigger.controller,
+      type: 'abilityDeclined',
+      kind: 'ability',
+      sourceInstanceId: isPublic ? trigger.sourceInstanceId : null,
+      message: isPublic ? text : '',
+      hidden: isPublic ? null : text,
+      hiddenFor: trigger.controller,
+    );
+  }
+
+  /// Notes for the hidden part of the log why something did not happen.
+  void _note(GameState state, String cardId, String abilityId, String why) =>
+      state.mark?.notes.add(
+        '${catalog.require(cardId).nameWithId} ($abilityId) did nothing: $why',
+      );
 }
 
 /// The ability ID of what the rules do by themselves, without any effect.

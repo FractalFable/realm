@@ -1013,21 +1013,78 @@ class const PendingRemoval({
       );
 }
 
-/// Public structured event entry emitted into the match log.
+/// The parts of a [GameState] as they were when its log was last complete.
+@immutable
+class const LogMark._({
+  required final PlayerBoardState p1,
+  required final PlayerBoardState p2,
+  required final List<StatModifier> powerModifiers,
+  required final List<StatModifier> costModifiers,
+  required final List<KeywordModifier> keywordModifiers,
+  required final List<Restriction> restrictions,
+  required final PendingPrompt? prompt,
+
+  /// Another one in the match means that a deck was shuffled since then.
+  required final int rngState,
+
+  /// What did not happen since then, and why. The engine adds to it.
+  required final List<String> notes,
+}) {
+  /// The mark of [state] as it is now.
+  factory LogMark.of(GameState state, List<String> notes) => LogMark._(
+    p1: state.p1,
+    p2: state.p2,
+    powerModifiers: state.powerModifiers,
+    costModifiers: state.costModifiers,
+    keywordModifiers: state.keywordModifiers,
+    restrictions: state.restrictions,
+    prompt: state.pendingPrompt,
+    rngState: state.rngState,
+    notes: notes,
+  );
+
+  /// The board that [seat] had.
+  PlayerBoardState boardOf(PlayerSeat seat) => seat == .p1 ? p1 : p2;
+
+  /// Whether nothing of this has changed in [state].
+  bool isOf(GameState state) =>
+      identical(p1, state.p1) &&
+      identical(p2, state.p2) &&
+      identical(powerModifiers, state.powerModifiers) &&
+      identical(costModifiers, state.costModifiers) &&
+      identical(keywordModifiers, state.keywordModifiers) &&
+      identical(restrictions, state.restrictions) &&
+      identical(prompt, state.pendingPrompt);
+}
+
+/// Something that happened in a match.
 ///
-/// Events must never expose hidden card IDs (such as cards drawn into hand or
-/// face-down Life cards) so logs are safe to broadcast to both seats and
-/// spectators.
+/// In a [GameState] an entry can have a [hidden] text, which names cards that
+/// not everybody sees. `projectGameState` takes it out, so [message],
+/// [sourceInstanceId], and [targetInstanceIds] must never tell such a card.
 @immutable
 class const GameLogEntry({
   required final int sequence,
   required final int turnNumber,
   required final PlayerSeat? actor,
   required final String type,
+
+  /// What everybody may know. Players are called `P1` and `P2` in it, see
+  /// [textFor]. Empty if nobody is to see that anything happened.
   required final String message,
   final String? kind,
   final String? sourceInstanceId,
   final List<String> targetInstanceIds = const [],
+
+  /// The ability of the source that did it.
+  final String? abilityId,
+
+  /// The same as [message] with everything that is hidden, or `null` if there
+  /// is no more to say.
+  final String? hidden,
+
+  /// The player who sees [hidden] instead of [message], if any does.
+  final PlayerSeat? hiddenFor,
 }) {
   /// Decodes a [GameLogEntry] from JSON (lenient for older/newer payloads).
   factory GameLogEntry.fromJson(Map<String, Object?> json) => GameLogEntry(
@@ -1052,7 +1109,57 @@ class const GameLogEntry({
         for (final item in raw)
           if (item is String && item.isNotEmpty) item,
     ]),
+    abilityId: json['abilityId'] as String?,
+    hidden: json['hidden'] as String?,
+    hiddenFor: switch (json['hiddenFor']) {
+      final String seat => PlayerSeat.fromName(seat),
+      _ => null,
+    },
   );
+
+  static final _player = RegExp(r"\bP([12])\b('s)?");
+
+  /// Everything that is known about it, also what is [hidden].
+  String get fullMessage => hidden ?? message;
+
+  /// This entry as [seat] sees it, or somebody who only watches if that is
+  /// `null`. `null` if they see nothing of it.
+  GameLogEntry? seenBy(PlayerSeat? seat) {
+    final text = seat != null && seat == hiddenFor ? fullMessage : message;
+    return text.isEmpty
+        ? null
+        : hidden == null
+        ? this
+        : GameLogEntry(
+            sequence: sequence,
+            turnNumber: turnNumber,
+            actor: actor,
+            type: type,
+            message: text,
+            kind: kind,
+            sourceInstanceId: sourceInstanceId,
+            targetInstanceIds: targetInstanceIds,
+            abilityId: abilityId,
+          );
+  }
+
+  /// [message] with names for the players. The one in seat [you] is called
+  /// "you".
+  String textFor({
+    required String p1Handle,
+    required String p2Handle,
+    PlayerSeat? you,
+  }) {
+    return message.replaceAllMapped(_player, (match) {
+      final seat = match[1] == '1' ? PlayerSeat.p1 : PlayerSeat.p2;
+      final owns = match[2] != null;
+      if (seat == you) {
+        final word = owns ? 'your' : 'you';
+        return match.start == 0 ? 'Y${word.substring(1)}' : word;
+      }
+      return '${seat == .p1 ? p1Handle : p2Handle}${owns ? "'s" : ''}';
+    });
+  }
 
   /// Encodes this entry to JSON.
   Map<String, Object?> toJson() => {
@@ -1064,6 +1171,9 @@ class const GameLogEntry({
     if (kind != null) 'kind': kind,
     if (sourceInstanceId != null) 'sourceInstanceId': sourceInstanceId,
     if (targetInstanceIds.isNotEmpty) 'targetInstanceIds': targetInstanceIds,
+    if (abilityId != null) 'abilityId': abilityId,
+    if (hidden != null) 'hidden': hidden,
+    if (hiddenFor != null) 'hiddenFor': hiddenFor!.name,
   };
 }
 
@@ -1097,6 +1207,7 @@ class GameState implements MatchView {
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
+    this.mark,
   }) : powerModifiers = _freeze(powerModifiers),
        costModifiers = _freeze(costModifiers),
        keywordModifiers = _freeze(keywordModifiers),
@@ -1188,8 +1299,13 @@ class GameState implements MatchView {
   /// Reason the match ended when [phase] is [TurnPhase.gameOver].
   final EndReason? endReason;
 
-  /// Public combat & action log (guaranteed free of hidden card IDs).
+  /// Everything that has happened, with hidden cards. What a player may know of
+  /// it is in the projected state.
   final List<GameLogEntry> log;
+
+  /// Up to where [log] is complete, while the engine is at work. Without one,
+  /// nothing is written into it.
+  final LogMark? mark;
 
   /// Whether this match has ended.
   bool get isGameOver => phase == .gameOver;
@@ -1226,6 +1342,8 @@ class GameState implements MatchView {
     PlayerSeat? winner,
     EndReason? endReason,
     List<GameLogEntry>? log,
+    LogMark? mark,
+    bool clearMark = false,
   }) => GameState(
     matchId: matchId,
     turnNumber: turnNumber ?? this.turnNumber,
@@ -1252,6 +1370,7 @@ class GameState implements MatchView {
     winner: winner ?? this.winner,
     endReason: endReason ?? this.endReason,
     log: log ?? this.log,
+    mark: clearMark ? null : (mark ?? this.mark),
   );
 
   /// Replaces the board for [seat] with [board].

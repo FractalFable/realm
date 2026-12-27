@@ -605,7 +605,7 @@ ProjectedGameState projectGameState(GameState state, ViewerRole viewer) =>
       sequence: state.sequence,
       winner: state.winner,
       endReason: state.endReason,
-      log: state.log,
+      log: [for (final entry in state.log) ?entry.seenBy(viewer.seat)],
     );
 
 List<ProjectedPendingTrigger> _projectPendingTriggers(GameState state) {
