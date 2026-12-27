@@ -6,14 +6,13 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../deck_share_code.dart';
+import '../new_deck_choices.dart';
 import 'deck_color_visuals.dart';
 
 const _maxVisibleTraits = 4;
 const _maxVisibleIssues = 8;
 
 final _deckLinePattern = RegExp(r'^(\d+)\s*[xX]\s*([A-Za-z0-9_-]+)$');
-
-final CardCatalog _starterCatalog = buildStarterCatalog();
 
 /// Detected format of text entered in the decklist import/export dialog.
 enum DeckImportInputKind {
@@ -153,20 +152,24 @@ DeckImportInputSummary summarizeDeckImportInput(String raw) {
   );
 }
 
-/// Opens a color chooser dialog to create a new deck from one of the 6 starter
-/// colors.
-Future<CardColor?> showNewDeckDialog(BuildContext context) =>
-    showRealmDialog<CardColor>(
-      context: context,
-      builder: (context) => const _NewDeckDialog(),
-    );
+/// Asks which of the [newDeckChoices] of [catalog] a new deck starts as.
+Future<StarterDeck?> showNewDeckDialog(
+  BuildContext context,
+  CardCatalog catalog,
+) => showRealmDialog<StarterDeck>(
+  context: context,
+  builder: (context) => _NewDeckDialog(catalog),
+);
 
 class _NewDeckDialog extends StatelessWidget {
-  const _NewDeckDialog();
+  const _NewDeckDialog(this.catalog);
+
+  final CardCatalog catalog;
 
   @override
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
+    final choices = newDeckChoices(catalog);
     return RealmDialog(
       key: const ValueKey('corsair_decks_new_deck_dialog'),
       maxWidth: 480,
@@ -178,7 +181,9 @@ class _NewDeckDialog extends StatelessWidget {
         spacing: 10,
         children: [
           Text(
-            'Choose a starter color to seed your new deck:',
+            choices.every((d) => CardColor.values.asNameMap()[d.id] != null)
+                ? 'Choose a starter color to seed your new deck:'
+                : 'Choose a starter deck to seed your new deck:',
             style: texts.small.copyWith(color: colors.inkSoft),
           ),
           Column(
@@ -186,10 +191,11 @@ class _NewDeckDialog extends StatelessWidget {
             crossAxisAlignment: .stretch,
             spacing: 6,
             children: [
-              for (final color in CardColor.values)
-                _StarterColorCard(
-                  color: color,
-                  onPressed: () => Navigator.of(context).pop(color),
+              for (final starter in choices)
+                _StarterDeckCard(
+                  starter: starter,
+                  leader: catalog[starter.deck.leaderId],
+                  onPressed: () => Navigator.of(context).pop(starter),
                 ),
             ],
           ),
@@ -209,23 +215,29 @@ class _NewDeckDialog extends StatelessWidget {
   }
 }
 
-class _StarterColorCard extends StatelessWidget {
-  const _StarterColorCard({required this.color, required this.onPressed});
+class _StarterDeckCard extends StatelessWidget {
+  const _StarterDeckCard({
+    required this.starter,
+    required this.leader,
+    required this.onPressed,
+  });
 
-  final CardColor color;
+  final StarterDeck starter;
+  final CardDefinition? leader;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts, :brightness) = RealmStyle.of(context);
-    final deck = buildStarterDeck(color);
-    final leader = _starterCatalog[deck.leaderId];
+    final StarterDeck(:id, :deck) = starter;
+    final leader = this.leader;
+    final color = leader?.colors.firstOrNull ?? CardColor.red;
     final accent = cardColorAccent(color, brightness);
 
     return Semantics(
-      identifier: 'corsair_decks_new_color_${color.name}',
+      identifier: 'corsair_decks_new_color_$id',
       child: RealmPressable(
-        key: ValueKey('corsair_decks_new_color_${color.name}'),
+        key: ValueKey('corsair_decks_new_color_$id'),
         corners: BorderRadius.circular(10),
         onPressed: onPressed,
         child: DecoratedBox(

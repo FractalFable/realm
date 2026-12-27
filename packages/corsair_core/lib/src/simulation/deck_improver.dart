@@ -210,7 +210,7 @@ class DeckImprover {
   /// Cards that [deck] may hold: one printing for each base ID, the deck's own
   /// if it has one.
   Map<String, String> _pool(DeckList deck) {
-    final colors = catalog.require(deck.leaderId).colors;
+    final leader = catalog.require(deck.leaderId);
     final pool = {
       for (final entry in deck.mainDeck.reversed)
         _base(entry.cardId): entry.cardId,
@@ -218,7 +218,7 @@ class DeckImprover {
     for (final card in catalog.manifest.cards) {
       final pack = catalog.packIdFor(card.id);
       if (card.type != .leader &&
-          card.colors.every(colors.contains) &&
+          catalog.allowsColors(card, leader) &&
           (format == null ||
               format!.packIds.isEmpty ||
               (pack != null && format!.allowsPack(pack))) &&

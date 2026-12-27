@@ -326,8 +326,7 @@ List<DeckValidationIssue> validateDeck(
     }
     if (leader != null &&
         leader.type == .leader &&
-        catalog.rules.leaderColors &&
-        !card.colors.every(leader.colors.contains)) {
+        !catalog.allowsColors(card, leader)) {
       issues.add(
         DeckValidationIssue(
           code: .colorMismatch,

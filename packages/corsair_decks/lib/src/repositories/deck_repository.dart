@@ -38,16 +38,15 @@ final class const ApiDeckRepository(final ApiClient _api)
       _api.call(protocol.deleteDeck, DeleteDeckRequest(id: id));
 }
 
-/// Offline [DeckRepository] pre-seeded with the 6 legal built-in EX01 starter
-/// decks (plus the EX02 Tidebreak starter deck when the catalog contains it) so
+/// Offline [DeckRepository] pre-seeded with [CardCatalog.starterDecks], so that
 /// solo play and deck building work immediately without a server.
 ///
 /// The player's own decks, and what they changed about the starter decks, stay
 /// in the storage of the device. Starter decks as they come are not stored, so
 /// that a later version can add or fix some.
 final class LocalDeckRepository implements DeckRepository {
-  /// Creates a local repository seeded with [initialDecks], or all built-in
-  /// starter decks available in [catalog] when [initialDecks] is omitted.
+  /// Creates a local repository seeded with [initialDecks], or the starter
+  /// decks of [catalog] when [initialDecks] is omitted.
   ///
   /// Without a [storage], changes last until the app closes. [storageName]
   /// separates decks that belong to different accounts.
@@ -129,36 +128,22 @@ final class LocalDeckRepository implements DeckRepository {
     CardCatalog catalog,
     DateTime timestamp,
   ) {
-    final utc = timestamp.toUtc();
-    final ex02Starter = buildEx02StarterDeck();
+    // With the pack in front, so that what a player changed about a built-in
+    // deck does not take the place of one of another game.
+    final prefix = catalog.packs.any((pack) => pack.starterDecks.isNotEmpty)
+        ? 'starter-${catalog.manifest.packId}-'
+        : 'starter-';
     return [
-      for (final color in CardColor.values) _starterDtoFor(color, catalog, utc),
-      if (catalog[ex02Starter.leaderId] != null)
+      for (final StarterDeck(:id, :deck) in catalog.starterDecks)
         SavedDeckDto(
-          id: 'starter-ex02-tidebreak',
-          name: ex02Starter.name,
-          leaderId: ex02Starter.leaderId,
-          mainDeck: ex02Starter.mainDeck,
-          isValid: validateDeck(ex02Starter, catalog).isEmpty,
-          updatedAt: utc,
+          id: '$prefix$id',
+          name: deck.name,
+          leaderId: deck.leaderId,
+          mainDeck: deck.mainDeck,
+          isValid: validateDeck(deck, catalog).isEmpty,
+          updatedAt: timestamp.toUtc(),
         ),
     ];
-  }
-
-  static SavedDeckDto _starterDtoFor(
-    CardColor color,
-    CardCatalog catalog,
-    DateTime utc,
-  ) {
-    final starter = buildStarterDeck(color);
-    return SavedDeckDto(
-      id: 'starter-${color.name}',
-      name: starter.name,
-      leaderId: starter.leaderId,
-      mainDeck: starter.mainDeck,
-      isValid: validateDeck(starter, catalog).isEmpty,
-      updatedAt: utc,
-    );
   }
 
   @override

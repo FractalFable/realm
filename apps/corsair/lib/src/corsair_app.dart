@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
@@ -342,11 +343,9 @@ class _CorsairAppState extends State<CorsairApp> {
       return;
     }
     if (identical(state.catalog, _activeCatalog) ||
-        (state.catalog.manifest.packId == _activeCatalog.manifest.packId &&
-            state.catalog.manifest.version == _activeCatalog.manifest.version &&
+        (jsonEncode(state.catalog.packs) == jsonEncode(_activeCatalog.packs) &&
             state.catalog.manifest.resourceLabel ==
-                _activeCatalog.manifest.resourceLabel &&
-            state.catalog.byId.length == _activeCatalog.byId.length)) {
+                _activeCatalog.manifest.resourceLabel)) {
       return;
     }
     final oldDecks = _deckBuilderCubit;
@@ -473,7 +472,7 @@ class _CorsairAppState extends State<CorsairApp> {
         }
       }
     }
-    return buildStarterDeck(.red);
+    return _starterDeck(_activeCatalog);
   }
 
   String _resolvePlayerHandle() => switch (_authCubit.state) {
@@ -517,6 +516,11 @@ class _CorsairAppState extends State<CorsairApp> {
     );
   }
 }
+
+/// What people play who have no deck of their own. A pack that somebody opened
+/// alone may have none for them, and then the table says so.
+DeckList _starterDeck(CardCatalog catalog) =>
+    catalog.starterDecks.firstOrNull?.deck ?? buildStarterDeck(.red);
 
 class _CorsairShell extends StatelessWidget {
   const _CorsairShell({
@@ -684,8 +688,8 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
   }
 
   /// The cards of [saved], or the starter deck that the lobby then promises.
-  static DeckList _cardsOf(SavedDeckDto? saved) => saved == null
-      ? buildStarterDeck(.red)
+  DeckList _cardsOf(SavedDeckDto? saved) => saved == null
+      ? _starterDeck(context.read<TableCubit>().catalog)
       : DeckList(
           name: saved.name,
           leaderId: saved.leaderId,

@@ -67,8 +67,9 @@ final class CorsairDependencies {
   });
 
   /// Creates an offline-ready dependency bundle backed by built-in starter
-  /// packs, local starter decks, and in-memory fakes.
+  /// packs or [catalog], local starter decks, and in-memory fakes.
   factory CorsairDependencies.offline({
+    CardCatalog? catalog,
     CatalogRepository? catalogRepository,
     DeckRepository? deckRepository,
     PlayerAuthRepository? authRepository,
@@ -78,10 +79,12 @@ final class CorsairDependencies {
     LocalMatchStore? localMatches,
     AppBranding? branding,
   }) {
-    final defaultCatalog = buildDefaultCorsairCatalog();
-    final fakeLobby = lobbyRepository ?? FakeLobbyRepository.preview();
+    final defaultCatalog = catalog ?? buildDefaultCorsairCatalog();
+    final fakeLobby =
+        lobbyRepository ?? FakeLobbyRepository.preview(catalog: defaultCatalog);
     final fakeMatch = matchRepository ?? FakeMatchSessionRepository();
     return CorsairDependencies(
+      initialCatalog: catalog,
       catalogRepository:
           catalogRepository ??
           FakeCatalogRepository(
@@ -211,7 +214,8 @@ final class CorsairDependencies {
   final VoidCallback? onDispose;
 }
 
-/// The built-in cards, and those that whoever runs the server has added.
+/// The built-in cards and those that whoever runs the server has added, or only
+/// the latter with their own rules.
 final class ServerCards {
   /// Creates the [catalog] of a page that asks [_api] about it.
   ServerCards(this._api, this.catalog);
@@ -230,7 +234,7 @@ final class ServerCards {
       name: 'card_pack',
       encode: (response) => response.toJson(),
       // It throws if a card has the ID of a built-in one, which a new version
-      // of the app can have added.
+      // of the app can have added, or if this version does not know the rules.
       use: (json) => buildDefaultCorsairCatalog(
         customPack: json == null ? null : CardPackResponse.fromJson(json).pack,
       ),

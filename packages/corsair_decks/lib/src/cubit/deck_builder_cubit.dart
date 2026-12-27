@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
 import '../deck_share_code.dart';
+import '../new_deck_choices.dart';
 import '../repositories/deck_repository.dart';
 import 'deck_builder_state.dart';
 
@@ -77,8 +78,8 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   bool _hasWork(DeckBuilderReady open) =>
       open.hasUnsavedChanges &&
       !(open.activeDeckId == null &&
-          CardColor.values
-              .map(_newDraftForColor)
+          newDeckChoices(catalog)
+              .map(_newDraftFrom)
               .any(
                 (fresh) =>
                     fresh.name == open.draftName &&
@@ -163,12 +164,11 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     }
   }
 
-  /// Starts a new unsaved deck seeded from [starterColor]'s built-in starter
-  /// deck (falling back to the first matching Leader in [catalog] if the
-  /// starter cards are not in the active catalog).
-  void createNewDeck(CardColor starterColor) {
+  /// Starts a new unsaved deck with the cards of [starter], one of the
+  /// [newDeckChoices].
+  void createNewDeck(StarterDeck starter) {
     if (state case final DeckBuilderReady ready) {
-      final draft = _newDraftForColor(starterColor);
+      final draft = _newDraftFrom(starter);
       final issues = _validate(
         draft.name,
         draft.leaderId,
@@ -182,7 +182,11 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
           leaderId: draft.leaderId,
           entries: draft.mainDeck,
           validationIssues: issues,
-          statusMessage: () => 'Started new ${starterColor.name} deck.',
+          statusMessage: () =>
+              switch (CardColor.values.asNameMap()[starter.id]) {
+                final color? => 'Started new ${color.name} deck.',
+                null => 'Started new deck from "${starter.deck.name}".',
+              },
         ),
       );
     }
@@ -288,7 +292,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       final leader = catalog[ready.leaderId];
       if (leader != null &&
           leader.type == .leader &&
-          !card.colors.every(leader.colors.contains)) {
+          !catalog.allowsColors(card, leader)) {
         emit(
           ready.copyWith(
             statusMessage: () =>
@@ -733,16 +737,17 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     CardKeyword? keywordFilter,
     String? selectedFormatId,
   }) {
-    if (decks.isNotEmpty) {
-      var selected = decks.first;
-      if (preferredDeckId != null) {
-        for (final deck in decks) {
-          if (deck.id == preferredDeckId) {
-            selected = deck;
-            break;
-          }
-        }
-      }
+    // Decks from when the server had other cards stay in the list, but do not
+    // open by themselves.
+    final selected =
+        decks
+            .where(
+              (deck) =>
+                  deck.id == preferredDeckId && catalog[deck.leaderId] != null,
+            )
+            .firstOrNull ??
+        decks.where((d) => catalog.hasCards(d.toDeckList())).firstOrNull;
+    if (selected != null) {
       final issues = _validate(
         selected.name,
         selected.leaderId,
@@ -765,7 +770,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       );
     }
 
-    final fallback = _newDraftForColor(.red);
+    final fallback = _newDraftFrom(newDeckChoices(catalog).first);
     final issues = _validate(
       fallback.name,
       fallback.leaderId,
@@ -773,7 +778,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       formatId: selectedFormatId,
     );
     return DeckBuilderReady(
-      decks: const [],
+      decks: decks,
       draftName: fallback.name,
       leaderId: fallback.leaderId,
       entries: fallback.mainDeck,
@@ -787,33 +792,11 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     );
   }
 
-  DeckList _newDraftForColor(CardColor color) {
-    final starter = buildStarterDeck(color);
-    if (catalog[starter.leaderId] != null) {
-      return DeckList(
-        name: 'New ${starter.name}',
-        leaderId: starter.leaderId,
-        mainDeck: starter.mainDeck,
-      );
-    }
-    CardDefinition? matchingLeader;
-    CardDefinition? anyLeader;
-    for (final card in catalog.manifest.cards) {
-      if (card.type == .leader) {
-        anyLeader ??= card;
-        if (card.colors.contains(color)) {
-          matchingLeader = card;
-          break;
-        }
-      }
-    }
-    final leader = matchingLeader ?? anyLeader;
-    return DeckList(
-      name: 'New ${_capitalize(color.name)} Deck',
-      leaderId: leader?.id ?? starter.leaderId,
-      mainDeck: const [],
-    );
-  }
+  static DeckList _newDraftFrom(StarterDeck starter) => DeckList(
+    name: 'New ${starter.deck.name}',
+    leaderId: starter.deck.leaderId,
+    mainDeck: starter.deck.mainDeck,
+  );
 
   List<DeckValidationIssue> _validate(
     String name,
@@ -826,6 +809,3 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     format: formatId == null ? null : catalog.formatById(formatId),
   );
 }
-
-String _capitalize(String value) =>
-    value.isEmpty ? value : '${value[0].toUpperCase()}${value.substring(1)}';

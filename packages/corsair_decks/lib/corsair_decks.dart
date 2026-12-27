@@ -5,6 +5,7 @@ library;
 export 'src/cubit/deck_builder_cubit.dart';
 export 'src/cubit/deck_builder_state.dart';
 export 'src/deck_share_code.dart';
+export 'src/new_deck_choices.dart';
 export 'src/repositories/deck_repository.dart';
 export 'src/ui/cost_curve_chart.dart';
 export 'src/ui/deck_builder_screen.dart';

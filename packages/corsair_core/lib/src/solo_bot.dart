@@ -1963,16 +1963,7 @@ class const SoloBot(
       cost: 1,
       power: 0,
     );
-    final shadow = CardPackManifest(
-      packId: 'sys-redacted-shadow',
-      name: 'Redacted Shadow',
-      version: '1.0.0',
-      cards: [hidden],
-    );
-    return _searchCatalogCache[base] = (
-      CardCatalog.merge([base.manifest, shadow], rules: base.rules),
-      id,
-    );
+    return _searchCatalogCache[base] = (base.withHidden(hidden), id);
   }
 }
 

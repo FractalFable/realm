@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:bloc_test/bloc_test.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 String _sampleCustomPackJson({
@@ -51,6 +52,22 @@ String _sampleCustomPackJson({
 });
 
 void main() {
+  test('an imported pack brings its rules, or says what is wrong', () async {
+    final cubit = CatalogCubit(const FakeCatalogRepository());
+    addTearDown(cubit.close);
+    await cubit.load();
+    await cubit.importPackJson(
+      jsonEncode(lanternPackJson({'starterDecks': null})),
+    );
+    var ready = cubit.state as CatalogReady;
+    expect(ready.importError, contains('needs at least one deck'));
+    expect(ready.isStarterPack, isTrue);
+    await cubit.importPackJson(jsonEncode(lanternPackJson()));
+    ready = cubit.state as CatalogReady;
+    expect(ready.importError, isNull);
+    expect(ready.catalog.rules.id, 'lanterns');
+  });
+
   final starterCatalog = buildStarterCatalog();
 
   group('DefaultCatalogRepository', () {

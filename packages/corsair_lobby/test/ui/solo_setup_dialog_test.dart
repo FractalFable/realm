@@ -1,4 +1,5 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,8 +52,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  test('builtInSoloOpponentDecks lists all 6 EX01 starters plus EX02', () {
-    final decks = builtInSoloOpponentDecks();
+  test('soloOpponentDecks lists all 6 EX01 starters plus EX02', () {
+    final decks = soloOpponentDecks();
     expect(decks, hasLength(7));
     expect(decks.map((d) => d.leaderId), contains('EX02-001'));
     expect(decks.any((d) => d.name == 'Tidebreak Wayfarers'), isTrue);
@@ -61,7 +62,7 @@ void main() {
       expect(decks.any((d) => d.leaderId == starter.leaderId), isTrue);
     }
 
-    final ex01Only = builtInSoloOpponentDecks(catalog: buildStarterCatalog());
+    final ex01Only = soloOpponentDecks(catalog: buildStarterCatalog());
     expect(ex01Only, hasLength(6));
     expect(ex01Only.any((d) => d.leaderId == 'EX02-001'), isFalse);
 
@@ -73,7 +74,7 @@ void main() {
         cards: const [],
       ),
     );
-    expect(builtInSoloOpponentDecks(catalog: emptyCatalog), isEmpty);
+    expect(soloOpponentDecks(catalog: emptyCatalog), isEmpty);
   });
 
   test('soloDifficultyDescription returns distinct non-empty copy', () {
@@ -387,6 +388,37 @@ void main() {
       expect(result!.opponentDeck.leaderId, buildStarterDeck(.blue).leaderId);
     },
   );
+
+  testWidgets('offers the starter decks of a pack, also with one Leader', (
+    tester,
+  ) async {
+    final [lights, _] = lanternPack().starterDecks;
+    final catalog = buildDefaultCorsairCatalog(
+      customPack: lanternPack({
+        'starterDecks': [
+          lights.toJson(),
+          {...lights.toJson(), 'id': 'second', 'name': 'Second Lights'},
+        ],
+      }),
+    );
+    SoloSetupDraft? result;
+    await pumpHost(
+      tester,
+      catalog: catalog,
+      onResult: (draft) => result = draft,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Second Lights').last);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_solo_setup_start_button')),
+    );
+    await tester.pumpAndSettle();
+    expect(result?.opponentDeck.name, 'Second Lights');
+  });
 
   testWidgets('cancel returns null without error', (tester) async {
     var called = false;

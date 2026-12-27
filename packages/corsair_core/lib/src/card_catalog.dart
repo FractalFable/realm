@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'package:meta/meta.dart';
 
 import 'ability.dart';
+import 'deck.dart';
+import 'ex02_pack.dart';
 import 'game_rules.dart';
+import 'json_fields.dart';
 import 'learning/learning_path.dart';
 import 'voyage/voyage_content.dart';
 
@@ -594,6 +597,45 @@ class GameFormat {
   };
 }
 
+/// A deck that comes with the cards: to play at once, to start a deck of one's
+/// own from, and for the bot.
+@immutable
+class const StarterDeck({
+  required final String id,
+  required final DeckList deck,
+}) {
+  /// Decodes a [StarterDeck], and refuses what this version does not know.
+  factory StarterDeck.fromJson(Object? json) {
+    final fields = JsonFields(json, 'a starter deck');
+    final id = fields.text('id');
+    final starter = StarterDeck(
+      id: id,
+      deck: DeckList(
+        name: fields.text('name'),
+        leaderId: fields.text('leaderId').trim().toUpperCase(),
+        mainDeck: [
+          for (final item in fields.list('mainDeck'))
+            _entry(JsonFields(item, 'a card of starter deck "$id"')),
+        ],
+      ),
+    );
+    fields.done();
+    return starter;
+  }
+
+  static DeckEntry _entry(JsonFields fields) {
+    final entry = DeckEntry(
+      cardId: fields.text('cardId').trim().toUpperCase(),
+      count: fields.number('count', min: 1),
+    );
+    fields.done();
+    return entry;
+  }
+
+  /// Encodes this deck to JSON.
+  Map<String, Object?> toJson() => {'id': id, ...deck.toJson()};
+}
+
 /// Runtime-loaded card database pack with optional banlist and image base URL.
 @immutable
 class CardPackManifest {
@@ -609,8 +651,14 @@ class CardPackManifest {
     Map<String, int> restrictedBaseIds = const {},
     List<GameFormat> formats = const [],
     this.voyage,
+    this.rules,
+    bool replacesBuiltIn = false,
+    List<StarterDeck> starterDecks = const [],
     List<LearningPath> learning = const [],
-  }) : cards = List.unmodifiable(cards),
+  }) : replacesBuiltIn = replacesBuiltIn || rules != null,
+       starterDecks = List.unmodifiable(starterDecks),
+       learning = List.unmodifiable(learning),
+       cards = List.unmodifiable(cards),
        bannedBaseIds = Set.unmodifiable({
          for (final id in bannedBaseIds) normalizeBaseCardId(id),
        }),
@@ -618,8 +666,7 @@ class CardPackManifest {
          for (final entry in restrictedBaseIds.entries)
            normalizeBaseCardId(entry.key): entry.value,
        }),
-       formats = List.unmodifiable(formats),
-       learning = List.unmodifiable(learning);
+       formats = List.unmodifiable(formats);
 
   /// Reads a manifest that somebody outside this repository wrote.
   ///
@@ -643,7 +690,15 @@ class CardPackManifest {
     final CardPackManifest manifest;
     try {
       manifest = CardPackManifest.fromJson(decoded);
-      // CardPackManifest.fromJson reports schema violations as ArgumentError.
+      if (manifest.cards.isNotEmpty &&
+          (manifest.learning.isNotEmpty || manifest.voyage != null)) {
+        final catalog = CardCatalog.fromManifest(manifest);
+        final problem =
+            learningProblem(manifest.learning, catalog) ??
+            manifest.voyage?.problemWith(catalog);
+        if (problem != null) throw FormatException(problem);
+      }
+      // Fields and starter decks that do not fit are an ArgumentError.
       // ignore: avoid_catching_errors
     } on ArgumentError catch (error) {
       final detail = error.message?.toString() ?? error.toString();
@@ -659,12 +714,6 @@ class CardPackManifest {
       throw const FormatException(
         'Card pack manifest must contain at least one card.',
       );
-    }
-    final catalog = CardCatalog.fromManifest(manifest);
-    if (learningProblem(manifest.learning, catalog) ??
-            manifest.voyage?.problemWith(catalog)
-        case final problem?) {
-      throw FormatException('Invalid card pack manifest: $problem');
     }
     return manifest;
   }
@@ -699,6 +748,7 @@ class CardPackManifest {
     if (rawFormats != null && rawFormats is! List) {
       throw ArgumentError.value(rawFormats, 'formats', 'Expected List.');
     }
+    final fields = JsonFields(json, 'the pack');
     return CardPackManifest(
       packId: _reqStr(json, 'packId'),
       name: _reqStr(json, 'name'),
@@ -720,6 +770,12 @@ class CardPackManifest {
           ? null
           : VoyageContent.fromJson(_castMap(json['voyage'])),
       learning: LearningPath.listFromJson(json),
+      rules: fields.has('rules') ? GameRules.fromJson(fields['rules']) : null,
+      replacesBuiltIn: fields.flag('replacesBuiltIn'),
+      starterDecks: [
+        for (final raw in fields.list('starterDecks'))
+          StarterDeck.fromJson(raw),
+      ],
     );
   }
 
@@ -758,6 +814,17 @@ class CardPackManifest {
   /// the built-in ones.
   final List<LearningPath> learning;
 
+  /// How the game goes that these cards are for, or `null` for the built-in
+  /// one.
+  final GameRules? rules;
+
+  /// Whether players get only these cards, without the built-in ones. Always so
+  /// with [rules], for which the built-in cards are not made.
+  final bool replacesBuiltIn;
+
+  /// Decks to start with. They take the place of the built-in ones.
+  final List<StarterDeck> starterDecks;
+
   /// Encodes this manifest to JSON.
   Map<String, Object?> toJson() => {
     'packId': packId,
@@ -772,6 +839,10 @@ class CardPackManifest {
     if (voyage case final voyage?) 'voyage': voyage.toJson(),
     if (learning.isNotEmpty)
       'learning': [for (final path in learning) path.toJson()],
+    'rules': ?rules?.toJson(),
+    if (replacesBuiltIn) 'replacesBuiltIn': true,
+    if (starterDecks.isNotEmpty)
+      'starterDecks': [for (final d in starterDecks) d.toJson()],
   };
 }
 
@@ -779,6 +850,8 @@ class CardPackManifest {
 @immutable
 class CardCatalog {
   /// Builds an indexed catalog from [manifest].
+  ///
+  /// Throws an [ArgumentError] if its starter decks do not fit.
   factory CardCatalog.fromManifest(
     CardPackManifest manifest, {
     GameRules? rules,
@@ -791,19 +864,20 @@ class CardCatalog {
     }
     return CardCatalog._(
       manifest: manifest,
-      rules: rules ?? GameRules.builtIn,
+      rules: rules ?? manifest.rules ?? GameRules.builtIn,
       packs: List.unmodifiable([manifest]),
       formats: _mergeFormats([manifest]),
       byId: Map.unmodifiable(byId),
       packByCardId: Map.unmodifiable(packByCardId),
-    );
+    ).._checkStarterDecks();
   }
 
   /// Merges multiple [manifests] into one indexed catalog.
   ///
   /// Throws [ArgumentError] if [manifests] is empty or contains duplicate card
-  /// IDs (within a pack or across packs). The merged catalog takes its
-  /// [resourceLabel] from the first pack unless it is given.
+  /// IDs (within a pack or across packs), or if starter decks do not fit. The
+  /// merged catalog takes its [resourceLabel] from the first pack unless it is
+  /// given.
   factory CardCatalog.merge(
     List<CardPackManifest> manifests, {
     String? resourceLabel,
@@ -859,12 +933,15 @@ class CardCatalog {
 
     return CardCatalog._(
       manifest: mergedManifest,
-      rules: rules ?? GameRules.builtIn,
+      rules:
+          rules ??
+          manifests.map((pack) => pack.rules).nonNulls.firstOrNull ??
+          GameRules.builtIn,
       packs: List.unmodifiable(manifests),
       formats: formats,
       byId: Map.unmodifiable(byId),
       packByCardId: Map.unmodifiable(packByCardId),
-    );
+    ).._checkStarterDecks();
   }
 
   const CardCatalog._({
@@ -876,18 +953,131 @@ class CardCatalog {
     required this._packByCardId,
   });
 
-  /// Differs between two catalogs if any card does, so that a client can tell
-  /// whether it knows the cards that the server plays with. The same in a
+  /// This catalog, in which [card] can be looked up too: a stand-in for one
+  /// that a player cannot see.
+  CardCatalog withHidden(CardDefinition card) => CardCatalog._(
+    manifest: manifest,
+    rules: rules,
+    packs: packs,
+    formats: formats,
+    byId: Map.unmodifiable({...byId, card.id: card}),
+    packByCardId: _packByCardId,
+  );
+
+  /// Refuses packs whose players could not start, or not with those decks.
+  void _checkStarterDecks() {
+    final ids = <String>{};
+    for (final pack in packs) {
+      if (pack.replacesBuiltIn && pack.starterDecks.isEmpty) {
+        throw ArgumentError.value(
+          pack.packId,
+          'starterDecks',
+          'The pack hides the built-in cards, so it needs at least one deck in '
+              '"starterDecks".',
+        );
+      }
+      for (final StarterDeck(:id, :deck) in pack.starterDecks) {
+        if (!ids.add(id)) {
+          throw ArgumentError.value(
+            id,
+            'starterDecks',
+            'There are two starter decks with the id "$id".',
+          );
+        }
+        if (_needsOtherPack(pack, deck)) {
+          continue;
+        }
+        final issues = validateDeck(deck, this);
+        if (issues.isNotEmpty) {
+          throw ArgumentError.value(
+            id,
+            'starterDecks',
+            'Starter deck "$id" is not allowed: '
+                '${issues.map((issue) => issue.message).join(' ')}',
+          );
+        }
+      }
+    }
+  }
+
+  /// Whether [deck] has cards that only come once [pack], which a player opened
+  /// alone, joins others.
+  bool _needsOtherPack(CardPackManifest pack, DeckList deck) =>
+      packs.length == 1 && !pack.replacesBuiltIn && !hasCards(deck);
+
+  /// Whether a deck with [leader] may hold [card], as far as colors go.
+  bool allowsColors(CardDefinition card, CardDefinition leader) =>
+      !rules.leaderColors || card.colors.every(leader.colors.contains);
+
+  /// The decks to start with: those of the packs, or else the built-in ones
+  /// whose cards are there. Empty for a pack without any that a player opened
+  /// alone.
+  List<StarterDeck> get starterDecks => _starterDecks[this] ??= _findStarters();
+
+  static final _starterDecks = Expando<List<StarterDeck>>();
+
+  List<StarterDeck> _findStarters() {
+    final own = [
+      for (final pack in packs)
+        for (final starter in pack.starterDecks)
+          if (!_needsOtherPack(pack, starter.deck)) starter,
+    ];
+    return List.unmodifiable(
+      own.isNotEmpty ? own : builtInStarterDecks.where((d) => hasCards(d.deck)),
+    );
+  }
+
+  /// The starter deck that the bot plays when nobody has chosen one: if
+  /// possible with another Leader than [against] or else other cards, and in the built-in game
+  /// rather the blue one. `null` if none is legal.
+  DeckList? opponentDeck({DeckList? against}) {
+    final legal = [
+      for (final StarterDeck(:id, :deck) in starterDecks)
+        if (validateDeck(deck, this).isEmpty) (id: id, deck: deck),
+    ];
+    final blueFirst = [
+      ...legal.where((d) => d.id == CardColor.blue.name),
+      ...legal.where((d) => d.id != CardColor.blue.name),
+    ].map((d) => d.deck);
+    final cards = {...?against?.mainDeck};
+    return blueFirst
+            .where((deck) => deck.leaderId != against?.leaderId)
+            .firstOrNull ??
+        blueFirst
+            .where(
+              (deck) =>
+                  deck.mainDeck.length != cards.length ||
+                  !cards.containsAll(deck.mainDeck),
+            )
+            .firstOrNull ??
+        blueFirst.firstOrNull;
+  }
+
+  /// Whether all cards of [deck] are in this catalog.
+  bool hasCards(DeckList deck) =>
+      this[deck.leaderId] != null &&
+      deck.mainDeck.every((entry) => this[entry.cardId] != null);
+
+  /// Differs between two catalogs if any card or the rules do, so that a client
+  /// can tell whether it knows what the server plays with. The same in a
   /// browser and elsewhere.
   String get fingerprint {
     const prime = 0x7FFFFFFF;
     var (a, b) = (1, 1);
-    final ids = byId.keys.toList()..sort();
-    for (final id in ids) {
-      for (final unit in jsonEncode(byId[id]!.toJson()).codeUnits) {
+    void add(Object? json) {
+      for (final unit in jsonEncode(json).codeUnits) {
         a = (a * 31 + unit) % prime;
         b = (b * 257 + unit) % prime;
       }
+    }
+
+    final ids = byId.keys.toList()..sort();
+    for (final id in ids) {
+      add(byId[id]!.toJson());
+    }
+    // Left out for the built-in ones, which clients from before did not count.
+    if (!identical(rules, GameRules.builtIn)) {
+      add(rules.toJson());
     }
     return '${a.toRadixString(16)}-${b.toRadixString(16)}';
   }

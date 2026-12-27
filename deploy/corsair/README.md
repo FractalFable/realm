@@ -54,7 +54,7 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
 
 ## Your own cards
 
-Your cards join the built-in ones, which stay because the starter decks and the solo opponents use them. The server reads the file when it starts, and gives it to every player.
+Your cards join the built-in ones. They can also replace them, with a game of your own: see [below](#a-game-of-your-own). The server reads the file when it starts, and gives it to every player.
 
 1. Write the file, for example `branding/cards.json`, and run `chmod -R a+rX branding`:
    ```json
@@ -75,6 +75,24 @@ Your cards join the built-in ones, which stay because the starter decks and the 
 3. `docker compose up --detach --wait`, and after a later change of the file `docker compose restart corsair_server`. `docker compose logs corsair_server` says how many cards were added.
 
 If the file is missing or has a mistake, the server does not start, and its log says why. When a card changes or goes, matches that can no longer continue end without a winner, and decks with a missing card can no longer be played. Players who have the page open need to reload it.
+
+### A game of your own
+
+The same file can change the rules and hide the built-in cards. Add these parts to it:
+
+```json
+"rules": {"format": 1, "id": "example", "name": "Example Duel"},
+"starterDecks": [
+  {"id": "scouts", "name": "Example Scouts", "leaderId": "OWN-001",
+   "mainDeck": [{"cardId": "OWN-002", "count": 4}]}
+]
+```
+
+- `rules` says how a match goes: deck size, hand, Life, the phases of a turn, and so on. The lines above are only its start. [Rules File](../../docs/apps/CORSAIR_RULES.md) explains all parts, and has a complete one to copy. With `rules`, players get only your cards.
+- `"replacesBuiltIn": true`, without `rules`, hides the built-in cards and keeps the built-in rules.
+- `starterDecks` are the decks for new players and the solo opponent. You need at least one when the built-in cards are hidden, and each must be allowed by the rules. In a pack that only adds cards, they replace the built-in starter decks.
+
+When you change the game, all decks that players have saved stay in their list, but they cannot play those that the new rules or cards do not allow.
 
 ## Update
 

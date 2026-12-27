@@ -108,4 +108,50 @@ void main() {
     expect(other.effectText, startsWith('Nothing.\n'));
     expect(other.abilities, hasLength(1));
   });
+
+  test('the same ability twice works twice in a match', () {
+    final card = upgradedCard(catalog.require('EX01-003'), [
+      standard('draw'),
+      standard('draw'),
+      standard('energy'),
+    ]);
+    final cards = CardCatalog.merge([
+      ...catalog.packs,
+      CardPackManifest(packId: 'x', name: 'x', version: '1', cards: [card]),
+    ]);
+    final engine = GameEngine(cards);
+    final deck = DeckList(
+      name: 'x',
+      leaderId: 'EX01-001',
+      mainDeck: [DeckEntry(cardId: card.id, count: 30)],
+    );
+    var state = (engine.createMatch(
+      matchId: 'm',
+      p1Deck: deck,
+      p2Deck: deck,
+      seed: 3,
+      terms: const MatchTerms(
+        freeDecks: true,
+        p1: SeatTerms(extraEnergy: 3),
+        p2: SeatTerms(extraEnergy: 3),
+      ),
+    ) as EngineOk<GameState>).value;
+    void act(GameAction action) {
+      final seat = state.pendingPrompt?.player ?? state.activePlayer;
+      state = (engine.applyAction(
+        state,
+        seat,
+        action,
+      ) as EngineOk<GameState>).value;
+    }
+
+    act(const ChooseTurnOrderAction(goFirst: true));
+    act(const MulliganAction(keepHand: true));
+    act(const MulliganAction(keepHand: true));
+    final before = state.boardOf(state.activePlayer);
+    act(PlayCardAction(handInstanceId: before.hand.first.instanceId));
+    final after = state.boardOf(state.activePlayer);
+    expect(after.hand.length, before.hand.length - 1 + 2);
+    expect(after.restedEnergy, 2 + 1);
+  });
 }

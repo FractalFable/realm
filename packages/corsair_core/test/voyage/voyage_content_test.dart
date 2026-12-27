@@ -107,6 +107,26 @@ void main() {
     expect(() => parse(json), throwsFormatException);
   });
 
+  test('an upgrade cannot be called like a treasure that stands in', () {
+    final json = valid()..remove('treasures');
+    json['upgrades'] = {
+      'EX01-002': [
+        {'id': 'whetstone', 'name': 'x', 'text': 'x', 'power': 3000},
+      ],
+    };
+    json.remove('opponents');
+    expect(
+      () => parse(json),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('taken already'),
+        ),
+      ),
+    );
+  });
+
   test('knows every key of a card', () {
     final written = {for (final card in starter.cards) ...card.toJson().keys};
     expect(CardDefinition.jsonKeys, containsAll(written));
@@ -243,5 +263,11 @@ void main() {
       'cannot be in a deck',
     );
     refuses(['encounters', 0, 'choices', 1, 'gold'], -5, 'has to be free');
+    // It may turn out that there is nothing left to give for the card.
+    refuses(
+      ['encounters', 0, 'choices', 1],
+      {'label': 'Trade', 'lostCards': 1, 'treasures': 1},
+      'has to be free',
+    );
   });
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_server/corsair_server.dart';
 import 'package:realm_protocol/realm_protocol.dart';
@@ -81,6 +82,11 @@ void main() {
       expect((await load())?.toJson(), _pack().toJson());
     });
 
+    test('reads a pack that is a game of its own', () async {
+      answers = [(200, jsonEncode(lanternPackJson()))];
+      expect((await load())?.rules?.id, 'lanterns');
+    });
+
     test('returns null without an address', () async {
       expect(await loadCardPack(const CorsairServerConfig()), isNull);
     });
@@ -94,6 +100,38 @@ void main() {
       await expectLater(load(), refuses('Expected cards List'));
       answers = [(200, _json(_pack(prefix: 'EX01')))];
       await expectLater(load(), refuses('Duplicate card ID "EX01-001"'));
+      answers = [
+        (200, jsonEncode(lanternPackJson({'starterDecks': null}))),
+      ];
+      await expectLater(load(), refuses('needs at least one deck'));
+      final deck = lanternPack().starterDecks.first.toJson();
+      answers = [
+        (
+          200,
+          jsonEncode(
+            lanternPackJson({
+              'starterDecks': [
+                {...deck, 'mainDeck': const <Object?>[]},
+              ],
+            }),
+          ),
+        ),
+      ];
+      await expectLater(
+        load(),
+        refuses('Starter deck "lights" is not allowed: Main deck has 0 cards'),
+      );
+      answers = [
+        (
+          200,
+          jsonEncode(
+            lanternPackJson({
+              'rules': {'format': 1, 'id': 'x', 'name': 'x'},
+            }),
+          ),
+        ),
+      ];
+      await expectLater(load(), refuses('"minSize" of "deck" of the rules'));
       answers = [(200, ' ' * (maxCardPackBytes + 1))];
       await expectLater(load(), refuses('larger than 8 MB'));
       await host.close(force: true);
@@ -160,6 +198,87 @@ void main() {
       );
       expect(saved.valueOrNull?.isValid, isTrue);
       expect((await saveStarterDeck(browser)).isValid, isTrue);
+    });
+
+    test('players play the game of a pack with rules', () async {
+      final server = await openCorsairServer(postgres, cardPack: lanternPack());
+      final (browser, session) = await registerTestPlayer(
+        server,
+        email: 'own@example.com',
+        handle: 'Own',
+      );
+      final answer = await browser.call(getCardPack, const EmptyPayload());
+      final catalog = buildDefaultCorsairCatalog(
+        customPack: answer.valueOrNull?.pack,
+      );
+      expect(catalog.rules.id, 'lanterns');
+      expect(answer.valueOrNull?.catalogFingerprint, catalog.fingerprint);
+
+      Future<bool?> isValid(DeckList deck) async => (await browser.call(
+        saveDeck,
+        SaveDeckRequest(
+          name: deck.name,
+          leaderId: deck.leaderId,
+          mainDeck: deck.mainDeck,
+        ),
+      )).valueOrNull?.isValid;
+      final lights = catalog.starterDecks.first.deck;
+      expect(await isValid(lights), isTrue);
+      expect(await isValid(buildStarterDeck(.red)), isFalse);
+
+      final (_, other) = await registerTestPlayer(
+        server,
+        email: 'other@example.com',
+        handle: 'Other',
+      );
+      Future<ApiResult<ActiveMatch>> play(DeckList deck) =>
+          server.database.matches.createMatch(
+            mode: 'casual',
+            p1AccountId: session.accountId,
+            p2AccountId: other.accountId,
+            p1Deck: lights,
+            p2Deck: deck,
+          );
+      expect((await play(buildStarterDeck(.red))).isOk, isFalse);
+      final match = (await play(lights)).valueOrNull!;
+      // The match starts at once, with the hand and the life of its rules.
+      expect(match.state.pendingPrompt, isNull);
+      expect(match.state.p1.life, hasLength(3));
+    });
+
+    test('a match and a deck of the game before end with it', () async {
+      final databaseName = await postgres.createDatabase();
+      final before = await openCorsairServer(
+        postgres,
+        databaseName: databaseName,
+      );
+      final ids = <String>[];
+      for (final name in ['Anna', 'Bert']) {
+        final (browser, session) = await registerTestPlayer(
+          before,
+          email: '$name@example.com',
+          handle: name,
+        );
+        await saveStarterDeck(browser);
+        ids.add(session.accountId);
+      }
+      await before.database.matches.createMatch(
+        mode: 'casual',
+        p1AccountId: ids[0],
+        p2AccountId: ids[1],
+        p1Deck: buildStarterDeck(.red),
+        p2Deck: buildStarterDeck(.blue),
+      );
+      final after = await openCorsairServer(
+        postgres,
+        databaseName: databaseName,
+        cardPack: lanternPack(),
+      );
+      expect(await after.database.adaptToCards(), 1);
+      expect(
+        await after.database.matches.findActiveMatchForAccount(ids[0]),
+        isNull,
+      );
     });
 
     test('there is none by default', () async {
