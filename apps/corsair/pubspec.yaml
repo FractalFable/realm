@@ -25,6 +25,7 @@ dependencies:
     sdk: flutter
   flutter_bloc: ^9.1.1
   go_router: ^18.2.1
+  realm_build_version: ^0.1.0
   realm_client: ^0.1.0
   realm_core: ^0.1.0
   realm_protocol: ^0.1.0
@@ -39,3 +40,9 @@ dev_dependencies:
     sdk: flutter
   realm_lints: ^0.1.0
 
+flutter:
+  assets:
+    - path: assets/build_version.txt
+      transformers:
+        - package: realm_build_version
+          args: ["--path=apps/corsair", "--path=packages", "--path=pubspec.lock"]

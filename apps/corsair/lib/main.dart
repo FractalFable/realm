@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 
+import 'src/app_version.dart';
 import 'src/corsair_start.dart';
 
 /// Where the server is: at `API_BASE_URL`, or where the page came from. An app
@@ -26,11 +28,15 @@ Future<void> main() async {
   final config = _resolveEndpointConfig();
   ApiClient openApi() => ApiClient(config: config);
   final storage = openAppStorage('corsair');
+  final (opening, _) = await (
+    CorsairOpening.load(openApi(), storage),
+    loadAppVersion(rootBundle),
+  ).wait;
   runApp(
     CorsairStart(
       config: config,
       storage: storage,
-      opening: await CorsairOpening.load(openApi(), storage),
+      opening: opening,
       openApi: openApi,
     ),
   );
