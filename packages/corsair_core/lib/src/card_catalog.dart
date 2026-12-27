@@ -530,14 +530,14 @@ class CardDefinition {
       final paidFrom = <TargetZone>{};
       for (final cost in ability.costs) {
         final (step, zones) = switch (cost) {
-          TrashFromHandCost() => (null, const [TargetZone.hand]),
-          CardsCost(:final step) => (step, step.target.zones),
+          TrashFromHandCost() => (null, const {TargetZone.hand}),
+          CardsCost(:final step) => (step, _placesOf(step.target)),
           TakeLifeCost() ||
           TrashLifeCost() ||
-          TurnLifeCost() => (null, const [TargetZone.life]),
-          _ => (null, const <TargetZone>[]),
+          TurnLifeCost() => (null, const {TargetZone.life}),
+          _ => (null, const <TargetZone>{}),
         };
-        for (final zone in zones.expand(_partsOf).toSet()) {
+        for (final zone in zones) {
           // One choice could take the cards that the next one needs.
           if (!paidFrom.add(zone)) {
             refuse('has two costs that need cards from one place.');
@@ -646,6 +646,20 @@ class CardDefinition {
     _ => [zone],
   };
 
+  /// Where the cards of [filter] can lie. Those in play have a place for each
+  /// type; [TargetZone.field] stands for the stage.
+  static Set<TargetZone> _placesOf(TargetFilter filter) => {
+    for (final zone in filter.zones.expand(_partsOf))
+      if (filter.cardTypes.isEmpty ||
+          switch (zone) {
+            .leader => filter.cardTypes.contains(CardType.leader),
+            .character => filter.cardTypes.contains(CardType.character),
+            .field => filter.cardTypes.contains(CardType.stage),
+            _ => true,
+          })
+        zone,
+  };
+
   static bool _isInPlay(TargetFilter target) =>
       target.zones.expand(_partsOf).every(_partsOf(TargetZone.field).contains);
 
@@ -691,6 +705,16 @@ class CardDefinition {
               .any((e) => e is AtEndOfTurnEffect || e is UseAbilityEffect) =>
         'cannot put that off until the end of the turn.',
       AlsoNamedEffect(:final names) when names.isEmpty => 'has no names.',
+      SearchTopDeckEffect(lookCount: null, :final rest)
+          when rest != .deckBottom =>
+        'shuffles the rest into the deck, so it cannot have "rest".',
+      FaceUpLifeEffect(:final to)
+          when !const {
+            CardDestination.trash,
+            CardDestination.deckTop,
+            CardDestination.deckBottom,
+          }.contains(to) =>
+        'can only put these Life cards in the trash or the deck.',
       EnergyDeckEffect(:final size) when size < 1 =>
         'needs one or more Energy cards.',
       DeckLimitEffect(:final filter) when !_isPrintedOnly(filter) =>
@@ -749,8 +773,10 @@ class CardDefinition {
       ArrangeCardsEffect(life: false, :final owner) when owner != .self =>
         "can only arrange its player's own deck.",
       ArrangeCardsEffect(:final count?) when count < 1 => 'arranges no cards.',
-      AttachEnergyEffect(targetId: _?) || AttachEnergyEffect(sourceId: _?) =>
-        'has "targetId" or "sourceId", which only the engine sets.',
+      AttachEnergyEffect(targetId: _?) ||
+      AttachEnergyEffect(sourceId: _?) ||
+      AttachEnergyEffect(isRest: true) =>
+        'has "targetId", "sourceId", or "isRest", which only the engine sets.',
       MoveCardsEffect(fromBottom: true) || TurnLifeEffect(fromBottom: true) =>
         'has "fromBottom", which only the engine sets.',
       AttachEnergyEffect(
@@ -923,6 +949,19 @@ class CardDefinition {
     if (ability.orWatch != null && ability.orTrigger == null) {
       return 'has "orWatch" without "orTrigger".';
     }
+    if (trigger == .onGameStart &&
+        (type != .leader ||
+            ability.optional ||
+            ability.oncePerTurn ||
+            ability.costs.isNotEmpty ||
+            ability.conditions.isNotEmpty ||
+            ability.energyRequired > 0 ||
+            ability.effects.any(
+              (e) =>
+                  e is! SearchTopDeckEffect || !e.play || e.lookCount != null,
+            ))) {
+      return 'can only put cards from the deck of a Leader into play then.';
+    }
     if (type == .event &&
         trigger.index >= AbilityTrigger.onOpponentAttack.index) {
       return 'never happens, because an Event is not in play.';
@@ -962,6 +1001,9 @@ class CardDefinition {
     }
     if (ability.by.isNotEmpty && !trigger.canAskCause) {
       return 'cannot have "by" with that trigger.';
+    }
+    if (ability.toHand && trigger != .onLifeLost) {
+      return 'cannot have "to" with that trigger.';
     }
     if (ability.from != null && trigger != .onCharacterPlayed) {
       return 'cannot have "from" with that trigger.';
@@ -1617,6 +1659,18 @@ class CardCatalog {
       leader.rules.whereType<EmptyDeckEffect>().firstOrNull?.rule ??
       rules.emptyDeck;
 
+  /// Where a face-up Life card of a player with [leader] goes when it would go
+  /// to the hand.
+  CardDestination handFromFaceUpLife(CardDefinition leader) =>
+      leader.rules.whereType<FaceUpLifeEffect>().firstOrNull?.to ?? .hand;
+
+  /// Whether any card asks if a hand was trashed in this turn.
+  bool get remembersTrashedHands => _trashedHands[this] ??= byId.values.any(
+    (card) =>
+        jsonEncode([for (final ability in card.abilities) ability.toJson()])
+            .contains('"handTrashedThisTurn"'),
+  );
+
   /// Whether a deck with [leader] may hold [card], as far as colors go.
   bool allowsColors(CardDefinition card, CardDefinition leader) =>
       !rules.leaderColors || card.colors.every(leader.colors.contains);
@@ -1718,6 +1772,7 @@ class CardCatalog {
   static final _continuous = Expando<bool>();
   static final _keywordsInUse = Expando<Set<CardKeyword>>();
   static final _triggersInUse = Expando<Set<AbilityTrigger>>();
+  static final _trashedHands = Expando<bool>();
 
   /// Whether any card has a continuous ability. Matches without one skip the
   /// search for them.

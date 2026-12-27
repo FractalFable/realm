@@ -75,6 +75,7 @@ String conditionLabel(
   YourTurnCondition() => 'Your Turn',
   OpponentTurnCondition() => "Opponent's Turn",
   PlayedThisTurnCondition() => 'Played This Turn',
+  HandTrashedThisTurnCondition() => 'Hand to ${words.trash} This Turn',
   TurnCondition(:final min, :final max) => 'Turn${_range(min, max)}',
   CountCondition(:final of, :final owner, :final min, :final max) =>
     '${switch (owner) {

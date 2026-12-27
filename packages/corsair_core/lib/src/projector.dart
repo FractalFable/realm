@@ -389,6 +389,7 @@ class ProjectedGameState implements MatchView {
     List<StatModifier> costModifiers = const [],
     List<KeywordModifier> keywordModifiers = const [],
     List<Restriction> restrictions = const [],
+    this.handsTrashed = const {},
     this.pendingPrompt,
     List<ProjectedPendingTrigger> pendingTriggers = const [],
     this.winner,
@@ -434,6 +435,10 @@ class ProjectedGameState implements MatchView {
       for (final raw in (json['restrictions'] as List<Object?>?) ?? const [])
         Restriction.fromJson(_castMap(raw)),
     ],
+    handsTrashed: {
+      for (final seat in (json['handsTrashed'] as List<Object?>?) ?? const [])
+        PlayerSeat.fromName(seat! as String),
+    },
     pendingPrompt: json['pendingPrompt'] == null
         ? null
         : ProjectedPrompt.fromJson(_castMap(json['pendingPrompt'])),
@@ -453,6 +458,9 @@ class ProjectedGameState implements MatchView {
         GameLogEntry.fromJson(_castMap(raw)),
     ],
   );
+
+  @override
+  final Set<PlayerSeat> handsTrashed;
 
   /// Match identifier.
   final String matchId;
@@ -557,6 +565,8 @@ class ProjectedGameState implements MatchView {
       'keywordModifiers': [for (final m in keywordModifiers) m.toJson()],
     if (restrictions.isNotEmpty)
       'restrictions': [for (final r in restrictions) r.toJson()],
+    if (handsTrashed.isNotEmpty)
+      'handsTrashed': [for (final seat in handsTrashed) seat.name],
     if (pendingPrompt != null) 'pendingPrompt': pendingPrompt!.toJson(),
     if (pendingTriggers.isNotEmpty)
       'pendingTriggers': [for (final t in pendingTriggers) t.toJson()],
@@ -585,6 +595,7 @@ ProjectedGameState projectGameState(GameState state, ViewerRole viewer) =>
       costModifiers: state.costModifiers,
       keywordModifiers: state.keywordModifiers,
       restrictions: state.restrictions,
+      handsTrashed: state.handsTrashed,
       pendingPrompt: _projectPrompt(state.pendingPrompt, viewer),
       pendingTriggers: _projectPendingTriggers(state),
       sequence: state.sequence,

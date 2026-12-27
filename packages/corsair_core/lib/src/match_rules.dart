@@ -537,6 +537,7 @@ extension MatchRules on MatchView {
         boardOf(controller.opponent).characters.length >= count,
       YourTurnCondition() => activePlayer == controller,
       OpponentTurnCondition() => activePlayer != controller,
+      HandTrashedThisTurnCondition() => handsTrashed.contains(controller),
       PlayedThisTurnCondition() =>
         findInPlay(sourceInstanceId)?.$2.turnPlayed == turnNumber,
       TurnCondition(:final min, :final max) => _within(turnNumber, min, max),
