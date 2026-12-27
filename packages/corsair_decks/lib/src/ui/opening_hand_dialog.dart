@@ -393,56 +393,61 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: cs.line),
         ),
-        child: Column(
-          mainAxisSize: .min,
-          crossAxisAlignment: .start,
-          spacing: 6,
-          children: [
-            Row(
-              spacing: 6,
-              children: [
-                if (c != null)
-                  for (final color in c.colors)
-                    CardColorDot(color: color, size: 10),
-                Expanded(child: Text(c?.name ?? id, style: tt.name)),
-                Semantics(
-                  identifier: 'corsair_decks_hand_detail_close',
-                  child: RealmIconButton(
-                    key: const ValueKey('corsair_decks_hand_detail_close'),
-                    tooltip: 'Hide card details',
-                    icon: const Icon(RealmIcons.close),
-                    onPressed: () => setState(() => _selectedIndex = null),
+        child: RealmSelectionArea(
+          child: Column(
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
+            spacing: 6,
+            children: [
+              Row(
+                spacing: 6,
+                children: [
+                  if (c != null)
+                    for (final color in c.colors)
+                      CardColorDot(color: color, size: 10),
+                  Expanded(child: Text(c?.name ?? id, style: tt.name)),
+                  Semantics(
+                    identifier: 'corsair_decks_hand_detail_close',
+                    child: RealmIconButton(
+                      key: const ValueKey('corsair_decks_hand_detail_close'),
+                      tooltip: 'Hide card details',
+                      icon: const Icon(RealmIcons.close),
+                      onPressed: () => setState(() => _selectedIndex = null),
+                    ),
                   ),
-                ),
-              ],
-            ),
-            if (c == null)
-              Text(
-                '$id • Card definition not found in active catalog.',
-                style: tt.small.copyWith(color: cs.inkSoft),
-              )
-            else ...[
-              Text(
-                '$id • ${words.cardType(c.type)} • '
-                '${c.colors.map(cardColorLabel).join(' / ')}'
-                '${c.traits.isEmpty ? '' : ' • ${c.traits.join(' / ')}'}',
-                style: tt.small.copyWith(color: cs.inkSoft),
+                ],
               ),
-              if (statParts.isNotEmpty)
-                Text(statParts.join(' • '), style: tt.small),
-              if (effect.isNotEmpty) Text(effect, style: tt.body),
-              if (trigger.isNotEmpty)
+              if (c == null)
                 Text(
-                  '${words.trigger}: $trigger',
-                  style: tt.small.copyWith(color: cs.brand, fontWeight: .w600),
-                ),
-              if (effect.isEmpty && trigger.isEmpty)
+                  '$id • Card definition not found in active catalog.',
+                  style: tt.small.copyWith(color: cs.inkSoft),
+                )
+              else ...[
                 Text(
-                  'No effect text.',
+                  '$id • ${words.cardType(c.type)} • '
+                  '${c.colors.map(cardColorLabel).join(' / ')}'
+                  '${c.traits.isEmpty ? '' : ' • ${c.traits.join(' / ')}'}',
                   style: tt.small.copyWith(color: cs.inkSoft),
                 ),
+                if (statParts.isNotEmpty)
+                  Text(statParts.join(' • '), style: tt.small),
+                if (effect.isNotEmpty) Text(effect, style: tt.body),
+                if (trigger.isNotEmpty)
+                  Text(
+                    '${words.trigger}: $trigger',
+                    style: tt.small.copyWith(
+                      color: cs.brand,
+                      fontWeight: .w600,
+                    ),
+                  ),
+                if (effect.isEmpty && trigger.isEmpty)
+                  Text(
+                    'No effect text.',
+                    style: tt.small.copyWith(color: cs.inkSoft),
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

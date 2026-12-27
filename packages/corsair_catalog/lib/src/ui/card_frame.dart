@@ -748,17 +748,19 @@ class CardDetailSheet extends StatelessWidget {
                 crossAxisAlignment: .start,
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: .start,
-                      spacing: 2,
-                      children: [
-                        Text(card.name, style: texts.heading),
-                        Text(
-                          '${card.printedId} • ${words.cardType(card.type)} • '
-                          '${card.colors.map(formatCardColorLabel).join(' / ')}',
-                          style: texts.small.copyWith(color: colors.inkSoft),
-                        ),
-                      ],
+                    child: RealmSelectionArea(
+                      child: Column(
+                        crossAxisAlignment: .start,
+                        spacing: 2,
+                        children: [
+                          Text(card.name, style: texts.heading),
+                          Text(
+                            '${card.printedId} • ${words.cardType(card.type)} • '
+                            '${card.colors.map(formatCardColorLabel).join(' / ')}',
+                            style: texts.small.copyWith(color: colors.inkSoft),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   Semantics(
@@ -776,122 +778,138 @@ class CardDetailSheet extends StatelessWidget {
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                child: Column(
-                  crossAxisAlignment: .stretch,
-                  spacing: 14,
-                  children: [
-                    SizedBox(
-                      height: 144,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: imageUri != null
-                            ? Image.network(
-                                imageUri.toString(),
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, _, _) => emblem,
-                                loadingBuilder: (context, child, progress) =>
-                                    progress == null ? child : emblem,
-                              )
-                            : emblem,
-                      ),
-                    ),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (card.type == .leader && card.life != null)
-                          _DetailStatTile(
-                            label: words.life,
-                            value: '${card.life}',
-                          )
-                        else if (card.cost case final cost?)
-                          _DetailStatTile(label: 'Cost', value: '$cost'),
-                        if (card.power case final power?)
-                          _DetailStatTile(label: 'Power', value: '$power'),
-                        if (card.counter > 0)
-                          _DetailStatTile(
-                            label: words.counter,
-                            value: '+${card.counter}',
-                          ),
-                        if (card.setCode.isNotEmpty)
-                          _DetailStatTile(label: 'Set', value: card.setCode),
-                        if (maxCopies != null)
-                          _DetailStatTile(
-                            label: 'Deck Limit',
-                            value: maxCopies == 0 ? 'Banned' : 'Max $maxCopies',
-                          ),
-                      ],
-                    ),
-                    ?actions,
-                    if (card.isUnscripted)
-                      DecoratedBox(
-                        key: const ValueKey('corsair_card_unscripted_banner'),
-                        decoration: BoxDecoration(
-                          color: colors.dangerSoft,
+                child: RealmSelectionArea(
+                  child: Column(
+                    crossAxisAlignment: .stretch,
+                    spacing: 14,
+                    children: [
+                      SizedBox(
+                        height: 144,
+                        child: ClipRRect(
                           borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            spacing: 10,
-                            children: [
-                              Icon(RealmIcons.info, color: colors.onDangerSoft),
-                              Expanded(
-                                child: Text(
-                                  'Unscripted effect — resolve rules text '
-                                  'manually during tabletop play.',
-                                  style: texts.small.copyWith(
-                                    color: colors.onDangerSoft,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                          child: imageUri != null
+                              ? Image.network(
+                                  imageUri.toString(),
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, _, _) => emblem,
+                                  loadingBuilder: (context, child, progress) =>
+                                      progress == null ? child : emblem,
+                                )
+                              : emblem,
                         ),
                       ),
-                    if (card.keywords.isNotEmpty)
-                      _DetailSection(
-                        title: 'Keywords',
+                      // Side by side, they would copy as a jumble.
+                      SelectionContainer.disabled(
                         child: Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
-                            for (final keyword in card.keywords)
-                              _KeywordBadge(
-                                words: words,
-                                keyword: keyword,
-                                compact: false,
+                            if (card.type == .leader && card.life != null)
+                              _DetailStatTile(
+                                label: words.life,
+                                value: '${card.life}',
+                              )
+                            else if (card.cost case final cost?)
+                              _DetailStatTile(label: 'Cost', value: '$cost'),
+                            if (card.power case final power?)
+                              _DetailStatTile(label: 'Power', value: '$power'),
+                            if (card.counter > 0)
+                              _DetailStatTile(
+                                label: words.counter,
+                                value: '+${card.counter}',
+                              ),
+                            if (card.setCode.isNotEmpty)
+                              _DetailStatTile(
+                                label: 'Set',
+                                value: card.setCode,
+                              ),
+                            if (maxCopies != null)
+                              _DetailStatTile(
+                                label: 'Deck Limit',
+                                value: maxCopies == 0
+                                    ? 'Banned'
+                                    : 'Max $maxCopies',
                               ),
                           ],
                         ),
                       ),
-                    if (card.attributes.isNotEmpty)
-                      _DetailSection(
-                        title: 'Attributes',
-                        child: Text(
-                          card.attributes
-                              .map(formatCardAttributeLabel)
-                              .join(', '),
-                          style: texts.body,
+                      ?actions,
+                      if (card.isUnscripted)
+                        DecoratedBox(
+                          key: const ValueKey('corsair_card_unscripted_banner'),
+                          decoration: BoxDecoration(
+                            color: colors.dangerSoft,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              spacing: 10,
+                              children: [
+                                Icon(
+                                  RealmIcons.info,
+                                  color: colors.onDangerSoft,
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    'Unscripted effect — resolve rules text '
+                                    'manually during tabletop play.',
+                                    style: texts.small.copyWith(
+                                      color: colors.onDangerSoft,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                    if (card.traits.isNotEmpty)
-                      _DetailSection(
-                        title: 'Traits',
-                        child: Text(card.traits.join(' • '), style: texts.body),
-                      ),
-                    if (card.effectText.isNotEmpty)
-                      _DetailSection(
-                        title: 'Effect',
-                        child: Text(card.effectText, style: texts.body),
-                      ),
-                    if (card.triggerText.isNotEmpty)
-                      _DetailSection(
-                        title: words.trigger,
-                        child: Text(card.triggerText, style: texts.body),
-                      ),
-                  ],
+                      if (card.keywords.isNotEmpty)
+                        _DetailSection(
+                          title: 'Keywords',
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final keyword in card.keywords)
+                                _KeywordBadge(
+                                  words: words,
+                                  keyword: keyword,
+                                  compact: false,
+                                ),
+                            ],
+                          ),
+                        ),
+                      if (card.attributes.isNotEmpty)
+                        _DetailSection(
+                          title: 'Attributes',
+                          child: Text(
+                            card.attributes
+                                .map(formatCardAttributeLabel)
+                                .join(', '),
+                            style: texts.body,
+                          ),
+                        ),
+                      if (card.traits.isNotEmpty)
+                        _DetailSection(
+                          title: 'Traits',
+                          child: Text(
+                            card.traits.join(' • '),
+                            style: texts.body,
+                          ),
+                        ),
+                      if (card.effectText.isNotEmpty)
+                        _DetailSection(
+                          title: 'Effect',
+                          child: Text(card.effectText, style: texts.body),
+                        ),
+                      if (card.triggerText.isNotEmpty)
+                        _DetailSection(
+                          title: words.trigger,
+                          child: Text(card.triggerText, style: texts.body),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

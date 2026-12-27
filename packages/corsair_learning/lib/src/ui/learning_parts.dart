@@ -138,24 +138,27 @@ class LearningCards extends StatelessWidget {
       final columns = (constraints.maxWidth / 190).floor().clamp(2, 4);
       final width =
           (constraints.maxWidth - _gap * (columns - 1)) / columns - 0.01;
-      return Wrap(
-        spacing: _gap,
-        runSpacing: _gap,
-        children: [
-          for (final card in cards)
-            SizedBox(
-              key: ValueKey('corsair_learning_card_${card.id}'),
-              width: width,
-              child: Column(
-                crossAxisAlignment: .stretch,
-                spacing: 4,
-                children: [
-                  cardBuilder(card),
-                  Text(captionOf(card), style: context.texts.small),
-                ],
+      // Side by side, their texts would copy as a jumble.
+      return SelectionContainer.disabled(
+        child: Wrap(
+          spacing: _gap,
+          runSpacing: _gap,
+          children: [
+            for (final card in cards)
+              SizedBox(
+                key: ValueKey('corsair_learning_card_${card.id}'),
+                width: width,
+                child: Column(
+                  crossAxisAlignment: .stretch,
+                  spacing: 4,
+                  children: [
+                    cardBuilder(card),
+                    Text(captionOf(card), style: context.texts.small),
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       );
     },
   );

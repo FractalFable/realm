@@ -41,140 +41,146 @@ Future<void> showCardInspectorDialog(
           power != definition.power;
       return RealmDialog(
         key: const ValueKey('corsair_card_inspector_dialog'),
-        title: Column(
-          crossAxisAlignment: .start,
-          mainAxisSize: .min,
-          children: [
-            Text(definition.name),
-            Text(
-              '${definition.id} · ${words.cardType(definition.type).toUpperCase()} · '
-              '${definition.colors.map((c) => c.name).join('/')}',
-              style: texts.small.copyWith(color: colors.inkSoft),
-            ),
-          ],
-        ),
-        content: Column(
-          crossAxisAlignment: .start,
-          mainAxisSize: .min,
-          spacing: 10,
-          children: [
-            // The whole card, where the app has pictures.
-            if (art != null)
-              Center(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: SizedBox(
-                    width: 240,
-                    height: BoardCardTile.heightFor(240),
-                    child: CardArt(card: definition, builder: art),
-                  ),
-                ),
-              ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                if (cost != null)
-                  RealmTag(
-                    key: const ValueKey('corsair_inspector_cost_tag'),
-                    tone: !costModified
-                        ? .calm
-                        : (cost < definition.cost! ? .good : .attention),
-                    child: costModified
-                        ? Row(
-                            mainAxisSize: .min,
-                            spacing: 4,
-                            children: [
-                              Text('Cost: $cost'),
-                              Text('(base ${definition.cost})'),
-                            ],
-                          )
-                        : Text('Cost: $cost'),
-                  ),
-                if (power != null)
-                  RealmTag(
-                    key: const ValueKey('corsair_inspector_power_tag'),
-                    tone: !powerModified
-                        ? .calm
-                        : (power > definition.power! ? .good : .bad),
-                    child: powerModified
-                        ? Row(
-                            mainAxisSize: .min,
-                            spacing: 4,
-                            children: [
-                              Text('Power: $power'),
-                              Text('(base ${definition.power})'),
-                            ],
-                          )
-                        : Text('Power: $power'),
-                  ),
-                if (definition.life != null)
-                  RealmTag(child: Text('${words.life}: ${definition.life}')),
-                if (definition.counter > 0)
-                  RealmTag(
-                    child: Text('${words.counter}: +${definition.counter}'),
-                  ),
-                if (instance != null && instance.attachedEnergy > 0)
-                  RealmTag(
-                    child: Text('+${instance.attachedEnergy} ${words.energy}'),
-                  ),
-                if (instance?.rested ?? false)
-                  const RealmTag(child: Text('Rested')),
-              ],
-            ),
-            if (definition.traits.isNotEmpty)
+        title: RealmSelectionArea(
+          child: Column(
+            crossAxisAlignment: .start,
+            mainAxisSize: .min,
+            children: [
+              Text(definition.name),
               Text(
-                'Traits: ${definition.traits.join(' / ')}',
+                '${definition.id} · ${words.cardType(definition.type).toUpperCase()} · '
+                '${definition.colors.map((c) => c.name).join('/')}',
                 style: texts.small.copyWith(color: colors.inkSoft),
               ),
-            if (definition.keywords.isNotEmpty || uniqueGranted.isNotEmpty)
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final keyword in definition.keywords)
-                    RealmTag(child: Text(cardKeywordLabel(keyword, words))),
-                  for (final keyword in uniqueGranted)
-                    RealmTag(
-                      key: ValueKey(
-                        'corsair_inspector_granted_${keyword.name}',
-                      ),
-                      tone: .attention,
-                      child: Text('+${cardKeywordLabel(keyword, words)}'),
+            ],
+          ),
+        ),
+        content: RealmSelectionArea(
+          child: Column(
+            crossAxisAlignment: .start,
+            mainAxisSize: .min,
+            spacing: 10,
+            children: [
+              // The whole card, where the app has pictures.
+              if (art != null)
+                Center(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      width: 240,
+                      height: BoardCardTile.heightFor(240),
+                      child: CardArt(card: definition, builder: art),
                     ),
-                ],
-              ),
-            if (definition.effectText.isNotEmpty)
-              Text(definition.effectText, style: texts.body),
-            if (definition.triggerText.isNotEmpty)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.leafSoft,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(
-                    '[${words.trigger}] ${definition.triggerText}',
-                    style: texts.small.copyWith(color: colors.onLeafSoft),
                   ),
                 ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (cost != null)
+                    RealmTag(
+                      key: const ValueKey('corsair_inspector_cost_tag'),
+                      tone: !costModified
+                          ? .calm
+                          : (cost < definition.cost! ? .good : .attention),
+                      child: costModified
+                          ? Row(
+                              mainAxisSize: .min,
+                              spacing: 4,
+                              children: [
+                                Text('Cost: $cost'),
+                                Text('(base ${definition.cost})'),
+                              ],
+                            )
+                          : Text('Cost: $cost'),
+                    ),
+                  if (power != null)
+                    RealmTag(
+                      key: const ValueKey('corsair_inspector_power_tag'),
+                      tone: !powerModified
+                          ? .calm
+                          : (power > definition.power! ? .good : .bad),
+                      child: powerModified
+                          ? Row(
+                              mainAxisSize: .min,
+                              spacing: 4,
+                              children: [
+                                Text('Power: $power'),
+                                Text('(base ${definition.power})'),
+                              ],
+                            )
+                          : Text('Power: $power'),
+                    ),
+                  if (definition.life != null)
+                    RealmTag(child: Text('${words.life}: ${definition.life}')),
+                  if (definition.counter > 0)
+                    RealmTag(
+                      child: Text('${words.counter}: +${definition.counter}'),
+                    ),
+                  if (instance != null && instance.attachedEnergy > 0)
+                    RealmTag(
+                      child: Text(
+                        '+${instance.attachedEnergy} ${words.energy}',
+                      ),
+                    ),
+                  if (instance?.rested ?? false)
+                    const RealmTag(child: Text('Rested')),
+                ],
               ),
-            if (canActivateAbilities &&
-                onActivateAbility != null &&
-                activateMainAbilities.isNotEmpty) ...[
-              const RealmDivider(),
-              Text('Activate Abilities', style: texts.name),
-              for (final ability in activateMainAbilities)
-                _buildInspectorActivateButton(
-                  dialogContext,
-                  ability: ability,
-                  instance: instance,
-                  words: words,
-                  onActivateAbility: onActivateAbility,
+              if (definition.traits.isNotEmpty)
+                Text(
+                  'Traits: ${definition.traits.join(' / ')}',
+                  style: texts.small.copyWith(color: colors.inkSoft),
                 ),
+              if (definition.keywords.isNotEmpty || uniqueGranted.isNotEmpty)
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final keyword in definition.keywords)
+                      RealmTag(child: Text(cardKeywordLabel(keyword, words))),
+                    for (final keyword in uniqueGranted)
+                      RealmTag(
+                        key: ValueKey(
+                          'corsair_inspector_granted_${keyword.name}',
+                        ),
+                        tone: .attention,
+                        child: Text('+${cardKeywordLabel(keyword, words)}'),
+                      ),
+                  ],
+                ),
+              if (definition.effectText.isNotEmpty)
+                Text(definition.effectText, style: texts.body),
+              if (definition.triggerText.isNotEmpty)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.leafSoft,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                      '[${words.trigger}] ${definition.triggerText}',
+                      style: texts.small.copyWith(color: colors.onLeafSoft),
+                    ),
+                  ),
+                ),
+              if (canActivateAbilities &&
+                  onActivateAbility != null &&
+                  activateMainAbilities.isNotEmpty) ...[
+                const RealmDivider(),
+                Text('Activate Abilities', style: texts.name),
+                for (final ability in activateMainAbilities)
+                  _buildInspectorActivateButton(
+                    dialogContext,
+                    ability: ability,
+                    instance: instance,
+                    words: words,
+                    onActivateAbility: onActivateAbility,
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
         actions: [
           Semantics(

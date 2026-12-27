@@ -25,28 +25,30 @@ Future<void> showDeckCardDetails(
     ];
     return RealmDialog(
       key: const ValueKey('corsair_decks_card_details'),
-      title: Text(card.name),
-      content: Column(
-        crossAxisAlignment: .start,
-        mainAxisSize: .min,
-        spacing: 12,
-        children: [
-          Text(facts.join(' • '), style: texts.small),
-          if (card.keywords.isNotEmpty || traits.isNotEmpty)
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final keyword in card.keywords)
-                  RealmTag(tone: .brand, child: Text(words.keyword(keyword))),
-                for (final trait in traits) RealmTag(child: Text(trait)),
-              ],
-            ),
-          if (card.effectText.trim() case final text when text.isNotEmpty)
-            Text(text),
-          if (triggerLine.isNotEmpty)
-            Text(triggerLine, style: TextStyle(color: colors.ember)),
-        ],
+      title: RealmSelectionArea(child: Text(card.name)),
+      content: RealmSelectionArea(
+        child: Column(
+          crossAxisAlignment: .start,
+          mainAxisSize: .min,
+          spacing: 12,
+          children: [
+            Text(facts.join(' • '), style: texts.small),
+            if (card.keywords.isNotEmpty || traits.isNotEmpty)
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final keyword in card.keywords)
+                    RealmTag(tone: .brand, child: Text(words.keyword(keyword))),
+                  for (final trait in traits) RealmTag(child: Text(trait)),
+                ],
+              ),
+            if (card.effectText.trim() case final text when text.isNotEmpty)
+              Text(text),
+            if (triggerLine.isNotEmpty)
+              Text(triggerLine, style: TextStyle(color: colors.ember)),
+          ],
+        ),
       ),
       actions: [
         Semantics(

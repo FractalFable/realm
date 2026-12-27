@@ -61,18 +61,20 @@ class LearningScreen extends StatelessWidget {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),
-                child: switch (state) {
-                  LearningUnavailable() => const Text(
-                    'These cards have no learning path.',
-                  ),
-                  LearningChoosing(:final progress) => LearningChoice(
-                    course: cubit.course,
-                    progress: progress,
-                    onChoose: cubit.choosePath,
-                    cardBuilder: cardBuilder,
-                  ),
-                  LearningOnPath() => _onPath(cubit, state),
-                },
+                child: RealmSelectionArea(
+                  child: switch (state) {
+                    LearningUnavailable() => const Text(
+                      'These cards have no learning path.',
+                    ),
+                    LearningChoosing(:final progress) => LearningChoice(
+                      course: cubit.course,
+                      progress: progress,
+                      onChoose: cubit.choosePath,
+                      cardBuilder: cardBuilder,
+                    ),
+                    LearningOnPath() => _onPath(cubit, state),
+                  },
+                ),
               ),
             ),
           );

@@ -101,6 +101,38 @@ void main() {
     },
   );
 
+  testWidgets('lets people copy the events of a turn as lines', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    await pumpLog(tester, entries: sampleEntries);
+    final mouse = await tester.startGesture(
+      tester.getTopLeft(find.text('Alpha played Harbor Scout.')),
+      kind: .mouse,
+    );
+    await tester.pump();
+    await mouse.moveTo(
+      tester.getBottomRight(find.text('Beta triggered an unknown event.')),
+    );
+    await tester.pump();
+    await mouse.up();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final lines = copied!.split('\n');
+    expect(lines, hasLength(3));
+    expect(lines.first, 'Alpha played Harbor Scout.');
+    expect(lines.last, 'Beta triggered an unknown event.');
+  });
+
   testWidgets(
     'uses player handles when spectating and auto-scrolls to newest entry',
     (tester) async {

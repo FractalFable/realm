@@ -113,12 +113,15 @@ class VoyageGrid extends StatelessWidget {
       final columns = (constraints.maxWidth / 190).floor().clamp(2, 4);
       final width =
           (constraints.maxWidth - _gap * (columns - 1)) / columns - 0.01;
-      return Wrap(
-        spacing: _gap,
-        runSpacing: 16,
-        children: [
-          for (final child in children) SizedBox(width: width, child: child),
-        ],
+      // Side by side, their texts would copy as a jumble.
+      return SelectionContainer.disabled(
+        child: Wrap(
+          spacing: _gap,
+          runSpacing: 16,
+          children: [
+            for (final child in children) SizedBox(width: width, child: child),
+          ],
+        ),
       );
     },
   );

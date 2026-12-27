@@ -137,13 +137,16 @@ class _RealmPressableState extends State<RealmPressable> {
           onTapDown: isEnabled ? (_) => _setPressed(isPressed: true) : null,
           onTapUp: isEnabled ? (_) => _setPressed(isPressed: false) : null,
           onTapCancel: isEnabled ? () => _setPressed(isPressed: false) : null,
-          child: widget.builder(context, {
-            if (!isEnabled) .disabled,
-            if (isEnabled && _isHovered) .hovered,
-            if (isEnabled && _isPressed) .pressed,
-            if (isEnabled && _isFocused) .focused,
-            if (widget.selected ?? false) .selected,
-          }),
+          // A press is no way to select text.
+          child: SelectionContainer.disabled(
+            child: widget.builder(context, {
+              if (!isEnabled) .disabled,
+              if (isEnabled && _isHovered) .hovered,
+              if (isEnabled && _isPressed) .pressed,
+              if (isEnabled && _isFocused) .focused,
+              if (widget.selected ?? false) .selected,
+            }),
+          ),
         ),
       ),
     );

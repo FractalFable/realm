@@ -11,6 +11,7 @@ Scoped rules for creating or modifying shared Flutter UI primitives and white-la
    - A place in [`apps/realm_gallery`](../../apps/realm_gallery), whose test checks contrast, tap targets, labels, and large text for five brands in light and dark.
    - A test in `test/` for what it does: tap, keyboard, what screen readers hear, and what is off.
    - Interactive widgets are made of `RealmPressable`. Apps put `ValueKey('...')` and `Semantics(identifier: '...')` around them.
+   - Text that people may want to copy, such as a list, a rule, or a code, goes into a `RealmSelectionArea`. Controls inside it stay as they are.
 4. **Visual & Accessibility Verification**:
    - Look at the gallery: `node scripts/preview_app.mjs realm_gallery --all` takes pictures in light and dark.
    - Assert Flutter's a11y guidelines in widget tests (`textContrastGuideline`, `androidTapTargetGuideline`, `iOSTapTargetGuideline`, `labeledTapTargetGuideline`).

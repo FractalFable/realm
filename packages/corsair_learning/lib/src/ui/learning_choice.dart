@@ -88,7 +88,10 @@ class _Path extends StatelessWidget {
         crossAxisAlignment: .start,
         spacing: 16,
         children: [
-          SizedBox(width: 132, child: cardBuilder(plan.leader)),
+          SizedBox(
+            width: 132,
+            child: SelectionContainer.disabled(child: cardBuilder(plan.leader)),
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment: .start,

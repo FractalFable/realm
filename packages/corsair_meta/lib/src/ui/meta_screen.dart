@@ -33,10 +33,12 @@ class MetaScreen extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              spacing: 16,
-              children: sections,
+            child: RealmSelectionArea(
+              child: Column(
+                crossAxisAlignment: .stretch,
+                spacing: 16,
+                children: sections,
+              ),
             ),
           ),
         ),
