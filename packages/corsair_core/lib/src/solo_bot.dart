@@ -2657,10 +2657,15 @@ class const SoloBot(
       events,
       state.boardOf(seat).activeEnergy,
     );
-    final needed =
-        _powerOf(state, battle.attackerInstanceId) -
-        _powerOf(state, battle.targetInstanceId) +
-        (catalog.rules.tieHits ? 1 : 0);
+    // An effect may have removed a fighter, and then there is nothing to stop.
+    final isOn =
+        state.findInPlay(battle.attackerInstanceId) != null &&
+        state.findInPlay(battle.targetInstanceId) != null;
+    final needed = isOn
+        ? _powerOf(state, battle.attackerInstanceId) -
+              _powerOf(state, battle.targetInstanceId) +
+              (catalog.rules.tieHits ? 1 : 0)
+        : 0;
     final canStop = needed <= most;
     return [
       for (final action in legal)

@@ -411,6 +411,20 @@ void main() {
       expect(movesOf(attackOn(['GUARD']), .p1), [isA<PassCounterStepAction>()]);
     });
 
+    test('a fight whose attacker is gone gets no Counter', () {
+      final state = attackOn(['GUARD']);
+      final gone = state.copyWith(
+        battle: const ActiveBattle(
+          attackerSeat: .p2,
+          attackerInstanceId: 'gone',
+          defenderSeat: .p1,
+          targetInstanceId: 'p1_leader',
+          step: .counter,
+        ),
+      );
+      expect(movesOf(gone, .p1), [isA<PassCounterStepAction>()]);
+    });
+
     test('a Counter that takes two cards may start, and then goes on', () {
       final start = movesOf(attackOn(['GUARD', 'SHIELD']), .p1);
       expect(start.whereType<PlayCounterCardAction>(), hasLength(2));
