@@ -11,6 +11,7 @@ import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_voyage/corsair_voyage.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -85,6 +86,7 @@ class _CorsairAppState extends State<CorsairApp> {
   late TableCubit _tableCubit;
   late MetaCubit _metaCubit;
   late LearningCubit _learningCubit;
+  late VoyageCubit _voyageCubit;
   late final AppStorage _modeStorage =
       widget.dependencies.storage ?? MemoryAppStorage();
   StreamSubscription<DeckBuilderState>? _decksSubscription;
@@ -146,7 +148,7 @@ class _CorsairAppState extends State<CorsairApp> {
             path: CorsairRoutes.learn,
             builder: (context, _) => LearningScreen(
               catalog: _activeCatalog,
-              cardBuilder: _learningCard,
+              cardBuilder: _modeCard,
               unfinishedMatch: unfinishedModeMatch(
                 _modeStorage,
                 learningSlot,
@@ -155,6 +157,19 @@ class _CorsairAppState extends State<CorsairApp> {
               onPlay: (match) =>
                   _router.go(CorsairRoutes.learnMatch, extra: match),
               onSaveDeck: (deck) => unawaited(_saveDeck(context, deck)),
+            ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.voyage,
+            builder: (_, _) => VoyageScreen(
+              cardBuilder: _modeCard,
+              unfinishedFight: unfinishedModeMatch(
+                _modeStorage,
+                voyageSlot,
+                // The cards of the fight, among them the upgraded ones.
+                catalog: _voyageCubit.fight?.catalog ?? _activeCatalog,
+              ),
+              onFight: _openFight,
             ),
           ),
           GoRoute(
@@ -243,6 +258,13 @@ class _CorsairAppState extends State<CorsairApp> {
             ModeMatchPage(open: () => _learningTable(state.extra)),
       ),
       GoRoute(
+        path: CorsairRoutes.voyageFight,
+        redirect: (_, _) =>
+            _voyageCubit.fight == null ? CorsairRoutes.voyage : null,
+        builder: (_, state) =>
+            ModeMatchPage(open: () => _voyageTable(state.extra)),
+      ),
+      GoRoute(
         path: CorsairRoutes.playGoldfish,
         builder: (_, state) => _TableRouteScreen(
           launch: switch (state.extra) {
@@ -310,6 +332,7 @@ class _CorsairAppState extends State<CorsairApp> {
     );
     _metaCubit = _newMetaCubit(_deckBuilderCubit);
     _learningCubit = _newLearningCubit(_activeCatalog);
+    _voyageCubit = _newVoyageCubit(_activeCatalog);
 
     _lifecycle = AppLifecycleListener(
       onResume: () => unawaited(_cardListsCubit.refresh()),
@@ -332,7 +355,20 @@ class _CorsairAppState extends State<CorsairApp> {
     store: LearningStore(_modeStorage, packId: learningPackOf(catalog)),
   );
 
+  VoyageCubit _newVoyageCubit(CardCatalog catalog) => VoyageCubit(
+    engine: VoyageEngine(catalog),
+    store: VoyageStore(_modeStorage),
+  );
+
   List<SoloMode> get _soloModes => [
+    if (_voyageCubit.state is! VoyageUnavailable)
+      SoloMode(
+        name: 'voyage',
+        icon: RealmIcons.sailboat,
+        label: 'Voyage',
+        hint: 'Cross three seas and build a deck that breaks all the rules.',
+        onOpen: () => _router.go(CorsairRoutes.voyage),
+      ),
     if (_learningCubit.course.plans.isNotEmpty)
       SoloMode(
         name: 'learn',
@@ -343,7 +379,7 @@ class _CorsairAppState extends State<CorsairApp> {
       ),
   ];
 
-  Widget _learningCard(CardDefinition card) => Builder(
+  Widget _modeCard(CardDefinition card) => Builder(
     builder: (context) => CorsairCardFrame(
       card: card,
       catalog: _activeCatalog,
@@ -390,6 +426,50 @@ class _CorsairAppState extends State<CorsairApp> {
         }
       },
       onLeave: () => _router.go(CorsairRoutes.learn),
+    );
+  }
+
+  void _openFight(VoyageFight fight) {
+    // Another tab can have been faster. Then the screen shows that now.
+    _voyageCubit.act((run) => run);
+    if (_voyageCubit.fight?.id == fight.id) {
+      _router.go(CorsairRoutes.voyageFight, extra: fight);
+    }
+  }
+
+  /// The table for the fight that the voyage screen opened, which is [extra].
+  /// See [_learningTable].
+  ModeMatchScreen _voyageTable(Object? extra) {
+    final voyage = _voyageCubit;
+    final open = voyage.fight!;
+    final fight = extra is VoyageFight ? extra : open;
+    return ModeMatchScreen(
+      storage: _modeStorage,
+      playerHandle: _resolvePlayerHandle(),
+      onlyContinues: extra == null || fight.id != open.id,
+      match: ModeMatch(
+        name: fight.id,
+        slot: voyageSlot,
+        catalog: fight.catalog,
+        deck: fight.playerDeck,
+        opponentDeck: fight.opponentDeck,
+        opponentName: fight.opponent.name,
+        difficulty: fight.difficulty,
+        terms: fight.terms,
+        seed: fight.seed,
+      ),
+      onEnded: (end, {required won}) {
+        voyage.fightEnded(
+          fight.id,
+          hasWon: won,
+          lifeLeft: end.bottomBoard.lifeCount,
+        );
+        if (voyage != _voyageCubit) {
+          // Other cards came during the fight. Look again at what is kept.
+          _voyageCubit.act((run) => run);
+        }
+      },
+      onLeave: () => _router.go(CorsairRoutes.voyage),
     );
   }
 
@@ -442,6 +522,7 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_tableCubit.close());
     unawaited(_metaCubit.close());
     unawaited(_learningCubit.close());
+    unawaited(_voyageCubit.close());
     widget.dependencies.onDispose?.call();
     super.dispose();
   }
@@ -464,6 +545,7 @@ class _CorsairAppState extends State<CorsairApp> {
     final oldTable = _tableCubit;
     final oldMeta = _metaCubit;
     final oldLearning = _learningCubit;
+    final oldVoyage = _voyageCubit;
     final deps = widget.dependencies;
     final nextCatalog = state.catalog;
     final nextDecks = DeckBuilderCubit(
@@ -484,11 +566,13 @@ class _CorsairAppState extends State<CorsairApp> {
       _tableCubit = nextTable;
       _metaCubit = _newMetaCubit(nextDecks);
       _learningCubit = _newLearningCubit(nextCatalog);
+      _voyageCubit = _newVoyageCubit(nextCatalog);
     });
     unawaited(oldDecks.close());
     unawaited(oldTable.close());
     unawaited(oldMeta.close());
     unawaited(oldLearning.close());
+    unawaited(oldVoyage.close());
     unawaited(nextDecks.load());
   }
 
@@ -622,6 +706,7 @@ class _CorsairAppState extends State<CorsairApp> {
           BlocProvider<TableCubit>.value(value: _tableCubit),
           BlocProvider<MetaCubit>.value(value: _metaCubit),
           BlocProvider<LearningCubit>.value(value: _learningCubit),
+          BlocProvider<VoyageCubit>.value(value: _voyageCubit),
         ],
         child: RealmApp.router(
           title: branding.name,

@@ -341,6 +341,23 @@
         "--expect",
         "Captain Lyra"
       ]
+    },
+    {
+      "name": "voyage",
+      "args": [
+        "--tap",
+        "corsair_mode_voyage_button",
+        "--tap",
+        "corsair_voyage_start_0",
+        "--tap",
+        "corsair_voyage_place_0_0",
+        "--tap",
+        "corsair_voyage_fight",
+        "--tap",
+        "corsair_back",
+        "--expect",
+        "Continue Fight"
+      ]
     }
   ]
 }

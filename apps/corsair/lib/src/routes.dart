@@ -36,6 +36,12 @@ abstract final class CorsairRoutes {
   /// The match of the open step of [learn].
   static const String learnMatch = '/learn/match';
 
+  /// Voyage, in which a deck grows from fight to fight.
+  static const String voyage = '/voyage';
+
+  /// The fight that the player of [voyage] is about to have.
+  static const String voyageFight = '/voyage/fight';
+
   /// Route pattern for an authoritative online match session.
   static const String matchPattern = '/match/:matchId';
 
