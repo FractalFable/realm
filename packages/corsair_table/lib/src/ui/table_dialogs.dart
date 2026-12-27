@@ -434,8 +434,7 @@ Future<void> showShortcutsHelpDialog(
             ? '$end / Pass ${catalog.words.counter} (Defending)'
             : end,
       ),
-      if (rules.uses(.attach))
-        ('E', 'Toggle Attach +1 ${catalog.words.energy} mode'),
+      if (rules.uses(.attach)) ('E', 'Give ${catalog.words.energy} to a card'),
       ('L', 'Toggle Action Log'),
       ('M', 'Mark this moment for a report'),
       ('Esc', 'Cancel selection or attach mode'),

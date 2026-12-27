@@ -203,8 +203,13 @@ class const CardPreview({
 /// Shows the card below the mouse pointer beside it, so large that all of it can
 /// be read, and on top of everything. Fingers have no pointer that rests: there,
 /// a long press does it.
-class const CardPreviewHost({required final Widget child, super.key})
-    extends StatefulWidget {
+class const CardPreviewHost({
+  required final Widget child,
+
+  /// Not while cards are there to be aimed at.
+  final bool isEnabled = true,
+  super.key,
+}) extends StatefulWidget {
   /// How long the pointer rests on a card before it gets large.
   static const delay = Duration(milliseconds: 300);
 
@@ -222,11 +227,15 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
   /// Runs for as long as somebody goes from card to card.
   Timer? _reading;
 
+  /// Whether something is being dragged, or about to be.
+  bool _isPressed = false;
+
   /// Which one the pointer is on.
   _PreviewOnHoverState? _from;
 
   void _enter(_PreviewOnHoverState from) {
     _timer?.cancel();
+    if (_isPressed || !widget.isEnabled) return;
     _from = from;
     final isNext = _shown.value != null || (_reading?.isActive ?? false);
     _timer = Timer(
@@ -264,14 +273,19 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
   Widget build(BuildContext context) => _PreviewScope(
     state: this,
     child: Listener(
-      onPointerDown: (_) => _leave(),
+      onPointerDown: (_) {
+        _isPressed = true;
+        _leave();
+      },
+      onPointerUp: (_) => _isPressed = false,
+      onPointerCancel: (_) => _isPressed = false,
       child: Stack(
         children: [
           Positioned.fill(child: widget.child),
           Positioned.fill(
             child: ValueListenableBuilder(
               valueListenable: _shown,
-              builder: (_, shown, _) => shown == null
+              builder: (_, shown, _) => shown == null || !widget.isEnabled
                   ? const SizedBox.shrink()
                   // It comes after a panel, and so on top of it.
                   : AboveTableEffects(

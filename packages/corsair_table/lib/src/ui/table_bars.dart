@@ -71,6 +71,9 @@ _Status _statusOf(
   required List<String> chosen,
   required VoidCallback onConfirm,
   required VoidCallback? onCancelRoom,
+
+  /// Whether the card that gets Energy is chosen, and only the amount is not.
+  required bool isGiving,
   required bool onPanel,
 }) {
   final projected = active.projectedState;
@@ -157,7 +160,10 @@ _Status _statusOf(
   }
   if (active.mode != .replay) {
     if (active.attachingEnergy) {
-      return _Status(title: '+1 ${words.energy}: tap a card', tone: .asked);
+      return _Status(
+        title: isGiving ? 'How many?' : 'Which card gets ${words.energy}?',
+        tone: .asked,
+      );
     }
     if (active.selectedAttackerInstanceId case final id?) {
       if (projected.findInPlay(id) case (final owner, final card)) {
@@ -612,7 +618,7 @@ class const _Powers({
   );
 }
 
-/// The buttons that are there all the time: a token of Energy for a card, or
+/// The buttons that are there all the time: giving Energy to a card, or
 /// skipping the steps of the bot, and the end of the turn.
 class const _TurnButtons({
   required final TableActive active,
@@ -627,10 +633,10 @@ class const _TurnButtons({
     final words = catalog.words;
     final canAttach =
         active.allows(.attach, catalog) && active.bottomBoard.activeEnergy > 0;
-    final plusOne = RealmButton.outline(
+    final give = RealmButton.outline(
       key: const ValueKey('corsair_attach_energy'),
       onPressed: canAttach ? cubit.toggleAttachEnergyMode : null,
-      child: Text('+1 ${words.energy}'),
+      child: Text('Give ${words.energy}'),
     );
     final attach = !active.opponentActing && !catalog.rules.uses(.attach)
         ? null
@@ -654,13 +660,15 @@ class const _TurnButtons({
                 : canAttach
                 ? Draggable<TableDragPayload>(
                     data: const EnergyTokenDrag(),
-                    feedback: RealmTag(
-                      tone: .brand,
-                      child: Text('+1 ${words.energy}'),
+                    // What it fills is told by where the pointer itself is.
+                    dragAnchorStrategy: pointerDragAnchorStrategy,
+                    feedback: const FractionalTranslation(
+                      translation: Offset(-0.5, -0.5),
+                      child: EnergyToken(active: true, size: 40),
                     ),
-                    child: plusOne,
+                    child: give,
                   )
-                : plusOne,
+                : give,
           );
     final endTurn = Semantics(
       identifier: 'corsair_end_turn',

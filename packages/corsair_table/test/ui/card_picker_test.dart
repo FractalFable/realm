@@ -233,6 +233,7 @@ void main() {
     await tap(tester, 'corsair_attach_energy');
     expect(_key('corsair_room_banner'), findsNothing);
     await tap(tester, 'corsair_card_${characters[2].instanceId}');
+    await tap(tester, 'corsair_give_energy');
     expect(sent(), isA<AttachEnergyAction>());
   });
 

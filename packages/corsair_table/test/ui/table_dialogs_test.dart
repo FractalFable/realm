@@ -515,7 +515,7 @@ void main() {
         ),
       );
       expect(_key('corsair_shortcuts_dialog'), findsOneWidget);
-      expect(find.text('Toggle Attach +1 Mana mode'), findsOneWidget);
+      expect(find.text('Give Mana to a card'), findsOneWidget);
       expect(
         find.text('End Turn (Main) / Pass Counter (Defending)'),
         findsOneWidget,

@@ -180,6 +180,27 @@ class ProjectedPlayerBoard implements BoardView {
   /// Hand contents, non-null ONLY when the viewer owns [seat].
   final List<CardInstance>? visibleHand;
 
+  /// This board once [amount] active Energy is given to its card [instanceId].
+  ProjectedPlayerBoard _giving(String instanceId, int amount) {
+    CardInstance given(CardInstance card) => card.instanceId == instanceId
+        ? card.copyWith(attachedEnergy: card.attachedEnergy + amount)
+        : card;
+    return ProjectedPlayerBoard(
+      seat: seat,
+      leader: given(leader),
+      characters: [for (final card in characters) given(card)],
+      stage: stage,
+      activeEnergy: activeEnergy - amount,
+      restedEnergy: restedEnergy,
+      energyDeck: energyDeck,
+      trash: trash,
+      deckCount: deckCount,
+      handCount: handCount,
+      life: life,
+      visibleHand: visibleHand,
+    );
+  }
+
   @override
   int get lifeCount => life.length;
 
@@ -547,6 +568,35 @@ class ProjectedGameState implements MatchView {
 
   /// Whether this match has ended.
   bool get isGameOver => phase == .gameOver;
+
+  /// What it would be like if [seat] gave [amount] active Energy to its card
+  /// [instanceId], before any effect that this sets off. Only to show it: the
+  /// match itself is changed by the engine.
+  ProjectedGameState ifGiven(PlayerSeat seat, String instanceId, int amount) =>
+      ProjectedGameState(
+        matchId: matchId,
+        turnNumber: turnNumber,
+        firstPlayer: firstPlayer,
+        activePlayer: activePlayer,
+        phase: phase,
+        viewer: viewer,
+        p1: seat == .p1 ? p1._giving(instanceId, amount) : p1,
+        p2: seat == .p2 ? p2._giving(instanceId, amount) : p2,
+        sequence: sequence,
+        turnPhaseId: turnPhaseId,
+        battle: battle,
+        powerModifiers: powerModifiers,
+        costModifiers: costModifiers,
+        keywordModifiers: keywordModifiers,
+        restrictions: restrictions,
+        handsTrashed: handsTrashed,
+        nextTurnOf: nextTurnOf,
+        pendingPrompt: pendingPrompt,
+        pendingTriggers: pendingTriggers,
+        winner: winner,
+        endReason: endReason,
+        log: log,
+      );
 
   /// The phase in [rules] that the turn is in, or `null` if that is unknown.
   RulesPhase? turnPhase(GameRules rules) =>
