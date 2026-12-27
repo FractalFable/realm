@@ -40,8 +40,9 @@ class const SoloBot(
   /// How long it thinks at [BotDifficulty.planning].
   final PlanningEffort effort = const PlanningEffort(),
 
-  /// What it cares about at [BotDifficulty.planning].
-  final PlanningWeights weights = const PlanningWeights(),
+  /// What it cares about at [BotDifficulty.planning], or `null` for what the
+  /// card pack says.
+  final PlanningWeights? weights,
 }) {
   /// Hard cap on [GameEngine.applyAction] calls per tactical decision.
   static const int maxLookaheadEvals = 24;
@@ -65,7 +66,7 @@ class const SoloBot(
       .planning => PlanningBot(
         catalog,
         effort: effort,
-        weights: weights,
+        weights: weights ?? catalog.manifest.bot ?? const PlanningWeights(),
       ).chooseAction(state, seat),
     };
   }

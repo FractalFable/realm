@@ -35,10 +35,42 @@ SimulatedMatch simulateMatch(
   BotDifficulty difficulty = .tactical,
   BotDifficulty? secondDifficulty,
   PlanningEffort effort = const PlanningEffort(),
-  PlanningWeights firstWeights = const PlanningWeights(),
-  PlanningWeights secondWeights = const PlanningWeights(),
+  PlanningWeights? firstWeights,
+  PlanningWeights? secondWeights,
   MatchTerms terms = .standard,
 }) {
+  SimulatedMatch? result;
+  for (final step in simulateMatchSteps(
+    catalog,
+    first: first,
+    second: second,
+    seed: seed,
+    difficulty: difficulty,
+    secondDifficulty: secondDifficulty,
+    effort: effort,
+    firstWeights: firstWeights,
+    secondWeights: secondWeights,
+    terms: terms,
+  )) {
+    result = step;
+  }
+  return result!;
+}
+
+/// Like [simulateMatch], but gives `null` after every move and the result at
+/// the end, for callers that have something else to do in between.
+Iterable<SimulatedMatch?> simulateMatchSteps(
+  CardCatalog catalog, {
+  required DeckList first,
+  required DeckList second,
+  required int seed,
+  BotDifficulty difficulty = .tactical,
+  BotDifficulty? secondDifficulty,
+  PlanningEffort effort = const PlanningEffort(),
+  PlanningWeights? firstWeights,
+  PlanningWeights? secondWeights,
+  MatchTerms terms = .standard,
+}) sync* {
   final engine = GameEngine(catalog, writesLog: false);
   final bot = SoloBot(
     catalog,
@@ -76,8 +108,9 @@ SimulatedMatch simulateMatch(
       EngineOk(:final value) => value,
       EngineErr(:final error) => throw StateError('Bot move refused: $error'),
     };
+    yield null;
   }
-  return SimulatedMatch(winner: state.winner, turns: state.turnNumber);
+  yield SimulatedMatch(winner: state.winner, turns: state.turnNumber);
 }
 
 /// Seed of match [index] in a run that starts from [base].

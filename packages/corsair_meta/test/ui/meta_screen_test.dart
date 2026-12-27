@@ -124,6 +124,7 @@ void main() {
     Brightness brightness = .light,
     int brand = 0xFF1D4ED8,
     double textScale = 1,
+    CardCatalog? cards,
   }) async {
     await tester.runAsync(_loadFonts);
     tester.view.physicalSize = size;
@@ -131,7 +132,7 @@ void main() {
     addTearDown(tester.view.reset);
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    final cubit = _Fixed(catalog: catalog, state: state);
+    final cubit = _Fixed(catalog: cards ?? catalog, state: state);
     addTearDown(cubit.close);
     await tester.pumpWidget(
       RealmApp(
@@ -155,8 +156,10 @@ void main() {
   testWidgets('chooses decks and starts a simulation', (tester) async {
     final cubit = await pump(tester, MetaState(decks: decks));
     await tester.tap(key('corsair_meta_games_1000'));
+    await tester.tap(key('corsair_meta_players_quick'));
     await tester.tap(key('corsair_meta_include_blue'));
     await tester.pump();
+    expect(cubit.state.players, MetaPlayers.quick);
     expect(cubit.state.gamesPerMatchup, 1000);
     expect(cubit.state.included.length, 2);
     expect(key('corsair_meta_weight_blue'), findsNothing);
@@ -193,11 +196,40 @@ void main() {
     expect(
       texts,
       'Sapphire Guild Starter against Crimson Fleet Starter '
-      'Wins 85% of 200 matches. The real rate is most likely between 79% and '
-      '89%. '
+      'Wins 85% of 200 matches. With many more, the computer would most '
+      'likely win between 79% and 89%. '
       '90% when it goes first, 80% when it goes second. A match takes 12 '
       'turns.',
     );
+  });
+
+  testWidgets('shows how people did with the same Leaders', (tester) async {
+    final blue = decks[1].deck.leaderId;
+    final red = decks[0].deck.leaderId;
+    final known = CardCatalog.fromManifest(
+      CardPackManifest.fromJson({
+        ...catalog.manifest.toJson(),
+        'results': {
+          'source': 'Counted in a test.',
+          'matchups': [
+            [red, blue, 41.2, 817],
+          ],
+        },
+      }),
+    );
+    await pump(tester, full, cards: known);
+    expect(find.textContaining('Counted in a test.'), findsOne);
+    expect(find.text('Real 59%'), findsOne);
+    expect(find.text('Real 41%'), findsOne);
+    await tester.tap(key('corsair_meta_cell_0_2'));
+    await tester.pump();
+    expect(
+      find.text('People win 59% of 817 real matches between these Leaders.'),
+      findsOne,
+    );
+    await tester.tap(key('corsair_meta_cell_0_1'));
+    await tester.pump();
+    expect(find.textContaining('real matches'), findsNothing);
   });
 
   testWidgets('names Leaders in the table and shows both turn orders', (

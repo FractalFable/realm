@@ -9,6 +9,8 @@ import 'game_rules.dart';
 import 'game_words.dart';
 import 'json_fields.dart';
 import 'learning/learning_path.dart';
+import 'planning_bot.dart';
+import 'simulation/real_results.dart';
 import 'voyage/voyage_content.dart';
 
 /// Official six colors of the card game.
@@ -1455,6 +1457,8 @@ class CardPackManifest {
     bool replacesBuiltIn = false,
     List<StarterDeck> starterDecks = const [],
     List<LearningPath> learning = const [],
+    this.bot,
+    this.results,
   }) : replacesBuiltIn = replacesBuiltIn || rules != null,
        resourceLabel =
            resourceLabel ?? (rules?.words ?? const GameWords()).energy,
@@ -1585,6 +1589,12 @@ class CardPackManifest {
           ? null
           : VoyageContent.fromJson(_castMap(json['voyage'])),
       learning: LearningPath.listFromJson(json),
+      bot: fields.has('bot')
+          ? PlanningWeights.fromJson(_castMap(fields['bot']))
+          : null,
+      results: fields.has('results')
+          ? RealResults.fromJson(fields['results'])
+          : null,
       rules: fields.has('rules') ? GameRules.fromJson(fields['rules']) : null,
       replacesBuiltIn: fields.flag('replacesBuiltIn'),
       starterDecks: [
@@ -1674,6 +1684,13 @@ class CardPackManifest {
   /// the built-in ones.
   final List<LearningPath> learning;
 
+  /// What the strongest bot should care about with these cards, or `null` for
+  /// what it cares about anyway.
+  final PlanningWeights? bot;
+
+  /// How people did with the Leaders of this pack.
+  final RealResults? results;
+
   /// How the game goes that these cards are for, or `null` for the built-in
   /// one.
   final GameRules? rules;
@@ -1700,6 +1717,8 @@ class CardPackManifest {
     if (voyage case final voyage?) 'voyage': voyage.toJson(),
     if (learning.isNotEmpty)
       'learning': [for (final path in learning) path.toJson()],
+    'bot': ?bot?.toJson(),
+    'results': ?results?.toJson(),
     'rules': ?rules?.toJson(),
     if (replacesBuiltIn) 'replacesBuiltIn': true,
     if (starterDecks.isNotEmpty)
@@ -1790,6 +1809,8 @@ class CardCatalog {
             restrictedBaseIds: restricted,
             formats: formats,
             learning: [for (final pack in manifests) ...pack.learning],
+            bot: manifests.map((pack) => pack.bot).nonNulls.firstOrNull,
+            results: manifests.map((pack) => pack.results).nonNulls.firstOrNull,
           );
 
     return CardCatalog._(
