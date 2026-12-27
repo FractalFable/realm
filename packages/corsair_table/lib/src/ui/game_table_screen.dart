@@ -135,6 +135,7 @@ String _selectedBoardHint(TableActive active, CardCatalog catalog) {
   }
   final (owner, card) = found;
   final def = catalog.require(card.cardId);
+  if (def.type == .stage) return _stageHint(active, catalog, card, def);
   final power = projected.effectivePower(owner, card, catalog);
   final canAttack = _resolveHints(
     active,
@@ -152,6 +153,34 @@ String _selectedBoardHint(TableActive active, CardCatalog catalog) {
         'use Activate or Inspect below.';
   }
   return '${def.name} ($power) selected — cannot attack right now.';
+}
+
+/// What a chosen Stage can do, or why it can do nothing.
+String _stageHint(
+  TableActive active,
+  CardCatalog catalog,
+  CardInstance card,
+  CardDefinition def,
+) {
+  final abilities = def.abilitiesFor(.activateMain);
+  if (abilities.isEmpty) return '${def.name} has no ability to activate.';
+  if (!active.allows(.activate, catalog)) {
+    return '${def.name} selected — abilities cannot be used in this phase.';
+  }
+  final engine = GameEngine(catalog);
+  final view = active.projectedState;
+  final seat = active.bottomSeat;
+  String? problem;
+  for (final ability in abilities) {
+    final refusal = engine.whyNotActivate(view, seat, card, ability);
+    final reason = refusal == null
+        ? wastedReason(ability, view, seat, card, catalog)
+        : 'Cannot be used now: '
+              '${refusal.message.replaceAll('Energy', catalog.words.energy)}';
+    if (reason == null) return '${def.name} selected — use its ability below.';
+    problem ??= reason;
+  }
+  return '${def.name} — $problem';
 }
 
 Future<void> _playHandCardWithReplace(

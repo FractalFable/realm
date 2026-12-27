@@ -2109,7 +2109,15 @@ class const GameEngine(final CardCatalog catalog) {
     PlayerSeat seat,
     CardInstance card,
     CardAbility ability,
-  ) => _canActivateAbility(view, seat, card, ability) == null;
+  ) => whyNotActivate(view, seat, card, ability) == null;
+
+  /// Why [canActivate] says no, or `null` if it says yes.
+  RuleError? whyNotActivate(
+    MatchView view,
+    PlayerSeat seat,
+    CardInstance card,
+    CardAbility ability,
+  ) => _canActivateAbility(view, seat, card, ability);
 
   RuleError? _canActivateAbility(
     MatchView state,

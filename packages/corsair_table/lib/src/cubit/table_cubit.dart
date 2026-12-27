@@ -596,7 +596,8 @@ class TableCubit extends Cubit<TableState> {
     );
   }
 
-  /// Selects or deselects a card on the viewer's board as the active attacker.
+  /// Selects or deselects a card on the viewer's board, to attack with it or to
+  /// use its ability. A Stage can only do the latter.
   void selectAttacker(String? instanceId) {
     final current = state;
     if (current is! TableActive || !current.isInteractive) {
@@ -644,7 +645,7 @@ class TableCubit extends Cubit<TableState> {
   /// - Attaches +1 Energy when `attachingEnergy` is active,
   /// - Declares an attack when an attacker is selected and an opponent card is
   ///   tapped, or
-  /// - Selects/deselects an attacker on the viewer's board.
+  /// - Selects/deselects a card on the viewer's board.
   Future<void> tapBoardTarget(String instanceId) async {
     final current = state;
     if (current is! TableActive || !current.isInteractive) {
@@ -696,7 +697,7 @@ class TableCubit extends Cubit<TableState> {
     if (found == null) {
       return;
     }
-    final (owner, card) = found;
+    final owner = found.$1;
 
     // 4. Attack declaration when an attacker is already selected.
     final attackerId = current.selectedAttackerInstanceId;
@@ -706,6 +707,11 @@ class TableCubit extends Cubit<TableState> {
         return;
       }
       if (owner != viewerSeat) {
+        // A chosen Stage is there for its ability. It never attacks.
+        final chosen = current.projectedState.findInPlay(attackerId)?.$2;
+        if (chosen != null && _catalog.require(chosen.cardId).type == .stage) {
+          return;
+        }
         await submitAction(
           DeclareAttackAction(
             attackerInstanceId: attackerId,
@@ -714,17 +720,13 @@ class TableCubit extends Cubit<TableState> {
         );
         return;
       }
-      // Tapped another friendly Leader/Character: switch attacker selection.
-      if (_catalog.require(card.cardId).type != .stage) {
-        selectAttacker(instanceId);
-      }
+      // Tapped another friendly card: switch the selection.
+      selectAttacker(instanceId);
       return;
     }
 
-    // 5. Default: select friendly Leader or Character as attacker.
-    if (owner == viewerSeat &&
-        current.isViewerMainPhase &&
-        _catalog.require(card.cardId).type != .stage) {
+    // 5. Default: select a friendly card, to attack or to use its ability.
+    if (owner == viewerSeat && current.isViewerMainPhase) {
       selectAttacker(instanceId);
     }
   }

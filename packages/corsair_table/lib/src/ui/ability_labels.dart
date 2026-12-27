@@ -47,6 +47,38 @@ String activateMainLabel(
   return alreadyUsed ? '$base · Used' : base;
 }
 
+/// Why using [ability] of [card] now would pay its cost for nothing, or `null`
+/// if it does something or that is not certain.
+String? wastedReason(
+  CardAbility ability,
+  MatchView view,
+  PlayerSeat seat,
+  CardInstance card,
+  CardCatalog catalog,
+) {
+  // Other costs can change what there is to give and who can get it.
+  if (ability.costs.any((cost) => cost is! RestSelfCost)) return null;
+  final gifts = ability.effects.whereType<AttachRestedEnergyEffect>();
+  if (gifts.isEmpty || gifts.length != ability.effects.length) return null;
+  if (view.boardOf(seat).restedEnergy <= 0) {
+    return 'Would do nothing now: you have no rested ${catalog.words.energy}.';
+  }
+  final hasTarget = gifts.any(
+    (gift) => view
+        .findTargets(
+          seat,
+          gift.target,
+          catalog,
+          sourceInstanceId: card.instanceId,
+        )
+        .isNotEmpty,
+  );
+  return hasTarget
+      ? null
+      : 'Would do nothing now: no card in play can get the '
+            '${catalog.words.energy}.';
+}
+
 /// What the cards that [effect] takes have to be together, or nothing.
 String togetherLabel(EffectStep effect) => switch (effect) {
   TargetedEffect(:final target) => [
