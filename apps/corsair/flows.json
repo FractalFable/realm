@@ -273,6 +273,8 @@
         "corsair_meta_simulate",
         "--expect",
         "Results",
+        "--expect",
+        "going second",
         "--tap",
         "corsair_meta_stop",
         "--expect",

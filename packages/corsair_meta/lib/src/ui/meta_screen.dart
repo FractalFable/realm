@@ -21,7 +21,8 @@ class MetaScreen extends StatelessWidget {
       final cubit = context.read<MetaCubit>();
       final sections = [
         _Simulation(cubit: cubit, state: state),
-        if (state.report case final report?) MetaResults(report: report),
+        if (state.report case final report?)
+          MetaResults(report: report, catalog: cubit.catalog),
         MetaImprovements(cubit: cubit, state: state),
         // Last, because it can be long and the decks chosen at the start fit.
         _Decks(cubit: cubit, state: state),

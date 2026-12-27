@@ -4,6 +4,19 @@ import 'package:realm_ui/realm_ui.dart';
 /// `0.703` as `70%`.
 String percent(double share) => '${(share * 100).round()}%';
 
+/// Like [percent], or a dash if there is nothing to count yet.
+String percentOrDash(double? share) => share == null ? '–' : percent(share);
+
+final _givenNames = RegExp(r'^\S*\.(?=\p{L}{3})', unicode: true);
+
+/// The name of a Leader without its title or given names, for narrow places:
+/// `Captain Vael, Crimson Vanguard` as `Captain Vael`, and `Ann.B.Example` as
+/// `Example`.
+String shortLeaderName(String name) {
+  final short = name.split(',').first.trim().replaceFirst(_givenNames, '');
+  return short.isEmpty ? name : short;
+}
+
 /// About how long something still takes, in words.
 String timeLeftText(Duration? time) => switch (time) {
   null => 'Working out how long this takes',
