@@ -2,6 +2,9 @@ import 'table_sound.dart';
 
 /// Where sounds are played.
 abstract interface class SoundOutput {
+  /// Loads all sounds, so that the first one is not late.
+  void prepare();
+
   /// Plays [sound] once, [after] some time. [volume] is between 0 and 1.
   void play(
     TableSound sound, {
@@ -18,6 +21,9 @@ abstract interface class SoundOutput {
 SoundOutput openSoundOutput() => const _Silence();
 
 class const _Silence() implements SoundOutput {
+  @override
+  void prepare() {}
+
   @override
   void play(
     TableSound sound, {

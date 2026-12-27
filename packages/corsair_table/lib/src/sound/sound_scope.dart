@@ -15,19 +15,40 @@ class const SoundScope({
   required final GameSounds sounds,
   required final Widget child,
   super.key,
-}) extends StatelessWidget {
+}) extends StatefulWidget {
   /// The sounds of the app, or `null` if it has none. [context] is built again
   /// when the player changes how loud they are.
   static GameSounds? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_Sounds>()?.notifier;
 
+  /// Plays [sound] now, if the app has sounds.
+  static void play(BuildContext context, TableSound sound) =>
+      _find(context)?.play(sound);
+
   static GameSounds? _find(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_Sounds>()?.notifier;
 
   @override
+  State<SoundScope> createState() => _SoundScopeState();
+}
+
+class _SoundScopeState extends State<SoundScope> {
+  @override
+  void initState() {
+    super.initState();
+    // The app is seen first. The sounds are small, and there in time then.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.sounds.prepare();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) => _Sounds(
-    notifier: sounds,
-    child: PressListener(onPress: () => sounds.play(.tap), child: child),
+    notifier: widget.sounds,
+    child: PressListener(
+      onPress: () => widget.sounds.play(.tap),
+      child: widget.child,
+    ),
   );
 }
 
@@ -51,7 +72,10 @@ class _TableSoundsState extends State<TableSounds> {
   void initState() {
     super.initState();
     _sounds = SoundScope._find(context);
-    _play(tableSoundsAtStart(widget.active));
+    // It takes a while to build a table. This is heard when it can be seen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _play(tableSoundsAtStart(widget.active));
+    });
   }
 
   @override

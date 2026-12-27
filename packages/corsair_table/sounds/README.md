@@ -7,7 +7,7 @@ To change a sound, replace its file (a short mono MP3, no silence at the start) 
 | File | Pack | Name there |
 | :--- | :--- | :--- |
 | `tap.mp3` | interface-sounds | `select_001` |
-| `shuffle.mp3` | casino-audio | `card-shuffle` |
+| `shuffle.mp3` | casino-audio | `card-shuffle`, its first 0.8 seconds |
 | `draw.mp3` | casino-audio | `card-slide-1` |
 | `play.mp3` | casino-audio | `card-place-1` |
 | `discard.mp3` | casino-audio | `card-slide-6` |

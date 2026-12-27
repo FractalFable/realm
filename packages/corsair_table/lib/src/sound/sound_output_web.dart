@@ -27,6 +27,13 @@ final class _BrowserOutput implements SoundOutput {
   static const _patience = Duration(milliseconds: 400);
 
   @override
+  void prepare() {
+    for (final sound in TableSound.values) {
+      _load(sound).ignore();
+    }
+  }
+
+  @override
   void play(
     TableSound sound, {
     required double volume,
@@ -57,11 +64,13 @@ final class _BrowserOutput implements SoundOutput {
 
   Future<void> _play(TableSound sound, double volume, Duration after) async {
     try {
+      // When one is wanted, the others soon are, too.
+      prepare();
       final round = _round;
       final asked = Stopwatch()..start();
-      final context = _context ??= _open();
+      final context = _context ??= AudioContext();
       if (context.state != 'running') await context.resume().toDart;
-      final buffer = await _load(context, sound);
+      final buffer = await _load(sound);
       // A click is still heard when it leaves the table.
       final isUnwanted = round != _round && sound != .tap;
       if (isUnwanted || asked.elapsed > _patience + after) return;
@@ -83,24 +92,17 @@ final class _BrowserOutput implements SoundOutput {
     } catch (_) {}
   }
 
-  /// All sounds are loaded at the first one, so that the others are in time.
-  AudioContext _open() {
-    final context = AudioContext();
-    for (final sound in TableSound.values) {
-      _load(context, sound).ignore();
-    }
-    return context;
-  }
+  Future<AudioBuffer> _load(TableSound sound) =>
+      _buffers[sound] ??= _decode(sound);
 
-  Future<AudioBuffer> _load(AudioContext context, TableSound sound) =>
-      _buffers[sound] ??= _decode(context, sound);
-
-  Future<AudioBuffer> _decode(AudioContext context, TableSound sound) async {
+  Future<AudioBuffer> _decode(TableSound sound) async {
     try {
       final file = await rootBundle.load(sound.asset);
       // A copy, because the browser takes the bytes away.
       final bytes = Uint8List.fromList(Uint8List.sublistView(file));
-      return await context.decodeAudioData(bytes.buffer.toJS).toDart;
+      // This one can do it before the player has touched anything.
+      final decoder = OfflineAudioContext(1.toJS, 1, 48000);
+      return await decoder.decodeAudioData(bytes.buffer.toJS).toDart;
       // Whatever went wrong, the next time may be better.
       // ignore: avoid_catches_without_on_clauses
     } catch (_) {

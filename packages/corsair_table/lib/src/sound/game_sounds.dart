@@ -51,6 +51,11 @@ class GameSounds extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Gets everything ready, so that also the first sound is in time.
+  void prepare() {
+    if (_isOn && _volume > 0) _output.prepare();
+  }
+
   /// Forgets what is still to come, as when the player leaves the table.
   void forgetWaiting() => _output.stop(onlyWaiting: true);
 

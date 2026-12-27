@@ -408,6 +408,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
           child: TableEffects(
             active: widget.active,
             catalog: widget.catalog,
+            onDraw: () => SoundScope.play(context, .draw),
             child: _buildScaffold(context),
           ),
         ),
