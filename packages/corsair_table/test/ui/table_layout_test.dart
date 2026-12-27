@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/card_preview.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -271,23 +272,106 @@ void main() {
     expect(rectOf(tester, 'corsair_hand_h1').width, greaterThan(235));
   });
 
-  testWidgets('a card gets large while the mouse rests on it', (tester) async {
-    await pump(tester, const Size(1280, 800));
+  for (final (size, picture) in const [
+    (Size(1920, 945), 420),
+    (Size(1366, 650), 300),
+    (Size(844, 390), 160),
+    (Size(620, 800), 240),
+  ]) {
+    testWidgets('a card gets large while the mouse rests on it at $size', (
+      tester,
+    ) async {
+      await pump(tester, size);
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      for (final id in ['card_a1', 'card_b5', 'hand_h1', 'hand_h4']) {
+        final card = rectOf(tester, 'corsair_$id');
+        await mouse.moveTo(Offset.zero);
+        await tester.pump(const Duration(seconds: 1));
+        expect(_key('corsair_card_preview'), findsNothing);
+        // Not while the pointer only passes.
+        await mouse.moveTo(card.center);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(_key('corsair_card_preview'), findsNothing);
+        await tester.pump(CardPreviewHost.delay);
+        expect(tester.takeException(), isNull);
+
+        final preview = rectOf(tester, 'corsair_card_preview');
+        expect(
+          (Offset.zero & size).expandToInclude(preview),
+          Offset.zero & size,
+        );
+        final large = find.descendant(
+          of: _key('corsair_card_preview'),
+          matching: find.byType(LargeCard),
+        );
+        expect(tester.getSize(large).width, greaterThan(picture));
+        // Beside the card that it is about, where there is room.
+        if (size.width > 1300) expect(preview.overlaps(card), isFalse);
+      }
+      // The next card needs no wait.
+      await mouse.moveTo(rectOf(tester, 'corsair_hand_h1').center);
+      await tester.pump(CardPreviewHost.nextDelay);
+      await tester.pump();
+      expect(_key('corsair_card_preview'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a large card shows its upgrades, and all of a long text', (
+    tester,
+  ) async {
+    final long = 'A long rules text that goes on. ' * 40;
+    final better = upgradedCard(
+      CardDefinition(
+        id: 'VOY-009',
+        name: 'Example Captain',
+        type: .character,
+        colors: const {.red},
+        cost: 4,
+        power: 5000,
+        effectText: long,
+      ),
+      [
+        for (final upgrade in standardUpgrades)
+          if (const {'power', 'cost', 'rush'}.contains(upgrade.id)) upgrade,
+      ],
+    );
+    await tester.binding.setSurfaceSize(const Size(1366, 650));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(
+          name: 'Example Venue',
+          primaryColorArgb: 0xFF0B6E4F,
+        ),
+        home: CardPreviewHost(
+          child: Align(
+            alignment: .topLeft,
+            child: PreviewOnHover(
+              card: PreviewedCard(definition: better, words: const GameWords()),
+              child: const SizedBox(width: 100, height: 140),
+            ),
+          ),
+        ),
+      ),
+    );
     final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.addPointer(location: Offset.zero);
+    await mouse.addPointer(location: const Offset(1300, 600));
     addTearDown(mouse.removePointer);
-    await mouse.moveTo(rectOf(tester, 'corsair_card_a1').center);
-    await tester.pump(const Duration(milliseconds: 40));
-    expect(_key('corsair_card_preview'), findsNothing);
-    await tester.pump(const Duration(milliseconds: 80));
-    final preview = rectOf(tester, 'corsair_card_preview');
-    for (final id in [..._p1Characters, ..._p2Characters]) {
-      expect(preview.overlaps(rectOf(tester, 'corsair_card_$id')), isFalse);
-    }
-    expect(preview.overlaps(rectOf(tester, 'corsair_end_turn')), isFalse);
-    await mouse.moveTo(Offset.zero);
+    await mouse.moveTo(const Offset(50, 70));
+    await tester.pump(CardPreviewHost.delay);
     await tester.pump();
-    expect(_key('corsair_card_preview'), findsNothing);
+    expect(tester.takeException(), isNull);
+    final preview = _key('corsair_card_preview');
+    Finder within(Finder finder) =>
+        find.descendant(of: preview, matching: finder);
+    expect(within(find.text('Cost 3 · Power 6000 · +Rush')), findsOneWidget);
+    expect(within(find.text('+Rush')), findsOneWidget);
+    final text = within(find.text(better.effectText));
+    expect(tester.widget<Text>(text).maxLines, isNull);
+    expect(tester.getRect(text).bottom, lessThanOrEqualTo(650));
   });
 
   testWidgets('a card that is gone is no longer shown', (tester) async {
@@ -296,7 +380,7 @@ void main() {
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
     await mouse.moveTo(rectOf(tester, 'corsair_hand_h4').center);
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(CardPreviewHost.delay);
     expect(_key('corsair_card_preview'), findsOneWidget);
     final state = midGame(catalog, 'layout');
     repo.emit(

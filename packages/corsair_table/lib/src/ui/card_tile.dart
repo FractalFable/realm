@@ -521,9 +521,9 @@ class CardMarks extends StatelessWidget {
                   value: power!,
                   printed: printed.power,
                   fontSize: 16,
-                  // The number of another card has another length.
+                  // The printed number, which is longer on some other cards.
                   covers: pictured == null
-                      ? .zero
+                      ? Size(width * 0.36, width * 0.12)
                       : Size(width * 0.46, width * 0.15),
                 )
               else if (power == null && pictured?.power != null)
