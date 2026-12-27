@@ -96,9 +96,10 @@ class VoyageFightView extends StatelessWidget {
               ? Column(
                   crossAxisAlignment: .stretch,
                   spacing: 16,
+                  // The button first: a card with much text is tall.
                   children: [
-                    Center(child: card),
                     words,
+                    Center(child: card),
                   ],
                 )
               : Row(

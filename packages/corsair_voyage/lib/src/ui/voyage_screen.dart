@@ -241,31 +241,53 @@ class _Status extends StatelessWidget {
               ),
             ],
           ),
-          // At the end, the page itself has a button for it.
-          if (run.stop is! VoyageOver)
-            VoyageButton(
-              name: 'corsair_voyage_new',
-              label: 'New Voyage',
-              icon: RealmIcons.flagPennant,
-              kind: RealmButton.quiet,
-              onPressed: () => askForNewVoyage(context, cubit).ignore(),
-            ),
-          VoyageButton(
-            name: 'corsair_voyage_deck',
-            label: 'Deck (${run.deckSize})',
-            icon: RealmIcons.cards,
-            kind: RealmButton.quiet,
-            onPressed: () => unawaited(
-              showVoyageDeck(
-                context,
-                engine: cubit.engine,
-                run: run,
-                cardBuilder: cardBuilder,
+          Row(
+            mainAxisSize: .min,
+            children: [
+              // At the end, the page itself has a button for it.
+              if (run.stop is! VoyageOver) _newVoyage(context),
+              VoyageButton(
+                name: 'corsair_voyage_deck',
+                label: 'Deck (${run.deckSize})',
+                icon: RealmIcons.cards,
+                kind: RealmButton.quiet,
+                onPressed: () => unawaited(
+                  showVoyageDeck(
+                    context,
+                    engine: cubit.engine,
+                    run: run,
+                    cardBuilder: cardBuilder,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
     ),
   );
+
+  Widget _newVoyage(BuildContext context) {
+    const name = 'corsair_voyage_new';
+    const label = 'New Voyage';
+    void ask() => askForNewVoyage(context, cubit).ignore();
+    // On a phone there is only room for the icon.
+    return MediaQuery.sizeOf(context).width < 520
+        ? Semantics(
+            identifier: name,
+            child: RealmIconButton(
+              key: const ValueKey(name),
+              tooltip: label,
+              icon: const Icon(RealmIcons.flagPennant),
+              onPressed: ask,
+            ),
+          )
+        : VoyageButton(
+            name: name,
+            label: label,
+            icon: RealmIcons.flagPennant,
+            kind: RealmButton.quiet,
+            onPressed: ask,
+          );
+  }
 }
