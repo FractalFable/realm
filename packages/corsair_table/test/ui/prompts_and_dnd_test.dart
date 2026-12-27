@@ -163,7 +163,7 @@ void main() {
       ),
     );
     await pumpTable(tester, cubit);
-    final leader = catalog.require(initial.p1.leader.cardId).name;
+    final leader = catalog.require(initial.p1.leader.cardId).nameWithId;
     expect(find.text('Use the ability of $leader?'), findsOneWidget);
     await tester.tap(_key('corsair_use_ability'));
     await tester.pumpAndSettle();
@@ -255,7 +255,7 @@ void main() {
     expect(
       find.descendant(
         of: _key('corsair_target_${card.instanceId}'),
-        matching: find.text(catalog.require(card.cardId).name),
+        matching: find.text(catalog.require(card.cardId).nameWithId),
       ),
       findsOneWidget,
     );

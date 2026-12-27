@@ -142,17 +142,17 @@ String _selectedBoardHint(TableActive active, CardCatalog catalog) {
     catalog,
   ).attackTargetsByAttacker.containsKey(selectedId);
   if (canAttack) {
-    return 'Attack with ${def.name} ($power) — tap $targets.';
+    return 'Attack with ${def.nameWithId}, $power power — tap $targets.';
   }
   final hasMainAbility =
       owner == active.bottomSeat &&
       active.allows(.activate, catalog) &&
       def.abilitiesFor(.activateMain).isNotEmpty;
   if (hasMainAbility) {
-    return '${def.name} ($power) selected — cannot attack right now; '
+    return '${def.nameWithId}, $power power, selected — cannot attack right now; '
         'use Activate or Inspect below.';
   }
-  return '${def.name} ($power) selected — cannot attack right now.';
+  return '${def.nameWithId}, $power power, selected — cannot attack right now.';
 }
 
 /// What a chosen Stage can do, or why it can do nothing.
@@ -163,9 +163,9 @@ String _stageHint(
   CardDefinition def,
 ) {
   final abilities = def.abilitiesFor(.activateMain);
-  if (abilities.isEmpty) return '${def.name} has no ability to activate.';
+  if (abilities.isEmpty) return '${def.nameWithId} has no ability to activate.';
   if (!active.allows(.activate, catalog)) {
-    return '${def.name} selected — abilities cannot be used in this phase.';
+    return '${def.nameWithId} selected — abilities cannot be used in this phase.';
   }
   final engine = GameEngine(catalog);
   final view = active.projectedState;
@@ -177,10 +177,12 @@ String _stageHint(
         ? wastedReason(ability, view, seat, card, catalog)
         : 'Cannot be used now: '
               '${refusal.message.replaceAll('Energy', catalog.words.energy)}';
-    if (reason == null) return '${def.name} selected — use its ability below.';
+    if (reason == null) {
+      return '${def.nameWithId} selected — use its ability below.';
+    }
     problem ??= reason;
   }
-  return '${def.name} — $problem';
+  return '${def.nameWithId} — $problem';
 }
 
 Future<void> _playHandCardWithReplace(
@@ -1961,7 +1963,7 @@ class _PendingTriggerQueueTray extends StatelessWidget {
                     final fg = hidden ? colors.inkSoft : colors.ink;
                     final text = hidden
                         ? 'Hidden ${catalog.words.trigger.toLowerCase()}'
-                        : '${catalog[t.sourceCardId!]?.name ?? t.sourceCardId!} · ${_abilityTriggerLabel(t.trigger, catalog.words)}';
+                        : '${catalog[t.sourceCardId!]?.nameWithId ?? t.sourceCardId!} · ${_abilityTriggerLabel(t.trigger, catalog.words)}';
                     return DecoratedBox(
                       key: ValueKey('corsair_trigger_chip_$i'),
                       decoration: BoxDecoration(
@@ -2339,9 +2341,9 @@ class _ConfirmAbilityPromptBody extends StatelessWidget {
         _PromptHeader(
           title: switch (saved) {
             final saved? =>
-              'Use the ability of ${card.name} to keep '
-                  '${catalog.require(saved.cardId).name} in play?',
-            null => 'Use the ability of ${card.name}?',
+              'Use the ability of ${card.nameWithId} to keep '
+                  '${catalog.require(saved.cardId).nameWithId} in play?',
+            null => 'Use the ability of ${card.nameWithId}?',
           },
           instructions: card.effectText,
         ),
@@ -2393,7 +2395,7 @@ class _ChooseOptionPromptBody extends StatelessWidget {
       spacing: 8,
       children: [
         _PromptHeader(
-          title: def == null ? 'Choose One' : '${def.name}: Choose One',
+          title: def == null ? 'Choose One' : '${def.nameWithId}: Choose One',
           instructions: switch (def) {
             null => 'What happens next?',
             _
@@ -2437,7 +2439,7 @@ class _LifeTriggerPromptBody extends StatelessWidget {
       children: [
         _PromptHeader(
           title:
-              '${catalog.words.life} [${catalog.words.trigger}] — ${def.name}',
+              '${catalog.words.life} [${catalog.words.trigger}] — ${def.nameWithId}',
           instructions: def.triggerText.isNotEmpty
               ? def.triggerText
               : "Activate this card's ${catalog.words.trigger.toLowerCase()} "
@@ -2595,7 +2597,7 @@ class _TargetCandidateButton extends StatelessWidget {
     final label = switch (candidateId) {
       ReturnEnergyEffect.active => 'Active $resource',
       ReturnEnergyEffect.rested => 'Rested $resource',
-      _ => card == null ? candidateId : catalog.require(card.cardId).name,
+      _ => card == null ? candidateId : catalog.require(card.cardId).nameWithId,
     };
     return selected
         ? RealmButton(
@@ -2704,8 +2706,8 @@ class _BattleBanner extends StatelessWidget {
     final targetDef = targetFound == null
         ? null
         : catalog.require(targetFound.$2.cardId);
-    final attackerName = attackerDef?.name ?? 'Attacker';
-    final targetName = targetDef?.name ?? 'Defender';
+    final attackerName = attackerDef?.nameWithId ?? 'Attacker';
+    final targetName = targetDef?.nameWithId ?? 'Defender';
     final attackerPower = attackerFound == null
         ? 0
         : projected.effectivePower(attackerFound.$1, attackerFound.$2, catalog);
@@ -2769,7 +2771,8 @@ class _BattleBanner extends StatelessWidget {
             runSpacing: 4,
             children: [
               Text(
-                '$attackerName ($attackerPower) vs $targetName ($defenderPower)',
+                '$attackerName, $attackerPower power vs '
+                '$targetName, $defenderPower power',
                 style: context.texts.name.copyWith(
                   color: colors.onDangerSoft,
                   fontWeight: .w700,
@@ -2834,8 +2837,8 @@ class _BattleBanner extends StatelessWidget {
                         ),
                       ),
                       child: Text(
-                        'Block: ${catalog.require(blocker.cardId).name} '
-                        '(${projected.effectivePower(battle.defenderSeat, blocker, catalog)})',
+                        'Block: ${catalog.require(blocker.cardId).nameWithId}, '
+                        '${projected.effectivePower(battle.defenderSeat, blocker, catalog)} power',
                       ),
                     ),
                   ),

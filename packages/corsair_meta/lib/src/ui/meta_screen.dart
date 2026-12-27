@@ -74,7 +74,7 @@ class _Decks extends StatelessWidget {
                   padding: .zero,
                   title: Text(candidate.deck.name),
                   subtitle: Text(
-                    cubit.catalog.require(candidate.deck.leaderId).name,
+                    cubit.catalog.require(candidate.deck.leaderId).nameWithId,
                   ),
                   value: candidate.isIncluded,
                   onChanged: state.isRunning

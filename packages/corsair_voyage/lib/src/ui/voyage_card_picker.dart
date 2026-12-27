@@ -158,7 +158,7 @@ class _RemovalPage extends StatelessWidget {
     final isSure = await showRealmDialog<bool>(
       context: context,
       builder: (context) => RealmDialog(
-        title: Text('Remove ${engine.cardIn(run, id).name}?'),
+        title: Text('Remove ${engine.cardIn(run, id).nameWithId}?'),
         content: Text(
           '${counted(run.deck[id]!, 'copy leaves', 'copies leave')} your deck '
           'for good${switch (run.upgrades[id]?.length ?? 0) {

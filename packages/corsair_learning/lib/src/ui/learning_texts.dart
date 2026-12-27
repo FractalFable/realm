@@ -42,21 +42,13 @@ String stepSummary(LearningPlan plan, int index, {String resource = 'Energy'}) {
 }
 
 String _names(LearningPlan plan, LearningStep step) =>
-    step.newCards.map((card) => cardLabel(plan, card)).join(', ');
+    step.newCards.map((card) => card.nameWithId).join(', ');
 
 /// The colors of [card], such as `Red and Green`.
 String colorsOf(CardDefinition card) => [
   for (final CardColor(:name) in card.colors)
     '${name[0].toUpperCase()}${name.substring(1)}',
 ].join(' and ');
-
-/// The name of [card], with its number if [plan] has another card of that name.
-String cardLabel(LearningPlan plan, CardDefinition card) =>
-    plan.steps
-        .expand((step) => step.newCards)
-        .any((other) => other.name == card.name && other.id != card.id)
-    ? '${card.name} (${card.id})'
-    : card.name;
 
 /// Name and explanation of [idea], for somebody who has never heard of it.
 /// [resource] is what the cards call Energy.

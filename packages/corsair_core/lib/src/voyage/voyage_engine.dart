@@ -602,7 +602,7 @@ class VoyageEngine {
       _rng(run, 11),
     )) {
       if (canRemove(next, id)) {
-        news.add('${cardIn(next, id).name} leaves your deck.');
+        news.add('${cardIn(next, id).nameWithId} leaves your deck.');
         next = _without(next, id);
       }
     }
@@ -615,7 +615,9 @@ class VoyageEngine {
       ..._cardOffers(next, choice.cards),
     ]) {
       next = _withCard(next, id);
-      news.add('$copiesPerOffer copies of ${card(id).name} join your deck.');
+      news.add(
+        '$copiesPerOffer copies of ${card(id).nameWithId} join your deck.',
+      );
     }
     for (final id in _pick(
       [
@@ -627,7 +629,7 @@ class VoyageEngine {
     )) {
       final upgrade = upgradesFor(next, id).first;
       next = _withUpgrade(next, id, upgrade.id);
-      news.add('${card(id).name} becomes better. ${upgrade.text}');
+      news.add('${card(id).nameWithId} becomes better. ${upgrade.text}');
     }
     return news.isEmpty
         ? _onward(next)

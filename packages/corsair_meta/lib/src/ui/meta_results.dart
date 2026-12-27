@@ -32,6 +32,13 @@ class _MetaResultsState extends State<MetaResults> {
     return (set: leader.setCode, name: shortLeaderName(leader.name));
   }
 
+  /// Like [_leaderOf], with the number of the card, where there is room for it.
+  String _numberedLeader(int deck) {
+    final id = widget.report.decks[deck].deck.leaderId;
+    final leader = widget.catalog.require(id);
+    return '${shortLeaderName(leader.name)} (${leader.printedId})';
+  }
+
   @override
   Widget build(BuildContext context) {
     final report = widget.report;
@@ -67,7 +74,7 @@ class _MetaResultsState extends State<MetaResults> {
           _RankingRow(
             place: place + 1,
             name: report.decks[deck].deck.name,
-            leader: '${leaders[place].set} ${leaders[place].name}'.trim(),
+            leader: _numberedLeader(deck),
             winRate: report.winRate(deck),
             goingFirst: report.winRateGoingFirst(deck),
             goingSecond: report.winRateGoingSecond(deck),

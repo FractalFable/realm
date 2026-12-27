@@ -673,7 +673,10 @@ void main() {
       final select = find.byKey(const ValueKey('corsair_lobby_deck_dropdown'));
       Finder inSelect(String text) =>
           find.descendant(of: select, matching: find.textContaining(text));
-      expect(inSelect('Captain Vael, Crimson Vanguard • Red'), findsOneWidget);
+      expect(
+        inSelect('Captain Vael, Crimson Vanguard (EX01-001) • Red'),
+        findsOneWidget,
+      );
 
       await tester.tap(select);
       await tester.pumpAndSettle();
