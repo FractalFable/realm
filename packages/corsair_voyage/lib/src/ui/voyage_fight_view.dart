@@ -62,6 +62,13 @@ class VoyageFightView extends StatelessWidget {
         if (fight.opponent.text case final text?) Text(text),
         for (final strength in strengthsOf(fight))
           Text('• $strength', style: context.texts.small),
+        Text(
+          'In sea ${run.sea}, you can have up to ${fight.energyLimit} '
+          '${fight.catalog.words.energy}, and get '
+          '${fight.catalog.rules.energyEachTurn} in each turn after the first.',
+          key: const ValueKey('corsair_voyage_energy'),
+          style: context.texts.small,
+        ),
         if (lost > 0)
           RealmTag(
             tone: .bad,

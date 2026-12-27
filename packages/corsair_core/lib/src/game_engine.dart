@@ -389,7 +389,8 @@ class const GameEngine(
       final dealt = seat.extraCards + _rules.dealt(leader.life!);
       if (seat.extraCards < 0 ||
           seat.extraEnergy < 0 ||
-          seat.extraEnergy > catalog.energyOf(leader) ||
+          seat.moreEnergy < 0 ||
+          seat.extraEnergy > catalog.energyOf(leader) + seat.moreEnergy ||
           dealt >= deck.mainDeckCount) {
         return const EngineErr(
           RuleError(
@@ -441,7 +442,8 @@ class const GameEngine(
         activeEnergy: terms.p1.extraEnergy,
         restedEnergy: 0,
         energyDeck:
-            catalog.energyOf(catalog.require(p1Deck.leaderId)) -
+            catalog.energyOf(catalog.require(p1Deck.leaderId)) +
+            terms.p1.moreEnergy -
             terms.p1.extraEnergy,
         deck: p1Shuffled.sublist(terms.p1.extraCards),
         hand: p1Shuffled.sublist(0, terms.p1.extraCards),
@@ -455,7 +457,8 @@ class const GameEngine(
         activeEnergy: terms.p2.extraEnergy,
         restedEnergy: 0,
         energyDeck:
-            catalog.energyOf(catalog.require(p2Deck.leaderId)) -
+            catalog.energyOf(catalog.require(p2Deck.leaderId)) +
+            terms.p2.moreEnergy -
             terms.p2.extraEnergy,
         deck: p2Shuffled.sublist(terms.p2.extraCards),
         hand: p2Shuffled.sublist(0, terms.p2.extraCards),

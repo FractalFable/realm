@@ -178,6 +178,7 @@ class VoyageRun {
     this.sea = 1,
     this.row = -1,
     this.column,
+    List<int> path = const [],
     this.stop = const OnMap(),
     this.wins = 0,
   }) : deck = Map.unmodifiable(deck),
@@ -185,7 +186,8 @@ class VoyageRun {
          for (final MapEntry(:key, :value) in upgrades.entries)
            key: List<String>.unmodifiable(value),
        }),
-       treasures = List.unmodifiable(treasures);
+       treasures = List.unmodifiable(treasures),
+       path = List.unmodifiable(path);
 
   /// Decodes what [toJson] wrote. Throws if [json] is something else.
   factory VoyageRun.fromJson(Map<String, Object?> json) => VoyageRun(
@@ -203,6 +205,8 @@ class VoyageRun {
     sea: json['sea']! as int,
     row: json['row']! as int,
     column: json['column'] as int?,
+    // Older runs do not have it.
+    path: (json['path'] as List<Object?>? ?? const []).cast<int>(),
     stop: VoyageStop.fromJson(json['stop']! as Map<String, Object?>),
     wins: json['wins']! as int,
   );
@@ -238,6 +242,10 @@ class VoyageRun {
   /// The place in [row].
   final int? column;
 
+  /// The places on the way through this sea, one for each row up to [row]. Empty
+  /// if a run is older than this list.
+  final List<int> path;
+
   /// What the player is doing there.
   final VoyageStop stop;
 
@@ -267,6 +275,7 @@ class VoyageRun {
     sea: sea,
     row: row,
     column: column,
+    path: path,
     stop: stop ?? this.stop,
     wins: wins ?? this.wins,
   );
@@ -288,6 +297,10 @@ class VoyageRun {
     sea: sea,
     row: row,
     column: column,
+    path: [
+      // Without a gap, or not at all.
+      if (column != null && path.length == row) ...[...path, column],
+    ],
     stop: stop,
     wins: wins,
   );
@@ -304,6 +317,7 @@ class VoyageRun {
     'sea': sea,
     'row': row,
     'column': column,
+    if (path.isNotEmpty) 'path': path,
     'stop': stop.toJson(),
     'wins': wins,
   };
