@@ -800,6 +800,19 @@ class CardDefinition {
             'hand.',
       PayOrMoreEffect() ||
       RestEnergyCardsEffect(orMore: true) => 'has a part of the engine.',
+      CountedEffect(upTo: true, :final count) when count < 1 =>
+        'has "upTo", so it needs a "count" of one or more.',
+      DrawCardsEffect(
+        upTo: true,
+        :final per,
+        :final upToHand,
+        :final perTriggerCard,
+      )
+          when per != null || upToHand != null || perTriggerCard =>
+        'cannot have "upTo" together with "per", "upToHand", or '
+            '"perTriggerCard".',
+      AttachEnergyEffect(upTo: true, minTargets: > 0) =>
+        'cannot have "minTargets" together with "upTo", which allows none.',
       WithTargetEffect(:final target, :final effects)
           when effects.isEmpty ||
               target.zones.any(
@@ -912,10 +925,11 @@ class CardDefinition {
         :final maxTargets,
         :final target,
         :final allTargets,
+        :final upTo,
       )
           when count < 1 ||
               maxTargets < 1 ||
-              (maxTargets > 1 || allTargets) &&
+              (maxTargets > 1 || allTargets || upTo) &&
                   (target.owner != .self || !_isInPlay(target)) =>
         "gives Energy to its player's own cards in play, one or more to each.",
       SearchTopDeckEffect(play: false, rested: true) =>
@@ -1056,14 +1070,16 @@ class CardDefinition {
             'same things.',
       MayDoEffect(:final effects, isStrict: true)
           when effects.any(
-            (e) => switch (e) {
-              TargetedEffect(:final minTargets) ||
-              AttachEnergyEffect(:final minTargets) => minTargets == 0,
-              _ => false,
-            },
+            (e) =>
+                switch (e) {
+                  TargetedEffect(:final minTargets) ||
+                  AttachEnergyEffect(:final minTargets) => minTargets == 0,
+                  _ => false,
+                } ||
+                e is CountedEffect && e.upTo,
           ) =>
         'has "ifDone" or "otherwise", so what comes before it needs '
-            '"minTargets".',
+            '"minTargets", and no "upTo".',
       MayDoEffect(:final effects, isStrict: true)
           when effects.any((e) => _needs(e).isEmpty) =>
         'has "ifDone" or "otherwise" after an effect that cannot tell if it is done.',

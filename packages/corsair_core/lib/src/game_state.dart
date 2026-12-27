@@ -567,6 +567,13 @@ final class const ChooseOptionPrompt({
   /// What each of [labels] does. Clients do not get it.
   final List<List<EffectStep>> options = const [],
   final List<EffectStep> remainingEffects = const [],
+
+  /// Whether [labels] are numbers of the same thing, the most first and none
+  /// last. See [CountedEffect.upTo].
+  final bool howMany = false,
+
+  /// The card in play that gets that many, if the player chose one.
+  final String? targetId,
 }) extends PendingPrompt {
   @override
   Map<String, Object?> toJson() => {
@@ -576,6 +583,8 @@ final class const ChooseOptionPrompt({
     'sourceInstanceId': sourceInstanceId,
     'abilityId': abilityId,
     'labels': labels,
+    if (howMany) 'howMany': true,
+    if (targetId != null) 'targetId': targetId,
   };
 }
 

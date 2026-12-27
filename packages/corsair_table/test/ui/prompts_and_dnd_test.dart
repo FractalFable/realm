@@ -216,6 +216,48 @@ void main() {
       isA<ChooseOptionAction>().having((a) => a.index, 'index', 1),
     );
 
+    await show(
+      ChooseOptionPrompt(
+        player: .p1,
+        controller: .p1,
+        sourceInstanceId: initial.p1.leader.instanceId,
+        abilityId: 'a',
+        labels: const ['Add 1 Energy', 'Add no Energy'],
+        howMany: true,
+      ),
+    );
+    expect(find.text('$leader: How Many?'), findsOneWidget);
+    await tester.tap(find.text('Add no Energy'));
+    await tester.pumpAndSettle();
+    expect(
+      repo.sentMessages.whereType<SubmitMatchActionMessage>().last.action,
+      isA<ChooseOptionAction>().having((a) => a.index, 'index', 1),
+    );
+
+    // About a card that gets something, and with many answers.
+    final opposing = catalog.require(initial.p2.leader.cardId).nameWithId;
+    for (final size in const [Size(390, 844), Size(1280, 800)]) {
+      await pumpTable(tester, cubit, size: size);
+      await show(
+        ChooseOptionPrompt(
+          player: .p1,
+          controller: .p1,
+          sourceInstanceId: initial.p1.leader.instanceId,
+          abilityId: 'a',
+          labels: [
+            for (final n in ['4', '3', '2', '1', 'no']) 'Attach $n Energy',
+          ],
+          howMany: true,
+          targetId: initial.p2.leader.instanceId,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('$opposing: How Many?'), findsWidgets);
+      expect(_key('corsair_option_0').hitTestable(), findsOneWidget);
+      expect(_key('corsair_option_4').hitTestable(), findsOneWidget);
+    }
+    await pumpTable(tester, cubit);
+
     final [first, second, third, ...] = initial.p1.deck;
     await show(
       ArrangeCardsPrompt(

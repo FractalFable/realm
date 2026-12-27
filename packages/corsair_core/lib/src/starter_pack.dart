@@ -1006,7 +1006,7 @@ List<CardDefinition> _buildPurpleCards() => [
       CardAbility(
         id: 'ex01_044_ramp',
         trigger: .onPlay,
-        effects: [AddEnergyEffect(count: 1, active: false)],
+        effects: [AddEnergyEffect(count: 1, active: false, upTo: true)],
       ),
     ],
   ),
@@ -1025,7 +1025,7 @@ List<CardDefinition> _buildPurpleCards() => [
       CardAbility(
         id: 'ex01_045_ramp',
         trigger: .onPlay,
-        effects: [AddEnergyEffect(count: 1, active: true)],
+        effects: [AddEnergyEffect(count: 1, active: true, upTo: true)],
       ),
     ],
   ),
