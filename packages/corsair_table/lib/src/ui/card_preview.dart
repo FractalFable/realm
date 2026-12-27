@@ -5,7 +5,6 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import 'card_art.dart';
 import 'card_tile.dart';
 
 /// A card and what it counts at the moment, for [CardPreview].
@@ -18,8 +17,8 @@ class const PreviewedCard({
   final Set<CardKeyword> grantedKeywords = const {},
 });
 
-/// The picture of a card, large, with its name, its numbers, and all of its
-/// text in letters that can be read.
+/// The picture of a card, large, with its name, what has changed about it, and
+/// all of its text in letters that can be read.
 class const CardPreview({
   required final PreviewedCard card,
 
@@ -39,21 +38,17 @@ class const CardPreview({
     final texts = context.texts;
     final PreviewedCard(:definition, :words, :power, :cost, :grantedKeywords) =
         card;
-    final keywords = {...definition.keywords, ...grantedKeywords};
-    final numbers = [
-      if (cost ?? definition.cost case final cost?) 'Cost $cost',
-      if (definition.type != .stage)
-        if (power ?? definition.power case final power?) 'Power $power',
-      if (definition.counter > 0) '${words.counter} +${definition.counter}',
-      for (final keyword in keywords) cardKeywordLabel(keyword, words),
+    // The picture has what is printed on it.
+    final changes = [
+      if (cost != null && cost != definition.cost) 'Cost $cost',
+      if (power != null && power != definition.power) 'Power $power',
+      for (final keyword in grantedKeywords.difference(definition.keywords))
+        '+${cardKeywordLabel(keyword, words)}',
     ];
-    final art = ClipRRect(
-      borderRadius: BorderRadius.circular(artWidth * 0.05),
-      child: SizedBox(
-        width: artWidth,
-        height: BoardCardTile.heightFor(artWidth),
-        child: CardArt(card: definition),
-      ),
+    final art = LargeCard(
+      definition: definition,
+      words: words,
+      width: artWidth,
     );
     final text = Column(
       crossAxisAlignment: .start,
@@ -66,9 +61,9 @@ class const CardPreview({
           overflow: .ellipsis,
           style: texts.name,
         ),
-        if (numbers.isNotEmpty)
+        if (changes.isNotEmpty)
           Text(
-            numbers.join(' · '),
+            changes.join(' · '),
             style: texts.small.copyWith(color: colors.brand, fontWeight: .w700),
           ),
         if (definition.effectText.isNotEmpty)

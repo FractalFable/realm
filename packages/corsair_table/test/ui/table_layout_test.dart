@@ -375,40 +375,45 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('playable cards and legal targets have a sign and a word', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await pump(tester, const Size(390, 844));
-    String? cueOf(String key) => tester
-        .widgetList<Text>(
-          find.descendant(
-            of: find.descendant(
-              of: _key(key),
-              matching: _key('corsair_tile_cue'),
+  testWidgets(
+    'cards that can be chosen have a sign, and the others step back',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, const Size(390, 844));
+      BoardCardTile tileOf(String key) => tester.widget(_key(key));
+      IconData? signOf(String key) => tester
+          .widgetList<Icon>(
+            find.descendant(
+              of: find.descendant(
+                of: _key(key),
+                matching: _key('corsair_tile_cue'),
+              ),
+              matching: find.byType(Icon),
             ),
-            matching: find.byType(Text),
-          ),
-        )
-        .firstOrNull
-        ?.data;
-    expect(cueOf('corsair_hand_h2'), 'Play');
-    expect(cueOf('corsair_hand_h4'), isNull);
-    expect(cueOf('corsair_card_a1'), 'Ready');
-    expect(cueOf('corsair_card_a2'), isNull);
-    expect(cueOf('corsair_card_b2'), isNull);
+          )
+          .firstOrNull
+          ?.icon;
+      String labelOf(String key) => tester.getSemantics(_key(key)).label;
+      // What can be done at any time covers no picture.
+      expect(tileOf('corsair_hand_h2').highlighted, isTrue);
+      expect(labelOf('corsair_hand_h2'), contains('playable'));
+      expect(signOf('corsair_hand_h2'), isNull);
+      expect(tileOf('corsair_hand_h4').highlighted, isFalse);
+      expect(tileOf('corsair_card_a1').highlighted, isTrue);
+      expect(labelOf('corsair_card_a1'), contains('can attack'));
+      expect(tileOf('corsair_card_a2').highlighted, isFalse);
 
-    await tester.tap(_key('corsair_card_a1'));
-    await tester.pumpAndSettle();
-    expect(cueOf('corsair_card_a1'), 'Chosen');
-    expect(cueOf('corsair_card_b1'), isNull);
-    expect(cueOf('corsair_card_b2'), 'Target');
-    expect(
-      tester.getSemantics(_key('corsair_card_b2')).label,
-      contains('legal target'),
-    );
-    semantics.dispose();
-  });
+      await tester.tap(_key('corsair_card_a1'));
+      await tester.pumpAndSettle();
+      expect(signOf('corsair_card_a1'), RealmIcons.check);
+      expect(signOf('corsair_card_b1'), isNull);
+      expect(tileOf('corsair_card_b1').faded, isTrue);
+      expect(signOf('corsair_card_b2'), RealmIcons.crosshair);
+      expect(tileOf('corsair_card_b2').faded, isFalse);
+      expect(labelOf('corsair_card_b2'), contains('legal target'));
+      semantics.dispose();
+    },
+  );
 
   testWidgets('shows the artwork of the app, and its own where there is none', (
     tester,

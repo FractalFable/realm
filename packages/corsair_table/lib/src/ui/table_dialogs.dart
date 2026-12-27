@@ -64,13 +64,11 @@ Future<void> showCardInspectorDialog(
               // The whole card, where the app has pictures.
               if (art != null)
                 Center(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: SizedBox(
-                      width: 240,
-                      height: BoardCardTile.heightFor(240),
-                      child: CardArt(card: definition, builder: art),
-                    ),
+                  child: LargeCard(
+                    definition: definition,
+                    words: words,
+                    width: 240,
+                    artBuilder: art,
                   ),
                 ),
               Wrap(
@@ -326,107 +324,6 @@ String _trashTypeSummary(List<CardInstance> cards, CardCatalog catalog) {
     if (characters > 0) words.countOf(characters, .character),
     if (events > 0) words.countOf(events, .event),
     if (stages > 0) words.countOf(stages, .stage),
-  ];
-  return parts.join(' · ');
-}
-
-/// Prompts the player to choose one of their Characters to trash when
-/// playing a new Character onto a full board.
-Future<String?> showReplaceCharacterDialog(
-  BuildContext context, {
-  required List<CardInstance> characters,
-  required CardCatalog catalog,
-}) => showRealmDialog<String>(
-  context: context,
-  builder: (dialogContext) {
-    final colors = dialogContext.colors;
-    final texts = dialogContext.texts;
-    final brightness = RealmStyle.of(dialogContext).brightness;
-    final words = catalog.words;
-    final hasAttachedEnergy = characters.any((c) => c.attachedEnergy > 0);
-    return RealmDialog(
-      key: const ValueKey('corsair_replace_character_dialog'),
-      title: Text('Board Full — Choose ${words.character} to Replace'),
-      content: Column(
-        mainAxisSize: .min,
-        crossAxisAlignment: .stretch,
-        spacing: 8,
-        children: [
-          Text(
-            hasAttachedEnergy
-                ? 'Select which of your ${words.characters} to replace. Attached '
-                      '${words.energy} returns rested.'
-                : 'Select which of your ${words.characters} to replace, to make '
-                      'room on your board.',
-            key: const ValueKey('corsair_replace_character_hint'),
-            style: texts.small.copyWith(color: colors.inkSoft),
-          ),
-          for (final character in characters)
-            Builder(
-              builder: (_) {
-                final def = catalog[character.cardId];
-                return Semantics(
-                  identifier:
-                      'corsair_replace_character_${character.instanceId}',
-                  child: RealmTile(
-                    key: ValueKey(
-                      'corsair_replace_character_${character.instanceId}',
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    leading: def != null && def.colors.isNotEmpty
-                        ? ExcludeSemantics(
-                            child: Container(
-                              width: 6,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                color: cardColorAccent(
-                                  def.colors.first,
-                                  brightness,
-                                ),
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                            ),
-                          )
-                        : null,
-                    title: Text(def?.nameWithId ?? character.cardId),
-                    subtitle: Text(
-                      _replaceCharacterSubtitle(character, def, words: words),
-                    ),
-                    onPressed: () =>
-                        Navigator.of(dialogContext).pop(character.instanceId),
-                  ),
-                );
-              },
-            ),
-        ],
-      ),
-      actions: [
-        Semantics(
-          identifier: 'corsair_replace_character_cancel',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_replace_character_cancel'),
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
-          ),
-        ),
-      ],
-    );
-  },
-);
-
-String _replaceCharacterSubtitle(
-  CardInstance character,
-  CardDefinition? def, {
-  required GameWords words,
-}) {
-  final parts = <String>[
-    if (def?.cost case final cost?) 'Cost $cost',
-    if (def?.power case final power?) '$power Power',
-    if (character.rested) 'Rested' else 'Active',
-    if (character.attachedEnergy > 0)
-      '+${character.attachedEnergy} ${words.energy}',
-    if (def != null && def.keywords.isNotEmpty)
-      def.keywords.map((k) => cardKeywordLabel(k, words)).join(', '),
   ];
   return parts.join(' · ');
 }
