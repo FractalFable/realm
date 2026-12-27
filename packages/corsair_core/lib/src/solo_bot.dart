@@ -1012,6 +1012,8 @@ class const SoloBot(
       return fighter;
     }
 
+    // [effect] is only the first of several. If that rests the card and a later
+    // one keeps it rested, it also loses its next attack.
     final staysRested = switch (prompt.pendingEffect) {
       WithTargetEffect(:final effects) => effects.any(
         (step) => step is GrantKeywordEffect && step.keyword == .staysRested,
@@ -3537,7 +3539,8 @@ class _TacticalCtx {
     }
     if (legal.length == 1) return legal.first;
     final fb = bot._chooseTargets(s, seat, p, legal);
-    // The look ahead values these the same for any card.
+    // [_eval] takes the same off for each of these keywords, whatever the card
+    // could do, so [Hindrance] knows better than the look ahead.
     if (p.pendingEffect case GrantKeywordEffect(:final keyword)
         when keyword.hinders && keyword != .staysRested) {
       return fb;
