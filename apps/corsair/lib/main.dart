@@ -2,38 +2,28 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 
-import 'src/corsair_app.dart';
 import 'src/corsair_start.dart';
 
-/// Resolves the backend endpoint from `API_BASE_URL` or the browser origin,
-/// returning `null` when launched outside an HTTP(S) origin.
-ClientEndpointConfig? _resolveEndpointConfig() {
+/// Where the server is: at `API_BASE_URL`, or where the page came from. An app
+/// that is no page looks for one on this computer. If there is none, it works
+/// as without a connection.
+ClientEndpointConfig _resolveEndpointConfig() {
   const configuredApi = String.fromEnvironment('API_BASE_URL');
   final explicitOverride = configuredApi.trim().isEmpty
       ? null
       : Uri.tryParse(configuredApi.trim());
-  final webOrigin =
-      Uri.base.hasScheme &&
-          (Uri.base.isScheme('http') || Uri.base.isScheme('https'))
-      ? Uri.parse(Uri.base.origin)
-      : null;
-
-  if (explicitOverride == null && webOrigin == null) {
-    return null;
-  }
+  final isPage = Uri.base.isScheme('http') || Uri.base.isScheme('https');
   return ClientEndpointConfig.resolve(
     explicitOverride: explicitOverride,
-    webOrigin: webOrigin,
+    webOrigin: isPage
+        ? Uri.parse(Uri.base.origin)
+        : Uri(scheme: 'http', host: 'localhost', port: 8080),
   );
 }
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final config = _resolveEndpointConfig();
-  if (config == null) {
-    runApp(CorsairApp(dependencies: CorsairDependencies.offline()));
-    return;
-  }
   ApiClient openApi() => ApiClient(config: config);
   final storage = openAppStorage('corsair');
   runApp(

@@ -192,7 +192,7 @@ class _CardList extends StatelessWidget {
       await Clipboard.setData(ClipboardData(text: text));
       toasts.show('Copied your ${kind.name}.');
     } on PlatformException {
-      toasts.show('This browser did not allow copying.');
+      toasts.show('This device did not allow copying.');
     }
   }
 

@@ -3,7 +3,7 @@ import 'package:test/test.dart';
 
 void main() {
   test('keeps, replaces, and forgets a text', () {
-    final storage = openAppStorage('example');
+    final storage = openAppStorage('test');
     expect(storage.read('note'), isNull);
     expect(storage.write('note', 'one'), isTrue);
     expect(storage.write('note', 'two'), isTrue);

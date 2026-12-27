@@ -1,4 +1,4 @@
-/// Texts of one app that stay on this device after the page closes.
+/// Texts of one app that stay on this device after the app closes.
 ///
 /// Realm's apps can share an address, and with it the storage of the browser,
 /// so each opens its own part of it with `openAppStorage`.
@@ -14,12 +14,13 @@ abstract interface class AppStorage {
   void remove(String name);
 }
 
-/// Forgets everything with the app. For tests, and outside a browser.
+/// Forgets everything with the app. For tests, and for systems on which
+/// nothing can be kept.
 final class MemoryAppStorage implements AppStorage {
   /// What is kept.
   final Map<String, String> texts = {};
 
-  /// Whether [write] refuses, as in a browser that is full.
+  /// Whether [write] refuses, as on a device that is full.
   bool isFull = false;
 
   @override

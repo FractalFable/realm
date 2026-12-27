@@ -6,7 +6,7 @@
 - **Commands**: `./scripts/check.sh --quiet packages/corsair_meta`.
 - **Invariants**:
   - The simulation itself is in `corsair_core`; this package only chooses, paces, and shows it.
-  - Matches run in web workers, one for each core but one, and on the UI thread in small pieces where there are none. Every run opens its own `PairPlayer`. A start or stop closes it, which ends the workers at once, and the older run then ends without emitting.
+  - Matches run in web workers, or in isolates outside a browser, one for each core but one. If none of them works, they run on the UI thread in small pieces. Every run opens its own `PairPlayer`. A start or stop closes it, which ends the workers at once, and the older run then ends without emitting.
   - `src/players/match_worker.dart` is a program of its own, so it can't import Flutter. `assets/match_worker.js` only holds its place until the build.
   - `MetaPlayers.strong` plays better, but its win rates are not closer to those of people. The screen shows `CardPackManifest.results` beside them for that reason.
   - While something runs, the decks and settings can't change. A report keeps the decks that it was made with.

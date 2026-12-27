@@ -112,7 +112,7 @@ final class SyncedCardListRepository({
     });
   }
 
-  static const _noRoom = 'This browser has no room for it.';
+  static const _noRoom = 'This device has no room for it.';
 
   static Future<ApiResult<CardListsCopy>> _refuse(String problem) =>
       Future.value(Err(ApiError(code: .validationFailed, message: problem)));
