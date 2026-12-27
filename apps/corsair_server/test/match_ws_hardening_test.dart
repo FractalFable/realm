@@ -153,8 +153,8 @@ void main() {
       expect(e.sentAtMs, now.millisecondsSinceEpoch);
     }
 
-    // Within cooldown (1s later), P1's second emote is ignored.
-    now = now.add(const Duration(seconds: 1));
+    // P1's second emote within the cooldown is ignored.
+    now = now.add(MatchEmote.cooldown - const Duration(seconds: 1));
     ws1.add(jsonEncode(const SendEmoteMessage(emote: .oops).toJson()));
     await in2.expectNoMessage();
 
@@ -171,7 +171,7 @@ void main() {
     expect(p2EmoteSpec.seat, PlayerSeat.p2);
     expect(p2EmoteSpec.emote, MatchEmote.thinking);
 
-    // After cooldown expires (2s total since P1's first emote), P1 can emote again.
+    // After cooldown expires (counted from P1's first emote), P1 can emote again.
     now = now.add(const Duration(seconds: 1));
     ws1.add(jsonEncode(const SendEmoteMessage(emote: .wellPlayed).toJson()));
     final p1Again = await inSpec.nextOfType<MatchEmoteMessage>();

@@ -101,6 +101,7 @@ abstract final class RealmIcons {
   static const circle = IconData(0xe18a, fontFamily: _o, fontPackage: _p);
   static const clock = IconData(0xe19a, fontFamily: _o, fontPackage: _p);
   static const close = IconData(0xe4f6, fontFamily: _o, fontPackage: _p);
+  static const clover = IconData(0xedc8, fontFamily: _o, fontPackage: _p);
   static const cloud = IconData(0xe1aa, fontFamily: _o, fontPackage: _p);
   static const cloudFog = IconData(0xe53c, fontFamily: _o, fontPackage: _p);
   static const cloudLightning = IconData(
@@ -143,6 +144,8 @@ abstract final class RealmIcons {
     fontPackage: _p,
   );
   static const globe = IconData(0xe28c, fontFamily: _o, fontPackage: _p);
+  static const handWaving = IconData(0xe580, fontFamily: _o, fontPackage: _p);
+  static const handshake = IconData(0xe582, fontFamily: _o, fontPackage: _p);
   static const heart = IconData(0xe2a8, fontFamily: _o, fontPackage: _p);
   static const heartBreak = IconData(0xebe8, fontFamily: _o, fontPackage: _p);
   static const heartbeat = IconData(0xe2ac, fontFamily: _o, fontPackage: _p);
@@ -240,6 +243,7 @@ abstract final class RealmIcons {
     fontFamily: _o,
     fontPackage: _p,
   );
+  static const thumbsUp = IconData(0xe48e, fontFamily: _o, fontPackage: _p);
   static const toggleRight = IconData(0xe676, fontFamily: _o, fontPackage: _p);
   static const translate = IconData(0xe4a2, fontFamily: _o, fontPackage: _p);
   static const treeEvergreen = IconData(

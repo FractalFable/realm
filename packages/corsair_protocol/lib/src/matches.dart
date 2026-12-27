@@ -115,13 +115,21 @@ class const MatchReplayResponse({
   };
 }
 
-/// Preset non-toxic chat emotes allowed in live matches.
+/// The reactions that players can send each other in a match. There is no way
+/// to send a text of one's own.
 enum MatchEmote {
-  gg,
+  hello,
+  goodLuck,
   nicePlay,
   wellPlayed,
+  thanks,
+  wow,
   thinking,
-  oops;
+  oops,
+  gg;
+
+  /// How long a player has to wait between two reactions.
+  static const cooldown = Duration(seconds: 3);
 
   /// Parses a [MatchEmote] from its wire [name].
   static MatchEmote fromName(String name) =>

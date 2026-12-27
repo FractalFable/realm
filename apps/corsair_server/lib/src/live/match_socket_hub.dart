@@ -19,7 +19,7 @@ import '../matches/match_service.dart';
 class MatchSocketHub(
   final MatchService _matches, {
   final Duration disconnectGrace = const Duration(seconds: 90),
-  final Duration emoteCooldown = const Duration(seconds: 2),
+  final Duration emoteCooldown = MatchEmote.cooldown,
   final int maxInboundBytes = 16 * 1024,
   final int maxMessagesPerWindow = 60,
   final Duration rateLimitWindow = const Duration(seconds: 5),
