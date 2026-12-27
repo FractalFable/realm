@@ -3539,12 +3539,15 @@ class _TacticalCtx {
     }
     if (legal.length == 1) return legal.first;
     final fb = bot._chooseTargets(s, seat, p, legal);
-    // [_eval] takes the same off for each of these keywords, whatever the card
-    // could do, so [Hindrance] knows better than the look ahead.
-    if (p.pendingEffect case GrantKeywordEffect(:final keyword)
-        when keyword.hinders && keyword != .staysRested) {
-      return fb;
-    }
+    // [_eval] takes about the same off for each card that is rested or gets such
+    // a keyword, whatever it could do, so [Hindrance] knows better.
+    final leavesItToHindrance = switch (p.pendingEffect) {
+      RestTargetEffect() => true,
+      GrantKeywordEffect(:final keyword) =>
+        keyword.hinders && keyword != .staysRested,
+      _ => false,
+    };
+    if (leavesItToHindrance) return fb;
     return _pick(s, _uniq([fb, ...legal], 8), _lowest, battle: false) ?? fb;
   }
 
