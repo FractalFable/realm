@@ -1958,7 +1958,9 @@ class _CenterBattlefieldBanner extends StatelessWidget {
       background: colors.ground,
       foreground: colors.ink,
       child: Text(
-        hint,
+        projected.nextTurnOf == null || projected.isGameOver
+            ? hint
+            : '$hint Another turn follows.',
         style:
             (compact || TableMetrics.isShort(MediaQuery.sizeOf(context).height)
                     ? context.texts.small
@@ -2279,10 +2281,13 @@ class _PromptBanner extends StatelessWidget {
           children: [
             _PromptHeader(
               title:
+                  '${prompt.atBottom ? 'Bottom of ' : ''}'
                   '${prompt.owner == prompt.player ? 'Your' : "Opponent's"} '
                   '${prompt.life ? catalog.words.life : 'Deck'}',
               instructions: prompt.toBottom
                   ? 'Order the cards, on the top or the bottom.'
+                  : prompt.atBottom
+                  ? 'Order the cards. The last is at the very bottom.'
                   : 'Order the cards. The first is the top one.',
             ),
             ArrangeCards(

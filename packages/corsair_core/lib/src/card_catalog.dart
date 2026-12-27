@@ -923,6 +923,8 @@ class CardDefinition {
       RevealTopDeckEffect(:final to?)
           when to.ends != null || to == .deckTop || to == .deckShuffled =>
         'cannot move a revealed card there.',
+      ArrangeCardsEffect(atBottom: true) =>
+        'has "atBottom", which only the engine sets.',
       ArrangeCardsEffect(
         life: false,
         :final owner,

@@ -69,8 +69,11 @@ final class const AttackEnded({
   required final bool landed,
 }) extends TableEffect;
 
-/// It is now the turn of [seat].
-final class const TurnPassed(final PlayerSeat seat) extends TableEffect;
+/// It is now the turn of [seat], which can be [another] one in a row.
+final class const TurnPassed(
+  final PlayerSeat seat, {
+  final bool another = false,
+}) extends TableEffect;
 
 /// What happened between [before] and [after], in the order to show it.
 List<TableEffect> tableEffectsBetween(
@@ -85,8 +88,12 @@ List<TableEffect> tableEffectsBetween(
       asked: before.pendingPrompt,
       damaged: before.battle?.step == .damage,
     ),
-  if (before.activePlayer != after.activePlayer && !after.isGameOver)
-    TurnPassed(after.activePlayer),
+  if (!after.isGameOver)
+    if (before.activePlayer != after.activePlayer)
+      TurnPassed(after.activePlayer)
+    else if (before.nextTurnOf == after.activePlayer &&
+        before.turnNumber < after.turnNumber)
+      TurnPassed(after.activePlayer, another: true),
 ];
 
 AttackEnded? _blowBetween(ProjectedGameState before, ProjectedGameState after) {
@@ -420,16 +427,16 @@ class _TableEffectsState extends State<TableEffects> {
               onDone: _onDone,
             ),
           );
-        case TurnPassed(:final seat):
+        case TurnPassed(:final seat, :final another):
           final own =
               widget.active.mode != .replay &&
               seat == widget.active.projectedState.viewer.seat;
           _running.add(
             _TurnBanner(
               key: UniqueKey(),
-              text: own
-                  ? 'Your turn'
-                  : "${widget.active.handleOf(seat)}'s turn",
+              text:
+                  '${own ? 'Your' : "${widget.active.handleOf(seat)}'s"} '
+                  '${another ? 'extra ' : ''}turn',
               own: own,
               onDone: _onDone,
             ),

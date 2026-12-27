@@ -1171,6 +1171,7 @@ sealed class EffectStep {
         ),
         'arrangeTopDeck' => ArrangeCardsEffect(
           count: _reqInt(json, 'count'),
+          atBottom: _optBool(json, 'atBottom'),
           owner: _optOwner(json),
           staysOnTop: switch (_optString(json, 'to')) {
             null => false,
@@ -2790,6 +2791,10 @@ final class const ArrangeCardsEffect({
 
   /// Whether no card can go to the bottom.
   final bool staysOnTop = false,
+
+  /// Set by the engine after an effect has put [count] cards at the bottom of
+  /// the deck: only their order is left, and [owner] says it.
+  final bool atBottom = false,
 }) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {
@@ -2800,6 +2805,7 @@ final class const ArrangeCardsEffect({
         : 'arrangeTopLife',
     if (count != null) 'count': count,
     if (staysOnTop) 'to': 'deckTop',
+    if (atBottom) 'atBottom': true,
     if (owner != .self) 'owner': owner.name,
   };
 }
