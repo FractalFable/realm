@@ -153,6 +153,16 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Give 8'), findsOneWidget);
+    // On its way to the button it crosses other levels, which do not count.
+    for (final level in [6, 3, 1]) {
+      await mouse.moveTo(tester.getCenter(_key('corsair_energy_level_$level')));
+      await tester.pump();
+      expect(find.text('Give $level'), findsOneWidget);
+    }
+    await mouse.moveTo(tester.getCenter(_key('corsair_give_energy')));
+    await tester.pump();
+    expect(find.text('Give 8'), findsOneWidget);
+    await mouse.moveTo(seventh);
     await mouse.down(seventh);
     await mouse.up();
     await tester.pumpAndSettle();
@@ -189,6 +199,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.sentMessages.whereType<SubmitMatchActionMessage>().length, 1);
     expect(given(), [(other, 2)]);
+  });
+
+  testWidgets('numbers with two digits can be typed', (tester) async {
+    await show(tester, 24, const Size(1366, 650));
+    await tap(tester, 'corsair_attach_energy');
+    await tap(tester, 'corsair_card_$chosen');
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1, character: '1');
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit5, character: '5');
+    await tester.pump();
+    expect(find.text('Give 15'), findsOneWidget);
+    // There are no 157, so it is a new number.
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit7, character: '7');
+    await tester.pump();
+    expect(find.text('Give 7'), findsOneWidget);
+    // Holding the key that gives does not end the turn.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(given(), [(chosen, 7)]);
+    expect(repo.sentMessages.whereType<SubmitMatchActionMessage>().length, 1);
+  });
+
+  testWidgets('the gauge stays beside a card that is scrolled', (tester) async {
+    // So low that both boards do not fit.
+    await show(tester, 10, const Size(320, 420));
+    await tap(tester, 'corsair_attach_energy');
+    await tester.ensureVisible(_key('corsair_card_$chosen'));
+    await tester.pumpAndSettle();
+    await tap(tester, 'corsair_card_$chosen');
+    final card = tester.getRect(_key('corsair_card_$chosen'));
+    final position = tester
+        .stateList<ScrollableState>(
+          find.ancestor(
+            of: _key('corsair_card_$chosen'),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .map((scrollable) => scrollable.position)
+        .firstWhere((position) => position.maxScrollExtent > 20);
+    position.jumpTo(position.pixels > 20 ? position.pixels - 20 : 20);
+    await tester.pumpAndSettle();
+    final now = tester.getRect(_key('corsair_card_$chosen'));
+    expect(now.top, isNot(card.top));
+    final place = tester
+        .widget<CustomSingleChildLayout>(
+          find.ancestor(
+            of: _key('corsair_energy_gauge'),
+            matching: find.byType(CustomSingleChildLayout),
+          ),
+        )
+        .delegate;
+    const small = Size.square(10);
+    expect(
+      place.getPositionForChild(const Size(700, 900), small).dy + 10,
+      moreOrLessEquals(now.bottom),
+    );
   });
 
   testWidgets('the last one is given at once', (tester) async {

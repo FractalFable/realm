@@ -366,7 +366,22 @@ class _EnergyGaugeState extends State<EnergyGauge> {
 
   final _focus = FocusNode(debugLabel: 'EnergyGauge');
   final _levels = GlobalKey();
-  int _amount = 1;
+
+  /// What was chosen with a finger, the wheel, or a key.
+  int _chosen = 1;
+
+  /// What the mouse is on. It only counts there: on its way out, the pointer
+  /// crosses other levels.
+  int? _pointed;
+
+  int get _amount => (_pointed ?? _chosen).clamp(1, widget.steps.length);
+
+  /// The digits that belong to one number, and until when more can follow.
+  int _typed = 0;
+  final _typing = Stopwatch();
+  static const _pause = Duration(milliseconds: 900);
+
+  Listenable? _scrolls;
 
   /// Where the card is, once that is known.
   Rect? _place;
@@ -378,15 +393,25 @@ class _EnergyGaugeState extends State<EnergyGauge> {
   }
 
   @override
-  void didUpdateWidget(EnergyGauge oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _amount = _amount.clamp(1, widget.steps.length);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scrolls = tableScrollsOf(context);
+    if (scrolls == _scrolls) return;
+    _scrolls?.removeListener(_findSoon);
+    _scrolls = scrolls?..addListener(_findSoon);
   }
 
   @override
   void dispose() {
+    _scrolls?.removeListener(_findSoon);
     _focus.dispose();
     super.dispose();
+  }
+
+  void _findSoon() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _find())
+      ..ensureVisualUpdate();
   }
 
   void _find() {
@@ -398,15 +423,29 @@ class _EnergyGaugeState extends State<EnergyGauge> {
     if (here != _place) setState(() => _place = here);
   }
 
-  void _set(int amount) {
-    final next = amount.clamp(1, widget.steps.length);
-    if (next != _amount) setState(() => _amount = next);
-  }
+  void _set(int amount) => setState(() {
+    _chosen = amount.clamp(1, widget.steps.length);
+    _pointed = null;
+  });
 
-  void _pointAt(Offset page) {
+  int _levelAt(Offset page) {
     final box = _levels.currentContext!.findRenderObject()! as RenderBox;
     final fromBelow = 1 - box.globalToLocal(page).dy / box.size.height;
-    _set((fromBelow * widget.steps.length).ceil());
+    return (fromBelow * widget.steps.length).ceil().clamp(
+      1,
+      widget.steps.length,
+    );
+  }
+
+  /// `1` and then `5` is 15, if there is that much.
+  void _type(int digit) {
+    final goesOn = _typing.isRunning && _typing.elapsed < _pause;
+    final joined = goesOn ? _typed * 10 + digit : digit;
+    _typed = joined <= widget.steps.length ? joined : digit;
+    _typing
+      ..reset()
+      ..start();
+    if (_typed > 0) _set(_typed);
   }
 
   void _give() => widget.onGive(_amount);
@@ -422,8 +461,8 @@ class _EnergyGaugeState extends State<EnergyGauge> {
       // Not the end of the turn, which the same key is elsewhere.
       case .enter || .numpadEnter || .space:
         if (event is KeyDownEvent) _give();
-      case _ when digit != null && digit > 0:
-        _set(digit);
+      case _ when digit != null:
+        if (event is KeyDownEvent) _type(digit);
       case _:
         return .ignored;
     }
@@ -499,15 +538,21 @@ class _EnergyGaugeState extends State<EnergyGauge> {
                       excludeSemantics: true,
                       child: MouseRegion(
                         cursor: SystemMouseCursors.click,
-                        onHover: (event) => _pointAt(event.position),
+                        onHover: (event) {
+                          final level = _levelAt(event.position);
+                          if (level == _pointed) return;
+                          setState(() => _pointed = level);
+                        },
+                        onExit: (_) => setState(() => _pointed = null),
                         child: GestureDetector(
                           behavior: .opaque,
-                          onTapDown: (tap) => _pointAt(tap.globalPosition),
+                          onTapDown: (tap) =>
+                              _set(_levelAt(tap.globalPosition)),
                           onTapUp: (tap) {
                             if (tap.kind == .mouse) _give();
                           },
                           onVerticalDragUpdate: (drag) =>
-                              _pointAt(drag.globalPosition),
+                              _set(_levelAt(drag.globalPosition)),
                           child: KeyedSubtree(
                             key: _levels,
                             child: _Levels(

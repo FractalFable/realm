@@ -407,7 +407,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   Widget build(BuildContext context) {
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.space): _onSpaceShortcut,
+        // Whoever still holds it from something else does not mean the turn.
+        const SingleActivator(LogicalKeyboardKey.space, includeRepeats: false):
+            _onSpaceShortcut,
         const SingleActivator(LogicalKeyboardKey.keyE): _onEnergyShortcut,
         const SingleActivator(LogicalKeyboardKey.keyL): _onActionLogShortcut,
         const SingleActivator(LogicalKeyboardKey.keyM): _onMarkShortcut,

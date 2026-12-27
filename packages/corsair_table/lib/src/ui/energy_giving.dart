@@ -52,7 +52,10 @@ class _CardDropTargetState extends State<_CardDropTarget> {
     final most = widget.active.bottomBoard.activeEnergy;
     final fromBelow =
         1 - box.globalToLocal(details.offset).dy / box.size.height;
-    final amount = (fromBelow * most).ceil().clamp(1, most);
+    final amount = (fromBelow * most)
+        .ceil()
+        .clamp(1, math.max(1, most))
+        .toInt();
     if (amount != _amount) setState(() => _amount = amount);
   }
 
@@ -61,7 +64,10 @@ class _CardDropTargetState extends State<_CardDropTarget> {
     final action = switch (details.data) {
       EnergyTokenDrag() => AttachEnergyAction(
         targetInstanceId: id,
-        amount: _amount ?? 1,
+        amount: math.min(
+          _amount ?? 1,
+          math.max(1, widget.active.bottomBoard.activeEnergy),
+        ),
       ),
       AttackerCardDrag(:final instanceId) => DeclareAttackAction(
         attackerInstanceId: instanceId,
@@ -83,6 +89,7 @@ class _CardDropTargetState extends State<_CardDropTarget> {
     onAcceptWithDetails: _drop,
     builder: (context, candidate, _) {
       if (candidate.isEmpty) return widget.child;
+      final most = widget.active.bottomBoard.activeEnergy;
       return Stack(
         clipBehavior: .none,
         children: [
@@ -94,11 +101,12 @@ class _CardDropTargetState extends State<_CardDropTarget> {
             ),
             child: widget.child,
           ),
-          if (_amount case final amount?)
+          if (_amount case final amount? when most > 0)
             Positioned.fill(
               child: EnergyFill(
                 steps: _energySteps(widget.active, widget.catalog, widget.card),
-                amount: amount,
+                // It may have become less since the pointer moved.
+                amount: math.min(amount, most),
                 words: widget.catalog.words,
               ),
             ),
