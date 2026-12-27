@@ -31,7 +31,11 @@ enum MatchProblemKind {
   refused,
 
   /// The app itself failed.
-  crashed;
+  crashed,
+
+  /// The match was played again to write its log, and with the cards and rules
+  /// of that day it does not go the way it went.
+  changed;
 
   /// Whether this is always a mistake of the app.
   bool get isBug => this != refused;
@@ -86,7 +90,7 @@ class const MatchStep({
   factory MatchStep.fromJson(Map<String, Object?> json) => MatchStep(
     at: json['at']! as int,
     check: json['check']! as String,
-    log: (json['log']! as List<Object?>).cast(),
+    log: [for (final line in json['log']! as List<Object?>) line! as String],
   );
 
   /// Encodes this step to JSON.
@@ -98,6 +102,8 @@ class const MatchStep({
 class const MatchResult({
   required final PlayerSeat? winner,
   required final EndReason? reason,
+
+  /// 0 if that is not known.
   required final int turns,
 }) {
   /// Decodes what [toJson] wrote.
@@ -121,6 +127,11 @@ class const MatchResult({
           turns: state.turnNumber,
         )
       : null;
+
+  /// Whether a match can have ended so if it is at [end] after its last action.
+  bool fits(GameState end) => end.isGameOver
+      ? end.winner == winner
+      : winner == null || reason == .disconnectForfeit;
 
   /// Encodes this result to JSON.
   Map<String, Object?> toJson() => {
@@ -256,13 +267,21 @@ Map<String, Object?> matchLogsToJson(Iterable<MatchRecord> logs) => {
 
 /// The match logs in [json], which is one of them or [matchLogsToJson]. Throws a
 /// [FormatException] for something else.
-List<MatchRecord> matchLogsFromJson(Map<String, Object?> json) => [
-  if (json['format'] == _several)
-    for (final log in json['logs']! as List<Object?>)
-      MatchRecord.fromJson(log! as Map<String, Object?>)
-  else
-    MatchRecord.fromJson(json),
-];
+List<MatchRecord> matchLogsFromJson(Map<String, Object?> json) {
+  try {
+    return [
+      if (json['format'] == _several)
+        for (final log in json['logs']! as List<Object?>)
+          MatchRecord.fromJson(log! as Map<String, Object?>)
+      else
+        MatchRecord.fromJson(json),
+    ];
+    // A field that is missing or has something else in it.
+    // ignore: avoid_catching_errors
+  } on Error catch (error) {
+    throw FormatException('This match log is damaged: $error');
+  }
+}
 
 const _several = 'corsair.match-logs';
 
@@ -280,11 +299,12 @@ class MatchRecorder {
     problems.addAll(kept.problems);
   }
 
-  /// The log that the match in [record] would have had, without times. `null` if
-  /// the match cannot be played with [catalog].
+  /// The log that the match in [record] would have had, without times. Ends
+  /// with a problem at an action that is refused now. `null` if the match cannot
+  /// even begin with [catalog].
   static MatchRecorder? replay(CardCatalog catalog, ReplayRecord record) {
     final engine = GameEngine(catalog);
-    var state = engine
+    final state = engine
         .createMatch(
           matchId: record.matchId,
           p1Deck: record.p1Deck,
@@ -298,11 +318,18 @@ class MatchRecorder {
     }
     final recorder = MatchRecorder(catalog, state);
     for (final ReplayActionEntry(:actor, :action) in record.actions) {
-      state = engine.applyAction(state!, actor, action).valueOrNull;
-      if (state == null) {
-        return null;
+      final result = engine.applyAction(recorder.state, actor, action);
+      if (result.valueOrNull case final next?) {
+        recorder.acted(next, 0);
+      } else {
+        recorder.failed(
+          .changed,
+          '${actor.name} did this, and it is refused now: '
+          '${result.errorOrNull?.message}',
+          action: action,
+        );
+        break;
       }
-      recorder.acted(state, 0);
     }
     return recorder;
   }
@@ -313,6 +340,9 @@ class MatchRecorder {
 
   final CardCatalog _catalog;
   GameState _state;
+
+  /// Where the match is now.
+  GameState get state => _state;
 
   /// See [MatchRecord.steps].
   final List<MatchStep> steps = [];

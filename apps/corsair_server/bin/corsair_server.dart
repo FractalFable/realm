@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:corsair_core/corsair_core.dart';
@@ -16,7 +17,17 @@ Usage:
   corsair_server invite list    Lists the links that can still be used.
   corsair_server invite cancel <id or link>... | all
                                 Stops these links, or all of them, from
-                                working.''';
+                                working.
+  corsair_server matches export <match id>... | all
+                                Prints the private logs of online matches, with
+                                the hidden cards of both players.
+  corsair_server matches read [--moves] [--transcript] [--pack <card pack>]
+                              <log file>...
+                                Reads such logs, and those that players saved:
+                                what went wrong, and who wins with what. Also
+                                where the bot would have played otherwise
+                                (--moves), and everything that happened
+                                (--transcript).''';
 
 Future<void> main(List<String> args) async {
   try {
@@ -32,6 +43,14 @@ Future<void> main(List<String> args) async {
       ]),
       ['invite', 'cancel'] => throw const FormatException(_usage),
       ['invite', final count] => _invite(count),
+      ['matches', 'export', final first, ...final others] => _exportMatches([
+        first,
+        ...others,
+      ]),
+      ['matches', 'read', final first, ...final others] => _readMatches([
+        first,
+        ...others,
+      ]),
       _ => throw const FormatException(_usage),
     };
   } on FormatException catch (e) {
@@ -171,6 +190,96 @@ Future<void> _cancelAllInvites() => _withDatabase((config, database) async {
   _noteOpenRegistration(config);
 });
 
+Future<void> _exportMatches(List<String> ids) =>
+    _withDatabase((config, database) async {
+      final (catalog, packVersion, _) = await _loadCards(config);
+      final matches = database.matchRepository;
+      final logs = <MatchRecord>[];
+      for (final id in ids.join() == 'all' ? await matches.listIds() : ids) {
+        if (await matches.loadLog(id, catalog, packVersion: packVersion)
+            case final log?) {
+          logs.add(log);
+        } else {
+          _fail('There is no match $id.');
+        }
+      }
+      stdout.writeln(jsonEncode(matchLogsToJson(logs)));
+    });
+
+Future<void> _readMatches(List<String> args) async {
+  var (showsMoves, showsTranscript) = (false, false);
+  CardPackManifest? pack;
+  final logs = <MatchRecord>[];
+  List<MatchRecord> load(String path) {
+    try {
+      return switch (jsonDecode(File(path).readAsStringSync())) {
+        final Map<String, Object?> json => matchLogsFromJson(json),
+        _ => throw const FormatException('This is not a match log.'),
+      };
+    } on FormatException catch (e) {
+      throw FormatException('$path: ${e.message}');
+    }
+  }
+
+  for (var i = 0; i < args.length; i++) {
+    switch (args[i]) {
+      case '--moves':
+        showsMoves = true;
+      case '--transcript':
+        showsTranscript = true;
+      case '--pack' when i + 1 < args.length:
+        pack = CardPackManifest.parse(File(args[++i]).readAsStringSync());
+      case final option when option.startsWith('-'):
+        throw const FormatException(_usage);
+      case final path:
+        logs.addAll(load(path));
+    }
+  }
+  final review = MatchLogReview(buildDefaultCorsairCatalog(customPack: pack));
+  void section(String title, List<String> lines) => stdout.writeAll([
+    '== $title ==',
+    if (lines.isEmpty) 'None.' else ...lines,
+    '',
+    '',
+  ], '\n');
+
+  if (showsTranscript) {
+    for (final log in logs) {
+      section('Match', MatchLogReview.transcript(log));
+    }
+  }
+  if (showsMoves) {
+    section('Where the bot would have played otherwise', [
+      for (final log in logs)
+        for (final move in review.otherMoves(log)) ...[
+          '${log.id} #${move.step}, turn ${move.turn}, ${move.seat.name}',
+          '  Played: ${move.played}',
+          '  Bot:    ${move.bot}',
+        ],
+    ]);
+  }
+  section('Problems', review.problems(logs));
+  section('Statistics', review.statistics(logs));
+}
+
+/// The cards that the server plays with, their version, and the owner's own.
+Future<(CardCatalog, String, CardPackManifest?)> _loadCards(
+  CorsairServerConfig config,
+) async {
+  final pack = await loadCardPack(config, brandingFolder: _brandingFolder());
+  final catalog = buildDefaultCorsairCatalog(customPack: pack);
+  return (
+    catalog,
+    pack == null ? starterPackVersion : catalog.manifest.version,
+    pack,
+  );
+}
+
+Directory? _brandingFolder() {
+  final path = Platform.environment['BRANDING_DIR']?.trim() ?? '';
+  return path.isEmpty ? null : Directory(path);
+}
+
 void _noteOpenRegistration(CorsairServerConfig config) {
   if (config.registrationMode == .open) {
     stdout.writeln(
@@ -190,15 +299,7 @@ Future<void> _serve() async {
       (await InternetAddress.lookup(config.host)).firstOrNull ??
       InternetAddress.loopbackIPv4;
 
-  final brandingFolder = Platform.environment['BRANDING_DIR']?.trim() ?? '';
-  final cardPack = await loadCardPack(
-    config,
-    brandingFolder: brandingFolder.isEmpty ? null : Directory(brandingFolder),
-  );
-  final catalog = buildDefaultCorsairCatalog(customPack: cardPack);
-  final packVersion = cardPack == null
-      ? starterPackVersion
-      : catalog.manifest.version;
+  final (catalog, packVersion, cardPack) = await _loadCards(config);
   if (cardPack != null) {
     stdout.writeln(
       cardPack.replacesBuiltIn
