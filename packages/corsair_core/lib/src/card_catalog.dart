@@ -286,6 +286,10 @@ class CardDefinition {
   /// Expansion/set code (e.g. `EX01`, `EX01`, `SET01`).
   final String setCode;
 
+  /// The [id] without the upgrades of a voyage: `EX01-003` for
+  /// `EX01-003+SHARP`.
+  String get printedId => id.split('+').first;
+
   /// Whether this card has non-empty rules text but no automated ability script.
   bool get isUnscripted =>
       effectText.trim().isNotEmpty && abilities.isEmpty && keywords.isEmpty;
@@ -1144,7 +1148,16 @@ class CardCatalog {
   /// [CardPackManifest.imageBaseUrl] for [card], or `null` if none configured
   /// or [CardDefinition.imagePath] is unsafe.
   Uri? imageUriFor(CardDefinition card) {
-    final sourcePack = _packByCardId[card.id];
+    final sourcePack =
+        _packByCardId[card.id] ??
+        _packByCardId[card.printedId] ??
+        packs
+            .where(
+              (pack) =>
+                  pack.voyage?.cards.any((own) => own.id == card.printedId) ??
+                  false,
+            )
+            .firstOrNull;
     final base = sourcePack != null
         ? sourcePack.imageBaseUrl
         : manifest.imageBaseUrl;
