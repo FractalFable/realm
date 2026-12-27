@@ -1,7 +1,7 @@
 import 'package:meta/meta.dart';
 
 import 'ability.dart';
-import 'card_catalog.dart' show CardCatalog, CardKeyword;
+import 'card_catalog.dart' show CardCatalog, CardKeyword, CardType;
 
 /// Lists that [_freeze] made.
 final _frozen = Expando<bool>();
@@ -257,10 +257,15 @@ class const StatModifier({
 class const Restriction({
   required final Forbidden what,
 
-  /// Whose cards, and which. The owner is as [sourceSeat] sees it.
-  required final TargetFilter filter,
   required final ModifierDuration duration,
   required final PlayerSeat sourceSeat,
+
+  /// Whose cards, and which. The owner is as [sourceSeat] sees it. `null` if
+  /// [what] is about the effects of [sourceSeat].
+  final TargetFilter? filter,
+
+  /// Only effects of cards of these types, if there are any.
+  final Set<CardType> cardTypes = const {},
 
   /// Whether cards from other places than the hand can still be played.
   final bool fromHand = false,
@@ -268,9 +273,16 @@ class const Restriction({
   /// Decodes a [Restriction] from JSON.
   factory Restriction.fromJson(Map<String, Object?> json) => Restriction(
     what: Forbidden.values.byName(json['what']! as String),
-    filter: TargetFilter.fromJson(
-      (json['filter']! as Map).cast<String, Object?>(),
-    ),
+    filter: switch (json['filter']) {
+      final Map<Object?, Object?> filter => TargetFilter.fromJson(
+        filter.cast<String, Object?>(),
+      ),
+      _ => null,
+    },
+    cardTypes: {
+      for (final raw in (json['cardTypes'] as List<Object?>?) ?? const [])
+        CardType.fromName(raw! as String),
+    },
     duration: ModifierDuration.fromName(json['duration']! as String),
     sourceSeat: PlayerSeat.fromName(json['sourceSeat']! as String),
     fromHand: json['fromHand'] as bool? ?? false,
@@ -280,6 +292,7 @@ class const Restriction({
   Restriction lasting(ModifierDuration duration) => Restriction(
     what: what,
     filter: filter,
+    cardTypes: cardTypes,
     duration: duration,
     sourceSeat: sourceSeat,
     fromHand: fromHand,
@@ -288,7 +301,8 @@ class const Restriction({
   /// Encodes this to JSON.
   Map<String, Object?> toJson() => {
     'what': what.name,
-    'filter': filter.toJson(),
+    'filter': ?filter?.toJson(),
+    if (cardTypes.isNotEmpty) 'cardTypes': [for (final t in cardTypes) t.name],
     'duration': duration.name,
     'sourceSeat': sourceSeat.name,
     if (fromHand) 'fromHand': true,

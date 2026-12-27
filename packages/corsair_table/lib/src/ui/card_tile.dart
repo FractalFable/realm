@@ -53,6 +53,7 @@ class BoardCardTile extends StatelessWidget {
     this.instance,
     this.effectivePower,
     this.effectiveCost,
+    this._counter,
     this.grantedKeywords = const {},
     this.compact = false,
     this.width,
@@ -66,6 +67,11 @@ class BoardCardTile extends StatelessWidget {
     this.onInspect,
     super.key,
   });
+
+  final int? _counter;
+
+  /// What it adds as a Counter now (defaults to what is printed).
+  int get counter => _counter ?? definition.counter;
 
   /// Metadata for the card printing.
   final CardDefinition definition;
@@ -208,8 +214,7 @@ class BoardCardTile extends StatelessWidget {
       if (attachedEnergy > 0) '+$attachedEnergy ${words.energy}',
       if (definition.type == .leader)
         '${words.life.toLowerCase()} ${definition.life ?? 0}',
-      if (definition.counter > 0)
-        '${words.counter.toLowerCase()} ${definition.counter}',
+      if (counter > 0) '${words.counter.toLowerCase()} $counter',
       if (hasTrigger) words.trigger.toLowerCase(),
       for (final keyword in definition.keywords)
         cardKeywordLabel(keyword, words),
@@ -330,14 +335,12 @@ class BoardCardTile extends StatelessWidget {
                                       foreground: colors.inkSoft,
                                       borderColor: colors.lineStrong,
                                     )
-                                  else if (!inPlay && definition.counter > 0)
+                                  else if (!inPlay && counter > 0)
                                     _StatPill(
                                       key: const ValueKey(
                                         'corsair_tile_counter_pill',
                                       ),
-                                      label: _formatCounterPill(
-                                        definition.counter,
-                                      ),
+                                      label: _formatCounterPill(counter),
                                       background: colors.emberSoft,
                                       foreground: colors.onEmberSoft,
                                     )

@@ -10,6 +10,8 @@ class _Continuous {
   final power = <String, int>{};
   final basePower = <String, int>{};
   final cost = <String, int>{};
+  final counter = <String, int>{};
+  final baseCounter = <String, int>{};
   final keywords = <String, Set<CardKeyword>>{};
 
   /// Against which cards some are battle proof, as which player sees them.
@@ -97,11 +99,12 @@ extension MatchRules on MatchView {
   /// card is.
   bool _isMeant(
     PlayerSeat controller,
-    TargetFilter filter,
+    TargetFilter? filter,
     PlayerSeat owner,
     CardInstance card,
     CardCatalog catalog,
   ) =>
+      filter != null &&
       switch (filter.owner) {
         .self => owner == controller,
         .opponent => owner != controller,
@@ -116,6 +119,81 @@ extension MatchRules on MatchView {
         '',
         controller,
       );
+
+  /// Whether an effect of [seat] may not do [what].
+  bool forbidsEffect(
+    PlayerSeat seat,
+    Forbidden what,
+    CardCatalog catalog, {
+    required String sourceInstanceId,
+  }) {
+    final type =
+        [
+              for (final owner in PlayerSeat.values) ...[
+                ...cardsInPlay(owner),
+                ...boardOf(owner).trash,
+                ...boardOf(owner).knownHand,
+              ],
+            ]
+            .where((card) => card.instanceId == sourceInstanceId)
+            .map((card) => catalog.require(card.cardId).type)
+            .firstOrNull;
+    return restrictions.any(
+      (r) =>
+          r.what == what &&
+          r.sourceSeat == seat &&
+          (r.cardTypes.isEmpty || r.cardTypes.contains(type)),
+    );
+  }
+
+  /// Whether one choice with [filter] can take the cards [ids] together. Each
+  /// has to match [filter] on its own, too.
+  bool fitTogether(
+    TargetFilter filter,
+    Iterable<String> ids,
+    CardCatalog catalog,
+  ) {
+    if (!filter.isAboutAll) {
+      return true;
+    }
+    final names = <String>{};
+    var cost = 0;
+    var power = 0;
+    for (final seat in PlayerSeat.values) {
+      final board = boardOf(seat);
+      for (final card in [
+        ...cardsInPlay(seat),
+        ...board.trash,
+        ...board.knownHand,
+      ]) {
+        if (!ids.contains(card.instanceId)) {
+          continue;
+        }
+        if (filter.differentNames &&
+            !catalog.require(card.cardId).names.every(names.add)) {
+          return false;
+        }
+        // Names are asked for while always-on effects are still counted.
+        if (filter.maxTotalCost != null) {
+          cost += effectiveCost(card, catalog);
+        }
+        if (filter.maxTotalPower != null) {
+          power += effectivePower(seat, card, catalog);
+        }
+      }
+    }
+    return cost <= (filter.maxTotalCost ?? cost) &&
+        power <= (filter.maxTotalPower ?? power);
+  }
+
+  /// What [card] adds as a Counter from the hand.
+  int counterOf(CardInstance card, CardCatalog catalog) {
+    final continuous = _continuous(catalog);
+    final base =
+        continuous.baseCounter[card.instanceId] ??
+        catalog.require(card.cardId).counter;
+    return max(0, base + (continuous.counter[card.instanceId] ?? 0));
+  }
 
   /// Whether nothing keeps [seat] from playing [card].
   bool mayPlay(
@@ -294,13 +372,11 @@ extension MatchRules on MatchView {
       return times;
     }
     final count = switch (per.filter) {
-      final filter? => _find(
-        controller,
+      final filter? => _countApart(
+        _find(controller, filter, catalog, continuous, sourceInstanceId),
         filter,
         catalog,
-        continuous,
-        sourceInstanceId,
-      ).length,
+      ),
       null => _countOf(controller, per.of!, per.owner),
     };
     return count ~/ per.every;
@@ -513,6 +589,21 @@ extension MatchRules on MatchView {
     return true;
   }
 
+  /// How many of [ids] there are, or how many with different names if [filter]
+  /// asks for that.
+  int _countApart(List<String> ids, TargetFilter filter, CardCatalog catalog) {
+    if (!filter.differentNames) {
+      return ids.length;
+    }
+    final apart = <String>[];
+    for (final id in ids) {
+      if (fitTogether(filter, [...apart, id], catalog)) {
+        apart.add(id);
+      }
+    }
+    return apart.length;
+  }
+
   /// Whether all [conditions] of an ability of [controller] hold.
   bool conditionsMet(
     PlayerSeat controller,
@@ -567,7 +658,11 @@ extension MatchRules on MatchView {
           maxDifference,
         ),
       MatchingCardsCondition(:final filter, :final min, :final max) => _within(
-        _find(controller, filter, catalog, continuous, sourceInstanceId).length,
+        _countApart(
+          _find(controller, filter, catalog, continuous, sourceInstanceId),
+          filter,
+          catalog,
+        ),
         min,
         max,
       ),
@@ -690,6 +785,7 @@ extension MatchRules on MatchView {
           ModifyPowerEffect(:final target) ||
           SetBasePowerEffect(:final target) ||
           ModifyCostEffect(:final target) ||
+          ModifyCounterEffect(:final target) ||
           GrantKeywordEffect(:final target) => target,
           _ => null,
         };
@@ -728,6 +824,14 @@ extension MatchRules on MatchView {
               }
             case ModifyCostEffect(:final delta):
               result.cost[id] = (result.cost[id] ?? 0) + delta * times;
+            case ModifyCounterEffect(:final delta, :final value):
+              result.counter[id] = (result.counter[id] ?? 0) + delta;
+              if (value != null) {
+                result.baseCounter[id] = max(
+                  result.baseCounter[id] ?? value,
+                  value,
+                );
+              }
             case GrantKeywordEffect(:final against?):
               (result.battleProof[id] ??= []).add((seat, against));
             case GrantKeywordEffect(:final keyword):

@@ -404,7 +404,7 @@ final class TableLegalHints {
     CardCatalog cat,
   ) {
     final d = cat.require(c.cardId);
-    return (d.type == .character && d.counter > 0) ||
+    return s.counterOf(c, cat) > 0 ||
         (d.type == .event &&
             d.abilitiesFor(.counter).isNotEmpty &&
             own.activeEnergy >= s.effectiveCost(c, cat));

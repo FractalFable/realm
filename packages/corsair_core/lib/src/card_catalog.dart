@@ -371,6 +371,7 @@ class CardDefinition {
         filter.hasLifeTrigger != null &&
             hasLifeTrigger != filter.hasLifeTrigger ||
         filter.withoutEffect && hasEffect ||
+        filter.withoutCounter && counter > 0 ||
         filter.multicolored && colors.length < 2) {
       return false;
     }
@@ -470,7 +471,9 @@ class CardDefinition {
           ability.costs.any((cost) => cost is TrashSelfCost)) {
         refuse('cannot be paid by trashing this card.');
       }
-      if (bindingProblem(ability.toJson()) ?? _reactionProblem(type, ability)
+      if (bindingProblem(ability.toJson()) ??
+              togetherProblem(ability.toJson()) ??
+              _reactionProblem(type, ability)
           case final problem?) {
         refuse(problem);
       }
@@ -653,6 +656,7 @@ class CardDefinition {
           :final duration,
           :final target,
         ) => (duration, target),
+        ModifyCounterEffect(:final target) => (.continuous, target),
         _ => null,
       };
 
@@ -677,6 +681,7 @@ class CardDefinition {
       if (e is ChooseOneEffect)
         for (final option in e.options) ..._allSteps(option.effects),
       if (e is RevealTopDeckEffect) ..._allSteps(e.effects),
+      if (e is GuessTopDeckEffect) ..._allSteps(e.effects),
       if (e is AtEndOfTurnEffect) ..._allSteps(e.effects),
       if (e is WithTargetEffect) ..._allSteps(e.effects),
       if (e is PlayCardEffect) ..._allSteps(e.then),
@@ -717,6 +722,7 @@ class CardDefinition {
           'owner', 'zone', 'cardTypes', 'requiredTrait', 'requiredColor', //
           'anyTraits', 'names', 'excludedNames', 'requiredAttribute',
           'hasLifeTrigger', 'withoutEffect', 'traitContains', 'minBaseCost',
+          'withoutCounter',
           'maxBaseCost', 'minBasePower', 'maxBasePower', 'multicolored',
           'anyOf',
         }.contains,
@@ -755,6 +761,15 @@ class CardDefinition {
               .any((e) => e is AtEndOfTurnEffect || e is UseAbilityEffect) =>
         'cannot put that off until the end of the turn.',
       AlsoNamedEffect(:final names) when names.isEmpty => 'has no names.',
+      GuessTopDeckEffect(:final owner, :final effects, :final cost)
+          when owner == .any || effects.isEmpty || cost != null =>
+        'needs one "owner" and "effects". Only the engine sets the "cost".',
+      ModifyCounterEffect(delta: 0, value: null) =>
+        'needs a "delta" or a "value" for the Counter.',
+      ModifyCounterEffect(:final target)
+          when target.zone != .hand || ability.trigger != .continuous =>
+        'changes a Counter, so it is "continuous", and the "target" is in the '
+            'hand.',
       PayOrMoreEffect() ||
       RestEnergyCardsEffect(orMore: true) => 'has a part of the engine.',
       WithTargetEffect(:final target, :final effects)
@@ -789,10 +804,10 @@ class CardDefinition {
         'is "against" cards that do not battle.',
       ForbidEffect(duration: .continuous) =>
         'forbids something without an end.',
-      ForbidEffect(what: .play, :final filter)
+      ForbidEffect(what: .play, :final filter?)
           when !only(filter, const {.hand}) || filter.onlySelf =>
         'forbids to play cards, so its "filter" needs the zone "hand".',
-      ForbidEffect(what: .block, :final filter)
+      ForbidEffect(what: .block, :final filter?)
           when !only(filter, const {.character}) || filter.onlySelf =>
         'forbids to block, so its "filter" needs the zone "character".',
       RestTargetEffect(:final target, orEnergy: true)
@@ -1122,13 +1137,14 @@ class CardDefinition {
         return 'cannot mean itself among the cards of the opponent.';
       }
       if (target.zone == .hand) {
-        if (effect is! ModifyCostEffect || target.orZone != null) {
-          return 'can change nothing in hand but the cost.';
+        if (effect is! ModifyCostEffect && effect is! ModifyCounterEffect ||
+            target.orZone != null) {
+          return 'can change nothing in hand but the cost and the Counter.';
         }
         if (target.onlySelf
             ? type == .leader || ability.energyRequired > 0
             : type == .event || target.owner != .self) {
-          return "can only change its own cost, or that of its player's hand "
+          return "can only change itself, or the cards in its player's hand "
               'while it is in play.';
         }
         continue;
@@ -1865,6 +1881,10 @@ class CardCatalog {
           if (step is GrantKeywordEffect) step.keyword,
     ],
   };
+
+  /// The costs that cards here have, from the lowest.
+  List<int> get costs =>
+      {for (final card in byId.values) ?card.cost}.toList()..sort();
 
   /// The triggers that abilities here have. A match looks for no others.
   Set<AbilityTrigger> get triggersInUse => _triggersInUse[this] ??= {
