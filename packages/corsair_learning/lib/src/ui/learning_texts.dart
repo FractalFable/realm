@@ -233,4 +233,5 @@ String opponentLevel(BotDifficulty difficulty) => switch (difficulty) {
   .novice => 'makes beginner mistakes',
   .standard => 'plays well',
   .tactical => 'plans ahead',
+  .planning => 'plans whole turns',
 };

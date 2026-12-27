@@ -5,12 +5,17 @@ import 'card_catalog.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
 import 'match_rules.dart';
+import 'planning_bot.dart';
 
 /// Difficulty tier controlling [SoloBot] decision quality and search budget.
 enum BotDifficulty {
   novice,
   standard,
-  tactical;
+  tactical,
+
+  /// Plays its moves through to the end of the turn before it chooses. See
+  /// [PlanningBot].
+  planning;
 
   /// Parses a [BotDifficulty] case-insensitively from [name].
   static BotDifficulty fromName(String name) {
@@ -31,6 +36,12 @@ enum BotDifficulty {
 class const SoloBot(
   final CardCatalog catalog, {
   final BotDifficulty difficulty = .standard,
+
+  /// How long it thinks at [BotDifficulty.planning].
+  final PlanningEffort effort = const PlanningEffort(),
+
+  /// What it cares about at [BotDifficulty.planning].
+  final PlanningWeights weights = const PlanningWeights(),
 }) {
   /// Hard cap on [GameEngine.applyAction] calls per tactical decision.
   static const int maxLookaheadEvals = 24;
@@ -51,6 +62,11 @@ class const SoloBot(
       .novice => _chooseNoviceAction(state, seat, legal),
       .standard => _chooseStandardAction(state, seat, legal),
       .tactical => _chooseTacticalAction(state, seat, legal),
+      .planning => PlanningBot(
+        catalog,
+        effort: effort,
+        weights: weights,
+      ).chooseAction(state, seat),
     };
   }
 

@@ -5,6 +5,7 @@ import '../deck.dart';
 import '../game_engine.dart';
 import '../game_state.dart';
 import '../match_terms.dart';
+import '../planning_bot.dart';
 import '../solo_bot.dart';
 
 /// Result of one match that [simulateMatch] played.
@@ -33,13 +34,24 @@ SimulatedMatch simulateMatch(
   required int seed,
   BotDifficulty difficulty = .tactical,
   BotDifficulty? secondDifficulty,
+  PlanningEffort effort = const PlanningEffort(),
+  PlanningWeights firstWeights = const PlanningWeights(),
+  PlanningWeights secondWeights = const PlanningWeights(),
   MatchTerms terms = .standard,
 }) {
   final engine = GameEngine(catalog, writesLog: false);
-  final bot = SoloBot(catalog, difficulty: difficulty);
-  final secondBot = secondDifficulty == null
-      ? bot
-      : SoloBot(catalog, difficulty: secondDifficulty);
+  final bot = SoloBot(
+    catalog,
+    difficulty: difficulty,
+    effort: effort,
+    weights: firstWeights,
+  );
+  final secondBot = SoloBot(
+    catalog,
+    difficulty: secondDifficulty ?? difficulty,
+    effort: effort,
+    weights: secondWeights,
+  );
   final created = engine.createMatch(
     matchId: 'simulation',
     p1Deck: first,
