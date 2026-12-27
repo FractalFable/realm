@@ -58,3 +58,16 @@ List<String> strengthsOf(VoyageFight fight) => [
   for (final treasure in fight.opponentTreasures)
     '${treasure.name}: ${treasure.text}',
 ];
+
+/// What the upgrades of [card] say, a line each, or `null` if it has none. They
+/// are not on its picture.
+String? upgradesText(CardDefinition card) {
+  final before = card.changes?.before?.effectText;
+  if (before == null) {
+    return null;
+  }
+  final text = card.effectText;
+  return text.startsWith(before)
+      ? text.substring(before.length).trimLeft()
+      : text;
+}

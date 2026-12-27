@@ -87,11 +87,12 @@ class VoyageFightView extends StatelessWidget {
       padding: const .all(16),
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final isNarrow = constraints.maxWidth < 560;
           final card = SizedBox(
-            width: 200,
+            width: isNarrow ? 240 : 300,
             child: SelectionContainer.disabled(child: cardBuilder(leader)),
           );
-          return constraints.maxWidth < 480
+          return isNarrow
               ? Column(
                   crossAxisAlignment: .stretch,
                   spacing: 16,

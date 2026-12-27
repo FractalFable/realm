@@ -79,7 +79,8 @@ List<List<String>> pagesForDeck(VoyageEngine engine, VoyageRun run) {
   );
   final removed = run.deck.keys.firstWhere((id) => engine.canRemove(run, id));
   return [
-    ['corsair_voyage_deck', 'corsair_voyage_give_up'],
+    ['corsair_voyage_new'],
+    ['corsair_voyage_deck'],
     ['corsair_voyage_upgrade', 'corsair_voyage_pick_$upgraded'],
     ['corsair_voyage_remove', 'corsair_voyage_pick_$removed'],
   ];

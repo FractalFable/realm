@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -97,7 +99,11 @@ class VoyageButton extends StatelessWidget {
   );
 }
 
-/// Things of the same width side by side, two or more in a row.
+/// How wide pages with cards are, so that the cards can be read.
+const double cardPageWidth = 1240;
+
+/// Things of the same width side by side, two or more in a row. A few of them
+/// get larger.
 class VoyageGrid extends StatelessWidget {
   /// Creates a [VoyageGrid].
   const VoyageGrid({required this.children, super.key});
@@ -107,15 +113,28 @@ class VoyageGrid extends StatelessWidget {
 
   static const double _gap = 12;
 
+  /// Between these, a card can be read, and fits a screen with its button.
+  static const double _narrowest = 220;
+  static const double _widest = 300;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = (constraints.maxWidth / 190).floor().clamp(2, 4);
-      final width =
-          (constraints.maxWidth - _gap * (columns - 1)) / columns - 0.01;
+      final columns = math.max(
+        2,
+        math.min(
+          children.length,
+          (constraints.maxWidth + _gap) ~/ (_narrowest + _gap),
+        ),
+      );
+      final width = math.min(
+        _widest,
+        (constraints.maxWidth - _gap * (columns - 1)) / columns - 0.01,
+      );
       // Side by side, their texts would copy as a jumble.
       return SelectionContainer.disabled(
         child: Wrap(
+          alignment: children.length <= columns ? .center : .start,
           spacing: _gap,
           runSpacing: 16,
           children: [

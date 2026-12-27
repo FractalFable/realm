@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 /// it is dark. Only [brand] and what goes with it come from the operator.
 ///
 /// Every `on` color can be read on the one that it is named after. [ink],
-/// [inkSoft], [brand], [leaf], [ember], and [danger] can be read on [ground],
+/// [inkSoft], [brand], [leaf], [ember], [danger], and [rare] can be read on [ground],
 /// [surface], [raised], and [sunken]. [brand] can also be read on [leafSoft],
 /// [emberSoft], and [dangerSoft].
 @immutable
@@ -34,6 +34,7 @@ class RealmColors {
     required this.onDanger,
     required this.dangerSoft,
     required this.onDangerSoft,
+    required this.rare,
     required this.night,
     required this.onNight,
   });
@@ -76,6 +77,7 @@ class RealmColors {
       onDanger: base.onDanger,
       dangerSoft: base.dangerSoft,
       onDangerSoft: base.onDangerSoft,
+      rare: base.rare,
       night: base.night,
       onNight: base.onNight,
     );
@@ -107,6 +109,7 @@ class RealmColors {
     onDanger: Color(0xFFFFFFFF),
     dangerSoft: Color(0xFFF6D8D2),
     onDangerSoft: Color(0xFF6B1711),
+    rare: Color(0xFFA81C80),
     night: Color(0xFF1B2F27),
     onNight: Color(0xFFE6F0E9),
   );
@@ -134,6 +137,7 @@ class RealmColors {
     onDanger: Color(0xFF3D0B07),
     dangerSoft: Color(0xFF521E19),
     onDangerSoft: Color(0xFFFAD3CD),
+    rare: Color(0xFFFF8AD8),
     night: Color(0xFFDFEAE3),
     onNight: Color(0xFF14251E),
   );
@@ -203,6 +207,9 @@ class RealmColors {
 
   /// On [dangerSoft].
   final Color onDangerSoft;
+
+  /// Around something special, such as a card that nobody else has.
+  final Color rare;
 
   /// The opposite of the ground, for short messages and tooltips.
   final Color night;

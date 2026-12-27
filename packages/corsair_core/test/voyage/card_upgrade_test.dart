@@ -154,4 +154,21 @@ void main() {
     expect(after.hand.length, before.hand.length - 1 + 2);
     expect(after.restedEnergy, 2 + 1);
   });
+
+  test('it knows what its picture does not show', () {
+    expect(lookout.changes, isNull);
+    final better = upgradedCard(lookout, [standard('cost'), standard('draw')]);
+    expect(better.changes!.before, same(lookout));
+    expect(better.changes!.names, ['Clever']);
+    expect(better.changes!.pictured, isNull);
+    expect(better.toJson().keys, everyElement(isIn(CardDefinition.jsonKeys)));
+
+    // The picture of another card stays wrong, also after an upgrade.
+    final other = catalog.require('EX01-003');
+    final borrowed = lookout.asCustom(pictured: other);
+    expect(borrowed.toJson(), lookout.toJson());
+    final both = upgradedCard(borrowed, [standard('power')]);
+    expect(both.changes!.pictured, same(other));
+    expect(both.changes!.before, same(borrowed));
+  });
 }

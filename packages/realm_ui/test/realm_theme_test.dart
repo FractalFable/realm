@@ -75,6 +75,7 @@ void main() {
             (colors.leaf, ground),
             (colors.ember, ground),
             (colors.danger, ground),
+            (colors.rare, ground),
           ],
           for (final ground in [...grounds, ...tints]) (colors.brand, ground),
           (colors.onBrand, colors.brand),

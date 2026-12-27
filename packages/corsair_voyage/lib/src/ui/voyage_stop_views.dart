@@ -39,6 +39,7 @@ abstract class _StopView extends StatelessWidget {
         if (engine.isCustom(id)) 'Rare: only on voyages',
         if (has > 0) 'You have $has',
         ?price,
+        ?upgradesText(engine.cardIn(run, id)),
       ],
       button: button,
     );
@@ -370,12 +371,12 @@ class VoyageNewsView extends _StopView {
     required super.cubit,
     required super.run,
     required super.cardBuilder,
-    required this.news,
+    required this.stop,
     super.key,
   });
 
-  /// One sentence for each change.
-  final List<String> news;
+  /// One sentence for each change, and the cards that are new or better.
+  final AfterEncounter stop;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -386,7 +387,22 @@ class VoyageNewsView extends _StopView {
         header: true,
         child: Text('What happened', style: context.texts.title),
       ),
-      for (final line in news) Align(alignment: .centerLeft, child: Text(line)),
+      for (final line in stop.news)
+        Align(alignment: .centerLeft, child: Text(line)),
+      if (stop.cards.isNotEmpty)
+        VoyageGrid(
+          children: [
+            for (final id in stop.cards)
+              VoyageCard(
+                key: ValueKey('corsair_voyage_news_$id'),
+                picture: cardBuilder(engine.cardIn(run, id)),
+                captions: [
+                  counted(run.deck[id] ?? 0, 'copy', 'copies'),
+                  ?upgradesText(engine.cardIn(run, id)),
+                ],
+              ),
+          ],
+        ),
       _leave('Sail On'),
     ],
   );

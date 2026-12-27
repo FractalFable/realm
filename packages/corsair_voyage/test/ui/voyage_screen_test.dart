@@ -233,24 +233,37 @@ void main() {
     expect(runOf(cubit).stop, isA<AtEncounter>());
     await tap(tester, 'corsair_voyage_choice_1');
     expect(find.textContaining('becomes better'), findsOneWidget);
+    final [changed] = (runOf(cubit).stop as AfterEncounter).cards;
+    final card = engine.cardIn(runOf(cubit), changed);
+    expect(card.changes, isNotNull);
+    final shown = byName('corsair_voyage_news_$changed');
+    expect(
+      find.descendant(of: shown, matching: find.text(card.name)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: shown, matching: find.text(upgradesText(card)!)),
+      findsOneWidget,
+    );
     await tap(tester, 'corsair_voyage_leave');
     expect(find.text('Sea ${run.sea}'), findsOneWidget);
   });
 
-  testWidgets('giving up asks first, and then a new voyage can start', (
+  testWidgets('a new voyage can start at any time, after a question', (
     tester,
   ) async {
     final cubit = await pump(tester, run: runs[OnMap]);
-    await tap(tester, 'corsair_voyage_deck');
-    await tap(tester, 'corsair_voyage_give_up');
+    await tap(tester, 'corsair_voyage_new');
     await tap(tester, 'corsair_voyage_keep_going');
     expect(runOf(cubit).stop, isA<OnMap>());
-    await tap(tester, 'corsair_voyage_give_up');
-    await tap(tester, 'corsair_voyage_confirm_give_up');
-    expect(find.text('The voyage is over'), findsOneWidget);
-    await tap(tester, 'corsair_voyage_deck');
-    expect(byName('corsair_voyage_give_up'), findsNothing);
-    await tap(tester, 'corsair_voyage_deck_back');
+    await tap(tester, 'corsair_voyage_new');
+    await tap(tester, 'corsair_voyage_confirm_new');
+    expect(cubit.state, isA<VoyageChoosing>());
+  });
+
+  testWidgets('a voyage that is over has one way to the next', (tester) async {
+    final cubit = await pump(tester, run: runs[VoyageOver]);
+    expect(byName('corsair_voyage_new'), findsNothing);
     await tap(tester, 'corsair_voyage_again');
     expect(cubit.state, isA<VoyageChoosing>());
   });

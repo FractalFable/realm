@@ -165,7 +165,7 @@ class _CorsairAppState extends State<CorsairApp> {
           GoRoute(
             path: CorsairRoutes.voyage,
             builder: (_, _) => VoyageScreen(
-              cardBuilder: _modeCard,
+              cardBuilder: _voyageCard,
               unfinishedFight: unfinishedModeMatch(
                 _modeStorage,
                 voyageSlot,
@@ -388,16 +388,50 @@ class _CorsairAppState extends State<CorsairApp> {
       ),
   ];
 
-  Widget _modeCard(CardDefinition card) => Builder(
+  Widget _modeCard(CardDefinition card, {bool isLarge = false}) => Builder(
     builder: (context) => CorsairCardFrame(
       card: card,
       catalog: _activeCatalog,
-      compact: true,
+      compact: !isLarge,
+      showsAllText: isLarge,
       onTap: () => unawaited(
         CardDetailSheet.show(context, card: card, catalog: _activeCatalog),
       ),
     ),
   );
+
+  /// The whole picture of [card], with what its upgrades change on top of it.
+  Widget _voyageCard(CardDefinition card) {
+    // The drawn frame has all numbers and more text than a drawn picture.
+    if (_activeCatalog.imageUriFor(card) == null) {
+      return _modeCard(card, isLarge: true);
+    }
+    final words = _activeCatalog.words;
+    Widget art(BuildContext context, CardDefinition card, Widget fallback) =>
+        CorsairCardArt(card: card, catalog: _activeCatalog, fallback: fallback);
+    return Builder(
+      builder: (context) => MergeSemantics(
+        child: RealmPressable(
+          onPressed: () => unawaited(
+            showCardInspectorDialog(
+              context,
+              definition: card,
+              words: words,
+              artBuilder: art,
+            ),
+          ),
+          child: LayoutBuilder(
+            builder: (_, box) => LargeCard(
+              definition: card,
+              words: words,
+              width: box.maxWidth,
+              artBuilder: art,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// The table for the match that the learning screen chose, which is [extra].
   /// It is missing after the page was loaded again, and is an old one if the
