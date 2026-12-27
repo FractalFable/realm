@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 import '../card_catalog.dart';
 import '../deck.dart';
 import '../deck_forge.dart';
+import '../game_rules.dart';
 import '../match_terms.dart';
 import '../rng.dart';
 import '../simulation/match_simulation.dart' show simulationSeed;
@@ -69,7 +70,12 @@ class const VoyageFight({
 
   /// How many different cards of the opponent are upgraded.
   required final int opponentUpgrades,
-});
+}) {
+  /// The most Energy that the player can have.
+  int get energyLimit =>
+      catalog.energyOf(catalog.require(playerDeck.leaderId)) +
+      terms.p1.moreEnergy;
+}
 
 /// How strong opponents are at some point of a voyage.
 @immutable
@@ -120,6 +126,7 @@ class VoyageEngine {
       encounters: given.encounters.isEmpty
           ? defaultEncounters
           : given.encounters,
+      seas: given.seas.isEmpty ? defaultSeas : given.seas,
     );
     return VoyageEngine._(
       base,
@@ -429,6 +436,64 @@ class VoyageEngine {
     );
   }
 
+  /// The sea where [run] is.
+  VoyageSea seaOf(VoyageRun run) =>
+      content.seas[min(run.sea, content.seas.length) - 1];
+
+  /// The names of the islands on the map of [run], by row and column.
+  List<List<String>> islandsOf(VoyageRun run) {
+    final rows = mapOf(run).rows;
+    String? homeAt(int row, int column) =>
+        switch (_fightKindAt(rows[row][column])) {
+          null => null,
+          final kind => _opponentFor(
+            run.movedTo(
+              sea: run.sea,
+              row: row,
+              column: column,
+              stop: const OnMap(),
+            ),
+            kind,
+          ).island,
+        };
+    // The same opponent can be at two places. They live at the first.
+    final homes = <String, (int, int)>{};
+    for (final (row, places) in rows.indexed) {
+      for (var column = 0; column < places.length; column++) {
+        if (homeAt(row, column) case final home?) {
+          homes.putIfAbsent(home, () => (row, column));
+        }
+      }
+    }
+    final (shuffled, _) = SeededRng(simulationSeed(run.seed, 8000 + run.sea))
+        .shuffle(seaOf(run).islands);
+    final free = [
+      ...{
+        ...shuffled,
+        // A pack may have fewer names than the map has islands.
+        ...defaultSeas[run.sea - 1].islands,
+      }.where((name) => !homes.containsKey(name)),
+    ];
+    // The home of somebody who is not here comes last.
+    final all = {for (final opponent in content.opponents) ?opponent.island};
+    final own = {...shuffled};
+    final names = [
+      ...free.where((name) => own.contains(name) && !all.contains(name)),
+      ...free.where((name) => own.contains(name) && all.contains(name)),
+      ...free.where((name) => !own.contains(name)),
+    ].iterator;
+    final byPlace = {
+      for (final MapEntry(:key, :value) in homes.entries) value: key,
+    };
+    return [
+      for (final (row, places) in rows.indexed)
+        [
+          for (var column = 0; column < places.length; column++)
+            byPlace[(row, column)] ?? (names..moveNext()).current,
+        ],
+    ];
+  }
+
   /// Goes on from anywhere where nothing has to be decided.
   VoyageRun leave(VoyageRun run) => switch (run.stop) {
     AtReward() || AtMarket() || AtHarbor() || AfterEncounter() => _onward(run),
@@ -719,13 +784,15 @@ class VoyageEngine {
     if (column == null || run.stop is! BeforeFight) {
       return null;
     }
-    return switch (mapOf(run).rows[run.row][column]) {
-      .fight => .fight,
-      .elite => .elite,
-      .boss => .boss,
-      .encounter || .market || .harbor || .treasure => null,
-    };
+    return _fightKindAt(mapOf(run).rows[run.row][column]);
   }
+
+  static FightKind? _fightKindAt(VoyagePlace place) => switch (place) {
+    .fight => .fight,
+    .elite => .elite,
+    .boss => .boss,
+    .encounter || .market || .harbor || .treasure => null,
+  };
 
   /// The fight that waits where [run] is, or `null` if none does.
   VoyageFight? fight(VoyageRun run) {
@@ -831,13 +898,17 @@ class VoyageEngine {
     return VoyageFight(
       id: fightIdOf(run)!,
       opponent: opponent,
-      catalog: _catalogWith(made, sources),
+      catalog: _catalogWith(
+        made,
+        sources,
+        rules: base.rules.withMoreEnergy(moreEnergyEachTurnIn(run.sea)),
+      ),
       playerDeck: playerDeck,
       opponentDeck: opponentDeck,
       terms: MatchTerms(
         freeDecks: true,
-        p1: _headStart(own, playerDeck, playerLeader),
-        p2: _headStart(treasures, opponentDeck, opponentLeader),
+        p1: _headStart(run, own, playerDeck, playerLeader),
+        p2: _headStart(run, treasures, opponentDeck, opponentLeader),
       ),
       difficulty: strength.difficulty,
       seed: _rng(run, 200 + lost).state,
@@ -849,7 +920,9 @@ class VoyageEngine {
   /// The ID of the fight that waits where [run] is, or `null` if none does.
   String? fightIdOf(VoyageRun run) => switch (run.stop) {
     BeforeFight(:final lost) when fightKindOf(run) != null =>
-      'voyage_${run.seed}_${run.sea}_${run.row}_${run.column}_$lost',
+      // Another number with other rules of fights: a match that was kept in the
+      // middle cannot go on with them, and starts again.
+      'voyage2_${run.seed}_${run.sea}_${run.row}_${run.column}_$lost',
     _ => null,
   };
 
@@ -954,20 +1027,37 @@ class VoyageEngine {
     ]);
   }
 
+  /// How much more Energy than in a normal match both players can have in [sea].
+  static int moreEnergyIn(int sea) => switch (sea) {
+    1 => 2,
+    2 => 6,
+    _ => 10,
+  };
+
+  /// How much more of it each turn brings in [sea], so that it is not only for
+  /// the longest fights.
+  static int moreEnergyEachTurnIn(int sea) => sea - 1;
+
   /// What [treasures] give before the first turn to somebody with [deck] and
   /// [leader].
   SeatTerms _headStart(
+    VoyageRun run,
     List<Treasure> treasures,
     DeckList deck,
     CardDefinition leader,
   ) {
     final room = deck.mainDeckCount - 1 - base.rules.dealt(leader.life!);
+    final moreEnergy = treasures.fold(
+      moreEnergyIn(run.sea),
+      (sum, treasure) => sum + treasure.moreEnergy,
+    );
     return SeatTerms(
+      moreEnergy: moreEnergy,
       extraCards: treasures
           .fold(0, (sum, treasure) => sum + treasure.extraCards)
           .clamp(0, max(0, min(5, room))),
       extraEnergy: min(
-        base.energyOf(leader),
+        base.energyOf(leader) + moreEnergy,
         treasures.fold(0, (sum, treasure) => sum + treasure.extraEnergy),
       ),
     );
@@ -1039,8 +1129,9 @@ class VoyageEngine {
   /// original is from.
   CardCatalog _catalogWith(
     Map<String, CardDefinition> made,
-    Map<String, String> sources,
-  ) {
+    Map<String, String> sources, {
+    required GameRules rules,
+  }) {
     final voyagePack = base.packs
         .where((pack) => identical(pack.voyage?.cards, content.cards))
         .firstOrNull;
@@ -1066,7 +1157,7 @@ class VoyageEngine {
           ),
       ],
       resourceLabel: base.manifest.resourceLabel,
-      rules: base.rules,
+      rules: rules,
     );
   }
 

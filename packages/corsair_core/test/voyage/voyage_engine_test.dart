@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/src/voyage/default_voyage.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -289,7 +291,10 @@ void main() {
           treasures: ['compass', 'storm-engine', 'heart', 'figurehead'],
         );
     final fight = voyage.fight(run)!;
-    expect(fight.terms.p1, const SeatTerms(extraCards: 1, extraEnergy: 2));
+    expect(
+      fight.terms.p1,
+      const SeatTerms(extraCards: 1, extraEnergy: 2, moreEnergy: 2),
+    );
     final leader = fight.catalog.require(fight.playerDeck.leaderId);
     expect(leader.life, catalog.require('EX01-001').life! + 2);
     for (final (index, id) in run.deck.keys.indexed) {
@@ -304,6 +309,136 @@ void main() {
     }
   });
 
+  test('a run remembers its way through the sea', () {
+    var run = start();
+    expect(run.path, isEmpty);
+    final way = <int>[];
+    while (run.sea == 1 && run.stop is! VoyageOver) {
+      final before = run.row;
+      run = stepsFrom(run).first();
+      if (run.sea == 1) {
+        if (run.row > before) {
+          way.add(run.column!);
+        }
+        expect(run.path, way);
+        expect(reopened(run).path, way);
+      }
+    }
+    expect(way, hasLength(VoyageMap.length));
+    expect(run.path, isEmpty);
+    // A run from before this list was kept has no way, not half of one.
+    final (later, _) = at<OnMap>((run) => run.row > 1);
+    final old = VoyageRun.fromJson(later.toJson()..remove('path'));
+    final column = voyage.mapOf(old).nextFrom(old.row + 1, old.column).first;
+    expect(voyage.sail(old, column).path, isEmpty);
+  });
+
+  test('every island has a name of its own', () {
+    for (var seed = 1; seed <= 30; seed++) {
+      for (final stop in [start(seed), at<OnMap>((run) => run.sea == 3).$1]) {
+        final names = voyage.islandsOf(stop).expand((row) => row).toList();
+        expect(names.toSet(), hasLength(names.length));
+        expect(voyage.islandsOf(reopened(stop)), voyage.islandsOf(stop));
+      }
+    }
+    expect(voyage.seaOf(start()).name, 'The Shallows');
+  });
+
+  test('a pack names seas and islands, and where opponents live', () {
+    final leaderId = voyage.leaders.first.id;
+    final content = VoyageContent.fromJson({
+      'seas': [
+        {
+          'name': 'Home Sea',
+          'islands': ['Boss Bay ', 'One', 'Two'],
+        },
+      ],
+      'opponents': [
+        {
+          'id': 'boss',
+          'name': 'Boss',
+          'leaderId': leaderId,
+          'kind': 'boss',
+          'island': 'Boss Bay',
+        },
+      ],
+    });
+    expect(content.problemWith(catalog), isNull);
+    final engine = VoyageEngine(catalog, content: content);
+    final run = engine.start(
+      seed: 3,
+      leaderId: engine.startLeaders(3).first.id,
+    );
+    expect(engine.seaOf(run).name, 'Home Sea');
+    final names = engine.islandsOf(run);
+    expect(names.last, ['Boss Bay']);
+    expect(names.first, unorderedEquals(['One', 'Two']));
+    // The rest is filled up.
+    final rest = names.expand((row) => row).skip(2).toList();
+    expect(defaultSeas.first.islands, containsAll(rest..removeLast()));
+    expect(rest.toSet(), hasLength(rest.length));
+    for (final islands in [
+      ['One', 'One '],
+      ['One', ' '],
+    ]) {
+      expect(
+        () => VoyageContent.fromJson({
+          'seas': [
+            {'name': 'Home Sea', 'islands': islands},
+          ],
+        }),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('there is more Energy from sea to sea, for both', () {
+    for (final (sea, limit, eachTurn) in [(1, 12, 2), (2, 16, 3), (3, 20, 4)]) {
+      final (run, _) = at<BeforeFight>((run) => run.sea == sea);
+      final fight = voyage.fight(run.copyWith(treasures: []))!;
+      expect(fight.energyLimit, limit);
+      expect(fight.terms.p2.moreEnergy, greaterThanOrEqualTo(limit - 10));
+      expect(fight.catalog.rules.energyEachTurn, eachTurn);
+      expect(
+        voyage
+            .fight(run.copyWith(treasures: ['maelstrom', 'cargo-hold']))!
+            .energyLimit,
+        limit + 14,
+      );
+    }
+    // Normal matches stay as they are.
+    expect(catalog.rules.energyEachTurn, 2);
+    expect(catalog.rules.maxEnergy, 10);
+  });
+
+  test('a fight can go beyond ten Energy', () {
+    final (run, _) = at<BeforeFight>((run) => run.sea == 3);
+    final fight = voyage.fight(run.copyWith(treasures: []))!;
+    final engine = GameEngine(fight.catalog);
+    GameState done(EngineResult<GameState> result) =>
+        (result as EngineOk<GameState>).value;
+    var state = done(
+      engine.createMatch(
+        matchId: 'm',
+        p1Deck: fight.playerDeck,
+        p2Deck: fight.opponentDeck,
+        seed: 1,
+        terms: fight.terms,
+      ),
+    );
+    var most = 0;
+    // Nobody does anything but end their turns.
+    for (var i = 0; i < 80 && !state.isGameOver; i++) {
+      final seat = state.pendingPrompt?.player ?? state.activePlayer;
+      final action = engine
+          .legalActions(state, seat)
+          .reduce((a, b) => b is EndMainPhaseAction ? b : a);
+      state = done(engine.applyAction(state, seat, action));
+      most = max(most, state.p1.totalEnergy - state.p1.energyDeck);
+    }
+    expect(most, 20);
+  });
+
   test('opponents grow stronger from sea to sea', () {
     VoyageFight fightAt(int sea, FightKind kind) => voyage.fight(
       at<BeforeFight>(
@@ -315,7 +450,7 @@ void main() {
     expect(first.difficulty, BotDifficulty.novice);
     expect(first.opponentUpgrades, 0);
     expect(first.opponentTreasures, isEmpty);
-    expect(first.terms.p2, const SeatTerms());
+    expect(first.terms.p2, const SeatTerms(moreEnergy: 2));
     expect(last.difficulty, BotDifficulty.tactical);
     expect(last.opponentUpgrades, greaterThan(8));
     expect(last.opponentTreasures.length, greaterThanOrEqualTo(3));

@@ -18,27 +18,34 @@ class const SeatTerms({
   /// Active Energy that this seat has before its first turn. It comes out of
   /// the Energy deck, so the total stays the same.
   final int extraEnergy = 0,
+
+  /// Energy cards on top of those that the rules and the Leader allow, so that
+  /// this seat can have more Energy late in a match.
+  final int moreEnergy = 0,
 }) {
   /// Decodes a [SeatTerms] from JSON.
   factory SeatTerms.fromJson(Map<String, Object?> json) => SeatTerms(
     extraCards: (json['extraCards'] as int?) ?? 0,
     extraEnergy: (json['extraEnergy'] as int?) ?? 0,
+    moreEnergy: (json['moreEnergy'] as int?) ?? 0,
   );
 
   /// Encodes these terms to JSON.
   Map<String, Object?> toJson() => {
     if (extraCards != 0) 'extraCards': extraCards,
     if (extraEnergy != 0) 'extraEnergy': extraEnergy,
+    if (moreEnergy != 0) 'moreEnergy': moreEnergy,
   };
 
   @override
   bool operator ==(Object other) =>
       other is SeatTerms &&
       other.extraCards == extraCards &&
-      other.extraEnergy == extraEnergy;
+      other.extraEnergy == extraEnergy &&
+      other.moreEnergy == moreEnergy;
 
   @override
-  int get hashCode => Object.hash(extraCards, extraEnergy);
+  int get hashCode => Object.hash(extraCards, extraEnergy, moreEnergy);
 }
 
 /// What differs from a normal match, for modes in which a player builds up a

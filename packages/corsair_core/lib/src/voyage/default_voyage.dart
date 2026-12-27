@@ -156,6 +156,13 @@ const List<Treasure> defaultTreasures = [
     extraEnergy: 1,
   ),
   Treasure(
+    id: 'cargo-hold',
+    name: 'Deep Cargo Hold',
+    text: 'Start each fight with 1 Energy, and have up to 4 more.',
+    extraEnergy: 1,
+    moreEnergy: 4,
+  ),
+  Treasure(
     id: 'lantern',
     name: 'Storm Lantern',
     text: 'Your Leader has +1 Life.',
@@ -318,6 +325,30 @@ const List<Treasure> defaultTreasures = [
     extraEnergy: 2,
   ),
   Treasure(
+    id: 'maelstrom',
+    name: 'Bottled Maelstrom',
+    text:
+        'Have up to 10 more Energy. Your Leader can, once per turn, add 1 '
+        'active Energy.',
+    isRare: true,
+    moreEnergy: 10,
+    leader: CardUpgrade(
+      id: 'maelstrom',
+      name: 'Bottled Maelstrom',
+      text:
+          '[Activate: Main] [Once Per Turn] Add 1 Energy from your Energy Deck '
+          'as active.',
+      abilities: [
+        CardAbility(
+          id: 'voyage_maelstrom',
+          trigger: .activateMain,
+          oncePerTurn: true,
+          effects: [AddEnergyEffect(count: 1, active: true)],
+        ),
+      ],
+    ),
+  ),
+  Treasure(
     id: 'twin-masts',
     name: 'Twin Masts',
     text: 'Start each fight with 2 more cards.',
@@ -404,6 +435,42 @@ const List<Treasure> defaultTreasures = [
       cost: -1,
     ),
     matcher: CardMatcher(type: .character, minCost: 4),
+  ),
+];
+
+/// The seas of voyages if a pack does not name them. A map has up to 19 islands.
+const List<VoyageSea> defaultSeas = [
+  VoyageSea(
+    name: 'The Shallows',
+    islands: [
+      'Gull Rock', 'Lantern Bay', 'Driftwood Cove', 'Saltmarsh', 'Two Palms', //
+      'Old Pier', 'Crab Island', 'Weathercock Point', 'Shell Beach', 'Fogbank',
+      'Pelican Reef', 'Quiet Harbor', 'Barrel Isle', 'Turtle Back',
+      'Whistling Cliffs', 'Net Haven', 'Amber Sands', 'Little Anchor',
+      'Seal Point', 'Morning Isle',
+    ],
+  ),
+  VoyageSea(
+    name: 'The Long Current',
+    islands: [
+      'Clockwork Isle', 'Red Orchard', 'Mirror Lagoon', 'Snowcap', //
+      'Sunken Gate', 'Cinder Port', 'Whale Graveyard', 'Hanging Gardens',
+      'Glass Desert', 'Thunder Steps', 'Mushroom Atoll', 'Masked Town',
+      'Copper Falls', 'Bone Bridge', 'Moon Market', 'Kettle Mountain',
+      'Spice Harbor', 'The Broken Ring',
+      'Lizard Key', 'Paper Town',
+    ],
+  ),
+  VoyageSea(
+    name: 'The Storm Belt',
+    islands: [
+      'Black Maw', 'Ember Throne', 'Storm Eye', "Giants' Rest", //
+      'The Last Lighthouse', 'Ashfall', 'Serpent Spine', 'Iron Citadel',
+      'Upside-Down Isle', 'Frozen Crown', 'Wailing Strait', 'Dragon Teeth',
+      'Lost Meridian', 'Silent Fleet', 'The Drowned City', 'Blood Coral',
+      'Skybreak', "World's Edge",
+      'The Black Stair', 'Hollow Moon',
+    ],
   ),
 ];
 

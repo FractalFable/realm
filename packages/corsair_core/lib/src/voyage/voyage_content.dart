@@ -59,6 +59,7 @@ class Treasure {
     this.isRare = false,
     this.extraCards = 0,
     this.extraEnergy = 0,
+    this.moreEnergy = 0,
     this.leader,
     this.cards,
     this.matcher = const CardMatcher(),
@@ -71,8 +72,15 @@ class Treasure {
   /// Reads a treasure from a pack file.
   factory Treasure.fromJson(Map<String, Object?> json, String where) {
     final read = VoyageReader(json, where, const {
-      'id', 'name', 'text', 'isRare', 'extraCards', 'extraEnergy', 'leader', //
-      'cards', 'matcher', 'gold', 'lives', 'goldPerFight', 'extraOffers',
+      'id', 'name', 'text', 'isRare', 'extraCards', 'extraEnergy', //
+      'moreEnergy',
+      'leader',
+      'cards',
+      'matcher',
+      'gold',
+      'lives',
+      'goldPerFight',
+      'extraOffers',
     });
     final id = read.id('id');
     CardUpgrade? upgrade(String key) => switch (read.object(key)) {
@@ -95,6 +103,7 @@ class Treasure {
       isRare: read.flag('isRare'),
       extraCards: read.number('extraCards', min: 0, max: 3),
       extraEnergy: read.number('extraEnergy', min: 0, max: 5),
+      moreEnergy: read.number('moreEnergy', min: 0, max: 10),
       leader: upgrade('leader'),
       cards: upgrade('cards'),
       matcher: CardMatcher.fromJson(
@@ -126,6 +135,9 @@ class Treasure {
   /// Energy before the first turn.
   final int extraEnergy;
 
+  /// How much more Energy its owner can have at the end of a long fight.
+  final int moreEnergy;
+
   /// What it changes about the Leader.
   final CardUpgrade? leader;
 
@@ -155,6 +167,7 @@ class Treasure {
     isRare: isRare,
     extraCards: extraCards,
     extraEnergy: extraEnergy,
+    moreEnergy: moreEnergy,
     leader: leader?.withWord(energy),
     cards: cards?.withWord(energy),
     matcher: matcher,
@@ -166,7 +179,35 @@ class Treasure {
 
   /// Whether it does something in a fight, and so also for an opponent.
   bool get helpsInFights =>
-      extraCards > 0 || extraEnergy > 0 || leader != null || cards != null;
+      extraCards > 0 ||
+      extraEnergy > 0 ||
+      moreEnergy > 0 ||
+      leader != null ||
+      cards != null;
+}
+
+/// One of the seas that a voyage crosses.
+@immutable
+class VoyageSea {
+  /// Creates a [VoyageSea].
+  const VoyageSea({required this.name, this.islands = const []});
+
+  /// Reads a sea from a pack file.
+  factory VoyageSea.fromJson(Map<String, Object?> json, String where) {
+    final read = VoyageReader(json, where, const {'name', 'islands'});
+    final islands = [for (final name in read.texts('islands')) name.trim()];
+    if (islands.contains('') || islands.toSet().length < islands.length) {
+      throw FormatException('$where.islands: each island needs its own name');
+    }
+    return VoyageSea(name: read.text('name'), islands: islands);
+  }
+
+  /// What it is called.
+  final String name;
+
+  /// Names for its islands. Each voyage takes some of them, in any order,
+  /// and others if there are not enough.
+  final List<String> islands;
 }
 
 /// How hard a place on the map is.
@@ -192,6 +233,7 @@ class VoyageOpponent {
     this.kind = .fight,
     this.sea,
     this.text,
+    this.island,
     this.deck,
     this.treasures = const [],
   });
@@ -199,7 +241,8 @@ class VoyageOpponent {
   /// Reads an opponent from a pack file.
   factory VoyageOpponent.fromJson(Map<String, Object?> json, String where) {
     final read = VoyageReader(json, where, const {
-      'id', 'name', 'leaderId', 'kind', 'sea', 'text', 'deck', 'treasures', //
+      'id', 'name', 'leaderId', 'kind', 'sea', 'text', 'island', 'deck', //
+      'treasures',
     });
     final leaderId = read.text('leaderId').toUpperCase();
     return VoyageOpponent(
@@ -211,6 +254,7 @@ class VoyageOpponent {
           ? null
           : read.number('sea', min: 1, max: voyageSeas),
       text: read.optionalText('text'),
+      island: read.optionalText('island'),
       deck: json['deck'] == null
           ? null
           : [
@@ -240,6 +284,9 @@ class VoyageOpponent {
 
   /// What they say, or are known for.
   final String? text;
+
+  /// The name of the island where they are, or `null` for any.
+  final String? island;
 
   /// Their cards, or `null` for a deck made from the pool.
   final List<DeckEntry>? deck;
@@ -363,6 +410,7 @@ class VoyageContent {
     this.treasures = const [],
     this.opponents = const [],
     this.encounters = const [],
+    this.seas = const [],
     this._source,
   });
 
@@ -372,7 +420,7 @@ class VoyageContent {
   factory VoyageContent.fromJson(Map<String, Object?> json) {
     final read = VoyageReader(json, 'voyage', const {
       'pool', 'leaders', 'cards', 'upgrades', 'treasures', 'opponents', //
-      'encounters',
+      'encounters', 'seas',
     });
     List<T> list<T>(
       String key,
@@ -430,6 +478,7 @@ class VoyageContent {
         VoyageEncounter.fromJson,
         (item) => item.id,
       ),
+      seas: list('seas', VoyageSea.fromJson, (item) => item.name),
     );
   }
 
@@ -456,6 +505,9 @@ class VoyageContent {
 
   /// What can happen on the way.
   final List<VoyageEncounter> encounters;
+
+  /// The names on the map, from the first sea to the last.
+  final List<VoyageSea> seas;
 
   final Map<String, Object?>? _source;
 

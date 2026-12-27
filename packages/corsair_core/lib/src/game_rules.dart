@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:meta/meta.dart';
 
@@ -479,6 +480,47 @@ class GameRules {
 
   /// All Energy that a player can ever have.
   final int maxEnergy;
+
+  /// How much Energy a turn brings, from the one on that brings the most.
+  int get energyEachTurn => [
+    for (final phase in turn.phases.values)
+      for (final step in phase.auto)
+        if (step.kind == .gainEnergy) step.count,
+  ].fold(0, max);
+
+  /// These rules, but with [more] Energy in every turn that brings the most.
+  GameRules withMoreEnergy(int more) {
+    if (more == 0) {
+      return this;
+    }
+    final most = energyEachTurn;
+    return GameRules.fromJson({
+      ...toJson(),
+      'turn': PhaseGraph(
+        start: turn.start,
+        phases: {
+          for (final phase in turn.phases.values)
+            phase.id: RulesPhase(
+              id: phase.id,
+              name: phase.name,
+              exits: phase.exits,
+              actions: phase.actions,
+              auto: [
+                for (final step in phase.auto)
+                  if (step.kind == .gainEnergy && step.count == most)
+                    RulesStep(
+                      kind: step.kind,
+                      count: most + more,
+                      when: step.when,
+                    )
+                  else
+                    step,
+              ],
+            ),
+        },
+      ).toJson(),
+    });
+  }
 
   /// Power that each attached Energy gives.
   final int attachedPower;
