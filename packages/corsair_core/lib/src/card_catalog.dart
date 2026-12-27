@@ -362,8 +362,46 @@ class CardDefinition {
             break;
         }
       }
-      if (ability.costs.whereType<TrashFromHandCost>().length > 1) {
-        refuse('has two costs that trash cards from hand.');
+      if (ability.costs.whereType<ReturnEnergyCost>().length > 1) {
+        refuse('has two costs that return Energy.');
+      }
+      final paidFrom = <TargetZone>{};
+      for (final cost in ability.costs) {
+        final (step, zones) = switch (cost) {
+          TrashFromHandCost() => (null, const [TargetZone.hand]),
+          CardsCost(:final step) => (step, step.target.zones),
+          _ => (null, const <TargetZone>[]),
+        };
+        for (final zone in zones.expand(_partsOf).toSet()) {
+          // One choice could take the cards that the next one needs.
+          if (!paidFrom.add(zone)) {
+            refuse('has two costs that need cards from one place.');
+          }
+        }
+        if (step != null) {
+          if (_effectProblem(abilities, ability, step) case final problem?) {
+            refuse(problem);
+          }
+          if (step.target.zones.contains(TargetZone.trash) &&
+              !step.target.excludeSelf) {
+            refuse('is paid from the trash, so it needs "excludeSelf".');
+          }
+          if (step.target.owner != .self) {
+            refuse("can only be paid with its player's own cards.");
+          }
+          if (step is RestTargetEffect &&
+              (!step.target.mustBeActive ||
+                  step.target.zones.any(
+                    (z) =>
+                        !_partsOf(TargetZone.field).contains(z) &&
+                        z != .leaderOrCharacter,
+                  ))) {
+            refuse(
+              'rests cards as a cost, so they must be in play, and it needs '
+              '"mustBeActive".',
+            );
+          }
+        }
       }
       for (final cost in ability.costs) {
         if (cost case TrashFromHandCost(filter: final filter?)
@@ -412,6 +450,12 @@ class CardDefinition {
     ],
   );
 
+  static List<TargetZone> _partsOf(TargetZone zone) => switch (zone) {
+    .leaderOrCharacter => const [.leader, .character],
+    .field => const [.leader, .character, .field],
+    _ => [zone],
+  };
+
   static String? _effectProblem(
     List<CardAbility> abilities,
     CardAbility ability,
@@ -424,10 +468,22 @@ class CardDefinition {
           when minTargets < 0 || maxTargets < 1 || minTargets > maxTargets =>
         'has an effect with a wrong number of targets.',
       KoTargetEffect(:final target) ||
+      KoAllEffect(:final target) ||
       BounceToHandEffect(:final target) ||
       BottomDeckEffect(:final target)
-          when target.zones.contains(TargetZone.field) =>
-        'can only do that to Characters; use moveCards for a Stage.',
+          when !only(target, const {.character, .leaderOrCharacter}) =>
+        'can only do that to Characters; use moveCards for other cards.',
+      RevealFromHandEffect(:final target)
+          when target.owner != .self || !only(target, const {.hand}) =>
+        "can only show cards from its player's own hand.",
+      SearchTopDeckEffect(:final maxPicks, :final rest)
+          when maxPicks < 1 ||
+              !const {
+                CardDestination.deckTop,
+                CardDestination.deckBottom,
+                CardDestination.trash,
+              }.contains(rest) =>
+        'searches in a way that is not possible.',
       MoveCardsEffect(:final target)
           when !only(target, const {.hand, .trash, .character, .field}) ||
               target.zones.contains(TargetZone.hand) && target.owner != .self =>
@@ -441,6 +497,10 @@ class CardDefinition {
           when trigger == ability.trigger ||
               trigger == .continuous ||
               trigger == .lifeTrigger ||
+              // The card has left play by then.
+              (ability.trigger == .onKO || ability.trigger == .lifeTrigger) &&
+                  trigger != .onPlay &&
+                  trigger != .counter ||
               !abilities.any((a) => a.trigger == trigger) ||
               abilities.any(
                 (a) =>

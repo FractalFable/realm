@@ -14,6 +14,12 @@ String activateMainLabel(
         RestSelfCost() => 'Rest Self',
         TrashFromHandCost(:final count) => 'Trash $count Hand',
         ReturnEnergyCost(:final amount) => 'Return $amount $resourceLabel',
+        CardsCost(:final kind, :final count) => switch (kind) {
+          .moveCards => 'Move $count',
+          .restCards => 'Rest $count',
+          .koCards => 'K.O. $count',
+          .revealFromHand => 'Show $count Hand',
+        },
         TrashSelfCost() => 'Trash Self',
         TakeLifeCost(:final count) => 'Take $count Life',
       },
@@ -29,6 +35,20 @@ String activateMainLabel(
       : 'Activate (${parts.join(', ')})';
   return alreadyUsed ? '$base · Used' : base;
 }
+
+/// The title above the choice of targets for [effect].
+String targetTitle(EffectStep effect, {required String resourceLabel}) =>
+    switch (effect) {
+      ReturnEnergyEffect(:final amount) =>
+        'Return $resourceLabel ($amount to go)',
+      PlayCardEffect(chosenId: _?) => 'Choose who makes room',
+      PlayCardEffect() => 'Play a card',
+      RevealFromHandEffect() => 'Show a card',
+      MoveCardsEffect(:final target, to: .trash)
+          when target.zone == .hand && target.owner == .self =>
+        'Trash from hand',
+      _ => 'Target Selection',
+    };
 
 /// A few words for [condition].
 String conditionLabel(

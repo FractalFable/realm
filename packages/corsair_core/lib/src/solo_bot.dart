@@ -323,7 +323,14 @@ class const SoloBot(
     List<GameAction> legal,
   ) {
     final effect = prompt.pendingEffect;
+    if (effect is ReturnEnergyEffect) {
+      // The first is a rested one, if there is any.
+      return legal.first;
+    }
     if (effect is DrawThenTrashEffect ||
+        effect is TargetedEffect &&
+            effect.target.owner == .self &&
+            prompt.minTargets > 0 ||
         effect is MoveCardsEffect &&
             effect.target.zones.contains(TargetZone.hand) ||
         effect is PlayCardEffect && effect.chosenId != null) {
@@ -368,6 +375,8 @@ class const SoloBot(
       TrashTopLifeEffect() ||
       PlayCardEffect() ||
       SetEnergyActiveEffect() ||
+      RevealFromHandEffect() ||
+      ReturnEnergyEffect() ||
       ConditionalEffect() ||
       UseAbilityEffect() ||
       RecoverLifeFromDeckEffect() => false,
@@ -1095,6 +1104,14 @@ class const SoloBot(
           if (board.hand.length <= count) {
             return false;
           }
+        case CardsCost(:final target, :final count):
+          final owned = target.zone == .hand ? board.hand : board.characters;
+          if (cost.kind != .restCards &&
+              cost.kind != .revealFromHand &&
+              target.zone != .trash &&
+              owned.length <= count) {
+            return false;
+          }
         case RestEnergyCost() || RestSelfCost() || TrashSelfCost():
           break;
       }
@@ -1399,7 +1416,10 @@ class const SoloBot(
                 }
               case SetEnergyActiveEffect(:final count):
                 score += min(count, board.restedEnergy + cost) * 900;
-              case ConditionalEffect() || UseAbilityEffect():
+              case ConditionalEffect() ||
+                  UseAbilityEffect() ||
+                  RevealFromHandEffect() ||
+                  ReturnEnergyEffect():
                 break;
               case ModifyCostEffect(:final delta):
                 if (delta < 0 && opp.characters.isNotEmpty) {
@@ -1806,7 +1826,10 @@ class const SoloBot(
           if (board.restedEnergy > 0) {
             anyBeneficial = true;
           }
-        case ConditionalEffect() || UseAbilityEffect():
+        case ConditionalEffect() ||
+            UseAbilityEffect() ||
+            RevealFromHandEffect() ||
+            ReturnEnergyEffect():
           break;
       }
     }
@@ -2228,6 +2251,8 @@ class _TacticalCtx {
         case SelectTargetsPrompt(:final pendingEffect) when _take():
           more =
               pendingEffect is MoveCardsEffect ||
+              pendingEffect is ReturnEnergyEffect ||
+              pendingEffect is RevealFromHandEffect ||
               pendingEffect is PlayCardEffect;
           final pl = engine.legalActions(cur, seat);
           if (pl.isNotEmpty) {

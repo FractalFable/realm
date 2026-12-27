@@ -2330,7 +2330,10 @@ class _SelectTargetsPromptBody extends StatelessWidget {
     return _PromptLayout(
       children: [
         _PromptHeader(
-          title: 'Target Selection',
+          title: targetTitle(
+            prompt.pendingEffect,
+            resourceLabel: catalog.manifest.resourceLabel,
+          ),
           targetCountLabel: 'Chosen: $chosen / $reqLabel',
           instructions: multiSelect
               ? 'Tap highlighted board cards or buttons below, then confirm.'
@@ -2408,9 +2411,12 @@ class _TargetCandidateButton extends StatelessWidget {
             ...board.trash,
           ],
         ].where((c) => c.instanceId == candidateId).firstOrNull;
-    final label = card == null
-        ? candidateId
-        : catalog.require(card.cardId).name;
+    final resource = catalog.manifest.resourceLabel;
+    final label = switch (candidateId) {
+      ReturnEnergyEffect.active => 'Active $resource',
+      ReturnEnergyEffect.rested => 'Rested $resource',
+      _ => card == null ? candidateId : catalog.require(card.cardId).name,
+    };
     return selected
         ? RealmButton(
             key: ValueKey('corsair_target_$candidateId'),
@@ -2441,9 +2447,10 @@ class _SelectRevealedPromptBody extends StatelessWidget {
       crossAxisAlignment: .stretch,
       spacing: 8,
       children: [
-        const _PromptHeader(
+        _PromptHeader(
           title: 'Revealed Cards',
           instructions:
+              '${prompt.picksLeft > 1 ? 'You may take ${prompt.picksLeft}. ' : ''}'
               'Pick an eligible highlighted card below, or choose Take None.',
         ),
         SingleChildScrollView(

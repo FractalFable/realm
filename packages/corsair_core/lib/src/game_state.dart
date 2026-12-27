@@ -443,6 +443,8 @@ final class SelectFromRevealedPrompt extends PendingPrompt {
     required this.sourceInstanceId,
     required List<CardInstance> revealedCards,
     required List<String> eligibleInstanceIds,
+    this.picksLeft = 1,
+    this.search,
     List<EffectStep> remainingEffects = const [],
   }) : revealedCards = List.unmodifiable(revealedCards),
        eligibleInstanceIds = List.unmodifiable(eligibleInstanceIds),
@@ -460,6 +462,12 @@ final class SelectFromRevealedPrompt extends PendingPrompt {
   /// Subset of [revealedCards] instance IDs matching the search filter.
   final List<String> eligibleInstanceIds;
 
+  /// How many cards the player may still take, one after the other.
+  final int picksLeft;
+
+  /// What to do with the cards. Clients do not get it.
+  final SearchTopDeckEffect? search;
+
   /// Remaining ability steps after search finishes.
   final List<EffectStep> remainingEffects;
 
@@ -470,6 +478,7 @@ final class SelectFromRevealedPrompt extends PendingPrompt {
     'sourceInstanceId': sourceInstanceId,
     'revealedCards': [for (final c in revealedCards) c.toJson()],
     'eligibleInstanceIds': eligibleInstanceIds,
+    if (picksLeft != 1) 'picksLeft': picksLeft,
   };
 }
 

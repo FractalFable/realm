@@ -253,6 +253,7 @@ sealed class ProjectedPrompt {
             for (final id in json['eligibleInstanceIds']! as List<Object?>)
               id! as String,
           ],
+          picksLeft: json['picksLeft'] as int? ?? 1,
         ),
       ),
       _ => throw ArgumentError.value(kind, 'kind', 'Unknown ProjectedPrompt.'),
