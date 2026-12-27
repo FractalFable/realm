@@ -96,6 +96,14 @@ final _pack = CardPackManifest.fromJson({
     ),
     _card('PLAIN'),
     _card('GIANT', more: {'power': 9000}),
+    for (final (id, power) in [('WALL', 6000), ('FENCE', 5000)])
+      _card(
+        id,
+        more: {
+          'power': power,
+          'keywords': ['blocker'],
+        },
+      ),
   ],
 });
 
@@ -294,5 +302,39 @@ void main() {
       SoloBot(catalog, difficulty: .tactical).chooseAction(state, .p1),
       isA<EndMainPhaseAction>(),
     );
+  });
+
+  group('the last attack', () {
+    List<GameAction> blocks(
+      List<String> theirs, {
+      List<String> field = const [],
+    }) {
+      final state = _do(
+        _state(field: field, theirs: theirs),
+        const DeclareAttackAction(
+          attackerInstanceId: 'p1_leader',
+          targetInstanceId: 'p2_leader',
+        ),
+      );
+      return SoloBot(_catalog)
+          .withoutWaste(_engine.legalActions(state, .p2), state, .p2);
+    }
+
+    Set<String?> blockers(List<GameAction> actions) => {
+      for (final action in actions)
+        if (action is DeclareBlockerAction) action.blockerInstanceId,
+    };
+
+    test('is blocked by a stronger Blocker, which costs nothing', () {
+      expect(blockers(blocks(['WALL', 'FENCE'])), {'WALL'});
+    });
+
+    test('may hit if the Blocker would fall', () {
+      expect(blockers(blocks(['FENCE'])), {'FENCE', null});
+    });
+
+    test('is not this one, so the Blocker may wait', () {
+      expect(blockers(blocks(['WALL'], field: ['GIANT'])), {'WALL', null});
+    });
   });
 }

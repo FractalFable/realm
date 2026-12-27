@@ -2598,7 +2598,8 @@ class const SoloBot(
   /// [legal] without the moves that only waste something: a Counter that can't
   /// stop the attack, or stopping halfway to one that can, an Event without its
   /// effect, and Energy that leads to no attack and no ability. Attacks with a
-  /// Blocker that the player needs to survive are left out, too.
+  /// Blocker that the player needs to survive are left out, too. So is letting
+  /// the last attack through that a Blocker stops for free.
   ///
   /// A bot that thinks anew before each move needs this. It may otherwise pay
   /// for a plan, and then follow another one.
@@ -2619,9 +2620,13 @@ class const SoloBot(
       };
     }
     if (state.battle case final battle?) {
-      return battle.step == .counter && battle.defenderSeat == seat
-          ? _usefulCounters(legal, state, seat, battle)
-          : legal;
+      return battle.defenderSeat != seat
+          ? legal
+          : switch (battle.step) {
+              .counter => _usefulCounters(legal, state, seat, battle),
+              .block => _freeBlocks(legal, state, seat, battle),
+              _ => legal,
+            };
     }
     if (state.activePlayer != seat) {
       return legal;
@@ -3034,6 +3039,27 @@ class const SoloBot(
         })
           action,
     ];
+  }
+
+  /// [legal] without letting the last attack through, if a Blocker is stronger
+  /// than the attacker. That block costs nothing.
+  List<GameAction> _freeBlocks(
+    List<GameAction> legal,
+    GameState state,
+    PlayerSeat seat,
+    ActiveBattle battle,
+  ) {
+    if (_hasActiveAttacker(state, seat.opponent)) {
+      return legal;
+    }
+    final power = _powerOf(state, battle.attackerInstanceId);
+    final free = [
+      for (final action in legal)
+        if (action case DeclareBlockerAction(:final blockerInstanceId?)
+            when _powerOf(state, blockerInstanceId) > power)
+          action,
+    ];
+    return free.isEmpty ? legal : free;
   }
 
   /// Whether the player under attack has already used a card for [battle].
