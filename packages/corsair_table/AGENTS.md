@@ -4,11 +4,11 @@
 - **Allowed deps**: `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`, `web_socket`. Do not import any other `corsair_<feature>` package.
 - **Public API**: `lib/corsair_table.dart` exports:
   - `MatchSessionRepository`, `WebSocketMatchRepository`, `FakeMatchSessionRepository`
-  - `LocalMatchStore`, `SavedLocalMatch`
+  - `LocalMatchStore`, `SavedLocalMatch`, `MatchLogStore`
   - `TableMode`, `TableState`, `TableIdle`, `TableConnecting`, `TableActive`, `TableError`, `ProjectedGameStateMetrics`
   - `TableCubit`
   - `GameTableScreen`, `BoardCardTile`, `CardBackTile`, `cardColorAccent`, `cardKeywordLabel`
-  - `showCardInspectorDialog`, `showActionLogSheet`, `ActionLogSheet`, `ActionLogFilter`, `showTrashViewerDialog`, `showReplaceCharacterDialog`, `confirmConcedeDialog`
+  - `showCardInspectorDialog`, `showActionLogSheet`, `ActionLogSheet`, `ActionLogFilter`, `showReportProblemDialog`, `showTrashViewerDialog`, `showReplaceCharacterDialog`, `confirmConcedeDialog`
 - **Commands**: `dart format packages/corsair_table`, `dart analyze --fatal-infos packages/corsair_table`, `(cd packages/corsair_table && flutter test --reporter=failures-only)`.
 - **Invariants**:
   - Zero copyrighted or trademarked franchise names, card codes, images, or resource names; always display the words of `catalog.words` (such as `energy`, `character`, `life`), and what `catalog.rules` allows.

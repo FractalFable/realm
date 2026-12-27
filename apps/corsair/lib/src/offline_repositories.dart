@@ -63,6 +63,7 @@ final class CorsairDependencies {
     this.initialCatalog,
     this.matchRepository,
     this.localMatches,
+    this.matchLogs,
     this.storage,
     this.branding,
     this.sessionStatus,
@@ -80,6 +81,7 @@ final class CorsairDependencies {
     CardListRepository? cardListRepository,
     MatchSessionRepository? matchRepository,
     LocalMatchStore? localMatches,
+    MatchLogStore? matchLogs,
     AppStorage? storage,
     AppBranding? branding,
   }) {
@@ -102,6 +104,7 @@ final class CorsairDependencies {
       cardListRepository: cardListRepository ?? FakeCardListRepository(),
       matchRepository: fakeMatch,
       localMatches: localMatches,
+      matchLogs: matchLogs,
       storage: storage,
       branding: branding,
       onDispose: () {
@@ -174,6 +177,7 @@ final class CorsairDependencies {
       cardListRepository: cardLists,
       matchRepository: matchRepository,
       localMatches: LocalMatchStore(storage),
+      matchLogs: MatchLogStore(storage),
       storage: storage,
       branding: branding,
       sessionStatus: sessionStatus,
@@ -210,6 +214,10 @@ final class CorsairDependencies {
   /// Where an unfinished solo match stays when the page closes, or `null` to
   /// forget it.
   final LocalMatchStore? localMatches;
+
+  /// Where the private logs of the last solo matches stay for a report, or
+  /// `null` to keep none.
+  final MatchLogStore? matchLogs;
 
   /// Where the solo modes keep their progress and their unfinished matches, or
   /// `null` to forget both with the page.
@@ -400,6 +408,7 @@ final class const OfflineFallbackAuthRepository({
   final AccountDeckCopy? accountDecks,
   final LocalMatchStore? localMatches,
   final List<LocalMatchStore> modeMatches = const [],
+  final MatchLogStore? matchLogs,
   final CorsairSessionStatus? sessionStatus,
   final SyncedCardListRepository? cardLists,
   final VoidCallback? onSignedOut,
@@ -422,6 +431,7 @@ final class const OfflineFallbackAuthRepository({
          modeMatches: [
            for (final slot in modeSlots) LocalMatchStore(storage, slot: slot),
          ],
+         matchLogs: MatchLogStore(storage),
          sessionStatus: sessionStatus,
          cardLists: cardLists,
          onSignedOut: onSignedOut,
@@ -433,6 +443,7 @@ final class const OfflineFallbackAuthRepository({
     for (final matches in modeMatches) {
       matches.forgetAll();
     }
+    matchLogs?.forgetAll();
     cardLists?.forgetAccount();
   }
 

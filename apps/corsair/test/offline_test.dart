@@ -461,6 +461,7 @@ void main() {
         accountDecks: copy,
         localMatches: LocalMatchStore(storage),
         modeMatches: [LocalMatchStore(storage, slot: 'learning')],
+        matchLogs: MatchLogStore(storage),
         cardLists: SyncedCardListRepository(
           remote: FakeCardLists(),
           storage: storage,
@@ -473,6 +474,8 @@ void main() {
         storage
           ..write('local_match.soloBot', '{}')
           ..write('local_match.learning.soloBot', '{}')
+          ..write('match_logs', '{"a": 2}')
+          ..write('match_log.a', '{}')
           ..write('card_lists.account', '{}');
       }
 

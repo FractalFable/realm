@@ -329,6 +329,7 @@ class _CorsairAppState extends State<CorsairApp> {
       catalog: _activeCatalog,
       onlineRepository: deps.matchRepository,
       localMatches: deps.localMatches,
+      matchLogs: deps.matchLogs,
       opponentStepInterval: opponentStepInterval,
     );
     _metaCubit = _newMetaCubit(_deckBuilderCubit);
@@ -558,6 +559,7 @@ class _CorsairAppState extends State<CorsairApp> {
       catalog: nextCatalog,
       onlineRepository: deps.matchRepository,
       localMatches: deps.localMatches,
+      matchLogs: deps.matchLogs,
       opponentStepInterval: opponentStepInterval,
     );
     setState(() {

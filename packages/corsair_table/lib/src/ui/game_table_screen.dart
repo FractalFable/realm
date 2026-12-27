@@ -17,6 +17,7 @@ import 'card_art.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
 import 'reactions.dart';
+import 'report_problem_dialog.dart';
 import 'table_dialogs.dart';
 import 'table_effects.dart';
 import 'table_zones.dart';
@@ -830,6 +831,10 @@ class _TopBar extends StatelessWidget {
   final VoidCallback? onBack;
   final int Function()? nowMs;
 
+  static void _onReport(BuildContext context) => unawaited(
+    showReportProblemDialog(context, cubit: context.read<TableCubit>()),
+  );
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -916,6 +921,16 @@ class _TopBar extends StatelessWidget {
             onPressed: context.read<TableCubit>().toggleMuteEmotes,
           ),
         ),
+      if (!compact && active.mode != .replay)
+        Semantics(
+          identifier: 'corsair_report_problem',
+          child: RealmIconButton(
+            key: const ValueKey('corsair_report_problem'),
+            tooltip: 'Report a problem',
+            icon: const Icon(RealmIcons.warningCircle),
+            onPressed: () => _onReport(context),
+          ),
+        ),
       if (!compact)
         Semantics(
           identifier: 'corsair_shortcuts_help',
@@ -937,7 +952,7 @@ class _TopBar extends StatelessWidget {
         ),
       ),
       // What is rarely needed waits in a menu where there is little room.
-      if (compact && (isOnline || active.isPlaying))
+      if (compact && active.mode != .replay)
         Semantics(
           identifier: 'corsair_table_menu',
           child: RealmMenuButton<VoidCallback>(
@@ -954,6 +969,12 @@ class _TopBar extends StatelessWidget {
                     active.emotesMuted ? 'Show reactions' : 'Hide reactions',
                   ),
                 ),
+              RealmOption(
+                key: const ValueKey('corsair_report_problem'),
+                identifier: 'corsair_report_problem',
+                value: () => _onReport(context),
+                child: const Text('Report a problem'),
+              ),
               if (active.isPlaying)
                 RealmOption(
                   key: const ValueKey('corsair_concede'),
@@ -3747,7 +3768,10 @@ Future<void> _copyReplayRecordJson(
   };
   final ReplayRecord record;
   try {
-    record = ReplayRecord.fromJson(jsonMap);
+    // A match log has the replay inside. Of several, this takes the newest.
+    record = jsonMap['format'] is String
+        ? matchLogsFromJson(jsonMap).last.record
+        : ReplayRecord.fromJson(jsonMap);
   } on FormatException catch (error) {
     return (record: null, error: 'Invalid replay payload: ${error.message}');
     // ReplayRecord.fromJson may throw ArgumentError on invalid values.
@@ -3836,7 +3860,10 @@ class _ImportReplayDialogState extends State<_ImportReplayDialog> {
           crossAxisAlignment: .stretch,
           spacing: 10,
           children: [
-            const Text('Paste a Replay JSON copied from a finished match.'),
+            const Text(
+              'Paste a Replay JSON copied from a finished match, or the text of '
+              'a match log.',
+            ),
             Semantics(
               identifier: 'corsair_import_replay_field',
               child: RealmTextField(
