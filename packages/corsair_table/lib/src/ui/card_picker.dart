@@ -4,6 +4,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'ability_labels.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
 
@@ -20,6 +21,9 @@ class const CardPanel({
 
   /// A few words beside the title, such as how many cards are chosen.
   final String? note,
+
+  /// Whether it is only as high as it has to be, and leaves the rest in sight.
+  final bool isLow = false,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -37,8 +41,16 @@ class _CardPanelState extends State<CardPanel> {
       child: RealmButton.outline(
         key: const ValueKey('corsair_panel_toggle'),
         onPressed: () => setState(() => _isAside = !_isAside),
-        icon: Icon(_isAside ? RealmIcons.cards : RealmIcons.eye),
-        child: Text(_isAside ? widget.title : 'Table'),
+        icon: _isAside || !widget.isLow
+            ? Icon(_isAside ? RealmIcons.cards : RealmIcons.eye)
+            : null,
+        child: Text(
+          _isAside
+              ? widget.title
+              : widget.isLow
+              ? 'Hide'
+              : 'Table',
+        ),
       ),
     );
     if (_isAside) {
@@ -56,13 +68,20 @@ class _CardPanelState extends State<CardPanel> {
         ),
       );
     }
-    return DecoratedBox(
+    final panel = DecoratedBox(
       key: const ValueKey('corsair_card_panel'),
-      decoration: BoxDecoration(color: colors.ground),
+      decoration: BoxDecoration(
+        color: colors.ground,
+        border: Border(top: BorderSide(color: colors.ember, width: 2)),
+        boxShadow: widget.isLow
+            ? const [BoxShadow(color: Color(0x40000000), blurRadius: 16)]
+            : null,
+      ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         child: Column(
           crossAxisAlignment: .stretch,
+          mainAxisSize: .min,
           spacing: 8,
           children: [
             Wrap(
@@ -83,7 +102,7 @@ class _CardPanelState extends State<CardPanel> {
                   ),
               ],
             ),
-            Expanded(child: widget.child),
+            if (widget.isLow) widget.child else Expanded(child: widget.child),
             Wrap(
               alignment: .center,
               spacing: 8,
@@ -94,6 +113,15 @@ class _CardPanelState extends State<CardPanel> {
         ),
       ),
     );
+    return widget.isLow
+        ? Align(
+            alignment: .bottomCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: panel,
+            ),
+          )
+        : panel;
   }
 }
 
@@ -261,7 +289,7 @@ class _CardPickerState extends State<CardPicker> {
                         read.nameWithId,
                         if (read.effectText.isNotEmpty) read.effectText,
                         if (read.triggerText.isNotEmpty)
-                          '[${words.trigger}] ${read.triggerText}',
+                          triggerTextOf(read, words),
                       ].join(' · '),
                       key: const ValueKey('corsair_pick_text'),
                       textAlign: .center,

@@ -1,6 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/src/ui/card_sort.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
 
 void main() {
   CardDefinition card(String id, CardType type, {int? cost, int counter = 0}) =>
@@ -63,5 +64,17 @@ void main() {
       order(CardSort.counter.apply(hand, catalog, counterOf: (_) => 0)),
       'DB',
     );
+  });
+
+  test('it is kept for the next match', () {
+    final storage = MemoryAppStorage();
+    expect(CardSort.recall(storage, 'hand'), CardSort.none);
+    CardSort.cost.keep(storage, 'hand');
+    expect(CardSort.recall(storage, 'hand'), CardSort.cost);
+    expect(CardSort.recall(storage, 'trash'), CardSort.none);
+    // From a version that had other ones, or without a place to keep it.
+    storage.write('sort.hand', 'color');
+    expect(CardSort.recall(storage, 'hand'), CardSort.none);
+    expect(CardSort.recall(null, 'hand'), CardSort.none);
   });
 }

@@ -161,7 +161,7 @@ Future<void> showCardInspectorDialog(
                   child: Padding(
                     padding: const EdgeInsets.all(8),
                     child: Text(
-                      '[${words.trigger}] ${definition.triggerText}',
+                      triggerTextOf(definition, words),
                       style: texts.small.copyWith(color: colors.onLeafSoft),
                     ),
                   ),

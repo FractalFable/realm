@@ -5,7 +5,9 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'ability_labels.dart';
 import 'card_tile.dart';
+import 'table_effects.dart';
 
 /// A card and what it counts at the moment, for [CardPreview].
 @immutable
@@ -81,7 +83,7 @@ class const CardPreview({
           ),
         if (definition.triggerText.isNotEmpty)
           Text(
-            '[${words.trigger}] ${definition.triggerText}',
+            triggerTextOf(definition, words),
             maxLines: isFlat ? null : (wide ? 2 : 5),
             overflow: isFlat ? null : .ellipsis,
             style: texts.small,
@@ -206,15 +208,16 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
               children: [
                 Positioned.fill(child: widget.child),
                 Positioned.fill(
-                  child: IgnorePointer(
-                    child: ExcludeSemantics(
-                      child: ValueListenableBuilder(
-                        valueListenable: _card,
-                        builder: (_, card, _) => card == null
-                            ? const SizedBox.shrink()
-                            : _floating(card),
-                      ),
-                    ),
+                  child: ValueListenableBuilder(
+                    valueListenable: _card,
+                    builder: (_, card, _) => card == null
+                        ? const SizedBox.shrink()
+                        // It comes after a panel, and so on top of it.
+                        : AboveTableEffects(
+                            child: IgnorePointer(
+                              child: ExcludeSemantics(child: _floating(card)),
+                            ),
+                          ),
                   ),
                 ),
               ],
@@ -239,10 +242,16 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
 
 /// The place beside the table for the card below the mouse pointer, or for
 /// [card] while there is none.
-class const DockedCardPreview({required final PreviewedCard? card, super.key})
-    extends StatelessWidget {
+class const DockedCardPreview({
+  required final PreviewedCard? card,
+
+  /// Whether the picture of [card] gets all the room but a line for its name.
+  final bool isPictureFirst = false,
+  super.key,
+}) extends StatelessWidget {
   /// How much room the text gets below the picture.
   static const _textHeight = 150.0;
+  static const _nameHeight = 40.0;
 
   @override
   Widget build(BuildContext context) {
@@ -257,7 +266,11 @@ class const DockedCardPreview({required final PreviewedCard? card, super.key})
             // A small picture says nothing that is not on the table.
             final width = math.min(
               box.maxWidth,
-              (box.maxHeight - _textHeight) / BoardCardTile.ratio,
+              (box.maxHeight -
+                      (isPictureFirst && hovered == null
+                          ? _nameHeight
+                          : _textHeight)) /
+                  BoardCardTile.ratio,
             );
             return SingleChildScrollView(
               child: CardPreview(
@@ -325,7 +338,11 @@ class _PreviewOnHoverState extends State<PreviewOnHover> {
               _shownBy = null;
               if (host._from == this) host._leave();
             },
-            child: widget.child,
+            child: Listener(
+              // A panel is not below the listener of the host.
+              onPointerDown: host.widget.isDocked ? null : (_) => host._leave(),
+              child: widget.child,
+            ),
           );
   }
 }
