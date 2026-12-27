@@ -216,8 +216,10 @@ _Status _statusOf(
         ],
       );
     case MulliganPrompt():
+      // What a good hand is depends on it.
+      final isFirst = active.projectedState.firstPlayer == prompt.player;
       return (
-        'Opening Hand',
+        isFirst ? 'You go first' : 'You go second',
         [
           _actionButton(
             context,

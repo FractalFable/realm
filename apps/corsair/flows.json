@@ -142,7 +142,7 @@
         "--tap",
         "corsair_go_first",
         "--expect",
-        "Opening Hand"
+        "You go first"
       ]
     },
     {
