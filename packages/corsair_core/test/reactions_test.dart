@@ -186,8 +186,48 @@ final _catalog = CardCatalog.fromManifest(
           {'trigger': 'onEnergyReturned', 'by': 'ownEffect', 'min': 2},
         ),
         ('HOARDER', {'trigger': 'onEnergyReturned', 'min': 3}),
+        (
+          'CENSUS',
+          {
+            'trigger': 'onCharacterLeft',
+            'watch': {'owner': 'any', 'zone': 'character'},
+          },
+        ),
+        (
+          'AVENGER',
+          {'trigger': 'onCharacterLeft', 'watch': _own, 'by': 'opponentEffect'},
+        ),
+        ('TARGET', {'trigger': 'whenAttacking', 'orTrigger': 'onAttacked'}),
+        (
+          'SPOILER',
+          {
+            'trigger': 'onBlockerUsed',
+            'watch': _theirs,
+            'orTrigger': 'onEventPlayed',
+            'orWatch': {'owner': 'opponent', 'zone': 'trash'},
+            'oncePerTurn': true,
+          },
+        ),
+        (
+          'ORACLE',
+          {
+            'trigger': 'onLifeTriggerUsed',
+            'watch': {'owner': 'opponent', 'zone': 'trash'},
+          },
+        ),
       ])
         _card(id, {...more, 'effects': _draw}),
+      _card('WALL', null, {
+        'keywords': ['blocker'],
+      }),
+      _card('LUCKY', {'trigger': 'lifeTrigger', 'effects': _draw}),
+      _card('BAIT', {
+        'trigger': 'activateMain',
+        'costs': [
+          {'kind': 'trashSelf'},
+        ],
+        'effects': _draw,
+      }),
       _card('SCAVENGER', {
         'trigger': 'onHandTrashed',
         'watch': _own,
@@ -575,6 +615,140 @@ void main() {
       expect(state.p1.trash, hasLength(2));
       expect(_hand(state, .p1), 3);
     });
+
+    test('to a Character that leaves, in any way', () {
+      const watching = ['CENSUS', 'AVENGER'];
+      GameState against(String id) => _use(
+        _state(own: [id], theirs: ['PLAIN', ...watching]),
+        id.toLowerCase(),
+      );
+      final smashed = _choose(against('SMASHER'), ['plain']);
+      expect(_hand(smashed, .p2), 2);
+      final lifted = _choose(against('LIFTER'), ['plain']);
+      // The card itself is there, too.
+      expect(_hand(lifted, .p2), 3);
+
+      final state = _state(
+        own: [...watching, 'BAIT', 'PLAIN', 'SMASHER'],
+        hand: ['GIANT'],
+        theirRested: ['WALL'],
+      );
+      // As a cost: the card draws one as well.
+      expect(_hand(_use(state, 'bait'), .p1), 3);
+      // To make room for another one.
+      final crowded = _do(
+        state,
+        .p1,
+        const PlayCardAction(
+          handInstanceId: 'giant',
+          trashCharacterInstanceId: 'plain',
+        ),
+      );
+      expect(_hand(crowded, .p1), 1);
+      // The one that comes did not see that.
+      final late = _do(
+        _state(
+          own: ['PLAIN', 'WALL', 'BAIT', 'SMASHER', 'STORM'],
+          hand: ['CENSUS'],
+        ),
+        .p1,
+        const PlayCardAction(
+          handInstanceId: 'census',
+          trashCharacterInstanceId: 'plain',
+        ),
+      );
+      expect(_hand(late, .p1), 0);
+      // In a battle.
+      final fought = _fight(
+        _state(own: ['GIANT', ...watching], theirRested: ['PLAIN']),
+        'giant',
+        'plain',
+      );
+      expect(_hand(fought, .p1), 1);
+      // One that leaves itself does not see it.
+      final storm = _use(
+        _state(own: ['STORM'], theirs: ['PLAIN', 'CENSUS']),
+        'storm',
+      );
+      expect(_hand(storm, .p2), 0);
+    });
+
+    test('to its own attack, or to an attack on it', () {
+      final own = _state(own: ['TARGET', 'PLAIN'], theirRested: ['WALL']);
+      expect(_hand(_attack(own, 'target', 'p2_leader'), .p1), 1);
+      expect(_hand(_attack(own, 'plain', 'p2_leader'), .p1), 0);
+      final theirs = _state(own: ['PLAIN'], theirRested: ['TARGET']);
+      expect(_hand(_attack(theirs, 'plain', 'target'), .p2), 1);
+      expect(_hand(_attack(theirs, 'plain', 'p2_leader'), .p2), 0);
+    });
+
+    test('to a block or an Event, once per turn for both', () {
+      final state = _state(
+        own: ['SPOILER', 'PLAIN'],
+        theirs: ['WALL'],
+        theirHand: ['PARRY'],
+      );
+      final attacked = _attack(state, 'plain', 'p2_leader');
+      final open = _do(attacked, .p2, const DeclareBlockerAction());
+      expect(_hand(open, .p1), 0);
+      const parry = PlayCounterCardAction(handInstanceId: 'parry');
+      expect(_hand(_do(open, .p2, parry), .p1), 1);
+      final blocked = _do(
+        attacked,
+        .p2,
+        const DeclareBlockerAction(blockerInstanceId: 'wall'),
+      );
+      expect(_hand(blocked, .p1), 1);
+      expect(_hand(_do(blocked, .p2, parry), .p1), 1);
+      // A block of its own player is none of the opponent.
+      final own = _state(own: ['PLAIN'], theirs: ['SPOILER', 'WALL']);
+      expect(
+        _hand(
+          _do(
+            _attack(own, 'plain', 'p2_leader'),
+            .p2,
+            const DeclareBlockerAction(blockerInstanceId: 'wall'),
+          ),
+          .p2,
+        ),
+        0,
+      );
+    });
+
+    test('to a life trigger that is used', () {
+      final state = _state(own: ['ORACLE'], theirs: ['ORACLE']);
+      final lucky = state.withBoard(
+        .p2,
+        state.p2.copyWith(life: [_one('LUCKY'), ...state.p2.life]),
+      );
+      final asked = _fight(lucky, 'p1_leader', 'p2_leader');
+      expect(asked.pendingPrompt, isA<LifeTriggerPrompt>());
+      GameState resolve({required bool use}) =>
+          _do(asked, .p2, ResolveLifeTriggerAction(activateTrigger: use));
+      expect(_hand(resolve(use: false), .p1), 0);
+      expect(_hand(resolve(use: true), .p1), 1);
+      // Its own player only draws for the trigger.
+      expect(_hand(resolve(use: true), .p2), 1);
+    });
+  });
+
+  test('the solo opponent plays with these reactions', () {
+    for (final difficulty in BotDifficulty.values) {
+      final bot = SoloBot(_catalog, difficulty: difficulty);
+      var state = _state(
+        own: ['CENSUS', 'SPOILER', 'TARGET', 'SMASHER', 'BAIT'],
+        theirs: ['AVENGER', 'ORACLE', 'WALL', 'TARGET'],
+        hand: ['GIANT', 'INSIGHT'],
+        theirHand: ['PARRY', 'PLAIN'],
+      );
+      for (var i = 0; i < 80 && !state.isGameOver; i++) {
+        final seat = PlayerSeat.values.firstWhere(
+          (seat) => _engine.legalActions(state, seat).isNotEmpty,
+        );
+        state = _do(state, seat, bot.chooseAction(state, seat));
+      }
+      expect(state.isGameOver || state.turnNumber > 5, isTrue);
+    }
   });
 
   test('a Stage can be trashed as a cost', () {
@@ -669,6 +843,42 @@ void main() {
         },
         'perTriggerCard',
       ),
+      (
+        {
+          'trigger': 'onCharacterLeft',
+          'effects': _draw,
+          'watch': {..._own, 'onlySelf': true},
+        },
+        'once that has left',
+      ),
+      ({'trigger': 'onBlockerUsed', 'effects': _draw}, 'which cards'),
+      (
+        {'trigger': 'onPlay', 'orTrigger': 'onPlay', 'effects': _draw},
+        'orTrigger',
+      ),
+      (
+        {'trigger': 'onPlay', 'orTrigger': 'activateMain', 'effects': _draw},
+        'orTrigger',
+      ),
+      (
+        {'trigger': 'insteadOfKo', 'orTrigger': 'onRested', 'effects': _draw},
+        'orTrigger',
+      ),
+      (
+        {'trigger': 'onPlay', 'orTrigger': 'onCharacterKo', 'effects': _draw},
+        'which cards',
+      ),
+      (
+        {
+          'trigger': 'onCharacterKo',
+          'watch': _own,
+          'orTrigger': 'onCharacterLeft',
+          'orWatch': _own,
+          'effects': _draw,
+        },
+        'orTrigger',
+      ),
+      ({'trigger': 'onRested', 'orWatch': _own, 'effects': _draw}, 'orWatch'),
     ]) {
       expect(
         () => CardDefinition.fromJson(_card('BAD', ability)),
@@ -682,6 +892,34 @@ void main() {
         reason: problem,
       );
     }
+    // An ability can use one that starts in two ways, but not in circles.
+    Map<String, Object?> both(List<Map<String, Object?>> effects) =>
+        _card('BOTH', null, {
+          'abilities': [
+            {
+              'id': 'a',
+              'trigger': 'onRested',
+              'orTrigger': 'onPlay',
+              'effects': effects,
+            },
+            {
+              'id': 'b',
+              'trigger': 'activateMain',
+              'effects': [
+                {'kind': 'useAbility', 'trigger': 'onPlay'},
+              ],
+            },
+          ],
+        });
+    expect(CardDefinition.fromJson(both(_draw)).abilities, hasLength(2));
+    expect(
+      () => CardDefinition.fromJson(
+        both([
+          {'kind': 'useAbility', 'trigger': 'activateMain'},
+        ]),
+      ),
+      throwsArgumentError,
+    );
     expect(
       () => CardDefinition.fromJson(
         _card('BAD', {'trigger': 'onRested', 'effects': _draw}, _event),

@@ -24,6 +24,9 @@ enum AbilityTrigger {
 
   /// After the opponent has declared an attack and its own abilities are done.
   onOpponentAttack,
+
+  /// At the same time, if the card is what the opponent attacks.
+  onAttacked,
   endOfOpponentTurn,
 
   /// The card becomes rested, but not if it enters play that way.
@@ -35,11 +38,20 @@ enum AbilityTrigger {
   /// The card has K.O.'d the one that it battled.
   onBattleKo,
 
-  /// These four are about the cards that fit [CardAbility.watch].
+  /// These are about the cards that fit [CardAbility.watch].
   onCharacterKo,
+
+  /// It left play in any way, a K.O. too.
+  onCharacterLeft,
   onCharacterPlayed,
   onEventPlayed,
   onLifeLost,
+
+  /// It has blocked an attack.
+  onBlockerUsed,
+
+  /// Its life trigger is used, so it is in the trash.
+  onLifeTriggerUsed,
 
   /// Energy of the controller has gone back to the Energy deck, once for each
   /// effect or cost.
@@ -62,11 +74,26 @@ enum AbilityTrigger {
   /// Whether an ability has to say which cards it is about.
   bool get needsWatch => switch (this) {
     .onCharacterKo ||
+    .onCharacterLeft ||
     .onCharacterPlayed ||
     .onEventPlayed ||
-    .onLifeLost => true,
+    .onLifeLost ||
+    .onBlockerUsed ||
+    .onLifeTriggerUsed => true,
     _ => false,
   };
+
+  /// Whether an ability can have this and another trigger.
+  bool get canBeOneOfTwo =>
+      !replaces &&
+      switch (this) {
+        .activateMain ||
+        .counter ||
+        .lifeTrigger ||
+        .yourTurnAura ||
+        .continuous => false,
+        _ => true,
+      };
 
   /// Whether an ability can say which cards it is about. Most are otherwise
   /// about the card that has them.
@@ -75,6 +102,7 @@ enum AbilityTrigger {
       replaces ||
       switch (this) {
         .onOpponentAttack ||
+        .onAttacked ||
         .onRested ||
         .onAttackDamage ||
         .onBattleKo ||
@@ -88,6 +116,7 @@ enum AbilityTrigger {
       switch (this) {
         .onKO ||
         .onCharacterKo ||
+        .onCharacterLeft ||
         .onRested ||
         .onLifeLost ||
         .onEnergyReturned ||
@@ -2155,6 +2184,12 @@ class const CardAbility({
 
   /// How many cards it takes at once, for a trigger that [AbilityTrigger.counts].
   final int min = 1,
+
+  /// Something else that starts this ability, too.
+  final AbilityTrigger? orTrigger,
+
+  /// The cards that [orTrigger] is about, as [watch] is for [trigger].
+  final TargetFilter? orWatch,
 }) {
   /// Decodes a [CardAbility] from JSON.
   factory CardAbility.fromJson(Map<String, Object?> json) => CardAbility(
@@ -2192,7 +2227,32 @@ class const CardAbility({
       null => null,
     },
     min: _optInt(json, 'min') ?? 1,
+    orTrigger: switch (_optString(json, 'orTrigger')) {
+      final String trigger => AbilityTrigger.fromName(trigger),
+      null => null,
+    },
+    orWatch: switch (json['orWatch']) {
+      null => null,
+      final filter => TargetFilter.fromJson(_asMap(filter, 'orWatch')),
+    },
   );
+
+  /// This ability as [orTrigger] starts it.
+  CardAbility? get other => switch (orTrigger) {
+    null => null,
+    final trigger => CardAbility(
+      id: id,
+      trigger: trigger,
+      effects: effects,
+      energyRequired: energyRequired,
+      oncePerTurn: oncePerTurn,
+      costs: costs,
+      conditions: conditions,
+      optional: optional,
+      watch: orWatch,
+      by: by,
+    ),
+  };
 
   /// The [id] that no card can use, because it stands for the rules themselves.
   static const idOfRules = 'phase';
@@ -2212,6 +2272,8 @@ class const CardAbility({
     if (by.isNotEmpty) 'by': [for (final cause in by) cause.name],
     if (from != null) 'from': from!.name,
     if (min > 1) 'min': min,
+    if (orTrigger != null) 'orTrigger': orTrigger!.name,
+    if (orWatch != null) 'orWatch': orWatch!.toJson(),
   };
 }
 

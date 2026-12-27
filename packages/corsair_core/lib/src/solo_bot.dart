@@ -1786,6 +1786,7 @@ class const SoloBot(
       // 1. Unlock [Energy xN] abilities on Leader or Characters first!
       for (final ability in def.abilities) {
         if ((ability.trigger == .whenAttacking ||
+                ability.orTrigger == .whenAttacking ||
                 (ability.trigger == .activateMain &&
                     !card.usedOncePerTurnAbilityIds.contains(ability.id))) &&
             ability.energyRequired > card.attachedEnergy) {
