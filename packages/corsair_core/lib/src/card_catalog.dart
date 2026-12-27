@@ -1045,9 +1045,12 @@ class CardPackManifest {
        }),
        formats = List.unmodifiable(formats);
 
-  /// Reads a manifest that somebody outside this repository wrote.
+  /// Reads a manifest that somebody outside this repository wrote, and refuses
+  /// fields that this version does not know, because the card would do
+  /// something else than its author wrote.
   ///
-  /// Throws a [FormatException] that says what is wrong with [jsonText].
+  /// Throws a [FormatException] that says what is wrong with [jsonText], and
+  /// with which cards.
   factory CardPackManifest.parse(String jsonText) {
     final trimmed = jsonText.trim();
     if (trimmed.isEmpty) {
@@ -1066,7 +1069,11 @@ class CardPackManifest {
 
     final CardPackManifest manifest;
     try {
-      manifest = CardPackManifest.fromJson(decoded);
+      manifest = readStrictly(
+        decoded,
+        'the pack',
+        (json) => CardPackManifest._read(json, cards: _readCards(json)),
+      );
       if (manifest.cards.isNotEmpty &&
           (manifest.learning.isNotEmpty || manifest.voyage != null)) {
         final catalog = CardCatalog.fromManifest(manifest);
@@ -1096,11 +1103,19 @@ class CardPackManifest {
   }
 
   /// Decodes a [CardPackManifest] from JSON.
-  factory CardPackManifest.fromJson(Map<String, Object?> json) {
-    final rawCards = json['cards'];
-    if (rawCards is! List<Object?>) {
-      throw ArgumentError.value(rawCards, 'cards', 'Expected cards List.');
-    }
+  factory CardPackManifest.fromJson(Map<String, Object?> json) =>
+      CardPackManifest._read(
+        json,
+        cards: [
+          for (final raw in _cardsIn(json))
+            CardDefinition.fromJson(_castMap(raw)),
+        ],
+      );
+
+  factory CardPackManifest._read(
+    Map<String, Object?> json, {
+    required List<CardDefinition> cards,
+  }) {
     final rawBaseUrl = json['imageBaseUrl'] as String?;
     Uri? parsedBase;
     if (rawBaseUrl != null && rawBaseUrl.trim().isNotEmpty) {
@@ -1134,9 +1149,7 @@ class CardPackManifest {
           ? rawResourceLabel
           : null,
       imageBaseUrl: parsedBase,
-      cards: [
-        for (final raw in rawCards) CardDefinition.fromJson(_castMap(raw)),
-      ],
+      cards: cards,
       bannedBaseIds: _optStrList(json, 'bannedBaseIds').toSet(),
       restrictedBaseIds: _parseRestrictedBaseIds(json['restrictedBaseIds']),
       formats: [
@@ -1153,6 +1166,50 @@ class CardPackManifest {
         for (final raw in fields.list('starterDecks'))
           StarterDeck.fromJson(raw),
       ],
+    );
+  }
+
+  static List<Object?> _cardsIn(Map<String, Object?> json) =>
+      switch (json['cards']) {
+        final List<Object?> cards => cards,
+        final other => throw ArgumentError.value(
+          other,
+          'cards',
+          'Expected cards List.',
+        ),
+      };
+
+  /// The most problems that one error lists.
+  static const _mostProblems = 20;
+
+  /// Decodes all cards of [json], or throws an error with what is wrong with
+  /// each of them.
+  static List<CardDefinition> _readCards(Map<String, Object?> json) {
+    final cards = <CardDefinition>[];
+    final problems = <String>[];
+    for (final (index, raw) in _cardsIn(json).indexed) {
+      final where = switch (raw) {
+        {'id': final String id} => 'card "$id"',
+        _ => 'card number ${index + 1}',
+      };
+      try {
+        cards.add(readStrictly(raw, where, CardDefinition.fromJson));
+        // What does not fit is an ArgumentError.
+        // ignore: avoid_catching_errors
+      } on ArgumentError catch (error) {
+        problems.add('${error.message}');
+      }
+    }
+    if (problems.isEmpty) {
+      return cards;
+    }
+    final more = problems.length - _mostProblems;
+    throw FormatException(
+      [
+        if (problems.length > 1) '${problems.length} cards have a mistake.',
+        ...problems.take(_mostProblems),
+        if (more > 0) 'And $more more.',
+      ].join('\n'),
     );
   }
 

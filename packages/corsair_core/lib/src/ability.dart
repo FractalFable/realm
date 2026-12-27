@@ -263,9 +263,20 @@ class const TargetFilter({
   final Set<String>? onlyIds,
 }) {
   /// Decodes a [TargetFilter] from JSON.
-  factory TargetFilter.fromJson(Map<String, Object?> json) => TargetFilter(
-    owner: TargetOwner.fromName(_reqString(json, 'owner')),
-    zone: TargetZone.fromName(_reqString(json, 'zone')),
+  factory TargetFilter.fromJson(Map<String, Object?> json) =>
+      TargetFilter._read(
+        json,
+        owner: TargetOwner.fromName(_reqString(json, 'owner')),
+        zone: TargetZone.fromName(_reqString(json, 'zone')),
+      );
+
+  factory TargetFilter._read(
+    Map<String, Object?> json, {
+    required TargetOwner owner,
+    required TargetZone zone,
+  }) => TargetFilter(
+    owner: owner,
+    zone: zone,
     cardTypes: {
       for (final raw in _optStringList(json, 'cardTypes'))
         CardType.fromName(raw),
@@ -310,7 +321,7 @@ class const TargetFilter({
     },
     anyOf: [
       for (final raw in _optList(json, 'anyOf'))
-        _alternative(_asMap(raw, 'anyOf'), json),
+        _alternative(_asMap(raw, 'anyOf'), owner, zone),
     ],
     maxCostOf: switch (json['maxCostOf']) {
       null => null,
@@ -320,7 +331,8 @@ class const TargetFilter({
 
   static TargetFilter _alternative(
     Map<String, Object?> json,
-    Map<String, Object?> outer,
+    TargetOwner owner,
+    TargetZone zone,
   ) {
     for (final key in const ['owner', 'zone', 'orZone']) {
       if (json.containsKey(key)) {
@@ -331,11 +343,7 @@ class const TargetFilter({
         );
       }
     }
-    return TargetFilter.fromJson({
-      ...json,
-      'owner': outer['owner'],
-      'zone': outer['zone'],
-    });
+    return TargetFilter._read(json, owner: owner, zone: zone);
   }
 
   /// All zones in which this filter looks.
