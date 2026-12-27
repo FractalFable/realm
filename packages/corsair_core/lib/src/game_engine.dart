@@ -686,21 +686,19 @@ class const GameEngine(final CardCatalog catalog) {
 
     // Declare attacks
     if (allowed.contains(RulesAction.attack)) {
-      final targets = [
-        for (final card in [opp.leader, ...opp.characters])
-          if (state.canBeAttacked(card, catalog)) card.instanceId,
-      ];
       for (final card in [board.leader, ...board.characters]) {
         if (!state.canAttack(card, catalog)) {
           continue;
         }
-        for (final targetId in targets) {
-          actions.add(
-            DeclareAttackAction(
-              attackerInstanceId: card.instanceId,
-              targetInstanceId: targetId,
-            ),
-          );
+        for (final target in [opp.leader, ...opp.characters]) {
+          if (state.canBeAttacked(target, catalog, attacker: card)) {
+            actions.add(
+              DeclareAttackAction(
+                attackerInstanceId: card.instanceId,
+                targetInstanceId: target.instanceId,
+              ),
+            );
+          }
         }
       }
     }
@@ -1127,7 +1125,8 @@ class const GameEngine(final CardCatalog catalog) {
     ],
     keywordModifiers: [
       for (final m in state.keywordModifiers)
-        if (lasts(m.duration, m.sourceSeat)) m,
+        // That one lasts until the refresh in which it counts.
+        if (m.keyword == .staysRested || lasts(m.duration, m.sourceSeat)) m,
     ],
   );
 
@@ -1287,16 +1286,31 @@ class const GameEngine(final CardCatalog catalog) {
     final board = state.boardOf(active);
     switch (step.kind) {
       case .readyCards:
-        return state.withBoard(
-          active,
-          board.copyWith(
-            leader: board.leader.copyWith(rested: false),
-            characters: [
-              for (final c in board.characters) c.copyWith(rested: false),
-            ],
-            stage: board.stage?.copyWith(rested: false),
-          ),
-        );
+        CardInstance ready(CardInstance card) =>
+            card.rested && !state.hasKeyword(card, .staysRested, catalog)
+            ? card.copyWith(rested: false)
+            : card;
+        final ids = {for (final c in state.cardsInPlay(active)) c.instanceId};
+        return state
+            .withBoard(
+              active,
+              board.copyWith(
+                leader: ready(board.leader),
+                characters: [for (final c in board.characters) ready(c)],
+                stage: switch (board.stage) {
+                  final stage? => ready(stage),
+                  null => null,
+                },
+              ),
+            )
+            .copyWith(
+              keywordModifiers: [
+                for (final m in state.keywordModifiers)
+                  if (m.keyword != .staysRested ||
+                      !ids.contains(m.targetInstanceId))
+                    m,
+              ],
+            );
       case .returnEnergy:
         final attached = [
           board.leader,
@@ -1573,6 +1587,7 @@ class const GameEngine(final CardCatalog catalog) {
     );
 
     // Resolve [On Play] / [Main] abilities on the played card via the trigger queue.
+    next = _asNewCard(next, card);
     final onPlayTriggers = _collectCardTriggers(next, actor, card, .onPlay);
     return EngineOk(_enqueueTriggers(next, onPlayTriggers));
   }
@@ -1663,6 +1678,12 @@ class const GameEngine(final CardCatalog catalog) {
     CardInstance card,
     CardAbility ability,
   ) {
+    if (state.hasKeyword(card, .silenced, catalog)) {
+      return const RuleError(
+        code: .abilityUnavailable,
+        message: 'An effect has turned off the abilities of this card.',
+      );
+    }
     if (card.attachedEnergy < ability.energyRequired) {
       return RuleError(
         code: .insufficientEnergy,
@@ -1745,6 +1766,14 @@ class const GameEngine(final CardCatalog catalog) {
         ),
       );
     }
+    if (!state.canAttack(attacker, catalog)) {
+      return EngineErr(
+        RuleError(
+          code: .cannotAttackNow,
+          message: 'An effect keeps ${attackerDef.name} from attacking.',
+        ),
+      );
+    }
 
     CardInstance? target;
     for (final card in [opp.leader, ...opp.characters]) {
@@ -1760,7 +1789,7 @@ class const GameEngine(final CardCatalog catalog) {
         ),
       );
     }
-    if (!state.canBeAttacked(target, catalog)) {
+    if (!state.canBeAttacked(target, catalog, attacker: attacker)) {
       return EngineErr(
         RuleError(
           code: .invalidAttackTarget,
@@ -1815,9 +1844,8 @@ class const GameEngine(final CardCatalog catalog) {
     }
     return [
       for (final char in defenderBoard.characters)
-        if (!char.rested &&
-            char.instanceId != battle.targetInstanceId &&
-            state.hasKeyword(char, .blocker, catalog))
+        if (char.instanceId != battle.targetInstanceId &&
+            state.canBlock(char, catalog))
           char,
     ];
   }
@@ -2076,7 +2104,7 @@ class const GameEngine(final CardCatalog catalog) {
       next = _koCharactersBatch(next, [
         if (hits) target.instanceId,
         if (attackerFalls) attacker.instanceId,
-      ]);
+      ], savedBy: .battleProof);
       // What the fallen do comes after the attack, if nothing else does.
       final (phase, done) = _phaseOf(next);
       return done == phase.auto.length && _exitOf(next) == finishPhase
@@ -2221,6 +2249,12 @@ class const GameEngine(final CardCatalog catalog) {
             return const RuleError(
               code: .abilityUnavailable,
               message: 'Card is already rested.',
+            );
+          }
+          if (state.hasKeyword(source, .cannotBeRested, catalog)) {
+            return const RuleError(
+              code: .abilityUnavailable,
+              message: 'An effect keeps this card from being rested.',
             );
           }
         case TrashFromHandCost(:final count, :final filter):
@@ -2418,18 +2452,28 @@ class const GameEngine(final CardCatalog catalog) {
     TargetedEffect effect,
     String sourceInstanceId,
   ) {
-    final found = state.findTargets(
+    var found = state.findTargets(
       controller,
       effect.target,
       catalog,
       sourceInstanceId: sourceInstanceId,
     );
+    // A cost was checked before anything was paid.
+    if (effect.target.onlyIds == null) {
+      found = [
+        for (final id in found)
+          if (state.findInPlay(id) case (final owner, final card)
+              when state.resists(owner, card, effect, controller, catalog))
+            ...const <String>[]
+          else
+            id,
+      ];
+    }
     return switch (effect) {
       KoTargetEffect() => [
         for (final id in found)
           if (state.findInPlay(id) case (_, final card)
               when catalog.require(card.cardId).type == .character &&
-                  // A cost was checked before anything was paid.
                   (effect.target.onlyIds != null ||
                       !state.hasKeyword(card, .steadfast, catalog)))
             id,
@@ -2595,7 +2639,12 @@ class const GameEngine(final CardCatalog catalog) {
             catalog,
             sourceInstanceId: sourceInstanceId,
           );
-          next = _koCharactersBatch(next, targets, byEffect: true);
+          next = _koCharactersBatch(next, [
+            for (final id in targets)
+              if (next.findInPlay(id) case (final owner, final card)
+                  when !next.resists(owner, card, step, controller, catalog))
+                id,
+          ], savedBy: .steadfast);
         case PlayFromTrashEffect(
           :final maxCost,
           :final requiredTrait,
@@ -2831,7 +2880,8 @@ class const GameEngine(final CardCatalog catalog) {
       return _koCharactersBatch(
         state,
         targetIds,
-        byEffect: effect.target.onlyIds == null,
+        // Nothing saves a card that pays a cost.
+        savedBy: effect.target.onlyIds == null ? .steadfast : null,
       );
     }
     if (effect is ReturnFromTrashEffect) {
@@ -3106,11 +3156,25 @@ class const GameEngine(final CardCatalog catalog) {
       sourceInstanceId: played.instanceId,
       message: '${controller.name.toUpperCase()} played ${def.name}.',
     );
+    next = _asNewCard(next, played);
     return _enqueueTriggers(
       next,
       _collectCardTriggers(next, controller, played, .onPlay),
     );
   }
+
+  /// [state] in which [card], just played, has nothing left of the keywords
+  /// that it had when it was in play before.
+  ///
+  /// The oldest keywords stay, so that stored matches go on as they did.
+  GameState _asNewCard(GameState state, CardInstance card) => state.copyWith(
+    keywordModifiers: [
+      for (final m in state.keywordModifiers)
+        if (m.targetInstanceId != card.instanceId ||
+            m.keyword.index <= CardKeyword.steadfast.index)
+          m,
+    ],
+  );
 
   GameState _returnCardsFromTrashToHand(
     GameState state,
@@ -3172,6 +3236,7 @@ class const GameEngine(final CardCatalog catalog) {
         message:
             '${controller.name.toUpperCase()} played ${catalog.require(played.cardId).name} from Trash.',
       );
+      next = _asNewCard(next, played);
       next = _enqueueTriggers(
         next,
         _collectCardTriggers(next, controller, played, .onPlay),
@@ -3272,6 +3337,9 @@ class const GameEngine(final CardCatalog catalog) {
   ) {
     final def = catalog.require(source.cardId);
     final out = <PendingTrigger>[];
+    if (state.hasKeyword(source, .silenced, catalog)) {
+      return out;
+    }
     for (final ability in def.abilitiesFor(timing)) {
       if (_canTriggerAbility(state, controller, source, ability)) {
         out.add(
@@ -3362,6 +3430,9 @@ class const GameEngine(final CardCatalog catalog) {
     if (requiresInPlay && source.attachedEnergy < trigger.energyRequired) {
       return next;
     }
+    if (inPlay != null && next.hasKeyword(source, .silenced, catalog)) {
+      return next;
+    }
     if (trigger.oncePerTurn &&
         source.usedOncePerTurnAbilityIds.contains(trigger.abilityId)) {
       return next;
@@ -3432,7 +3503,7 @@ class const GameEngine(final CardCatalog catalog) {
   GameState _koCharactersBatch(
     GameState state,
     List<String> targetIds, {
-    bool byEffect = false,
+    CardKeyword? savedBy,
   }) {
     final victims = <(PlayerSeat seat, int pos, CardInstance card)>[];
     final seen = <String>{};
@@ -3449,7 +3520,7 @@ class const GameEngine(final CardCatalog catalog) {
       if (def.type != .character) {
         continue;
       }
-      if (byEffect && state.hasKeyword(card, .steadfast, catalog)) {
+      if (savedBy != null && state.hasKeyword(card, savedBy, catalog)) {
         continue;
       }
       victims.add((seat, _boardPosition(state, seat, id), card));
@@ -3479,7 +3550,8 @@ class const GameEngine(final CardCatalog catalog) {
     }
     final queued = <PendingTrigger>[
       for (final (seat, _, card) in victims)
-        ..._collectCardTriggers(next, seat, card, .onKO),
+        if (!state.hasKeyword(card, .silenced, catalog))
+          ..._collectCardTriggers(next, seat, card, .onKO),
     ];
     return _enqueueTriggers(next, queued);
   }

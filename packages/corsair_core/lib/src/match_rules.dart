@@ -36,23 +36,42 @@ extension MatchRules on MatchView {
   }
 
   /// Whether [card] has [keyword], printed or given by an effect.
-  bool hasKeyword(CardInstance card, CardKeyword keyword, CardCatalog catalog) {
-    if (catalog.require(card.cardId).hasKeyword(keyword)) {
-      return true;
-    }
+  bool hasKeyword(
+    CardInstance card,
+    CardKeyword keyword,
+    CardCatalog catalog,
+  ) => _hasKeyword(card, keyword, catalog, _continuous(catalog));
+
+  bool _hasKeyword(
+    CardInstance card,
+    CardKeyword keyword,
+    CardCatalog catalog,
+    _Continuous continuous,
+  ) =>
+      _isGiven(card, keyword, continuous) ||
+      catalog.require(card.cardId).hasKeyword(keyword) &&
+          !_isGiven(card, .silenced, continuous);
+
+  /// Whether an effect gives [keyword] to [card].
+  bool _isGiven(
+    CardInstance card,
+    CardKeyword keyword,
+    _Continuous continuous,
+  ) {
     for (final mod in keywordModifiers) {
       if (mod.targetInstanceId == card.instanceId && mod.keyword == keyword) {
         return true;
       }
     }
-    return _continuous(catalog).keywords[card.instanceId]?.contains(keyword) ??
-        false;
+    return continuous.keywords[card.instanceId]?.contains(keyword) ?? false;
   }
 
   /// Whether [card], in play, could declare an attack in this turn.
   bool canAttack(CardInstance card, CardCatalog catalog) =>
       turnNumber >= catalog.rules.firstAttackTurn &&
       !card.rested &&
+      !hasKeyword(card, .cannotAttack, catalog) &&
+      !hasKeyword(card, .cannotBeRested, catalog) &&
       switch (catalog.require(card.cardId).type) {
         .leader => true,
         .character => !waitsToAttack(card, catalog),
@@ -63,19 +82,60 @@ extension MatchRules on MatchView {
   bool waitsToAttack(CardInstance card, CardCatalog catalog) =>
       card.turnPlayed == turnNumber &&
       !catalog.rules.attacksWhenPlayed &&
-      !hasKeyword(card, .rush, catalog);
+      !hasKeyword(card, .rush, catalog) &&
+      !hasKeyword(card, .rushCharacters, catalog);
 
-  /// Whether an attack may aim at [card], if it is the opponent's.
-  bool canBeAttacked(CardInstance card, CardCatalog catalog) =>
-      switch (catalog.require(card.cardId).type) {
-        .leader => catalog.rules.attackTargets.contains(AttackTarget.leader),
-        .character => catalog.rules.attackTargets.contains(
-          card.rested
-              ? AttackTarget.restedCharacters
-              : AttackTarget.activeCharacters,
-        ),
-        .event || .stage => false,
-      };
+  /// Whether an attack of [attacker] may aim at [card], if it is the
+  /// opponent's.
+  bool canBeAttacked(
+    CardInstance card,
+    CardCatalog catalog, {
+    required CardInstance attacker,
+  }) {
+    final targets = catalog.rules.attackTargets;
+    return switch (catalog.require(card.cardId).type) {
+      .leader =>
+        targets.contains(AttackTarget.leader) &&
+            (attacker.turnPlayed != turnNumber ||
+                catalog.rules.attacksWhenPlayed ||
+                catalog.require(attacker.cardId).type == .leader ||
+                hasKeyword(attacker, .rush, catalog)),
+      .character when card.rested => targets.contains(
+        AttackTarget.restedCharacters,
+      ),
+      .character =>
+        targets.contains(AttackTarget.activeCharacters) ||
+            hasKeyword(attacker, .attacksActive, catalog),
+      .event || .stage => false,
+    };
+  }
+
+  /// Whether [card], in play, could block an attack on another card, if the
+  /// attacker can be blocked.
+  bool canBlock(CardInstance card, CardCatalog catalog) =>
+      !card.rested &&
+      hasKeyword(card, .blocker, catalog) &&
+      !hasKeyword(card, .cannotBlock, catalog) &&
+      !hasKeyword(card, .cannotBeRested, catalog);
+
+  /// Whether a keyword keeps [card] of [owner] from what [effect] of
+  /// [controller] would do to it.
+  bool resists(
+    PlayerSeat owner,
+    CardInstance card,
+    EffectStep effect,
+    PlayerSeat controller,
+    CardCatalog catalog,
+  ) => switch (effect) {
+    RestTargetEffect() => hasKeyword(card, .cannotBeRested, catalog),
+    KoTargetEffect() ||
+    KoAllEffect() ||
+    BounceToHandEffect() ||
+    BottomDeckEffect() ||
+    MoveCardsEffect() =>
+      owner != controller && hasKeyword(card, .effectProof, catalog),
+    _ => false,
+  };
 
   /// The keywords that effects give to [card] at the moment.
   Set<CardKeyword> grantedKeywords(CardInstance card, CardCatalog catalog) => {
@@ -167,6 +227,7 @@ extension MatchRules on MatchView {
               catalog,
               continuous,
               sourceInstanceId,
+              controller,
             ))
               card.instanceId,
     }.toList();
@@ -198,6 +259,7 @@ extension MatchRules on MatchView {
     catalog,
     _continuous(catalog),
     sourceInstanceId,
+    filter.owner == .opponent ? owner.opponent : owner,
   );
 
   bool _matches(
@@ -207,6 +269,7 @@ extension MatchRules on MatchView {
     CardCatalog catalog,
     _Continuous continuous,
     String sourceInstanceId,
+    PlayerSeat controller,
   ) {
     if (filter.onlyIds case final ids?) {
       return ids.contains(card.instanceId);
@@ -248,13 +311,27 @@ extension MatchRules on MatchView {
       return false;
     }
     if (filter.requiredKeyword case final keyword?
-        when !def.hasKeyword(keyword) &&
-            !keywordModifiers.any(
-              (m) =>
-                  m.targetInstanceId == card.instanceId && m.keyword == keyword,
-            ) &&
-            !(continuous.keywords[card.instanceId]?.contains(keyword) ??
-                false)) {
+        when !_hasKeyword(card, keyword, catalog, continuous)) {
+      return false;
+    }
+    if (filter.anyOf.isNotEmpty &&
+        !filter.anyOf.any(
+          (one) => _matches(
+            owner,
+            card,
+            one,
+            catalog,
+            continuous,
+            sourceInstanceId,
+            controller,
+          ),
+        )) {
+      return false;
+    }
+    if (filter.maxCostOf case final number?
+        when def.type == .leader ||
+            _cost(card, catalog, continuous) >
+                _countOf(controller, number.of, number.owner)) {
       return false;
     }
     if (filter.maxCost != null || filter.minCost != null) {
@@ -317,15 +394,7 @@ extension MatchRules on MatchView {
         findInPlay(sourceInstanceId)?.$2.turnPlayed == turnNumber,
       TurnCondition(:final min, :final max) => _within(turnNumber, min, max),
       CountCondition(:final of, :final owner, :final min, :final max) =>
-        _within(
-          switch (owner) {
-            .self => _count(controller, of),
-            .opponent => _count(controller.opponent, of),
-            .any => _count(controller, of) + _count(controller.opponent, of),
-          },
-          min,
-          max,
-        ),
+        _within(_countOf(controller, of, owner), min, max),
       CompareCountCondition(
         :final of,
         :final minDifference,
@@ -347,8 +416,18 @@ extension MatchRules on MatchView {
     },
   );
 
+  static bool _silences(EffectStep effect) =>
+      effect is GrantKeywordEffect && effect.keyword == .silenced;
+
   static bool _within(int value, int? min, int? max) =>
       value >= (min ?? value) && value <= (max ?? value);
+
+  int _countOf(PlayerSeat controller, Countable of, TargetOwner owner) =>
+      switch (owner) {
+        .self => _count(controller, of),
+        .opponent => _count(controller.opponent, of),
+        .any => _count(controller, of) + _count(controller.opponent, of),
+      };
 
   int _count(PlayerSeat seat, Countable of) {
     final board = boardOf(seat);
@@ -383,12 +462,18 @@ extension MatchRules on MatchView {
       return result;
     }
     final result = _Continuous();
-    for (final seat in PlayerSeat.values) {
-      for (final card in cardsInPlay(seat)) {
-        _addContinuous(result, seat, card, catalog, inHand: false);
-      }
-      for (final card in boardOf(seat).knownHand) {
-        _addContinuous(result, seat, card, catalog, inHand: true);
+    // First who is silenced, because the abilities of those do not count.
+    for (final silencing in const [true, false]) {
+      for (final seat in PlayerSeat.values) {
+        for (final card in cardsInPlay(seat)) {
+          if (silencing || !_isGiven(card, .silenced, result)) {
+            _addContinuous(result, seat, card, catalog, silencing: silencing);
+          }
+        }
+        for (final card
+            in silencing ? const <CardInstance>[] : boardOf(seat).knownHand) {
+          _addContinuous(result, seat, card, catalog, inHand: true);
+        }
       }
     }
     _continuousOf[this] = (catalog, result);
@@ -400,10 +485,13 @@ extension MatchRules on MatchView {
     PlayerSeat seat,
     CardInstance card,
     CardCatalog catalog, {
-    required bool inHand,
+    bool inHand = false,
+    bool silencing = false,
   }) {
     for (final ability in catalog.require(card.cardId).abilities) {
       if (ability.trigger != .continuous ||
+          silencing != ability.effects.any(_silences) ||
+          silencing && _isGiven(card, .silenced, _Continuous.none) ||
           card.attachedEnergy < ability.energyRequired ||
           !_allMet(
             seat,

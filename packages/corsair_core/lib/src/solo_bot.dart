@@ -363,7 +363,7 @@ class const SoloBot(
       RestTargetEffect() => true,
       ModifyPowerEffect(:final delta) => delta < 0,
       ModifyCostEffect(:final delta) => delta < 0,
-      GrantKeywordEffect() ||
+      GrantKeywordEffect(:final keyword) => keyword.hinders,
       ReturnFromTrashEffect() ||
       PlayFromTrashEffect() ||
       DrawThenTrashEffect() ||
@@ -537,6 +537,11 @@ class const SoloBot(
     }
     if (effect is RestTargetEffect) {
       score += card.rested ? -50000 : 2000;
+    }
+    if (effect is GrantKeywordEffect &&
+        effect.keyword == .staysRested &&
+        !card.rested) {
+      score -= 50000;
     }
     if (effect is ModifyCostEffect) {
       // Prefer reducing mid/high-cost threats into K.O. range rather than 0-cost.
@@ -1305,39 +1310,26 @@ class const SoloBot(
                   state,
                   seat,
                   target,
+                  effect: step,
                   sourceInstanceId: card.instanceId,
                 )) {
                   score += 3600;
                 }
-              case KoAllEffect(:final target):
-                final oppHits = opp.characters
-                    .where(
-                      (c) =>
-                          !state.hasKeyword(c, .steadfast, catalog) &&
-                          _matchesFilter(
-                            state,
-                            seat.opponent,
-                            c,
-                            target,
-                            sourceInstanceId: card.instanceId,
-                          ),
-                    )
-                    .length;
-                final selfHits = target.owner == .opponent
-                    ? 0
-                    : board.characters
-                          .where(
-                            (c) =>
-                                !state.hasKeyword(c, .steadfast, catalog) &&
-                                _matchesFilter(
-                                  state,
-                                  seat,
-                                  c,
-                                  target,
-                                  sourceInstanceId: card.instanceId,
-                                ),
-                          )
-                          .length;
+              case KoAllEffect():
+                final oppHits = _koHits(
+                  state,
+                  seat,
+                  step,
+                  opp.characters,
+                  card.instanceId,
+                );
+                final selfHits = _koHits(
+                  state,
+                  seat,
+                  step,
+                  board.characters,
+                  card.instanceId,
+                );
                 if (oppHits > selfHits) {
                   score += (oppHits - selfHits) * 2800;
                 }
@@ -1346,6 +1338,7 @@ class const SoloBot(
                   state,
                   seat,
                   target,
+                  effect: step,
                   sourceInstanceId: card.instanceId,
                 )) {
                   score += 1200;
@@ -1355,6 +1348,7 @@ class const SoloBot(
                   state,
                   seat,
                   target,
+                  effect: step,
                   sourceInstanceId: card.instanceId,
                 )) {
                   score += 1400;
@@ -1402,6 +1396,7 @@ class const SoloBot(
                       state,
                       seat,
                       target,
+                      effect: step,
                       sourceInstanceId: card.instanceId,
                     )) {
                   score += 1500;
@@ -1437,6 +1432,7 @@ class const SoloBot(
                   state,
                   seat,
                   target,
+                  effect: step,
                   sourceInstanceId: card.instanceId,
                 )) {
                   score += 1500;
@@ -1697,35 +1693,21 @@ class const SoloBot(
           if (board.deck.length > 3) {
             anyBeneficial = true;
           }
-        case KoAllEffect(:final target):
-          final oppHits = opp.characters
-              .where(
-                (c) =>
-                    !state.hasKeyword(c, .steadfast, catalog) &&
-                    _matchesFilter(
-                      state,
-                      seat.opponent,
-                      c,
-                      target,
-                      sourceInstanceId: sourceInstanceId,
-                    ),
-              )
-              .length;
-          final selfHits = target.owner == .opponent
-              ? 0
-              : board.characters
-                    .where(
-                      (c) =>
-                          !state.hasKeyword(c, .steadfast, catalog) &&
-                          _matchesFilter(
-                            state,
-                            seat,
-                            c,
-                            target,
-                            sourceInstanceId: sourceInstanceId,
-                          ),
-                    )
-                    .length;
+        case KoAllEffect():
+          final oppHits = _koHits(
+            state,
+            seat,
+            step,
+            opp.characters,
+            sourceInstanceId,
+          );
+          final selfHits = _koHits(
+            state,
+            seat,
+            step,
+            board.characters,
+            sourceInstanceId,
+          );
           if (oppHits > selfHits) {
             anyBeneficial = true;
           }
@@ -1735,6 +1717,7 @@ class const SoloBot(
             state,
             seat,
             target,
+            effect: step,
             sourceInstanceId: sourceInstanceId,
           )) {
             anyBeneficial = true;
@@ -1767,6 +1750,7 @@ class const SoloBot(
             state,
             seat,
             target,
+            effect: step,
             sourceInstanceId: sourceInstanceId,
           )) {
             anyBeneficial = true;
@@ -1777,6 +1761,7 @@ class const SoloBot(
                 state,
                 seat,
                 target,
+                effect: step,
                 sourceInstanceId: sourceInstanceId,
               )) {
             anyBeneficial = true;
@@ -1800,6 +1785,7 @@ class const SoloBot(
             state,
             seat,
             target,
+            effect: step,
             sourceInstanceId: sourceInstanceId,
           )) {
             anyBeneficial = true;
@@ -1810,6 +1796,7 @@ class const SoloBot(
                 state,
                 seat,
                 target,
+                effect: step,
                 sourceInstanceId: sourceInstanceId,
               )) {
             anyBeneficial = true;
@@ -1849,6 +1836,7 @@ class const SoloBot(
             state,
             seat,
             target,
+            effect: effect,
             sourceInstanceId: sourceInstanceId,
           ),
     MoveCardsEffect(:final target) =>
@@ -1857,6 +1845,7 @@ class const SoloBot(
             state,
             seat,
             target,
+            effect: effect,
             sourceInstanceId: sourceInstanceId,
           ),
     _ => false,
@@ -1889,11 +1878,14 @@ class const SoloBot(
     return false;
   }
 
+  /// Whether there is a card that fits [filter], and that does not resist
+  /// [effect].
   bool _hasMatchingTarget(
     GameState state,
     PlayerSeat controller,
     TargetFilter filter, {
     required String sourceInstanceId,
+    EffectStep? effect,
   }) => state
       .findTargets(
         controller,
@@ -1901,7 +1893,36 @@ class const SoloBot(
         catalog,
         sourceInstanceId: sourceInstanceId,
       )
-      .isNotEmpty;
+      .any((id) {
+        final found = state.findInPlay(id);
+        return found == null ||
+            effect == null ||
+            !state.resists(found.$1, found.$2, effect, controller, catalog);
+      });
+
+  /// How many of [cards] would fall to [effect] of [controller].
+  int _koHits(
+    GameState state,
+    PlayerSeat controller,
+    KoAllEffect effect,
+    List<CardInstance> cards,
+    String sourceInstanceId,
+  ) {
+    final ids = state.findTargets(
+      controller,
+      effect.target,
+      catalog,
+      sourceInstanceId: sourceInstanceId,
+    );
+    return [
+      for (final id in ids)
+        if (state.findInPlay(id) case (final owner, final card)
+            when cards.contains(card) &&
+                !state.hasKeyword(card, .steadfast, catalog) &&
+                !state.resists(owner, card, effect, controller, catalog))
+          id,
+    ].length;
+  }
 
   bool _matchesFilter(
     GameState state,
@@ -2002,7 +2023,21 @@ class _TacticalCtx {
     .banish: 2000,
     .evasive: 1800,
     .steadfast: 1500,
+    .rushCharacters: 300,
+    .attacksActive: 1200,
+    .battleProof: 2000,
+    .effectProof: 1500,
+    .cannotAttack: -2200,
+    .cannotBlock: -300,
+    .cannotBeRested: -2200,
+    .silenced: -1500,
   };
+
+  /// Those that count here. It asks for them very often.
+  late final _bonuses = [
+    for (final MapEntry(key: keyword, :value) in _kwBonus.entries)
+      if (catalog.keywordsInUse.contains(keyword)) (keyword, value),
+  ];
   final SoloBot bot;
   final GameEngine engine;
   final String rid;
@@ -2300,9 +2335,10 @@ class _TacticalCtx {
           final life = s.boardOf(o).life.length;
           v += (life <= 3 ? 2800 : 1700) + (c.rested ? 0 : 700);
         }
-        for (final e in _kwBonus.entries) {
-          if (kw(e.key)) v += e.value;
+        for (final (keyword, bonus) in _bonuses) {
+          if (kw(keyword)) v += bonus;
         }
+        if (c.rested && kw(.staysRested)) v -= 1500;
         if (kw(.rush) && c.turnPlayed == s.turnNumber && !c.rested) v += 1400;
       }
       final ready =
@@ -2344,7 +2380,7 @@ class _TacticalCtx {
     var oppBlk = 0;
     for (final c in opp.characters) {
       score -= unit(opp.seat, c, false);
-      if (!c.rested && s.hasKeyword(c, .blocker, catalog)) oppBlk++;
+      if (s.canBlock(c, catalog)) oppBlk++;
     }
     if (ready > 0 && oppBlk == 0 && opp.characters.isNotEmpty) score += 400;
     if (self.life.length <= 3 && self.activeEnergy > 0 && opp.life.isNotEmpty) {

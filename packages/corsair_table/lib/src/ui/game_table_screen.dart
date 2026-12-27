@@ -2644,9 +2644,8 @@ class _BattleBanner extends StatelessWidget {
         ? const <CardInstance>[]
         : [
             for (final character in defenderBoard.characters)
-              if (!character.rested &&
-                  character.instanceId != battle.targetInstanceId &&
-                  projected.hasKeyword(character, .blocker, catalog))
+              if (character.instanceId != battle.targetInstanceId &&
+                  projected.canBlock(character, catalog))
                 character,
           ];
 

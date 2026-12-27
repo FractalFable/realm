@@ -98,6 +98,15 @@ class const GameWords({
         .banish => 'Banish',
         .evasive => 'Evasive',
         .steadfast => 'Steadfast',
+        .rushCharacters => 'Rush: Characters',
+        .attacksActive => 'Attacks Active',
+        .battleProof => 'Battle Proof',
+        .effectProof => 'Effect Proof',
+        .cannotAttack => 'Cannot Attack',
+        .cannotBlock => 'Cannot Block',
+        .cannotBeRested => 'Cannot Be Rested',
+        .staysRested => 'Stays Rested',
+        .silenced => 'Silenced',
       };
 
   /// The word for a card of this [type].

@@ -318,9 +318,8 @@ final class TableLegalHints {
         return TableLegalHints(
           blockerIds: {
             for (final c in own.characters)
-              if (!c.rested &&
-                  c.instanceId != b.targetInstanceId &&
-                  state.hasKeyword(c, .blocker, catalog))
+              if (c.instanceId != b.targetInstanceId &&
+                  state.canBlock(c, catalog))
                 c.instanceId,
           },
         );
@@ -343,17 +342,16 @@ final class TableLegalHints {
         state.pendingPrompt != null) {
       return const TableLegalHints.empty();
     }
-    final targets = {
+    Set<String> targetsOf(CardInstance attacker) => {
       for (final c in [opp.leader, ...opp.characters])
-        if (state.canBeAttacked(c, catalog)) c.instanceId,
+        if (state.canBeAttacked(c, catalog, attacker: attacker)) c.instanceId,
     };
     final noRoom =
         rules.fullBoard == .refuse &&
         own.characters.length >= rules.maxCharacters;
     final mayPlay = phase.actions.contains(RulesAction.play);
     final mayAttach = phase.actions.contains(RulesAction.attach);
-    final mayAttack =
-        phase.actions.contains(RulesAction.attack) && targets.isNotEmpty;
+    final mayAttack = phase.actions.contains(RulesAction.attack);
     return TableLegalHints(
       playableHandIds: {
         for (final c in own.visibleHand ?? const <CardInstance>[])
@@ -375,7 +373,9 @@ final class TableLegalHints {
       attackTargetsByAttacker: {
         if (mayAttack)
           for (final c in [own.leader, ...own.characters])
-            if (state.canAttack(c, catalog)) c.instanceId: targets,
+            if (state.canAttack(c, catalog))
+              if (targetsOf(c) case final targets when targets.isNotEmpty)
+                c.instanceId: targets,
       },
     );
   }

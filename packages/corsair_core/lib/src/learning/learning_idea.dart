@@ -63,7 +63,7 @@ enum LearningIdea {
 /// Follows the abilities that the engine runs, not the printed text.
 Set<LearningIdea> learningIdeasOf(CardDefinition card) {
   final ideas = <LearningIdea>{
-    for (final keyword in card.keywords) _ideaOfKeyword(keyword),
+    for (final keyword in card.keywords) ?_ideaOfKeyword(keyword),
     if (card.type == .stage) .stage,
   };
   for (final ability in card.abilities) {
@@ -103,13 +103,21 @@ LearningTopic learningTopicOf(CardDefinition card) =>
       for (final idea in learningIdeasOf(card)) idea.topic.index,
     ].reduce((a, b) => a > b ? a : b)];
 
-LearningIdea _ideaOfKeyword(CardKeyword keyword) => switch (keyword) {
-  .rush => .rush,
+/// `null` for keywords that explain themselves, such as one that forbids to
+/// attack.
+LearningIdea? _ideaOfKeyword(CardKeyword keyword) => switch (keyword) {
+  .rush || .rushCharacters => .rush,
   .blocker => .blocker,
   .doubleAttack => .doubleAttack,
   .banish => .banish,
   .evasive => .evasive,
-  .steadfast => .steadfast,
+  .steadfast || .battleProof || .effectProof => .steadfast,
+  .attacksActive ||
+  .cannotAttack ||
+  .cannotBlock ||
+  .cannotBeRested ||
+  .staysRested ||
+  .silenced => null,
 };
 
 /// The ideas of [effect] and of what it can lead to.
