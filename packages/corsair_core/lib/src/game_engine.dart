@@ -955,7 +955,7 @@ class const GameEngine(final CardCatalog catalog) {
   static String _nameOf(CardDestination to) => switch (to) {
     .hand => 'hand',
     .trash => 'trash',
-    .deckTop || .deckBottom || .deckTopOrBottom => 'deck',
+    .deckTop || .deckBottom || .deckTopOrBottom || .deckShuffled => 'deck',
     .lifeTop || .lifeBottom || .lifeTopOrBottom => 'Life',
   };
 
@@ -2747,11 +2747,7 @@ class const GameEngine(final CardCatalog catalog) {
     var neededLife = 0;
     for (final cost in costs) {
       final step = switch (cost) {
-        TakeLifeCost(:final count) => _fromOwnLife(
-          count,
-          .hand,
-          orBottom: false,
-        ),
+        TakeLifeCost() => _fromOwnLife(1, .hand, orBottom: false),
         CardsCost(:final step) => step,
         _ => null,
       };
@@ -2843,8 +2839,10 @@ class const GameEngine(final CardCatalog catalog) {
               message: 'Source card is not in play.',
             );
           }
-        case TakeLifeCost(:final count) || TrashLifeCost(:final count):
-          neededLife += count;
+        case TakeLifeCost():
+          neededLife += cost.countWith(board.lifeCount);
+        case TrashLifeCost():
+          neededLife += cost.countWith(board.lifeCount);
         case AttachEnergyCost(:final step):
           if (step.from == .activeEnergy && step.owner == .self) {
             neededActiveEnergy += step.count;
@@ -2959,8 +2957,9 @@ class const GameEngine(final CardCatalog catalog) {
           next = _reactToLeaving(before, next, effectOf: actor);
         case TurnLifeCost(:final count, :final faceUp):
           next = _turnLife(next, actor, count, faceUp: faceUp);
-        case TakeLifeCost(:final count):
+        case TakeLifeCost():
           final b = next.boardOf(actor);
+          final count = cost.countWith(b.life.length);
           final taken = b.life.sublist(0, count);
           final before = next;
           next = next.withBoard(
@@ -3031,8 +3030,12 @@ class const GameEngine(final CardCatalog catalog) {
           TakeLifeCost(:final count, orBottom: true) => [
             _fromOwnLife(count, .hand, orBottom: true),
           ],
-          TrashLifeCost(:final count, :final orBottom) => [
-            _fromOwnLife(count, .trash, orBottom: orBottom),
+          TrashLifeCost(:final orBottom) => [
+            _fromOwnLife(
+              cost.countWith(state.boardOf(actor).lifeCount),
+              .trash,
+              orBottom: orBottom,
+            ),
           ],
           AttachEnergyCost(:final step) => [step],
           RestEnergyCost(:final amount, orMore: true) => [
@@ -3110,7 +3113,14 @@ class const GameEngine(final CardCatalog catalog) {
       found = [
         for (final id in found)
           if (state.findInPlay(id) case (final owner, final card)
-              when state.resists(owner, card, effect, controller, catalog))
+              when state.resists(
+                owner,
+                card,
+                effect,
+                controller,
+                catalog,
+                sourceInstanceId: sourceInstanceId,
+              ))
             ...const <String>[]
           else
             id,
@@ -3298,13 +3308,35 @@ class const GameEngine(final CardCatalog catalog) {
         ),
       );
 
+      if (_startsToMove(step)) {
+        // Only an amount that is about the step before still needs that.
+        final before = next;
+        next = next.copyWith(moved: 0);
+        if (switch (step) {
+              DrawCardsEffect(:final per?) ||
+              DrawThenTrashEffect(:final per?) => per,
+              _ => null,
+            }
+            case final per?) {
+          final times = _timesOf(before, controller, per, sourceInstanceId);
+          return resolve([
+            switch (step) {
+              DrawCardsEffect() => step.counted(times),
+              DrawThenTrashEffect() => step.counted(times),
+              _ => step,
+            },
+            ...remaining,
+          ]);
+        }
+      }
       switch (step) {
-        case DrawCardsEffect():
+        case DrawCardsEffect(:final owner):
+          final seat = owner == .self ? controller : controller.opponent;
           next = _drawCards(
             next,
-            controller,
-            step.countWith(next.boardOf(controller).hand.length),
-            byEffect: true,
+            seat,
+            step.countWith(next.boardOf(seat).hand.length),
+            effectOf: controller,
           );
         case TrashDownToEffect(:final count, :final life, :final owner):
           final b = next.boardOf(
@@ -3327,11 +3359,12 @@ class const GameEngine(final CardCatalog catalog) {
               ),
             ...remaining,
           ]);
-        case AddEnergyEffect(:final count, :final active):
-          final b = next.boardOf(controller);
+        case AddEnergyEffect(:final count, :final active, :final owner):
+          final seat = owner == .self ? controller : controller.opponent;
+          final b = next.boardOf(seat);
           final added = count > b.energyDeck ? b.energyDeck : count;
           next = next.withBoard(
-            controller,
+            seat,
             b.copyWith(
               energyDeck: b.energyDeck - added,
               activeEnergy: active ? b.activeEnergy + added : b.activeEnergy,
@@ -3527,7 +3560,7 @@ class const GameEngine(final CardCatalog catalog) {
               owner: seat,
               life: life,
               cards: cards,
-              toBottom: count != null,
+              toBottom: count != null && !step.staysOnTop,
               remainingEffects: remaining,
             ),
           );
@@ -3541,7 +3574,14 @@ class const GameEngine(final CardCatalog catalog) {
           final reached = [
             for (final id in targets)
               if (next.findInPlay(id) case (final owner, final card)
-                  when !next.resists(owner, card, step, controller, catalog))
+                  when !next.resists(
+                    owner,
+                    card,
+                    step,
+                    controller,
+                    catalog,
+                    sourceInstanceId: sourceInstanceId,
+                  ))
                 id,
           ];
           final removal = _removal(
@@ -3561,6 +3601,9 @@ class const GameEngine(final CardCatalog catalog) {
             reached,
             savedBy: .steadfast,
             effectOf: controller,
+          );
+          next = next.copyWith(
+            moved: reached.where((id) => next.findInPlay(id) == null).length,
           );
         case PlayFromTrashEffect(
           :final maxCost,
@@ -3623,7 +3666,12 @@ class const GameEngine(final CardCatalog catalog) {
             sourceInstanceId,
             DrawCardsEffect(drawCount),
           )) {
-            next = _drawCards(next, controller, drawCount, byEffect: true);
+            next = _drawCards(
+              next,
+              controller,
+              drawCount,
+              effectOf: controller,
+            );
           }
           if (next.isGameOver) {
             return next;
@@ -3904,12 +3952,7 @@ class const GameEngine(final CardCatalog catalog) {
             bottom: step.fromBottom,
           );
         case ModifyPowerEffect(:final per?) || ModifyCostEffect(:final per?):
-          final times = next.timesOf(
-            controller,
-            per,
-            catalog,
-            sourceInstanceId: sourceInstanceId,
-          );
+          final times = _timesOf(next, controller, per, sourceInstanceId);
           if (times > 0) {
             return resolve([
               switch (step) {
@@ -3971,21 +4014,27 @@ class const GameEngine(final CardCatalog catalog) {
           return ask({
             for (final option in options) option.label: option.effects,
           }, player: byOpponent ? controller.opponent : controller);
-        case MayDoEffect(:final effects, :final ifDone):
+        case final MayDoEffect may &&
+            MayDoEffect(
+              :final effects,
+              :final ifDone,
+              :final otherwise,
+              :final byOpponent,
+            ):
           bool can(EffectStep step) => _canDo(
             next,
             controller,
             sourceInstanceId,
             step,
-            fully: ifDone.isNotEmpty,
+            fully: may.isStrict,
           );
-          if (ifDone.isEmpty ? !effects.any(can) : !effects.every(can)) {
-            continue;
+          if (may.isStrict ? !effects.every(can) : !effects.any(can)) {
+            return resolve([...otherwise, ...remaining]);
           }
           return ask({
             'Yes': [...effects, ...ifDone],
-            'No': const [],
-          });
+            'No': otherwise,
+          }, player: byOpponent ? controller.opponent : controller);
         case MoveCardsEffect(:final to, :final chosenId)
             when step.fromPile || chosenId != null:
           final owner = chosenId != null
@@ -4295,7 +4344,7 @@ class const GameEngine(final CardCatalog catalog) {
     required EffectStep effect,
     required List<String> targetIds,
   }) {
-    final next = _applyTo(
+    var next = _applyTo(
       state,
       controller: controller,
       sourceInstanceId: sourceInstanceId,
@@ -4303,6 +4352,13 @@ class const GameEngine(final CardCatalog catalog) {
       effect: effect,
       targetIds: targetIds,
     );
+    if (effect is MoveCardsEffect ||
+        effect is KoTargetEffect ||
+        effect is BounceToHandEffect ||
+        effect is BottomDeckEffect ||
+        effect is ReturnFromTrashEffect) {
+      next = next.copyWith(moved: next.moved + targetIds.length);
+    }
     return effect is KoTargetEffect
         ? next
         : _reactToLeaving(
@@ -4416,13 +4472,14 @@ class const GameEngine(final CardCatalog catalog) {
       }
       final (owner, _) = found;
       switch (effect) {
-        case ModifyPowerEffect(:final delta, :final duration):
+        case ModifyPowerEffect(:final delta, :final value, :final duration):
+          final power = next.effectivePower(owner, found.$2, catalog);
           next = next.copyWith(
             powerModifiers: [
               ...next.powerModifiers,
               StatModifier(
                 targetInstanceId: targetId,
-                delta: delta,
+                delta: value == null ? delta : value - power,
                 duration: duration,
                 sourceSeat: controller,
               ),
@@ -4441,13 +4498,14 @@ class const GameEngine(final CardCatalog catalog) {
               ),
             ],
           );
-        case ModifyCostEffect(:final delta, :final duration):
+        case ModifyCostEffect(:final delta, :final value, :final duration):
+          final cost = next.effectiveCost(found.$2, catalog);
           next = next.copyWith(
             costModifiers: [
               ...next.costModifiers,
               StatModifier(
                 targetInstanceId: targetId,
-                delta: delta,
+                delta: value == null ? delta : value - cost,
                 duration: duration,
                 sourceSeat: controller,
               ),
@@ -4578,7 +4636,7 @@ class const GameEngine(final CardCatalog catalog) {
       return false;
     }
     final what = switch (step) {
-      DrawCardsEffect() => Forbidden.draw,
+      DrawCardsEffect(owner: .self) => Forbidden.draw,
       SetEnergyActiveEffect() => Forbidden.setEnergyActive,
       MoveCardsEffect(
         target: TargetFilter(zone: .life, owner: .self),
@@ -4613,6 +4671,34 @@ class const GameEngine(final CardCatalog catalog) {
     }
     return null;
   }
+
+  /// Whether [step] is the first part of an effect of which [Known.moved] could
+  /// count the cards.
+  static bool _startsToMove(EffectStep step) => switch (step) {
+    MoveCardsEffect(:final chosenId) => chosenId == null,
+    KoTargetEffect() ||
+    KoAllEffect() ||
+    BounceToHandEffect() ||
+    BottomDeckEffect() ||
+    ReturnFromTrashEffect() ||
+    DrawCardsEffect() ||
+    DrawThenTrashEffect() => true,
+    _ => false,
+  };
+
+  int _timesOf(
+    GameState state,
+    PlayerSeat controller,
+    Per per,
+    String sourceInstanceId,
+  ) => per.known == .moved
+      ? state.moved ~/ per.every
+      : state.timesOf(
+          controller,
+          per,
+          catalog,
+          sourceInstanceId: sourceInstanceId,
+        );
 
   /// Whether [controller] could do [step] now: all of it if [fully], or else
   /// some of it. A card pack can only ask for [fully] with the effects that
@@ -4705,6 +4791,10 @@ class const GameEngine(final CardCatalog catalog) {
           final board when activeOnly => board.activeEnergy,
           final board => board.totalEnergy - board.energyDeck,
         }, amount),
+      DrawCardsEffect(owner: .opponent, :final count) => enough(
+        state.boardOf(controller.opponent).deck.length,
+        count,
+      ),
       DrawCardsEffect() => switch (step.countWith(own.hand.length)) {
         0 => false,
         final count => enough(own.deck.length, count),
@@ -4848,7 +4938,7 @@ class const GameEngine(final CardCatalog catalog) {
         : step.to;
     board = _putAll(board, cards, placeOf, faceUp: step.faceUp);
     final next = _appendLog(
-      state.withBoard(owner, board),
+      state.withBoard(owner, board).copyWith(moved: state.moved + count),
       actor: controller,
       type: 'cardsMoved',
       kind: isLife ? 'life' : 'ability',
@@ -4906,7 +4996,8 @@ class const GameEngine(final CardCatalog catalog) {
       .trash => board.copyWith(trash: [...board.trash, moved]),
       .deckTop ||
       .deckTopOrBottom => board.copyWith(deck: [moved, ...board.deck]),
-      .deckBottom => board.copyWith(deck: [...board.deck, moved]),
+      .deckBottom ||
+      .deckShuffled => board.copyWith(deck: [...board.deck, moved]),
       .lifeTop ||
       .lifeTopOrBottom => board.copyWith(life: [moved, ...board.life]),
       .lifeBottom => board.copyWith(life: [...board.life, moved]),
@@ -5040,6 +5131,13 @@ class const GameEngine(final CardCatalog catalog) {
         owner,
         _put(next.boardOf(owner), card, to, faceUp: faceUp),
       );
+      if (to == .deckShuffled) {
+        final board = next.boardOf(owner);
+        final (deck, rng) = SeededRng(next.rngState).shuffle(board.deck);
+        next = next
+            .withBoard(owner, board.copyWith(deck: deck))
+            .copyWith(rngState: rng.state);
+      }
     }
     return next;
   }
@@ -5381,7 +5479,8 @@ class const GameEngine(final CardCatalog catalog) {
       return out;
     }
     final saves = timing.replaces ? event?.cards.single : null;
-    for (final ability in def.abilitiesFor(timing)) {
+    for (final printed in def.abilitiesFor(timing)) {
+      final ability = event == null ? printed : printed.about(event.cards);
       if ((event == null
               ? ability.by.isEmpty
               : _isAbout(ability, controller, source, event)) &&
@@ -6091,7 +6190,7 @@ class const GameEngine(final CardCatalog catalog) {
     PlayerSeat seat,
     int count, {
     bool checkDeckOut = true,
-    bool byEffect = false,
+    PlayerSeat? effectOf,
   }) {
     if (count <= 0) {
       return state;
@@ -6100,23 +6199,26 @@ class const GameEngine(final CardCatalog catalog) {
     final actual = count > board.deck.length ? board.deck.length : count;
     final drawn = board.deck.sublist(0, actual);
     final remaining = board.deck.sublist(actual);
-    final next = state.withBoard(
+    var next = state.withBoard(
       seat,
       board.copyWith(deck: remaining, hand: [...board.hand, ...drawn]),
     );
+    if (effectOf != null) {
+      next = next.copyWith(moved: actual);
+    }
     final failed =
         _emptyDeckOf(state, seat) == .losesOnDraw && count > board.deck.length;
     if (checkDeckOut && (failed || _isDeckOut(next, seat))) {
       return _deckOut(next, seat);
     }
-    return byEffect && actual > 0
+    return effectOf != null && actual > 0
         ? _react(
             next,
             .onDraw,
             _Happening(
               seen: next,
               cards: const {},
-              effectOf: seat,
+              effectOf: effectOf,
               whose: seat,
               count: actual,
             ),

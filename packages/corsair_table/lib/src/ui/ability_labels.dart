@@ -28,8 +28,10 @@ String activateMainLabel(
           .modifyPower => '${delta < 0 ? '' : '+'}$delta Power',
         },
         TrashSelfCost() => 'Self to ${words.trash}',
-        TakeLifeCost(:final count) => 'Take $count ${words.life}',
-        TrashLifeCost(:final count) => '$count ${words.life} to ${words.trash}',
+        TakeLifeCost(:final all, :final count) =>
+          'Take ${all ? 'all' : count} ${words.life}',
+        TrashLifeCost(:final all, :final count) =>
+          '${all ? 'All' : count} ${words.life} to ${words.trash}',
         TurnLifeCost(:final count) => 'Turn $count ${words.life}',
       },
   ];
@@ -129,6 +131,7 @@ String _countableLabel(Countable of, GameWords words) => switch (of) {
   .deck => 'Deck',
   .trash => words.trash,
   .characters => words.characters,
+  .lifeAndHand => '${words.life} and Hand',
   .characterCost => '${words.characters} Cost',
   .energy => words.energy,
   .activeEnergy => 'Active ${words.energy}',
