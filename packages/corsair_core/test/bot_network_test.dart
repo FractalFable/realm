@@ -182,13 +182,27 @@ void main() {
       effort: const PlanningEffort(guesses: 2, moves: 4),
       weights: PlanningWeights(network: random(3)),
     );
-    for (final (state, seat, moves) in choices.take(40)) {
+    final simple = SoloBot(catalog);
+    for (final (state, seat, _) in choices.take(40)) {
       if (state.pendingPrompt is ChooseTurnOrderPrompt) {
         continue;
       }
       final planned = bot.decide(state, seat);
 
-      expect(planned.moves, hasLength(math.min(4, moves.length)));
+      final legal = engine.legalActions(state, seat);
+      final useful = simple.withoutWaste(legal, state, seat);
+      final tried =
+          state.pendingPrompt == null &&
+              state.battle == null &&
+              simple.chooseLethal(state, seat, useful) != null
+          ? 1
+          : PlanningBot.distinctMoves(
+              state,
+              seat,
+              useful,
+              simple.chooseFrom(useful, state, seat),
+            ).length;
+      expect(planned.moves, hasLength(math.min(4, tried)));
       expect(planned.scores.first, planned.scores.reduce(math.max));
       expect(
         engine.applyAction(state, seat, planned.action).valueOrNull,

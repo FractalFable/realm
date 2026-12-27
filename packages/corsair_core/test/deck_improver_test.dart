@@ -8,7 +8,7 @@ void main() {
       MetaDeck(deck: buildStarterDeck(color)),
   ];
 
-  /// The cards with the least power that fit one Leader.
+  /// Weak cards that fit one Leader, but not so weak that it never wins.
   DeckList weakDeck() {
     final leader = catalog.require('EX02-001');
     final cards = [
@@ -20,7 +20,7 @@ void main() {
       name: 'Weak',
       leaderId: leader.id,
       mainDeck: [
-        for (final (i, card) in cards.take(13).indexed)
+        for (final (i, card) in cards.skip(10).take(13).indexed)
           DeckEntry(cardId: card.id, count: i == 12 ? 2 : 4),
       ],
     );
@@ -106,7 +106,7 @@ void main() {
       effort: const ImproverEffort(
         rounds: 8,
         swapsPerRound: 6,
-        pairsPerSwap: 12,
+        pairsPerSwap: 40,
         finalPairs: 1,
       ),
     );

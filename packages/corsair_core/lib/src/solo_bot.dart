@@ -4,6 +4,7 @@ import 'ability.dart';
 import 'card_catalog.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
+import 'lethal_math.dart';
 import 'match_rules.dart';
 import 'planning_bot.dart';
 
@@ -69,7 +70,11 @@ class const SoloBot(
     return switch (difficulty) {
       .novice => _chooseNoviceAction(state, seat, legal),
       .standard => _chooseStandardAction(state, seat, legal),
-      .tactical => _chooseTacticalAction(state, seat, legal),
+      .tactical => _chooseTacticalAction(
+        state,
+        seat,
+        withoutWaste(legal, state, seat),
+      ),
       .planning => PlanningBot(
         catalog,
         effort: effort,
@@ -1516,7 +1521,7 @@ class const SoloBot(
     List<(PlayCounterCardAction, int, int)> events,
     int activeEnergy,
   ) {
-    if (events.isEmpty || activeEnergy <= 0) {
+    if (events.isEmpty) {
       return 0;
     }
     final dp = List<int>.filled(activeEnergy + 1, 0);
@@ -1549,6 +1554,11 @@ class const SoloBot(
     );
     if (preAbility != null) {
       return preAbility;
+    }
+
+    // If the attacks can win now, nothing else matters.
+    if (chooseLethal(state, seat, legal) case final move?) {
+      return move;
     }
 
     // 2. Play affordable Characters, Stages, and productive [Main] Events. One
@@ -1592,6 +1602,156 @@ class const SoloBot(
       }
     }
     return legal.last;
+  }
+
+  /// The next step to win with the attacks of this turn, or `null` if they are
+  /// not likely enough to win.
+  GameAction? chooseLethal(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> legal,
+  ) {
+    final plan = lethalPlanOf(state, seat);
+    if (plan == null || plan.chance < _likelyLethal) {
+      return null;
+    }
+    final attacks = {
+      for (final action in legal)
+        if (action is DeclareAttackAction &&
+            action.targetInstanceId ==
+                state.boardOf(seat.opponent).leader.instanceId)
+          action.attackerInstanceId: action,
+    };
+    final attaches = {
+      for (final action in legal)
+        if (action is AttachEnergyAction) action.targetInstanceId: action,
+    };
+    // One attack after the other, the weakest first to draw out Counters.
+    final ready = preparedAttacker(state, seat);
+    final order = plan.energy.keys.toList()
+      ..sort((a, b) {
+        if (a == ready || b == ready) {
+          return a == b ? 0 : (a == ready ? -1 : 1);
+        }
+        final byPower = _powerOf(state, a).compareTo(_powerOf(state, b));
+        return byPower != 0 ? byPower : a.compareTo(b);
+      });
+    for (final id in order) {
+      final move = plan.energy[id]! > 0 ? attaches[id] : attacks[id];
+      if (move != null) {
+        return move;
+      }
+    }
+    return null;
+  }
+
+  int _powerOf(GameState state, String instanceId) {
+    final (seat, card) = state.findInPlay(instanceId)!;
+    return state.effectivePower(seat, card, catalog);
+  }
+
+  /// From here on, going for the win beats any other plan for the turn.
+  static const _likelyLethal = 0.5;
+
+  /// How [seat] can win in this turn with attacks, and how likely.
+  ///
+  /// It knows the deck list of the opponent, as [PlanningBot] does, but not
+  /// where the cards are: the hand is any part of those that are not in sight.
+  /// So the same table gives the same plan with any cards in the hand.
+  LethalPlan? lethalPlanOf(GameState state, PlayerSeat seat) {
+    // During a choice, cards may be nowhere: see [_unseenCounters].
+    if (state.pendingPrompt != null) {
+      return null;
+    }
+    final opp = state.boardOf(seat.opponent);
+    // Mostly there are too few attackers, and that is quick to see.
+    final board = state.boardOf(seat);
+    if (2 * (board.characters.length + 1) <= opp.life.length) {
+      return null;
+    }
+    final attackers = lethalAttackersOf(state, seat, catalog);
+    final blockers = opp.characters
+        .where((card) => state.canBlock(card, catalog))
+        .length;
+    if (attackers.fold(0, (sum, attacker) => sum + attacker.damage) <=
+        opp.life.length) {
+      return null;
+    }
+    return LethalMath(
+      leaderPower: state.effectivePower(seat.opponent, opp.leader, catalog),
+      life: opp.life.length,
+      blockers: blockers,
+      cards: opp.hand.length + opp.life.length,
+      counters: _unseenCounters(state, opp),
+      attachedPower: catalog.rules.attachedPower,
+      tieHits: catalog.rules.tieHits,
+    ).planOf(attackers, board.activeEnergy);
+  }
+
+  /// Whether [seat] needs its active Blockers in the opponent's next turn: the
+  /// attacks of all cards there would win against the Counters in the hand if
+  /// one Blocker less could stop them, but not like this.
+  bool _holdsBack(GameState state, PlayerSeat seat) {
+    final board = state.boardOf(seat);
+    final opp = state.boardOf(seat.opponent);
+    final blockers = board.characters
+        .where((card) => state.canBlock(card, catalog))
+        .length;
+    if (blockers == 0 || 2 * (opp.characters.length + 1) <= board.life.length) {
+      return false;
+    }
+    final attackers = [
+      for (final card in [opp.leader, ...opp.characters])
+        if (!state.hasKeyword(card, .cannotAttack, catalog) &&
+            !(card.rested && state.hasKeyword(card, .staysRested, catalog)))
+          LethalAttacker(
+            card.instanceId,
+            power: state.effectivePower(seat.opponent, card, catalog),
+            damage: state.hasKeyword(card, .doubleAttack, catalog) ? 2 : 1,
+            isBlockable: !state.hasKeyword(card, .evasive, catalog),
+          ),
+    ];
+    final inPlay = opp.totalEnergy - opp.energyDeck;
+    final energy = inPlay + min<int>(opp.energyDeck, _energyBackEachTurn(opp));
+    final counters = [
+      for (final card in board.hand)
+        _counterIn(state, card, board.activeEnergy),
+    ];
+    double dangerWith(int blockers) =>
+        LethalMath(
+          leaderPower: state.effectivePower(seat, board.leader, catalog),
+          life: board.life.length,
+          blockers: blockers,
+          cards: counters.length,
+          counters: counters,
+          attachedPower: catalog.rules.attachedPower,
+          tieHits: catalog.rules.tieHits,
+        ).planOf(attackers, energy)?.chance ??
+        0;
+    return dangerWith(blockers - 1) > 0 && dangerWith(blockers) == 0;
+  }
+
+  /// The Counters of the cards that [board]'s player still has out of sight.
+  ///
+  /// That is their deck list without the cards that everybody has seen, because
+  /// no card ever leaves the match. Only during a choice, some may be in none
+  /// of these places. Sorted, so that which of them are in the
+  /// hand, the deck, or Life has no part in it.
+  List<int> _unseenCounters(GameState state, PlayerBoardState board) => [
+    for (final card in [...board.hand, ...board.deck, ...board.life])
+      _counterIn(state, card, board.activeEnergy),
+  ]..sort();
+
+  /// What [card] gives as a Counter to a player with [energy].
+  int _counterIn(GameState state, CardInstance card, int energy) {
+    final counter = state.counterOf(card, catalog);
+    if (counter > 0) {
+      return counter;
+    }
+    final def = catalog.require(card.cardId);
+    return def.type == .event && (def.cost ?? 0) <= energy
+        ? _counterEventPowerBonus(def)
+        : 0;
   }
 
   /// Whether nothing about the Character of [play] can change the attacks of
@@ -2390,6 +2550,164 @@ class const SoloBot(
     );
   }
 
+  /// [legal] without the moves that only waste something: a Counter that can't
+  /// stop the attack, or stopping halfway to one that can, an Event without its
+  /// effect, and Energy that leads to no attack and no ability. Attacks with a
+  /// Blocker that the player needs to survive are left out, too.
+  ///
+  /// A bot that thinks anew before each move needs this. It may otherwise pay
+  /// for a plan, and then follow another one.
+  List<GameAction> withoutWaste(
+    List<GameAction> legal,
+    GameState state,
+    PlayerSeat seat,
+  ) {
+    if (state.pendingPrompt case final prompt?) {
+      return switch (prompt) {
+        ConfirmAbilityPrompt(:final trigger)
+            when trigger.trigger == .onPlay &&
+                catalog.require(trigger.sourceCardId).type == .event &&
+                legal.contains(const ConfirmAbilityAction(use: true)) =>
+          const [ConfirmAbilityAction(use: true)],
+        _ => legal,
+      };
+    }
+    if (state.battle case final battle?) {
+      return battle.step == .counter && battle.defenderSeat == seat
+          ? _usefulCounters(legal, state, seat, battle)
+          : legal;
+    }
+    if (state.activePlayer != seat) {
+      return legal;
+    }
+    final ready = preparedAttacker(state, seat);
+    final canHit =
+        ready != null &&
+        legal.any(
+          (action) =>
+              action is DeclareAttackAction &&
+              action.attackerInstanceId == ready &&
+              _powerOf(state, action.targetInstanceId) <=
+                  _powerOf(state, ready),
+        );
+    final kept = {
+      if (_holdsBack(state, seat) &&
+          (lethalPlanOf(state, seat)?.chance ?? 0) < _likelyLethal)
+        for (final card in state.boardOf(seat).characters)
+          if (card.instanceId != ready && state.canBlock(card, catalog))
+            card.instanceId,
+    };
+    return [
+      for (final action in legal)
+        if (switch (action) {
+          EndMainPhaseAction() => !canHit,
+          DeclareAttackAction(:final attackerInstanceId) =>
+            canHit
+                ? attackerInstanceId == ready
+                : !kept.contains(attackerInstanceId),
+          AttachEnergyAction(:final targetInstanceId) =>
+            (!canHit || targetInstanceId == ready) &&
+                !kept.contains(targetInstanceId) &&
+                _canUseEnergy(state, seat, targetInstanceId),
+          _ => true,
+        })
+          action,
+    ];
+  }
+
+  List<GameAction> _usefulCounters(
+    List<GameAction> legal,
+    GameState state,
+    PlayerSeat seat,
+    ActiveBattle battle,
+  ) {
+    final hand = {
+      for (final card in state.boardOf(seat).hand) card.instanceId: card,
+    };
+    var most = 0;
+    final events = <(PlayCounterCardAction, int, int)>[];
+    final onlyPower = <GameAction>{};
+    for (final action in legal) {
+      if (action is! PlayCounterCardAction) {
+        continue;
+      }
+      final card = hand[action.handInstanceId]!;
+      final def = catalog.require(card.cardId);
+      final counter = state.counterOf(card, catalog);
+      if (counter > 0) {
+        most += counter;
+        onlyPower.add(action);
+      } else {
+        events.add((
+          action,
+          _counterEventPowerBonus(def),
+          state.effectiveCost(card, catalog),
+        ));
+        if (def
+            .abilitiesFor(.counter)
+            .every(
+              (ability) =>
+                  ability.effects.every((step) => step is ModifyPowerEffect),
+            )) {
+          onlyPower.add(action);
+        }
+      }
+    }
+    most += _maxEventCounterWithinEnergy(
+      events,
+      state.boardOf(seat).activeEnergy,
+    );
+    final needed =
+        _powerOf(state, battle.attackerInstanceId) -
+        _powerOf(state, battle.targetInstanceId) +
+        (catalog.rules.tieHits ? 1 : 0);
+    final canStop = needed <= most;
+    return [
+      for (final action in legal)
+        if (switch (action) {
+          PassCounterStepAction() =>
+            needed <= 0 || !canStop || !_hasCountered(state, battle),
+          _ => needed > 0 && canStop || !onlyPower.contains(action),
+        })
+          action,
+    ];
+  }
+
+  /// Whether the player under attack has already used a card for [battle].
+  static bool _hasCountered(GameState state, ActiveBattle battle) =>
+      battle.counterPowerBonus > 0 ||
+      state.powerModifiers.any(
+        (modifier) =>
+            modifier.targetInstanceId == battle.targetInstanceId &&
+            modifier.duration == .thisBattle,
+      );
+
+  /// Whether Energy on the card [instanceId] can lead to a hit or to an ability
+  /// in this turn.
+  bool _canUseEnergy(GameState state, PlayerSeat seat, String instanceId) {
+    final (_, card) = state.findInPlay(instanceId)!;
+    final energy = state.boardOf(seat).activeEnergy;
+    if (catalog
+        .require(card.cardId)
+        .abilities
+        .any(
+          (ability) =>
+              ability.energyRequired > card.attachedEnergy &&
+              ability.energyRequired <= card.attachedEnergy + energy,
+        )) {
+      return true;
+    }
+    final opp = state.boardOf(seat.opponent);
+    final most =
+        _powerOf(state, instanceId) + energy * catalog.rules.attachedPower;
+    return _canAttackThisTurn(state, card) &&
+        [opp.leader, ...opp.characters].any(
+          (target) =>
+              state.canBeAttacked(target, catalog, attacker: card) &&
+              _powerOf(state, target.instanceId) <= most,
+        );
+  }
+
   /// The card of [seat] that has Energy for an attack that it has not made.
   String? preparedAttacker(GameState state, PlayerSeat seat) {
     final board = state.boardOf(seat);
@@ -2503,6 +2821,8 @@ class const SoloBot(
     final opp = state.boardOf(seat.opponent);
     DeclareAttackAction? best;
     var bestScore = -1;
+    // Worked out for the first attack that needs it.
+    bool? keepsBlockers;
 
     for (final action in legal) {
       if (action is! DeclareAttackAction) {
@@ -2515,6 +2835,10 @@ class const SoloBot(
       }
       final attacker = attackerFound.$2;
       final target = targetFound.$2;
+      if (state.canBlock(attacker, catalog) &&
+          (keepsBlockers ??= _holdsBack(state, seat))) {
+        continue;
+      }
       final attackerPower = state.effectivePower(seat, attacker, catalog);
       final targetPower = state.effectivePower(seat.opponent, target, catalog);
 
@@ -3026,7 +3350,7 @@ class const SoloBot(
     return legal.whereType<EndMainPhaseAction>().firstOrNull ?? legal.last;
   }
 
-  // Tactical Tier (Zero-Cheating Bounded Lookahead)
+  // Tactical Tier (bounded lookahead, without a look at hidden cards)
   GameAction _chooseTacticalAction(
     GameState s,
     PlayerSeat seat,
@@ -3042,7 +3366,9 @@ class const SoloBot(
     final r = ctx.redact(s);
     if (s.pendingPrompt case final p?) return ctx.prompt(s, r, p, legal);
     if (s.battle case final b?) return ctx.battle(r, b, legal);
-    return ctx.main(r, legal);
+    // Not the redacted state, because that has lost the deck list, which the
+    // bot may know. See [_unseenCounters].
+    return chooseLethal(s, seat, legal) ?? ctx.main(r, legal);
   }
 
   (CardCatalog, String) _searchCatalogFor(CardCatalog base) {
@@ -3252,17 +3578,19 @@ class _TacticalCtx {
       );
       if (att != null) return att;
       if (ready != null) {
+        final own = [
+          for (final a in _attackCands(s, legal))
+            if (a is DeclareAttackAction && a.attackerInstanceId == ready) a,
+        ];
         final atk = _pick(
           s,
-          [
-            for (final a in _attackCands(s, legal))
-              if (a is DeclareAttackAction && a.attackerInstanceId == ready) a,
-          ],
+          own,
           _eval(s, readyBonus: false),
           battle: true,
           readyBonus: false,
         );
-        if (atk != null) return atk;
+        // Its Energy would be wasted without the attack.
+        if (atk ?? own.firstOrNull case final a?) return a;
         final other = _pick(s, cands, base, battle: false);
         if (other != null) return other;
       }
@@ -3329,10 +3657,15 @@ class _TacticalCtx {
     final ranked = <(GameAction, int)>[
       if (bot._chooseBestAttack(s, seat, legal) case final b?) (b, 1000000),
     ];
+    bool? keepsBlockers;
     for (final a in legal.whereType<DeclareAttackAction>()) {
       final atk = s.findInPlay(a.attackerInstanceId);
       final tgt = s.findInPlay(a.targetInstanceId);
       if (atk == null || tgt == null) continue;
+      if (s.canBlock(atk.$2, catalog) &&
+          (keepsBlockers ??= bot._holdsBack(s, seat))) {
+        continue;
+      }
       final atkP = s.effectivePower(seat, atk.$2, catalog);
       final tgtP = s.effectivePower(seat.opponent, tgt.$2, catalog);
       if (atkP < tgtP) continue;

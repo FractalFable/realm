@@ -405,13 +405,22 @@ class PlanningBot {
 
   /// [chooseAction], with what the bot thinks of the other moves.
   PlannedMove decide(GameState state, PlayerSeat seat) {
-    final legal = _engine.legalActions(state, seat);
+    final legal = _policy.withoutWaste(
+      _engine.legalActions(state, seat),
+      state,
+      seat,
+    );
     if (legal.length == 1) {
       return PlannedMove([legal.first], const [0]);
     }
     final usual = _policy.chooseFrom(legal, state, seat);
     if (state.pendingPrompt is ChooseTurnOrderPrompt) {
       return PlannedMove([usual], const [0]);
+    }
+    if (state.pendingPrompt == null && state.battle == null) {
+      if (_policy.chooseLethal(state, seat, legal) case final move?) {
+        return PlannedMove([move], const [0]);
+      }
     }
     final distinct = distinctMoves(state, seat, legal, usual);
     final (moves, hunches) = _sense == null
