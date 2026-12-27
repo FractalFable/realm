@@ -101,6 +101,21 @@
       ]
     },
     {
+      "name": "match_log_of_a_player",
+      "args": [
+        "--path",
+        "/play/solo?seed=42",
+        "--tap",
+        "corsair_go_first",
+        "--tap",
+        "corsair_keep_hand",
+        "--tap",
+        "corsair_combat_log",
+        "--expect",
+        "You kept the opening hand"
+      ]
+    },
+    {
       "name": "prompt_banner_steps",
       "args": [
         "--path",

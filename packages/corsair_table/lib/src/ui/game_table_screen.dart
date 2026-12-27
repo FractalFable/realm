@@ -421,6 +421,13 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   int? _lastPromptSequence;
   bool _actionLogOpen = false;
 
+  /// Whether the log is beside the table, where there is room for that.
+  bool _actionLogDocked = false;
+
+  /// From this size on, the log goes beside the table instead of above it.
+  static const _dockedLogMinSize = Size(1180, 560);
+  static const _dockedLogWidth = 320.0;
+
   @override
   void didUpdateWidget(covariant _ActivePlaymat oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -463,183 +470,218 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     return RealmPage(
       child: SafeArea(
         child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isCompact = constraints.maxWidth < 600;
-            final metrics = TableMetrics.fit(
-              constraints.biggest,
-              textScale: MediaQuery.textScalerOf(context).scale(10) / 10,
-              places: TableMetrics.placesFor(
-                allowed: catalog.rules.maxCharacters,
-              ),
-            );
-            final boards = [
-              _BoardZoneSection(
-                active: active,
-                board: active.topBoard,
-                handle: active.topHandle,
-                catalog: catalog,
-                compact: isCompact,
-                metrics: metrics,
-                isBottom: false,
-                pendingMultiTargets: _pendingMultiTargets,
-                onBoardTap: _handleBoardCardTap,
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Column(
-                  crossAxisAlignment: .stretch,
-                  spacing: 6,
-                  children: [
-                    _CenterBattlefieldBanner(
-                      active: active,
-                      catalog: catalog,
-                      compact: isCompact,
-                      pendingMultiTargets: _pendingMultiTargets,
-                      onToggleMultiTarget: _toggleMultiTarget,
-                      onConfirmMultiTargets: _confirmMultiTargets,
-                    ),
-                    if (active.projectedState.pendingTriggers.isNotEmpty)
-                      _PendingTriggerQueueTray(
-                        active: active,
-                        catalog: catalog,
-                        compact: isCompact,
-                      ),
-                  ],
-                ),
-              ),
-              _BoardZoneSection(
-                active: active,
-                board: active.bottomBoard,
-                handle: active.bottomHandle,
-                catalog: catalog,
-                compact: isCompact,
-                metrics: metrics,
-                isBottom: true,
-                pendingMultiTargets: _pendingMultiTargets,
-                onBoardTap: _handleBoardCardTap,
-              ),
-            ];
-            final table = Column(
+          builder: (context, page) {
+            final table = _buildTable(context);
+            final docks = _canDockLog(page.biggest);
+            return Row(
               crossAxisAlignment: .stretch,
               children: [
-                _TopBar(
-                  active: active,
-                  catalog: catalog,
-                  compact: isCompact,
-                  onBack: widget.onBack,
-                  nowMs: widget.nowMs,
-                  onToggleActionLog: () => unawaited(_toggleActionLog()),
-                ),
-                if (isCompact)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: _PlayerLine(
-                      active: active,
-                      board: active.topBoard,
-                      handle: active.topHandle,
-                      words: catalog.words,
-                      compact: true,
-                    ),
-                  ),
-                if (active.reconnecting) const _ReconnectingBanner(),
-                if (active.errorBanner case final banner?)
-                  _ErrorBanner(
-                    message: banner,
-                    onDismiss: context.read<TableCubit>().clearErrorBanner,
-                  ),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, box) => SingleChildScrollView(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: box.maxHeight),
-                        child: Column(
-                          crossAxisAlignment: .stretch,
-                          mainAxisAlignment: .spaceBetween,
-                          children: boards,
+                Expanded(child: table),
+                if (docks && _actionLogDocked)
+                  SizedBox(
+                    width: _dockedLogWidth,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: context.colors.surface),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: ActionLogSheet(
+                          entries: active.projectedState.log,
+                          p1Handle: active.p1Handle,
+                          p2Handle: active.p2Handle,
+                          viewerSeat: active.projectedState.viewer.seat,
+                          words: catalog.words,
+                          onClose: () =>
+                              setState(() => _actionLogDocked = false),
                         ),
                       ),
                     ),
                   ),
-                ),
-                // Without a hand to show, nothing else names this player.
-                if (active.mode == .replay ||
-                    active.bottomBoard.visibleHand == null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: _PlayerLine(
-                      active: active,
-                      board: active.bottomBoard,
-                      handle: active.bottomHandle,
-                      words: catalog.words,
-                      compact: isCompact,
-                    ),
-                  ),
-                if (active.mode == .replay)
-                  // On a phone on its side, half of the room is for the table.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(context).height / 2,
-                    ),
-                    child: SingleChildScrollView(
-                      child: _ReplayDock(
-                        active: active,
-                        catalog: catalog,
-                        compact: isCompact,
-                      ),
-                    ),
-                  )
-                else
-                  _PlayerHandAndControlsDock(
-                    active: active,
-                    catalog: catalog,
-                    compact: isCompact,
-                    metrics: metrics,
-                  ),
               ],
-            );
-            final hasHandCard = active.selectedHandInstanceId != null;
-            // The size that counts below is that of the table.
-            return MediaQuery(
-              data: MediaQuery.of(context).copyWith(size: constraints.biggest),
-              child: CardPreviewHost(
-                child:
-                    !isCompact && !TableMetrics.isShort(constraints.maxHeight)
-                    ? table
-                    : Stack(
-                        children: [
-                          table,
-                          // A card of the hand has no target on the board, so its
-                          // text is over the board below. The buttons for a card
-                          // on the board are over the hand, away from all targets.
-                          Positioned(
-                            left: 6,
-                            right: 6,
-                            bottom:
-                                (isCompact ? 60 : 8) +
-                                (hasHandCard ? metrics.handCardHeight + 8 : 0),
-                            child: Align(
-                              // The buttons of a wide table are on the right.
-                              alignment: isCompact || hasHandCard
-                                  ? .bottomRight
-                                  : .bottomCenter,
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 440,
-                                ),
-                                child: _SelectionTray(
-                                  active: active,
-                                  catalog: catalog,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
             );
           },
         ),
       ),
+    );
+  }
+
+  static bool _canDockLog(Size page) =>
+      page.width >= _dockedLogMinSize.width &&
+      page.height >= _dockedLogMinSize.height;
+
+  Widget _buildTable(BuildContext context) {
+    final active = widget.active;
+    final catalog = widget.catalog;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompact = constraints.maxWidth < 600;
+        final metrics = TableMetrics.fit(
+          constraints.biggest,
+          textScale: MediaQuery.textScalerOf(context).scale(10) / 10,
+          places: TableMetrics.placesFor(allowed: catalog.rules.maxCharacters),
+        );
+        final boards = [
+          _BoardZoneSection(
+            active: active,
+            board: active.topBoard,
+            handle: active.topHandle,
+            catalog: catalog,
+            compact: isCompact,
+            metrics: metrics,
+            isBottom: false,
+            pendingMultiTargets: _pendingMultiTargets,
+            onBoardTap: _handleBoardCardTap,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Column(
+              crossAxisAlignment: .stretch,
+              spacing: 6,
+              children: [
+                _CenterBattlefieldBanner(
+                  active: active,
+                  catalog: catalog,
+                  compact: isCompact,
+                  pendingMultiTargets: _pendingMultiTargets,
+                  onToggleMultiTarget: _toggleMultiTarget,
+                  onConfirmMultiTargets: _confirmMultiTargets,
+                ),
+                if (active.projectedState.pendingTriggers.isNotEmpty)
+                  _PendingTriggerQueueTray(
+                    active: active,
+                    catalog: catalog,
+                    compact: isCompact,
+                  ),
+              ],
+            ),
+          ),
+          _BoardZoneSection(
+            active: active,
+            board: active.bottomBoard,
+            handle: active.bottomHandle,
+            catalog: catalog,
+            compact: isCompact,
+            metrics: metrics,
+            isBottom: true,
+            pendingMultiTargets: _pendingMultiTargets,
+            onBoardTap: _handleBoardCardTap,
+          ),
+        ];
+        final table = Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            _TopBar(
+              active: active,
+              catalog: catalog,
+              compact: isCompact,
+              onBack: widget.onBack,
+              nowMs: widget.nowMs,
+              onToggleActionLog: () => unawaited(_toggleActionLog()),
+            ),
+            if (isCompact)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: _PlayerLine(
+                  active: active,
+                  board: active.topBoard,
+                  handle: active.topHandle,
+                  words: catalog.words,
+                  compact: true,
+                ),
+              ),
+            if (active.reconnecting) const _ReconnectingBanner(),
+            if (active.errorBanner case final banner?)
+              _ErrorBanner(
+                message: banner,
+                onDismiss: context.read<TableCubit>().clearErrorBanner,
+              ),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: box.maxHeight),
+                    child: Column(
+                      crossAxisAlignment: .stretch,
+                      mainAxisAlignment: .spaceBetween,
+                      children: boards,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // Without a hand to show, nothing else names this player.
+            if (active.mode == .replay ||
+                active.bottomBoard.visibleHand == null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: _PlayerLine(
+                  active: active,
+                  board: active.bottomBoard,
+                  handle: active.bottomHandle,
+                  words: catalog.words,
+                  compact: isCompact,
+                ),
+              ),
+            if (active.mode == .replay)
+              // On a phone on its side, half of the room is for the table.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height / 2,
+                ),
+                child: SingleChildScrollView(
+                  child: _ReplayDock(
+                    active: active,
+                    catalog: catalog,
+                    compact: isCompact,
+                  ),
+                ),
+              )
+            else
+              _PlayerHandAndControlsDock(
+                active: active,
+                catalog: catalog,
+                compact: isCompact,
+                metrics: metrics,
+              ),
+          ],
+        );
+        final hasHandCard = active.selectedHandInstanceId != null;
+        // The size that counts below is that of the table.
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(size: constraints.biggest),
+          child: CardPreviewHost(
+            child: !isCompact && !TableMetrics.isShort(constraints.maxHeight)
+                ? table
+                : Stack(
+                    children: [
+                      table,
+                      // A card of the hand has no target on the board, so its
+                      // text is over the board below. The buttons for a card
+                      // on the board are over the hand, away from all targets.
+                      Positioned(
+                        left: 6,
+                        right: 6,
+                        bottom:
+                            (isCompact ? 60 : 8) +
+                            (hasHandCard ? metrics.handCardHeight + 8 : 0),
+                        child: Align(
+                          // The buttons of a wide table are on the right.
+                          alignment: isCompact || hasHandCard
+                              ? .bottomRight
+                              : .bottomCenter,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 440),
+                            child: _SelectionTray(
+                              active: active,
+                              catalog: catalog,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        );
+      },
     );
   }
 
@@ -688,6 +730,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   }
 
   Future<void> _toggleActionLog() async {
+    if (context.size case final size? when _canDockLog(size)) {
+      setState(() => _actionLogDocked = !_actionLogDocked);
+      return;
+    }
     if (_actionLogOpen) return;
     _actionLogOpen = true;
     try {
@@ -699,6 +745,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         p2Handle: active.p2Handle,
         viewerSeat: active.projectedState.viewer.seat,
         words: widget.catalog.words,
+        updates: context
+            .read<TableCubit>()
+            .stream
+            .where((state) => state is TableActive)
+            .map((state) => (state as TableActive).projectedState.log),
       );
     } finally {
       _actionLogOpen = false;

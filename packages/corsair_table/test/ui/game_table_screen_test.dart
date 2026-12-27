@@ -107,7 +107,8 @@ void main() {
 
       // End Turn 1 -> Goldfish passes Turn 2 -> Turn 3 starts!
       await tapKey(tester, 'corsair_end_turn');
-      expect(find.text('Turn 3'), findsOneWidget);
+      // In the bar, and in the log beside the table.
+      expect(find.text('Turn 3'), findsNWidgets(2));
     },
   );
 
