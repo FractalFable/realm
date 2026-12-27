@@ -56,15 +56,25 @@ void main() {
         color: color,
       );
       expect(_key('corsair_action_log_sheet'), findsNothing);
-      final button = tester.getCenter(_key('corsair_combat_log'));
       await tester.tap(_key('corsair_combat_log'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(_key('corsair_action_log_sheet'), findsOneWidget);
       // The table made room, and nothing is over it.
+      final sheet = tester.getRect(_key('corsair_action_log_sheet'));
+      for (final life in _key('corsair_life_column').evaluate()) {
+        expect(
+          tester.getRect(find.byWidget(life.widget)).overlaps(sheet),
+          isFalse,
+        );
+      }
       expect(
-        tester.getCenter(_key('corsair_combat_log')).dx,
-        lessThan(button.dx - 300),
+        tester.getRect(_key('corsair_trash_p1')).right,
+        lessThanOrEqualTo(sheet.left),
+      );
+      expect(
+        tester.getRect(_key('corsair_end_turn')).left,
+        greaterThanOrEqualTo(sheet.right),
       );
 
       await answerPrompt(cubit);

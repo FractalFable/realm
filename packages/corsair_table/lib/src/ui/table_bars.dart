@@ -1,0 +1,1403 @@
+part of 'game_table_screen.dart';
+
+/// What goes on, and what the viewer can do about it. The column beside the
+/// table and the bar of a phone show the same.
+@immutable
+class const _Status({
+  required final String title,
+  final Key? key,
+
+  /// How many of how many cards are chosen.
+  final String? count,
+
+  /// Why something is not possible, or what a card says.
+  final String? note,
+
+  /// Turn and phase, where the title does not say enough.
+  final String? turn,
+
+  /// The numbers of a battle, instead of the title.
+  final (int attacker, int defender)? powers,
+  final List<Widget> badges = const [],
+  final List<Widget> buttons = const [],
+  final _Tone tone = .quiet,
+});
+
+enum _Tone {
+  quiet,
+  own,
+  asked,
+  battle,
+  over;
+
+  (Color background, Color foreground) colorsIn(BuildContext context) {
+    final colors = context.colors;
+    return switch (this) {
+      .quiet => (colors.sunken, colors.ink),
+      .own || .over => (colors.brandSoft, colors.onBrandSoft),
+      .asked => (colors.emberSoft, colors.onEmberSoft),
+      .battle => (colors.dangerSoft, colors.onDangerSoft),
+    };
+  }
+}
+
+/// A button that sends [action].
+Widget _actionButton(
+  BuildContext context, {
+  required String id,
+  required String label,
+  required GameAction action,
+  bool isMain = true,
+}) {
+  void send() => unawaited(context.read<TableCubit>().submitAction(action));
+  return Semantics(
+    identifier: id,
+    child: isMain
+        ? RealmButton(key: ValueKey(id), onPressed: send, child: Text(label))
+        : RealmButton.outline(
+            key: ValueKey(id),
+            onPressed: send,
+            child: Text(label),
+          ),
+  );
+}
+
+/// What [active] is about right now. With [onPanel], the panel over the table
+/// has the question of a card and its buttons.
+_Status _statusOf(
+  BuildContext context, {
+  required TableActive active,
+  required CardCatalog catalog,
+  required List<String> chosen,
+  required VoidCallback onConfirm,
+  required VoidCallback? onCancelRoom,
+  required bool onPanel,
+}) {
+  final projected = active.projectedState;
+  final words = catalog.words;
+  final turn =
+      'Turn ${projected.turnNumber} · ${_phaseLabel(projected, catalog)}';
+  if (projected.isGameOver) return _gameOverStatus(context, active, catalog);
+
+  if (projected.pendingPrompt case final prompt?) {
+    final asked = _askedOf(active);
+    if (asked == null) {
+      return _Status(
+        key: const ValueKey('corsair_waiting_prompt_banner'),
+        title: 'Waiting for ${active.handleOf(prompt.player)}',
+        turn: turn,
+      );
+    }
+    final (title, buttons) = _questionOf(context, active, catalog, asked);
+    const key = ValueKey('corsair_prompt_banner');
+    if (onPanel) return _Status(key: key, title: title, tone: .asked);
+    if (asked case SelectTargetsPrompt(
+      :final minTargets,
+      :final maxTargets,
+      :final pendingEffect,
+    )) {
+      final needed = minTargets == maxTargets
+          ? '$minTargets'
+          : 'up to $maxTargets';
+      final together = togetherLabel(pendingEffect).trim();
+      return _Status(
+        key: key,
+        title: title,
+        count: maxTargets > 1 ? '${chosen.length} / $needed' : null,
+        note: together.isEmpty ? null : together,
+        tone: .asked,
+        buttons: [
+          ...buttons,
+          if (minTargets == 0) const _SkipTargetsButton(),
+          if (maxTargets > 1)
+            Semantics(
+              identifier: 'corsair_confirm_targets',
+              child: RealmButton(
+                key: const ValueKey('corsair_confirm_targets'),
+                onPressed: chosen.length >= minTargets && chosen.isNotEmpty
+                    ? onConfirm
+                    : null,
+                child: const Text('Confirm'),
+              ),
+            ),
+        ],
+      );
+    }
+    return _Status(key: key, title: title, tone: .asked, buttons: buttons);
+  }
+
+  if (onCancelRoom != null) {
+    return _Status(
+      key: const ValueKey('corsair_room_banner'),
+      title: 'Which ${words.character} makes room?',
+      tone: .asked,
+      buttons: [
+        Semantics(
+          identifier: 'corsair_cancel_room',
+          child: RealmButton.outline(
+            key: const ValueKey('corsair_cancel_room'),
+            onPressed: onCancelRoom,
+            child: const Text('Cancel'),
+          ),
+        ),
+      ],
+    );
+  }
+  if (projected.battle case final battle?) {
+    return _battleStatus(context, active, catalog, battle, turn);
+  }
+  if (active.mode != .replay) {
+    if (active.attachingEnergy) {
+      return _Status(title: '+1 ${words.energy}: tap a card', tone: .asked);
+    }
+    if (active.selectedAttackerInstanceId case final id?) {
+      if (projected.findInPlay(id) case (final owner, final card)) {
+        return _selectedStatus(active, catalog, owner, card);
+      }
+    }
+  }
+  final mine = projected.viewer.seat == projected.activePlayer;
+  return _Status(
+    key: const ValueKey('corsair_turn_status'),
+    title: mine
+        ? 'Your turn'
+        : "${active.handleOf(projected.activePlayer)}'s turn",
+    turn: turn,
+    tone: mine ? .own : .quiet,
+    badges: [
+      if (projected.nextTurnOf != null)
+        Text(
+          'Extra turn next',
+          key: const ValueKey('corsair_extra_turn'),
+          style: context.texts.tiny.copyWith(
+            color: (mine ? _Tone.own : _Tone.quiet).colorsIn(context).$2,
+            fontWeight: .w700,
+          ),
+        ),
+    ],
+  );
+}
+
+/// A question in a few words, and the buttons that answer it.
+(String title, List<Widget> buttons) _questionOf(
+  BuildContext context,
+  TableActive active,
+  CardCatalog catalog,
+  PendingPrompt prompt,
+) {
+  final words = catalog.words;
+  switch (prompt) {
+    case ChooseTurnOrderPrompt():
+      return (
+        'You won the roll',
+        [
+          _actionButton(
+            context,
+            id: 'corsair_go_second',
+            label: 'Go Second',
+            action: const ChooseTurnOrderAction(goFirst: false),
+            isMain: false,
+          ),
+          _actionButton(
+            context,
+            id: 'corsair_go_first',
+            label: 'Go First',
+            action: const ChooseTurnOrderAction(goFirst: true),
+          ),
+        ],
+      );
+    case MulliganPrompt():
+      return (
+        'Opening Hand',
+        [
+          _actionButton(
+            context,
+            id: 'corsair_mulligan',
+            label: 'Mulligan',
+            action: const MulliganAction(keepHand: false),
+            isMain: false,
+          ),
+          _actionButton(
+            context,
+            id: 'corsair_keep_hand',
+            label: 'Keep Hand',
+            action: const MulliganAction(keepHand: true),
+          ),
+        ],
+      );
+    case ConfirmAbilityPrompt(:final trigger):
+      final card = catalog.require(trigger.sourceCardId).nameWithId;
+      final saved = switch (trigger.saves) {
+        final id? => active.projectedState.findInPlay(id)?.$2,
+        null => null,
+      };
+      return (
+        saved == null
+            ? 'Use the ability of $card?'
+            : 'Use the ability of $card to keep '
+                  '${catalog.require(saved.cardId).nameWithId} in play?',
+        [
+          _actionButton(
+            context,
+            id: 'corsair_skip_ability',
+            label: 'Skip',
+            action: const ConfirmAbilityAction(use: false),
+            isMain: false,
+          ),
+          _actionButton(
+            context,
+            id: 'corsair_use_ability',
+            label: 'Use It',
+            action: const ConfirmAbilityAction(use: true),
+          ),
+        ],
+      );
+    case ChooseOptionPrompt(:final labels, :final sourceInstanceId):
+      final card = _cardIn(active.projectedState, sourceInstanceId);
+      return (
+        card == null
+            ? 'Choose One'
+            : '${catalog.require(card.cardId).nameWithId}: Choose One',
+        [
+          for (final (index, label) in labels.indexed)
+            _actionButton(
+              context,
+              id: 'corsair_option_$index',
+              label: label,
+              action: ChooseOptionAction(index),
+              isMain: false,
+            ),
+        ],
+      );
+    case LifeTriggerPrompt():
+      return (
+        '${words.life} [${words.trigger}]',
+        [
+          _actionButton(
+            context,
+            id: 'corsair_add_to_hand',
+            label: 'Add to Hand',
+            action: const ResolveLifeTriggerAction(activateTrigger: false),
+            isMain: false,
+          ),
+          _actionButton(
+            context,
+            id: 'corsair_activate_trigger',
+            label: 'Activate [${words.trigger}]',
+            action: const ResolveLifeTriggerAction(activateTrigger: true),
+          ),
+        ],
+      );
+    case SelectTargetsPrompt(:final candidateInstanceIds, :final pendingEffect):
+      return (
+        targetTitle(pendingEffect, words: words),
+        [
+          for (final id in const [
+            ReturnEnergyEffect.active,
+            ReturnEnergyEffect.rested,
+          ])
+            if (candidateInstanceIds.contains(id))
+              _EnergyChoice(id: id, label: words.energy),
+        ],
+      );
+    case ArrangeCardsPrompt() || SelectFromRevealedPrompt():
+      return ('Your choice', const []);
+  }
+}
+
+/// A token of Energy that can be chosen, because it is no card.
+class const _EnergyChoice({
+  required final String id,
+  required final String label,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final isActive = id == ReturnEnergyEffect.active;
+    return RealmPressable(
+      key: ValueKey('corsair_target_$id'),
+      corners: BorderRadius.circular(24),
+      onPressed: () => unawaited(
+        context.read<TableCubit>().submitAction(
+          SelectTargetsAction(targetInstanceIds: [id]),
+        ),
+      ),
+      child: Semantics(
+        label: '${isActive ? 'Active' : 'Rested'} $label',
+        child: SizedBox.square(
+          dimension: 48,
+          child: Center(child: EnergyToken(active: isActive, size: 38)),
+        ),
+      ),
+    );
+  }
+}
+
+/// A chosen card on the board: what it is about to do, or why it cannot.
+_Status _selectedStatus(
+  TableActive active,
+  CardCatalog catalog,
+  PlayerSeat owner,
+  CardInstance card,
+) {
+  final name = catalog.require(card.cardId).nameWithId;
+  final canAttack = _resolveHints(
+    active,
+    catalog,
+  ).attackTargetsByAttacker.containsKey(card.instanceId);
+  return _Status(
+    key: const ValueKey('corsair_selected_status'),
+    title: canAttack ? 'Attack with $name' : name,
+    note: canAttack ? null : _whyNot(active, catalog, owner, card),
+    tone: .own,
+  );
+}
+
+/// Why a chosen card of the board can do nothing, or `null` if it has an
+/// ability that can be used.
+String? _whyNot(
+  TableActive active,
+  CardCatalog catalog,
+  PlayerSeat owner,
+  CardInstance card,
+) {
+  final def = catalog.require(card.cardId);
+  final abilities = def.abilitiesFor(.activateMain);
+  if (abilities.isEmpty || owner != active.bottomSeat) {
+    return def.type == .stage ? 'No ability to activate' : 'Cannot attack now';
+  }
+  if (!active.allows(.activate, catalog)) return 'Not in this phase';
+  final engine = GameEngine(catalog);
+  final view = active.projectedState;
+  String? problem;
+  for (final ability in abilities) {
+    final refusal = engine.whyNotActivate(view, owner, card, ability);
+    final reason = refusal == null
+        ? wastedReason(ability, view, owner, card, catalog)
+        : refusal.message.replaceAll('Energy', catalog.words.energy);
+    if (reason == null) return null;
+    problem ??= reason;
+  }
+  return problem;
+}
+
+_Status _gameOverStatus(
+  BuildContext context,
+  TableActive active,
+  CardCatalog catalog,
+) {
+  final projected = active.projectedState;
+  final winner = switch (projected.winner) {
+    null => 'Draw',
+    final seat => 'Winner: ${active.handleOf(seat)}',
+  };
+  final reason = switch (projected.endReason) {
+    .zeroLifeDamage => 'Zero ${catalog.words.life} Damage',
+    .deckOut => 'Deck Out',
+    .concede => 'Conceded',
+    .disconnectForfeit => 'Disconnect Forfeit',
+    null => 'Match Ended',
+  };
+  final cubit = context.read<TableCubit>();
+  final hasLocalReplay =
+      (active.mode == .soloBot || active.mode == .goldfish) &&
+      cubit.buildLocalReplay() != null;
+  return _Status(
+    key: const ValueKey('corsair_game_over_banner'),
+    title: '$winner ($reason)',
+    tone: .over,
+    buttons: [
+      if (hasLocalReplay) ...[
+        Semantics(
+          identifier: 'corsair_copy_local_replay',
+          child: RealmButton.outline(
+            key: const ValueKey('corsair_copy_local_replay'),
+            onPressed: () => unawaited(_copyLocalReplayJson(context, cubit)),
+            icon: const Icon(RealmIcons.copy),
+            child: const Text('Copy Replay'),
+          ),
+        ),
+        Semantics(
+          identifier: 'corsair_watch_local_replay',
+          child: RealmButton(
+            key: const ValueKey('corsair_watch_local_replay'),
+            onPressed: () {
+              RealmToasts.of(context).clear();
+              unawaited(cubit.openLocalReplay());
+            },
+            icon: const Icon(RealmIcons.arrowCounterClockwise),
+            child: const Text('Watch Replay'),
+          ),
+        ),
+      ],
+    ],
+  );
+}
+
+_Status _battleStatus(
+  BuildContext context,
+  TableActive active,
+  CardCatalog catalog,
+  ActiveBattle battle,
+  String turn,
+) {
+  final colors = context.colors;
+  final projected = active.projectedState;
+  final words = catalog.words;
+  final attacker = projected.findInPlay(battle.attackerInstanceId);
+  final target = projected.findInPlay(battle.targetInstanceId);
+  int powerOf((PlayerSeat, CardInstance)? found) =>
+      found == null ? 0 : projected.effectivePower(found.$1, found.$2, catalog);
+  String nameOf((PlayerSeat, CardInstance)? found, String otherwise) =>
+      found == null ? otherwise : catalog.require(found.$2.cardId).nameWithId;
+  final attackerPower = powerOf(attacker);
+  final defenderPower = powerOf(target);
+  final keywords = {
+    if (attacker != null) ...[
+      ...catalog.require(attacker.$2.cardId).keywords,
+      ...projected.grantedKeywords(attacker.$2, catalog),
+    ],
+  };
+  final rules = catalog.rules;
+  final hits = keywords.contains(CardKeyword.doubleAttack) ? 2 : 1;
+  final isLethal =
+      target != null &&
+      catalog.require(target.$2.cardId).type == .leader &&
+      projected.boardOf(battle.defenderSeat).life.length <=
+          (rules.lifeLoss == .atZero ? hits : 0);
+  final gap = attackerPower - defenderPower;
+  final isDefending = rules.tieHits ? gap < 0 : gap <= 0;
+  // Counters come in thousands in games whose power does, too.
+  final needed = !rules.tieHits
+      ? gap
+      : gap % 1000 == 0 && attackerPower >= 1000
+      ? gap + 1000
+      : gap + 1;
+  return _Status(
+    key: const ValueKey('corsair_battle_banner'),
+    title:
+        '${nameOf(attacker, 'Attacker')}, $attackerPower power vs '
+        '${nameOf(target, 'Defender')}, $defenderPower power',
+    powers: (attackerPower, defenderPower),
+    turn: turn,
+    tone: .battle,
+    badges: [
+      if (attacker != null && target != null)
+        _HeaderBadge(
+          key: const ValueKey('corsair_battle_outcome_badge'),
+          label: isDefending
+              ? 'Defending (+${-gap})'
+              : 'Need +$needed to defend',
+          background: isDefending ? colors.leafSoft : colors.emberSoft,
+          foreground: isDefending ? colors.onLeafSoft : colors.onEmberSoft,
+        ),
+      if (isLethal)
+        _HeaderBadge(
+          key: const ValueKey('corsair_battle_lethal_badge'),
+          label: 'LETHAL',
+          background: colors.danger,
+          foreground: colors.onDanger,
+        ),
+      if (battle.counterPowerBonus > 0)
+        _HeaderBadge(
+          key: const ValueKey('corsair_battle_counter_badge'),
+          label: '+${battle.counterPowerBonus} ${words.counter}',
+          background: colors.emberSoft,
+          foreground: colors.onEmberSoft,
+        ),
+      for (final keyword in const <CardKeyword>[
+        .doubleAttack,
+        .banish,
+        .evasive,
+      ])
+        if (keywords.contains(keyword))
+          _HeaderBadge(
+            key: ValueKey('corsair_battle_kw_${keyword.name}'),
+            label: cardKeywordLabel(keyword, words),
+            background: colors.brandSoft,
+            foreground: colors.onBrandSoft,
+          ),
+    ],
+    buttons: [
+      if (active.isViewerDefending && battle.step == .block)
+        _actionButton(
+          context,
+          id: 'corsair_no_block',
+          label: 'No Block',
+          action: const DeclareBlockerAction(),
+        )
+      else if (active.isViewerDefending && battle.step == .counter)
+        _actionButton(
+          context,
+          id: 'corsair_pass_counter',
+          label: 'Pass ${words.counter}',
+          action: const PassCounterStepAction(),
+        ),
+    ],
+  );
+}
+
+String _phaseLabel(ProjectedGameState state, CardCatalog catalog) {
+  final GameRules(:turn, :attack) = catalog.rules;
+  if (state.battle case final battle?) {
+    String nameOf(RulesAction action, String otherwise) =>
+        attack.phases.values
+            .where((phase) => phase.actions.contains(action))
+            .firstOrNull
+            ?.name ??
+        otherwise;
+    return switch (battle.step) {
+      .attack => 'Attack',
+      .block => nameOf(.block, 'Block'),
+      .counter => nameOf(.counter, catalog.words.counter),
+      .damage => 'Damage',
+    };
+  }
+  // The built-in game calls the phase what the pack calls Energy.
+  if (turn != GameRules.builtIn.turn || state.phase == .main) {
+    if (state.turnPhase(catalog.rules) case final phase?) return phase.name;
+  }
+  return switch (state.phase) {
+    .chooseTurnOrder => 'Turn Order',
+    .mulligan => 'Mulligan',
+    .refresh => 'Refresh',
+    .draw => 'Draw',
+    .energy => catalog.words.energy,
+    .main => 'Main',
+    .end => 'End',
+    .gameOver => 'Game Over',
+  };
+}
+
+/// Two powers, large, with a sword between them.
+class const _Powers({
+  required final int attacker,
+  required final int defender,
+  required final String label,
+  required final TextStyle style,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    liveRegion: true,
+    excludeSemantics: true,
+    child: FittedBox(
+      fit: .scaleDown,
+      child: Row(
+        mainAxisSize: .min,
+        spacing: 8,
+        children: [
+          Text('$attacker', style: style),
+          Icon(RealmIcons.sword, size: style.fontSize, color: style.color),
+          Text('$defender', style: style),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The buttons that are there all the time: a token of Energy for a card, or
+/// skipping the steps of the bot, and the end of the turn.
+class const _TurnButtons({
+  required final TableActive active,
+  required final CardCatalog catalog,
+
+  /// Below each other, as wide as the column.
+  final bool stacked = false,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<TableCubit>();
+    final words = catalog.words;
+    final canAttach =
+        active.allows(.attach, catalog) && active.bottomBoard.activeEnergy > 0;
+    final plusOne = RealmButton.outline(
+      key: const ValueKey('corsair_attach_energy'),
+      onPressed: canAttach ? cubit.toggleAttachEnergyMode : null,
+      child: Text('+1 ${words.energy}'),
+    );
+    final attach = !active.opponentActing && !catalog.rules.uses(.attach)
+        ? null
+        : Semantics(
+            identifier: active.opponentActing
+                ? 'corsair_skip_opponent'
+                : 'corsair_attach_energy',
+            // Not in the place of End Turn, which a late tap would then press.
+            child: active.opponentActing
+                ? RealmButton.soft(
+                    key: const ValueKey('corsair_skip_opponent'),
+                    onPressed: cubit.skipOpponentSteps,
+                    child: const Text('Skip'),
+                  )
+                : active.attachingEnergy
+                ? RealmButton.soft(
+                    key: const ValueKey('corsair_attach_energy'),
+                    onPressed: cubit.toggleAttachEnergyMode,
+                    child: const Text('Cancel'),
+                  )
+                : canAttach
+                ? Draggable<TableDragPayload>(
+                    data: const EnergyTokenDrag(),
+                    feedback: RealmTag(
+                      tone: .brand,
+                      child: Text('+1 ${words.energy}'),
+                    ),
+                    child: plusOne,
+                  )
+                : plusOne,
+          );
+    final endTurn = Semantics(
+      identifier: 'corsair_end_turn',
+      child: RealmButton(
+        key: const ValueKey('corsair_end_turn'),
+        onPressed: active.isViewerMainPhase
+            ? () => unawaited(cubit.endTurn())
+            : null,
+        child: Text(_endLabel(active, catalog)),
+      ),
+    );
+    return stacked
+        ? Column(
+            crossAxisAlignment: .stretch,
+            spacing: 6,
+            children: [?attach, endTurn],
+          )
+        : FittedBox(
+            fit: .scaleDown,
+            child: Row(spacing: 6, children: [?attach, endTurn]),
+          );
+  }
+}
+
+/// Whether the viewer sits at the table and it is not a recording.
+bool _isSeated(TableActive active) =>
+    active.mode != .replay && active.projectedState.viewer.seat != null;
+
+/// The icons of the table: what is needed in a match, and a menu with the rest.
+class const _TableIcons({
+  required final TableActive active,
+  required final CardCatalog catalog,
+  required final VoidCallback onToggleActionLog,
+  required final CardSort handSort,
+
+  /// Whether there may be a keyboard.
+  required final bool hasShortcuts,
+
+  /// Sorts the hand. Without it, a button beside the hand does that.
+  final ValueChanged<CardSort>? onSortHand,
+}) {
+  List<Widget> build(BuildContext context) {
+    final cubit = context.read<TableCubit>();
+    return [
+      if (active.hasReactions)
+        ReactionButton(
+          onSelected: active.reconnecting || active.emoteCoolingDown
+              ? null
+              : (emote) => unawaited(cubit.sendEmote(emote)),
+        ),
+      Semantics(
+        identifier: 'corsair_combat_log',
+        child: RealmIconButton(
+          key: const ValueKey('corsair_combat_log'),
+          tooltip: 'Action Log',
+          icon: const Icon(RealmIcons.receipt),
+          onPressed: onToggleActionLog,
+        ),
+      ),
+      if (_menu(context, cubit) case final options when options.isNotEmpty)
+        Semantics(
+          identifier: 'corsair_table_menu',
+          child: RealmMenuButton<VoidCallback>(
+            key: const ValueKey('corsair_table_menu'),
+            tooltip: 'More',
+            onSelected: (run) => run(),
+            options: options,
+          ),
+        ),
+    ];
+  }
+
+  List<RealmOption<VoidCallback>> _menu(
+    BuildContext context,
+    TableCubit cubit,
+  ) {
+    RealmOption<VoidCallback> option(
+      String id,
+      String label,
+      VoidCallback run, {
+      IconData? icon,
+    }) => RealmOption(
+      key: ValueKey(id),
+      identifier: id,
+      value: run,
+      icon: icon == null ? null : Icon(icon),
+      child: Text(label),
+    );
+    return [
+      if (onSortHand case final onSort? when _isSeated(active))
+        for (final sort in CardSort.values)
+          option(
+            'corsair_hand_sort_${sort.name}',
+            'Hand: ${sort.labelIn(catalog.words, unsorted: 'As drawn')}',
+            () => onSort(sort),
+            icon: sort == handSort ? RealmIcons.check : RealmIcons.arrowsDownUp,
+          ),
+      if (active.mode == .online)
+        option(
+          'corsair_mute_emotes_button',
+          active.emotesMuted ? 'Show reactions' : 'Hide reactions',
+          cubit.toggleMuteEmotes,
+        ),
+      if (hasShortcuts)
+        option(
+          'corsair_shortcuts_help',
+          'Keyboard shortcuts',
+          () => unawaited(showShortcutsHelpDialog(context, catalog: catalog)),
+        ),
+      if (active.mode != .replay)
+        option(
+          'corsair_report_problem',
+          'Report a problem',
+          () => unawaited(showReportProblemDialog(context, cubit: cubit)),
+        ),
+      if (active.isPlaying)
+        option('corsair_concede', 'Concede', () async {
+          if (await confirmConcedeDialog(context)) await cubit.concede();
+        }),
+    ];
+  }
+}
+
+Widget? _backButton(VoidCallback? onBack) => onBack == null
+    ? null
+    : Semantics(
+        identifier: 'corsair_back',
+        child: RealmIconButton(
+          key: const ValueKey('corsair_back'),
+          tooltip: 'Back',
+          icon: const Icon(RealmIcons.arrowLeft),
+          onPressed: onBack,
+        ),
+      );
+
+/// Says that the opponent is gone, and for how long they may be.
+Widget? _offlineChip(
+  BuildContext context,
+  TableActive active,
+  int Function()? nowMs,
+) {
+  if (active.mode != .online || active.opponentConnected) return null;
+  final colors = context.colors;
+  return switch (active.opponentReconnectDeadlineMs) {
+    final deadline? => _OpponentOfflineChip(
+      deadlineMs: deadline,
+      nowMs: nowMs,
+      background: colors.dangerSoft,
+      foreground: colors.onDangerSoft,
+    ),
+    null => _HeaderBadge(
+      label: 'Opponent Offline',
+      background: colors.dangerSoft,
+      foreground: colors.onDangerSoft,
+    ),
+  };
+}
+
+/// The name of a player, their hand if it is hidden, and their Energy. What
+/// they say appears here, so that it covers no card.
+class const _PlayerStrip({
+  required final TableActive active,
+  required final ProjectedPlayerBoard board,
+  required final String handle,
+  required final CardCatalog catalog,
+
+  /// In one line, as in the bar of a phone.
+  required final bool inLine,
+
+  /// Whether the tokens are to be seen from further away.
+  final bool isLarge = false,
+
+  /// Beside the name.
+  final Widget? trailing,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final hasTurn = active.projectedState.activePlayer == board.seat;
+    final name = Text(
+      handle,
+      maxLines: 1,
+      overflow: .ellipsis,
+      style: context.texts.name.copyWith(
+        color: hasTurn ? context.colors.brand : null,
+      ),
+    );
+    final hand = board.visibleHand != null && active.mode != .replay
+        ? null
+        : EffectAnchor(
+            place: .hand(board.seat),
+            child: Semantics(
+              container: true,
+              label: 'Hand: ${board.handCount}',
+              excludeSemantics: true,
+              child: Row(
+                mainAxisSize: .min,
+                spacing: 4,
+                children: [
+                  const CardBackTile(width: 16, height: 22),
+                  Text(
+                    '${board.handCount}',
+                    style: context.texts.name.copyWith(
+                      color: context.colors.ink,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+    final energy = EffectAnchor(
+      place: .energy(board.seat),
+      child: EnergyTokens(
+        board: board,
+        label: catalog.words.energy,
+        compact: inLine,
+        stacked: !inLine,
+        large: isLarge,
+      ),
+    );
+    return ReactionBubbleArea(
+      seat: board.seat,
+      handle: handle,
+      reaction: active.emotes[board.seat],
+      child: inLine
+          ? FittedBox(
+              fit: .scaleDown,
+              child: Row(spacing: 10, children: [name, ?hand, energy]),
+            )
+          : Column(
+              crossAxisAlignment: .stretch,
+              spacing: 4,
+              children: [
+                Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(child: name),
+                    ?hand,
+                    ?trailing,
+                  ],
+                ),
+                Align(alignment: .centerLeft, child: energy),
+              ],
+            ),
+    );
+  }
+}
+
+/// The one bar at the top of a phone.
+class const _TopBar({
+  required final TableActive active,
+  required final CardCatalog catalog,
+  required final _TableIcons icons,
+  final VoidCallback? onBack,
+  final int Function()? nowMs,
+}) extends StatelessWidget {
+  static const height = 48.0;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: height,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          ?_backButton(onBack),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: .center,
+              children: [
+                Flexible(
+                  child: _PlayerStrip(
+                    active: active,
+                    board: active.topBoard,
+                    handle: active.topHandle,
+                    catalog: catalog,
+                    inLine: true,
+                  ),
+                ),
+                if (_offlineChip(context, active, nowMs) case final chip?)
+                  Flexible(child: FittedBox(child: chip)),
+              ],
+            ),
+          ),
+          ...icons.build(context),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The one bar at the bottom of a phone: what goes on, the player's Energy,
+/// and the buttons. It is always as high, so that no card moves.
+class const _BottomBar({
+  required final TableActive active,
+  required final CardCatalog catalog,
+  required final _Status status,
+}) extends StatelessWidget {
+  static double heightFor(double textScale) => 62 * textScale.clamp(1, 1.6);
+
+  /// What waits to happen, and in which order. There is no room for it here.
+  Future<void> _showTriggers(BuildContext context) => showRealmDialog<void>(
+    context: context,
+    builder: (dialogContext) => RealmDialog(
+      title: Text(catalog.words.triggers),
+      // They go on while people read.
+      content: BlocBuilder<TableCubit, TableState>(
+        bloc: context.read<TableCubit>(),
+        builder: (_, state) => _PendingTriggerQueueTray(
+          active: state is TableActive ? state : active,
+          catalog: catalog,
+          compact: true,
+        ),
+      ),
+      actions: [
+        RealmButton.quiet(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = context.texts;
+    final (background, foreground) = status.tone.colorsIn(context);
+    final triggers = active.projectedState.pendingTriggers.length;
+    final style = texts.small.copyWith(
+      color: foreground,
+      fontWeight: .w700,
+      height: 1.15,
+    );
+    final isOver = active.projectedState.isGameOver;
+    final seated = _isSeated(active);
+    Widget energy({bool countOnly = false}) => EffectAnchor(
+      place: .energy(active.bottomSeat),
+      child: EnergyTokens(
+        board: active.bottomBoard,
+        label: catalog.words.energy,
+        compact: true,
+        countOnly: countOnly,
+      ),
+    );
+    final below = [
+      ...status.badges,
+      if (!seated)
+        // Nothing else names this player.
+        _PlayerStrip(
+          active: active,
+          board: active.bottomBoard,
+          handle: active.bottomHandle,
+          catalog: catalog,
+          inLine: true,
+        )
+      else if (!isOver)
+        energy(),
+    ];
+    Widget name = Text(
+      status.title,
+      key: const ValueKey('corsair_prompt_step_title'),
+      maxLines: status.note == null && status.turn == null ? 2 : 1,
+      overflow: .ellipsis,
+      style: style,
+    );
+    if (status.note != null && status.count == null) {
+      // The number at the end of a card's name tells it from its namesakes.
+      name = FittedBox(fit: .scaleDown, alignment: .centerLeft, child: name);
+    }
+    final title = switch (status.powers) {
+      (final attacker, final defender) => _Powers(
+        attacker: attacker,
+        defender: defender,
+        label: status.title,
+        style: texts.name.copyWith(color: foreground, height: 1.15),
+      ),
+      null => Row(
+        spacing: 6,
+        children: [
+          Flexible(child: Semantics(liveRegion: true, child: name)),
+          if (status.count case final count?)
+            Text(
+              count,
+              key: const ValueKey('corsair_target_count'),
+              style: texts.tiny.copyWith(color: foreground),
+            )
+          else if (status.turn case final turn?)
+            Flexible(
+              child: FittedBox(
+                fit: .scaleDown,
+                child: Text(
+                  turn,
+                  style: texts.tiny.copyWith(color: foreground),
+                ),
+              ),
+            ),
+        ],
+      ),
+    };
+    return LayoutBuilder(
+      builder: (context, box) {
+        final buttons = [
+          if (status.buttons.isNotEmpty || triggers > 0)
+            FittedBox(
+              fit: .scaleDown,
+              child: Row(
+                spacing: 6,
+                children: [
+                  if (triggers > 0)
+                    RealmButton.quiet(
+                      key: const ValueKey('corsair_show_triggers'),
+                      onPressed: () => unawaited(_showTriggers(context)),
+                      child: Text('${catalog.words.triggers} ($triggers)'),
+                    ),
+                  ...status.buttons,
+                ],
+              ),
+            )
+          else if (seated && !isOver)
+            _TurnButtons(active: active, catalog: catalog),
+        ];
+        return Container(
+          key: status.key,
+          height: heightFor(MediaQuery.textScalerOf(context).scale(10) / 10),
+          color: background,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          child: Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: ReactionBubbleArea(
+                  seat: active.bottomSeat,
+                  handle: active.bottomHandle,
+                  // The strip of a player who is only watched has its own.
+                  reaction: seated ? active.emotes[active.bottomSeat] : null,
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    mainAxisAlignment: .center,
+                    spacing: status.note == null ? 3 : 0,
+                    children: [
+                      Flexible(
+                        // Two lines, next to one with the Energy.
+                        flex: status.note == null ? 2 : 1,
+                        child: title,
+                      ),
+                      if (status.note case final note?)
+                        Flexible(
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  note,
+                                  key: const ValueKey('corsair_status_note'),
+                                  maxLines: 2,
+                                  overflow: .ellipsis,
+                                  style: texts.tiny.copyWith(
+                                    color: foreground,
+                                    height: 1.1,
+                                  ),
+                                ),
+                              ),
+                              // Only the numbers: the note needs the room.
+                              energy(countOnly: true),
+                            ],
+                          ),
+                        )
+                      else if (below.isNotEmpty)
+                        Flexible(
+                          child: FittedBox(
+                            fit: .scaleDown,
+                            alignment: .centerLeft,
+                            child: Row(spacing: 6, children: below),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              for (final button in buttons)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * 0.62),
+                  child: button,
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Everything that is not a card, in a column beside the table: the opponent at
+/// the top, the player at the bottom, and between them what a card says and what
+/// there is to do.
+class const _SideRail({
+  required final TableActive active,
+  required final CardCatalog catalog,
+  required final _Status status,
+  required final _TableIcons icons,
+  required final CardSort handSort,
+  required final ValueChanged<CardSort> onSortHand,
+  required final ValueChanged<String> onPlay,
+
+  /// Whether it is high enough to show a card.
+  required final bool isRoomy,
+
+  /// Whether it is so high that each button gets a line.
+  required final bool isTall,
+
+  final VoidCallback? onBack,
+  final int Function()? nowMs,
+}) extends StatelessWidget {
+  /// How wide it is on a page that is [width] wide.
+  static double widthFor(double width) => (width * 0.155).clamp(212, 380);
+
+  /// The card that the question is about, or that is chosen.
+  PreviewedCard? _card() {
+    final view = active.projectedState;
+    final source = switch (_askedOf(active)) {
+      ConfirmAbilityPrompt(:final trigger) => trigger.sourceCardId,
+      ChooseOptionPrompt(:final sourceInstanceId) ||
+      SelectTargetsPrompt(
+        :final sourceInstanceId,
+      ) => _cardIn(view, sourceInstanceId)?.cardId,
+      _ => null,
+    };
+    if (source != null) {
+      return PreviewedCard(
+        definition: catalog.require(source),
+        words: catalog.words,
+      );
+    }
+    final id =
+        active.selectedHandInstanceId ?? active.selectedAttackerInstanceId;
+    final card = id == null ? null : _cardIn(view, id);
+    if (card == null) return null;
+    final inPlay = view.findInPlay(card.instanceId);
+    final definition = catalog.require(card.cardId);
+    return PreviewedCard(
+      definition: definition,
+      words: catalog.words,
+      power: inPlay == null
+          ? null
+          : view.effectivePower(inPlay.$1, card, catalog),
+      cost: definition.cost == null ? null : view.effectiveCost(card, catalog),
+      grantedKeywords: inPlay == null
+          ? const {}
+          : view.grantedKeywords(card, catalog),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final seated = _isSeated(active);
+    final sort = Semantics(
+      identifier: 'corsair_hand_sort',
+      child: RealmMenuButton<CardSort>(
+        key: const ValueKey('corsair_hand_sort'),
+        tooltip: 'Sort hand',
+        icon: const Icon(RealmIcons.arrowsDownUp),
+        selected: handSort,
+        onSelected: onSortHand,
+        options: [
+          for (final sort in CardSort.values)
+            RealmOption(
+              key: ValueKey('corsair_hand_sort_${sort.name}'),
+              identifier: 'corsair_hand_sort_${sort.name}',
+              value: sort,
+              child: Text(sort.labelIn(catalog.words, unsorted: 'As drawn')),
+            ),
+        ],
+      ),
+    );
+    return ColoredBox(
+      color: context.colors.ground,
+      child: Padding(
+        padding: isRoomy
+            ? const EdgeInsets.fromLTRB(8, 4, 8, 8)
+            : const EdgeInsets.all(4),
+        child: Column(
+          crossAxisAlignment: .stretch,
+          spacing: isRoomy ? 8 : 4,
+          children: [
+            Row(
+              children: [
+                ?_backButton(onBack),
+                const Spacer(),
+                ...icons.build(context),
+              ],
+            ),
+            _PlayerStrip(
+              active: active,
+              board: active.topBoard,
+              handle: active.topHandle,
+              catalog: catalog,
+              inLine: false,
+              isLarge: isRoomy,
+            ),
+            if (_offlineChip(context, active, nowMs) case final chip?)
+              Align(
+                alignment: .centerLeft,
+                child: FittedBox(child: chip),
+              ),
+            if (active.reconnecting) const _ReconnectingBanner(),
+            if (active.errorBanner case final message?)
+              _ErrorBanner(
+                message: message,
+                maxLines: isRoomy ? 4 : 2,
+                onDismiss: context.read<TableCubit>().clearErrorBanner,
+              ),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, box) => Column(
+                  crossAxisAlignment: .stretch,
+                  mainAxisAlignment: .end,
+                  spacing: 8,
+                  children: [
+                    if (isRoomy)
+                      Expanded(child: DockedCardPreview(card: _card())),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: math.max(0, box.maxHeight - 8),
+                      ),
+                      child: SingleChildScrollView(
+                        reverse: true,
+                        child: _RailActions(
+                          active: active,
+                          catalog: catalog,
+                          status: status,
+                          onPlay: onPlay,
+                          isRoomy: isRoomy,
+                          isTall: isTall,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            _PlayerStrip(
+              active: active,
+              board: active.bottomBoard,
+              handle: active.bottomHandle,
+              catalog: catalog,
+              inLine: false,
+              isLarge: isRoomy,
+              trailing: seated ? sort : null,
+            ),
+            if (seated && !active.projectedState.isGameOver)
+              _TurnButtons(active: active, catalog: catalog, stacked: isTall),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What goes on and what can be done, in the column beside the table.
+class const _RailActions({
+  required final TableActive active,
+  required final CardCatalog catalog,
+  required final _Status status,
+  required final ValueChanged<String> onPlay,
+  required final bool isRoomy,
+  required final bool isTall,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final texts = context.texts;
+    final (background, foreground) = status.tone.colorsIn(context);
+    final small = texts.small.copyWith(color: foreground);
+    return Column(
+      crossAxisAlignment: .stretch,
+      spacing: 6,
+      children: [
+        if (active.projectedState.pendingTriggers.isNotEmpty)
+          _PendingTriggerQueueTray(
+            active: active,
+            catalog: catalog,
+            compact: true,
+          ),
+        Container(
+          key: status.key,
+          padding: EdgeInsets.all(isRoomy ? 12 : 8),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: .stretch,
+            spacing: 6,
+            children: [
+              if (status.turn case final turn?
+                  when isRoomy || status.powers == null)
+                Text(turn, textAlign: .center, style: small),
+              if (status.powers case (final attacker, final defender))
+                _Powers(
+                  attacker: attacker,
+                  defender: defender,
+                  label: status.title,
+                  style: texts.title.copyWith(
+                    fontFamily: texts.name.fontFamily,
+                    fontWeight: .w700,
+                    color: foreground,
+                  ),
+                )
+              else
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    status.title,
+                    key: const ValueKey('corsair_prompt_step_title'),
+                    textAlign: .center,
+                    style: texts.name.copyWith(color: foreground),
+                  ),
+                ),
+              if (status.count case final count?)
+                Text(
+                  count,
+                  key: const ValueKey('corsair_target_count'),
+                  textAlign: .center,
+                  style: texts.name.copyWith(color: foreground),
+                ),
+              if (status.note case final note?)
+                Text(
+                  note,
+                  key: const ValueKey('corsair_status_note'),
+                  textAlign: .center,
+                  style: small,
+                ),
+              if (status.badges.isNotEmpty)
+                Wrap(
+                  alignment: .center,
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: status.badges,
+                ),
+              if (isTall &&
+                  status.buttons.isNotEmpty &&
+                  status.buttons.first is! _EnergyChoice)
+                ...status.buttons
+              else if (status.buttons.isNotEmpty)
+                Wrap(
+                  alignment: .center,
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: status.buttons,
+                ),
+            ],
+          ),
+        ),
+        if (isRoomy)
+          _SelectionActions(active: active, catalog: catalog, onPlay: onPlay),
+      ],
+    );
+  }
+}

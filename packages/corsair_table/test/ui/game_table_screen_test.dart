@@ -77,7 +77,7 @@ void main() {
       await tapKey(tester, 'corsair_keep_hand');
 
       // Now in Turn 1 Main Phase with +1 Energy available.
-      expect(find.text('Turn 1'), findsOneWidget);
+      expect(find.textContaining('Turn 1 · '), findsOneWidget);
       final active = cubit.state as TableActive;
       expect(active.bottomBoard.activeEnergy, 1);
 
@@ -107,8 +107,7 @@ void main() {
 
       // End Turn 1 -> Goldfish passes Turn 2 -> Turn 3 starts!
       await tapKey(tester, 'corsair_end_turn');
-      // In the bar, and in the log beside the table.
-      expect(find.text('Turn 3'), findsNWidgets(2));
+      expect(find.textContaining('Turn 3 · '), findsOneWidget);
     },
   );
 
@@ -197,7 +196,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Online'), findsOneWidget);
+    expect(find.text('Opponent Offline'), findsNothing);
 
     repo.emit(
       const MatchActionRejectedMessage(
@@ -394,7 +393,6 @@ void main() {
       await showBattle(life: 3);
       await pumpTable(tester, cubit);
       expect(find.text('Need +3000 to defend'), findsOneWidget);
-      expect(find.text('Step: PARRY'), findsOneWidget);
       expect(find.text('Pass Parry'), findsOneWidget);
       expect(_key('corsair_battle_lethal_badge'), findsNothing);
       // The last Life is gone, and that is the end here.
@@ -944,7 +942,7 @@ void main() {
         ),
       );
       Finder hint(String text) => find.descendant(
-        of: _key('corsair_center_hint_banner'),
+        of: _key('corsair_selected_status'),
         matching: find.textContaining(text),
       );
       VoidCallback? press() => tester
@@ -954,10 +952,9 @@ void main() {
       show(restedEnergy: 1);
       await pumpTable(tester, cubit);
       await tapKey(tester, 'corsair_card_stage');
-      expect(
-        hint('Test Harbor (TEST-STAGE) selected — use its'),
-        findsOneWidget,
-      );
+      expect(hint('Test Harbor (TEST-STAGE)'), findsOneWidget);
+      // Nothing speaks against it.
+      expect(_key('corsair_status_note'), findsNothing);
 
       // A Stage never attacks, so a tap on the opponent sends nothing.
       await tapKey(tester, 'corsair_card_${base.p2.leader.instanceId}');
@@ -1040,10 +1037,9 @@ void main() {
 
         expect(
           find.descendant(
-            of: _key('corsair_center_hint_banner'),
+            of: _key('corsair_selected_status'),
             matching: find.textContaining(
-              'Attack with Captain Vael, Crimson Vanguard (EX01-001), 5000'
-              ' power',
+              'Attack with Captain Vael, Crimson Vanguard (EX01-001)',
             ),
           ),
           findsOneWidget,
@@ -1073,13 +1069,6 @@ void main() {
         await tester.pumpAndSettle();
         await tapKey(tester, 'corsair_card_$leaderId');
 
-        expect(
-          find.descendant(
-            of: _key('corsair_center_hint_banner'),
-            matching: find.textContaining('6000 power'),
-          ),
-          findsOneWidget,
-        );
         expect(
           tester
               .widget<RealmButton>(_key('corsair_board_activate_ex01_001_main'))
@@ -1127,10 +1116,8 @@ void main() {
         );
         expect(
           find.descendant(
-            of: _key('corsair_center_hint_banner'),
-            matching: find.textContaining(
-              'cannot attack right now; use Activate or Inspect below.',
-            ),
+            of: _key('corsair_selected_status'),
+            matching: _key('corsair_status_note'),
           ),
           findsOneWidget,
         );

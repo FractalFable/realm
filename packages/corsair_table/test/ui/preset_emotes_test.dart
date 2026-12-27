@@ -382,6 +382,8 @@ void main() {
               const ValueKey('corsair_mute_emotes_button'),
             );
             expect(pickerFinder, findsOneWidget);
+            await tester.tap(find.byKey(const ValueKey('corsair_table_menu')));
+            await tester.pumpAndSettle();
             expect(muteFinder, findsOneWidget);
             expect(
               find.byWidgetPredicate(
@@ -399,6 +401,8 @@ void main() {
               ),
               findsOneWidget,
             );
+            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            await tester.pumpAndSettle();
 
             // Send an emote from picker.
             await tester.tap(pickerFinder);
@@ -475,9 +479,13 @@ void main() {
             );
             await tester.pump();
             await tester.pump();
+            await tester.pump(const Duration(milliseconds: 250));
             expect(find.text('Good game!'), findsOneWidget);
             expect(find.bySemanticsLabel('Rival: Good game!'), findsOneWidget);
 
+            await tester.tap(find.byKey(const ValueKey('corsair_table_menu')));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 250));
             await tester.tap(muteFinder);
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 250));
@@ -501,6 +509,8 @@ void main() {
             await tester.pump();
             await tester.pump();
             expect(pickerFinder, findsNothing);
+            await tester.tap(find.byKey(const ValueKey('corsair_table_menu')));
+            await tester.pumpAndSettle();
             expect(muteFinder, findsOneWidget);
           } finally {
             semHandle.dispose();

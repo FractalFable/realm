@@ -942,8 +942,13 @@ class _AttackLinePainter({
     if (from == null || to == null) return;
     final down = to.center.dy > from.center.dy;
     // From edge to edge, so that it covers neither name nor power.
-    final start = down ? from.bottomCenter : from.topCenter;
-    final goal = down ? to.topCenter : to.bottomCenter;
+    final edgeOfAttacker = down ? from.bottomCenter : from.topCenter;
+    final edgeOfTarget = down ? to.topCenter : to.bottomCenter;
+    // Cards that face each other are so close that it starts and ends on them.
+    final isClose = (edgeOfTarget - edgeOfAttacker).distance < 60;
+    final reach = isClose ? from.height * (down ? 0.16 : -0.16) : 0.0;
+    final start = edgeOfAttacker.translate(0, -reach);
+    final goal = edgeOfTarget.translate(0, reach);
     final way = goal - start;
     if (way.distance < 1) return;
     final tip = start + way * Curves.easeOutCubic.transform(progress.value);

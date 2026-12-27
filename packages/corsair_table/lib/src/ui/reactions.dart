@@ -48,20 +48,19 @@ class ReactionButton extends StatelessWidget {
   );
 }
 
-/// The half of the table of [seat], with their [reaction] in a speech bubble at
-/// the edge where they sit.
+/// Where the name of [seat] is, with their [reaction] in a speech bubble over
+/// it, so that it covers no card.
 class ReactionBubbleArea extends StatelessWidget {
   /// Puts the bubble over [child].
   const ReactionBubbleArea({
     required this.seat,
     required this.handle,
     required this.reaction,
-    required this.isBottom,
     required this.child,
     super.key,
   });
 
-  /// Whose half this is.
+  /// Who sits there.
   final PlayerSeat seat;
 
   /// The name of the player, for screen readers.
@@ -70,10 +69,7 @@ class ReactionBubbleArea extends StatelessWidget {
   /// What the player has just sent.
   final ActiveEmote? reaction;
 
-  /// Whether the player sits at the bottom of the screen.
-  final bool isBottom;
-
-  /// The board.
+  /// The name, and what is beside it.
   final Widget child;
 
   @override
@@ -83,21 +79,17 @@ class ReactionBubbleArea extends StatelessWidget {
       child,
       Positioned.fill(
         child: IgnorePointer(
-          child: Padding(
-            padding: const .all(6),
-            child: Align(
-              alignment: isBottom ? .bottomCenter : .topCenter,
+          child: Center(
+            child: FittedBox(
+              fit: .scaleDown,
               child: AnimatedSwitcher(
                 duration: MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
                     : const Duration(milliseconds: 220),
                 switchInCurve: Curves.easeOutBack,
                 switchOutCurve: Curves.easeIn,
-                transitionBuilder: (bubble, animation) => ScaleTransition(
-                  scale: animation,
-                  alignment: isBottom ? .bottomCenter : .topCenter,
-                  child: bubble,
-                ),
+                transitionBuilder: (bubble, animation) =>
+                    ScaleTransition(scale: animation, child: bubble),
                 // A new reaction takes the place of the last one at once.
                 layoutBuilder: (current, previous) =>
                     current ?? previous.lastOrNull ?? const SizedBox.shrink(),
@@ -136,6 +128,7 @@ class _Bubble extends StatelessWidget {
     final colors = context.colors;
     final (:text, :icon) = _look(emote);
     return Semantics(
+      container: true,
       liveRegion: true,
       label: '$handle: $text',
       excludeSemantics: true,

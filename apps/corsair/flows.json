@@ -161,6 +161,21 @@
       ]
     },
     {
+      "name": "solo_sort_hand",
+      "args": [
+        "--path",
+        "/play/solo?seed=42",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_hand_sort_cost",
+        "--tap",
+        "corsair_table_menu",
+        "--expect",
+        "Hand: Cost"
+      ]
+    },
+    {
       "name": "solo_reactions",
       "args": [
         "--tap",

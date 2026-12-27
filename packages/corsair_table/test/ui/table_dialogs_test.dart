@@ -451,17 +451,16 @@ void main() {
         );
 
         expect(find.text('Your Trash (3)'), findsOneWidget);
-        expect(
-          find.text(
-            '2 Characters · 1 Event · Newest first · Tap a card to inspect',
-          ),
-          findsOneWidget,
-        );
+        expect(find.text('2 Characters · 1 Event'), findsOneWidget);
 
         // Newest card (t3 = rushCharCard) appears before oldest (t1 = otherCharCard).
-        final newestTop = tester.getTopLeft(find.text(rushCharCard.name)).dx;
-        final oldestTop = tester.getTopLeft(find.text(otherCharCard.name)).dx;
-        expect(newestTop, lessThan(oldestTop));
+        final newest = tester.getTopLeft(find.text(rushCharCard.name));
+        final oldest = tester.getTopLeft(find.text(otherCharCard.name));
+        expect(
+          newest.dy < oldest.dy - 50 || newest.dx < oldest.dx,
+          isTrue,
+          reason: '$newest $oldest',
+        );
 
         await tester.tap(find.text(rushCharCard.name));
         await tester.pumpAndSettle();
