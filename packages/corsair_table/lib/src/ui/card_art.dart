@@ -64,7 +64,9 @@ class const CardFallbackArt({required final CardDefinition card, super.key})
         from: Color.lerp(colors.raised, first, 0.3)!,
         to: Color.lerp(colors.raised, last, 0.62)!,
         line: first.withValues(alpha: 0.4),
-        seed: card.id.codeUnits.fold(7, (hash, unit) => hash * 31 + unit) % 997,
+        seed:
+            card.printedId.codeUnits.fold(7, (hash, unit) => hash * 31 + unit) %
+            997,
       ),
       child: Center(
         child: FractionallySizedBox(

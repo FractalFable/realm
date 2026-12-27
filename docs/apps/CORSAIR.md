@@ -13,7 +13,7 @@
 
 ## Packages & Apps
 
-Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsair_lists`, `corsair_lobby`, `corsair_meta`, `corsair_table`) never import sibling `corsair_<feature>` packages; none of `packages/corsair_*` or `apps/corsair*` may import `tavern_*` or `grimoire_*`.
+Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsair_lists`, `corsair_lobby`, `corsair_meta`, `corsair_table`, `corsair_voyage`) never import sibling `corsair_<feature>` packages; none of `packages/corsair_*` or `apps/corsair*` may import `tavern_*` or `grimoire_*`.
 
 | Package / App | Role | Allowed Dependencies |
 | :--- | :--- | :--- |
@@ -26,6 +26,7 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
 | `packages/corsair_lobby` | Public rooms, private room codes, Casual/Ranked matchmaking queue, leaderboard, live spectate list, active-match rejoin banner, replay browser (`LobbyCubit`), and `SoloSetupDialog` | `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui` |
 | `packages/corsair_meta` | Meta tab: choose decks and how common they are, matchup table, deck improvement, saving improved decks as new ones (`MetaCubit`, `MetaScreen`) | `corsair_core`, `flutter_bloc`, `meta`, `realm_ui` |
 | `packages/corsair_table` | Responsive playmat with mobile layout, stacked compact top bar, turn-grouped `ActionLogSheet`, prompt banners + `TableLegalHints`, pending trigger tray, granted keyword badges, desktop keyboard shortcuts, drag-and-drop with tap fallbacks, animations, local replay recording & `1x`/`2x` auto-play, WS auto-reconnect & grace countdown, and preset emotes (`TableCubit`, `WebSocketMatchRepository`) | `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`, `web_socket` |
+| `packages/corsair_voyage` | Voyage, a solo mode in which a deck grows from fight to fight: Leader choice, map, and every stop on the way (`VoyageScreen`, `VoyageCubit`, `VoyageStore`) | `corsair_core`, `flutter_bloc`, `meta`, `realm_client`, `realm_ui` |
 | `apps/corsair` | Thin responsive Flutter Web shell (`CorsairApp`, `CorsairDependencies`, `go_router` tabs, offline fallback wrappers) | All `corsair_*` packages, `flutter_bloc`, `go_router`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`, `web` (no `dart:io`) |
 | `apps/corsair_server` | Relic 2 authoritative backend, Postgres persistence, matchmaking, match WebSocket hub, and replay API | `corsair_core`, `corsair_protocol`, `meta`, `postgres`, `realm_auth`, `realm_core`, `realm_protocol`, `realm_server_kit`, `relic`, `web_socket` (no Flutter) |
 
@@ -70,7 +71,7 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
 - **Voyages (`src/voyage/`)**: the rules of the solo mode in which a deck grows from fight to fight. A player sets out with a weak deck of 36 cards and 3 lives and crosses 3 seas, each a `VoyageMap` of 8 rows that ends at a boss.
   - `VoyageRun` is the whole state and can be saved after every step. `VoyageEngine` turns one run into the next; a step that is not possible returns the same run. Everything left to chance follows from the seed of the run, so a reload never gives other offers.
   - `VoyageContent` is data: the pool, custom cards that only exist on voyages (a custom Leader is only for opponents), `CardUpgrade`s, `Treasure`s, `VoyageOpponent`s, and `VoyageEncounter`s. A card pack brings its own under `voyage` (checked by `VoyageContent.problemWith` when the pack loads); each part that it leaves out is filled from `defaultVoyage`. Without that key, `defaultVoyage` is used.
-  - Upgrades and treasures make a new `CardDefinition` (`upgradedCard`), named after the printed one: `EX01-003+SHARP`. The rules engine knows nothing of upgrades. Each `VoyageFight` has a catalog of its own with these cards. All copies of a card share its upgrades.
+  - Upgrades and treasures make a new `CardDefinition` (`upgradedCard`), named after the printed one: `EX01-003+SHARP`, whose `printedId` is `EX01-003`. The rules engine knows nothing of upgrades. Each `VoyageFight` has a catalog of its own with these cards. All copies of a card share its upgrades.
   - `VoyageEngine._strengthOf` decides how strong opponents are. After a change to it, to the content, or to the bot, let bots play a few hundred whole voyages: `tactical` should win about 40% of them and `standard` about 20%.
 - **End Reasons (`EndReason`)**: `zeroLifeDamage`, `deckOut`, `concede`, `disconnectForfeit`.
 - **`SoloBot` & `BotDifficulty`**: Deterministic heuristic AI over `GameEngine.legalActions`, extended to value `evasive`, `steadfast`, and the five new effect steps (including trash/hand target prompts). Supports `enum BotDifficulty { novice, standard, tactical }` (parsed via `fromName(String)`), with `tactical` adding bounded, zero-cheating lookahead capped by `SoloBot.maxLookaheadEvals` using only information visible to the bot's seat.
