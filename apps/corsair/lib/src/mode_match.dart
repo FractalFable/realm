@@ -125,6 +125,7 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
   late final TableCubit _table = TableCubit(
     catalog: _match.catalog,
     localMatches: LocalMatchStore(widget.storage, slot: _match.slot),
+    matchLogs: MatchLogStore(widget.storage),
     opponentStepInterval: opponentStepInterval,
   );
   bool _hasEnded = false;

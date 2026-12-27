@@ -6,7 +6,9 @@ import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../repositories/local_match_store.dart';
+import '../repositories/match_log_store.dart';
 import '../repositories/match_repository.dart';
+import 'match_logger.dart';
 import 'table_state.dart';
 
 /// Maximum automated opponent actions stepped in a single turn sequence.
@@ -33,11 +35,15 @@ class TableCubit extends Cubit<TableState> {
   /// online repository for online play.
   ///
   /// With a local match store, a solo or goldfish match that is still going on
-  /// can be continued with [resumeLocalMatch] after the page has closed.
+  /// can be continued with [resumeLocalMatch] after the page has closed. The
+  /// match log store keeps what [matchLog] gives, also of matches that are over.
+  /// Tests can give another [engine].
   TableCubit({
     required CardCatalog catalog,
     this._onlineRepository,
     this._localMatches,
+    this._matchLogs,
+    GameEngine? engine,
     this.replayStepInterval = const Duration(milliseconds: 900),
     this.emoteDisplayDuration = const Duration(seconds: 3),
     this.botEmoteDelay = const Duration(milliseconds: 1200),
@@ -45,7 +51,7 @@ class TableCubit extends Cubit<TableState> {
     this.opponentStepInterval = Duration.zero,
     Future<void> Function(Duration delay)? reconnectDelay,
   }) : _catalog = catalog,
-       _engine = GameEngine(catalog),
+       _engine = engine ?? GameEngine(catalog),
        _bot = SoloBot(catalog),
        _reconnectDelay = reconnectDelay ?? Future<void>.delayed,
        super(const TableIdle());
@@ -55,6 +61,8 @@ class TableCubit extends Cubit<TableState> {
   SoloBot _bot;
   final MatchSessionRepository? _onlineRepository;
   final LocalMatchStore? _localMatches;
+  final MatchLogStore? _matchLogs;
+  MatchLogger? _logger;
   final Future<void> Function(Duration delay) _reconnectDelay;
 
   /// Difficulty tier of the active [SoloBot] instance.
@@ -124,6 +132,53 @@ class TableCubit extends Cubit<TableState> {
       actions: List<ReplayActionEntry>.of(_localActions),
       terms: _localTerms,
     );
+  }
+
+  /// The private log of the current solo or goldfish match, with the hidden cards
+  /// of both players, or `null` when no such match is loaded. Only for a report
+  /// that the player asks for. A [note] says what is wrong, and stays in the log.
+  MatchRecord? matchLog({String? note}) {
+    final logger = _logger;
+    final record = localReplayRecord;
+    if (logger == null || record == null) {
+      return null;
+    }
+    if (note != null) {
+      logger
+        ..addNote(note)
+        ..save(record);
+    }
+    return logger.logOf(record);
+  }
+
+  /// The private logs of the last matches on this device, the newest last.
+  List<MatchRecord> loadMatchLogs() => _matchLogs?.loadAll() ?? const [];
+
+  /// The [MatchRecord.id] of each match that [loadMatchLogs] can give.
+  List<String> get matchLogIds => _matchLogs?.ids ?? const [];
+
+  /// Keeps the private log on the device.
+  void _saveLog() {
+    if (localReplayRecord case final record?) {
+      _logger?.save(record);
+    }
+  }
+
+  /// What [run] gives, or `null` if the app fails there. The log says why.
+  T? _orLog<T extends Object>(T Function() run, {GameAction? action}) {
+    try {
+      return run();
+      // Whatever it is, the match has to be in a log that can be reported.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error, trace) {
+      _logger?.failed(
+        .crashed,
+        '$error\n${'$trace'.split('\n').take(12).join('\n')}',
+        action: action,
+      );
+      addError(error, trace);
+      return null;
+    }
   }
 
   /// Builds a deterministic [ReplayRecord] for the current local solo or
@@ -962,20 +1017,29 @@ class TableCubit extends Cubit<TableState> {
     _localTerms = terms;
     _localP1Handle = p1Handle;
     _localP2Handle = p2Handle;
+    _localState = initial;
+    _logger = MatchLogger(
+      _catalog,
+      _matchLogs,
+      state: initial,
+      record: localReplayRecord!,
+      mode: _localMatches?.slot ?? mode.name,
+      difficulty: mode == .soloBot ? _bot.difficulty.name : null,
+      p1Handle: p1Handle,
+      p2Handle: p2Handle,
+    );
     final state = _advanceAutomatedOpponent(initial, mode);
     _localState = state;
+    _saveLog();
     if (keep) {
       _keepLocalMatch(mode);
     }
-    emit(
+    _showLocalOutcome(
       TableActive(
         mode: mode,
         projectedState: projectGameState(state, .p1),
         p1Handle: p1Handle,
         p2Handle: p2Handle,
-        legalHints: TableLegalHints.fromLegalActions(
-          _engine.legalActions(state, .p1),
-        ),
       ),
     );
   }
@@ -1007,12 +1071,26 @@ class TableCubit extends Cubit<TableState> {
     if (local == null) {
       return;
     }
-    final result = _engine.applyAction(local, .p1, action);
+    final result = _orLog(
+      () => _engine.applyAction(local, .p1, action),
+      action: action,
+    );
     switch (result) {
+      case null:
+        _saveLog();
+        emit(
+          current.copyWith(
+            errorBanner:
+                'This failed because of a mistake in the app. '
+                'Please report a problem.',
+            attachingEnergy: false,
+          ),
+        );
       case EngineOk(:final value):
         _localActions.add(
           ReplayActionEntry(seq: value.sequence, actor: .p1, action: action),
         );
+        _logger?.acted(value);
         final shown = [value];
         final next = _advanceAutomatedOpponent(
           value,
@@ -1031,6 +1109,7 @@ class TableCubit extends Cubit<TableState> {
         // The match goes on at once, so that nothing is lost if the page closes
         // while the steps are shown.
         _localState = next;
+        _saveLog();
         _keepLocalMatch(current.mode);
         _stopOpponentTimer();
         final cleared = current.copyWith(
@@ -1060,6 +1139,8 @@ class TableCubit extends Cubit<TableState> {
           }
         });
       case EngineErr(:final error):
+        _logger?.failed(.refused, error.message, action: action);
+        _saveLog();
         emit(
           current.copyWith(errorBanner: error.message, attachingEnergy: false),
         );
@@ -1076,12 +1157,15 @@ class TableCubit extends Cubit<TableState> {
   TableActive? _outcomeOn(TableActive table) {
     final local = _localState;
     if (local == null) return null;
+    final options = _engine.legalActions(local, .p1);
     return table.copyWith(
       projectedState: projectGameState(local, .p1),
       opponentActing: false,
-      legalHints: TableLegalHints.fromLegalActions(
-        _engine.legalActions(local, .p1),
-      ),
+      legalHints: TableLegalHints.fromLegalActions(options),
+      errorBanner: options.isEmpty && !local.isGameOver
+          ? 'The match cannot go on because of a mistake in the app. '
+                'Please report a problem.'
+          : null,
     );
   }
 
@@ -1105,22 +1189,29 @@ class TableCubit extends Cubit<TableState> {
         break;
       }
       final action = switch (mode) {
-        .soloBot => _bot.chooseAction(current, .p2),
+        .soloBot => _orLog(() => _bot.chooseAction(current, .p2)),
         .goldfish => _chooseGoldfishAction(current, legal),
         .online || .replay => null,
       };
       if (action == null) {
         break;
       }
-      final applied = _engine.applyAction(current, .p2, action);
+      final applied = _orLog(
+        () => _engine.applyAction(current, .p2, action),
+        action: action,
+      );
       switch (applied) {
+        case null:
+          return current;
         case EngineOk(:final value):
           _localActions.add(
             ReplayActionEntry(seq: value.sequence, actor: .p2, action: action),
           );
+          _logger?.acted(value);
           current = value;
           onStep?.call(action, value);
-        case EngineErr():
+        case EngineErr(:final error):
+          _logger?.failed(.botRefused, error.message, action: action);
           return current;
       }
     }
@@ -1342,6 +1433,7 @@ class TableCubit extends Cubit<TableState> {
 
   void _clearLocalMatch() {
     _localState = null;
+    _logger = null;
     _replayGameState = null;
     _localP1Deck = null;
     _localP2Deck = null;

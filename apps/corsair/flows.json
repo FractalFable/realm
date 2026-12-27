@@ -101,6 +101,25 @@
       ]
     },
     {
+      "name": "report_a_problem",
+      "args": [
+        "--path",
+        "/play/solo?seed=42",
+        "--tap",
+        "corsair_go_first",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_report_problem",
+        "--type",
+        "corsair_report_note=A card does nothing",
+        "--tap",
+        "corsair_report_save",
+        "--expect",
+        "Saved as corsair-match"
+      ]
+    },
+    {
       "name": "match_log_of_a_player",
       "args": [
         "--path",
