@@ -971,7 +971,11 @@ class const GameEngine(final CardCatalog catalog) {
     );
     // It comes before what reacts to the damage.
     return EngineOk(
-      next.copyWith(pendingTriggers: [...triggers, ...next.pendingTriggers]),
+      _react(
+        next.copyWith(pendingTriggers: [...triggers, ...next.pendingTriggers]),
+        .onLifeTriggerUsed,
+        _Happening(seen: next, cards: {lifeCard.instanceId}),
+      ),
     );
   }
 
@@ -1602,15 +1606,18 @@ class const GameEngine(final CardCatalog catalog) {
         return attacker == null
             ? state
             : step.trigger == .onOpponentAttack
-            ? _enqueueTriggers(
-                state,
-                _collectBoardTriggers(
-                  state,
-                  battle.defenderSeat,
-                  .onOpponentAttack,
-                  _Happening(seen: state, cards: {attacker.instanceId}),
-                ),
-              )
+            ? _enqueueTriggers(state, [
+                for (final (timing, card) in [
+                  (AbilityTrigger.onOpponentAttack, attacker.instanceId),
+                  (AbilityTrigger.onAttacked, battle.targetInstanceId),
+                ])
+                  ..._collectBoardTriggers(
+                    state,
+                    battle.defenderSeat,
+                    timing,
+                    _Happening(seen: state, cards: {card}),
+                  ),
+              ])
             : _enqueueTriggers(
                 state,
                 _collectCardTriggers(state, active, attacker, step.trigger!),
@@ -1836,6 +1843,16 @@ class const GameEngine(final CardCatalog catalog) {
 
     // Resolve [On Play] / [Main] abilities on the played card via the trigger queue.
     next = _asNewCard(next, card);
+    next = _reactToLeaving(state, next);
+    // It was not there yet when it got its room.
+    next = next.copyWith(
+      pendingTriggers: [
+        for (final t in next.pendingTriggers)
+          if (t.trigger != .onCharacterLeft ||
+              t.sourceInstanceId != card.instanceId)
+            t,
+      ],
+    );
     return EngineOk(_reactToPlay(next, actor, card, from: .hand));
   }
 
@@ -2162,7 +2179,13 @@ class const GameEngine(final CardCatalog catalog) {
         blocker,
         .onBlock,
       );
-      return EngineOk(_enqueueTriggers(next, blockTriggers));
+      return EngineOk(
+        _react(
+          _enqueueTriggers(next, blockTriggers),
+          .onBlockerUsed,
+          _Happening(seen: next, cards: {blocker.instanceId}),
+        ),
+      );
     }
 
     if (battle.step == .counter) {
@@ -2692,9 +2715,11 @@ class const GameEngine(final CardCatalog catalog) {
           );
           next = _reactToEnergy(next, actor, amount, effectOf: actor);
         case TrashSelfCost():
+          final before = next;
           next = next.boardOf(actor).stage?.instanceId == source.instanceId
               ? _moveCards(next, [source.instanceId], .trash)
               : _removeCharacterToTrash(next, actor, source.instanceId);
+          next = _reactToLeaving(before, next, effectOf: actor);
         case TurnLifeCost(:final count, :final faceUp):
           next = _turnLife(next, actor, count, faceUp: faceUp);
         case TakeLifeCost(:final count):
@@ -3691,6 +3716,32 @@ class const GameEngine(final CardCatalog catalog) {
     required EffectStep effect,
     required List<String> targetIds,
   }) {
+    final next = _applyTo(
+      state,
+      controller: controller,
+      sourceInstanceId: sourceInstanceId,
+      abilityId: abilityId,
+      effect: effect,
+      targetIds: targetIds,
+    );
+    return effect is KoTargetEffect
+        ? next
+        : _reactToLeaving(
+            state,
+            next,
+            // Making room is a rule, not what the effect does.
+            effectOf: effect is PlayCardEffect ? null : controller,
+          );
+  }
+
+  GameState _applyTo(
+    GameState state, {
+    required PlayerSeat controller,
+    required String sourceInstanceId,
+    required String abilityId,
+    required EffectStep effect,
+    required List<String> targetIds,
+  }) {
     GameState trashed(GameState next) => abilityId == _byTheRules
         ? next
         : _reactToHandTrashed(
@@ -4643,6 +4694,29 @@ class const GameEngine(final CardCatalog catalog) {
     ),
   );
 
+  /// For the Characters that have left play between [before] and [after].
+  GameState _reactToLeaving(
+    GameState before,
+    GameState after, {
+    PlayerSeat? effectOf,
+  }) => !catalog.triggersInUse.contains(AbilityTrigger.onCharacterLeft)
+      ? after
+      : [
+          for (final seat in [
+            before.activePlayer,
+            before.activePlayer.opponent,
+          ])
+            for (final card in before.boardOf(seat).characters)
+              if (after.findInPlay(card.instanceId) == null) card.instanceId,
+        ].fold(
+          after,
+          (next, id) => _react(
+            next,
+            .onCharacterLeft,
+            _Happening(seen: before, cards: {id}, effectOf: effectOf),
+          ),
+        );
+
   /// After an effect or a cost of [seat] has returned [count] of its Energy.
   GameState _reactToEnergy(
     GameState state,
@@ -5082,6 +5156,7 @@ class const GameEngine(final CardCatalog catalog) {
     next = _enqueueTriggers(next, queued);
     for (final (_, _, card) in victims) {
       next = _react(next, .onCharacterKo, ko(card));
+      next = _react(next, .onCharacterLeft, ko(card));
     }
     return next;
   }

@@ -401,7 +401,10 @@ class CardDefinition {
   /// Returns all abilities on this card matching [trigger].
   List<CardAbility> abilitiesFor(AbilityTrigger trigger) => [
     for (final ability in abilities)
-      if (ability.trigger == trigger) ability,
+      if (ability.trigger == trigger)
+        ability
+      else if (ability.orTrigger == trigger)
+        ?ability.other,
   ];
 
   /// [conditions] and those within them.
@@ -418,7 +421,7 @@ class CardDefinition {
     List<CardAbility> abilities,
   ) {
     final ids = <String>{};
-    for (final ability in abilities) {
+    for (final ability in _eachStart(abilities)) {
       Never refuse(String problem) => throw ArgumentError.value(
         ability.id,
         'abilities',
@@ -427,7 +430,7 @@ class CardDefinition {
       if (ability.id == CardAbility.idOfRules) {
         refuse('needs another id, because that one stands for the rules.');
       }
-      if (!ids.add(ability.id)) {
+      if (abilities.contains(ability) && !ids.add(ability.id)) {
         refuse('has the same id as another one of that card.');
       }
       for (final condition in _flatten([
@@ -569,6 +572,16 @@ class CardDefinition {
         ) => (duration, target),
         _ => null,
       };
+
+  /// [abilities], with those that have two triggers once for each.
+  static Iterable<CardAbility> _eachStart(List<CardAbility> abilities) =>
+      abilities.expand((ability) => [ability, ?ability.other]);
+
+  /// Triggers that one and the same event can have both.
+  static const _overlapping = [
+    {AbilityTrigger.onCharacterKo, AbilityTrigger.onCharacterLeft},
+    {AbilityTrigger.onOpponentAttack, AbilityTrigger.onAttacked},
+  ];
 
   /// [steps] and those within them.
   static Iterable<EffectStep> _allSteps(List<EffectStep> steps) => steps.expand(
@@ -774,8 +787,8 @@ class CardDefinition {
               (ability.trigger == .onKO || ability.trigger == .lifeTrigger) &&
                   trigger != .onPlay &&
                   trigger != .counter ||
-              !abilities.any((a) => a.trigger == trigger) ||
-              abilities.any(
+              !_eachStart(abilities).any((a) => a.trigger == trigger) ||
+              _eachStart(abilities).any(
                 (a) =>
                     a.trigger == trigger &&
                     _allSteps(a.effects).any((e) => e is UseAbilityEffect),
@@ -789,6 +802,16 @@ class CardDefinition {
 
   static String? _reactionProblem(CardType type, CardAbility ability) {
     final trigger = ability.trigger;
+    if (ability.orTrigger case final or?
+        when or == trigger ||
+            !or.canBeOneOfTwo ||
+            !trigger.canBeOneOfTwo ||
+            _overlapping.any((o) => o.contains(or) && o.contains(trigger))) {
+      return 'cannot have "orTrigger" with these two triggers.';
+    }
+    if (ability.orWatch != null && ability.orTrigger == null) {
+      return 'has "orWatch" without "orTrigger".';
+    }
     if (type == .event &&
         trigger.index >= AbilityTrigger.onOpponentAttack.index) {
       return 'never happens, because an Event is not in play.';
@@ -801,7 +824,7 @@ class CardDefinition {
         return 'cannot have "watch" with that trigger.';
       }
       final seen = switch (trigger) {
-        .onEventPlayed => const {TargetZone.trash},
+        .onEventPlayed || .onLifeTriggerUsed => const {TargetZone.trash},
         .onLifeLost => const {TargetZone.life},
         // An Event with an effect is in the trash by then.
         .onHandTrashed => const {
@@ -811,11 +834,16 @@ class CardDefinition {
           TargetZone.trash,
         },
         .onCharacterKo ||
+        .onCharacterLeft ||
+        .onBlockerUsed ||
         .onCharacterPlayed => const {TargetZone.character, TargetZone.field},
         _ => const {TargetZone.leader, TargetZone.character, TargetZone.field},
       };
       if (!watch.zones.expand(_partsOf).any(seen.contains)) {
         return 'watches a zone in which that never happens.';
+      }
+      if (trigger == .onCharacterLeft && watch.onlySelf) {
+        return 'cannot react to its own card once that has left play.';
       }
       if (trigger == .onLifeLost && watch.toJson().length > 2) {
         return 'can only watch whose Life it is, because the cards are hidden.';
@@ -1599,7 +1627,10 @@ class CardCatalog {
   /// The triggers that abilities here have. A match looks for no others.
   Set<AbilityTrigger> get triggersInUse => _triggersInUse[this] ??= {
     for (final card in byId.values)
-      for (final ability in card.abilities) ability.trigger,
+      for (final ability in card.abilities) ...[
+        ability.trigger,
+        ?ability.orTrigger,
+      ],
   };
 
   /// Looks up a card by exact printing ID (case-insensitive).

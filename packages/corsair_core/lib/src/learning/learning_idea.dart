@@ -69,17 +69,18 @@ Set<LearningIdea> learningIdeasOf(CardDefinition card) {
   };
   for (final ability in card.abilities) {
     ideas.addAll([
-      ?switch (ability.trigger) {
-        .onPlay when card.type == .event => .mainEvent,
-        .onPlay => .onPlay,
-        .counter => .counterEvent,
-        .whenAttacking => .whenAttacking,
-        .activateMain => .activate,
-        .lifeTrigger => .lifeTrigger,
-        .onKO => .onKo,
-        .continuous => .alwaysOn,
-        _ => null,
-      },
+      for (final trigger in [ability.trigger, ?ability.orTrigger])
+        ?switch (trigger) {
+          .onPlay when card.type == .event => .mainEvent,
+          .onPlay => .onPlay,
+          .counter => .counterEvent,
+          .whenAttacking => .whenAttacking,
+          .activateMain => .activate,
+          .lifeTrigger => .lifeTrigger,
+          .onKO => .onKo,
+          .continuous => .alwaysOn,
+          _ => null,
+        },
       if (ability.energyRequired > 0) .needsEnergy,
       if (ability.conditions.isNotEmpty) .condition,
       for (final cost in ability.costs)
