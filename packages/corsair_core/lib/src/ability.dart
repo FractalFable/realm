@@ -151,6 +151,13 @@ class const TargetFilter({
   /// A second zone, such as for "from your hand or trash".
   final TargetZone? orZone,
 
+  /// If not empty, one of these has to fit as well. They look at the same cards
+  /// as this filter, whatever their own owner and zone are.
+  final List<TargetFilter> anyOf = const [],
+
+  /// A cost no higher than this number, such as how much Life someone has.
+  final CountedNumber? maxCostOf,
+
   /// Only these cards, whatever else the filter says. Set by the engine once a
   /// cost is accepted, so that what is paid first cannot change what fits.
   final Set<String>? onlyIds,
@@ -201,7 +208,35 @@ class const TargetFilter({
       final String zone => TargetZone.fromName(zone),
       null => null,
     },
+    anyOf: [
+      for (final raw in _optList(json, 'anyOf'))
+        _alternative(_asMap(raw, 'anyOf'), json),
+    ],
+    maxCostOf: switch (json['maxCostOf']) {
+      null => null,
+      final number => CountedNumber.fromJson(_asMap(number, 'maxCostOf')),
+    },
   );
+
+  static TargetFilter _alternative(
+    Map<String, Object?> json,
+    Map<String, Object?> outer,
+  ) {
+    for (final key in const ['owner', 'zone', 'orZone']) {
+      if (json.containsKey(key)) {
+        throw ArgumentError.value(
+          json[key],
+          key,
+          'A filter within "anyOf" looks where the outer one does.',
+        );
+      }
+    }
+    return TargetFilter.fromJson({
+      ...json,
+      'owner': outer['owner'],
+      'zone': outer['zone'],
+    });
+  }
 
   /// All zones in which this filter looks.
   List<TargetZone> get zones => [zone, ?orZone];
@@ -235,7 +270,34 @@ class const TargetFilter({
     if (maxBasePower != null) 'maxBasePower': maxBasePower,
     if (multicolored) 'multicolored': true,
     if (orZone != null) 'orZone': orZone!.name,
+    if (anyOf.isNotEmpty)
+      'anyOf': [
+        for (final filter in anyOf)
+          filter.toJson()
+            ..remove('owner')
+            ..remove('zone'),
+      ],
+    if (maxCostOf != null) 'maxCostOf': maxCostOf!.toJson(),
   };
+}
+
+/// How much of something a player has at the moment.
+@immutable
+class const CountedNumber({
+  required final Countable of,
+  final TargetOwner owner = .self,
+}) {
+  /// Decodes a [CountedNumber] from JSON.
+  factory CountedNumber.fromJson(Map<String, Object?> json) => CountedNumber(
+    of: Countable.fromName(_reqString(json, 'of')),
+    owner: switch (_optString(json, 'owner')) {
+      final String owner => TargetOwner.fromName(owner),
+      null => .self,
+    },
+  );
+
+  /// Encodes this number to JSON.
+  Map<String, Object?> toJson() => {'of': of.name, 'owner': owner.name};
 }
 
 /// Cost paid to activate or trigger a [CardAbility].

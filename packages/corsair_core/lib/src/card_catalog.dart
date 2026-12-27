@@ -58,7 +58,40 @@ enum CardKeyword {
   doubleAttack,
   banish,
   evasive,
-  steadfast;
+  steadfast,
+
+  /// Attacks in the turn it is played, but then only Characters.
+  rushCharacters,
+
+  /// Attacks active Characters, too.
+  attacksActive,
+
+  /// Not K.O.'d in battle.
+  battleProof,
+
+  /// Does not leave play through effects of the opponent.
+  effectProof,
+  cannotAttack,
+  cannotBlock,
+
+  /// Cannot become rested, and so cannot attack or block either.
+  cannotBeRested,
+
+  /// Does not become active in the next refresh of its player.
+  staysRested,
+
+  /// Has none of its printed keywords and abilities.
+  silenced;
+
+  /// Whether this keyword is bad for the card that has it.
+  bool get hinders => switch (this) {
+    .cannotAttack ||
+    .cannotBlock ||
+    .cannotBeRested ||
+    .staysRested ||
+    .silenced => true,
+    _ => false,
+  };
 
   /// Parses a [CardKeyword] from [name].
   static CardKeyword fromName(String name) {
@@ -1173,12 +1206,23 @@ class CardCatalog {
   final Map<String, CardPackManifest> _packByCardId;
 
   static final _continuous = Expando<bool>();
+  static final _keywordsInUse = Expando<Set<CardKeyword>>();
 
   /// Whether any card has a continuous ability. Matches without one skip the
   /// search for them.
   bool get hasContinuousAbilities => _continuous[this] ??= byId.values.any(
     (card) => card.abilities.any((a) => a.trigger == .continuous),
   );
+
+  /// The keywords that cards here have or can give to others.
+  Set<CardKeyword> get keywordsInUse => _keywordsInUse[this] ??= {
+    for (final card in byId.values) ...[
+      ...card.keywords,
+      for (final ability in card.abilities)
+        for (final step in CardDefinition._allSteps(ability.effects))
+          if (step is GrantKeywordEffect) step.keyword,
+    ],
+  };
 
   /// Looks up a card by exact printing ID (case-insensitive).
   CardDefinition? operator [](String cardId) =>
