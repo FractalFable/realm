@@ -130,7 +130,7 @@ void main() {
       expect(find.text('↑'), findsOneWidget);
       expect(
         _statPillDecoration(tester, 'corsair_tile_cost_pill').color,
-        colors.emberSoft,
+        colors.dangerSoft,
       );
 
       // Leader ignores effectiveCost and shows life pill.
@@ -198,23 +198,22 @@ void main() {
   );
 
   testWidgets(
-    'prioritizes Rested over counter when rested and formats non-thousand counters',
+    'a card in the hand has its counter on it, and one in play has not',
     (tester) async {
-      final restedWithCounter = CardInstance(
-        instanceId: 'c_rst',
-        cardId: baseChar.id,
-        rested: true,
-      );
       await _pumpTile(
         tester,
         BoardCardTile(
           definition: baseChar,
           words: const GameWords(),
-          instance: restedWithCounter,
+          inPlay: true,
+          instance: CardInstance(
+            instanceId: 'c_rst',
+            cardId: baseChar.id,
+            rested: true,
+          ),
         ),
       );
-      expect(_key('corsair_tile_rested_pill'), findsOneWidget);
-      expect(find.text('Rested'), findsOneWidget);
+      expect(_key('corsair_tile_rested'), findsOneWidget);
       expect(_key('corsair_tile_counter_pill'), findsNothing);
       expect(find.text('+1k'), findsNothing);
 
@@ -243,74 +242,59 @@ void main() {
     },
   );
 
-  testWidgets(
-    'shows TRG badge for non-rested counter-0 trigger cards and respects precedence',
-    (tester) async {
-      final colors = RealmColors.of(const Color(0xFF6B2D5C), .light);
+  testWidgets('shows a TRG badge for cards with a trigger in the hand', (
+    tester,
+  ) async {
+    final colors = RealmColors.of(const Color(0xFF6B2D5C), .light);
 
-      // Trigger from triggerText, unselected.
-      await _pumpTile(
-        tester,
-        BoardCardTile(definition: triggerTextEvent, words: const GameWords()),
-      );
-      expect(_key('corsair_tile_trigger_pill'), findsOneWidget);
-      expect(find.text('TRG'), findsOneWidget);
-      expect(
-        _statPillDecoration(tester, 'corsair_tile_trigger_pill').color,
-        colors.brandSoft,
-      );
+    // Trigger from triggerText, unselected.
+    await _pumpTile(
+      tester,
+      BoardCardTile(definition: triggerTextEvent, words: const GameWords()),
+    );
+    expect(_key('corsair_tile_trigger_pill'), findsOneWidget);
+    expect(find.text('TRG'), findsOneWidget);
+    expect(
+      _statPillDecoration(tester, 'corsair_tile_trigger_pill').color,
+      colors.brandSoft,
+    );
 
-      // Trigger from lifeTrigger ability, selected.
-      await _pumpTile(
-        tester,
-        BoardCardTile(
-          definition: triggerAbilityChar,
-          words: const GameWords(),
-          selected: true,
-        ),
-      );
-      expect(_key('corsair_tile_trigger_pill'), findsOneWidget);
-      expect(find.text('TRG'), findsOneWidget);
-      expect(
-        _statPillDecoration(tester, 'corsair_tile_trigger_pill').color,
-        colors.surface,
-      );
+    // Trigger from lifeTrigger ability.
+    await _pumpTile(
+      tester,
+      BoardCardTile(definition: triggerAbilityChar, words: const GameWords()),
+    );
+    expect(_key('corsair_tile_trigger_pill'), findsOneWidget);
 
-      // Rested trigger card shows Rested instead of TRG.
-      await _pumpTile(
-        tester,
-        BoardCardTile(
-          definition: triggerAbilityChar,
-          words: const GameWords(),
-          instance: CardInstance(
-            instanceId: 'c_trig_rst',
-            cardId: triggerAbilityChar.id,
-            rested: true,
-          ),
-        ),
-      );
-      expect(_key('corsair_tile_rested_pill'), findsOneWidget);
-      expect(_key('corsair_tile_trigger_pill'), findsNothing);
+    // In play, it does not count any more.
+    await _pumpTile(
+      tester,
+      BoardCardTile(
+        definition: triggerAbilityChar,
+        words: const GameWords(),
+        inPlay: true,
+      ),
+    );
+    expect(_key('corsair_tile_trigger_pill'), findsNothing);
 
-      // Trigger card with counter > 0 shows counter instead of TRG.
-      final trigWithCounter = CardDefinition(
-        id: 'TEST-TC1',
-        name: 'Example Guard',
-        type: .character,
-        colors: const {.yellow},
-        cost: 2,
-        power: 3000,
-        counter: 1000,
-        triggerText: '[Trigger] Draw 1 card.',
-      );
-      await _pumpTile(
-        tester,
-        BoardCardTile(definition: trigWithCounter, words: const GameWords()),
-      );
-      expect(_key('corsair_tile_counter_pill'), findsOneWidget);
-      expect(_key('corsair_tile_trigger_pill'), findsNothing);
-    },
-  );
+    // With a counter, it has both.
+    final trigWithCounter = CardDefinition(
+      id: 'TEST-TC1',
+      name: 'Example Guard',
+      type: .character,
+      colors: const {.yellow},
+      cost: 2,
+      power: 3000,
+      counter: 1000,
+      triggerText: '[Trigger] Draw 1 card.',
+    );
+    await _pumpTile(
+      tester,
+      BoardCardTile(definition: trigWithCounter, words: const GameWords()),
+    );
+    expect(_key('corsair_tile_counter_pill'), findsOneWidget);
+    expect(_key('corsair_tile_trigger_pill'), findsOneWidget);
+  });
 
   testWidgets(
     'reports enriched semantics for deltas, trigger, battle, resourceLabel, and selected state',
@@ -460,10 +444,37 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(_key('corsair_tile_cost_pill'), findsOneWidget);
-    expect(_key('corsair_tile_rested_pill'), findsOneWidget);
+    expect(_key('corsair_tile_rested'), findsOneWidget);
     expect(_key('corsair_tile_power_pill'), findsOneWidget);
     expect(find.text('12000'), findsOneWidget);
     expect(find.text('+10'), findsOneWidget);
+  });
+
+  testWidgets('nothing covers a picture but what differs from the card', (
+    tester,
+  ) async {
+    Future<void> show({int? power, bool inPlay = false, int? cost}) =>
+        _pumpTile(
+          tester,
+          BoardCardTile(
+            definition: baseChar,
+            words: const GameWords(),
+            artBuilder: (_, _, _) => const SizedBox.expand(),
+            effectivePower: power,
+            effectiveCost: cost,
+            inPlay: inPlay,
+            highlighted: true,
+            cue: .play,
+          ),
+        );
+    await show();
+    expect(find.byType(Text), findsNothing);
+    await show(cost: 2);
+    expect(find.text('2'), findsOneWidget);
+    // In play, everybody has to see the power from afar.
+    await show(inPlay: true);
+    expect(find.text('5000'), findsOneWidget);
+    expect(find.byType(Text), findsOneWidget);
   });
 
   testWidgets('the strip in the colors of the card can be seen', (
@@ -568,4 +579,27 @@ void main() {
       }
     });
   }
+
+  testWidgets('what is granted or changed is below the printed cost', (
+    tester,
+  ) async {
+    await _pumpTile(
+      tester,
+      BoardCardTile(
+        definition: baseChar,
+        words: const GameWords(),
+        counter: 2000,
+        grantedKeywords: const {.rush},
+      ),
+    );
+    final cost = tester.getRect(_key('corsair_tile_cost_pill'));
+    for (final key in [
+      'corsair_tile_changed_counter_pill',
+      'corsair_granted_keyword_rush',
+    ]) {
+      expect(tester.getRect(_key(key)).overlaps(cost), isFalse, reason: key);
+    }
+    // The new counter is there once.
+    expect(_key('corsair_tile_counter_pill'), findsNothing);
+  });
 }

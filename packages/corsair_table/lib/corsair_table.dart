@@ -8,6 +8,7 @@ export 'src/repositories/match_log_store.dart';
 export 'src/repositories/match_repository.dart';
 export 'src/ui/action_log_sheet.dart';
 export 'src/ui/card_art.dart' show CardArtBuilder, CardFallbackArt;
+export 'src/ui/card_picker.dart' show cardWidthFor;
 export 'src/ui/card_tile.dart';
 export 'src/ui/game_table_screen.dart';
 export 'src/ui/report_problem_dialog.dart';

@@ -9,15 +9,6 @@ Finder _key(String name) => find.byKey(ValueKey(name));
 
 void main() {
   final defaultCatalog = buildDefaultCorsairCatalog();
-  final manaCatalog = CardCatalog.fromManifest(
-    CardPackManifest(
-      packId: 'test-mana-pack',
-      name: 'Example Mana Pack',
-      version: '1.0.0',
-      resourceLabel: 'Mana',
-      cards: defaultCatalog.manifest.cards,
-    ),
-  );
 
   final leaderCard = defaultCatalog.require('EX01-001');
   final stageRestSelfCard = defaultCatalog.require('EX02-015');
@@ -423,68 +414,6 @@ void main() {
     );
   });
 
-  group('showReplaceCharacterDialog', () {
-    testWidgets(
-      'differentiates duplicate copies, handles unknown card IDs, and returns chosen ID or null',
-      (tester) async {
-        String? chosen = 'sentinel';
-        final characters = [
-          CardInstance(
-            instanceId: 'copy_a',
-            cardId: otherCharCard.id,
-            attachedEnergy: 2,
-          ),
-          CardInstance(
-            instanceId: 'copy_b',
-            cardId: otherCharCard.id,
-            rested: true,
-          ),
-          CardInstance(instanceId: 'rush_1', cardId: rushCharCard.id),
-          CardInstance(instanceId: 'mystery_1', cardId: 'UNKNOWN-999'),
-        ];
-
-        await pumpDialogTrigger(
-          tester,
-          onOpen: (context) async {
-            chosen = await showReplaceCharacterDialog(
-              context,
-              characters: characters,
-              catalog: manaCatalog,
-            );
-          },
-        );
-
-        expect(_key('corsair_replace_character_dialog'), findsOneWidget);
-        expect(
-          find.text(
-            'Select which of your Characters to replace. Attached Mana '
-            'returns rested.',
-          ),
-          findsOneWidget,
-        );
-        expect(find.textContaining('Active · +2 Mana'), findsOneWidget);
-        expect(find.textContaining('Rested'), findsOneWidget);
-        expect(
-          find.textContaining(
-            'Cost ${rushCharCard.cost} · ${rushCharCard.power} Power · Active · Rush',
-          ),
-          findsOneWidget,
-        );
-        expect(find.text('UNKNOWN-999'), findsOneWidget);
-
-        await tester.tap(_key('corsair_replace_character_copy_b'));
-        await tester.pumpAndSettle();
-        expect(chosen, 'copy_b');
-
-        await tester.tap(_key('open_dialog'));
-        await tester.pumpAndSettle();
-        await tester.tap(_key('corsair_replace_character_cancel'));
-        await tester.pumpAndSettle();
-        expect(chosen, isNull);
-      },
-    );
-  });
-
   group('showTrashViewerDialog', () {
     testWidgets('shows empty state without summary header', (tester) async {
       await pumpDialogTrigger(
@@ -634,40 +563,6 @@ void main() {
         await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
         await tester.tap(_key('corsair_inspector_close'));
-        await tester.pumpAndSettle();
-
-        // Replace Character dialog with 5 characters including attached Energy.
-        await pumpDialogTrigger(
-          tester,
-          brightness: brightness,
-          seed: seed,
-          size: size,
-          onOpen: (context) => showReplaceCharacterDialog(
-            context,
-            catalog: manaCatalog,
-            characters: [
-              CardInstance(
-                instanceId: 'r1',
-                cardId: otherCharCard.id,
-                attachedEnergy: 1,
-              ),
-              CardInstance(
-                instanceId: 'r2',
-                cardId: otherCharCard.id,
-                rested: true,
-              ),
-              CardInstance(instanceId: 'r3', cardId: rushCharCard.id),
-              CardInstance(instanceId: 'r4', cardId: rushCharCard.id),
-              CardInstance(instanceId: 'r5', cardId: otherCharCard.id),
-            ],
-          ),
-        );
-        expect(tester.takeException(), isNull);
-        await expectLater(tester, meetsGuideline(textContrastGuideline));
-        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-        await tester.tap(_key('corsair_replace_character_cancel'));
         await tester.pumpAndSettle();
 
         // Trash Viewer with multiple cards.

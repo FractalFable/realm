@@ -105,7 +105,17 @@ String targetTitle(EffectStep effect, {required GameWords words}) =>
       MoveCardsEffect(:final target, to: .trash)
           when target.zone == .hand && target.owner == .self =>
         'Hand to ${words.trash}',
-      _ => 'Target Selection',
+      KoTargetEffect() => words.knockedOut,
+      ModifyPowerEffect(:final delta) => '${_signed(delta)} power',
+      ModifyCostEffect(:final delta) => '${_signed(delta)} cost',
+      GrantKeywordEffect(:final keyword) => words.keyword(keyword),
+      RestTargetEffect() => 'Rest a card',
+      SetActiveEffect() => 'Make a card ready',
+      BounceToHandEffect() || MoveCardsEffect(to: .hand) => 'Back to the hand',
+      BottomDeckEffect() ||
+      MoveCardsEffect(to: .deckBottom) => 'To the bottom of the deck',
+      AttachRestedEnergyEffect() => 'Attach ${words.energy}',
+      _ => 'Choose a card',
     };
 
 /// A few words for [condition].
@@ -143,6 +153,8 @@ String conditionLabel(
   AnyOfCondition(:final conditions) =>
     conditions.map((c) => conditionLabel(c, words: words)).join(' or '),
 };
+
+String _signed(int value) => value < 0 ? '−${-value}' : '+$value';
 
 String _range(int? min, int? max, {bool signed = false}) {
   String number(int value) => signed && value > 0 ? '+$value' : '$value';

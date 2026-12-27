@@ -215,7 +215,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(_key('corsair_play_card'));
     await tester.pumpAndSettle();
-    expect(_key('corsair_replace_character_dialog'), findsNothing);
+    expect(_key('corsair_room_banner'), findsNothing);
     expect(table().bottomBoard.characters, hasLength(3));
     expect(table().errorBanner, isNotNull);
   });

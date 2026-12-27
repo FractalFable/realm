@@ -333,6 +333,10 @@ final class TableLegalHints {
     if (state.battle case final b?) {
       if (b.defenderSeat != seat) return const TableLegalHints.empty();
       if (b.step == .block) {
+        if (state.findInPlay(b.attackerInstanceId) case (_, final attacker)
+            when state.hasKeyword(attacker, .evasive, catalog)) {
+          return const TableLegalHints.empty();
+        }
         return TableLegalHints(
           blockerIds: {
             for (final c in own.characters)

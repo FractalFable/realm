@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -24,23 +26,25 @@ String cardKeywordLabel(CardKeyword keyword, GameWords words) =>
     ? '2x Attack'
     : words.keyword(keyword);
 
-/// What the player can do with a highlighted card. Shown as a sign and a word,
-/// so that nobody has to tell it from the color of the border alone.
+/// What the player can do with a highlighted card: a sign on the card, and
+/// words for screen readers.
 enum CardCue {
-  play('Play', RealmIcons.play, 'playable'),
-  counter('Counter', RealmIcons.shieldCheck, 'can defend'),
-  attack('Ready', RealmIcons.sword, 'can attack'),
-  target('Target', RealmIcons.crosshair, 'legal target'),
-  block('Block', RealmIcons.shield, 'can block'),
-  charge('Attach', RealmIcons.lightning, 'can take a token'),
-  chosen('Chosen', RealmIcons.check);
+  play(RealmIcons.play, 'playable'),
+  counter(RealmIcons.shieldCheck, 'can defend'),
+  attack(RealmIcons.sword, 'can attack'),
+  target(RealmIcons.crosshair, 'legal target'),
+  block(RealmIcons.shield, 'can block'),
+  charge(RealmIcons.lightning, 'can take a token'),
+  chosen(RealmIcons.check);
 
-  const CardCue(this.label, this.icon, [this.semantics]);
+  const CardCue(this.icon, [this.semantics]);
 
-  /// The word and the sign on the card, and what screen readers say.
-  final String label;
   final IconData icon;
   final String? semantics;
+
+  /// Whether the match waits for this choice. What can be done at any time of a
+  /// turn has only a border, so that the pictures stay free.
+  bool get isAsked => this != .play && this != .attack;
 }
 
 /// Self-contained board or hand card tile rendered directly from
@@ -61,7 +65,9 @@ class BoardCardTile extends StatelessWidget {
     this.cue,
     this.artBuilder,
     this.selected = false,
+    this.place,
     this.highlighted = false,
+    this.faded = false,
     this.inBattle = false,
     this.onTap,
     this.onInspect,
@@ -120,8 +126,15 @@ class BoardCardTile extends StatelessWidget {
   /// Whether this tile is currently selected by the user.
   final bool selected;
 
+  /// Where it stands among several chosen cards, from 1: some effects place
+  /// them in the order in which they were chosen.
+  final int? place;
+
   /// Whether this tile is a legal target or highlighted option.
   final bool highlighted;
+
+  /// Whether it steps back, because others are to be chosen from.
+  final bool faded;
 
   /// Whether this card is currently participating in an active battle.
   final bool inBattle;
@@ -159,6 +172,7 @@ class BoardCardTile extends StatelessWidget {
         cost != null && definition.cost != null && cost != definition.cost;
     final powerModified =
         power != null && definition.power != null && power != definition.power;
+    final counterModified = !inPlay && counter != definition.counter;
     final hasTrigger =
         definition.triggerText.isNotEmpty ||
         definition.abilities.any((a) => a.trigger == .lifeTrigger);
@@ -166,17 +180,12 @@ class BoardCardTile extends StatelessWidget {
       for (final keyword in grantedKeywords)
         if (!definition.keywords.contains(keyword)) keyword,
     ];
-    final hasPrintedAndGranted =
-        definition.keywords.isNotEmpty && uniqueGranted.isNotEmpty;
     final width = this.width ?? (compact ? 92.0 : 114.0);
     final height = heightFor(width);
     // The words grow with the card, which grows with the size of text.
     final scale = width < 70
         ? (width / 70).clamp(0.85, 1.0)
         : (width / 92).clamp(1.0, 2.4);
-    final tight =
-        hasPrintedAndGranted ||
-        width < 88 && definition.keywords.length + uniqueGranted.length > 0;
     final cue = selected
         ? CardCue.chosen
         : highlighted
@@ -187,16 +196,15 @@ class BoardCardTile extends StatelessWidget {
         ? colors.brand
         : inBattle
         ? colors.danger
-        : highlighted
+        : !highlighted
+        ? colors.line
+        : (cue?.isAsked ?? false)
         ? colors.ember
-        : colors.line;
-    final borderWidth = (selected || inBattle || highlighted) ? 2.5 : 1.0;
-    final backgroundColor = selected
-        ? colors.brandSoft
-        : rested
-        ? colors.sunken
-        : colors.raised;
-    final foregroundColor = selected ? colors.onBrandSoft : colors.ink;
+        : colors.leaf;
+    final borderWidth = (selected || inBattle || highlighted) ? 3.0 : 1.0;
+    // In play, the number that counts is always in the same corner. A card in
+    // the hand has only what differs from the printed one.
+    final showsPower = power != null && (inPlay || powerModified);
 
     final semanticsParts = <String>[
       definition.nameWithId,
@@ -222,6 +230,7 @@ class BoardCardTile extends StatelessWidget {
         'granted ${cardKeywordLabel(keyword, words)}',
       if (rested) 'rested',
       if (inBattle) 'in battle',
+      if (place != null) 'chosen as number $place',
       ?cue?.semantics,
     ];
 
@@ -235,10 +244,14 @@ class BoardCardTile extends StatelessWidget {
           height: height,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: backgroundColor,
+              color: colors.raised,
               borderRadius: BorderRadius.circular(10),
               boxShadow: [
-                BoxShadow(color: borderColor, blurRadius: borderWidth * 2),
+                BoxShadow(
+                  color: borderColor,
+                  blurRadius: borderWidth > 1 ? 10 : 2,
+                  spreadRadius: borderWidth > 1 ? 1 : 0,
+                ),
               ],
             ),
             child: DecoratedBox(
@@ -250,258 +263,120 @@ class BoardCardTile extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: _pressable(
-                  Column(
-                    crossAxisAlignment: .stretch,
-                    children: [
-                      _ColorStrip(
-                        colors: definition.colors,
-                        brightness: RealmStyle.of(context).brightness,
-                      ),
-                      Expanded(
-                        child: MediaQuery(
-                          data: MediaQuery.of(context)
-                              .copyWith(textScaler: .linear(scale)),
-                          child: _CardFace(
-                            art: CardArt(card: definition, builder: artBuilder),
-                            dimmed: rested,
-                            cue: cue,
-                            counterWord: words.counter,
-                            children: [
-                              Row(
-                                mainAxisAlignment: .spaceBetween,
-                                spacing: 2,
-                                children: [
-                                  if (definition.type == .leader)
-                                    _StatPill(
-                                      key: const ValueKey(
-                                        'corsair_tile_life_pill',
-                                      ),
-                                      label:
-                                          '${words.life.characters.first}${definition.life ?? 0}',
-                                      background: colors.leafSoft,
-                                      foreground: colors.onLeafSoft,
-                                    )
-                                  else if (cost != null)
-                                    _StatPill(
-                                      key: const ValueKey(
-                                        'corsair_tile_cost_pill',
-                                      ),
-                                      prefix: !costModified
-                                          ? null
-                                          : (cost < definition.cost!
-                                                ? '↓'
-                                                : '↑'),
-                                      label: '$cost',
-                                      background: !costModified
-                                          ? (selected || rested
-                                                ? colors.surface
-                                                : colors.sunken)
-                                          : (cost < definition.cost!
-                                                ? colors.leafSoft
-                                                : colors.emberSoft),
-                                      foreground: !costModified
-                                          ? colors.ink
-                                          : (cost < definition.cost!
-                                                ? colors.onLeafSoft
-                                                : colors.onEmberSoft),
-                                      borderColor: !costModified
-                                          ? null
-                                          : (cost < definition.cost!
-                                                ? colors.leaf
-                                                : colors.ember),
-                                    ),
-                                  if (attachedEnergy > 0)
-                                    _StatPill(
-                                      key: const ValueKey(
-                                        'corsair_tile_energy_pill',
-                                      ),
-                                      icon: RealmIcons.lightning,
-                                      label: '+$attachedEnergy',
-                                      background: colors.brand,
-                                      foreground: colors.onBrand,
-                                    ),
-                                  if (rested)
-                                    _StatPill(
-                                      key: const ValueKey(
-                                        'corsair_tile_rested_pill',
-                                      ),
-                                      icon: RealmIcons.moon,
-                                      // The lean and the sign say it, too.
-                                      label: width < 88 && attachedEnergy > 0
-                                          ? ''
-                                          : 'Rested',
-                                      background: colors.surface,
-                                      foreground: colors.inkSoft,
-                                      borderColor: colors.lineStrong,
-                                    )
-                                  else if (!inPlay && counter > 0)
-                                    _StatPill(
-                                      key: const ValueKey(
-                                        'corsair_tile_counter_pill',
-                                      ),
-                                      label: _formatCounterPill(counter),
-                                      background: colors.emberSoft,
-                                      foreground: colors.onEmberSoft,
-                                    )
-                                  else if (!inPlay && hasTrigger)
-                                    _StatPill(
-                                      key: const ValueKey(
-                                        'corsair_tile_trigger_pill',
-                                      ),
-                                      label: triggerBadgeLabel(words),
-                                      background: selected
-                                          ? colors.surface
-                                          : colors.brandSoft,
-                                      foreground: selected
-                                          ? colors.ink
-                                          : colors.onBrandSoft,
-                                      borderColor: colors.brand,
-                                    ),
-                                ],
-                              ),
-                              _Name(
-                                definition.name,
-                                maxLines: tight ? 1 : 2,
-                                style: context.texts.tiny.copyWith(
-                                  color: foregroundColor,
-                                  fontWeight: .w600,
-                                  fontSize: 11,
-                                  height: 1.1,
+                  MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: .linear(scale)),
+                    child: Stack(
+                      fit: .expand,
+                      children: [
+                        CardArt(
+                          card: definition,
+                          builder: artBuilder,
+                          fallback: DrawnCard(
+                            definition: definition,
+                            words: words,
+                            counter: inPlay || counterModified ? 0 : counter,
+                            hasTrigger: !inPlay && hasTrigger,
+                            showsCost: !costModified,
+                            showsPower: !showsPower,
+                          ),
+                        ),
+                        if (faded || rested)
+                          ColoredBox(
+                            key: ValueKey(
+                              'corsair_tile_${faded ? 'faded' : 'rested'}',
+                            ),
+                            color: colors.ground.withValues(
+                              alpha: faded ? 0.5 : 0.25,
+                            ),
+                          ),
+                        Positioned(
+                          top: DrawnCard.inset,
+                          left: DrawnCard.inset,
+                          right: DrawnCard.inset,
+                          child: _Changes(
+                            left: [
+                              if (costModified && definition.type != .leader)
+                                _StatPill.changed(
+                                  context,
+                                  key: const ValueKey('corsair_tile_cost_pill'),
+                                  value: cost,
+                                  isUp: cost > definition.cost!,
+                                  isGood: cost < definition.cost!,
+                                )
+                              else if (cost != null ||
+                                  definition.type == .leader)
+                                // The printed number stays free.
+                                SizedBox(
+                                  height: math.max(width * 0.16, 20 * scale),
                                 ),
-                              ),
-                              if (definition.keywords.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  definition.keywords
-                                      .map((k) => cardKeywordLabel(k, words))
-                                      .join(' · '),
-                                  maxLines: 1,
-                                  overflow: .ellipsis,
-                                  style: context.texts.tiny.copyWith(
-                                    color: selected
-                                        ? colors.onBrandSoft
-                                        : colors.brand,
-                                    fontWeight: .w600,
-                                    fontSize: 9.5,
-                                    height: 1.1,
+                              if (counterModified)
+                                _StatPill(
+                                  key: const ValueKey(
+                                    'corsair_tile_changed_counter_pill',
                                   ),
+                                  icon: RealmIcons.shieldCheck,
+                                  label: _formatCounterPill(counter),
+                                  background: colors.emberSoft,
+                                  foreground: colors.onEmberSoft,
+                                  borderColor: colors.ember,
                                 ),
-                              ],
-                              if (uniqueGranted.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                SingleChildScrollView(
-                                  scrollDirection: .horizontal,
-                                  child: Row(
-                                    spacing: 3,
-                                    children: [
-                                      for (final keyword in uniqueGranted)
-                                        DecoratedBox(
-                                          key: ValueKey(
-                                            'corsair_granted_keyword_'
-                                            '${keyword.name}',
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: selected
-                                                ? colors.ground.withValues(
-                                                    alpha: 0.92,
-                                                  )
-                                                : colors.emberSoft,
-                                            borderRadius: BorderRadius.circular(
-                                              4,
-                                            ),
-                                            border: Border.all(
-                                              color: colors.ember,
-                                            ),
-                                          ),
-                                          child: Padding(
-                                            padding: EdgeInsets.symmetric(
-                                              horizontal: compact ? 3 : 4,
-                                              vertical: 0.5,
-                                            ),
-                                            child: Text(
-                                              '+${cardKeywordLabel(keyword, words)}',
-                                              maxLines: 1,
-                                              style: context.texts.tiny
-                                                  .copyWith(
-                                                    color: selected
-                                                        ? colors.ink
-                                                        : colors.onEmberSoft,
-                                                    fontWeight: .w700,
-                                                    fontSize: 8.5,
-                                                    height: 1.1,
-                                                  ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
+                              for (final keyword in uniqueGranted)
+                                _StatPill(
+                                  key: ValueKey(
+                                    'corsair_granted_keyword_${keyword.name}',
                                   ),
+                                  label: '+${cardKeywordLabel(keyword, words)}',
+                                  background: colors.emberSoft,
+                                  foreground: colors.onEmberSoft,
+                                  borderColor: colors.ember,
+                                  fontSize: 9.5,
                                 ),
-                              ],
-                              Row(
-                                children: [
-                                  if (power != null)
-                                    if (powerModified)
-                                      Flexible(
-                                        child: _StatPill(
-                                          key: const ValueKey(
-                                            'corsair_tile_power_pill',
-                                          ),
-                                          prefix: power > definition.power!
-                                              ? '↑'
-                                              : '↓',
-                                          label: '$power',
-                                          background: power > definition.power!
-                                              ? colors.leafSoft
-                                              : colors.dangerSoft,
-                                          foreground: power > definition.power!
-                                              ? colors.onLeafSoft
-                                              : colors.onDangerSoft,
-                                          borderColor: power > definition.power!
-                                              ? colors.leaf
-                                              : colors.danger,
-                                          fontSize: 15,
-                                          flexibleLabel: true,
-                                        ),
-                                      )
-                                    else
-                                      Flexible(
-                                        child: FittedBox(
-                                          fit: .scaleDown,
-                                          child: Text(
-                                            '$power',
-                                            maxLines: 1,
-                                            style: context.texts.small.copyWith(
-                                              fontSize: 17,
-                                              height: 1.1,
-                                              color: foregroundColor,
-                                              fontWeight: .w700,
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                  else
-                                    Flexible(
-                                      child: Text(
-                                        words
-                                            .cardType(definition.type)
-                                            .toUpperCase(),
-                                        maxLines: 1,
-                                        overflow: .ellipsis,
-                                        style: context.texts.tiny.copyWith(
-                                          color: selected
-                                              ? colors.onBrandSoft
-                                              : colors.inkSoft,
-                                          fontSize: 9,
-                                        ),
-                                      ),
+                            ],
+                            right: [
+                              if (showsPower)
+                                if (powerModified)
+                                  _StatPill.changed(
+                                    context,
+                                    key: const ValueKey(
+                                      'corsair_tile_power_pill',
                                     ),
-                                ],
-                              ),
+                                    value: power,
+                                    isUp: power > definition.power!,
+                                    isGood: power > definition.power!,
+                                    fontSize: 16,
+                                  )
+                                else
+                                  _StatPill(
+                                    label: '$power',
+                                    background: colors.surface,
+                                    foreground: colors.ink,
+                                    fontSize: 16,
+                                  ),
+                              if (attachedEnergy > 0)
+                                _StatPill(
+                                  key: const ValueKey(
+                                    'corsair_tile_energy_pill',
+                                  ),
+                                  icon: RealmIcons.lightning,
+                                  label: '+$attachedEnergy',
+                                  background: colors.brand,
+                                  foreground: colors.onBrand,
+                                ),
                             ],
                           ),
                         ),
-                      ),
-                    ],
+                        if (cue != null && cue.isAsked)
+                          Align(
+                            alignment: const Alignment(0, 0.1),
+                            child: _CueSign(
+                              cue: cue,
+                              size: width * 0.34,
+                              place: place,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -511,6 +386,102 @@ class BoardCardTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What differs from the printed card: on the left its cost and what it was
+/// granted, on the right its power and the Energy on it.
+class const _Changes({
+  required final List<Widget> left,
+  required final List<Widget> right,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, box) => FittedBox(
+      fit: .scaleDown,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: box.maxWidth),
+        child: Row(
+          mainAxisAlignment: .spaceBetween,
+          crossAxisAlignment: .start,
+          spacing: 2,
+          children: [
+            Column(crossAxisAlignment: .start, spacing: 2, children: left),
+            Column(crossAxisAlignment: .end, spacing: 2, children: right),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The round sign on a card that can be chosen, or that is chosen.
+class const _CueSign({
+  required final CardCue cue,
+  required final double size,
+  final int? place,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final isChosen = cue == .chosen;
+    return Container(
+      key: const ValueKey('corsair_tile_cue'),
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: .circle,
+        color: isChosen ? colors.brand : colors.ember,
+        border: Border.all(color: colors.surface, width: 2),
+      ),
+      child: place == null
+          ? Icon(
+              cue.icon,
+              size: size * 0.6,
+              color: isChosen ? colors.onBrand : colors.ground,
+            )
+          : FittedBox(
+              child: Padding(
+                padding: const .symmetric(horizontal: 8),
+                child: Text(
+                  '$place',
+                  style: context.texts.label.copyWith(color: colors.onBrand),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+/// A card that is only looked at: its picture, or a drawn one of that size.
+class const LargeCard({
+  required final CardDefinition definition,
+  required final GameWords words,
+  required final double width,
+  final CardArtBuilder? artBuilder,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(width * 0.05),
+    child: SizedBox(
+      width: width,
+      height: BoardCardTile.heightFor(width),
+      child: CardArt(
+        card: definition,
+        builder: artBuilder,
+        fallback: MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: .linear((width / 110).clamp(1, 2.6))),
+          child: DrawnCard(
+            definition: definition,
+            words: words,
+            counter: definition.counter,
+            hasTrigger: definition.triggerText.isNotEmpty,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Leans a rested card to the side, and makes it a little smaller, so that it
@@ -536,72 +507,138 @@ class const _InSlot({required final bool rested, required final Widget child})
   }
 }
 
-/// The artwork with the first of [children] on it, and the others below.
-class const _CardFace({
-  required final Widget art,
-  required final CardCue? cue,
+/// A whole card, drawn from what is known about it, for all that have no
+/// picture. Its numbers are where a printed card has them.
+class const DrawnCard({
+  required final CardDefinition definition,
+  required final GameWords words,
+  required final int counter,
+  required final bool hasTrigger,
 
-  /// Whether the card is rested, and its artwork steps back.
-  required final bool dimmed,
-  required final String counterWord,
-  required final List<Widget> children,
+  /// Whether its cost and its power are on it, or on something above it.
+  final bool showsCost = true,
+  final bool showsPower = true,
+  super.key,
 }) extends StatelessWidget {
+  /// How far its numbers are from its edges.
+  static const inset = 5.0;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Column(
-      crossAxisAlignment: .stretch,
-      children: [
-        Expanded(
-          child: Stack(
-            fit: .expand,
-            children: [
-              art,
-              if (dimmed)
-                ColoredBox(color: colors.ground.withValues(alpha: 0.45)),
-              Positioned(
-                top: 3,
-                left: 3,
-                right: 3,
-                child: LayoutBuilder(
-                  builder: (_, box) => FittedBox(
-                    fit: .scaleDown,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minWidth: box.maxWidth),
-                      child: children.first,
-                    ),
-                  ),
-                ),
-              ),
-              if (cue case final cue?)
+    final texts = context.texts;
+    final CardDefinition(:keywords, :cost, :power, :type) = definition;
+    final below = [
+      if (type == .event || type == .stage)
+        Text(
+          words.cardType(type).toUpperCase(),
+          style: texts.tiny.copyWith(fontSize: 9, height: 1.1),
+        ),
+      if (counter > 0)
+        _StatPill(
+          key: const ValueKey('corsair_tile_counter_pill'),
+          label: _formatCounterPill(counter),
+          background: colors.emberSoft,
+          foreground: colors.onEmberSoft,
+        ),
+      if (hasTrigger)
+        _StatPill(
+          key: const ValueKey('corsair_tile_trigger_pill'),
+          label: triggerBadgeLabel(words),
+          background: colors.brandSoft,
+          foreground: colors.onBrandSoft,
+        ),
+    ];
+    return ColoredBox(
+      color: colors.raised,
+      child: Column(
+        crossAxisAlignment: .stretch,
+        children: [
+          _ColorStrip(
+            colors: definition.colors,
+            brightness: RealmStyle.of(context).brightness,
+          ),
+          Expanded(
+            child: Stack(
+              fit: .expand,
+              children: [
+                CardFallbackArt(card: definition),
                 Positioned(
-                  bottom: 3,
-                  left: 3,
-                  right: 3,
-                  child: FittedBox(
-                    fit: .scaleDown,
-                    child: _StatPill(
-                      key: const ValueKey('corsair_tile_cue'),
-                      icon: cue.icon,
-                      label: cue == .counter ? counterWord : cue.label,
-                      background: cue == .chosen ? colors.brand : colors.ember,
-                      foreground: cue == .chosen
-                          ? colors.onBrand
-                          : colors.ground,
-                    ),
+                  top: 0,
+                  left: inset,
+                  right: inset,
+                  child: _Changes(
+                    left: [
+                      if (type == .leader)
+                        _StatPill(
+                          key: const ValueKey('corsair_tile_life_pill'),
+                          label:
+                              '${words.life.characters.first}'
+                              '${definition.life ?? 0}',
+                          background: colors.leafSoft,
+                          foreground: colors.onLeafSoft,
+                        )
+                      else if (cost != null && showsCost)
+                        _StatPill(
+                          key: const ValueKey('corsair_tile_cost_pill'),
+                          label: '$cost',
+                          background: colors.sunken,
+                          foreground: colors.ink,
+                        ),
+                    ],
+                    right: [
+                      if (power != null && type != .stage && showsPower)
+                        _StatPill(
+                          label: '$power',
+                          background: colors.surface,
+                          foreground: colors.ink,
+                          fontSize: 14,
+                        ),
+                    ],
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(5, 3, 4, 3),
-          child: Column(
-            crossAxisAlignment: .start,
-            children: children.sublist(1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(5, 3, 4, 3),
+            child: Column(
+              crossAxisAlignment: .start,
+              spacing: 2,
+              children: [
+                _Name(
+                  definition.name,
+                  maxLines: keywords.isEmpty || below.isEmpty ? 2 : 1,
+                  style: texts.tiny.copyWith(
+                    color: colors.ink,
+                    fontWeight: .w600,
+                    fontSize: 11,
+                    height: 1.1,
+                  ),
+                ),
+                if (keywords.isNotEmpty)
+                  Text(
+                    keywords.map((k) => cardKeywordLabel(k, words)).join(' · '),
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: texts.tiny.copyWith(
+                      color: colors.brand,
+                      fontWeight: .w600,
+                      fontSize: 9.5,
+                      height: 1.1,
+                    ),
+                  ),
+                if (below.isNotEmpty)
+                  FittedBox(
+                    fit: .scaleDown,
+                    alignment: .centerLeft,
+                    child: Row(spacing: 3, children: below),
+                  ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -702,10 +739,33 @@ class _StatPill extends StatelessWidget {
     this.prefix,
     this.icon,
     this.borderColor,
-    this.flexibleLabel = false,
     this.fontSize = 11,
     super.key,
   });
+
+  /// A number that is not the printed one.
+  factory _StatPill.changed(
+    BuildContext context, {
+    required int value,
+    required bool isUp,
+    required bool isGood,
+    double fontSize = 11,
+    Key? key,
+  }) {
+    final colors = context.colors;
+    final (background, foreground, border) = isGood
+        ? (colors.leafSoft, colors.onLeafSoft, colors.leaf)
+        : (colors.dangerSoft, colors.onDangerSoft, colors.danger);
+    return _StatPill(
+      key: key,
+      prefix: isUp ? '↑' : '↓',
+      label: '$value',
+      background: background,
+      foreground: foreground,
+      borderColor: border,
+      fontSize: fontSize,
+    );
+  }
 
   final String? prefix;
   final IconData? icon;
@@ -713,7 +773,6 @@ class _StatPill extends StatelessWidget {
   final Color background;
   final Color foreground;
   final Color? borderColor;
-  final bool flexibleLabel;
   final double fontSize;
 
   @override
@@ -755,9 +814,7 @@ class _StatPill extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-        child: flexibleLabel
-            ? FittedBox(fit: .scaleDown, child: content)
-            : content,
+        child: content,
       ),
     );
   }

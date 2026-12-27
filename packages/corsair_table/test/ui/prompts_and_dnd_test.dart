@@ -59,7 +59,7 @@ void main() {
   }
 
   testWidgets(
-    'prompt banner shows step title, instructions, and chosen vs required count',
+    'the cards on the table are the choice, and the banner counts them',
     (tester) async {
       final repo = FakeMatchSessionRepository();
       addTearDown(repo.dispose);
@@ -103,18 +103,26 @@ void main() {
       await pumpTable(tester, cubit);
 
       expect(_key('corsair_prompt_step_title'), findsOneWidget);
-      expect(find.text('Target Selection'), findsOneWidget);
-      expect(_key('corsair_prompt_instructions'), findsOneWidget);
-      expect(find.text('Chosen: 0 / 2'), findsOneWidget);
+      expect(find.text('Rest a card'), findsOneWidget);
+      expect(find.text('0 / 2'), findsOneWidget);
 
-      await tester.tap(_key('corsair_target_$p1LeaderId'));
+      await tester.tap(_key('corsair_card_$p1LeaderId'));
       await tester.pumpAndSettle();
-      expect(find.text('Chosen: 1 / 2'), findsOneWidget);
+      expect(find.text('1 / 2'), findsOneWidget);
 
-      await tester.tap(_key('corsair_target_$p2LeaderId'));
+      await tester.tap(_key('corsair_card_$p2LeaderId'));
       await tester.pumpAndSettle();
-      expect(find.text('Chosen: 2 / 2'), findsOneWidget);
-      expect(find.text('Confirm (2/2)'), findsOneWidget);
+      expect(find.text('2 / 2'), findsOneWidget);
+      await tester.tap(_key('corsair_confirm_targets'));
+      await tester.pumpAndSettle();
+      expect(
+        repo.sentMessages.whereType<SubmitMatchActionMessage>().last.action,
+        isA<SelectTargetsAction>().having(
+          (a) => a.targetInstanceIds,
+          'targets',
+          [p1LeaderId, p2LeaderId],
+        ),
+      );
     },
   );
 
@@ -224,15 +232,24 @@ void main() {
     // It fits on a phone, too.
     await tester.binding.setSurfaceSize(const Size(360, 640));
     await tester.pumpAndSettle();
-    for (final part in ['arrange_done', 'across_${first.instanceId}']) {
-      expect(_key('corsair_$part').hitTestable(), findsOneWidget);
+    for (final part in ['done', first.instanceId, 'end_bottom']) {
+      expect(_key('corsair_arrange_$part').hitTestable(), findsOneWidget);
     }
     await tester.binding.setSurfaceSize(const Size(1280, 800));
     await tester.pumpAndSettle();
-    await tester.tap(_key('corsair_earlier_${third.instanceId}'));
+    // By tapping the card and then its place,
+    await tester.tap(_key('corsair_arrange_${third.instanceId}'));
     await tester.pump();
-    await tester.tap(_key('corsair_across_${first.instanceId}'));
+    await tester.tap(_key('corsair_arrange_${second.instanceId}'));
     await tester.pump();
+    // or by dragging it there.
+    final from = tester.getCenter(_key('corsair_arrange_${first.instanceId}'));
+    await tester.timedDragFrom(
+      from,
+      tester.getCenter(_key('corsair_arrange_end_bottom')) - from,
+      const Duration(milliseconds: 250),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(_key('corsair_arrange_done'));
     await tester.pumpAndSettle();
     final arranged =
@@ -254,8 +271,8 @@ void main() {
       ),
     );
     expect(find.text('Bottom of Your Deck'), findsOneWidget);
-    expect(find.textContaining('at the very bottom'), findsOneWidget);
-    expect(_key('corsair_across_${first.instanceId}'), findsNothing);
+    expect(find.text('Very bottom last'), findsOneWidget);
+    expect(_key('corsair_arrange_end_bottom'), findsNothing);
 
     await show(
       SelectTargetsPrompt(
@@ -268,12 +285,14 @@ void main() {
         pendingEffect: const MoveCardsEffect(target: inHand, to: .trash),
       ),
     );
+    expect(find.text('Hand to Trash'), findsOneWidget);
+    await tester.tap(_key('corsair_hand_${card.instanceId}'));
+    await tester.pumpAndSettle();
     expect(
-      find.descendant(
-        of: _key('corsair_target_${card.instanceId}'),
-        matching: find.text(catalog.require(card.cardId).nameWithId),
-      ),
-      findsOneWidget,
+      repo.sentMessages.whereType<SubmitMatchActionMessage>().last.action,
+      isA<SelectTargetsAction>().having((a) => a.targetInstanceIds, 'targets', [
+        card.instanceId,
+      ]),
     );
   });
 

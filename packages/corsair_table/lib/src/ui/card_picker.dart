@@ -1,0 +1,284 @@
+import 'dart:math' as math;
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+import 'card_preview.dart';
+import 'card_tile.dart';
+
+/// Cards that are not on the table, large and on top of it, with what is asked
+/// about them. The player can put it aside to look at the table.
+class const CardPanel({
+  required final String title,
+
+  /// The cards. They get all the room that is left.
+  required final Widget child,
+
+  /// The buttons below the cards.
+  required final List<Widget> actions,
+
+  /// A few words beside the title, such as how many cards are chosen.
+  final String? note,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<CardPanel> createState() => _CardPanelState();
+}
+
+class _CardPanelState extends State<CardPanel> {
+  bool _isAside = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final toggle = Semantics(
+      identifier: 'corsair_panel_toggle',
+      child: RealmButton.outline(
+        key: const ValueKey('corsair_panel_toggle'),
+        onPressed: () => setState(() => _isAside = !_isAside),
+        icon: Icon(_isAside ? RealmIcons.cards : RealmIcons.eye),
+        child: Text(_isAside ? widget.title : 'Table'),
+      ),
+    );
+    if (_isAside) {
+      return Align(
+        alignment: .bottomCenter,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.raised,
+              borderRadius: Leaf.card,
+            ),
+            child: toggle,
+          ),
+        ),
+      );
+    }
+    return DecoratedBox(
+      key: const ValueKey('corsair_card_panel'),
+      decoration: BoxDecoration(color: colors.ground),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        child: Column(
+          crossAxisAlignment: .stretch,
+          spacing: 8,
+          children: [
+            Wrap(
+              alignment: .center,
+              crossAxisAlignment: .center,
+              spacing: 10,
+              children: [
+                Text(
+                  widget.title,
+                  key: const ValueKey('corsair_prompt_step_title'),
+                  style: context.texts.name,
+                ),
+                if (widget.note case final note?)
+                  Text(
+                    note,
+                    key: const ValueKey('corsair_target_count'),
+                    style: context.texts.small,
+                  ),
+              ],
+            ),
+            Expanded(child: widget.child),
+            Wrap(
+              alignment: .center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [toggle, ...widget.actions],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The largest width with which [count] cards fit into [room], and no more than
+/// [most]. If they would get too small to tell, they do not fit, and scroll.
+double cardWidthFor(
+  int count,
+  Size room, {
+  double most = 320,
+  double least = 88,
+  double gap = 8,
+}) {
+  var best = least;
+  for (var columns = 1; columns <= math.max(1, count); columns++) {
+    final rows = (count / columns).ceil();
+    final byWidth = (room.width - (columns - 1) * gap) / columns;
+    final byHeight =
+        (room.height - (rows - 1) * gap) / rows / BoardCardTile.ratio;
+    best = math.max(best, math.min(byWidth, byHeight));
+  }
+  return math.min(best, math.min(most, room.width)).floorToDouble();
+}
+
+/// Lets the player choose from [cards] by tapping them. A tap also shows what
+/// a card says, so nothing is final before the button is pressed.
+class const CardPicker({
+  required final String title,
+  required final CardCatalog catalog,
+
+  /// All cards to look at, by ID. `null` for one that only has a back.
+  required final Map<String, CardInstance?> cards,
+
+  /// Those that can be chosen.
+  required final Set<String> eligible,
+  required final int min,
+  required final int max,
+  required final ValueChanged<List<String>> onConfirm,
+
+  /// Whether the cards can be chosen together.
+  final bool Function(List<String> chosen)? fits,
+
+  /// More than how many are chosen, beside the title.
+  final String? note,
+
+  /// What the button does that takes the chosen cards.
+  final String confirmLabel = 'Choose',
+
+  /// Declines to choose, where that is allowed.
+  final Widget? skip,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<CardPicker> createState() => _CardPickerState();
+}
+
+class _CardPickerState extends State<CardPicker> {
+  final List<String> _chosen = [];
+  String? _read;
+
+  void _tap(String id) => setState(() {
+    _read = id;
+    if (!widget.eligible.contains(id) || _chosen.remove(id)) return;
+    if (widget.max == 1) _chosen.clear();
+    if (_chosen.length < widget.max &&
+        (widget.fits?.call([..._chosen, id]) ?? true)) {
+      _chosen.add(id);
+    }
+  });
+
+  Widget _tile(String id, double width) {
+    final card = widget.cards[id];
+    final isChosen = _chosen.contains(id);
+    if (card == null) {
+      return RealmPressable(
+        key: ValueKey('corsair_pick_$id'),
+        onPressed: () => _tap(id),
+        selected: isChosen,
+        child: Semantics(
+          label: 'Hidden card',
+          child: CardBackTile(
+            width: width,
+            height: BoardCardTile.heightFor(width),
+            label: isChosen ? '✓' : null,
+          ),
+        ),
+      );
+    }
+    final definition = widget.catalog.require(card.cardId);
+    final canChoose = widget.eligible.contains(id);
+    return PreviewOnHover(
+      card: PreviewedCard(definition: definition, words: widget.catalog.words),
+      child: BoardCardTile(
+        key: ValueKey('corsair_pick_$id'),
+        definition: definition,
+        words: widget.catalog.words,
+        instance: CardInstance(instanceId: id, cardId: card.cardId),
+        width: width,
+        selected: isChosen,
+        place: widget.max > 1 ? placeAmong(_chosen, id) : null,
+        highlighted: canChoose,
+        faded: !canChoose,
+        onTap: () => _tap(id),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final words = widget.catalog.words;
+    final read = switch (widget.cards[_read]) {
+      final card? => widget.catalog.require(card.cardId),
+      null => null,
+    };
+    final count = widget.max == 1 ? null : '${_chosen.length} / ${widget.max}';
+    return CardPanel(
+      title: widget.title,
+      note: switch ([?count, ?widget.note]) {
+        [] => null,
+        final parts => parts.join(' · '),
+      },
+      actions: [
+        ?widget.skip,
+        Semantics(
+          identifier: 'corsair_pick_confirm',
+          child: RealmButton(
+            key: const ValueKey('corsair_pick_confirm'),
+            onPressed: _chosen.isEmpty || _chosen.length < widget.min
+                ? null
+                : () => widget.onConfirm(List.of(_chosen)),
+            child: Text(widget.confirmLabel),
+          ),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: .stretch,
+        spacing: 6,
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final width = cardWidthFor(widget.cards.length, box.biggest);
+                return Center(
+                  child: SingleChildScrollView(
+                    child: Wrap(
+                      alignment: .center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final id in widget.cards.keys) _tile(id, width),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          // Always as high, so that the cards stay where they are.
+          SizedBox(
+            height: MediaQuery.textScalerOf(context).scale(60),
+            child: SingleChildScrollView(
+              child: read == null
+                  ? null
+                  : Text(
+                      [
+                        read.nameWithId,
+                        if (read.effectText.isNotEmpty) read.effectText,
+                        if (read.triggerText.isNotEmpty)
+                          '[${words.trigger}] ${read.triggerText}',
+                      ].join(' · '),
+                      key: const ValueKey('corsair_pick_text'),
+                      textAlign: .center,
+                      style: context.texts.small.copyWith(
+                        color: context.colors.ink,
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The number of [id] among the [chosen] cards, from 1, or null.
+int? placeAmong(List<String> chosen, String id) => switch (chosen.indexOf(id)) {
+  -1 => null,
+  final index => index + 1,
+};
