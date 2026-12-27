@@ -1126,6 +1126,9 @@ class const GameEngine(
       SwapBasePowerEffect(firstId: null) => [
         for (final id in chosenIds) effect.from(id),
       ],
+      AttachRestedEnergyEffect(upTo: true) => [
+        for (final id in chosenIds) effect.to(id),
+      ],
       AttachEnergyEffect(targetId: null) => [
         for (final id in chosenIds) effect.to(id),
       ],
@@ -3584,6 +3587,8 @@ class const GameEngine(
       GameState ask(
         Map<String, List<EffectStep>> options, {
         PlayerSeat? player,
+        bool howMany = false,
+        String? targetId,
       }) => next.copyWith(
         pendingPrompt: ChooseOptionPrompt(
           player: player ?? controller,
@@ -3593,7 +3598,20 @@ class const GameEngine(
           labels: options.keys.toList(),
           options: options.values.toList(),
           remainingEffects: remaining,
+          howMany: howMany,
+          targetId: targetId,
         ),
+      );
+      GameState askHowMany(CountedEffect step, int most) => ask(
+        {
+          for (var n = most; n > 0; n--) _amountOf(step, n): [step.exactly(n)],
+          _amountOf(step, 0): const [],
+        },
+        howMany: true,
+        targetId: switch (step) {
+          AttachEnergyEffect(:final targetId) => targetId,
+          _ => null,
+        },
       );
 
       if (_startsToMove(step)) {
@@ -3615,6 +3633,11 @@ class const GameEngine(
             },
             ...remaining,
           ]);
+        }
+      }
+      if (step is CountedEffect && step.upTo) {
+        if (_mostOf(next, controller, step) case final most? when most > 0) {
+          return askHowMany(step, most);
         }
       }
       switch (step) {
@@ -4133,7 +4156,7 @@ class const GameEngine(
         case AttachEnergyEffect(targetId: null, :final count):
           List<String> reached(int count) =>
               _attachTargets(next, controller, step, sourceInstanceId, count);
-          final targets = switch (reached(count)) {
+          final targets = switch (reached(step.upTo ? 1 : count)) {
             [] => reached(1),
             final enough => enough,
           };
@@ -4144,7 +4167,13 @@ class const GameEngine(
               (step.minTargets == 1 ||
                   _rules.takesOnlyTarget ||
                   step.target.chosenIds != null)) {
-            return resolve([step.to(targets.single), ...remaining]);
+            final chosen = step.to(targets.single);
+            return step.upTo
+                ? askHowMany(
+                    chosen,
+                    min(count, _attachable(next, step, targets.single)),
+                  )
+                : resolve([chosen, ...remaining]);
           }
           return next.copyWith(
             pendingPrompt: SelectTargetsPrompt(
@@ -4160,6 +4189,10 @@ class const GameEngine(
           );
         case AttachEnergyEffect(:final targetId?, :final count):
           final available = _attachable(next, step, targetId);
+          // The player could already say none, by choosing no card.
+          if (step.upTo && min(count, available) > 1) {
+            return askHowMany(step, min(count, available));
+          }
           if (available == 0 || count == 0) {
             if (step.isRest) {
               next = _reactToAttached(next, targetId, effectOf: controller);
@@ -4723,14 +4756,25 @@ class const GameEngine(
             continue;
           }
           // The last one may get less than the others.
-          final reachable = (b.restedEnergy / count).ceil();
+          final reachable = step.upTo
+              ? b.restedEnergy
+              : (b.restedEnergy / count).ceil();
           final wanted = allTargets
               ? candidates.length
               : min(step.maxTargets, candidates.length);
-          if (candidates.length == 1 && _rules.takesOnlyTarget ||
+          final isSettled =
+              candidates.length == 1 && _rules.takesOnlyTarget ||
               (allTargets || target.chosenIds != null) &&
                   wanted == candidates.length &&
-                  (wanted == 1 || b.restedEnergy >= count * wanted)) {
+                  (wanted == 1 || b.restedEnergy >= count * wanted);
+          if (isSettled && step.upTo && candidates.length == 1) {
+            return askHowMany(
+              step.to(candidates.single),
+              min(count, b.restedEnergy),
+            );
+          }
+          // With "up to", a card gets none if the player leaves it out.
+          if (isSettled && !step.upTo) {
             next = _applyTargetedEffect(
               next,
               controller: controller,
@@ -5161,6 +5205,41 @@ class const GameEngine(
     DrawThenTrashEffect() => true,
     _ => false,
   };
+
+  /// How many the player can choose for [step] if it is "up to" a number, or
+  /// `null` if they choose cards first.
+  int? _mostOf(GameState state, PlayerSeat controller, CountedEffect step) {
+    PlayerBoardState of(TargetOwner owner) =>
+        state.boardOf(owner == .self ? controller : controller.opponent);
+    final there = switch (step) {
+      AddEnergyEffect(:final owner) => of(owner).energyDeck,
+      SetEnergyActiveEffect() => of(.self).restedEnergy,
+      RestEnergyCardsEffect(:final owner) => of(owner).activeEnergy,
+      TrashTopLifeEffect(:final targetOwner) => of(targetOwner).life.length,
+      RecoverLifeFromDeckEffect() => of(.self).deck.length,
+      DrawCardsEffect(:final owner) => of(owner).deck.length,
+      AttachEnergyEffect() || AttachRestedEnergyEffect() => null,
+    };
+    return there == null ? null : min(step.count, there);
+  }
+
+  /// What a player reads who can do [step] with [n].
+  String _amountOf(CountedEffect step, int n) {
+    final count = n == 0 ? 'no' : '$n';
+    final energy = catalog.words.energy;
+    final life = catalog.words.life;
+    final cards = '$count card${n == 1 ? '' : 's'}';
+    return switch (step) {
+      AddEnergyEffect() => 'Add $count $energy',
+      SetEnergyActiveEffect() => 'Set $count $energy active',
+      RestEnergyCardsEffect() => 'Rest $count $energy',
+      AttachEnergyEffect() ||
+      AttachRestedEnergyEffect() => 'Attach $count $energy',
+      TrashTopLifeEffect() => 'Trash $count $life',
+      RecoverLifeFromDeckEffect() => 'Add $cards to $life',
+      DrawCardsEffect() => 'Draw $cards',
+    };
+  }
 
   int _timesOf(
     GameState state,

@@ -252,12 +252,18 @@ _Status _statusOf(
           ),
         ],
       );
-    case ChooseOptionPrompt(:final labels, :final sourceInstanceId):
-      final card = _cardIn(active.projectedState, sourceInstanceId);
+    case ChooseOptionPrompt(
+      :final labels,
+      :final sourceInstanceId,
+      :final howMany,
+      :final targetId,
+    ):
+      final question = howMany ? 'How Many?' : 'Choose One';
+      final card = _cardIn(active.projectedState, targetId ?? sourceInstanceId);
       return (
         card == null
-            ? 'Choose One'
-            : '${catalog.require(card.cardId).nameWithId}: Choose One',
+            ? question
+            : '${catalog.require(card.cardId).nameWithId}: $question',
         [
           for (final (index, label) in labels.indexed)
             _actionButton(

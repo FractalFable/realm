@@ -372,6 +372,11 @@ class const SoloBot(
     if (_guess(state, prompt) case final index?) {
       return ChooseOptionAction(index);
     }
+    if (prompt.howMany &&
+        prompt.options.first.firstOrNull is AttachEnergyEffect) {
+      // The card that gets it was the choice.
+      return const ChooseOptionAction(0);
+    }
     final controller = prompt.controller;
     final source = [
       for (final owner in PlayerSeat.values) ...[
@@ -2875,7 +2880,9 @@ class _TacticalCtx {
     ChooseTurnOrderPrompt() => bot._chooseTurnOrder(raw, seat, legal),
     MulliganPrompt() => bot._chooseMulligan(raw, seat, legal),
     ConfirmAbilityPrompt(:final trigger) => bot._chooseToUse(r, seat, trigger),
-    final ChooseOptionPrompt choice when bot._guess(r, choice) != null =>
+    // As many as possible or none needs no look ahead.
+    final ChooseOptionPrompt choice
+        when choice.howMany || bot._guess(r, choice) != null =>
       bot._chooseOption(r, seat, choice),
     ChooseOptionPrompt() =>
       _pick(r, _uniq(legal, 8), _lowest, battle: false) ??

@@ -927,6 +927,7 @@ sealed class EffectStep {
           upToHand: _optInt(json, 'upToHand'),
           owner: _optOwner(json),
           per: _optPer(json),
+          upTo: _optBool(json, 'upTo'),
         ),
         'setPower' => ModifyPowerEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
@@ -1102,6 +1103,7 @@ sealed class EffectStep {
           count: _reqInt(json, 'count'),
           owner: TargetOwner.fromName(_reqString(json, 'owner')),
           orMore: _optBool(json, 'orMore'),
+          upTo: _optBool(json, 'upTo'),
         ),
         'setActive' => SetActiveEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
@@ -1113,16 +1115,19 @@ sealed class EffectStep {
           count: _reqInt(json, 'count'),
           owner: _optOwner(json),
           active: _optBool(json, 'active'),
+          upTo: _optBool(json, 'upTo'),
         ),
         'attachRestedEnergy' || 'attachRestedDon' => AttachRestedEnergyEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           count: _reqInt(json, 'count'),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
           allTargets: _optBool(json, 'allTargets'),
+          upTo: _optBool(json, 'upTo'),
         ),
         'attachEnergy' => AttachEnergyEffect._read(
           json,
           minTargets: _optInt(json, 'minTargets') ?? 0,
+          upTo: _optBool(json, 'upTo'),
         ),
         'redirectAttack' => RedirectAttackEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
@@ -1203,13 +1208,17 @@ sealed class EffectStep {
         'trashTopLife' => TrashTopLifeEffect(
           targetOwner: TargetOwner.fromName(_reqString(json, 'targetOwner')),
           count: _reqInt(json, 'count'),
+          upTo: _optBool(json, 'upTo'),
         ),
         'trashLifeDownTo' || 'discardDownTo' => TrashDownToEffect(
           _reqInt(json, 'count'),
           life: json['kind'] == 'trashLifeDownTo',
           owner: _optOwner(json),
         ),
-        'recoverLife' => RecoverLifeFromDeckEffect(_reqInt(json, 'count')),
+        'recoverLife' => RecoverLifeFromDeckEffect(
+          _reqInt(json, 'count'),
+          upTo: _optBool(json, 'upTo'),
+        ),
         'koAll' => KoAllEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
         ),
@@ -1312,7 +1321,10 @@ sealed class EffectStep {
           final CardsCost cost => cost,
           _ => throw ArgumentError.value(json, 'cost', 'Must be of cards.'),
         }, maxTargets: _reqInt(json, 'maxTargets')),
-        'setEnergyActive' => SetEnergyActiveEffect(_reqInt(json, 'count')),
+        'setEnergyActive' => SetEnergyActiveEffect(
+          _reqInt(json, 'count'),
+          upTo: _optBool(json, 'upTo'),
+        ),
         'conditional' => ConditionalEffect(
           conditions: [
             for (final raw in _reqList(json, 'conditions'))
@@ -1359,6 +1371,21 @@ sealed class TargetedEffect extends EffectStep {
     if (minTargets > 0) 'minTargets': minTargets,
     if (allTargets) 'allTargets': true,
   };
+}
+
+/// An effect that does something [count] times or to [count] things.
+///
+/// With [upTo], the player says how many when it is reached, from none to
+/// [count] or what there is. Without it, it does as much as it can.
+@immutable
+sealed class CountedEffect extends EffectStep {
+  const CountedEffect();
+
+  int get count;
+  bool get upTo;
+
+  /// This effect once the player has chosen [count].
+  CountedEffect exactly(int count);
 }
 
 /// Where [MoveCardsEffect] puts cards. Each goes to its owner's zone.
@@ -1934,11 +1961,21 @@ Object? _bound(
   _ => json,
 };
 
-/// Turns up to [count] rested Energy active.
+/// Turns [count] rested Energy active.
 @immutable
-final class const SetEnergyActiveEffect(final int count) extends EffectStep {
+final class const SetEnergyActiveEffect(
+  @override final int count, {
+  @override final bool upTo = false,
+}) extends CountedEffect {
   @override
-  Map<String, Object?> toJson() => {'kind': 'setEnergyActive', 'count': count};
+  SetEnergyActiveEffect exactly(int count) => SetEnergyActiveEffect(count);
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'setEnergyActive',
+    'count': count,
+    if (upTo) 'upTo': true,
+  };
 }
 
 /// Does [effects] if all [conditions] hold at that point, and [otherwise] if
@@ -1974,7 +2011,7 @@ final class const UseAbilityEffect(final AbilityTrigger trigger)
 /// Draws [count] cards from the controller's deck.
 @immutable
 final class const DrawCardsEffect(
-  final int count, {
+  @override final int count, {
 
   /// Draws that many for each card that the ability reacts to.
   final bool perTriggerCard = false,
@@ -1987,7 +2024,11 @@ final class const DrawCardsEffect(
 
   /// How often [count] counts, if not once.
   final Per? per,
-}) extends EffectStep {
+  @override final bool upTo = false,
+}) extends CountedEffect {
+  @override
+  DrawCardsEffect exactly(int count) => DrawCardsEffect(count, owner: owner);
+
   /// This effect with [times] times [count].
   DrawCardsEffect counted(int times) =>
       DrawCardsEffect(count * times, owner: owner);
@@ -2006,6 +2047,7 @@ final class const DrawCardsEffect(
     if (upToHand != null) 'upToHand': upToHand,
     if (owner != .self) 'owner': owner.name,
     'per': ?per?.toJson(),
+    if (upTo) 'upTo': true,
   };
 }
 
@@ -2526,19 +2568,25 @@ final class const RestTargetEffect({
 /// all the same, so nobody chooses.
 @immutable
 final class const RestEnergyCardsEffect({
-  required final int count,
+  @override required final int count,
   required final TargetOwner owner,
 
   /// Whether the player may rest more. Only the engine sets this, to pay a
   /// cost.
   final bool orMore = false,
-}) extends EffectStep {
+  @override final bool upTo = false,
+}) extends CountedEffect {
+  @override
+  RestEnergyCardsEffect exactly(int count) =>
+      RestEnergyCardsEffect(count: count, owner: owner);
+
   @override
   Map<String, Object?> toJson() => {
     'kind': 'restEnergyCards',
     'owner': owner.name,
     'count': count,
     if (orMore) 'orMore': true,
+    if (upTo) 'upTo': true,
   };
 }
 
@@ -2561,33 +2609,58 @@ final class const SetActiveEffect({
 /// Adds [count] Energy from the Energy Deck to the Cost Area.
 @immutable
 final class const AddEnergyEffect({
-  required final int count,
+  @override required final int count,
   required final bool active,
 
   /// Who gets it, from their own Energy Deck.
   final TargetOwner owner = .self,
-}) extends EffectStep {
+  @override final bool upTo = false,
+}) extends CountedEffect {
+  @override
+  AddEnergyEffect exactly(int count) =>
+      AddEnergyEffect(count: count, active: active, owner: owner);
+
   @override
   Map<String, Object?> toJson() => {
     'kind': 'addEnergy',
     'count': count,
     'active': active,
     if (owner != .self) 'owner': owner.name,
+    if (upTo) 'upTo': true,
   };
 }
 
-/// Moves up to [count] rested Energy from Cost Area onto a matching target.
+/// Moves [count] rested Energy from Cost Area onto a matching target. With
+/// [upTo], each target gets as much of it as the player wants.
 @immutable
 final class const AttachRestedEnergyEffect({
   required final TargetFilter target,
 
   /// How much each card gets, as long as there is some.
-  required final int count,
+  @override required final int count,
   final int maxTargets = 1,
 
   /// Whether all of them get it. If there is too little, the player chooses.
   final bool allTargets = false,
-}) extends EffectStep {
+  @override final bool upTo = false,
+}) extends CountedEffect {
+  @override
+  AttachRestedEnergyEffect exactly(int count) => AttachRestedEnergyEffect(
+    target: target,
+    count: count,
+    maxTargets: maxTargets,
+    allTargets: allTargets,
+  );
+
+  /// This effect for the card [targetId], which is chosen.
+  AttachEnergyEffect to(String targetId) => AttachEnergyEffect(
+    target: target,
+    count: count,
+    from: .restedEnergy,
+    targetId: targetId,
+    upTo: upTo,
+  );
+
   @override
   Map<String, Object?> toJson() => {
     'kind': 'attachRestedEnergy',
@@ -2595,6 +2668,7 @@ final class const AttachRestedEnergyEffect({
     'count': count,
     if (maxTargets != 1) 'maxTargets': maxTargets,
     if (allTargets) 'allTargets': true,
+    if (upTo) 'upTo': true,
   };
 }
 
@@ -2603,7 +2677,7 @@ final class const AttachRestedEnergyEffect({
 @immutable
 final class const AttachEnergyEffect({
   required final TargetFilter target,
-  required final int count,
+  @override required final int count,
 
   /// Which Energy: active, rested, or attached to other cards. If `null`,
   /// what is not attached: first rested Energy of the controller, or active
@@ -2622,10 +2696,12 @@ final class const AttachEnergyEffect({
 
   /// Whether the card got some of it before.
   final bool isRest = false,
-}) extends EffectStep {
+  @override final bool upTo = false,
+}) extends CountedEffect {
   factory AttachEnergyEffect._read(
     Map<String, Object?> json, {
     required int minTargets,
+    bool upTo = false,
   }) => AttachEnergyEffect(
     target: TargetFilter.fromJson(_reqMap(json, 'target')),
     count: _reqInt(json, 'count'),
@@ -2638,6 +2714,20 @@ final class const AttachEnergyEffect({
     targetId: _optString(json, 'targetId'),
     sourceId: _optString(json, 'sourceId'),
     isRest: _optBool(json, 'isRest'),
+    upTo: upTo,
+  );
+
+  /// All of it, so the player does not stop before that.
+  @override
+  AttachEnergyEffect exactly(int count) => AttachEnergyEffect(
+    target: target,
+    count: count,
+    from: from,
+    owner: owner,
+    minTargets: 1,
+    targetId: targetId,
+    sourceId: sourceId,
+    isRest: isRest,
   );
 
   /// This effect with [count] Energy for the card [targetId].
@@ -2655,6 +2745,7 @@ final class const AttachEnergyEffect({
     targetId: targetId,
     sourceId: sourceId,
     isRest: isRest || this.isRest,
+    upTo: upTo,
   );
 
   @override
@@ -2668,6 +2759,7 @@ final class const AttachEnergyEffect({
     if (targetId != null) 'targetId': targetId,
     if (sourceId != null) 'sourceId': sourceId,
     if (isRest) 'isRest': true,
+    if (upTo) 'upTo': true,
   };
 }
 
@@ -2859,13 +2951,19 @@ final class const ReturnEnergyEffect(
 @immutable
 final class const TrashTopLifeEffect({
   required final TargetOwner targetOwner,
-  required final int count,
-}) extends EffectStep {
+  @override required final int count,
+  @override final bool upTo = false,
+}) extends CountedEffect {
+  @override
+  TrashTopLifeEffect exactly(int count) =>
+      TrashTopLifeEffect(targetOwner: targetOwner, count: count);
+
   @override
   Map<String, Object?> toJson() => {
     'kind': 'trashTopLife',
     'targetOwner': targetOwner.name,
     'count': count,
+    if (upTo) 'upTo': true,
   };
 }
 
@@ -2887,10 +2985,20 @@ final class const TrashDownToEffect(
 
 /// Adds [count] cards from the top of the controller's deck to their Life Area.
 @immutable
-final class const RecoverLifeFromDeckEffect(final int count)
-    extends EffectStep {
+final class const RecoverLifeFromDeckEffect(
+  @override final int count, {
+  @override final bool upTo = false,
+}) extends CountedEffect {
   @override
-  Map<String, Object?> toJson() => {'kind': 'recoverLife', 'count': count};
+  RecoverLifeFromDeckEffect exactly(int count) =>
+      RecoverLifeFromDeckEffect(count);
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'recoverLife',
+    'count': count,
+    if (upTo) 'upTo': true,
+  };
 }
 
 /// K.O.s every Character matching [target] simultaneously (respects steadfast).
