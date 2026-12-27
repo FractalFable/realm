@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:meta/meta.dart';
 
+import 'bot_thoughts.dart';
 import 'card_catalog.dart';
 import 'deck.dart';
 import 'game_engine.dart';
@@ -85,16 +86,112 @@ class const MatchStep({
 
   /// Everything that happened, with hidden cards and reasons.
   required final List<String> log,
+
+  /// Why the bot did it, if it was the bot and compared moves.
+  final BotThoughts? bot,
 }) {
   /// Decodes what [toJson] wrote.
   factory MatchStep.fromJson(Map<String, Object?> json) => MatchStep(
     at: json['at']! as int,
     check: json['check']! as String,
     log: [for (final line in json['log']! as List<Object?>) line! as String],
+    bot: switch (json['bot']) {
+      final Map<String, Object?> bot => BotThoughts.fromJson(bot),
+      _ => null,
+    },
   );
 
   /// Encodes this step to JSON.
-  Map<String, Object?> toJson() => {'at': at, 'check': check, 'log': log};
+  Map<String, Object?> toJson() => {
+    'at': at,
+    'check': check,
+    'log': log,
+    'bot': ?bot?.toJson(),
+  };
+}
+
+/// What a match was played with, from one of its steps on.
+@immutable
+class const MatchVersions({
+  /// How many actions there were before. Only a match that went on after an
+  /// update has more than one.
+  required final int step,
+
+  /// The build of the app, or `null` if whoever built it did not say.
+  required final String? app,
+
+  /// [CardPackManifest.packId], [CardPackManifest.version], and
+  /// [CardPackManifest.revision] of the cards.
+  required final String pack,
+  required final String packVersion,
+  required final String? packRevision,
+}) {
+  /// Those of [catalog] and [app].
+  MatchVersions.of(CardCatalog catalog, {required String? app, int step = 0})
+    : this(
+        step: step,
+        app: app,
+        pack: catalog.manifest.packId,
+        packVersion: catalog.manifest.version,
+        packRevision: catalog.manifest.revision,
+      );
+
+  /// Decodes what [toJson] wrote.
+  factory MatchVersions.fromJson(Map<String, Object?> json) => MatchVersions(
+    step: json['step']! as int,
+    app: json['app'] as String?,
+    pack: json['pack']! as String,
+    packVersion: json['packVersion']! as String,
+    packRevision: json['packRevision'] as String?,
+  );
+
+  /// Whether nothing was updated between this and [other].
+  bool isSameAs(MatchVersions other) =>
+      app == other.app &&
+      pack == other.pack &&
+      packVersion == other.packVersion &&
+      packRevision == other.packRevision;
+
+  /// This in a line, for whoever reads the log.
+  String get line =>
+      'App ${app ?? 'of an unknown version'}, cards $pack $packVersion'
+      '${packRevision == null ? '' : ' ($packRevision)'}';
+
+  /// Encodes this to JSON. Says it when the app is not known, so that nobody
+  /// looks for it.
+  Map<String, Object?> toJson() => {
+    'step': step,
+    'app': app,
+    'pack': pack,
+    'packVersion': packVersion,
+    'packRevision': ?packRevision,
+  };
+}
+
+/// A moment that the player marked during the match, to look into it later.
+@immutable
+class const MatchMark({
+  /// How many actions the player had seen by then.
+  required final int step,
+
+  /// Milliseconds since the match began.
+  required final int at,
+
+  /// The table at that [step], see [describeTable].
+  required final Map<String, Object?> table,
+}) {
+  /// Decodes what [toJson] wrote.
+  factory MatchMark.fromJson(Map<String, Object?> json) => MatchMark(
+    step: json['step']! as int,
+    at: json['at']! as int,
+    table: json['table']! as Map<String, Object?>,
+  );
+
+  /// The turn it was in, if [table] could be described.
+  int? get turn => table['turn'] as int?;
+
+  /// Encodes this mark to JSON.
+  Map<String, Object?> toJson() => {'step': step, 'at': at, 'table': table};
 }
 
 /// How a match ended.
@@ -170,6 +267,13 @@ class const MatchRecord({
   required final List<MatchStep> steps,
   final List<MatchProblem> problems = const [],
 
+  /// What it was played with. Empty in logs from before there was this field,
+  /// and in those of a server, which only knows [ReplayRecord.packVersion].
+  final List<MatchVersions> versions = const [],
+
+  /// The moments that the player marked.
+  final List<MatchMark> marks = const [],
+
   /// How well the bot played, if there was one.
   final String? difficulty,
 
@@ -205,6 +309,14 @@ class const MatchRecord({
       record: ReplayRecord.fromJson(json['record']! as Map<String, Object?>),
       steps: [for (final step in maps('steps')) MatchStep.fromJson(step)],
       problems: [for (final p in maps('problems')) MatchProblem.fromJson(p)],
+      versions: [
+        if (json['versions'] != null)
+          for (final v in maps('versions')) MatchVersions.fromJson(v),
+      ],
+      marks: [
+        if (json['marks'] != null)
+          for (final mark in maps('marks')) MatchMark.fromJson(mark),
+      ],
       result: switch (json['result']) {
         final Map<String, Object?> result => MatchResult.fromJson(result),
         _ => null,
@@ -233,6 +345,8 @@ class const MatchRecord({
         record: record,
         steps: steps,
         problems: problems,
+        versions: versions,
+        marks: marks,
         result: result,
         note: note,
         table: table,
@@ -243,7 +357,9 @@ class const MatchRecord({
     'format': format,
     'version': version,
     'id': id,
+    if (versions.isNotEmpty) 'versions': [for (final v in versions) v.toJson()],
     'note': ?note,
+    if (marks.isNotEmpty) 'marks': [for (final mark in marks) mark.toJson()],
     'problems': [for (final problem in problems) problem.toJson()],
     'mode': mode,
     'difficulty': ?difficulty,
@@ -351,7 +467,9 @@ class MatchRecorder {
   final List<MatchProblem> problems = [];
 
   /// An action has led to [state], [at] milliseconds after the match began.
-  void acted(GameState state, int at) => _add(state, at);
+  /// [bot] says why, if the bot compared moves.
+  void acted(GameState state, int at, {BotThoughts? bot}) =>
+      _add(state, at, bot: bot);
 
   /// [action] was refused or failed, or nobody can go on.
   void failed(MatchProblemKind kind, String text, {GameAction? action}) {
@@ -367,7 +485,7 @@ class MatchRecorder {
     }
   }
 
-  void _add(GameState state, int at) {
+  void _add(GameState state, int at, {BotThoughts? bot}) {
     final before = _state;
     // The log of another match, or none, starts from the beginning.
     final known = steps.isEmpty ? 0 : before.log.length;
@@ -376,6 +494,7 @@ class MatchRecorder {
         at: at,
         check: matchChecksum(state),
         log: [for (final entry in state.log.skip(known)) entry.fullMessage],
+        bot: bot,
       ),
     );
     _state = state;

@@ -31,6 +31,29 @@ Future<void> showReportProblemDialog(
   builder: (_) => _ReportProblemDialog(cubit: cubit, saveFile: saveFile),
 );
 
+/// Marks what the player sees at [cubit]'s table for a later report, and says so.
+void markMoment(BuildContext context, TableCubit cubit) {
+  if (cubit.canMarkMoment) {
+    RealmToasts.of(context).show(
+      cubit.markMoment()
+          ? 'Marked for your report.'
+          : 'This match has no room for more marks.',
+    );
+  }
+}
+
+/// Says where the player marked something, or `null`.
+String? _marksText(List<MatchMark> marks) {
+  if (marks.isEmpty) return null;
+  // Turn 0 is before the first one.
+  final turns = {
+    for (final mark in marks)
+      if (mark.turn case final turn? when turn > 0) turn,
+  };
+  return 'You marked ${marks.length == 1 ? '1 moment' : '${marks.length} moments'}'
+      '${turns.isEmpty ? '' : ', in turn ${turns.join(', ')}'}.';
+}
+
 class _ReportProblemDialog extends StatefulWidget {
   const _ReportProblemDialog({required this.cubit, required this.saveFile});
 
@@ -118,6 +141,8 @@ class _ReportProblemDialogState extends State<_ReportProblemDialog> {
                   : 'You get a text that says which match this is. Send it to '
                         'whoever runs this server, who can look into it.',
             ),
+            if (_marksText(widget.cubit.marks) case final text?)
+              Text(text, key: const ValueKey('corsair_report_marks')),
             Semantics(
               identifier: 'corsair_report_note',
               child: RealmTextField(

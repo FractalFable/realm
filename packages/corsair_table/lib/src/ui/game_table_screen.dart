@@ -391,6 +391,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         const SingleActivator(LogicalKeyboardKey.space): _onSpaceShortcut,
         const SingleActivator(LogicalKeyboardKey.keyE): _onEnergyShortcut,
         const SingleActivator(LogicalKeyboardKey.keyL): _onActionLogShortcut,
+        const SingleActivator(LogicalKeyboardKey.keyM): _onMarkShortcut,
         const SingleActivator(LogicalKeyboardKey.escape): _onEscapeShortcut,
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             _onReplayStepShortcut(-1),
@@ -443,6 +444,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       handSort: _handSort,
       onSortHand: hasRail ? null : _sortHand,
       hasShortcuts: hasRail,
+      hasMarkButton: hasRail && _SideRail.hasRoomToMark(page.width),
     );
     final status = _statusOf(
       context,
@@ -721,6 +723,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   void _onActionLogShortcut() {
     if (_isTextInputFocused()) return;
     unawaited(_toggleActionLog());
+  }
+
+  void _onMarkShortcut() {
+    if (_isTextInputFocused()) return;
+    markMoment(context, context.read<TableCubit>());
   }
 
   void _onEscapeShortcut() {

@@ -43,12 +43,18 @@ void main() {
 
   MatchLogStore logs() => MatchLogStore(storage);
 
-  TableCubit open({GameEngine? engine}) {
+  TableCubit open({
+    GameEngine? engine,
+    String? appVersion,
+    Duration? stepInterval,
+  }) {
     final cubit = TableCubit(
       catalog: catalog,
       localMatches: LocalMatchStore(storage),
       matchLogs: logs(),
       engine: engine,
+      appVersion: appVersion,
+      opponentStepInterval: stepInterval ?? .zero,
     );
     addTearDown(cubit.close);
     return cubit;
@@ -122,6 +128,129 @@ void main() {
       await second.startSoloBot(playerDeck: red, seed: 7);
       await play(second, 3);
       expect(logs().ids, hasLength(2));
+    });
+
+    test('says what it was played with, also after an update', () async {
+      final first = open(appVersion: '1.0.0 (abc)');
+      await first.startSoloBot(playerDeck: red, seed: 7);
+      await play(first, 3);
+      Future<List<MatchVersions>> goOn(String? version) async {
+        final cubit = open(appVersion: version);
+        expect(await cubit.resumeLocalMatch(.soloBot), isTrue);
+        await play(cubit, 1);
+        return logs().loadAll().single.versions;
+      }
+
+      final began = (await goOn('1.0.0 (abc)')).single;
+      expect(began.step, 0);
+      expect(began.app, '1.0.0 (abc)');
+      expect(began.pack, catalog.manifest.packId);
+      expect(began.packVersion, catalog.manifest.version);
+
+      final before = logs().loadAll().single.record.actions.length;
+      final [same, updated] = await goOn(null);
+      expect(same.toJson(), began.toJson());
+      expect(updated.step, before);
+      expect(updated.app, isNull);
+      expect(updated.toJson(), containsPair('app', null));
+    });
+
+    test('has what the bot compared, and players never see it', () async {
+      final cubit = open();
+      await cubit.startSoloBot(playerDeck: red, seed: 7, difficulty: .planning);
+      await play(cubit, 12);
+      final log = logs().loadAll().single;
+      for (final (i, entry) in log.record.actions.indexed) {
+        expect(
+          log.steps[i + 1].bot,
+          // It has a rule for who goes first.
+          entry.actor == .p2 && entry.action is! ChooseTurnOrderAction
+              ? isNotNull
+              : isNull,
+        );
+      }
+      final compared = [
+        for (final step in log.steps)
+          if (step.bot case final bot? when bot.moves.length > 1) bot,
+      ];
+      expect(compared, isNotEmpty);
+      for (final move in compared.expand((bot) => bot.moves)) {
+        expect(move.chance, inInclusiveRange(0, 1));
+        expect(move.score, isNotNull);
+      }
+      final shown = '${(cubit.state as TableActive).projectedState.toJson()}';
+      for (final word in ['chance', 'score', 'compared']) {
+        expect(shown, isNot(contains(word)));
+      }
+    });
+
+    test('has the moments that the player marked', () async {
+      final cubit = open();
+      expect(cubit.canMarkMoment, isFalse);
+      expect(cubit.markMoment(), isFalse);
+      await cubit.startSoloBot(playerDeck: red, seed: 7);
+      await play(cubit, 4);
+      final step = cubit.localReplayRecord!.actions.length;
+      expect(cubit.markMoment(), isTrue);
+      expect(cubit.markMoment(), isTrue);
+      await play(cubit, 2);
+      expect(cubit.markMoment(), isTrue);
+
+      // They stay when the page is closed.
+      final second = open();
+      await second.resumeLocalMatch(.soloBot);
+      expect(second.marks, hasLength(2));
+      final log = logs().loadAll().single;
+      expect(log.marks.first.step, step);
+      expect(log.marks.first.table, contains('p2'));
+      expect(log.marks.last.step, greaterThan(step));
+
+      while (second.marks.length < 20) {
+        await play(second, 1);
+        expect(second.markMoment(), isTrue);
+      }
+      await play(second, 1);
+      expect(second.markMoment(), isFalse);
+      expect(second.marks, hasLength(20));
+    });
+
+    test('a mark from before the first action stays, too', () async {
+      final first = open();
+      // Finds a deal in which the player begins.
+      var seed = 0;
+      do {
+        await first.startGoldfish(playerDeck: red, seed: ++seed);
+      } while (first.localReplayRecord!.actions.isNotEmpty);
+      logs().forgetAll();
+      expect(first.markMoment(), isTrue);
+      final id = logs().ids.single;
+
+      final second = open();
+      expect(await second.resumeLocalMatch(.goldfish), isTrue);
+      expect(second.marks, hasLength(1));
+      await play(second, 1);
+      expect(logs().ids, [id]);
+      expect(logs().loadAll().single.marks.single.step, 0);
+
+      // Another match with the same cards has a log of its own.
+      await second.startGoldfish(playerDeck: red, seed: seed);
+      expect(second.marks, isEmpty);
+    });
+
+    test('a mark is where the player looks, not where the bot is', () async {
+      final cubit = open(stepInterval: const Duration(hours: 1));
+      await cubit.startSoloBot(playerDeck: red, seed: 7);
+      while (!(cubit.state as TableActive).opponentActing) {
+        await play(cubit, 1);
+      }
+      expect(cubit.markMoment(), isTrue);
+      final seen = (cubit.state as TableActive).projectedState;
+      final log = cubit.matchLog()!;
+      final step = log.marks.single.step;
+      expect(step, lessThan(log.record.actions.length));
+      expect(log.record.actions[step - 1].seq, seen.sequence);
+      expect(log.marks.single.turn, seen.turnNumber);
+      cubit.skipOpponentSteps();
     });
 
     test('is made again if only the match was kept', () async {

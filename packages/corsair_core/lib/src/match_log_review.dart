@@ -31,23 +31,41 @@ class const MatchLogReview(final CardCatalog catalog) {
     for (final problem in log.problems) {
       (problems[problem.step] ??= []).add(problem);
     }
+    final marks = {for (final mark in log.marks) mark.step};
     String told(MatchProblem problem) => [
       '!! ${problem.kind.name}: ${problem.text}',
       ?problem.action?.toJson(),
     ].join(' ');
     return [
       '${log.id}: ${seats.entries.map((e) => '${e.key} is ${e.value}').join(', ')}',
+      'Began ${DateTime.fromMillisecondsSinceEpoch(log.startedAt, isUtc: true).toIso8601String()}',
+      for (final versions in log.versions)
+        [
+          if (versions.step > 0) 'From #${versions.step}:',
+          versions.line,
+        ].join(' '),
       if (log.note case final note?) 'The player says: $note',
+      for (final mark in log.marks) _marked(mark),
       for (final (i, step) in log.steps.indexed) ...[
+        for (final line in step.bot?.lines ?? const <String>[])
+          '#$i ${_time(step.at)}  ~ $line',
         for (final line in step.log) '#$i ${_time(step.at)}  $line',
         for (final problem in problems[i] ?? const <MatchProblem>[])
           '#$i ${_time(step.at)}  ${told(problem)}',
+        if (marks.contains(i))
+          '#$i ${_time(step.at)}  >> The player marked this moment.',
       ],
       for (final problem in log.problems)
         if (problem.step >= log.steps.length)
           '#${problem.step}  ${told(problem)}',
     ];
   }
+
+  static String _marked(MatchMark mark) => [
+    'The player marked #${mark.step}',
+    if (mark.turn case final turn?) 'in turn $turn',
+    'at ${_time(mark.at)}.',
+  ].join(' ');
 
   static String _time(int milliseconds) {
     final seconds = milliseconds ~/ 1000;
@@ -256,6 +274,7 @@ class const MatchLogReview(final CardCatalog catalog) {
   List<String> problems(Iterable<MatchRecord> logs) => [
     for (final log in logs) ...[
       if (log.note case final note?) '${log.id}: the player says: $note',
+      for (final mark in log.marks) '${log.id}: ${_marked(mark)}',
       for (final problem in log.problems)
         '${log.id} #${problem.step}: ${problem.kind.name}: ${problem.text}',
       if (differsAt(log, replay(log)) case final step?)

@@ -72,7 +72,8 @@ void main() {
     });
     final lines = MatchLogReview.transcript(log);
     expect(lines.first, 'log-1: P1 is Ann, P2 is Bot');
-    expect(lines[1], 'The player says: It is stuck.');
+    expect(lines[1], 'Began 1970-01-01T00:00:00.000Z');
+    expect(lines[2], 'The player says: It is stuck.');
     expect(lines, contains(startsWith('#30 0:45  ')));
     expect(
       lines,
@@ -80,7 +81,61 @@ void main() {
         allOf(startsWith('#3 0:04  !! refused: Not now.'), endsWith('}')),
       ),
     );
-    expect(lines.length, 3 + log.steps.expand((step) => step.log).length);
+    expect(lines.length, 4 + log.steps.expand((step) => step.log).length);
+  });
+
+  test('the transcript has versions, marks, and what the bot compared', () {
+    final log = play(1, most: 30);
+    final steps = [for (final step in log.steps) step.toJson()];
+    steps[4] = {
+      ...steps[4],
+      'bot': const BotThoughts(
+        why: .compared,
+        moves: [
+          ConsideredMove('end the phase', chance: .6125, score: 15.3),
+          ConsideredMove('go first', chance: .5, score: 12),
+        ],
+      ).toJson(),
+    };
+    final lines = MatchLogReview.transcript(
+      changed(log, {
+        'steps': steps,
+        'versions': [
+          const MatchVersions(
+            step: 0,
+            app: '1.0.0',
+            pack: 'red',
+            packVersion: '3',
+            packRevision: 'abc',
+          ).toJson(),
+          const MatchVersions(
+            step: 9,
+            app: null,
+            pack: 'red',
+            packVersion: '3',
+            packRevision: null,
+          ).toJson(),
+        ],
+        'marks': [
+          const MatchMark(step: 4, at: 6000, table: {'turn': 2}).toJson(),
+        ],
+      }),
+    );
+    expect(lines.sublist(2, 5), [
+      'App 1.0.0, cards red 3 (abc)',
+      'From #9: App of an unknown version, cards red 3',
+      'The player marked #4 in turn 2 at 0:06.',
+    ]);
+    expect(
+      lines,
+      containsAllInOrder([
+        '#4 0:06  ~ The bot compared:',
+        '#4 0:06  ~   61.3% (15.30) end the phase',
+        '#4 0:06  ~   50.0% (12.00) go first',
+        '#4 0:06  ${log.steps[4].log.first}',
+        '#4 0:06  >> The player marked this moment.',
+      ]),
+    );
   });
 
   test('the same rules give no problem, and others are noticed', () {

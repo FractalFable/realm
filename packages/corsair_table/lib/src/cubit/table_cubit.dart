@@ -37,12 +37,14 @@ class TableCubit extends Cubit<TableState> {
   /// With a local match store, a solo or goldfish match that is still going on
   /// can be continued with [resumeLocalMatch] after the page has closed. The
   /// match log store keeps what [matchLog] gives, also of matches that are over.
-  /// Tests can give another [engine].
+  /// `appVersion` is the build of the app, for those logs. Tests can give
+  /// another [engine].
   TableCubit({
     required CardCatalog catalog,
     this._onlineRepository,
     this._localMatches,
     this._matchLogs,
+    this._appVersion,
     GameEngine? engine,
     this.replayStepInterval = const Duration(milliseconds: 900),
     this.emoteDisplayDuration = const Duration(seconds: 3),
@@ -62,6 +64,7 @@ class TableCubit extends Cubit<TableState> {
   final MatchSessionRepository? _onlineRepository;
   final LocalMatchStore? _localMatches;
   final MatchLogStore? _matchLogs;
+  final String? _appVersion;
   MatchLogger? _logger;
   final Future<void> Function(Duration delay) _reconnectDelay;
 
@@ -151,6 +154,35 @@ class TableCubit extends Cubit<TableState> {
     return logger.logOf(record);
   }
 
+  /// Whether [markMoment] works at this table. The private log of an online match
+  /// is on the server.
+  bool get canMarkMoment => _logger != null;
+
+  /// The moments that the player marked in this match.
+  List<MatchMark> get marks => _logger?.marks ?? const [];
+
+  /// Marks what the player sees now in the private log, so that it is easy to
+  /// find there. Returns `false` if there is no such log or no room in it.
+  bool markMoment() {
+    final logger = _logger;
+    final record = localReplayRecord;
+    final table = state;
+    if (logger == null || record == null || table is! TableActive) {
+      return false;
+    }
+    // The match can be ahead of what is shown.
+    final seen = table.projectedState.sequence;
+    final step = record.actions.where((entry) => entry.seq <= seen).length;
+    final shown = step == record.actions.length
+        ? _localState
+        : replayToStep(_catalog, record, step).valueOrNull;
+    if (shown == null || !logger.mark(shown, step)) {
+      return false;
+    }
+    logger.save(record);
+    return true;
+  }
+
   /// The private logs of the last matches on this device, the newest last.
   List<MatchRecord> loadMatchLogs() => _matchLogs?.loadAll() ?? const [];
 
@@ -165,7 +197,7 @@ class TableCubit extends Cubit<TableState> {
   }
 
   /// What [run] gives, or `null` if the app fails there. The log says why.
-  T? _orLog<T extends Object>(T Function() run, {GameAction? action}) {
+  T? _orLog<T extends Object>(T? Function() run, {GameAction? action}) {
     try {
       return run();
       // Whatever it is, the match has to be in a log that can be reported.
@@ -313,6 +345,7 @@ class TableCubit extends Cubit<TableState> {
       p1Handle: saved.p1Handle,
       p2Handle: saved.p2Handle,
       terms: record.terms,
+      resumes: true,
     );
     return true;
   }
@@ -1010,6 +1043,7 @@ class TableCubit extends Cubit<TableState> {
     required String p2Handle,
     required MatchTerms terms,
     bool keep = true,
+    bool resumes = false,
   }) {
     _localP1Deck = p1Deck;
     _localP2Deck = p2Deck;
@@ -1027,6 +1061,8 @@ class TableCubit extends Cubit<TableState> {
       difficulty: mode == .soloBot ? _bot.difficulty.name : null,
       p1Handle: p1Handle,
       p2Handle: p2Handle,
+      resumes: resumes,
+      appVersion: _appVersion,
     );
     final state = _advanceAutomatedOpponent(initial, mode);
     _localState = state;
@@ -1188,8 +1224,11 @@ class TableCubit extends Cubit<TableState> {
       if (legal.isEmpty) {
         break;
       }
+      final planned = mode == .soloBot
+          ? _orLog(() => _bot.decide(current, .p2))
+          : null;
       final action = switch (mode) {
-        .soloBot => _orLog(() => _bot.chooseAction(current, .p2)),
+        .soloBot => planned?.action,
         .goldfish => _chooseGoldfishAction(current, legal),
         .online || .replay => null,
       };
@@ -1207,7 +1246,12 @@ class TableCubit extends Cubit<TableState> {
           _localActions.add(
             ReplayActionEntry(seq: value.sequence, actor: .p2, action: action),
           );
-          _logger?.acted(value);
+          _logger?.acted(
+            value,
+            bot: planned == null
+                ? null
+                : _orLog(() => BotThoughts.of(_catalog, current, planned)),
+          );
           current = value;
           onStep?.call(action, value);
         case EngineErr(:final error):

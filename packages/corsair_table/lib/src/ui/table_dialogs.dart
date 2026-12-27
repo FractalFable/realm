@@ -435,6 +435,7 @@ Future<void> showShortcutsHelpDialog(
       if (rules.uses(.attach))
         ('E', 'Toggle Attach +1 ${catalog.words.energy} mode'),
       ('L', 'Toggle Action Log'),
+      ('M', 'Mark this moment for a report'),
       ('Esc', 'Cancel selection or attach mode'),
       ('← / →', 'Step Replay backward / forward'),
       ('P', 'Play / Pause Replay'),
