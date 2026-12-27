@@ -27,7 +27,7 @@ class _Server {
   bool isBusy = false;
 
   /// What the answer with the decks waits for.
-  Future<void> decksPause = Future.value();
+  Future<void>? decksPause;
 
   /// Whether the browser keeps the session after signing in.
   bool keepsSession = true;
@@ -50,7 +50,10 @@ class _Server {
       }
       if (request.url.path == listDecks.path) {
         await decksPause;
-        return Response(jsonEncode(DeckListResponse(decks: []).toJson()), 200);
+        return Response(
+          jsonEncode(DeckListResponse(decks: const []).toJson()),
+          200,
+        );
       }
       final answer = _answer(request);
       return answer == null
