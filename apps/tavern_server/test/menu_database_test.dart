@@ -313,6 +313,20 @@ void main() {
           },
         );
 
+    /// Where [server] listens. Reads on after that line, because a program
+    /// that prints when nobody reads any more stops with an error.
+    Future<int> portOf(Process server) {
+      final lines =
+          server.stdout
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())
+              .asBroadcastStream()
+            ..listen((_) {});
+      return lines
+          .firstWhere((line) => line.contains('listening on'))
+          .then((line) => int.parse(line.split(':').last));
+    }
+
     Future<(int, String)> run(
       List<String> args,
       Map<String, String> env,
@@ -348,17 +362,10 @@ void main() {
 
       final server = await start([], env);
       addTearDown(server.kill);
-      final line = await server.stdout
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())
-          .firstWhere((line) => line.contains('listening on'));
+      final port = await portOf(server);
       final client = HttpClient();
       addTearDown(() => client.close(force: true));
-      final request = await client.get(
-        '127.0.0.1',
-        int.parse(line.split(':').last),
-        getMenu.path,
-      );
+      final request = await client.get('127.0.0.1', port, getMenu.path);
       final response = await request.close();
       final json = jsonDecode(await utf8.decodeStream(response));
       expect(response.statusCode, 200);
@@ -390,15 +397,12 @@ void main() {
         'SONG_REQUESTS': 'true',
       });
       addTearDown(server.kill);
-      final line = await server.stdout
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())
-          .firstWhere((line) => line.contains('listening on'));
+      final port = await portOf(server);
       final client = HttpClient();
       addTearDown(() => client.close(force: true));
       final request = await client.get(
         '127.0.0.1',
-        int.parse(line.split(':').last),
+        port,
         getVenueBootstrap.path,
       );
       final json = jsonDecode(await utf8.decodeStream(await request.close()));
@@ -503,15 +507,12 @@ void main() {
           'TIME_ZONE': 'Europe/London',
         });
         addTearDown(server.kill);
-        final line = await server.stdout
-            .transform(utf8.decoder)
-            .transform(const LineSplitter())
-            .firstWhere((line) => line.contains('listening on'));
+        final port = await portOf(server);
         final client = HttpClient();
         addTearDown(() => client.close(force: true));
         final request = await client.get(
           '127.0.0.1',
-          int.parse(line.split(':').last),
+          port,
           getReservationTimes.path,
         );
         expect((await request.close()).statusCode, isOn ? 200 : 404);
