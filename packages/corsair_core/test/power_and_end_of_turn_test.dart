@@ -152,6 +152,58 @@ final _pack = CardPackManifest.fromJson({
         },
       ],
     ),
+    // Energy.
+    _card(
+      'STOKER',
+      effects: _draw,
+      ability: {
+        'costs': [
+          {
+            'kind': 'restCards',
+            'target': _at('field', 'self', {'mustBeActive': true}),
+            'count': 2,
+            'orEnergy': true,
+          },
+        ],
+      },
+    ),
+    _card(
+      'FREEZER',
+      effects: [
+        {
+          'kind': 'restTarget',
+          'target': _at('character', 'opponent', {'maxPower': 6000}),
+          'maxTargets': 2,
+          'orEnergy': true,
+        },
+      ],
+    ),
+    _card(
+      'DAMPER',
+      effects: [
+        {'kind': 'restEnergyCards', 'owner': 'opponent', 'count': 2},
+      ],
+    ),
+    _card(
+      'SIPHON',
+      effects: [
+        {'kind': 'returnEnergy', 'owner': 'opponent', 'amount': 1},
+      ],
+    ),
+    _card(
+      'KEEPER',
+      effects: _draw,
+      ability: {'trigger': 'onEnergyReturned', 'by': 'opponentEffect'},
+    ),
+    _card(
+      'BURNER',
+      effects: _draw,
+      ability: {
+        'costs': [
+          {'kind': 'returnEnergy', 'amount': 2, 'activeOnly': true},
+        ],
+      },
+    ),
     // The end of the turn.
     _card(
       'REVIVER',
@@ -388,6 +440,113 @@ void main() {
     });
   });
 
+  group('Energy', () {
+    GameState energy(GameState state, PlayerSeat seat, int active) =>
+        state.withBoard(
+          seat,
+          state
+              .boardOf(seat)
+              .copyWith(activeEnergy: active, restedEnergy: 5 - active),
+        );
+    List<String> labels(GameState state) =>
+        (state.pendingPrompt! as ChooseOptionPrompt).labels;
+    (int, int) of(PlayerBoardState board) =>
+        (board.activeEnergy, board.restedEnergy);
+    GameState pick(GameState state, String label) =>
+        _do(state, ChooseOptionAction(labels(state).indexOf(label)));
+
+    test('it can pay like a card, in any mix', () {
+      final state = _state(['STOKER']);
+      var next = _use(state, 'stoker');
+      expect(labels(next), [
+        'Rest no Energy',
+        'Rest 1 Energy',
+        'Rest 2 Energy',
+      ]);
+      expect(of(pick(next, 'Rest 2 Energy').p1), (3, 2));
+      expect(pick(next, 'Rest 2 Energy').p1.hand, hasLength(1));
+      final cards = pick(next, 'Rest no Energy');
+      expect(of(cards.p1), (5, 0));
+      expect(cards.p1.leader.rested, isTrue);
+      expect(cards.p1.characters.single.rested, isTrue);
+      next = _choose(pick(next, 'Rest 1 Energy'), 'p1_leader');
+      expect(of(next.p1), (4, 1));
+      expect(next.p1.characters.single.rested, isFalse);
+      expect(next.p1.hand, hasLength(1));
+    });
+
+    test('only what is there can pay', () {
+      final state = _state(['STOKER']);
+      final tired = state.withBoard(
+        .p1,
+        state.p1.copyWith(leader: state.p1.leader.copyWith(rested: true)),
+      );
+      expect(labels(_use(tired, 'stoker')), ['Rest 1 Energy', 'Rest 2 Energy']);
+      expect(
+        _engine
+            .applyAction(
+              energy(tired, .p1, 0),
+              .p1,
+              const ActivateAbilityAction(
+                sourceInstanceId: 'stoker',
+                abilityId: 'a',
+              ),
+            )
+            .errorOrNull,
+        isNotNull,
+      );
+      final cards = _use(energy(state, .p1, 0), 'stoker');
+      expect(cards.pendingPrompt, isNull);
+      expect(cards.p1.hand, hasLength(1));
+    });
+
+    test('an effect can rest it instead of cards that fit', () {
+      final next = _use(
+        _state(['FREEZER'], theirs: ['PLAIN', 'GIANT']),
+        'freezer',
+      );
+      final one = pick(next, 'Rest 1 Energy');
+      expect(of(one.p2), (4, 1));
+      expect([for (final c in one.p2.characters) c.rested], [true, false]);
+      final both = pick(next, 'Rest 2 Energy');
+      expect(both.pendingPrompt, isNull);
+      expect(of(both.p2), (3, 2));
+    });
+
+    test('an effect rests as much as there is', () {
+      final state = _state(['DAMPER']);
+      expect(of(_use(state, 'damper').p2), (3, 2));
+      expect(of(_use(energy(state, .p2, 1), 'damper').p2), (0, 5));
+    });
+
+    test('its owner chooses what goes back, and reacts to that', () {
+      final state = _state(['SIPHON'], theirs: ['KEEPER']);
+      var next = _use(energy(state, .p2, 2), 'siphon');
+      final prompt = next.pendingPrompt! as SelectTargetsPrompt;
+      expect(prompt.player, PlayerSeat.p2);
+      expect(prompt.candidateInstanceIds, ['energy_rested', 'energy_active']);
+      next = _choose(next, 'energy_rested');
+      expect(of(next.p2), (2, 2));
+      expect(next.p2.energyDeck, 6);
+      expect(next.p1.energyDeck, 5);
+      expect(next.p2.hand, hasLength(1));
+    });
+
+    test('only active Energy can pay if a card says so', () {
+      final state = _state(['BURNER']);
+      final next = _use(energy(state, .p1, 3), 'burner');
+      expect(next.pendingPrompt, isNull);
+      expect(of(next.p1), (1, 2));
+      expect(next.p1.energyDeck, 7);
+      expect(
+        _engine
+            .legalActions(energy(state, .p1, 1), .p1)
+            .whereType<ActivateAbilityAction>(),
+        isEmpty,
+      );
+    });
+  });
+
   group('at the end of the turn', () {
     test('it happens once, before the other turn', () {
       var next = _use(_state(['WAKER']), 'waker');
@@ -458,22 +617,28 @@ void main() {
     });
   });
 
-  test('the solo opponent plays with these abilities', () {
-    final bot = SoloBot(_catalog);
-    var state = _state(
+  for (final (what, mine, theirs) in [
+    (
+      'power',
       ['SHAPER', 'CHORUS', 'DEBTOR', 'WAKER', 'STRONG'],
-      theirs: ['GIANT', 'ANCHOR', 'GHOUL'],
-    );
-    for (var i = 0; i < 60 && !state.isGameOver; i++) {
-      final seat = PlayerSeat.values.firstWhere(
-        (seat) => _engine.legalActions(state, seat).isNotEmpty,
-      );
-      state = _engine
-          .applyAction(state, seat, bot.chooseAction(state, seat))
-          .valueOrNull!;
-    }
-    expect(state.turnNumber, greaterThan(5));
-  });
+      ['GIANT', 'ANCHOR', 'GHOUL'],
+    ),
+    ('Energy', ['STOKER', 'FREEZER', 'DAMPER', 'BURNER'], ['SIPHON', 'KEEPER']),
+  ]) {
+    test('the solo opponent plays with abilities about $what', () {
+      final bot = SoloBot(_catalog);
+      var state = _state(mine, theirs: theirs);
+      for (var i = 0; i < 60 && !state.isGameOver; i++) {
+        final seat = PlayerSeat.values.firstWhere(
+          (seat) => _engine.legalActions(state, seat).isNotEmpty,
+        );
+        state = _engine
+            .applyAction(state, seat, bot.chooseAction(state, seat))
+            .valueOrNull!;
+      }
+      expect(state.turnNumber, greaterThan(5));
+    });
+  }
 
   test('abilities keep these parts in JSON', () {
     for (final card in _catalog.search()) {
@@ -495,27 +660,51 @@ void main() {
 
   test('parts that make no sense are refused', () {
     const thisTurn = {'duration': 'thisTurn'};
-    for (final cost in [
-      _power(_at('hand'), -1000, thisTurn),
-      _power(_at('trash', 'self', {'excludeSelf': true}), -1000, thisTurn),
-      _power(_at('leader', 'opponent'), -1000, thisTurn),
-      _power(_at('leader'), -1000, {'duration': 'continuous'}),
+    Map<String, Object?> rest(String zone) => {
+      'kind': 'restCards',
+      'target': _at(zone, 'self', {'mustBeActive': true}),
+      'count': 1,
+      'orEnergy': true,
+    };
+    for (final costs in [
+      [_power(_at('hand'), -1000, thisTurn)],
+      [
+        _power(_at('trash', 'self', {'excludeSelf': true}), -1000, thisTurn),
+      ],
+      [_power(_at('leader', 'opponent'), -1000, thisTurn)],
+      [
+        _power(_at('leader'), -1000, {'duration': 'continuous'}),
+      ],
+      [
+        {
+          'kind': 'koCards',
+          'target': _at('character'),
+          'count': 1,
+          'orEnergy': true,
+        },
+      ],
+      [rest('leader'), rest('character')],
+      [
+        rest('leader'),
+        {'kind': 'returnEnergy', 'amount': 1},
+      ],
     ]) {
       expect(
         () => CardDefinition.fromJson(
-          _card(
-            'BAD',
-            effects: _draw,
-            ability: {
-              'costs': [cost],
-            },
-          ),
+          _card('BAD', effects: _draw, ability: {'costs': costs}),
         ),
         throwsArgumentError,
-        reason: '$cost',
+        reason: '$costs',
       );
     }
     for (final effect in [
+      {'kind': 'restEnergyCards', 'owner': 'any', 'count': 1},
+      {'kind': 'returnEnergy', 'owner': 'any', 'amount': 1},
+      {
+        'kind': 'restTarget',
+        'target': _at('character', 'any'),
+        'orEnergy': true,
+      },
       _basePower(_at('leader'), 1000, const {}),
       _power(_at('leader'), 1000, {...thisTurn, 'per': <String, Object?>{}}),
       _power(_at('leader'), 1000, {

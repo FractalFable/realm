@@ -2522,6 +2522,8 @@ class const GameEngine(final CardCatalog catalog) {
               message: 'No matching card in hand to pay ability cost.',
             );
           }
+        case ReturnEnergyCost(:final amount, activeOnly: true):
+          neededActiveEnergy += amount;
         case ReturnEnergyCost(:final amount, :final choice):
           neededAnyEnergy += amount;
           if (choice) {
@@ -2539,9 +2541,18 @@ class const GameEngine(final CardCatalog catalog) {
               message: 'Not enough cards on the pile to pay ability cost.',
             );
           }
-        case CardsCost(:final step, :final count):
-          if (_payable(state, actor, source, costs, step, saves: saves).length <
-              count) {
+        case CardsCost(:final step, :final count, :final orEnergy):
+          final cards = _payable(
+            state,
+            actor,
+            source,
+            costs,
+            step,
+            saves: saves,
+          ).length;
+          if (orEnergy && cards < count) {
+            neededActiveEnergy += count - cards;
+          } else if (cards < count) {
             return const RuleError(
               code: .abilityUnavailable,
               message: 'Not enough matching cards to pay ability cost.',
@@ -2625,11 +2636,11 @@ class const GameEngine(final CardCatalog catalog) {
             CardsCost() ||
             TakeLifeCost(orBottom: true) ||
             TrashLifeCost() ||
-            ReturnEnergyCost(choice: true):
+            ReturnEnergyCost(choice: true, activeOnly: false):
           break; // See [_chosenCosts].
-        case ReturnEnergyCost(:final amount):
+        case ReturnEnergyCost(:final amount, :final activeOnly):
           final b = next.boardOf(actor);
-          final fromRested = amount > b.restedEnergy ? b.restedEnergy : amount;
+          final fromRested = activeOnly ? 0 : min(amount, b.restedEnergy);
           final fromActive = amount - fromRested;
           next = next.withBoard(
             actor,
@@ -2639,7 +2650,7 @@ class const GameEngine(final CardCatalog catalog) {
               energyDeck: b.energyDeck + amount,
             ),
           );
-          next = _reactToEnergy(next, actor, amount);
+          next = _reactToEnergy(next, actor, amount, effectOf: actor);
         case TrashSelfCost():
           next = next.boardOf(actor).stage?.instanceId == source.instanceId
               ? _moveCards(next, [source.instanceId], .trash)
@@ -2711,7 +2722,7 @@ class const GameEngine(final CardCatalog catalog) {
           TrashLifeCost(:final count, :final orBottom) => [
             _fromOwnLife(count, .trash, orBottom: orBottom),
           ],
-          ReturnEnergyCost(:final amount, choice: true) => [
+          ReturnEnergyCost(:final amount, choice: true, activeOnly: false) => [
             ReturnEnergyEffect(amount),
           ],
           _ => const <EffectStep>[],
@@ -2802,8 +2813,15 @@ class const GameEngine(final CardCatalog catalog) {
   }
 
   /// Where [seat] has Energy, as [ReturnEnergyEffect] calls it.
-  List<String> _energySources(GameState state, PlayerSeat seat) {
+  List<String> _energySources(
+    GameState state,
+    PlayerSeat seat, {
+    required bool activeOnly,
+  }) {
     final board = state.boardOf(seat);
+    if (activeOnly) {
+      return [if (board.activeEnergy > 0) ReturnEnergyEffect.active];
+    }
     return [
       if (board.restedEnergy > 0) ReturnEnergyEffect.rested,
       if (board.activeEnergy > 0) ReturnEnergyEffect.active,
@@ -3149,20 +3167,78 @@ class const GameEngine(final CardCatalog catalog) {
               remainingEffects: remaining,
             ),
           );
-        case ReturnEnergyEffect(:final amount, :final returned):
-          final sources = _energySources(next, controller);
+        case RestEnergyCardsEffect(:final count, :final owner):
+          final seat = owner == .self ? controller : controller.opponent;
+          final b = next.boardOf(seat);
+          final turned = min(count, b.activeEnergy);
+          next = next.withBoard(
+            seat,
+            b.copyWith(
+              activeEnergy: b.activeEnergy - turned,
+              restedEnergy: b.restedEnergy + turned,
+            ),
+          );
+        case RestTargetEffect(
+          :final target,
+          :final minTargets,
+          :final maxTargets,
+          orEnergy: true,
+        ):
+          final cards = _candidates(
+            next,
+            controller,
+            step,
+            sourceInstanceId,
+          ).length;
+          final energy = next
+              .boardOf(target.owner == .self ? controller : controller.opponent)
+              .activeEnergy;
+          // First how many of them are Energy, and then the cards.
+          final options = {
+            for (
+              var n = max(0, min(minTargets - cards, energy));
+              n <= min(maxTargets, energy);
+              n++
+            )
+              'Rest ${n == 0 ? 'no' : n} ${catalog.words.energy}': [
+                if (n > 0) RestEnergyCardsEffect(count: n, owner: target.owner),
+                if (n < maxTargets)
+                  RestTargetEffect(
+                    target: target,
+                    minTargets: max(0, minTargets - n),
+                    maxTargets: maxTargets - n,
+                  ),
+              ],
+          };
+          return options.length == 1
+              ? resolve([...options.values.single, ...remaining])
+              : ask(options);
+        case ReturnEnergyEffect(
+          :final amount,
+          :final owner,
+          :final activeOnly,
+          :final returned,
+        ):
+          final seat = owner == .self ? controller : controller.opponent;
+          final sources = _energySources(next, seat, activeOnly: activeOnly);
           if (amount <= 0 || sources.isEmpty) {
-            next = _reactToEnergy(next, controller, returned);
+            next = _reactToEnergy(next, seat, returned, effectOf: controller);
             continue;
           }
-          final rest = ReturnEnergyEffect(amount - 1, returned: returned + 1);
+          final rest = ReturnEnergyEffect(
+            amount - 1,
+            owner: owner,
+            activeOnly: activeOnly,
+            returned: returned + 1,
+          );
           if (sources.length == 1) {
-            next = _returnEnergy(next, controller, sources.single);
+            next = _returnEnergy(next, seat, sources.single);
             return resolve([rest, ...remaining]);
           }
           return next.copyWith(
             pendingPrompt: SelectTargetsPrompt(
-              player: controller,
+              player: seat,
+              controller: controller,
               sourceInstanceId: sourceInstanceId,
               abilityId: abilityId,
               candidateInstanceIds: sources,
@@ -3503,7 +3579,11 @@ class const GameEngine(final CardCatalog catalog) {
     if (effect is ReturnEnergyEffect) {
       return targetIds.fold(
         state,
-        (next, id) => _returnEnergy(next, controller, id),
+        (next, id) => _returnEnergy(
+          next,
+          effect.owner == .self ? controller : controller.opponent,
+          id,
+        ),
       );
     }
     if (effect is RevealFromHandEffect) {
@@ -3639,6 +3719,7 @@ class const GameEngine(final CardCatalog catalog) {
         case RecoverLifeFromDeckEffect():
         case SetEnergyActiveEffect():
         case ReturnEnergyEffect():
+        case RestEnergyCardsEffect():
         case ConditionalEffect():
         case UseAbilityEffect():
         case TurnLifeEffect():
@@ -3710,16 +3791,34 @@ class const GameEngine(final CardCatalog catalog) {
           controller,
           ids,
         ).length,
+        final ids when step is RestTargetEffect && step.orEnergy =>
+          ids.length +
+              state
+                  .boardOf(
+                    step.target.owner == .self
+                        ? controller
+                        : controller.opponent,
+                  )
+                  .activeEnergy,
         final ids => ids.length,
       }, minTargets),
+      RestEnergyCardsEffect(:final count, :final owner) => enough(
+        state
+            .boardOf(owner == .self ? controller : controller.opponent)
+            .activeEnergy,
+        count,
+      ),
       DrawThenTrashEffect(:final drawCount, :final trashCount) => enough(
         own.hand.length + drawCount,
         trashCount,
       ),
-      ReturnEnergyEffect(:final amount) => enough(
-        own.totalEnergy - own.energyDeck,
-        amount,
-      ),
+      ReturnEnergyEffect(:final amount, :final owner, :final activeOnly) =>
+        enough(switch (state.boardOf(
+          owner == .self ? controller : controller.opponent,
+        )) {
+          final board when activeOnly => board.activeEnergy,
+          final board => board.totalEnergy - board.energyDeck,
+        }, amount),
       DrawCardsEffect(:final count) ||
       RecoverLifeFromDeckEffect(:final count) => enough(own.deck.length, count),
       TurnLifeEffect(:final count, :final all, :final faceUp) => enough(
@@ -4337,8 +4436,12 @@ class const GameEngine(final CardCatalog catalog) {
   );
 
   /// After an effect or a cost of [seat] has returned [count] of its Energy.
-  GameState _reactToEnergy(GameState state, PlayerSeat seat, int count) =>
-      count < 1
+  GameState _reactToEnergy(
+    GameState state,
+    PlayerSeat seat,
+    int count, {
+    required PlayerSeat effectOf,
+  }) => count < 1
       ? state
       : _react(
           state,
@@ -4346,7 +4449,7 @@ class const GameEngine(final CardCatalog catalog) {
           _Happening(
             seen: state,
             cards: const {},
-            effectOf: seat,
+            effectOf: effectOf,
             whose: seat,
             count: count,
           ),
