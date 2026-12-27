@@ -116,6 +116,7 @@ LearningIdea? _ideaOfKeyword(CardKeyword keyword) => switch (keyword) {
   .steadfast || .battleProof || .effectProof || .koProof => .steadfast,
   .restProof ||
   .attacksActive ||
+  .drawsAttacks ||
   .cannotAttack ||
   .cannotBlock ||
   .cannotBeRested ||
@@ -140,6 +141,7 @@ Iterable<LearningIdea> _ideasOfEffect(EffectStep effect) => switch (effect) {
   WithTargetEffect(unfolded: final effects) ||
   RevealTopDeckEffect(:final effects) ||
   GuessTopDeckEffect(:final effects) ||
+  RevealHandEffect(:final effects) ||
   AtEndOfTurnEffect(:final effects) => effects.expand(_ideasOfEffect),
   PlayCardEffect(:final then) => [
     ?_ideaOfEffect(effect),

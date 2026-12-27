@@ -66,6 +66,9 @@ enum CardKeyword {
   /// Attacks active Characters, too.
   attacksActive,
 
+  /// Among its player's cards, only those with this can be attacked.
+  drawsAttacks,
+
   /// Not K.O.'d in battle.
   battleProof,
 
@@ -690,6 +693,7 @@ class CardDefinition {
         for (final option in e.options) ..._allSteps(option.effects),
       if (e is RevealTopDeckEffect) ..._allSteps(e.effects),
       if (e is GuessTopDeckEffect) ..._allSteps(e.effects),
+      if (e is RevealHandEffect) ..._allSteps(e.effects),
       if (e is AtEndOfTurnEffect) ..._allSteps(e.effects),
       if (e is WithTargetEffect) ..._allSteps(e.effects),
       if (e is PlayCardEffect) ..._allSteps(e.then),
@@ -904,8 +908,34 @@ class CardDefinition {
       RevealTopDeckEffect(:final to?)
           when to.ends != null || to == .deckTop || to == .deckShuffled =>
         'cannot move a revealed card there.',
-      ArrangeCardsEffect(life: false, :final owner) when owner != .self =>
-        "can only arrange its player's own deck.",
+      ArrangeCardsEffect(
+        life: false,
+        :final owner,
+        :final count,
+        :final staysOnTop,
+      )
+          when owner == .any ||
+              owner == .opponent && (count != 1 || !staysOnTop) =>
+        "can only arrange its player's own deck, or look at the top card of "
+            'the other one with "count" 1 and "to" "deckTop".',
+      DealDamageEffect(:final owner, :final count)
+          when owner == .any || count < 1 =>
+        'needs one owner, and one or more damage.',
+      RevealHandEffect(
+        :final owner,
+        :final count,
+        :final filter,
+        :final effects,
+      )
+          when owner == .any ||
+              count != null && count < 1 ||
+              (filter == null) != effects.isEmpty =>
+        'needs one owner, and a "filter" together with "effects".',
+      SwapBasePowerEffect(:final first, :final second, :final duration)
+          when duration == .continuous ||
+              !_isInPlay(first) ||
+              !_isInPlay(second) =>
+        'swaps the power of two cards in play, so it needs a duration.',
       ArrangeCardsEffect(:final count?) when count < 1 => 'arranges no cards.',
       AttachEnergyEffect(targetId: _?) ||
       AttachEnergyEffect(sourceId: _?) ||
@@ -983,12 +1013,19 @@ class CardDefinition {
             : null,
       MoveCardsEffect(orBottom: true) =>
         'can only have "orBottom" for the cards of a pile.',
-      MoveCardsEffect(:final target, :final byOpponent, :final byChance)
+      MoveCardsEffect(
+        :final target,
+        :final byOpponent,
+        :final byChance,
+        :final allTargets,
+      )
           when !only(target, const {.hand, .trash, .character, .field}) ||
               target.zones.contains(TargetZone.hand) &&
                   target.owner != .self &&
                   !byOpponent &&
-                  !byChance =>
+                  !byChance &&
+                  // A whole hand needs no look at it.
+                  !(allTargets && target.toJson().length == 2) =>
         'cannot move cards from that zone.',
       ChooseOneEffect(:final options)
           when options.length < 2 ||
@@ -1018,9 +1055,11 @@ class CardDefinition {
           when chosenId != null ||
               target.owner != .self ||
               !only(target, const {.hand, .trash}) &&
-                  !(target.chosen && only(target, const {.life})) =>
-        "can play cards only from its player's own hand or trash, or the Life "
-            'card that "revealTopLife" shows.',
+                  !(target.chosen &&
+                      (only(target, const {.life}) ||
+                          only(target, const {.deckTop}))) =>
+        "can play cards only from its player's own hand or trash, or the one "
+            'that "revealTopLife" or "revealTopDeck" shows.',
       UseAbilityEffect(:final trigger)
           when trigger == ability.trigger ||
               trigger == .continuous ||
@@ -1059,6 +1098,7 @@ class CardDefinition {
     },
     // Its own effects may need anything.
     WithTargetEffect() => const {},
+    SwapBasePowerEffect() => const {},
     TargetedEffect(:final target) => target.zones.expand(_partsOf).toSet(),
     // Nobody knows before how much that will be.
     DrawThenTrashEffect(per: _?) || DrawCardsEffect(per: _?) => const {},
@@ -1071,6 +1111,7 @@ class CardDefinition {
     DrawCardsEffect() => const {TargetZone.deckTop},
     RecoverLifeFromDeckEffect() => const {TargetZone.deckTop, TargetZone.life},
     TurnLifeEffect() => const {TargetZone.life},
+    DealDamageEffect() => const {TargetZone.life, TargetZone.hand},
     _ => const {},
   };
 

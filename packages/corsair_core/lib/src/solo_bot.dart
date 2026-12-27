@@ -814,7 +814,8 @@ class const SoloBot(
       ModifyPowerEffect(value: _?, :final target) ||
       ModifyCostEffect(value: _?, :final target) => target.owner != .self,
       ModifyPowerEffect(:final delta) => delta < 0,
-      SetBasePowerEffect(:final target) => target.owner == .opponent,
+      SetBasePowerEffect(:final target) ||
+      SwapBasePowerEffect(:final target) => target.owner == .opponent,
       ModifyCostEffect(:final delta) => delta < 0,
       GrantKeywordEffect(:final keyword) => keyword.hinders,
       AttachEnergyEffect(:final owner) => owner == .opponent,
@@ -845,6 +846,8 @@ class const SoloBot(
       ChooseOneEffect() ||
       MayDoEffect() ||
       AtEndOfTurnEffect() ||
+      DealDamageEffect() ||
+      RevealHandEffect() ||
       ForbidEffect() ||
       GuessTopDeckEffect() ||
       ModifyCounterEffect() ||
@@ -1917,6 +1920,12 @@ class const SoloBot(
                 }
               case DrawCardsEffect() || SearchTopDeckEffect():
                 score += 1300;
+              case DealDamageEffect(:final owner, :final count):
+                score += owner == .opponent
+                    ? 2600 * count
+                    : board.life.length < count
+                    ? -100000
+                    : -900 * count;
               case RevealTopDeckEffect() || ArrangeCardsEffect():
                 score += 500;
               case RestTargetEffect(:final target):
@@ -1947,6 +1956,8 @@ class const SoloBot(
                   MayDoEffect() ||
                   SetBasePowerEffect() ||
                   AtEndOfTurnEffect() ||
+                  RevealHandEffect() ||
+                  SwapBasePowerEffect() ||
                   ForbidEffect() ||
                   GuessTopDeckEffect() ||
                   ModifyCounterEffect() ||
@@ -2401,6 +2412,12 @@ class const SoloBot(
           )) {
             anyBeneficial = true;
           }
+        case DealDamageEffect(:final owner, :final count):
+          if (owner == .opponent) {
+            anyBeneficial = true;
+          } else if (board.life.length < count) {
+            return false;
+          }
         case AttachRestedEnergyEffect():
           if (board.restedEnergy > 0 && _hasActiveAttacker(state, seat)) {
             anyBeneficial = true;
@@ -2421,6 +2438,8 @@ class const SoloBot(
             MayDoEffect() ||
             SetBasePowerEffect() ||
             AtEndOfTurnEffect() ||
+            RevealHandEffect() ||
+            SwapBasePowerEffect() ||
             WithTargetEffect() ||
             PayOrMoreEffect() ||
             ReturnEnergyEffect(owner: .self || .any):
@@ -2670,6 +2689,7 @@ class _TacticalCtx {
     .steadfast: 1500,
     .rushCharacters: 300,
     .attacksActive: 1200,
+    .drawsAttacks: 800,
     .battleProof: 2000,
     .effectProof: 1500,
     .koProof: 1000,

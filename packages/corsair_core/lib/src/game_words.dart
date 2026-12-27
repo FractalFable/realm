@@ -100,6 +100,7 @@ class const GameWords({
         .steadfast => 'Steadfast',
         .rushCharacters => 'Rush: Characters',
         .attacksActive => 'Attacks Active',
+        .drawsAttacks => 'Draws Attacks',
         .battleProof => 'Battle Proof',
         .effectProof => 'Effect Proof',
         .koProof => 'K.O. Proof',
