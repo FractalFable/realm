@@ -172,16 +172,16 @@ final class DeckBuilderReady extends DeckBuilderState {
         keyword,
   ];
 
-  /// Returns main-deck cards from [catalog] filtered to the active Leader's
-  /// colors, [typeFilter], [packFilter], [keywordFilter], and [searchQuery],
-  /// sorted by cost then ID.
+  /// Returns main-deck cards from [catalog] that the active Leader may
+  /// have, filtered to [typeFilter], [packFilter], [keywordFilter], and
+  /// [searchQuery], sorted by cost then ID.
   List<CardDefinition> filteredPool(CardCatalog catalog) {
     final leader = catalog[leaderId];
     final q = searchQuery.trim().toLowerCase();
     return [
       for (final card in catalog.manifest.cards)
         if (card.type != .leader &&
-            (leader == null || card.colors.every(leader.colors.contains)) &&
+            (leader == null || catalog.allowsColors(card, leader)) &&
             (typeFilter == null || card.type == typeFilter) &&
             (packFilter == null || catalog.packIdFor(card.id) == packFilter) &&
             (keywordFilter == null || card.keywords.contains(keywordFilter)) &&

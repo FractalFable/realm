@@ -1,0 +1,325 @@
+import 'dart:convert';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
+import 'package:test/test.dart';
+
+final _rules = lanternPackJson()['rules']! as Map<String, Object?>;
+
+Map<String, Object?> _deck(int moths, {String id = 'lights'}) => {
+  'id': id,
+  'name': 'Lights',
+  'leaderId': 'keeper',
+  'mainDeck': [
+    {'cardId': 'MOTH', 'count': moths},
+    for (final card in ['SPARK', 'GLOW', 'BLAZE']) {'cardId': card, 'count': 5},
+  ],
+};
+
+Matcher _refuses(String text) => throwsA(
+  isA<ArgumentError>().having((e) => '${e.message}', 'message', contains(text)),
+);
+
+void main() {
+  test('a pack keeps its rules and starter decks on the wire', () {
+    final pack = lanternPack();
+    expect(pack.replacesBuiltIn, isTrue);
+    expect(pack.rules!.name, 'Lantern Duel');
+    final again = CardPackManifest.fromJson(
+      jsonDecode(jsonEncode(pack.toJson())) as Map<String, Object?>,
+    );
+    expect(again.toJson(), pack.toJson());
+    expect(again.starterDecks.last.deck.leaderId, 'WARDEN');
+  });
+
+  test('its catalog has only its cards, rules, and decks', () {
+    final catalog = buildDefaultCorsairCatalog(customPack: lanternPack());
+    expect(catalog.byId, hasLength(6));
+    expect(catalog.rules.id, 'lanterns');
+    expect(catalog.starterDecks.map((d) => d.id), ['lights', 'shades']);
+    final lights = catalog.starterDecks.first.deck;
+    expect(catalog.opponentDeck(against: lights)?.leaderId, 'WARDEN');
+    expect(catalog.opponentDeck()?.leaderId, 'KEEPER');
+  });
+
+  test('a pack can also replace the cards and keep the built-in rules', () {
+    CardPackManifest pack(Map<String, Object?> changes) =>
+        CardPackManifest.fromJson({
+          ...buildStarterPackManifest().toJson(),
+          'packId': 'own',
+          'replacesBuiltIn': true,
+          ...changes,
+        });
+    final red = StarterDeck(id: 'first', deck: buildStarterDeck(.red)).toJson();
+    final catalog = buildDefaultCorsairCatalog(
+      customPack: pack({
+        'starterDecks': [red],
+      }),
+    );
+    expect(catalog.packs.single.packId, 'own');
+    expect(catalog.rules, same(GameRules.builtIn));
+    expect(catalog.starterDecks.single.id, 'first');
+    // The only deck there is plays against itself.
+    expect(
+      catalog.opponentDeck(against: catalog.starterDecks.single.deck),
+      same(catalog.starterDecks.single.deck),
+    );
+    expect(
+      () => buildDefaultCorsairCatalog(customPack: pack({})),
+      _refuses('needs at least one deck in "starterDecks"'),
+    );
+  });
+
+  test('the built-in cards come with the built-in decks', () {
+    final all = buildDefaultCorsairCatalog();
+    expect(all.starterDecks.map((d) => d.id), [
+      'red',
+      'green',
+      'blue',
+      'purple',
+      'black',
+      'yellow',
+      ex02StarterDeckId,
+    ]);
+    expect(buildStarterCatalog().starterDecks, hasLength(6));
+    final [red, _, blue, ...] = all.starterDecks;
+    expect(all.opponentDeck(against: red.deck), same(blue.deck));
+    expect(all.opponentDeck(against: blue.deck), same(red.deck));
+    // A pack that only adds cards can bring other decks to start with.
+    final added = buildDefaultCorsairCatalog(
+      customPack: CardPackManifest(
+        packId: 'own',
+        name: 'Own',
+        version: '1',
+        cards: const [],
+        starterDecks: [StarterDeck(id: 'own', deck: red.deck)],
+      ),
+    );
+    expect(added.starterDecks.single.id, 'own');
+    expect(added.byId, hasLength(all.byId.length));
+    // Opened alone, such a pack has none.
+    final alone = CardCatalog.fromManifest(
+      CardPackManifest(
+        packId: 'own',
+        name: 'Own',
+        version: '1',
+        cards: const [],
+      ),
+    );
+    expect(alone.starterDecks, isEmpty);
+    expect(alone.opponentDeck(), isNull);
+  });
+
+  test('the bot takes other cards if every deck has the same Leader', () {
+    final json = lanternPackJson();
+    final [first, second] = json['starterDecks']! as List<Object?>;
+    final catalog = CardCatalog.fromManifest(
+      CardPackManifest.fromJson({
+        ...json,
+        'cards': [
+          ...json['cards']! as List<Object?>,
+          const {
+            'id': 'EMBER',
+            'name': 'Ember',
+            'type': 'character',
+            'colors': ['red'],
+            'cost': 3,
+            'power': 7,
+          },
+        ],
+        'starterDecks': [
+          first,
+          {
+            ...second! as Map<String, Object?>,
+            'leaderId': (first! as Map)['leaderId'],
+            'mainDeck': [
+              ...(second as Map)['mainDeck']! as List<Object?>,
+              const {'cardId': 'EMBER', 'count': 1},
+            ],
+          },
+        ],
+      }),
+    );
+    final [one, other] = [for (final d in catalog.starterDecks) d.deck];
+    expect(catalog.opponentDeck(against: one), same(other));
+    expect(catalog.opponentDeck(against: other), same(one));
+  });
+
+  test('decks of a pack that adds cards wait for the others', () {
+    final red = buildStarterDeck(.red);
+    CardPackManifest pack({bool replaces = false}) => CardPackManifest(
+      packId: 'more',
+      name: 'More',
+      version: '1',
+      replacesBuiltIn: replaces,
+      cards: [
+        for (var i = 1; i <= 13; i++)
+          CardDefinition(
+            id: 'OWN-$i',
+            name: 'Own $i',
+            type: .character,
+            colors: const {.red},
+            cost: 1,
+            power: 1000,
+          ),
+        CardDefinition(
+          id: 'OWN-L',
+          name: 'Own Leader',
+          type: .leader,
+          colors: const {.red},
+          power: 5000,
+          life: 4,
+        ),
+      ],
+      starterDecks: [StarterDeck(id: 'mine', deck: red)],
+    );
+    final alone = CardCatalog.fromManifest(pack());
+    expect(alone.starterDecks, isEmpty);
+    expect(
+      buildDefaultCorsairCatalog(customPack: pack()).starterDecks.single.id,
+      'mine',
+    );
+    expect(
+      () => CardCatalog.fromManifest(pack(replaces: true)),
+      throwsArgumentError,
+    );
+
+    // The Tactical bot looks ahead with a stand-in for hidden cards.
+    final own = DeckList(
+      name: 'Own',
+      leaderId: 'OWN-L',
+      mainDeck: [
+        for (var i = 1; i <= 13; i++)
+          DeckEntry(cardId: 'OWN-$i', count: i > 11 ? 3 : 4),
+      ],
+    );
+    final engine = GameEngine(alone);
+    final bot = SoloBot(alone, difficulty: .tactical);
+    var state = engine
+        .createMatch(matchId: 'm', p1Deck: own, p2Deck: own, seed: 1)
+        .valueOrNull!;
+    for (var i = 0; i < 40 && !state.isGameOver; i++) {
+      for (final seat in PlayerSeat.values) {
+        if (engine.legalActions(state, seat).isNotEmpty) {
+          state = engine
+              .applyAction(state, seat, bot.chooseAction(state, seat))
+              .valueOrNull!;
+          break;
+        }
+      }
+    }
+    expect(state.turnNumber, greaterThan(2));
+  });
+
+  test('starter decks have to fit the rules of the pack', () {
+    void load(Map<String, Object?> changes) =>
+        buildDefaultCorsairCatalog(customPack: lanternPack(changes));
+    expect(
+      () => load({'starterDecks': null}),
+      _refuses('needs at least one deck'),
+    );
+    expect(
+      () => load({
+        'starterDecks': [_deck(4)],
+      }),
+      _refuses(
+        'Starter deck "lights" is not allowed: Main deck has 19 cards '
+        '(must be 20 to 24).',
+      ),
+    );
+    expect(
+      () => load({
+        'starterDecks': [_deck(5), _deck(5)],
+      }),
+      _refuses('two starter decks with the id "lights"'),
+    );
+    expect(
+      () => load({
+        'starterDecks': [
+          {..._deck(5), 'leaderId': 'EX01-001'},
+        ],
+      }),
+      _refuses('Leader "EX01-001" does not exist'),
+    );
+  });
+
+  test('parse says what is wrong with rules and decks', () {
+    void refuses(Map<String, Object?> changes, String text) => expect(
+      () => lanternPack(changes),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains(text),
+        ),
+      ),
+    );
+    refuses({
+      'rules': {..._rules, 'luck': 7},
+    }, '"luck" of the rules is not something that this version knows.');
+    refuses({'rules': 'chess'}, 'the rules must be an object');
+    refuses({'replacesBuiltIn': 'yes'}, 'must be true or false');
+    refuses({
+      'starterDecks': [
+        {..._deck(5), 'color': 'red'},
+      ],
+    }, '"color" of a starter deck');
+    refuses({
+      'starterDecks': [_deck(0)],
+    }, 'must be at least 1');
+  });
+
+  test('parse also refuses decks that do not fit beside a voyage', () {
+    String pack(int moths, List<String> pool) => jsonEncode(
+      lanternPackJson({
+        'starterDecks': [_deck(moths)],
+        'voyage': {'pool': pool},
+      }),
+    );
+    final good = CardPackManifest.parse(pack(5, ['MOTH']));
+    expect(good.voyage!.pool, ['MOTH']);
+    for (final (text, message) in [
+      (pack(1, ['MOTH']), 'Starter deck "lights" is not allowed'),
+      (pack(5, ['MISSING']), 'voyage.pool: there is no card MISSING'),
+    ]) {
+      expect(
+        () => CardPackManifest.parse(text),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains(message),
+          ),
+        ),
+      );
+    }
+  });
+
+  test('the fingerprint changes with the rules, but not for the built-in', () {
+    String of(Map<String, Object?> changes) =>
+        buildDefaultCorsairCatalog(customPack: lanternPack(changes))
+            .fingerprint;
+    expect(of({}), of({'name': 'Other'}));
+    expect(
+      of({}),
+      isNot(
+        of({
+          'rules': {..._rules, 'name': 'Other'},
+        }),
+      ),
+    );
+    // Clients from before there were rules in packs count only the cards.
+    var (a, b) = (1, 1);
+    final builtIn = buildDefaultCorsairCatalog();
+    for (final id in builtIn.byId.keys.toList()..sort()) {
+      for (final unit in jsonEncode(builtIn.byId[id]!.toJson()).codeUnits) {
+        a = (a * 31 + unit) % 0x7FFFFFFF;
+        b = (b * 257 + unit) % 0x7FFFFFFF;
+      }
+    }
+    expect(
+      builtIn.fingerprint,
+      '${a.toRadixString(16)}-${b.toRadixString(16)}',
+    );
+  });
+}

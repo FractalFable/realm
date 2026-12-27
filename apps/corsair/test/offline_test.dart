@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
@@ -116,6 +117,41 @@ void main() {
         }
       },
     );
+
+    test('can be another game, with its rules and decks', () async {
+      Future<CardCatalog> load(ApiClient api) async =>
+          (await ServerCards.load(api, storage)).catalog;
+      final online = await load(answering(lanternPack()));
+      expect(online.rules.id, 'lanterns');
+      expect(online.byId, hasLength(6));
+      expect((await load(gone)).fingerprint, online.fingerprint);
+      expect((await load(gone)).starterDecks, hasLength(2));
+
+      // Only the rules differ from last time.
+      final rules = {
+        ...lanternPackJson()['rules']! as Map<String, Object?>,
+        'name': 'Other',
+      };
+      final changed = ServerCards(
+        answering(lanternPack({'rules': rules})),
+        online,
+      );
+      await expectLater(
+        changed.check(),
+        throwsA(isA<CardsNotCheckedException>()),
+      );
+
+      // Rules of a newer version do not count without the server.
+      storage.write(
+        'card_pack',
+        jsonEncode({
+          'pack': lanternPackJson({
+            'rules': {...rules, 'format': 2},
+          }),
+        }),
+      );
+      expect((await load(gone)).rules, same(GameRules.builtIn));
+    });
 
     test('is not kept when there is no room, rather than an old one', () async {
       await hasOwn(answering(own));

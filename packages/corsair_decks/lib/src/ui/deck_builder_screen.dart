@@ -90,14 +90,15 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
   }
 
   Future<void> _handleNewDeck(BuildContext context) async {
-    final color = await showNewDeckDialog(context);
+    final cubit = context.read<DeckBuilderCubit>();
+    final starter = await showNewDeckDialog(context, cubit.catalog);
     if (!context.mounted ||
-        color == null ||
+        starter == null ||
         !await confirmLeavingDeck(context) ||
         !context.mounted) {
       return;
     }
-    context.read<DeckBuilderCubit>().createNewDeck(color);
+    context.read<DeckBuilderCubit>().createNewDeck(starter);
   }
 
   Future<void> _handlePickLeader(

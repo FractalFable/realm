@@ -4,6 +4,7 @@ import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
@@ -514,6 +515,64 @@ void main() {
     expect(table.catalog['OWN-001']?.name, 'Example Card');
     await tester.pumpAndSettle();
     expect(table.isClosed, isFalse);
+  });
+
+  testWidgets('plays the game of the server, and no deck of another one', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final catalog = buildDefaultCorsairCatalog(customPack: lanternPack());
+    // The player saved it when the server had the built-in cards.
+    final storage = MemoryAppStorage();
+    final old = buildStarterDeck(.green);
+    await LocalDeckRepository(storage: storage).saveDeck(
+      SaveDeckRequest(
+        name: 'Old Deck',
+        leaderId: old.leaderId,
+        mainDeck: old.mainDeck,
+      ),
+    );
+    final decks = LocalDeckRepository(catalog: catalog, storage: storage);
+    for (final onlyOld in [false, true]) {
+      if (onlyOld) {
+        await decks.deleteDeck('starter-lanterns-lights');
+        await decks.deleteDeck('starter-lanterns-shades');
+      }
+      await tester.pumpWidget(
+        CorsairApp(
+          key: ValueKey(onlyOld),
+          dependencies: CorsairDependencies.offline(
+            catalog: catalog,
+            deckRepository: decks,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Old Deck'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('corsair_quick_solo_button')));
+      await tester.pumpAndSettle();
+      final table = tester
+          .element(find.byType(GameTableScreen))
+          .read<TableCubit>();
+      expect(table.state, isA<TableActive>());
+      expect(table.localReplayRecord?.p1Deck.leaderId, 'KEEPER');
+      expect(table.localReplayRecord?.p2Deck.leaderId, 'WARDEN');
+      await tester.tap(find.byKey(const ValueKey('corsair_back')));
+      await tester.pumpAndSettle();
+      // The builder lists the old one, and opens another.
+      await tester.tap(find.byKey(const ValueKey('corsair_nav_decks')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final builder =
+          tester
+                  .element(find.byType(DeckBuilderScreen))
+                  .read<DeckBuilderCubit>()
+                  .state
+              as DeckBuilderReady;
+      expect(builder.leaderId, 'KEEPER');
+      expect(builder.decks.last.name, 'Old Deck');
+    }
   });
 
   testWidgets('a card and a deck fill the lists, which belong to an account', (

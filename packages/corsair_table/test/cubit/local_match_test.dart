@@ -1,4 +1,5 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
@@ -157,6 +158,36 @@ void main() {
     final after = open();
     expect(await after.resumeLocalMatch(.soloBot), isTrue);
     expect(after.localReplayRecord?.seed, 2);
+  });
+
+  test('the bot has another starter deck, if there is one', () async {
+    Future<String?> botAgainst(DeckList deck, [CardCatalog? cards]) async {
+      final cubit = open(cards);
+      await cubit.startSoloBot(playerDeck: deck);
+      return cubit.localReplayRecord?.p2Deck.name;
+    }
+
+    final blue = buildStarterDeck(.blue);
+    expect(await botAgainst(red), blue.name);
+    expect(await botAgainst(blue), red.name);
+    expect(await botAgainst(buildEx02StarterDeck()), blue.name);
+    final lanterns = buildDefaultCorsairCatalog(customPack: lanternPack());
+    final [lights, shades] = lanterns.starterDecks;
+    expect(await botAgainst(lights.deck, lanterns), 'Shades');
+    expect(await botAgainst(shades.deck, lanterns), 'Lights');
+  });
+
+  test('a match does not go on when the server has another game', () async {
+    // The same version, so that only the cards and the rules differ.
+    final lanterns = buildDefaultCorsairCatalog(
+      customPack: lanternPack({'version': catalog.manifest.version}),
+    );
+    await open().startSoloBot(playerDeck: red);
+    expect(await open(lanterns).resumeLocalMatch(.soloBot), isFalse);
+    await open(lanterns)
+        .startSoloBot(playerDeck: lanterns.starterDecks.first.deck);
+    expect(await open().resumeLocalMatch(.soloBot), isFalse);
+    expect(await open(lanterns).resumeLocalMatch(.soloBot), isTrue);
   });
 
   test('without the cards of the match, nothing changes', () async {

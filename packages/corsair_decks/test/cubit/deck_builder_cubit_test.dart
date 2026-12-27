@@ -2,10 +2,14 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+
+StarterDeck _starter(CardColor color) =>
+    StarterDeck(id: color.name, deck: buildStarterDeck(color));
 
 void main() {
   final catalog = buildStarterCatalog();
@@ -24,6 +28,94 @@ void main() {
     saveError: saveError,
     deleteError: deleteError,
   );
+
+  group('with a game of its own', () {
+    final lanterns = buildDefaultCorsairCatalog(customPack: lanternPack());
+    SavedDeckDto saved(String id, DeckList deck) => SavedDeckDto(
+      id: id,
+      name: deck.name,
+      leaderId: deck.leaderId,
+      mainDeck: deck.mainDeck,
+      isValid: true,
+      updatedAt: fixedTime,
+    );
+    final old = saved('old', buildStarterDeck(.red));
+
+    Future<DeckBuilderReady> open(List<SavedDeckDto>? decks) async {
+      final cubit = DeckBuilderCubit(
+        repository: FakeDeckRepository(catalog: lanterns, initialDecks: decks),
+        catalog: lanterns,
+      );
+      addTearDown(cubit.close);
+      await cubit.load();
+      return cubit.state as DeckBuilderReady;
+    }
+
+    test('starts with its decks, which are legal', () async {
+      final ready = await open(null);
+      expect(ready.decks.map((deck) => deck.id), [
+        'starter-lanterns-lights',
+        'starter-lanterns-shades',
+      ]);
+      expect(ready.leaderId, 'KEEPER');
+      expect(ready.isLegal, isTrue);
+    });
+
+    test('a saved deck whose cards are gone does not open by itself', () async {
+      final shades = saved('mine', lanterns.starterDecks.last.deck);
+      final ready = await open([old, shades]);
+      expect(ready.activeDeckId, 'mine');
+      expect(ready.decks, hasLength(2));
+
+      final alone = await open([old]);
+      expect(alone.activeDeckId, isNull);
+      expect(alone.draftName, 'New Lights');
+      expect(alone.isLegal, isTrue);
+      expect(alone.decks.single.id, 'old');
+    });
+
+    test('takes cards of all colors if the rules allow them', () async {
+      final cubit = DeckBuilderCubit(
+        repository: FakeDeckRepository(catalog: lanterns),
+        catalog: lanterns,
+      );
+      addTearDown(cubit.close);
+      await cubit.load();
+      DeckBuilderReady ready() => cubit.state as DeckBuilderReady;
+      int blue() => ready().entries
+          .where((entry) => entry.cardId == 'GLOW')
+          .fold(0, (sum, entry) => sum + entry.count);
+      final before = blue();
+      expect(
+        ready().filteredPool(lanterns).map((card) => card.id),
+        contains('GLOW'),
+      );
+      cubit.removeCard('GLOW');
+      expect(blue(), before - 1);
+      cubit.addCard('GLOW');
+      expect(blue(), before);
+    });
+
+    test('a new deck starts as one of its starter decks', () {
+      expect(newDeckChoices(lanterns).map((d) => d.id), ['lights', 'shades']);
+      expect(newDeckChoices(buildDefaultCorsairCatalog()).map((d) => d.id), [
+        for (final color in CardColor.values) color.name,
+      ]);
+      // A pack without decks that a player opened, and one without Leaders.
+      CardCatalog only(CardType type) => CardCatalog.fromManifest(
+        CardPackManifest(
+          packId: 'x',
+          name: 'x',
+          version: '1',
+          cards: catalog.search(type: type),
+        ),
+      );
+      final [first, ...] = newDeckChoices(only(.leader));
+      expect(first.deck.name, 'Red Deck');
+      expect(first.deck.mainDeck, isEmpty);
+      expect(newDeckChoices(only(.event)), hasLength(1));
+    });
+  });
 
   group('LocalDeckRepository', () {
     test('pre-seeds all 6 legal built-in starter decks', () async {
@@ -299,7 +391,7 @@ void main() {
         await cubit.load();
 
         cubit
-          ..createNewDeck(.purple)
+          ..createNewDeck(_starter(.purple))
           ..setDeckName('Forge Control');
         expect((cubit.state as DeckBuilderReady).activeDeckId, isNull);
 
@@ -414,7 +506,7 @@ void main() {
         expect(cubit.hasWorkToLose, isTrue);
         cubit.addCard('EX01-002');
         expect(cubit.hasWorkToLose, isFalse);
-        cubit.createNewDeck(.blue);
+        cubit.createNewDeck(_starter(.blue));
         expect(cubit.hasWorkToLose, isFalse);
         cubit.setDeckName('Harbor Watch');
         expect(cubit.hasWorkToLose, isTrue);
@@ -489,7 +581,7 @@ void main() {
         final repo = _SlowSaveRepository(buildRepo());
         final cubit = await build(repo);
         cubit
-          ..createNewDeck(.blue)
+          ..createNewDeck(_starter(.blue))
           ..setDeckName('Harbor Watch');
         final saving = cubit.saveActiveDeck();
         final loading = cubit.load();
