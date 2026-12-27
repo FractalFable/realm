@@ -991,7 +991,8 @@ class CardDefinition {
               _eachStart(abilities).any(
                 (a) =>
                     a.trigger == trigger &&
-                    _allSteps(a.effects).any((e) => e is UseAbilityEffect),
+                    (_allSteps(a.effects).any((e) => e is UseAbilityEffect) ||
+                        !a.oncePerTurn && _usesTrashedEvent(a)),
               ) =>
         'cannot use an ability with that trigger.',
       ConditionalEffect(:final conditions) when conditions.isEmpty =>
@@ -1032,6 +1033,13 @@ class CardDefinition {
     return effects.every((e) => _needs(e).every(needed.add));
   }
 
+  static bool _usesTrashedEvent(CardAbility ability) =>
+      _allSteps(ability.effects).any(
+        (e) =>
+            e is ActivateEventEffect &&
+            e.target.zones.contains(TargetZone.trash),
+      );
+
   static String? _reactionProblem(CardType type, CardAbility ability) {
     final trigger = ability.trigger;
     if (ability.orTrigger case final or?
@@ -1057,14 +1065,14 @@ class CardDefinition {
             ))) {
       return 'can only put cards from the deck of a Leader into play then.';
     }
-    // Two of them could use each other without an end.
-    if (type == .event &&
-        _allSteps(ability.effects).any(
-          (e) =>
-              e is ActivateEventEffect &&
-              e.target.zones.contains(TargetZone.trash),
-        )) {
-      return 'cannot use Events from the trash, because it is an Event.';
+    // The Event is back in the trash at once, so what it sets off could use it
+    // again without an end.
+    if (_usesTrashedEvent(ability) &&
+        (type == .event ||
+            !ability.oncePerTurn &&
+                (trigger != .onPlay || ability.orTrigger != null))) {
+      return 'uses an Event from the trash, so it cannot be on an Event, and '
+          'has to be "onPlay" or "oncePerTurn".';
     }
     if (type == .event &&
         trigger.index >= AbilityTrigger.onOpponentAttack.index) {

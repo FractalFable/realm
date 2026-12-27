@@ -104,6 +104,47 @@ final _pack = CardPackManifest.parse(
         ],
       ),
       _card(
+        'HEIR',
+        effects: [
+          {
+            'kind': 'revealTopLife',
+            'filter': _at('life'),
+            'effects': [
+              {
+                'kind': 'playCard',
+                'target': _shown,
+                'minTargets': 1,
+                'then': [
+                  {
+                    'kind': 'modifyPower',
+                    'target': _self,
+                    'delta': 1000,
+                    'duration': 'thisTurn',
+                    'per': {'of': 'chosenCost'},
+                    'minTargets': 1,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      ),
+      for (final id in ['LEFT', 'RIGHT'])
+        _card(
+          id,
+          effects: [
+            {
+              'kind': 'redirectAttack',
+              'target': _at('character', 'self', {'excludeSelf': true}),
+              'minTargets': 1,
+            },
+          ],
+          ability: {
+            'trigger': 'onBattle',
+            'watch': _at('character', 'opponent'),
+          },
+        ),
+      _card(
         'WEIGHER',
         effects: [
           {
@@ -386,6 +427,12 @@ void main() {
       expect(_ids(state.p1.life).first, 'l_spell');
     });
 
+    test('counts with what it costs once it is played, too', () {
+      final state = _use(_state(['HEIR'], life: ['SMALL']), 'heir');
+      expect(_ids(state.p1.characters), ['heir', 'l_small']);
+      expect(_power(state, 'heir'), 7000);
+    });
+
     test('does nothing without Life', () {
       var state = _state(['WEIGHER']);
       state = state.withBoard(.p1, state.p1.copyWith(life: const []));
@@ -450,6 +497,16 @@ void main() {
         const DeclareBlockerAction(blockerInstanceId: 'guard'),
       );
       expect(_power(state, 'fencer'), 8000);
+    });
+
+    test('comes once for each target, so an attack cannot turn forever', () {
+      final state = _attack(
+        _rested(_state(['PLAIN'], theirs: ['LEFT', 'RIGHT'], cards: 1), 'left'),
+        'plain',
+        'left',
+      );
+      expect(state.battle!.step, BattleStep.counter);
+      expect(state.battle!.targetInstanceId, 'left');
     });
 
     test('is not about other cards', () {
@@ -543,7 +600,7 @@ void main() {
     expect(_problem(one(play)), contains('revealTopLife'));
     expect(
       _problem(one({'kind': 'playCard', 'target': _shown})),
-      contains('says "chosen" outside'),
+      contains('right within "revealTopLife"'),
     );
     expect(
       _problem(
@@ -564,6 +621,27 @@ void main() {
         ),
       ),
       contains('from the trash'),
+    );
+    expect(
+      _problem(
+        one(
+          {'kind': 'activateEvent', 'target': _at('trash'), 'minTargets': 1},
+          ability: {'trigger': 'onEventPlayed', 'watch': _at('trash', 'any')},
+        ),
+      ),
+      contains('oncePerTurn'),
+    );
+    expect(
+      _problem(
+        one({
+          'kind': 'withTarget',
+          'target': _at('character', 'opponent'),
+          'effects': [
+            {'kind': 'playCard', 'target': _shown},
+          ],
+        }),
+      ),
+      contains('right within "revealTopLife"'),
     );
     expect(
       _problem(_card('X', effects: _draw, ability: {'trigger': 'onBattle'})),

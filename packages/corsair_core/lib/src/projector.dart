@@ -590,7 +590,7 @@ ProjectedGameState projectGameState(GameState state, ViewerRole viewer) =>
       viewer: viewer,
       p1: _projectBoard(state.p1, viewer),
       p2: _projectBoard(state.p2, viewer),
-      battle: state.battle,
+      battle: state.battle?.projected,
       powerModifiers: state.powerModifiers,
       costModifiers: state.costModifiers,
       keywordModifiers: state.keywordModifiers,

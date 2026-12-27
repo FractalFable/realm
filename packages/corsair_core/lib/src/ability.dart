@@ -1530,10 +1530,34 @@ String? bindingProblem(Map<String, Object?> json) {
       counts && (paying.isEmpty || paying.single == 'returnEnergy')) {
     return 'needs one cost with "orMore" that "paid" can count, and no other.';
   }
+  if (_playsOtherLife(json)) {
+    return 'can play a card from "life" only right within "revealTopLife", '
+        'with "chosen".';
+  }
   return mentionsChosen(json)
       ? 'says "chosen" outside of "withTarget", "then", and "revealTopLife".'
       : null;
 }
+
+/// Whether [json] plays a Life card other than the one that is shown.
+bool _playsOtherLife(Object? json, {bool isShown = false}) => switch (json) {
+  final Map<String, Object?> map =>
+    map['kind'] == 'playCard' &&
+            (map['target'] as Map<String, Object?>?)?['zone'] == 'life' &&
+            !isShown ||
+        map.entries.any(
+          (e) => _playsOtherLife(
+            e.value,
+            isShown: _choosesAgain(map, e.key)
+                ? map['kind'] == 'revealTopLife'
+                : isShown,
+          ),
+        ),
+  final List<Object?> list => list.any(
+    (item) => _playsOtherLife(item, isShown: isShown),
+  ),
+  _ => false,
+};
 
 /// What is wrong with [json], an ability, in what it says about cards that fit
 /// together. See [TargetFilter.isAboutAll].

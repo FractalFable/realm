@@ -369,8 +369,9 @@ class const ActiveBattle({
   /// Where this attack is, or `null` for the phase that fits [step].
   final PhasePoint? point,
 
-  /// The target for which [AbilityTrigger.onBattle] has happened.
-  final String? metTarget,
+  /// The targets for which [AbilityTrigger.onBattle] has happened. No card
+  /// comes twice, so that two cannot turn an attack to each other forever.
+  final Set<String> metTargets = const {},
 
   /// The match right before the damage, if an ability reacts to the end of a
   /// battle. The cards may be gone by then.
@@ -391,6 +392,19 @@ class const ActiveBattle({
     remainingLeaderDamage: (json['remainingLeaderDamage'] as int?) ?? 0,
   );
 
+  /// This battle without what players must not see.
+  ActiveBattle get projected => ActiveBattle(
+    attackerSeat: attackerSeat,
+    attackerInstanceId: attackerInstanceId,
+    defenderSeat: defenderSeat,
+    targetInstanceId: targetInstanceId,
+    step: step,
+    counterPowerBonus: counterPowerBonus,
+    blockerUsed: blockerUsed,
+    remainingLeaderDamage: remainingLeaderDamage,
+    point: point,
+  );
+
   /// The card that battles [instanceId], if that is in this battle.
   String? opposite(String instanceId) => instanceId == attackerInstanceId
       ? targetInstanceId
@@ -406,7 +420,7 @@ class const ActiveBattle({
     bool? blockerUsed,
     int? remainingLeaderDamage,
     PhasePoint? point,
-    String? metTarget,
+    Set<String>? metTargets,
     GameState? beforeDamage,
     bool? isOver,
   }) => ActiveBattle(
@@ -419,7 +433,7 @@ class const ActiveBattle({
     blockerUsed: blockerUsed ?? this.blockerUsed,
     remainingLeaderDamage: remainingLeaderDamage ?? this.remainingLeaderDamage,
     point: point ?? this.point,
-    metTarget: metTarget ?? this.metTarget,
+    metTargets: metTargets ?? this.metTargets,
     beforeDamage: beforeDamage ?? this.beforeDamage,
     isOver: isOver ?? this.isOver,
   );

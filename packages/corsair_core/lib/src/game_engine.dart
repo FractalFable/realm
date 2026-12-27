@@ -1538,16 +1538,19 @@ class const GameEngine(final CardCatalog catalog) {
   GameState? _meet(GameState state, RulesPhase phase, int done) {
     final battle = state.battle;
     if (battle == null ||
-        battle.metTarget == battle.targetInstanceId ||
+        battle.metTargets.contains(battle.targetInstanceId) ||
         !catalog.triggersInUse.contains(AbilityTrigger.onBattle) ||
-        !phase.actions.contains(RulesAction.counter) &&
+        !(phase.actions.contains(RulesAction.counter) &&
+                _rules.attack.isLastToAct(phase)) &&
             (done == phase.auto.length ||
                 phase.auto[done].kind != .dealDamage)) {
       return null;
     }
     return _enqueueTriggers(
       state.copyWith(
-        battle: battle.copyWith(metTarget: battle.targetInstanceId),
+        battle: battle.copyWith(
+          metTargets: {...battle.metTargets, battle.targetInstanceId},
+        ),
       ),
       _collectBattleTriggers(state, .onBattle, state),
     );
@@ -4961,12 +4964,26 @@ class const GameEngine(final CardCatalog catalog) {
     return null;
   }
 
-  /// What the cards [ids] cost together.
-  int _costOf(GameState state, List<String> ids) => [
-    for (final id in ids)
-      if (_findCard(state, id) case (_, final card))
-        state.effectiveCost(card, catalog),
-  ].fold(0, (sum, cost) => sum + cost);
+  /// What the cards [ids] cost together, also those in a deck or in Life.
+  int _costOf(GameState state, List<String> ids) {
+    var sum = 0;
+    for (final seat in PlayerSeat.values) {
+      final board = state.boardOf(seat);
+      for (final card in [
+        ...board.hand,
+        ...board.trash,
+        ...board.life,
+        ...board.deck,
+        ...board.characters,
+        ?board.stage,
+      ]) {
+        if (ids.contains(card.instanceId)) {
+          sum += state.effectiveCost(card, catalog);
+        }
+      }
+    }
+    return sum;
+  }
 
   /// The card [id] that [effect] could play. Only one that says so looks at the
   /// Life of [controller].
