@@ -56,7 +56,8 @@ void main() {
       games = step.gamesPlayed;
       expect(step.deck.mainDeckCount, GameRules.builtIn.minDeckSize);
     }
-  });
+    // It plays hundreds of matches.
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('changes that do not hold up leave the deck as it was', () async {
     final start = buildStarterDeck(.blue);

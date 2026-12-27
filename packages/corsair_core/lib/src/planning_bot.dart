@@ -583,12 +583,13 @@ class PlanningBot {
 
   /// What the bot does while it plays a turn through in its head.
   GameAction _quickMove(GameState state, PlayerSeat seat) {
-    final legal = _engine.legalActions(state, seat);
-    if (legal.length == 1) {
-      return legal.first;
+    final all = _engine.legalActions(state, seat);
+    if (all.length == 1) {
+      return all.first;
     }
+    final legal = _policy.withoutVoid(all, state, seat);
     final usual = _policy.chooseFrom(legal, state, seat);
-    if (_sense == null) {
+    if (_sense == null || legal.length == 1) {
       return usual;
     }
     final scores = _scoresOf(state, seat, legal, usual);
