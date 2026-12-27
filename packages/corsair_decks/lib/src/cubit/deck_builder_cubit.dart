@@ -304,6 +304,16 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         return;
       }
 
+      if (leader != null && !leader.allowsInDeck(card)) {
+        emit(
+          ready.copyWith(
+            statusMessage: () =>
+                '${leader.name} does not allow ${card.name} in its deck.',
+          ),
+        );
+        return;
+      }
+
       final maxAllowed = catalog.maxCopiesFor(
         card.baseCardId,
         format: ready.selectedFormat(catalog),

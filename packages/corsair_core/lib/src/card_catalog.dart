@@ -326,17 +326,57 @@ class CardDefinition {
   String get printedId => id.split('+').first;
 
   /// Its [name], and those that it has, too.
-  Iterable<String> get names => [name].followedBy(
-    abilities
-        .expand((ability) => ability.effects)
-        .whereType<AlsoNamedEffect>()
-        .expand((effect) => effect.names),
-  );
+  Iterable<String> get names => [name]
+      .followedBy(rules.whereType<AlsoNamedEffect>().expand((e) => e.names));
+
+  /// The rules that this card brings along, whatever happens in a match.
+  Iterable<CardRuleEffect> get rules => abilities
+      .expand((ability) => ability.effects)
+      .whereType<CardRuleEffect>();
+
+  /// Whether the deck of this Leader may hold [card], whatever its colors.
+  bool allowsInDeck(CardDefinition card) => rules
+      .whereType<DeckLimitEffect>()
+      .every((limit) => card._isPrintedAs(limit.filter) != limit.without);
+
+  bool _isPrintedAs(TargetFilter filter) =>
+      fits(filter) &&
+      _isWithin(power, filter.minBasePower, filter.maxBasePower) &&
+      (filter.anyOf.isEmpty || filter.anyOf.any(_isPrintedAs));
+
+  static bool _isWithin(int? value, int? min, int? max) =>
+      min == null && max == null ||
+      value != null && value >= (min ?? value) && value <= (max ?? value);
+
+  /// Whether what is printed here fits that part of [filter] that no effect
+  /// can change.
+  bool fits(TargetFilter filter) {
+    if (filter.cardTypes.isNotEmpty && !filter.cardTypes.contains(type) ||
+        filter.requiredColor != null &&
+            !colors.contains(filter.requiredColor) ||
+        filter.requiredTrait != null &&
+            !traits.contains(filter.requiredTrait) ||
+        filter.anyTraits.isNotEmpty && !traits.any(filter.anyTraits.contains) ||
+        filter.names.isNotEmpty && !names.any(filter.names.contains) ||
+        filter.excludedNames.isNotEmpty &&
+            names.any(filter.excludedNames.contains) ||
+        filter.requiredAttribute != null &&
+            !attributes.contains(filter.requiredAttribute) ||
+        filter.hasLifeTrigger != null &&
+            hasLifeTrigger != filter.hasLifeTrigger ||
+        filter.withoutEffect && hasEffect ||
+        filter.multicolored && colors.length < 2) {
+      return false;
+    }
+    if (filter.traitContains case final text?
+        when !traits.any((trait) => trait.contains(text))) {
+      return false;
+    }
+    return _isWithin(cost, filter.minBaseCost, filter.maxBaseCost);
+  }
 
   /// Whether a deck can have as many copies as fit.
-  bool get isUnlimited => abilities.any(
-    (ability) => ability.effects.any((e) => e is AnyNumberInDeckEffect),
-  );
+  bool get isUnlimited => rules.any((e) => e is AnyNumberInDeckEffect);
 
   /// Whether this card has non-empty rules text but no automated ability script.
   bool get isUnscripted =>
@@ -501,12 +541,8 @@ class CardDefinition {
         if (_continuousProblem(type, ability) case final problem?) {
           refuse('is continuous, so it $problem');
         }
-      } else if (_allSteps(ability.effects).any(
-        (e) =>
-            _reach(e)?.$1 == .continuous ||
-            e is AlsoNamedEffect ||
-            e is AnyNumberInDeckEffect,
-      )) {
+      } else if (_allSteps(ability.effects)
+          .any((e) => _reach(e)?.$1 == .continuous || e is CardRuleEffect)) {
         refuse('needs a duration for its effects.');
       }
     }
@@ -553,6 +589,19 @@ class CardDefinition {
   static bool _isInPlay(TargetFilter target) =>
       target.zones.expand(_partsOf).every(_partsOf(TargetZone.field).contains);
 
+  static bool _isPrintedOnly(TargetFilter filter) =>
+      filter.zone == .deckTop &&
+      filter.toJson().keys.every(
+        const {
+          'owner', 'zone', 'cardTypes', 'requiredTrait', 'requiredColor', //
+          'anyTraits', 'names', 'excludedNames', 'requiredAttribute',
+          'hasLifeTrigger', 'withoutEffect', 'traitContains', 'minBaseCost',
+          'maxBaseCost', 'minBasePower', 'maxBasePower', 'multicolored',
+          'anyOf',
+        }.contains,
+      ) &&
+      filter.anyOf.every(_isPrintedOnly);
+
   static String? _effectProblem(
     List<CardAbility> abilities,
     CardAbility ability,
@@ -582,6 +631,10 @@ class CardDefinition {
               .any((e) => e is AtEndOfTurnEffect || e is UseAbilityEffect) =>
         'cannot put that off until the end of the turn.',
       AlsoNamedEffect(:final names) when names.isEmpty => 'has no names.',
+      EnergyDeckEffect(:final size) when size < 1 =>
+        'needs one or more Energy cards.',
+      DeckLimitEffect(:final filter) when !_isPrintedOnly(filter) =>
+        'can only look at what is printed on the cards of a deck.',
       GrantKeywordEffect(against: _?, :final keyword)
           when keyword != .battleProof =>
         'can only have "against" with "battleProof".',
@@ -771,7 +824,11 @@ class CardDefinition {
       return 'cannot have costs or limits.';
     }
     for (final effect in ability.effects) {
-      if (effect is AlsoNamedEffect || effect is AnyNumberInDeckEffect) {
+      if (effect is CardRuleEffect) {
+        final leaders = effect is! AlsoNamedEffect;
+        if (effect is! AnyNumberInDeckEffect && leaders && type != .leader) {
+          return 'is a rule that only a Leader can have.';
+        }
         if (ability.conditions.isNotEmpty || ability.energyRequired > 0) {
           return 'is a rule of the card, so it cannot have conditions.';
         }
@@ -1326,6 +1383,20 @@ class CardCatalog {
   /// alone, joins others.
   bool _needsOtherPack(CardPackManifest pack, DeckList deck) =>
       packs.length == 1 && !pack.replacesBuiltIn && !hasCards(deck);
+
+  /// Whether a deck with [leader] may hold [card].
+  bool allowsInDeck(CardDefinition card, CardDefinition leader) =>
+      allowsColors(card, leader) && leader.allowsInDeck(card);
+
+  /// How many Energy cards a player with [leader] has.
+  int energyOf(CardDefinition leader) =>
+      leader.rules.whereType<EnergyDeckEffect>().firstOrNull?.size ??
+      rules.maxEnergy;
+
+  /// What an empty deck means for a player with [leader].
+  EmptyDeck emptyDeckOf(CardDefinition leader) =>
+      leader.rules.whereType<EmptyDeckEffect>().firstOrNull?.rule ??
+      rules.emptyDeck;
 
   /// Whether a deck with [leader] may hold [card], as far as colors go.
   bool allowsColors(CardDefinition card, CardDefinition leader) =>

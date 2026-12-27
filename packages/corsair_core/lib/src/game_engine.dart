@@ -376,11 +376,11 @@ class const GameEngine(final CardCatalog catalog) {
     }
 
     for (final (deck, seat) in [(p1Deck, terms.p1), (p2Deck, terms.p2)]) {
-      final dealt =
-          seat.extraCards + _rules.dealt(catalog.require(deck.leaderId).life!);
+      final leader = catalog.require(deck.leaderId);
+      final dealt = seat.extraCards + _rules.dealt(leader.life!);
       if (seat.extraCards < 0 ||
           seat.extraEnergy < 0 ||
-          seat.extraEnergy > _rules.maxEnergy ||
+          seat.extraEnergy > catalog.energyOf(leader) ||
           dealt >= deck.mainDeckCount) {
         return const EngineErr(
           RuleError(
@@ -431,7 +431,9 @@ class const GameEngine(final CardCatalog catalog) {
         characters: const [],
         activeEnergy: terms.p1.extraEnergy,
         restedEnergy: 0,
-        energyDeck: _rules.maxEnergy - terms.p1.extraEnergy,
+        energyDeck:
+            catalog.energyOf(catalog.require(p1Deck.leaderId)) -
+            terms.p1.extraEnergy,
         deck: p1Shuffled.sublist(terms.p1.extraCards),
         hand: p1Shuffled.sublist(0, terms.p1.extraCards),
         life: const [],
@@ -443,7 +445,9 @@ class const GameEngine(final CardCatalog catalog) {
         characters: const [],
         activeEnergy: terms.p2.extraEnergy,
         restedEnergy: 0,
-        energyDeck: _rules.maxEnergy - terms.p2.extraEnergy,
+        energyDeck:
+            catalog.energyOf(catalog.require(p2Deck.leaderId)) -
+            terms.p2.extraEnergy,
         deck: p2Shuffled.sublist(terms.p2.extraCards),
         hand: p2Shuffled.sublist(0, terms.p2.extraCards),
         life: const [],
@@ -1227,7 +1231,7 @@ class const GameEngine(final CardCatalog catalog) {
     }
 
     if (_isDeckOut(next, actor)) {
-      return EngineOk(_deckOutLoss(next, actor));
+      return EngineOk(_deckOut(next, actor));
     }
 
     // The cards that it plays come before the rest finds its place.
@@ -1286,6 +1290,12 @@ class const GameEngine(final CardCatalog catalog) {
 
   GameState _finishTurn(GameState state) {
     final active = state.activePlayer;
+    for (final seat in [active, active.opponent]) {
+      if (state.boardOf(seat).deck.isEmpty &&
+          _emptyDeckOf(state, seat) == .losesAtEndOfTurn) {
+        return _deckOut(state, seat);
+      }
+    }
     final next = _withoutModifiers(
       state,
       (duration, source) => switch (duration) {
@@ -2964,7 +2974,7 @@ class const GameEngine(final CardCatalog catalog) {
               b.copyWith(deck: remDeck, life: [...added, ...b.life]),
             );
             if (_isDeckOut(next, controller)) {
-              return _deckOutLoss(next, controller);
+              return _deckOut(next, controller);
             }
           }
         case SearchTopDeckEffect(:final lookCount, :final filter, :final play):
@@ -3022,7 +3032,7 @@ class const GameEngine(final CardCatalog catalog) {
                 _put(b.copyWith(deck: [...b.deck]..remove(card)), card, to),
               );
               if (_isDeckOut(next, controller)) {
-                return _deckOutLoss(next, controller);
+                return _deckOut(next, controller);
               }
             }
             continue;
@@ -3314,7 +3324,7 @@ class const GameEngine(final CardCatalog catalog) {
               ),
             ],
           );
-        case AlsoNamedEffect() || AnyNumberInDeckEffect():
+        case CardRuleEffect():
           break;
         case AtEndOfTurnEffect(:final effects):
           next = next.copyWith(
@@ -3400,7 +3410,7 @@ class const GameEngine(final CardCatalog catalog) {
           if (chosenId == null) {
             next = _movePile(next, controller, owner, step);
             if (_isDeckOut(next, owner)) {
-              return _deckOutLoss(next, owner);
+              return _deckOut(next, owner);
             }
             continue;
           }
@@ -3802,8 +3812,7 @@ class const GameEngine(final CardCatalog catalog) {
         case ArrangeCardsEffect():
         case AtEndOfTurnEffect():
         case ForbidEffect():
-        case AlsoNamedEffect():
-        case AnyNumberInDeckEffect():
+        case CardRuleEffect():
           break;
       }
     }
@@ -5099,23 +5108,31 @@ class const GameEngine(final CardCatalog catalog) {
       board.copyWith(deck: remaining, hand: [...board.hand, ...drawn]),
     );
     final failed =
-        _rules.emptyDeck == .losesOnDraw && count > board.deck.length;
+        _emptyDeckOf(state, seat) == .losesOnDraw && count > board.deck.length;
     if (checkDeckOut && (failed || _isDeckOut(next, seat))) {
-      return _deckOutLoss(next, seat);
+      return _deckOut(next, seat);
     }
     return next;
   }
 
-  /// Whether [seat] loses because its deck is empty.
-  bool _isDeckOut(GameState state, PlayerSeat seat) =>
-      _rules.emptyDeck == .losesAtOnce && state.boardOf(seat).deck.isEmpty;
+  EmptyDeck _emptyDeckOf(GameState state, PlayerSeat seat) =>
+      catalog.emptyDeckOf(catalog.require(state.boardOf(seat).leader.cardId));
 
-  GameState _deckOutLoss(GameState state, PlayerSeat loser) => _finishMatch(
+  /// Whether the match is over because the deck of [seat] is empty.
+  bool _isDeckOut(GameState state, PlayerSeat seat) =>
+      state.boardOf(seat).deck.isEmpty &&
+      switch (_emptyDeckOf(state, seat)) {
+        .losesAtOnce || .wins => true,
+        .losesOnDraw || .losesAtEndOfTurn || .nothing => false,
+      };
+
+  /// Ends the match because of the empty deck of [seat].
+  GameState _deckOut(GameState state, PlayerSeat seat) => _finishMatch(
     state,
-    winner: loser.opponent,
+    winner: _emptyDeckOf(state, seat) == .wins ? seat : seat.opponent,
     reason: .deckOut,
-    actor: loser,
-    message: '${loser.name.toUpperCase()} ran out of cards in deck!',
+    actor: seat,
+    message: '${seat.name.toUpperCase()} ran out of cards in deck!',
   );
 
   GameState _finishMatch(

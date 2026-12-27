@@ -321,18 +321,6 @@ enum LifeLoss {
   atZero,
 }
 
-/// What an empty deck means for its player.
-enum EmptyDeck {
-  /// They lose as soon as the last card is gone.
-  losesAtOnce,
-
-  /// They lose when they have to draw and cannot.
-  losesOnDraw,
-
-  /// Nothing.
-  nothing,
-}
-
 /// What happens when a Character is played onto a full board.
 enum FullBoard {
   /// Its player trashes another one for it.

@@ -181,7 +181,7 @@ final class DeckBuilderReady extends DeckBuilderState {
     return [
       for (final card in catalog.manifest.cards)
         if (card.type != .leader &&
-            (leader == null || catalog.allowsColors(card, leader)) &&
+            (leader == null || catalog.allowsInDeck(card, leader)) &&
             (typeFilter == null || card.type == typeFilter) &&
             (packFilter == null || catalog.packIdFor(card.id) == packFilter) &&
             (keywordFilter == null || card.keywords.contains(keywordFilter)) &&

@@ -218,7 +218,7 @@ class DeckImprover {
     for (final card in catalog.manifest.cards) {
       final pack = catalog.packIdFor(card.id);
       if (card.type != .leader &&
-          catalog.allowsColors(card, leader) &&
+          catalog.allowsInDeck(card, leader) &&
           (format == null ||
               format!.packIds.isEmpty ||
               (pack != null && format!.allowsPack(pack))) &&
