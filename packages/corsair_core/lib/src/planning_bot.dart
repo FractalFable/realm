@@ -405,13 +405,22 @@ class PlanningBot {
 
   /// [chooseAction], with what the bot thinks of the other moves.
   PlannedMove decide(GameState state, PlayerSeat seat) {
-    final legal = _engine.legalActions(state, seat);
+    final legal = _policy.withoutWaste(
+      _engine.legalActions(state, seat),
+      state,
+      seat,
+    );
     if (legal.length == 1) {
       return PlannedMove([legal.first], const [0]);
     }
     final usual = _policy.chooseFrom(legal, state, seat);
     if (state.pendingPrompt is ChooseTurnOrderPrompt) {
       return PlannedMove([usual], const [0]);
+    }
+    if (state.pendingPrompt == null && state.battle == null) {
+      if (_policy.chooseLethal(state, seat, legal) case final move?) {
+        return PlannedMove([move], const [0]);
+      }
     }
     final distinct = distinctMoves(state, seat, legal, usual);
     final (moves, hunches) = _sense == null
@@ -461,6 +470,13 @@ class PlanningBot {
       }
     }
     left.sort(byWorth);
+    final quiet = _quieter(state, seat, moves, left, worth);
+    final top = worth(left.first);
+    if (quiet != null) {
+      left
+        ..remove(quiet)
+        ..insert(0, quiet);
+    }
     final out = [
       for (var i = 0; i < moves.length; i++)
         if (!left.contains(i)) i,
@@ -470,11 +486,57 @@ class PlanningBot {
     return PlannedMove(
       [for (final i in left) moves[i], for (final i in out) moves[i]],
       [
-        for (final i in left) worth(i),
+        for (final i in left)
+          if (i == quiet) top else worth(i),
         for (final i in out) math.min(worth(i), least),
       ],
     );
   }
+
+  /// A move of [left], the best first, that is about as good as the best but
+  /// tells the opponent less, or `null`. It attacks before it plays what does
+  /// not help, and keeps the Energy for other attacks open until their turn.
+  int? _quieter(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> moves,
+    List<int> left,
+    double Function(int move) worth,
+  ) {
+    final best = moves[left.first];
+    final ready = _policy.preparedAttacker(state, seat);
+    final target = switch (best) {
+      AttachEnergyAction(:final targetInstanceId)
+          when targetInstanceId != ready =>
+        targetInstanceId,
+      PlayCardAction() when _policy.canPlayAfterAttacks(state, best) => null,
+      _ => '',
+    };
+    if (target == '') {
+      return null;
+    }
+    for (final i in left.skip(1)) {
+      if (worth(i) < worth(left.first) - _doubt) {
+        break;
+      }
+      final isQuieter = switch (moves[i]) {
+        DeclareAttackAction(:final attackerInstanceId) =>
+          ready == null
+              ? attackerInstanceId != target
+              : attackerInstanceId == ready,
+        AttachEnergyAction(:final targetInstanceId) =>
+          target == null || targetInstanceId == ready,
+        _ => false,
+      };
+      if (isQuieter) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  /// Moves that differ by less than this are about as good.
+  static const _doubt = 0.5;
 
   /// How much a better chance to win counts against a hunch of the network.
   static const _trust = 25.0;

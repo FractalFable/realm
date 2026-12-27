@@ -34,7 +34,7 @@ void main() {
 
   test('it beats the bot that was the strongest before', () {
     var wins = 0;
-    const pairs = 20;
+    const pairs = 40;
     for (var i = 0; i < pairs; i++) {
       final first = decks[i % decks.length];
       final second = decks[(i + 1 + i ~/ decks.length) % decks.length];
