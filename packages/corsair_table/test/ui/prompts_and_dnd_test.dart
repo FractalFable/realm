@@ -396,12 +396,14 @@ void main() {
     final oppLeaderId = startState.topBoard.leader.instanceId;
     expect(startState.bottomBoard.activeEnergy, greaterThanOrEqualTo(2));
 
-    // 1. Drag +1 Energy onto own Leader.
+    // 1. Drag Energy onto own Leader, and let it go at its lower edge.
     final energyCenter = tester.getCenter(_key('corsair_attach_energy'));
-    final leaderCenter = tester.getCenter(_key('corsair_card_$ownLeaderId'));
+    final leaderFoot =
+        tester.getRect(_key('corsair_card_$ownLeaderId')).bottomCenter -
+        const Offset(0, 4);
     await tester.timedDragFrom(
       energyCenter,
-      leaderCenter - energyCenter,
+      leaderFoot - energyCenter,
       const Duration(milliseconds: 250),
     );
     await tester.pumpAndSettle();

@@ -343,6 +343,20 @@ class const TableEffects({
   State<TableEffects> createState() => _TableEffectsState();
 }
 
+/// Tells when the cards of the table have moved because somebody scrolled.
+Listenable? tableScrollsOf(BuildContext context) =>
+    context.getInheritedWidgetOfExactType<_EffectScope>()?.table._scrolled;
+
+/// Where [place] is on the page at the moment, if it can be seen. Not for the
+/// build of a widget: the answer is from the last frame.
+Rect? pageRectOf(BuildContext context, TablePlace place) {
+  final table = context.getInheritedWidgetOfExactType<_EffectScope>()?.table;
+  final rect = table?._rectOf(place);
+  if (table == null || rect == null) return null;
+  final box = table.context.findRenderObject()! as RenderBox;
+  return MatrixUtils.transformRect(box.getTransformTo(null), rect);
+}
+
 class _TableEffectsState extends State<TableEffects> {
   final Map<TablePlace, _EffectAnchorState> _anchors = {};
   final ValueNotifier<int> _scrolled = ValueNotifier(0);

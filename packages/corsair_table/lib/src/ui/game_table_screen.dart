@@ -20,12 +20,14 @@ import 'card_picker.dart';
 import 'card_preview.dart';
 import 'card_sort.dart';
 import 'card_tile.dart';
+import 'energy_gauge.dart';
 import 'reactions.dart';
 import 'report_problem_dialog.dart';
 import 'table_dialogs.dart';
 import 'table_effects.dart';
 import 'table_zones.dart';
 
+part 'energy_giving.dart';
 part 'table_bars.dart';
 
 /// Drag payload for playmat drag-and-drop gestures.
@@ -39,7 +41,8 @@ final class const HandCardDrag({
   required final CardType type,
 }) extends TableDragPayload;
 
-/// Dragging an active Energy token onto an own Leader or Character to attach.
+/// Dragging active Energy onto an own Leader or Character. How high up on the
+/// card it is let go says how much of it the card gets.
 final class const EnergyTokenDrag() extends TableDragPayload;
 
 /// Dragging a ready attacker onto a card of the opponent that it may attack.
@@ -315,6 +318,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   /// The card of the hand that waits until a Character has made room for it.
   String? _roomFor;
+
+  /// The card for which the player is choosing how much Energy it gets.
+  String? _givingTo;
   bool _actionLogOpen = false;
 
   /// Whether the log is beside the table, where there is room for that.
@@ -351,7 +357,19 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         selectedAttackerInstanceId != null) {
       _roomFor = null;
     }
+    if (!attachingEnergy) {
+      _givingTo = null;
+    } else if (!oldWidget.active.attachingEnergy) {
+      // Whoever has chosen a card already means that one.
+      final chosen = oldWidget.active.selectedAttackerInstanceId;
+      _givingTo = chosen != null && _canGive(chosen) ? chosen : null;
+    }
   }
+
+  /// Whether there is something to choose for the card [id].
+  bool _canGive(String id) =>
+      widget.active.bottomBoard.activeEnergy > 1 &&
+      _resolveHints(widget.active, widget.catalog).energyTargetIds.contains(id);
 
   /// Plays [card] of the hand. On a full board, the player first taps the
   /// Character that makes room. Where the rules allow no more, the engine says
@@ -389,7 +407,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   Widget build(BuildContext context) {
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.space): _onSpaceShortcut,
+        // Whoever still holds it from something else does not mean the turn.
+        const SingleActivator(LogicalKeyboardKey.space, includeRepeats: false):
+            _onSpaceShortcut,
         const SingleActivator(LogicalKeyboardKey.keyE): _onEnergyShortcut,
         const SingleActivator(LogicalKeyboardKey.keyL): _onActionLogShortcut,
         const SingleActivator(LogicalKeyboardKey.keyM): _onMarkShortcut,
@@ -430,9 +450,40 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   Widget _buildScaffold(BuildContext context) => RealmPage(
     child: SafeArea(
-      child: LayoutBuilder(builder: (context, page) => _page(page.biggest)),
+      child: LayoutBuilder(
+        builder: (context, page) => Stack(
+          children: [
+            Positioned.fill(child: _page(page.biggest)),
+            if (_givingTo case final id?)
+              Positioned.fill(
+                child: AboveTableEffects(
+                  child: _energyGauge(id) ?? const SizedBox.shrink(),
+                ),
+              ),
+          ],
+        ),
+      ),
     ),
   );
+
+  /// Beside the card [id]: how much Energy it gets.
+  Widget? _energyGauge(String id) {
+    final active = widget.active;
+    final found = active.projectedState.findInPlay(id);
+    if (found == null || !_canGive(id)) return null;
+    return EnergyGauge(
+      key: ValueKey('corsair_energy_gauge_$id'),
+      place: .card(id),
+      steps: _energySteps(active, widget.catalog, found.$2),
+      card: widget.catalog.require(found.$2.cardId),
+      words: widget.catalog.words,
+      onGive: (amount) => unawaited(
+        context.read<TableCubit>().submitAction(
+          AttachEnergyAction(targetInstanceId: id, amount: amount),
+        ),
+      ),
+    );
+  }
 
   Widget _page(Size page) {
     final active = widget.active;
@@ -460,6 +511,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       onCancelRoom: _roomFor == null
           ? null
           : () => setState(() => _roomFor = null),
+      isGiving: _givingTo != null,
       onPanel: panel != null,
     );
     // The bars are always as high, so the cards stay as large.
@@ -487,6 +539,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     );
     if (hasRail) {
       return CardPreviewHost(
+        isEnabled: !active.attachingEnergy,
         child: Row(
           crossAxisAlignment: .stretch,
           children: [
@@ -546,6 +599,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       );
     }
     return CardPreviewHost(
+      isEnabled: !active.attachingEnergy,
       child: Column(
         crossAxisAlignment: .stretch,
         children: [
@@ -609,6 +663,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       isBottom: isBottom,
       pendingMultiTargets: _pendingMultiTargets,
       isMakingRoom: _roomFor != null,
+      givingTo: _givingTo,
       onPlay: _play,
       onBoardTap: _handleBoardCardTap,
       trashSort: _trashSort,
@@ -990,6 +1045,14 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       }
       return;
     }
+    if (active.attachingEnergy) {
+      final hints = _resolveHints(active, widget.catalog);
+      if (!hints.energyTargetIds.contains(instanceId)) return;
+      if (_canGive(instanceId)) {
+        setState(() => _givingTo = instanceId == _givingTo ? null : instanceId);
+        return;
+      }
+    }
     unawaited(cubit.tapBoardTarget(instanceId));
   }
 }
@@ -1185,6 +1248,7 @@ class _BoardZoneSection extends StatelessWidget {
     required this.isBottom,
     required this.pendingMultiTargets,
     required this.isMakingRoom,
+    required this.givingTo,
     required this.onPlay,
     required this.onBoardTap,
     required this.trashSort,
@@ -1202,6 +1266,9 @@ class _BoardZoneSection extends StatelessWidget {
 
   /// Whether one of the player's Characters has to make room for another one.
   final bool isMakingRoom;
+
+  /// The card for which the player is choosing how much Energy it gets.
+  final String? givingTo;
 
   /// Plays a card of the hand.
   final ValueChanged<String> onPlay;
@@ -1400,6 +1467,7 @@ class _BoardZoneSection extends StatelessWidget {
     final hints = _resolveHints(active, catalog);
     final isSelected =
         active.selectedAttackerInstanceId == card.instanceId ||
+        givingTo == card.instanceId ||
         pendingMultiTargets.contains(card.instanceId);
     final isHighlighted = _isCardHighlighted(card, hints);
     final canActivate =
@@ -1465,7 +1533,6 @@ class _BoardZoneSection extends StatelessWidget {
       child: tile,
     );
 
-    final cubit = context.read<TableCubit>();
     final canAttackFrom =
         isBottom &&
         active.isViewerMainPhase &&
@@ -1486,44 +1553,13 @@ class _BoardZoneSection extends StatelessWidget {
         : hoverable;
 
     if (!active.isViewerMainPhase) return wrappedSource;
-    final colors = context.colors;
-    return DragTarget<TableDragPayload>(
-      onWillAcceptWithDetails: (d) => switch (d.data) {
-        EnergyTokenDrag() =>
-          isBottom && hints.energyTargetIds.contains(card.instanceId),
-        AttackerCardDrag(:final instanceId) =>
-          !isBottom &&
-              (hints.attackTargetsByAttacker[instanceId]?.contains(
-                    card.instanceId,
-                  ) ??
-                  false),
-        HandCardDrag() => false,
-      },
-      onAcceptWithDetails: (d) => switch (d.data) {
-        EnergyTokenDrag() => unawaited(
-          cubit.submitAction(
-            AttachEnergyAction(targetInstanceId: card.instanceId),
-          ),
-        ),
-        AttackerCardDrag(:final instanceId) => unawaited(
-          cubit.submitAction(
-            DeclareAttackAction(
-              attackerInstanceId: instanceId,
-              targetInstanceId: card.instanceId,
-            ),
-          ),
-        ),
-        HandCardDrag() => null,
-      },
-      builder: (_, candidate, _) => candidate.isEmpty
-          ? wrappedSource
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: colors.brand, width: 3),
-              ),
-              child: wrappedSource,
-            ),
+    return _CardDropTarget(
+      active: active,
+      catalog: catalog,
+      hints: hints,
+      card: card,
+      isOwn: isBottom,
+      child: wrappedSource,
     );
   }
 
