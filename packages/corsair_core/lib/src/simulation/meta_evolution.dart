@@ -5,6 +5,7 @@ import '../solo_bot.dart';
 import 'deck_improver.dart';
 import 'match_simulation.dart';
 import 'meta_simulator.dart';
+import 'pair_player.dart';
 
 /// Where a [MetaEvolution] stands.
 @immutable
@@ -59,7 +60,7 @@ class MetaEvolution {
   final int seed;
 
   /// Gives news after every pair of matches, like [DeckImprover.run].
-  Iterable<MetaEvolutionProgress> run() sync* {
+  Stream<MetaEvolutionProgress> run({PairPlayer? player}) async* {
     final decks = List.of(meta);
     for (var cycle = 1; cycle <= cycles; cycle++) {
       for (var i = 0; i < decks.length; i++) {
@@ -71,7 +72,10 @@ class MetaEvolution {
           difficulty: difficulty,
           seed: simulationSeed(seed, cycle * decks.length + i),
         );
-        for (final improvement in improver.run(decks[i].deck)) {
+        await for (final improvement in improver.run(
+          decks[i].deck,
+          player: player,
+        )) {
           if (improvement is ImproverDone) {
             decks[i] = MetaDeck(
               deck: improvement.deck,
