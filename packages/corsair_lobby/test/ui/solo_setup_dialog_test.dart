@@ -441,6 +441,16 @@ void main() {
     expect(names, isNot(contains('Too few cards')));
     expect(names.where((name) => name == red.name), hasLength(1));
     expect(names, hasLength(8));
+
+    // Changed by the player, under the same name.
+    final [first, second, ...rest] = red.mainDeck;
+    final changed = own(red.name, [
+      DeckEntry(cardId: first.cardId, count: first.count - 1),
+      DeckEntry(cardId: second.cardId, count: second.count - 1),
+      ...rest,
+    ]);
+    expect(soloOpponentDecks(ownDecks: [changed]).first, same(changed));
+    expect(soloOpponentDecks(ownDecks: [changed]), hasLength(8));
   });
 
   testWidgets('gives the bot a deck of the player', (tester) async {

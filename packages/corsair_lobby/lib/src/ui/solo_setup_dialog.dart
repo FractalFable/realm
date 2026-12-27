@@ -1,4 +1,5 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -144,8 +145,8 @@ SoloOpponentSummary summarizeSoloOpponentDeck(
 
 /// The decks that the bot can play: the player's [ownDecks], then the starter
 /// decks of [catalog], or else all built-in ones. Only those that are legal in
-/// [catalog]. An own deck that is still the same as a starter deck is there
-/// once.
+/// [catalog]. The list of the player's decks also holds the starter decks as they
+/// come, so one that is unchanged is there once, as a starter deck.
 List<DeckList> soloOpponentDecks({
   CardCatalog? catalog,
   List<DeckList> ownDecks = const [],
@@ -167,7 +168,7 @@ bool _isSameDeck(DeckList a, DeckList b) =>
     a.name == b.name &&
     a.leaderId == b.leaderId &&
     a.mainDeck.length == b.mainDeck.length &&
-    a.mainDeck.toSet().containsAll(b.mainDeck);
+    setEquals(a.mainDeck.toSet(), b.mainDeck.toSet());
 
 /// Opens the modal dialog for picking solo bot difficulty and opponent deck.
 /// The bot can also play the player's [ownDecks].
