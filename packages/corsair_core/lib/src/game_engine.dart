@@ -1031,6 +1031,8 @@ class const GameEngine(final CardCatalog catalog) {
         chosenIds.length > prompt.maxTargets ||
         !chosenIds.every(prompt.candidateInstanceIds.contains) ||
         switch (prompt.pendingEffect) {
+          // This is about who makes room.
+          PlayCardEffect(chosenId: _?) => false,
           TargetedEffect(:final target) => !state.fitTogether(
             target,
             chosenIds,

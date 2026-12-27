@@ -415,6 +415,17 @@ void main() {
       expect(_ids(next.p1.characters), ['caller', 'h_twin', 'h_tiny']);
     });
 
+    test('do not limit who makes room for them', () {
+      final state = _state(
+        ['CALLER', 'GIANT', 'PLAIN', 'SMALL', 'TINY'],
+        hand: ['TWIN', 'TINY'],
+      );
+      final full = _choose(_use(state, 'caller'), ['h_twin']);
+      final next = _choose(full, ['giant']);
+      expect(_ids(next.p1.trash), ['giant']);
+      expect(_ids(next.p1.characters), contains('h_twin'));
+    });
+
     test('count once for each name in a condition', () {
       expect(_canUse(_state(['CROWD', 'SMALL', 'TWIN']), 'crowd'), isFalse);
       expect(_canUse(_state(['CROWD', 'SMALL', 'TINY']), 'crowd'), isTrue);
