@@ -156,23 +156,111 @@ class const SoloBot(
     GameState state,
     PlayerSeat seat,
     PendingTrigger trigger,
-  ) => ConfirmAbilityAction(
-    use:
-        _areCostsWorthwhile(state, seat, trigger.costs) &&
-        _isEffectListBeneficial(
-          state,
-          seat,
-          _stepsNow(
+  ) {
+    if (!_areCostsWorthwhile(state, seat, trigger.costs)) {
+      return const ConfirmAbilityAction(use: false);
+    }
+    if (trigger.saves case final saved?) {
+      return ConfirmAbilityAction(
+        use: _isWorthSaving(state, seat, saved, trigger),
+      );
+    }
+    final effects = _stepsNow(
+      state,
+      seat,
+      trigger.sourceInstanceId,
+      catalog.require(trigger.sourceCardId),
+      trigger.effects,
+    );
+    return ConfirmAbilityAction(
+      use:
+          (trigger.costs.isEmpty || _canTurnAttack(state, seat, effects)) &&
+          _isEffectListBeneficial(
             state,
             seat,
-            trigger.sourceInstanceId,
-            catalog.require(trigger.sourceCardId),
-            trigger.effects,
+            effects,
+            sourceInstanceId: trigger.sourceInstanceId,
+            allowInBattle: state.battle != null,
           ),
-          sourceInstanceId: trigger.sourceInstanceId,
-          allowInBattle: state.battle != null,
-        ),
-  );
+    );
+  }
+
+  /// Whether the card [saved] is worth more than what [trigger] costs.
+  bool _isWorthSaving(
+    GameState state,
+    PlayerSeat seat,
+    String saved,
+    PendingTrigger trigger,
+  ) {
+    int worth(CardInstance card) =>
+        state.effectivePower(seat, card, catalog) +
+        (catalog.require(card.cardId).cost ?? 0) * 1200;
+    final found = state.findInPlay(saved);
+    if (found == null || found.$1 != seat) {
+      return false;
+    }
+    var price = 0;
+    for (final cost in trigger.costs) {
+      price += switch (cost) {
+        RestEnergyCost(:final amount) => amount * 500,
+        ReturnEnergyCost(:final amount) => amount * 2500,
+        TrashFromHandCost(:final count) => count * 2500,
+        TakeLifeCost(:final count) => count * 3500,
+        RestSelfCost() => 800,
+        TrashSelfCost() => switch (state.findInPlay(trigger.sourceInstanceId)) {
+          (_, final card) => worth(card),
+          null => 0,
+        },
+        CardsCost(kind: .revealFromHand) => 0,
+        CardsCost(kind: .restCards, :final count) => count * 800,
+        CardsCost(:final target, :final count) =>
+          target.zone == .trash
+              ? 0
+              : target.zone == .hand
+              ? count * 2500
+              : ([
+                  for (final id in state.findTargets(
+                    seat,
+                    target,
+                    catalog,
+                    sourceInstanceId: trigger.sourceInstanceId,
+                  ))
+                    if (state.findInPlay(id) case (_, final card)
+                        when id != saved)
+                      worth(card),
+                ]..sort()).take(count).fold(0, (sum, value) => sum + value),
+      };
+    }
+    return worth(found.$2) > price;
+  }
+
+  /// Whether [effects] can turn an attack on [seat] that would hit, if power
+  /// for this battle is all that they give.
+  bool _canTurnAttack(
+    GameState state,
+    PlayerSeat seat,
+    List<EffectStep> effects,
+  ) {
+    final battle = state.battle;
+    final boosts = effects.whereType<ModifyPowerEffect>();
+    if (battle == null ||
+        battle.defenderSeat != seat ||
+        boosts.length != effects.length ||
+        boosts.any((step) => step.duration != .thisBattle)) {
+      return true;
+    }
+    final attacker = state.findInPlay(battle.attackerInstanceId);
+    final target = state.findInPlay(battle.targetInstanceId);
+    if (attacker == null || target == null) {
+      return false;
+    }
+    final lead =
+        state.effectivePower(attacker.$1, attacker.$2, catalog) -
+        state.effectivePower(target.$1, target.$2, catalog) +
+        (catalog.rules.tieHits ? 1 : 0);
+    return lead > 0 &&
+        boosts.fold(0, (sum, step) => sum + step.delta.abs()) >= lead;
+  }
 
   /// What [effects] of the card [def] would do now: the branch of each
   /// condition that holds, and the abilities that they use.
@@ -2279,10 +2367,10 @@ class _TacticalCtx {
     var more = true;
     while (more) {
       final p = cur.pendingPrompt;
-      if (p?.player != seat) break;
+      if (p?.player != seat && p is! ConfirmAbilityPrompt) break;
       switch (p) {
-        case ConfirmAbilityPrompt(:final trigger) when _take():
-          cur = step(cur, seat, bot._chooseToUse(cur, seat, trigger));
+        case ConfirmAbilityPrompt(:final player, :final trigger) when _take():
+          cur = step(cur, player, bot._chooseToUse(cur, player, trigger));
         case SelectTargetsPrompt(:final pendingEffect) when _take():
           more =
               pendingEffect is MoveCardsEffect ||
