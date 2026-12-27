@@ -883,6 +883,114 @@ void main() {
       },
     );
 
+    testWidgets('uses the ability of a Stage, and says why it cannot', (
+      tester,
+    ) async {
+      // A Stage that gives rested Energy to one of the player's cards.
+      final giver = CardDefinition(
+        id: 'TEST-STAGE',
+        name: 'Test Harbor',
+        type: .stage,
+        colors: const {.red},
+        cost: 1,
+        abilities: const [
+          CardAbility(
+            id: 'give',
+            trigger: .activateMain,
+            costs: [RestSelfCost()],
+            effects: [
+              AttachRestedEnergyEffect(
+                target: TargetFilter(owner: .self, zone: .leaderOrCharacter),
+                count: 1,
+              ),
+            ],
+          ),
+        ],
+      );
+      final harborCatalog = CardCatalog.fromManifest(
+        CardPackManifest(
+          packId: catalog.manifest.packId,
+          name: catalog.manifest.name,
+          version: catalog.manifest.version,
+          resourceLabel: 'Mana',
+          cards: [...catalog.manifest.cards, giver],
+        ),
+      );
+      final repo = FakeMatchSessionRepository();
+      addTearDown(repo.dispose);
+      final cubit = TableCubit(catalog: harborCatalog, onlineRepository: repo);
+      addTearDown(cubit.close);
+      await cubit.joinOnlineMatch(matchId: 'stage-test');
+      final base = baseState('stage-test');
+      var sequence = base.sequence;
+
+      void show({bool rested = false, int restedEnergy = 0}) => repo.emit(
+        MatchSnapshotMessage(
+          state: ProjectedGameState(
+            matchId: base.matchId,
+            turnNumber: 3,
+            firstPlayer: .p1,
+            activePlayer: .p1,
+            phase: .main,
+            viewer: .p1,
+            p1: ProjectedPlayerBoard.fromJson({
+              ...base.p1.toJson(),
+              'stage': CardInstance(
+                instanceId: 'stage',
+                cardId: giver.id,
+                rested: rested,
+              ).toJson(),
+              'restedEnergy': restedEnergy,
+            }),
+            p2: base.p2,
+            sequence: ++sequence,
+          ),
+          p1Handle: 'Alpha',
+          p2Handle: 'Bravo',
+        ),
+      );
+      Finder hint(String text) => find.descendant(
+        of: _key('corsair_center_hint_banner'),
+        matching: find.textContaining(text),
+      );
+      VoidCallback? press() => tester
+          .widget<RealmButton>(_key('corsair_board_activate_give'))
+          .onPressed;
+
+      show(restedEnergy: 1);
+      await pumpTable(tester, cubit);
+      await tapKey(tester, 'corsair_card_stage');
+      expect(hint('Test Harbor selected — use its ability'), findsOneWidget);
+
+      // A Stage never attacks, so a tap on the opponent sends nothing.
+      await tapKey(tester, 'corsair_card_${base.p2.leader.instanceId}');
+      expect(repo.sentMessages, isEmpty);
+
+      // It takes the place of a chosen attacker, too.
+      await tapKey(tester, 'corsair_card_${base.p1.leader.instanceId}');
+      await tapKey(tester, 'corsair_card_stage');
+      await tapKey(tester, 'corsair_board_activate_give');
+      expect(
+        (repo.sentMessages.single as SubmitMatchActionMessage).action,
+        isA<ActivateAbilityAction>()
+            .having((a) => a.sourceInstanceId, 'sourceInstanceId', 'stage')
+            .having((a) => a.abilityId, 'abilityId', 'give'),
+      );
+
+      // The rules allow it without rested Energy, but it is wasted.
+      show();
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'corsair_card_stage');
+      expect(hint('no rested Mana'), findsOneWidget);
+      expect(press(), isNotNull);
+
+      show(rested: true, restedEnergy: 1);
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'corsair_card_stage');
+      expect(hint('already rested'), findsOneWidget);
+      expect(press(), isNull);
+    });
+
     testWidgets(
       'gates readable Activate Main buttons, shows Used, respects resourceLabel, and updates center hint',
       (tester) async {
