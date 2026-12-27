@@ -13,7 +13,7 @@
 
 ## Packages & Apps
 
-Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsair_lists`, `corsair_lobby`, `corsair_meta`, `corsair_table`, `corsair_voyage`) never import sibling `corsair_<feature>` packages; none of `packages/corsair_*` or `apps/corsair*` may import `tavern_*` or `grimoire_*`.
+Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsair_learning`, `corsair_lists`, `corsair_lobby`, `corsair_meta`, `corsair_table`, `corsair_voyage`) never import sibling `corsair_<feature>` packages; none of `packages/corsair_*` or `apps/corsair*` may import `tavern_*` or `grimoire_*`.
 
 | Package / App | Role | Allowed Dependencies |
 | :--- | :--- | :--- |
@@ -22,6 +22,7 @@ Feature packages (`corsair_auth_ui`, `corsair_catalog`, `corsair_decks`, `corsai
 | `packages/corsair_auth_ui` | Sign-in, self-registration (with an invite code while `RegistrationMode.inviteOnly`), and player profile UI (`PlayerAuthCubit`) | `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui` |
 | `packages/corsair_catalog` | Card pack loader, multi-pack/keyword/trait search & filter (`CatalogCubit`, `isBuiltInCatalog`), geometric card frames, and inspector widgets | `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui` |
 | `packages/corsair_decks` | Deck builder, `<count>x<cardId>` and `CSR1.` share-code import/export, deck stats (`DeckStatsPanel`), format picker with legality badges, `OpeningHandDialog` simulator, deck clone, pool filters, live validation (`DeckBuilderCubit`), and `LocalDeckRepository` (`EX01` + `EX02` starters) | `corsair_core`, `corsair_protocol`, `flutter`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui` |
+| `packages/corsair_learning` | Learning path for new players: pick a color, then one idea, a few new cards, and one match per step (`LearningCubit`, `LearningStore`) | `corsair_core`, `flutter_bloc`, `meta`, `realm_client`, `realm_ui` |
 | `packages/corsair_lists` | The cards a player owns, wants, and plans to buy: `CardListsScreen`, `CardCountsEditor` for a card, `showMissingCardsDialog` for a deck, `CardListsCubit`, and `SyncedCardListRepository` | `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui` |
 | `packages/corsair_lobby` | Public rooms, private room codes, Casual/Ranked matchmaking queue, leaderboard, live spectate list, active-match rejoin banner, replay browser (`LobbyCubit`), and `SoloSetupDialog` | `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui` |
 | `packages/corsair_meta` | Meta tab: choose decks and how common they are, matchup table, deck improvement, saving improved decks as new ones (`MetaCubit`, `MetaScreen`) | `corsair_core`, `flutter_bloc`, `meta`, `realm_ui` |
