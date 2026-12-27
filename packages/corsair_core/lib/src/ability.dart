@@ -693,7 +693,30 @@ sealed class EffectStep {
           rest: CardDestination.fromName(
             _optString(json, 'rest') ?? CardDestination.deckBottom.name,
           ),
+          rested: _optBool(json, 'rested'),
+          reveal: _optBool(json, 'reveal'),
         ),
+        'revealTopDeck' => RevealTopDeckEffect(
+          filter: TargetFilter.fromJson(_reqMap(json, 'filter')),
+          effects: [
+            for (final raw in _optList(json, 'effects'))
+              EffectStep.fromJson(_asMap(raw, 'effects')),
+          ],
+          to: switch (_optString(json, 'to')) {
+            final to? => CardDestination.fromName(to),
+            null => null,
+          },
+        ),
+        'arrangeTopDeck' => ArrangeCardsEffect(
+          count: _reqInt(json, 'count'),
+          owner: _optOwner(json),
+        ),
+        'arrangeTopLife' => ArrangeCardsEffect(
+          count: _reqInt(json, 'count'),
+          life: true,
+          owner: _optOwner(json),
+        ),
+        'arrangeLife' => ArrangeCardsEffect(life: true, owner: _optOwner(json)),
         'revealFromHand' => RevealFromHandEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
@@ -1232,8 +1255,15 @@ final class const SearchTopDeckEffect({
   /// Whether they come into play. If not, into the hand.
   final bool play = false,
 
-  /// The bottom or the top of the deck, or the trash.
+  /// The bottom or the top of the deck, either as the player wants, or the
+  /// trash.
   final CardDestination rest = .deckBottom,
+
+  /// Whether cards that come into play are rested.
+  final bool rested = false,
+
+  /// Whether the opponent sees all the cards, too.
+  final bool reveal = false,
 }) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {
@@ -1243,6 +1273,56 @@ final class const SearchTopDeckEffect({
     if (maxPicks != 1) 'maxPicks': maxPicks,
     if (play) 'to': 'play',
     if (rest != .deckBottom) 'rest': rest.name,
+    if (rested) 'rested': true,
+    if (reveal) 'reveal': true,
+  };
+}
+
+/// Shows the top card of the controller's deck to both players. If it matches
+/// [filter], [effects] follow, and then it goes [to] another place.
+@immutable
+final class const RevealTopDeckEffect({
+  required final TargetFilter filter,
+  final List<EffectStep> effects = const [],
+
+  /// Where the card goes, or `null` if it stays on top.
+  final CardDestination? to,
+
+  /// Set by the engine once [effects] are done: the card to move.
+  final String? revealedId,
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'revealTopDeck',
+    'filter': filter.toJson(),
+    if (effects.isNotEmpty) 'effects': [for (final e in effects) e.toJson()],
+    if (to != null) 'to': to!.name,
+  };
+}
+
+/// The controller looks at the next cards of a pile and puts them back in the
+/// order they want.
+@immutable
+final class const ArrangeCardsEffect({
+  /// How many cards from the top. All of them if `null`; then they have only
+  /// an order, and none goes to the bottom.
+  final int? count,
+
+  /// Whether it is about Life cards, not about the deck.
+  final bool life = false,
+
+  /// Whose pile it is. With [TargetOwner.any], the player says.
+  final TargetOwner owner = .self,
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': !life
+        ? 'arrangeTopDeck'
+        : count == null
+        ? 'arrangeLife'
+        : 'arrangeTopLife',
+    if (count != null) 'count': count,
+    if (owner != .self) 'owner': owner.name,
   };
 }
 
@@ -1753,6 +1833,12 @@ bool _optChooser(Map<String, Object?> json) =>
         'chosenBy',
         'Expected "self" or "opponent".',
       ),
+    };
+
+TargetOwner _optOwner(Map<String, Object?> json) =>
+    switch (_optString(json, 'owner')) {
+      final owner? => TargetOwner.fromName(owner),
+      null => .self,
     };
 
 bool _reqBool(Map<String, Object?> json, String key) {

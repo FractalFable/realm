@@ -261,6 +261,20 @@ sealed class ProjectedPrompt {
           ],
         ),
       ),
+      'arrangeCards' => VisiblePrompt(
+        ArrangeCardsPrompt(
+          player: player,
+          sourceInstanceId: json['sourceInstanceId']! as String,
+          abilityId: json['abilityId']! as String,
+          owner: PlayerSeat.fromName(json['owner']! as String),
+          life: json['life']! as bool,
+          cards: [
+            for (final raw in json['cards']! as List<Object?>)
+              CardInstance.fromJson(_castMap(raw)),
+          ],
+          toBottom: json['toBottom']! as bool,
+        ),
+      ),
       'selectFromRevealed' => VisiblePrompt(
         SelectFromRevealedPrompt(
           player: player,
@@ -654,6 +668,7 @@ ProjectedPrompt? _projectPrompt(PendingPrompt? prompt, ViewerRole viewer) {
     SelectFromRevealedPrompt() ||
     LifeTriggerPrompt() ||
     ChooseOptionPrompt() ||
+    ArrangeCardsPrompt() ||
     ConfirmAbilityPrompt() =>
       prompt.player == viewerSeat
           ? VisiblePrompt(prompt)
