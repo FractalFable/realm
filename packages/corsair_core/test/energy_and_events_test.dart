@@ -707,7 +707,7 @@ void main() {
       {'kind': 'redirectAttack', 'target': _at('character', 'opponent')},
     ]);
     refuses([
-      {'kind': 'activateEvent', 'target': _at('trash')},
+      {'kind': 'activateEvent', 'target': _at('life')},
     ]);
     refuses([
       {'kind': 'activateEvent', 'target': _at('hand', 'opponent')},

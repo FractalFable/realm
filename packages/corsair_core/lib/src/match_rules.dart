@@ -354,8 +354,8 @@ extension MatchRules on MatchView {
     _Continuous continuous,
     String sourceInstanceId,
   ) {
-    if (per.isPaid) {
-      // Before a cost is paid, that much is certain.
+    if (per.isPaid || per.isChosenCost) {
+      // Before a cost is paid or a card is known, that much is certain.
       return 1;
     }
     if (per.times case final times?) {
@@ -367,7 +367,7 @@ extension MatchRules on MatchView {
         filter,
         catalog,
       ),
-      null => _countOf(controller, per.of!, per.owner),
+      null => _countOf(controller, per.of!, per.owner, catalog, continuous),
     };
     return count ~/ per.every;
   }
@@ -516,6 +516,10 @@ extension MatchRules on MatchView {
         !(filter.chosenIds?.contains(card.instanceId) ?? true)) {
       return false;
     }
+    if (filter.inBattleWithSelf &&
+        battle?.opposite(sourceInstanceId) != card.instanceId) {
+      return false;
+    }
     final isSource = card.instanceId == sourceInstanceId;
     if (filter.excludeSelf && isSource || filter.onlySelf && !isSource) {
       return false;
@@ -557,7 +561,13 @@ extension MatchRules on MatchView {
     if (filter.maxCostOf case final number?
         when def.type == .leader ||
             _cost(card, catalog, continuous) >
-                _countOf(controller, number.of, number.owner)) {
+                _countOf(
+                  controller,
+                  number.of,
+                  number.owner,
+                  catalog,
+                  continuous,
+                )) {
       return false;
     }
     if (filter.maxCost != null || filter.minCost != null) {
@@ -652,14 +662,15 @@ extension MatchRules on MatchView {
         findInPlay(sourceInstanceId)?.$2.turnPlayed == turnNumber,
       TurnCondition(:final min, :final max) => _within(turnNumber, min, max),
       CountCondition(:final of, :final owner, :final min, :final max) =>
-        _within(_countOf(controller, of, owner), min, max),
+        _within(_countOf(controller, of, owner, catalog, continuous), min, max),
       CompareCountCondition(
         :final of,
         :final minDifference,
         :final maxDifference,
       ) =>
         _within(
-          _count(controller, of) - _count(controller.opponent, of),
+          _count(controller, of, catalog, continuous) -
+              _count(controller.opponent, of, catalog, continuous),
           minDifference,
           maxDifference,
         ),
@@ -702,14 +713,23 @@ extension MatchRules on MatchView {
   static bool _within(int value, int? min, int? max) =>
       value >= (min ?? value) && value <= (max ?? value);
 
-  int _countOf(PlayerSeat controller, Countable of, TargetOwner owner) =>
-      switch (owner) {
-        .self => _count(controller, of),
-        .opponent => _count(controller.opponent, of),
-        .any => _count(controller, of) + _count(controller.opponent, of),
-      };
+  int _countOf(
+    PlayerSeat controller,
+    Countable of,
+    TargetOwner owner,
+    CardCatalog catalog,
+    _Continuous continuous,
+  ) => [
+    if (owner != .opponent) controller,
+    if (owner != .self) controller.opponent,
+  ].fold(0, (sum, seat) => sum + _count(seat, of, catalog, continuous));
 
-  int _count(PlayerSeat seat, Countable of) {
+  int _count(
+    PlayerSeat seat,
+    Countable of,
+    CardCatalog catalog,
+    _Continuous continuous,
+  ) {
     final board = boardOf(seat);
     return switch (of) {
       .life => board.lifeCount,
@@ -721,8 +741,14 @@ extension MatchRules on MatchView {
       .deck => board.deckCount,
       .trash => board.trash.length,
       .characters => board.characters.length,
+      .characterCost => board.characters.fold(
+        0,
+        (sum, card) => sum + _cost(card, catalog, continuous),
+      ),
       .energy =>
-        board.activeEnergy + board.restedEnergy + _count(seat, .attachedEnergy),
+        board.activeEnergy +
+            board.restedEnergy +
+            _count(seat, .attachedEnergy, catalog, continuous),
       .attachedEnergy => [
         board.leader,
         ...board.characters,

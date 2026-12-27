@@ -1051,8 +1051,15 @@ class const GameEngine(final CardCatalog catalog) {
     final effect = prompt.pendingEffect;
     final controller = prompt.controller;
     final toPlay = switch (effect) {
-      PlayCardEffect(chosenId: null) => effect.eachOf(chosenIds),
-      WithTargetEffect(:final effects) => withChosen(effects, chosenIds),
+      PlayCardEffect(chosenId: null) => effect.eachOf(
+        chosenIds,
+        costOf: (ids) => _costOf(state, ids),
+      ),
+      WithTargetEffect(:final effects) => withChosen(
+        effects,
+        chosenIds,
+        cost: _costOf(state, chosenIds),
+      ),
       PayOrMoreEffect(:final cost) => [cost.paidWith(chosenIds)],
       MoveCardsEffect(:final to) when to.ends != null => effect.eachOf(
         chosenIds,
@@ -1476,11 +1483,15 @@ class const GameEngine(final CardCatalog catalog) {
       } else if (next.phase == .mulligan) {
         // What happens at the start of the match is done.
         next = _dealHands(next);
+      } else if (next.battle?.isOver ?? false) {
+        next = _cleanupBattle(next);
       } else if ((next.battle?.remainingLeaderDamage ?? 0) > 0) {
         next = _takeNextLife(next);
       } else {
         final (phase, done) = _phaseOf(next);
-        if (done < phase.auto.length) {
+        if (_meet(next, phase, done) case final met?) {
+          next = met;
+        } else if (done < phase.auto.length) {
           final point = PhasePoint(phase.id, stepsDone: done + 1);
           next = _runStep(_withPoint(next, point), phase.auto[done]);
         } else if (_waitsForPlayer(next, phase)) {
@@ -1520,6 +1531,54 @@ class const GameEngine(final CardCatalog catalog) {
       },
     );
     return (phase, phase.actions.isEmpty ? 0 : phase.auto.length);
+  }
+
+  /// [state] once the abilities about a battle have seen who is in it, or
+  /// `null` if they have, or if that can still change by a block.
+  GameState? _meet(GameState state, RulesPhase phase, int done) {
+    final battle = state.battle;
+    if (battle == null ||
+        battle.metTargets.contains(battle.targetInstanceId) ||
+        !catalog.triggersInUse.contains(AbilityTrigger.onBattle) ||
+        !(phase.actions.contains(RulesAction.counter) &&
+                _rules.attack.isLastToAct(phase)) &&
+            (done == phase.auto.length ||
+                phase.auto[done].kind != .dealDamage)) {
+      return null;
+    }
+    return _enqueueTriggers(
+      state.copyWith(
+        battle: battle.copyWith(
+          metTargets: {...battle.metTargets, battle.targetInstanceId},
+        ),
+      ),
+      _collectBattleTriggers(state, .onBattle, state),
+    );
+  }
+
+  /// The abilities with [timing] of the two cards in battle, as they were when
+  /// the match was as in [seen].
+  List<PendingTrigger> _collectBattleTriggers(
+    GameState state,
+    AbilityTrigger timing,
+    GameState seen,
+  ) {
+    final battle = state.battle!;
+    return [
+      for (final id in [battle.attackerInstanceId, battle.targetInstanceId])
+        if (state.findInPlay(id) case (final seat, final card))
+          ..._collectCardTriggers(
+            state,
+            seat,
+            card,
+            timing,
+            _Happening(
+              seen: seen,
+              cards: {battle.opposite(id)!},
+              inBattle: true,
+            ),
+          ),
+    ];
   }
 
   GameState _withPoint(GameState state, PhasePoint point) =>
@@ -1593,7 +1652,7 @@ class const GameEngine(final CardCatalog catalog) {
         _phaseOf(state).$1.actions.isEmpty &&
         (state.findInPlay(battle.attackerInstanceId) == null ||
             state.findInPlay(battle.targetInstanceId) == null)) {
-      return _cleanupBattle(state);
+      return _endBattle(state);
     }
     final to = state.turnEnding ? finishPhase : _exitOf(state);
     if (to != finishPhase) {
@@ -1612,7 +1671,7 @@ class const GameEngine(final CardCatalog catalog) {
     }
     return battle == null
         ? _finishTurn(state.copyWith(turnEnding: false))
-        : _cleanupBattle(state);
+        : _endBattle(state);
   }
 
   GameState _runStep(GameState state, RulesStep step) {
@@ -2426,7 +2485,10 @@ class const GameEngine(final CardCatalog catalog) {
   }
 
   /// Compares both sides of the attack, and applies the result.
-  GameState _dealDamage(GameState state) {
+  GameState _dealDamage(GameState before) {
+    final state = catalog.triggersInUse.contains(AbilityTrigger.onBattleEnd)
+        ? before.copyWith(battle: before.battle!.copyWith(beforeDamage: before))
+        : before;
     final battle = state.battle!;
     final attackerFound = state.findInPlay(battle.attackerInstanceId);
     final targetFound = state.findInPlay(battle.targetInstanceId);
@@ -2535,7 +2597,7 @@ class const GameEngine(final CardCatalog catalog) {
     // What the fallen do comes after the attack, if nothing else does.
     final (phase, done) = _phaseOf(next);
     return done == phase.auto.length && _exitOf(next) == finishPhase
-        ? _cleanupBattle(next)
+        ? _endBattle(next)
         : next;
   }
 
@@ -2644,6 +2706,21 @@ class const GameEngine(final CardCatalog catalog) {
           '${battle.defenderSeat.name.toUpperCase()} took 1 Life into ${_nameOf(to)}.',
     );
     return to == .hand ? _reactToLifeInHand(next, battle.defenderSeat) : next;
+  }
+
+  /// Ends the battle, after the abilities that react to its end.
+  GameState _endBattle(GameState state) {
+    final battle = state.battle!;
+    final triggers = switch (battle.beforeDamage) {
+      final seen? => _collectBattleTriggers(state, .onBattleEnd, seen),
+      null => const <PendingTrigger>[],
+    };
+    return triggers.isEmpty
+        ? _cleanupBattle(state)
+        : _enqueueTriggers(
+            state.copyWith(battle: battle.copyWith(isOver: true)),
+            triggers,
+          );
   }
 
   GameState _cleanupBattle(GameState state) => _withoutModifiers(
@@ -3055,11 +3132,14 @@ class const GameEngine(final CardCatalog catalog) {
             if (id != battle.targetInstanceId) id,
       ],
       ActivateEventEffect() => [
-        for (final card in state.boardOf(controller).knownHand)
+        for (final (card, inHand) in [
+          for (final card in state.boardOf(controller).knownHand) (card, true),
+          for (final card in state.boardOf(controller).trash) (card, false),
+        ])
           if (found.contains(card.instanceId) &&
               catalog.require(card.cardId).type == .event &&
               catalog.require(card.cardId).abilitiesFor(.onPlay).isNotEmpty &&
-              state.mayPlay(controller, card, catalog, fromHand: true))
+              state.mayPlay(controller, card, catalog, fromHand: inHand))
             card.instanceId,
       ],
       // A Leader never moves.
@@ -3337,6 +3417,26 @@ class const GameEngine(final CardCatalog catalog) {
                 ),
               );
           return next;
+        case RevealTopDeckEffect(life: true, :final filter, :final effects):
+          final top = next.boardOf(controller).life.firstOrNull;
+          if (top == null) {
+            continue;
+          }
+          next = _logRevealed(next, controller, sourceInstanceId, [top]);
+          if (next.matchesFilter(
+            controller,
+            top,
+            filter,
+            catalog,
+            sourceInstanceId: sourceInstanceId,
+          )) {
+            return resolve([
+              ...withChosen(effects, [
+                top.instanceId,
+              ], cost: next.effectiveCost(top, catalog)),
+              ...remaining,
+            ]);
+          }
         case RevealTopDeckEffect(:final filter, :final to, :final revealedId):
           final b = next.boardOf(controller);
           if (revealedId != null) {
@@ -3992,7 +4092,7 @@ class const GameEngine(final CardCatalog catalog) {
             _collectCardTriggers(next, controller, source, trigger),
           );
         case PlayCardEffect(:final chosenId?, :final rested):
-          final card = _findCard(next, chosenId)?.$2;
+          final card = _findToPlay(next, controller, step, chosenId);
           final from = card == null
               ? null
               : _originOf(
@@ -4071,14 +4171,21 @@ class const GameEngine(final CardCatalog catalog) {
           if (byChance ?? _withoutChoice(step, candidates)
               case final reached?) {
             if (step is PlayCardEffect) {
-              return resolve([...step.eachOf(reached), ...remaining]);
+              return resolve([
+                ...step.eachOf(reached, costOf: (ids) => _costOf(next, ids)),
+                ...remaining,
+              ]);
             }
             if (step is MoveCardsEffect && step.to.ends != null) {
               return resolve([...step.eachOf(reached), ...remaining]);
             }
             if (step is WithTargetEffect) {
               return resolve([
-                ...withChosen(step.effects, reached),
+                ...withChosen(
+                  step.effects,
+                  reached,
+                  cost: _costOf(next, reached),
+                ),
                 ...remaining,
               ]);
             }
@@ -4629,6 +4736,7 @@ class const GameEngine(final CardCatalog catalog) {
             .length,
         all ? own.life.length : count,
       ),
+      RevealTopDeckEffect(life: true) => own.life.isNotEmpty,
       RevealTopDeckEffect() ||
       SearchTopDeckEffect() ||
       ArrangeCardsEffect(life: false) => own.deck.isNotEmpty,
@@ -4692,14 +4800,15 @@ class const GameEngine(final CardCatalog catalog) {
 
   /// Uses the Event [id] in the hand of [controller] without its cost.
   GameState _useEvent(GameState state, PlayerSeat controller, String id) {
-    final card = state
-        .boardOf(controller)
-        .hand
-        .where((card) => card.instanceId == id)
-        .firstOrNull;
+    final board = state.boardOf(controller);
+    final card = [
+      ...board.hand,
+      ...board.trash,
+    ].where((card) => card.instanceId == id).firstOrNull;
     if (card == null) {
       return state;
     }
+    final from = board.hand.contains(card) ? TargetZone.hand : TargetZone.trash;
     var next = _take(state, controller, card);
     next = next.withBoard(
       controller,
@@ -4716,7 +4825,7 @@ class const GameEngine(final CardCatalog catalog) {
           '${catalog.require(card.cardId).name}.',
     );
     next = _asNewCard(next, card);
-    return _reactToPlay(next, controller, card, from: .hand);
+    return _reactToPlay(next, controller, card, from: from);
   }
 
   /// Moves the next cards of a pile of [owner], as many as there are.
@@ -4855,7 +4964,43 @@ class const GameEngine(final CardCatalog catalog) {
     return null;
   }
 
-  /// [state] without [card] in the hand, trash, or play area of [owner].
+  /// What the cards [ids] cost together, also those in a deck or in Life.
+  int _costOf(GameState state, List<String> ids) {
+    var sum = 0;
+    for (final seat in PlayerSeat.values) {
+      final board = state.boardOf(seat);
+      for (final card in [
+        ...board.hand,
+        ...board.trash,
+        ...board.life,
+        ...board.deck,
+        ...board.characters,
+        ?board.stage,
+      ]) {
+        if (ids.contains(card.instanceId)) {
+          sum += state.effectiveCost(card, catalog);
+        }
+      }
+    }
+    return sum;
+  }
+
+  /// The card [id] that [effect] could play. Only one that says so looks at the
+  /// Life of [controller].
+  CardInstance? _findToPlay(
+    GameState state,
+    PlayerSeat controller,
+    PlayCardEffect effect,
+    String id,
+  ) => effect.target.zone == .life
+      ? state
+            .boardOf(controller)
+            .life
+            .where((card) => card.instanceId == id)
+            .firstOrNull
+      : _findCard(state, id)?.$2;
+
+  /// [state] without [card] in the hand, trash, Life, or play area of [owner].
   GameState _take(GameState state, PlayerSeat owner, CardInstance card) {
     final b = state.boardOf(owner);
     List<CardInstance> without(List<CardInstance> cards) => [
@@ -4867,6 +5012,7 @@ class const GameEngine(final CardCatalog catalog) {
       b.copyWith(
         hand: without(b.hand),
         trash: without(b.trash),
+        life: without(b.life),
         characters: without(b.characters),
         clearStage: b.stage?.instanceId == card.instanceId,
         restedEnergy: b.restedEnergy + card.attachedEnergy,
@@ -4909,7 +5055,7 @@ class const GameEngine(final CardCatalog catalog) {
   ) {
     return [
       for (final id in ids)
-        if (_findCard(state, id) case (_, final card)?
+        if (_findToPlay(state, controller, effect, id) case final card?
             when _canPutIntoPlay(
               state,
               controller,
@@ -4940,8 +5086,8 @@ class const GameEngine(final CardCatalog catalog) {
     String? abilityId,
   ) => abilityId != null && _isLifeTrigger(card, sourceInstanceId, abilityId)
       ? .life
-      : effect.target.zone == .deckTop
-      ? .deckTop
+      : effect.target.zone == .deckTop || effect.target.zone == .life
+      ? effect.target.zone
       : state.boardOf(controller).hand.contains(card)
       ? .hand
       : .trash;
@@ -4971,8 +5117,12 @@ class const GameEngine(final CardCatalog catalog) {
     required TargetZone from,
   }) {
     var next = _take(state, controller, card);
+    if (state.boardOf(controller).life.contains(card)) {
+      next = _reactToLifeLost(state, next, [card], effectOf: controller);
+    }
     final b = next.boardOf(controller);
     final played = card.copyWith(
+      faceUp: false,
       turnPlayed: next.turnNumber,
       rested: rested,
       attachedEnergy: 0,

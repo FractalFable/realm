@@ -892,8 +892,10 @@ class CardDefinition {
               !only(target, const {.leader, .character, .leaderOrCharacter}) =>
         "can only turn an attack to its player's own Leader or Characters.",
       ActivateEventEffect(:final target)
-          when target.owner != .self || !only(target, const {.hand}) =>
-        "can only use Events from its player's own hand.",
+          when target.owner != .self || !only(target, const {.hand, .trash}) =>
+        "can only use Events from its player's own hand or trash.",
+      RevealTopDeckEffect(life: true, :final effects) when effects.isEmpty =>
+        'shows a Life card, but has no "effects".',
       TurnLifeEffect(all: true, orBottom: true) =>
         'turns all Life cards, so it cannot have "orBottom".',
       MoveCardsEffect(
@@ -970,8 +972,10 @@ class CardDefinition {
       PlayCardEffect(:final target, :final chosenId)
           when chosenId != null ||
               target.owner != .self ||
-              !only(target, const {.hand, .trash}) =>
-        "can play cards only from its player's own hand or trash.",
+              !only(target, const {.hand, .trash}) &&
+                  !(target.chosen && only(target, const {.life})) =>
+        "can play cards only from its player's own hand or trash, or the Life "
+            'card that "revealTopLife" shows.',
       UseAbilityEffect(:final trigger)
           when trigger == ability.trigger ||
               trigger == .continuous ||
@@ -987,7 +991,8 @@ class CardDefinition {
               _eachStart(abilities).any(
                 (a) =>
                     a.trigger == trigger &&
-                    _allSteps(a.effects).any((e) => e is UseAbilityEffect),
+                    (_allSteps(a.effects).any((e) => e is UseAbilityEffect) ||
+                        !a.oncePerTurn && _usesTrashedEvent(a)),
               ) =>
         'cannot use an ability with that trigger.',
       ConditionalEffect(:final conditions) when conditions.isEmpty =>
@@ -1028,6 +1033,13 @@ class CardDefinition {
     return effects.every((e) => _needs(e).every(needed.add));
   }
 
+  static bool _usesTrashedEvent(CardAbility ability) =>
+      _allSteps(ability.effects).any(
+        (e) =>
+            e is ActivateEventEffect &&
+            e.target.zones.contains(TargetZone.trash),
+      );
+
   static String? _reactionProblem(CardType type, CardAbility ability) {
     final trigger = ability.trigger;
     if (ability.orTrigger case final or?
@@ -1052,6 +1064,15 @@ class CardDefinition {
                   e is! SearchTopDeckEffect || !e.play || e.lookCount != null,
             ))) {
       return 'can only put cards from the deck of a Leader into play then.';
+    }
+    // The Event is back in the trash at once, so what it sets off could use it
+    // again without an end.
+    if (_usesTrashedEvent(ability) &&
+        (type == .event ||
+            !ability.oncePerTurn &&
+                (trigger != .onPlay || ability.orTrigger != null))) {
+      return 'uses an Event from the trash, so it cannot be on an Event, and '
+          'has to be "onPlay" or "oncePerTurn".';
     }
     if (type == .event &&
         trigger.index >= AbilityTrigger.onOpponentAttack.index) {
