@@ -571,7 +571,6 @@ void main() {
     ]);
     refused('a continuous ability once per turn', [limited(oncePerTurn: true)]);
     refused('a continuous ability by choice', [limited(optional: true)]);
-    const hand = TargetFilter(owner: .self, zone: .hand);
     const itselfInHand = TargetFilter(
       owner: .self,
       zone: .hand,
@@ -585,8 +584,8 @@ void main() {
     refused('a continuous power change in hand', [
       _always([_power(1000, itselfInHand)]),
     ]);
-    refused('a continuous cost change of other cards in hand', [
-      _always([cheaper(hand)]),
+    refused('a continuous cost change of the hand of either player', [
+      _always([cheaper(const TargetFilter(owner: .any, zone: .hand))]),
     ]);
     refused('a cost change in hand that needs attached Energy', [
       _always([cheaper(itselfInHand)], energyRequired: 1),

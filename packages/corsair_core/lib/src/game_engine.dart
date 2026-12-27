@@ -1262,9 +1262,15 @@ class const GameEngine(final CardCatalog catalog) {
     PlayerSeat active, {
     required int turnNumber,
   }) {
-    bool lasts(ModifierDuration duration, PlayerSeat source) =>
-        !(duration == .untilStartOfNextTurn && source == active);
-    var next = _withoutModifiers(state, lasts);
+    var next = _withoutModifiers(
+      state,
+      (duration, source) => switch (duration) {
+        .untilStartOfNextTurn when source == active => null,
+        // This is that turn.
+        .untilEndOfNextTurn when source == active => .thisTurn,
+        _ => duration,
+      },
+    );
     for (final card in next.cardsInPlay(active)) {
       if (card.usedOncePerTurnAbilityIds.isNotEmpty) {
         next = _updateInPlayCard(
@@ -1299,34 +1305,39 @@ class const GameEngine(final CardCatalog catalog) {
     final next = _withoutModifiers(
       state,
       (duration, source) => switch (duration) {
-        .thisTurn || .thisBattle => false,
-        .untilEndOfOpponentTurn => source == active,
-        .untilStartOfNextTurn || .continuous => true,
+        .thisTurn || .thisBattle => null,
+        .untilEndOfOpponentTurn => source == active ? duration : null,
+        .untilStartOfNextTurn || .untilEndOfNextTurn || .continuous => duration,
       },
     );
     return _startTurn(next, active.opponent, turnNumber: next.turnNumber + 1);
   }
 
+  /// [state] with only what still lasts: [left] says how long, or `null`.
   GameState _withoutModifiers(
     GameState state,
-    bool Function(ModifierDuration duration, PlayerSeat source) lasts,
+    ModifierDuration? Function(ModifierDuration duration, PlayerSeat source)
+    left,
   ) => state.copyWith(
     powerModifiers: [
       for (final m in state.powerModifiers)
-        if (lasts(m.duration, m.sourceSeat)) m,
+        if (left(m.duration, m.sourceSeat) case final d?) m.lasting(d),
     ],
     costModifiers: [
       for (final m in state.costModifiers)
-        if (lasts(m.duration, m.sourceSeat)) m,
+        if (left(m.duration, m.sourceSeat) case final d?) m.lasting(d),
     ],
     keywordModifiers: [
       for (final m in state.keywordModifiers)
         // That one lasts until the refresh in which it counts.
-        if (m.keyword == .staysRested || lasts(m.duration, m.sourceSeat)) m,
+        if (m.keyword == .staysRested)
+          m
+        else if (left(m.duration, m.sourceSeat) case final d?)
+          m.lasting(d),
     ],
     restrictions: [
       for (final r in state.restrictions)
-        if (lasts(r.duration, r.sourceSeat)) r,
+        if (left(r.duration, r.sourceSeat) case final d?) r.lasting(d),
     ],
   );
 
@@ -2496,7 +2507,7 @@ class const GameEngine(final CardCatalog catalog) {
 
   GameState _cleanupBattle(GameState state) => _withoutModifiers(
     state.copyWith(clearBattle: true),
-    (duration, _) => duration != .thisBattle,
+    (duration, _) => duration == .thisBattle ? null : duration,
   );
 
   // ---------------------------------------------------------------------------
@@ -2553,9 +2564,9 @@ class const GameEngine(final CardCatalog catalog) {
           }
         case ReturnEnergyCost(:final amount, activeOnly: true):
           neededActiveEnergy += amount;
-        case ReturnEnergyCost(:final amount, :final choice):
+        case ReturnEnergyCost(:final amount, :final isChosen):
           neededAnyEnergy += amount;
-          if (choice) {
+          if (isChosen) {
             attachedEnergy = [
               board.leader,
               ...board.characters,
@@ -2665,7 +2676,7 @@ class const GameEngine(final CardCatalog catalog) {
             CardsCost() ||
             TakeLifeCost(orBottom: true) ||
             TrashLifeCost() ||
-            ReturnEnergyCost(choice: true, activeOnly: false):
+            ReturnEnergyCost(isChosen: true):
           break; // See [_chosenCosts].
         case ReturnEnergyCost(:final amount, :final activeOnly):
           final b = next.boardOf(actor);
@@ -2751,8 +2762,8 @@ class const GameEngine(final CardCatalog catalog) {
           TrashLifeCost(:final count, :final orBottom) => [
             _fromOwnLife(count, .trash, orBottom: orBottom),
           ],
-          ReturnEnergyCost(:final amount, choice: true, activeOnly: false) => [
-            ReturnEnergyEffect(amount),
+          ReturnEnergyCost(:final amount, :final orMore, isChosen: true) => [
+            ReturnEnergyEffect(amount, orMore: orMore),
           ],
           _ => const <EffectStep>[],
         },
@@ -2928,8 +2939,33 @@ class const GameEngine(final CardCatalog catalog) {
       );
 
       switch (step) {
-        case DrawCardsEffect(:final count):
-          next = _drawCards(next, controller, count);
+        case DrawCardsEffect():
+          next = _drawCards(
+            next,
+            controller,
+            step.countWith(next.boardOf(controller).hand.length),
+          );
+        case TrashDownToEffect(:final count, :final life, :final owner):
+          final b = next.boardOf(
+            owner == .self ? controller : controller.opponent,
+          );
+          final over = (life ? b.life : b.hand).length - count;
+          if (over < 1) {
+            continue;
+          }
+          return resolve([
+            if (life)
+              TrashTopLifeEffect(targetOwner: owner, count: over)
+            else
+              MoveCardsEffect(
+                target: TargetFilter(owner: owner, zone: .hand),
+                to: .trash,
+                minTargets: over,
+                maxTargets: over,
+                byOpponent: owner == .opponent,
+              ),
+            ...remaining,
+          ]);
         case AddEnergyEffect(:final count, :final active):
           final b = next.boardOf(controller);
           final added = count > b.energyDeck ? b.energyDeck : count;
@@ -3253,6 +3289,22 @@ class const GameEngine(final CardCatalog catalog) {
           return options.length == 1
               ? resolve([...options.values.single, ...remaining])
               : ask(options);
+        case ReturnEnergyEffect(:final amount, :final owner, orMore: true):
+          final seat = owner == .self ? controller : controller.opponent;
+          final b = next.boardOf(seat);
+          final options = {
+            for (var n = amount; n <= b.totalEnergy - b.energyDeck; n++)
+              'Return ${n == 0 ? 'no' : n} ${catalog.words.energy}': [
+                ReturnEnergyEffect(n, owner: owner),
+              ],
+          };
+          if (options.length > 1) {
+            return ask(options, player: seat);
+          }
+          return resolve([
+            ReturnEnergyEffect(amount, owner: owner),
+            ...remaining,
+          ]);
         case ReturnEnergyEffect(
           :final amount,
           :final owner,
@@ -3271,8 +3323,10 @@ class const GameEngine(final CardCatalog catalog) {
             activeOnly: activeOnly,
             returned: returned + 1,
           );
-          if (sources.length == 1) {
-            next = _returnEnergy(next, seat, sources.single);
+          final b = next.boardOf(seat);
+          // All of it goes, or it is all the same.
+          if (sources.length == 1 || amount >= b.totalEnergy - b.energyDeck) {
+            next = _returnEnergy(next, seat, sources.first);
             return resolve([rest, ...remaining]);
           }
           return next.copyWith(
@@ -3305,6 +3359,16 @@ class const GameEngine(final CardCatalog catalog) {
           );
           if (times > 0) {
             return resolve([step.counted(times), ...remaining]);
+          }
+        case SetBasePowerEffect(sameAs: _?):
+          final power = next.basePowerOf(
+            controller,
+            step,
+            catalog,
+            sourceInstanceId: sourceInstanceId,
+          );
+          if (power != null) {
+            return resolve([step.at(power), ...remaining]);
           }
         case ForbidEffect(
           :final what,
@@ -3799,6 +3863,7 @@ class const GameEngine(final CardCatalog catalog) {
         case AddEnergyEffect():
         case SearchTopDeckEffect():
         case TrashTopLifeEffect():
+        case TrashDownToEffect():
         case RecoverLifeFromDeckEffect():
         case SetEnergyActiveEffect():
         case ReturnEnergyEffect():
@@ -3858,6 +3923,15 @@ class const GameEngine(final CardCatalog catalog) {
               ) ==
               0 =>
         false,
+      SetBasePowerEffect(sameAs: _?)
+          when state.basePowerOf(
+                controller,
+                step,
+                catalog,
+                sourceInstanceId: sourceInstanceId,
+              ) ==
+              null =>
+        false,
       MoveCardsEffect(:final target, :final maxTargets) when step.fromPile =>
         enough(switch (state.boardOf(
           target.owner == .self ? controller : controller.opponent,
@@ -3907,7 +3981,16 @@ class const GameEngine(final CardCatalog catalog) {
           final board when activeOnly => board.activeEnergy,
           final board => board.totalEnergy - board.energyDeck,
         }, amount),
-      DrawCardsEffect(:final count) ||
+      DrawCardsEffect() => switch (step.countWith(own.hand.length)) {
+        0 => false,
+        final count => enough(own.deck.length, count),
+      },
+      TrashDownToEffect(:final count, :final life, :final owner) =>
+        switch (state.boardOf(
+          owner == .self ? controller : controller.opponent,
+        )) {
+          final board => (life ? board.life : board.hand).length > count,
+        },
       RecoverLifeFromDeckEffect(:final count) => enough(own.deck.length, count),
       TurnLifeEffect(:final count, :final all, :final faceUp) => enough(
         own.lifeFaceUp

@@ -112,7 +112,7 @@ LearningIdea? _ideaOfKeyword(CardKeyword keyword) => switch (keyword) {
   .doubleAttack => .doubleAttack,
   .banish => .banish,
   .evasive => .evasive,
-  .steadfast || .battleProof || .effectProof => .steadfast,
+  .steadfast || .battleProof || .effectProof || .koProof => .steadfast,
   .attacksActive ||
   .cannotAttack ||
   .cannotBlock ||
@@ -164,7 +164,9 @@ LearningIdea? _ideaOfEffect(EffectStep effect) => switch (effect) {
     to: .hand || .deckTop || .deckBottom || .deckTopOrBottom,
   ) =>
     .sendAway,
-  TrashTopLifeEffect() || RecoverLifeFromDeckEffect() => .changeLife,
+  TrashTopLifeEffect() ||
+  TrashDownToEffect(life: true) ||
+  RecoverLifeFromDeckEffect() => .changeLife,
   GrantKeywordEffect(:final keyword) => _ideaOfKeyword(keyword),
   ReturnFromTrashEffect() || PlayFromTrashEffect() => .fromTrash,
   DrawThenTrashEffect() => .drawAndTrash,

@@ -85,6 +85,7 @@ String conditionLabel(
         '${_range(minDifference, maxDifference, signed: true)}',
   MatchingCardsCondition(:final filter, :final min, :final max) =>
     '${_filterLabel(filter, words)}${min == 1 && max == null ? '' : _range(min, max)}',
+  OnlyMatchingCondition(:final filter) => 'Only ${_filterLabel(filter, words)}',
   AnyOfCondition(:final conditions) =>
     conditions.map((c) => conditionLabel(c, words: words)).join(' or '),
 };
@@ -102,6 +103,8 @@ String _range(int? min, int? max, {bool signed = false}) {
 
 String _countableLabel(Countable of, GameWords words) => switch (of) {
   .life => words.life,
+  .faceUpLife => 'Face-up ${words.life}',
+  .restedCards => 'Rested Cards',
   .hand => 'Hand',
   .deck => 'Deck',
   .trash => words.trash,

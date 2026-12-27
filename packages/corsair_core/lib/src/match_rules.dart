@@ -200,11 +200,11 @@ extension MatchRules on MatchView {
     CardCatalog catalog,
   ) => switch (effect) {
     RestTargetEffect() => hasKeyword(card, .cannotBeRested, catalog),
-    KoTargetEffect() ||
-    KoAllEffect() ||
-    BounceToHandEffect() ||
-    BottomDeckEffect() ||
-    MoveCardsEffect() =>
+    KoTargetEffect() || KoAllEffect() =>
+      owner != controller &&
+          (hasKeyword(card, .effectProof, catalog) ||
+              hasKeyword(card, .koProof, catalog)),
+    BounceToHandEffect() || BottomDeckEffect() || MoveCardsEffect() =>
       owner != controller && hasKeyword(card, .effectProof, catalog),
     _ => false,
   };
@@ -295,6 +295,49 @@ extension MatchRules on MatchView {
       null => _countOf(controller, per.of!, per.owner),
     };
     return count ~/ per.every;
+  }
+
+  /// The power that [effect] of [controller] gives, or `null` if it is that of
+  /// a card that is not there.
+  int? basePowerOf(
+    PlayerSeat controller,
+    SetBasePowerEffect effect,
+    CardCatalog catalog, {
+    required String sourceInstanceId,
+  }) => _basePowerOf(
+    controller,
+    effect,
+    catalog,
+    _continuous(catalog),
+    sourceInstanceId,
+  );
+
+  int? _basePowerOf(
+    PlayerSeat controller,
+    SetBasePowerEffect effect,
+    CardCatalog catalog,
+    _Continuous continuous,
+    String sourceInstanceId,
+  ) {
+    final sameAs = effect.sameAs;
+    if (sameAs == null) {
+      return effect.power;
+    }
+    int? highest;
+    for (final id in _find(
+      controller,
+      sameAs,
+      catalog,
+      continuous,
+      sourceInstanceId,
+    )) {
+      if (findInPlay(id) case (final owner, final card)
+          when catalog.require(card.cardId).power != null) {
+        final power = _power(owner, card, catalog, continuous);
+        highest = max(highest ?? power, power);
+      }
+    }
+    return highest;
   }
 
   int _cost(CardInstance card, CardCatalog catalog, _Continuous continuous) {
@@ -399,7 +442,8 @@ extension MatchRules on MatchView {
       return false;
     }
     if (filter.mustBeRested && !card.rested ||
-        filter.mustBeActive && card.rested) {
+        filter.mustBeActive && card.rested ||
+        card.attachedEnergy < filter.minAttachedEnergy) {
       return false;
     }
     final def = catalog.require(card.cardId);
@@ -513,6 +557,24 @@ extension MatchRules on MatchView {
         min,
         max,
       ),
+      OnlyMatchingCondition(:final filter, :final all) => switch (_find(
+        controller,
+        all,
+        catalog,
+        continuous,
+        sourceInstanceId,
+      ).length) {
+        0 => false,
+        final count =>
+          count ==
+              _find(
+                controller,
+                filter,
+                catalog,
+                continuous,
+                sourceInstanceId,
+              ).length,
+      },
       AnyOfCondition(:final conditions) => conditions.any(
         (c) => _allMet(controller, [c], catalog, continuous, sourceInstanceId),
       ),
@@ -536,6 +598,10 @@ extension MatchRules on MatchView {
     final board = boardOf(seat);
     return switch (of) {
       .life => board.lifeCount,
+      .faceUpLife => board.lifeFaceUp.where((up) => up).length,
+      .restedCards =>
+        cardsInPlay(seat).where((card) => card.rested).length +
+            board.restedEnergy,
       .hand => board.handCount,
       .deck => board.deckCount,
       .trash => board.trash.length,
@@ -617,6 +683,16 @@ extension MatchRules on MatchView {
             inHand && !(target.zone == .hand && target.onlySelf)) {
           continue;
         }
+        final base = switch (effect) {
+          SetBasePowerEffect() => _basePowerOf(
+            seat,
+            effect,
+            catalog,
+            _Continuous.none,
+            card.instanceId,
+          ),
+          _ => null,
+        };
         final times = switch (effect) {
           ModifyPowerEffect(:final per?) => _times(
             seat,
@@ -637,8 +713,10 @@ extension MatchRules on MatchView {
           switch (effect) {
             case ModifyPowerEffect(:final delta):
               result.power[id] = (result.power[id] ?? 0) + delta * times;
-            case SetBasePowerEffect(:final power):
-              result.basePower[id] = max(result.basePower[id] ?? power, power);
+            case SetBasePowerEffect():
+              if (base != null) {
+                result.basePower[id] = max(result.basePower[id] ?? base, base);
+              }
             case ModifyCostEffect(:final delta):
               result.cost[id] = (result.cost[id] ?? 0) + delta;
             case GrantKeywordEffect(:final against?):

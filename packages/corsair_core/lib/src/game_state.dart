@@ -233,6 +233,15 @@ class const StatModifier({
     isBase: json['isBase'] as bool? ?? false,
   );
 
+  /// This modifier with another [duration].
+  StatModifier lasting(ModifierDuration duration) => StatModifier(
+    targetInstanceId: targetInstanceId,
+    delta: delta,
+    duration: duration,
+    sourceSeat: sourceSeat,
+    isBase: isBase,
+  );
+
   /// Encodes this modifier to JSON.
   Map<String, Object?> toJson() => {
     'targetInstanceId': targetInstanceId,
@@ -265,6 +274,15 @@ class const Restriction({
     duration: ModifierDuration.fromName(json['duration']! as String),
     sourceSeat: PlayerSeat.fromName(json['sourceSeat']! as String),
     fromHand: json['fromHand'] as bool? ?? false,
+  );
+
+  /// This restriction with another [duration].
+  Restriction lasting(ModifierDuration duration) => Restriction(
+    what: what,
+    filter: filter,
+    duration: duration,
+    sourceSeat: sourceSeat,
+    fromHand: fromHand,
   );
 
   /// Encodes this to JSON.
@@ -302,6 +320,15 @@ class const KeywordModifier({
           _ => null,
         },
       );
+
+  /// This modifier with another [duration].
+  KeywordModifier lasting(ModifierDuration duration) => KeywordModifier(
+    targetInstanceId: targetInstanceId,
+    keyword: keyword,
+    duration: duration,
+    sourceSeat: sourceSeat,
+    against: against,
+  );
 
   /// Encodes this modifier to JSON.
   Map<String, Object?> toJson() => {
