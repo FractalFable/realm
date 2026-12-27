@@ -1,6 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
 import 'package:corsair_voyage/src/ui/voyage_texts.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -96,7 +97,7 @@ void main() {
   ) async {
     final cubit = await pump(tester);
     await tap(tester, 'corsair_voyage_start_1');
-    expect(find.text('Sea 1'), findsOneWidget);
+    expect(find.textContaining('Sea 1: '), findsOneWidget);
     expect(find.text('Deck (36)'), findsOneWidget);
 
     // The second row is too far away.
@@ -107,6 +108,94 @@ void main() {
     expect(find.text(cubit.fight!.opponent.name), findsOneWidget);
     await tap(tester, 'corsair_voyage_fight');
     expect(fought.single.id, cubit.fight!.id);
+  });
+
+  testWidgets('the ship sails before it arrives, and only to one island', (
+    tester,
+  ) async {
+    for (final size in const [Size(390, 5000), Size(1280, 900)]) {
+      final cubit = await pump(
+        tester,
+        size: size,
+        run: engine.start(seed: 7, leaderId: engine.startLeaders(7).first.id),
+      );
+      final island = byName('corsair_voyage_place_0_1');
+      expect(
+        find.descendant(
+          of: island,
+          matching: find.text(engine.islandsOf(runOf(cubit))[0][1]),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(island);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(runOf(cubit).row, -1);
+      await tester.tap(byName('corsair_voyage_place_0_0'));
+      await tester.pumpAndSettle();
+      expect(runOf(cubit).path, [1]);
+      expect(runOf(cubit).stop, isA<BeforeFight>());
+    }
+  });
+
+  testWidgets('the names on the map grow with the size of text', (
+    tester,
+  ) async {
+    for (final size in const [Size(390, 5000), Size(1280, 900)]) {
+      final names = engine.islandsOf(runs[OnMap]!);
+      // In the fullest row, and the last one.
+      final some = [
+        for (final row in names)
+          if (row.length == 3) row.first,
+        names.last.single,
+      ];
+      final widths = {for (final name in some) name: <double>[]};
+      for (final scale in [1.0, 2.0]) {
+        await pump(tester, size: size, run: runs[OnMap], textScale: scale);
+        for (final name in some) {
+          final text = find.text(name);
+          // A letter on the screen, whatever the lines are.
+          final shrunk =
+              tester.getRect(text).width / tester.getSize(text).width;
+          widths[name]!.add(shrunk * scale);
+        }
+        // No word is cut in two.
+        for (final name in names.expand((row) => row)) {
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.text(name),
+              matching: find.byType(RichText),
+            ),
+          );
+          for (final word in RegExp(r'[^\s-]+').allMatches(name)) {
+            final boxes = paragraph.getBoxesForSelection(
+              TextSelection(baseOffset: word.start, extentOffset: word.end),
+            );
+            expect(
+              boxes.map((box) => box.top).toSet(),
+              hasLength(1),
+              reason: word[0],
+            );
+          }
+        }
+      }
+      expect(some.length, greaterThan(1));
+      for (final [normal, large] in widths.values) {
+        expect(large, greaterThan(normal * 1.3));
+      }
+    }
+  });
+
+  testWidgets('without animations, the ship is there at once', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final cubit = await pump(tester, run: runs[OnMap]);
+    final run = runOf(cubit);
+    final column = engine.mapOf(run).nextFrom(run.row + 1, run.column).first;
+    await tester.tap(byName('corsair_voyage_place_${run.row + 1}_$column'));
+    await tester.pump();
+    expect(runOf(cubit).row, run.row + 1);
   });
 
   testWidgets('a fight in the middle goes on, and losses are shown', (
@@ -190,7 +279,7 @@ void main() {
     await tap(tester, 'corsair_voyage_upgrade_${upgrade.id}');
     expect(runOf(cubit).upgrades[id], contains(upgrade.id));
     expect(runOf(cubit).stop, isA<OnMap>());
-    expect(find.text('Sea ${run.sea}'), findsOneWidget);
+    expect(find.textContaining('Sea ${run.sea}: '), findsOneWidget);
   });
 
   testWidgets('a card leaves only after a question', (tester) async {
@@ -204,7 +293,7 @@ void main() {
     await tap(tester, 'corsair_voyage_pick_$id');
     await tap(tester, 'corsair_voyage_confirm_removal');
     expect(runOf(cubit).deck, isNot(contains(id)));
-    expect(find.text('Sea ${run.sea}'), findsOneWidget);
+    expect(find.textContaining('Sea ${run.sea}: '), findsOneWidget);
   });
 
   testWidgets('rest wins back a life, but not a fourth', (tester) async {
@@ -246,7 +335,7 @@ void main() {
       findsOneWidget,
     );
     await tap(tester, 'corsair_voyage_leave');
-    expect(find.text('Sea ${run.sea}'), findsOneWidget);
+    expect(find.textContaining('Sea ${run.sea}: '), findsOneWidget);
   });
 
   testWidgets('a new voyage can start at any time, after a question', (

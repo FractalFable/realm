@@ -1,17 +1,23 @@
-import 'dart:math';
+import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'sea_painting.dart';
 import 'voyage_texts.dart';
 
-/// The map of a sea, from the start at the top to the boss at the bottom.
+/// The map of a sea: islands, the ways between them, and the ship of the player,
+/// which sails to the island that they choose. It goes from the left to the
+/// right, or down where there is no room for that.
 class VoyageMapView extends StatefulWidget {
   /// Creates a [VoyageMapView].
   const VoyageMapView({
     required this.map,
     required this.run,
+    required this.sea,
+    required this.islands,
     required this.onSail,
     super.key,
   });
@@ -22,6 +28,12 @@ class VoyageMapView extends StatefulWidget {
   /// Where the player is.
   final VoyageRun run;
 
+  /// The names of the sea.
+  final VoyageSea sea;
+
+  /// The names of the islands, by row and column.
+  final List<List<String>> islands;
+
   /// Goes to a place in the next row.
   final void Function(int column) onSail;
 
@@ -29,85 +41,94 @@ class VoyageMapView extends StatefulWidget {
   State<VoyageMapView> createState() => _VoyageMapViewState();
 }
 
-class _VoyageMapViewState extends State<VoyageMapView> {
-  static const double _rowHeight = 104;
-  static const double _place = 60;
-
+class _VoyageMapViewState extends State<VoyageMapView>
+    with SingleTickerProviderStateMixin {
   final _next = GlobalKey();
+  late final AnimationController _sailing = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  /// The place in the next row that the ship is on its way to.
+  int? _target;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_next.currentContext case final context?) {
-        Scrollable.ensureVisible(context, alignment: 0.35);
+        Scrollable.ensureVisible(context, alignment: 0.4);
       }
     });
   }
 
   @override
+  void didUpdateWidget(VoyageMapView old) {
+    super.didUpdateWidget(old);
+    // The journey is over, or another tab went somewhere else.
+    if (old.run.row != widget.run.row || old.run.sea != widget.run.sea) {
+      _target = null;
+      _sailing.reset();
+    }
+  }
+
+  @override
+  void dispose() {
+    _sailing.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sailTo(int column) async {
+    if (_target != null) {
+      return;
+    }
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _target = column);
+      await _sailing.forward(from: 0);
+      if (!mounted) {
+        return;
+      }
+    }
+    widget.onSail(column);
+    // It stays here if the player could not go there after all.
+    if (mounted) {
+      setState(() => _target = null);
+      _sailing.reset();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final VoyageMapView(:map, :run, :onSail) = widget;
-    final nextRow = run.row + 1;
-    final open = nextRow < VoyageMap.length
-        ? map.nextFrom(nextRow, run.column)
-        : const <int>[];
+    final VoyageMapView(:map, :run, :sea) = widget;
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 12,
       children: [
         Semantics(
           header: true,
-          child: Text('Sea ${run.sea}', style: context.texts.title),
+          child: Text(
+            'Sea ${run.sea}: ${sea.name}',
+            style: context.texts.title,
+          ),
         ),
         Text(
           run.row < 0
-              ? 'Choose where to go first. The boss waits at the end.'
-              : 'Choose where to go next. The lines show the ways.',
+              ? 'Choose the island to sail to first. The boss waits on the last '
+                    'one.'
+              : 'Choose the island to sail to next. The bright lines show where '
+                    'your ship can go.',
         ),
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: LayoutBuilder(
-              builder: (context, constraints) => CustomPaint(
-                painter: _Ways(
-                  map: map,
-                  row: run.row,
-                  column: run.column,
-                  rowHeight: _rowHeight,
-                  place: _place,
-                  color: context.colors.lineStrong,
-                  openColor: context.colors.brand,
-                ),
-                child: Column(
-                  children: [
-                    for (final (row, places) in map.rows.indexed)
-                      SizedBox(
-                        key: row == nextRow ? _next : null,
-                        height: _rowHeight,
-                        child: Row(
-                          crossAxisAlignment: .start,
-                          children: [
-                            for (final (column, place) in places.indexed)
-                              Expanded(
-                                child: _Place(
-                                  name: 'corsair_voyage_place_${row}_$column',
-                                  place: place,
-                                  size: _place,
-                                  isHere:
-                                      row == run.row && column == run.column,
-                                  isPast: row <= run.row,
-                                  onPressed:
-                                      row == nextRow && open.contains(column)
-                                      ? () => onSail(column)
-                                      : null,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
+        LayoutBuilder(
+          builder: (context, constraints) => Center(
+            child: _sea(
+              context,
+              _SeaChart(
+                map: map,
+                run: run,
+                width: constraints.maxWidth,
+                // What is left of the window below the words.
+                height: MediaQuery.sizeOf(context).height - 236,
+                textScale: MediaQuery.textScalerOf(context).scale(12) / 12,
               ),
             ),
           ),
@@ -115,21 +136,268 @@ class _VoyageMapViewState extends State<VoyageMapView> {
       ],
     );
   }
+
+  Widget _sea(BuildContext context, _SeaChart chart) {
+    final VoyageMapView(:map, :run, :islands) = widget;
+    final colors = SeaColors.of(RealmStyle.of(context).brightness);
+    final nextRow = run.row + 1;
+    final open = nextRow < VoyageMap.length
+        ? map.nextFrom(nextRow, run.column)
+        : const <int>[];
+    final target = _target;
+    final route = target == null
+        ? null
+        : chart.route(nextRow, run.column, target);
+    final ship = CustomPaint(
+      size: .square(chart.shipSize),
+      painter: ShipPainter(light: colors.light),
+    );
+    return SizedBox.fromSize(
+      size: chart.size,
+      child: Stack(
+        clipBehavior: .none,
+        children: [
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                isComplex: true,
+                painter: SeaPainter(
+                  colors: colors,
+                  seed: run.seed + run.sea,
+                  clearance: chart.islandSize * 0.5,
+                  rose: chart.rose,
+                  routes: [
+                    for (final (:row, :from, :to) in chart.links)
+                      (
+                        chart.route(row, from, to),
+                        row == nextRow && from == run.column
+                            ? .open
+                            : chart.wasSailed(row, from, to)
+                            ? .sailed
+                            : .far,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          for (final (row, places) in map.rows.indexed)
+            for (final (column, place) in places.indexed)
+              Positioned.fromRect(
+                rect: chart.slot(row, column),
+                // The ship next to it moves in every frame.
+                child: RepaintBoundary(
+                  child: _Island(
+                    key: row == nextRow && column == open.firstOrNull
+                        ? _next
+                        : null,
+                    name: 'corsair_voyage_place_${row}_$column',
+                    title: islands[row][column],
+                    place: place,
+                    size: chart.islandSize,
+                    width: chart.slot(row, column).width,
+                    seed: run.seed + run.sea * 100 + row * 10 + column,
+                    light: colors.light,
+                    isHere: row == run.row && column == run.column,
+                    isPast:
+                        row < run.row || row == run.row && column != run.column,
+                    onPressed: row == nextRow && open.contains(column)
+                        ? () => unawaited(_sailTo(column))
+                        : null,
+                  ),
+                ),
+              ),
+          AnimatedBuilder(
+            animation: _sailing,
+            child: ship,
+            builder: (context, ship) {
+              final (at, isWestward) = chart.shipAt(
+                route,
+                Curves.easeInOut.transform(_sailing.value),
+              );
+              return Positioned.fromRect(
+                rect: Rect.fromCenter(
+                  center: at,
+                  width: chart.shipSize,
+                  height: chart.shipSize,
+                ),
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: Transform.flip(flipX: isWestward, child: ship),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _Place extends StatelessWidget {
-  const _Place({
+/// Where everything is on the map of a sea.
+class _SeaChart {
+  _SeaChart({
+    required this.map,
+    required this.run,
+    required double width,
+    required double height,
+    required double textScale,
+  }) : isWide = width >= 960 {
+    // Long names need a second line where there is little room for one.
+    _labelHeight = (isWide && textScale < 1.2 ? 44 : 60) * textScale;
+    final length = map.rows.length;
+    if (isWide) {
+      islandSize = 112;
+      // Three islands with their names fit above each other.
+      size = Size(
+        width,
+        math.max(height.clamp(510, 720), 3 * (islandSize + _labelHeight) + 42),
+      );
+      _step = (width - 90) / length;
+    } else {
+      _step = 114 + _labelHeight;
+      size = Size(math.min(width, 620), 96 + _step * length);
+      islandSize = 88;
+    }
+  }
+
+  final VoyageMap map;
+  final VoyageRun run;
+
+  /// Whether the way leads from the left to the right.
+  final bool isWide;
+  late final Size size;
+  late final double islandSize;
+
+  /// From one row to the next.
+  late final double _step;
+
+  double get shipSize => islandSize * 0.6;
+
+  /// Name and kind are below the island.
+  late final double _labelHeight;
+
+  /// In a corner without islands: the start of a sea is always in the middle.
+  Offset get rose => isWide ? const Offset(56, 56) : const Offset(50, 50);
+
+  /// The middle of an island. Without a [column], it is the start of the sea.
+  Offset at(int row, int? column) {
+    if (column == null) {
+      return isWide ? Offset(46, size.height / 2) : Offset(size.width / 2, 48);
+    }
+    final random = math.Random(run.seed + run.sea * 1000 + row * 10 + column);
+    final alone = map.rows[row].length == 1;
+    // A little off the grid, so that it looks like a sea and not like a table.
+    final along = (random.nextDouble() - 0.5) * (isWide ? 22 : 26);
+    final across =
+        (random.nextDouble() - 0.5) *
+        (alone
+            ? 90
+            : isWide
+            ? 34
+            : 8);
+    final place = map.positionOf(row, column);
+    return isWide
+        ? Offset(
+            90 + _step * (row + 0.46) + along,
+            size.height * place + across - _labelHeight / 2,
+          )
+        : Offset(
+            size.width * place + across,
+            96 + _step * (row + 0.36) + along,
+          );
+  }
+
+  /// The room for an island and its name.
+  Rect slot(int row, int column) {
+    final center = at(row, column);
+    final width = isWide
+        ? _step - 6
+        : size.width / map.rows[row].length.clamp(2, 3) - 6;
+    return Rect.fromLTWH(
+      center.dx - width / 2,
+      center.dy - islandSize / 2,
+      width,
+      islandSize + _labelHeight,
+    );
+  }
+
+  /// All ways, to a `row` from the one before.
+  Iterable<({int row, int? from, int to})> get links sync* {
+    for (final (row, places) in map.rows.indexed) {
+      for (var to = 0; to < places.length; to++) {
+        if (row == 0) {
+          yield (row: 0, from: null, to: to);
+          continue;
+        }
+        for (var from = 0; from < map.rows[row - 1].length; from++) {
+          if (map.isLinked(row, from, to)) {
+            yield (row: row, from: from, to: to);
+          }
+        }
+      }
+    }
+  }
+
+  bool wasSailed(int row, int? from, int to) =>
+      row < run.path.length &&
+      run.path[row] == to &&
+      (row == 0 || run.path[row - 1] == from);
+
+  Path route(int row, int? from, int to) =>
+      seaRoute(at(row - 1, from), at(row, to), bendsLeft: (row + to).isEven);
+
+  /// The ship does not stick out of the map.
+  Offset _onMap(Offset ship) =>
+      Offset(math.max(shipSize / 2 + 4, ship.dx), ship.dy);
+
+  /// Where the ship is after a `part` of `route`, and whether it sails to the
+  /// left. In front of an island, it lies at its shore.
+  (Offset, bool) shipAt(Path? route, double part) {
+    final berth = Offset(-islandSize * 0.42, islandSize * 0.3);
+    final column = run.column;
+    if (route == null) {
+      return (
+        _onMap(at(run.row, column) + (column == null ? .zero : berth)),
+        false,
+      );
+    }
+    final metric = route.computeMetrics().single;
+    final tangent = metric.getTangentForOffset(metric.length * part)!;
+    // From one berth to the other.
+    final off = column == null ? berth * part : berth;
+    return (_onMap(tangent.position + off), tangent.vector.dx < -0.2);
+  }
+}
+
+class _Island extends StatelessWidget {
+  const _Island({
     required this.name,
+    required this.title,
     required this.place,
     required this.size,
+    required this.width,
+    required this.seed,
+    required this.light,
     required this.isHere,
     required this.isPast,
     required this.onPressed,
+    super.key,
   });
 
+  /// For tests.
   final String name;
+
+  /// What the island is called.
+  final String title;
   final VoyagePlace place;
   final double size;
+
+  /// How wide the names can be.
+  final double width;
+  final int seed;
+  final Color light;
   final bool isHere;
   final bool isPast;
 
@@ -141,44 +409,67 @@ class _Place extends StatelessWidget {
     final colors = context.colors;
     final (:label, :icon) = placeText(place);
     final isOpen = onPressed != null;
-    final (background, foreground, edge) = switch (place) {
-      _ when isHere => (colors.leafSoft, colors.onLeafSoft, colors.leaf),
-      _ when isOpen => (colors.brand, colors.onBrand, colors.brand),
-      _ when isPast => (colors.ground, colors.inkSoft, colors.line),
-      .boss => (colors.dangerSoft, colors.onDangerSoft, colors.danger),
-      .elite => (colors.emberSoft, colors.onEmberSoft, colors.ember),
-      _ => (colors.surface, colors.ink, colors.lineStrong),
+    final (background, foreground) = switch (place) {
+      _ when isHere => (colors.leafSoft, colors.onLeafSoft),
+      _ when isOpen => (colors.brand, colors.onBrand),
+      .boss when !isPast => (colors.dangerSoft, colors.onDangerSoft),
+      .elite when !isPast => (colors.emberSoft, colors.onEmberSoft),
+      _ => (colors.surface, colors.ink),
     };
+    final titleStyle = context.texts.small.copyWith(
+      color: foreground,
+      fontWeight: .w700,
+      height: 1.15,
+    );
+    final labelStyle = context.texts.tiny.copyWith(color: foreground);
+    final kind = isHere ? 'You are here' : label;
+    // Names break between words only. A word that is too long for its place
+    // makes the whole label a little smaller.
+    final labelWidth = [
+      width,
+      _longestWord(context, title, titleStyle) + 16,
+      _longestWord(context, kind, labelStyle) + 16 + 13 + 4,
+    ].reduce(math.max);
     final content = Column(
-      mainAxisSize: .min,
       children: [
-        Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: Leaf.card,
-            border: Border.all(color: edge, width: isOpen || isHere ? 2 : 1),
-          ),
-          child: Icon(
-            isHere ? RealmIcons.sailboat : icon,
-            color: foreground,
-            size: 28,
+        CustomPaint(
+          size: .square(size),
+          painter: IslandPainter(
+            place: place,
+            seed: seed,
+            light: light,
+            isOpen: isOpen,
+            isFaded: isPast,
           ),
         ),
-        const SizedBox(height: 6),
-        // The names stay on one line, however large the letters are.
-        FittedBox(
-          fit: .scaleDown,
-          // On a ground of their own, because the ways pass behind them.
-          child: ColoredBox(
-            color: colors.ground,
-            child: Padding(
-              padding: const .symmetric(horizontal: 4),
-              child: Text(
-                isHere ? 'You are here' : label,
-                style: context.texts.tiny.copyWith(
-                  color: isOpen ? colors.ink : null,
+        // The names stay in their place, however large the letters are.
+        Expanded(
+          child: FittedBox(
+            fit: .scaleDown,
+            alignment: .topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: labelWidth),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: background,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Padding(
+                  padding: const .symmetric(horizontal: 8, vertical: 3),
+                  child: Column(
+                    mainAxisSize: .min,
+                    children: [
+                      Text(title, textAlign: .center, style: titleStyle),
+                      Row(
+                        mainAxisSize: .min,
+                        spacing: 4,
+                        children: [
+                          Icon(icon, size: 13, color: foreground),
+                          Flexible(child: Text(kind, style: labelStyle)),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -186,84 +477,36 @@ class _Place extends StatelessWidget {
         ),
       ],
     );
-    return Align(
-      alignment: .topCenter,
-      child: Semantics(
-        identifier: name,
-        container: true,
-        explicitChildNodes: !isOpen,
-        child: isOpen
-            ? RealmPressable(
-                key: ValueKey(name),
-                onPressed: onPressed,
-                corners: Leaf.card,
-                child: content,
-              )
-            : KeyedSubtree(key: ValueKey(name), child: content),
+    return Semantics(
+      identifier: name,
+      container: true,
+      explicitChildNodes: !isOpen,
+      child: isOpen
+          ? RealmPressable(
+              key: ValueKey(name),
+              onPressed: onPressed,
+              corners: BorderRadius.circular(16),
+              child: content,
+            )
+          : KeyedSubtree(key: ValueKey(name), child: content),
+    );
+  }
+
+  static double _longestWord(
+    BuildContext context,
+    String text,
+    TextStyle style,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
       ),
-    );
+      textDirection: .ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.minIntrinsicWidth.ceilToDouble();
+    painter.dispose();
+    return width;
   }
-}
-
-/// Draws the lines between the places.
-class _Ways extends CustomPainter {
-  const _Ways({
-    required this.map,
-    required this.row,
-    required this.column,
-    required this.rowHeight,
-    required this.place,
-    required this.color,
-    required this.openColor,
-  });
-
-  final VoyageMap map;
-  final int row;
-  final int? column;
-  final double rowHeight;
-  final double place;
-  final Color color;
-  final Color openColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    Offset center(int row, int column) => Offset(
-      map.positionOf(row, column) * size.width,
-      row * rowHeight + place / 2,
-    );
-    for (var to = 1; to < map.rows.length; to++) {
-      for (var start = 0; start < map.rows[to - 1].length; start++) {
-        for (var end = 0; end < map.rows[to].length; end++) {
-          if (!map.isLinked(to, start, end)) {
-            continue;
-          }
-          final isOpen = to == row + 1 && start == column;
-          final paint = Paint()
-            ..color = isOpen ? openColor : color
-            ..strokeWidth = isOpen ? 3 : 1.5
-            ..strokeCap = .round;
-          final from = center(to - 1, start);
-          final way = center(to, end) - from;
-          // Dashes, which start and end outside of the places.
-          final length = way.distance;
-          final step = way / length;
-          for (var at = place * 0.8; at < length - place * 0.6; at += 10) {
-            canvas.drawLine(
-              from + step * at,
-              from + step * min(at + 5, length - place * 0.6),
-              paint,
-            );
-          }
-        }
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Ways old) =>
-      old.map != map ||
-      old.row != row ||
-      old.column != column ||
-      old.color != color ||
-      old.openColor != openColor;
 }

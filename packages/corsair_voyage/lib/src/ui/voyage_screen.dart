@@ -51,7 +51,7 @@ class VoyageScreen extends StatelessWidget {
         ),
         final VoyageChoosing state => _Scroll(
           name: 'start',
-          hasCards: true,
+          maxWidth: cardPageWidth,
           child: VoyageStartView(
             cubit: cubit,
             state: state,
@@ -78,9 +78,10 @@ class VoyageScreen extends StatelessWidget {
             Expanded(
               child: _Scroll(
                 name: '${run.sea}/${run.row}/${run.stop.runtimeType}',
-                hasCards: switch (run.stop) {
-                  AtReward() || AtMarket() || AfterEncounter() => true,
-                  _ => false,
+                maxWidth: switch (run.stop) {
+                  OnMap() => _mapWidth,
+                  AtReward() || AtMarket() || AfterEncounter() => cardPageWidth,
+                  _ => _textWidth,
                 },
                 child: _stop(cubit, run),
               ),
@@ -95,6 +96,8 @@ class VoyageScreen extends StatelessWidget {
     OnMap() => VoyageMapView(
       map: cubit.engine.mapOf(run),
       run: run,
+      sea: cubit.engine.seaOf(run),
+      islands: cubit.engine.islandsOf(run),
       onSail: (column) => cubit.act((run) => cubit.engine.sail(run, column)),
     ),
     BeforeFight() => VoyageFightView(
@@ -143,18 +146,22 @@ class VoyageScreen extends StatelessWidget {
   };
 }
 
+/// How wide the map and pages without cards are.
+const double _mapWidth = 1600;
+const double _textWidth = 760;
+
 /// Starts at the top again for every stop.
 class _Scroll extends StatelessWidget {
   const _Scroll({
     required this.name,
+    required this.maxWidth,
     required this.child,
-    this.hasCards = false,
   });
 
   final String name;
 
-  /// Whether it gets all the width it can use.
-  final bool hasCards;
+  /// How much it can use, even if the window is wider.
+  final double maxWidth;
   final Widget child;
 
   @override
@@ -163,7 +170,7 @@ class _Scroll extends StatelessWidget {
     padding: const .all(16),
     child: Center(
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: hasCards ? cardPageWidth : 760),
+        constraints: BoxConstraints(maxWidth: maxWidth),
         child: RealmSelectionArea(child: child),
       ),
     ),

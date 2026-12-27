@@ -257,7 +257,8 @@ class IslandPainter extends CustomPainter {
     // Everything below is in a square from -1 to 1.
     canvas
       ..saveLayer(
-        Rect.fromCircle(center: size.center(.zero), radius: size.longestSide),
+        // Flags, beams of light, and the glow go a little beyond the edges.
+        (Offset.zero & size).inflate(size.shortestSide * 0.2),
         Paint()
           ..colorFilter = ColorFilter.mode(light, .modulate)
           ..color = Color.fromRGBO(0, 0, 0, isFaded ? 0.55 : 1),
