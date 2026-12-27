@@ -37,11 +37,14 @@ class const CardArt({
 
   /// Draws the artwork instead of the builder of the [CardArtScope].
   final CardArtBuilder? builder,
+
+  /// Shown where there is no picture, instead of a drawn one.
+  final Widget? fallback,
   super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final fallback = CardFallbackArt(card: card);
+    final fallback = this.fallback ?? CardFallbackArt(card: card);
     final builder = this.builder ?? CardArtScope.maybeOf(context);
     return builder?.call(context, card, fallback) ?? fallback;
   }

@@ -7,8 +7,8 @@
   - `LocalMatchStore`, `SavedLocalMatch`, `MatchLogStore`
   - `TableMode`, `TableState`, `TableIdle`, `TableConnecting`, `TableActive`, `TableError`, `ProjectedGameStateMetrics`
   - `TableCubit`
-  - `GameTableScreen`, `BoardCardTile`, `CardBackTile`, `cardColorAccent`, `cardKeywordLabel`
-  - `showCardInspectorDialog`, `showActionLogSheet`, `ActionLogSheet`, `ActionLogFilter`, `showReportProblemDialog`, `showTrashViewerDialog`, `showReplaceCharacterDialog`, `confirmConcedeDialog`
+  - `GameTableScreen`, `BoardCardTile`, `CardBackTile`, `cardWidthFor`, `cardColorAccent`, `cardKeywordLabel`
+  - `showCardInspectorDialog`, `showActionLogSheet`, `ActionLogSheet`, `ActionLogFilter`, `showReportProblemDialog`, `showTrashViewerDialog`, `confirmConcedeDialog`
 - **Commands**: `dart format packages/corsair_table`, `dart analyze --fatal-infos packages/corsair_table`, `(cd packages/corsair_table && flutter test --reporter=failures-only)`.
 - **Invariants**:
   - Zero copyrighted or trademarked franchise names, card codes, images, or resource names; always display the words of `catalog.words` (such as `energy`, `character`, `life`), and what `catalog.rules` allows.

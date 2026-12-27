@@ -540,7 +540,7 @@ void main() {
     );
 
     testWidgets(
-      'shows blocker power and granted blockers, dispatches block, and suppresses on Evasive',
+      'a tap on a Blocker blocks, and nobody can block an Evasive attacker',
       (tester) async {
         final repo = FakeMatchSessionRepository();
         addTearDown(repo.dispose);
@@ -610,24 +610,15 @@ void main() {
         await pumpTable(tester, cubit);
 
         expect(_key('corsair_battle_lethal_badge'), findsNothing);
-        expect(
-          find.descendant(
-            of: _key('corsair_block_p1_blocker'),
-            matching: find.text(
-              'Block: Shielded Cutlass (EX01-010), 2000 power',
-            ),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: _key('corsair_block_p1_granted'),
-            matching: find.text('Block: Dusk Reaver (EX01-061), 6000 power'),
-          ),
-          findsOneWidget,
-        );
+        BoardCardTile tile(String id) =>
+            tester.widget(_key('corsair_card_$id'));
+        for (final id in ['p1_blocker', 'p1_granted']) {
+          expect(tile(id).highlighted, isTrue);
+          expect(tile(id).cue, CardCue.block);
+        }
+        expect(tile(p1Board.leader.instanceId).highlighted, isFalse);
 
-        await tapKey(tester, 'corsair_block_p1_granted');
+        await tapKey(tester, 'corsair_card_p1_granted');
         expect(repo.sentMessages, hasLength(1));
         final sent = repo.sentMessages.single as SubmitMatchActionMessage;
         expect(
@@ -639,7 +630,7 @@ void main() {
           ),
         );
 
-        // Evasive attacker suppresses all blocker buttons while keeping No Block.
+        // Nobody can block an Evasive attacker.
         repo.emit(
           MatchSnapshotMessage(
             state: blockState(
@@ -659,8 +650,8 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(_key('corsair_block_p1_blocker'), findsNothing);
-        expect(_key('corsair_block_p1_granted'), findsNothing);
+        expect(tile('p1_blocker').highlighted, isFalse);
+        expect(tile('p1_granted').highlighted, isFalse);
         expect(_key('corsair_no_block'), findsOneWidget);
       },
     );

@@ -1,0 +1,340 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+Finder _key(String name) => find.byKey(ValueKey(name));
+
+void main() {
+  final catalog = buildStarterCatalog();
+  final start = GameEngine(catalog)
+      .createMatch(
+        matchId: 'picker',
+        p1Deck: buildStarterDeck(.red),
+        p2Deck: buildStarterDeck(.blue),
+        seed: 5,
+      )
+      .valueOrNull!;
+  final leader = start.p1.leader.instanceId;
+  late FakeMatchSessionRepository repo;
+
+  Future<void> show(
+    WidgetTester tester,
+    GameState state, {
+    Size size = const Size(1280, 800),
+    Brightness brightness = .light,
+    int seed = 0xFF00695C,
+  }) async {
+    repo = FakeMatchSessionRepository();
+    addTearDown(repo.dispose);
+    final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+    addTearDown(cubit.close);
+    await cubit.joinOnlineMatch(matchId: 'picker');
+    repo.emit(
+      MatchSnapshotMessage(
+        state: projectGameState(state, .p1),
+        p1Handle: 'Alpha',
+        p2Handle: 'Beta',
+      ),
+    );
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: BlocProvider.value(value: cubit, child: const GameTableScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  }
+
+  Future<void> tap(WidgetTester tester, String key) async {
+    await tester.tap(_key(key));
+    await tester.pumpAndSettle();
+  }
+
+  GameAction sent() =>
+      repo.sentMessages.whereType<SubmitMatchActionMessage>().single.action;
+  bool canConfirm(WidgetTester tester) =>
+      tester.widget<RealmButton>(_key('corsair_pick_confirm')).onPressed !=
+      null;
+
+  final revealed = start.p1.deck.take(5).toList();
+  final search = start.copyWith(
+    pendingPrompt: SelectFromRevealedPrompt(
+      player: .p1,
+      sourceInstanceId: leader,
+      revealedCards: revealed,
+      eligibleInstanceIds: [revealed[1].instanceId, revealed[3].instanceId],
+    ),
+  );
+
+  testWidgets('a tap on a card reads it, and only a button takes it', (
+    tester,
+  ) async {
+    await show(tester, search);
+    await tap(tester, 'corsair_pick_${revealed[0].instanceId}');
+    final first = catalog.require(revealed[0].cardId);
+    expect(find.textContaining(first.nameWithId), findsOneWidget);
+    expect(canConfirm(tester), isFalse);
+
+    await tap(tester, 'corsair_pick_${revealed[1].instanceId}');
+    // Another card takes the place of the first one.
+    await tap(tester, 'corsair_pick_${revealed[3].instanceId}');
+    expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
+    await tap(tester, 'corsair_pick_confirm');
+    expect(
+      sent(),
+      isA<SelectRevealedCardAction>().having(
+        (a) => a.chosenInstanceId,
+        'chosen',
+        revealed[3].instanceId,
+      ),
+    );
+  });
+
+  testWidgets('the cards can be put aside to look at the table', (
+    tester,
+  ) async {
+    await show(tester, search);
+    expect(_key('corsair_card_$leader').hitTestable(), findsNothing);
+    await tap(tester, 'corsair_panel_toggle');
+    expect(_key('corsair_card_$leader').hitTestable(), findsOneWidget);
+    expect(_key('corsair_card_panel'), findsNothing);
+    await tap(tester, 'corsair_panel_toggle');
+    await tap(tester, 'corsair_take_none');
+    expect(
+      sent(),
+      isA<SelectRevealedCardAction>().having(
+        (a) => a.chosenInstanceId,
+        'chosen',
+        isNull,
+      ),
+    );
+  });
+
+  testWidgets('cards of the trash are chosen from a panel', (tester) async {
+    final trash = start.p1.deck.take(3).toList();
+    await show(
+      tester,
+      start
+          .withBoard(.p1, start.p1.copyWith(trash: trash))
+          .copyWith(
+            pendingPrompt: SelectTargetsPrompt(
+              player: .p1,
+              sourceInstanceId: leader,
+              abilityId: 'a',
+              candidateInstanceIds: [for (final c in trash) c.instanceId],
+              minTargets: 0,
+              maxTargets: 2,
+              pendingEffect: const MoveCardsEffect(
+                target: TargetFilter(owner: .self, zone: .trash),
+                to: .hand,
+                maxTargets: 2,
+              ),
+            ),
+          ),
+    );
+    expect(find.text('Back to the hand'), findsWidgets);
+    for (final card in trash) {
+      await tap(tester, 'corsair_pick_${card.instanceId}');
+    }
+    expect(find.text('2 / 2'), findsOneWidget);
+    // The numbers show the order, which counts for cards put into a deck.
+    for (final (place, card) in trash.take(2).indexed) {
+      expect(
+        find.descendant(
+          of: find.descendant(
+            of: _key('corsair_pick_${card.instanceId}'),
+            matching: _key('corsair_tile_cue'),
+          ),
+          matching: find.text('${place + 1}'),
+        ),
+        findsOneWidget,
+      );
+    }
+    await tap(tester, 'corsair_pick_confirm');
+    expect(
+      sent(),
+      isA<SelectTargetsAction>().having((a) => a.targetInstanceIds, 'ids', [
+        trash[0].instanceId,
+        trash[1].instanceId,
+      ]),
+    );
+  });
+
+  final characters = [
+    for (final card in start.p1.deck)
+      if (catalog.require(card.cardId).type == .character) card,
+  ];
+  final played = characters[5];
+  final fullBoard = start
+      .withBoard(
+        .p1,
+        start.p1.copyWith(
+          characters: characters.take(5).toList(),
+          hand: [played],
+          activeEnergy: 10,
+          energyDeck: 0,
+        ),
+      )
+      .copyWith(
+        clearPrompt: true,
+        phase: .main,
+        activePlayer: .p1,
+        turnNumber: 5,
+      );
+
+  for (final size in const [Size(1280, 800), Size(390, 780), Size(844, 390)]) {
+    testWidgets('on a full board, a tap on a Character makes room at $size', (
+      tester,
+    ) async {
+      await show(tester, fullBoard, size: size);
+      await tap(tester, 'corsair_hand_${played.instanceId}');
+      // The second tap plays it.
+      await tap(tester, 'corsair_hand_${played.instanceId}');
+      expect(_key('corsair_room_banner'), findsOneWidget);
+      // Nothing lies over the Characters.
+      expect(_key('corsair_selection_tray'), findsNothing);
+      await tap(tester, 'corsair_cancel_room');
+      expect(_key('corsair_room_banner'), findsNothing);
+
+      await tap(tester, 'corsair_hand_${played.instanceId}');
+      await tap(tester, 'corsair_play_card');
+      // The Leader cannot go.
+      await tester.ensureVisible(_key('corsair_card_$leader'));
+      await tap(tester, 'corsair_card_$leader');
+      expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
+      final leaving = characters[2].instanceId;
+      await tester.ensureVisible(_key('corsair_card_$leaving'));
+      await tap(tester, 'corsair_card_$leaving');
+      expect(
+        sent(),
+        isA<PlayCardAction>()
+            .having((a) => a.handInstanceId, 'card', played.instanceId)
+            .having((a) => a.trashCharacterInstanceId, 'room', leaving),
+      );
+    });
+  }
+
+  testWidgets('who does something else no longer makes room', (tester) async {
+    await show(tester, fullBoard);
+    await tap(tester, 'corsair_hand_${played.instanceId}');
+    await tap(tester, 'corsair_play_card');
+    await tap(tester, 'corsair_attach_energy');
+    expect(_key('corsair_room_banner'), findsNothing);
+    await tap(tester, 'corsair_card_${characters[2].instanceId}');
+    expect(sent(), isA<AttachEnergyAction>());
+  });
+
+  testWidgets('a card of the hand that is only read can be let go', (
+    tester,
+  ) async {
+    await show(tester, fullBoard, size: const Size(390, 780));
+    await tap(tester, 'corsair_hand_${played.instanceId}');
+    expect(_key('corsair_selection_tray'), findsOneWidget);
+    await tap(tester, 'corsair_close_tray');
+    expect(_key('corsair_selection_tray'), findsNothing);
+    expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
+  });
+
+  testWidgets('cards from two places are all chosen in the panel', (
+    tester,
+  ) async {
+    final inHand = start.p1.deck[1];
+    final inTrash = start.p1.deck.first;
+    await show(
+      tester,
+      start
+          .withBoard(.p1, start.p1.copyWith(hand: [inHand], trash: [inTrash]))
+          .copyWith(
+            pendingPrompt: SelectTargetsPrompt(
+              player: .p1,
+              sourceInstanceId: leader,
+              abilityId: 'a',
+              candidateInstanceIds: [inHand.instanceId, inTrash.instanceId],
+              minTargets: 0,
+              maxTargets: 2,
+              pendingEffect: const MoveCardsEffect(
+                target: TargetFilter(owner: .self, zone: .trash),
+                to: .deckBottom,
+                maxTargets: 2,
+              ),
+            ),
+          ),
+    );
+    await tap(tester, 'corsair_pick_${inTrash.instanceId}');
+    await tap(tester, 'corsair_panel_toggle');
+    await tap(tester, 'corsair_hand_${inHand.instanceId}');
+    await tap(tester, 'corsair_panel_toggle');
+    expect(find.text('1 / 2'), findsOneWidget);
+    await tap(tester, 'corsair_pick_${inHand.instanceId}');
+    await tap(tester, 'corsair_pick_confirm');
+    expect(
+      sent(),
+      isA<SelectTargetsAction>().having((a) => a.targetInstanceIds, 'ids', [
+        inTrash.instanceId,
+        inHand.instanceId,
+      ]),
+    );
+  });
+
+  testWidgets('a Life card is shown with what it does', (tester) async {
+    final card = start.p1.deck.first;
+    await show(
+      tester,
+      start.copyWith(
+        pendingPrompt: LifeTriggerPrompt(player: .p1, lifeCard: card),
+      ),
+    );
+    expect(find.text(catalog.require(card.cardId).nameWithId), findsOneWidget);
+    await tap(tester, 'corsair_add_to_hand');
+    expect(
+      sent(),
+      isA<ResolveLifeTriggerAction>().having(
+        (a) => a.activateTrigger,
+        'trigger',
+        isFalse,
+      ),
+    );
+  });
+
+  test('cards get as large as they can', () {
+    // Five in a row on a monitor, and three rows on a phone.
+    expect(cardWidthFor(5, const Size(1900, 760)), 320);
+    expect(cardWidthFor(9, const Size(366, 560)), greaterThan(110));
+    // Too many to fit are not made too small to tell.
+    expect(cardWidthFor(60, const Size(366, 560)), 88);
+  });
+
+  for (final (brightness, seed, size) in const [
+    (Brightness.light, 0xFF6B2D5C, Size(390, 664)),
+    (Brightness.dark, 0xFF1B5E20, Size(844, 390)),
+  ]) {
+    testWidgets('it fits and can be used by all at $size', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await show(
+        tester,
+        search,
+        size: size,
+        brightness: brightness,
+        seed: seed,
+      );
+      for (final card in revealed) {
+        final key = _key('corsair_pick_${card.instanceId}');
+        expect(key.hitTestable(), findsOneWidget);
+      }
+      expect(_key('corsair_take_none').hitTestable(), findsOneWidget);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      semantics.dispose();
+    });
+  }
+}
