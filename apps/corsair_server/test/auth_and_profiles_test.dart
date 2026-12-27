@@ -43,7 +43,11 @@ void main() {
       final config = configRes.valueOrNull!;
       expect(config.registrationMode, RegistrationMode.open);
       expect(config.resourceLabel, 'Surge');
-      expect(config.cardPackUrl, 'https://example.com/starter.json');
+      expect(
+        '${config.toJson()}',
+        isNot(contains('starter.json')),
+        reason: 'the cards are only for players',
+      );
     },
   );
 

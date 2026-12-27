@@ -215,6 +215,17 @@ Future<void> _serve() async {
   );
   if (database == null) {
     stdout.writeln('No DATABASE_URL set: running without a database.');
+    if (cardPack != null) {
+      stdout.writeln(
+        'So there are no accounts, and everyone who can reach this server can '
+        'get your cards.',
+      );
+    }
+  } else if (cardPack != null && config.registrationMode == .open) {
+    stdout.writeln(
+      'Only players can get your cards, but anyone can create an account. Set '
+      'CORSAIR_REGISTRATION_MODE=inviteOnly to choose who can.',
+    );
   }
 
   try {

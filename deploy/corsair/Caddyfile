@@ -43,10 +43,16 @@
 		reverse_proxy corsair_server:8080
 	}
 
-	# Optional operator-hosted static assets (e.g. logo or self-hosted card artwork).
-	handle_path /branding/* {
+	# The files of whoever runs the server, such as their cards and the pictures of
+	# them, are only for players. Browsers send the session only to /api/, so that
+	# is where the files are, and the server says first who may have them.
+	redir /branding/* /api/v1/corsair{uri} 307
+	handle_path /api/v1/corsair/branding/* {
+		forward_auth corsair_server:8080 {
+			uri /api/v1/corsair/branding-access
+		}
 		root /srv/branding
-		header Cache-Control no-cache
+		header Cache-Control "private, no-cache"
 		file_server
 	}
 

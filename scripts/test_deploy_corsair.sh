@@ -73,8 +73,18 @@ player=(node "$root/scripts/play_corsair_match.mjs")
 played="$("${player[@]}" play https://localhost)"
 "${player[@]}" offline https://localhost || fail "the app needs a connection"
 
-cards="$(curl -fksS https://localhost/api/v1/corsair/card-pack)"
-grep -q '"OWN-002"' <<< "$cards" || fail "the owner's cards are missing"
+# The owner's cards and files are only for players.
+session="$kept/session"
+answer() { curl -ksS --location --cookie "$session" --output "$kept/answer" --write-out '%{http_code}' "https://localhost/$1"; }
+for path in api/v1/corsair/card-pack branding/cards.json api/v1/corsair/branding/cards.json; do
+  [[ "$(answer "$path")" == 401 ]] || fail "guests can get /$path"
+done
+curl -fksS --cookie-jar "$session" --output /dev/null --json '{"email": "red@example.com", "password": "seven calm harbors"}' \
+  --header 'Sec-Fetch-Site: same-origin' https://localhost/api/v1/auth/sign-in
+for path in api/v1/corsair/card-pack branding/cards.json; do
+  [[ "$(answer "$path")" == 200 ]] || fail "players cannot get /$path"
+  grep -q '"OWN-002"' "$kept/answer" || fail "the owner's cards are missing in /$path"
+done
 
 # An invite link, as the README says to make one.
 invite="$(docker compose exec -T corsair_server /app/bin/corsair_server invite)"

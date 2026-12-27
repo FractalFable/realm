@@ -1,0 +1,292 @@
+import 'dart:async';
+
+import 'package:corsair_auth_ui/corsair_auth_ui.dart';
+import 'package:corsair_lists/corsair_lists.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+import 'corsair_app.dart';
+
+/// What the server says before the app can open.
+final class CorsairOpening._(
+  final ApiClient _api,
+  final ServerCards? _cards,
+  final AppBranding? _branding,
+) {
+  /// Asks the server through [api], or takes what [storage] has from last time.
+  static Future<CorsairOpening> load(ApiClient api, AppStorage storage) async {
+    final (cards, branding) = await (
+      ServerCards.load(api, storage),
+      loadServerBranding(api, storage),
+    ).wait;
+    return CorsairOpening._(api, cards, branding);
+  }
+}
+
+/// Opens the [CorsairApp].
+///
+/// If the server shows its cards only to players, the sign-in page comes first,
+/// and again after signing out. The app opens anew each time, because a table
+/// that is open cannot change cards.
+class const CorsairStart({
+  required final ClientEndpointConfig config,
+  required final AppStorage storage,
+
+  /// The answers for the first time.
+  required final CorsairOpening opening,
+
+  /// Makes a client for each next time, because the app closes its own.
+  required final ApiClient Function() openApi,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<CorsairStart> createState() => _CorsairStartState();
+}
+
+class _CorsairStartState extends State<CorsairStart>
+    with WidgetsBindingObserver {
+  late ApiClient _api = widget.opening._api;
+  late final AppBranding _branding =
+      widget.opening._branding ?? defaultCorsairBranding();
+
+  /// `null` while the sign-in page is open.
+  CorsairDependencies? _app;
+
+  /// Where the app starts, or `null` for the address of the page.
+  String? _location;
+
+  /// From the invite link that opened the page, until it is used.
+  String? _inviteCode;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _inviteCode = _inviteIn(
+      Uri.tryParse(WidgetsBinding.instance.platformDispatcher.defaultRouteName),
+    );
+    if (widget.opening._cards case final cards?) {
+      _app = _open(cards);
+    }
+  }
+
+  static String? _inviteIn(Uri? address) => switch (address?.pathSegments) {
+    ['invite', final code] => code,
+    _ => null,
+  };
+
+  /// While the sign-in page is open, there is no router that sees an invite
+  /// link, or another address, that somebody opens in the same tab.
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async {
+    if (_app != null) {
+      return false;
+    }
+    setState(() {
+      _inviteCode = _inviteIn(routeInformation.uri);
+      _location = '${routeInformation.uri}';
+    });
+    return true;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_app == null) {
+      _api.close();
+    }
+    super.dispose();
+  }
+
+  CorsairDependencies _open(ServerCards cards) => CorsairDependencies.live(
+    widget.config,
+    api: _api,
+    cards: cards,
+    storage: widget.storage,
+    branding: _branding,
+    onSignedOut: cards.isOnlyForPlayers ? _signedOut : null,
+  );
+
+  void _signedOut() {
+    ServerCards.forget(widget.storage);
+    if (mounted) {
+      setState(() {
+        _app = null;
+        _api = widget.openApi();
+        _location = CorsairRoutes.lobby;
+        _inviteCode = null;
+      });
+    }
+  }
+
+  /// Opens the app. Returns whether the server has said which cards it has.
+  Future<bool> _signedIn() async {
+    final cards = await ServerCards.load(_api, widget.storage);
+    if (!mounted) {
+      return true;
+    }
+    if (cards == null) {
+      // The browser did not keep the session. The page starts over.
+      _api.close();
+      setState(() => _api = widget.openApi());
+      return true;
+    }
+    if (!cards.isKnown) {
+      return false;
+    }
+    setState(() {
+      if (_inviteCode != null) {
+        _location = CorsairRoutes.profile;
+        _inviteCode = null;
+      }
+      _app = _open(cards);
+    });
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_app) {
+    final app? => CorsairApp(
+      key: ObjectKey(app),
+      dependencies: app,
+      initialLocation: _location,
+    ),
+    null => _SignInFirst(
+      key: ObjectKey(_api),
+      api: _api,
+      storage: widget.storage,
+      branding: _branding,
+      inviteCode: _inviteCode,
+      onSignedIn: _signedIn,
+    ),
+  };
+}
+
+class const _SignInFirst({
+  required final ApiClient api,
+  required final AppStorage storage,
+  required final AppBranding branding,
+  required final String? inviteCode,
+
+  /// Returns whether it worked.
+  required final Future<bool> Function() onSignedIn,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<_SignInFirst> createState() => _SignInFirstState();
+}
+
+class _SignInFirstState extends State<_SignInFirst> {
+  /// Whether the cards did not come after signing in.
+  bool _hasFailed = false;
+
+  late final _auth = PlayerAuthCubit(
+    OfflineFallbackAuthRepository.keeping(
+      widget.storage,
+      remote: ApiPlayerAuthRepository(widget.api),
+      accountDecks: AccountDeckCopy(widget.storage),
+      cardLists: SyncedCardListRepository(
+        remote: ApiCardLists(widget.api),
+        storage: widget.storage,
+        accountId: () => null,
+      ),
+    ),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_auth.bootstrap());
+  }
+
+  Future<void> _open() async {
+    setState(() => _hasFailed = false);
+    final hasOpened = await widget.onSignedIn();
+    if (mounted && !hasOpened) {
+      setState(() => _hasFailed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_auth.close());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocProvider.value(
+    value: _auth,
+    child: RealmApp.still(
+      title: widget.branding.name,
+      branding: widget.branding,
+      // For the text fields. It leaves the address of the page alone, which the
+      // app opens afterwards. It gets its page anew when that changes.
+      still: Navigator(
+        pages: [
+          _StillPage(
+            child: RealmPage(
+              child: BlocConsumer<PlayerAuthCubit, PlayerAuthState>(
+                listenWhen: (_, state) => state is PlayerAuthSignedIn,
+                listener: (_, _) => unawaited(_open()),
+                builder: (_, state) => switch (state) {
+                  PlayerAuthSignedOut() => CorsairSignInScreen(
+                    key: ValueKey(widget.inviteCode),
+                    title: widget.branding.name,
+                    inviteCode: widget.inviteCode,
+                  ),
+                  _ when _hasFailed => _NoCards(onRetry: _open),
+                  _ => const Center(
+                    child: RealmSpinner(
+                      key: ValueKey('corsair_start_loading'),
+                      semanticsLabel: 'Opening the game',
+                    ),
+                  ),
+                },
+              ),
+            ),
+          ),
+        ],
+        onDidRemovePage: (_) {},
+      ),
+    ),
+  );
+}
+
+class const _StillPage({required final Widget child}) extends Page<void> {
+  @override
+  Route<void> createRoute(BuildContext context) => PageRouteBuilder(
+    settings: this,
+    pageBuilder: (context, _, _) =>
+        (ModalRoute.settingsOf(context)! as _StillPage).child,
+  );
+}
+
+class const _NoCards({required final VoidCallback onRetry})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const .all(24),
+      child: Column(
+        mainAxisSize: .min,
+        spacing: 16,
+        children: [
+          const Text(
+            'The cards did not arrive. Check your connection.',
+            textAlign: .center,
+          ),
+          RealmButton(
+            key: const ValueKey('corsair_start_retry'),
+            onPressed: onRetry,
+            child: const Text('Try again'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
