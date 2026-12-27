@@ -2797,7 +2797,7 @@ class const SoloBot(
         );
   }
 
-  /// Whether [action] can't hit, and no ability of [seat] is about an attack.
+  /// Whether [action] can't hit, and no ability of [seat] is about this attack.
   bool _isVoidAttack(
     GameState state,
     PlayerSeat seat,
@@ -2809,16 +2809,46 @@ class const SoloBot(
     if (lead >= (catalog.rules.tieHits ? 0 : 1)) {
       return false;
     }
+    final attacker = action.attackerInstanceId;
+    bool isAbout(CardInstance card, CardAbility ability) {
+      if (card.attachedEnergy < ability.energyRequired ||
+          ability.oncePerTurn &&
+              card.usedOncePerTurnAbilityIds.contains(ability.id)) {
+        return false;
+      }
+      return switch (ability.watch) {
+        null => card.instanceId == attacker,
+        // The other triggers can be about the card under attack.
+        final watch
+            when const {
+              AbilityTrigger.whenAttacking,
+              AbilityTrigger.onRested,
+            }.containsAll({ability.trigger, ?ability.orTrigger}) =>
+          state
+              .findTargets(
+                seat,
+                watch,
+                catalog,
+                sourceInstanceId: card.instanceId,
+              )
+              .contains(attacker),
+        _ => true,
+      };
+    }
+
     final board = state.boardOf(seat);
     return ![board.leader, ...board.characters, ?board.stage].any(
-      (card) => catalog
-          .require(card.cardId)
-          .abilities
-          .any(
-            (ability) =>
-                _onAttack.contains(ability.trigger) ||
-                _onAttack.contains(ability.orTrigger),
-          ),
+      (card) =>
+          !state.hasKeyword(card, .silenced, catalog) &&
+          catalog
+              .require(card.cardId)
+              .abilities
+              .any(
+                (ability) =>
+                    (_onAttack.contains(ability.trigger) ||
+                        _onAttack.contains(ability.orTrigger)) &&
+                    isAbout(card, ability),
+              ),
     );
   }
 

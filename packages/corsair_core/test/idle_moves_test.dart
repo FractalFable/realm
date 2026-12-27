@@ -94,6 +94,18 @@ final _pack = CardPackManifest.fromJson({
         {'trigger': 'whenAttacking', 'effects': _draw},
       ],
     ),
+    _card(
+      'CHARGED',
+      does: [
+        {'trigger': 'whenAttacking', 'energyRequired': 1, 'effects': _draw},
+      ],
+    ),
+    _card(
+      'CONDUCTOR',
+      does: [
+        {'trigger': 'whenAttacking', 'watch': _own, 'effects': _draw},
+      ],
+    ),
     _card('PLAIN'),
     _card('GIANT', more: {'power': 9000}),
     for (final (id, power) in [('WALL', 6000), ('FENCE', 5000)])
@@ -250,6 +262,18 @@ void main() {
 
     test('is made for an ability', () {
       expect(attackers(_state(field: ['DRUMMER'])), contains('DRUMMER'));
+    });
+
+    test('is not made for the ability of another card', () {
+      final state = _state(field: ['DRUMMER', 'PLAIN', 'CHARGED']);
+      expect(attackers(state), {'p1_leader', 'DRUMMER'});
+    });
+
+    test('is made for an ability about the attacks of others', () {
+      expect(
+        attackers(_state(field: ['CONDUCTOR', 'PLAIN'])),
+        containsAll(['CONDUCTOR', 'PLAIN']),
+      );
     });
 
     test('is not made by the easiest bot, whatever its luck', () {

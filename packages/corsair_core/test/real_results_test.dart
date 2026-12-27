@@ -92,23 +92,26 @@ void main() {
     expect(merged.manifest.bot!.now, PlanningWeights.blank.now);
     expect(merged.manifest.results!.source, 'Counted by hand.');
 
-    SimulatedMatch play(CardCatalog catalog, [PlanningWeights? weights]) =>
+    // How long a match takes can be the same by chance, but not three times.
+    List<int> play(CardCatalog catalog, [PlanningWeights? weights]) => [
+      for (final seed in [3, 4, 5])
         simulateMatch(
           catalog,
           first: red,
           second: blue,
-          seed: 3,
+          seed: seed,
           difficulty: .planning,
           effort: const PlanningEffort(guesses: 1, moves: 4),
           firstWeights: weights,
           secondWeights: weights,
-        );
+        ).turns,
+    ];
     final usual = play(CardCatalog.fromManifest(base));
     final fromPack = play(CardCatalog.fromManifest(pack));
-    expect(fromPack.turns, isNot(usual.turns));
+    expect(fromPack, isNot(usual));
     expect(
-      fromPack.turns,
-      play(CardCatalog.fromManifest(base), PlanningWeights.blank).turns,
+      fromPack,
+      play(CardCatalog.fromManifest(base), PlanningWeights.blank),
     );
   });
 }
