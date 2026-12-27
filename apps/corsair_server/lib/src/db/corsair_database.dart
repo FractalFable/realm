@@ -158,9 +158,12 @@ final class CorsairDatabase._(
 
   late final RoomRepository _roomRepository = RoomRepository(_pool);
 
+  /// Every match with its actions.
+  late final MatchRepository matchRepository = MatchRepository(_pool);
+
   /// Authoritative match state, persistence, and deterministic replays.
   late final MatchService matches = MatchService(
-    MatchRepository(_pool),
+    matchRepository,
     profiles,
     _catalog,
     packVersion: _packVersion,

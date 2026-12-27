@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:meta/meta.dart';
@@ -202,6 +204,102 @@ ORDER BY seq ASC'''),
           ),
         ),
     ];
+  }
+
+  /// The private log of a match, played again with [catalog], with the hidden
+  /// cards of both players. `null` if there is no such match.
+  ///
+  /// Only for whoever runs the server. A match from before a change of the cards
+  /// or rules may go another way now, which its problems then say. [packVersion]
+  /// is that of [catalog].
+  Future<MatchRecord?> loadLog(
+    String matchId,
+    CardCatalog catalog, {
+    required String packVersion,
+  }) async {
+    final match = await findById(matchId);
+    if (match == null) {
+      return null;
+    }
+    final handles = await _pool.execute(
+      Sql.named('''
+SELECT p1.handle, p2.handle
+FROM matches m
+LEFT JOIN player_profiles p1 ON p1.account_id = m.p1_account_id
+LEFT JOIN player_profiles p2 ON p2.account_id = m.p2_account_id
+WHERE m.id = @id:uuid'''),
+      parameters: {'id': matchId},
+    );
+    final times = await _pool.execute(
+      Sql.named('''
+SELECT created_at FROM match_actions
+WHERE match_id = @id:uuid
+ORDER BY seq ASC'''),
+      parameters: {'id': matchId},
+    );
+    final record = ReplayRecord(
+      matchId: match.id,
+      packVersion: match.packVersion,
+      seed: match.seed,
+      p1Deck: match.p1Deck,
+      p2Deck: match.p2Deck,
+      actions: await loadActions(matchId),
+    );
+    final recorder = MatchRecorder.replay(catalog, record);
+    final isComplete = recorder?.steps.length == record.actions.length + 1;
+    final result = match.status == 'active'
+        ? null
+        : MatchResult(
+            winner: match.winnerSeat,
+            reason: match.endReason,
+            turns: isComplete ? recorder!.state.turnNumber : 0,
+          );
+    MatchProblem changed(String text) => MatchProblem(
+      step: math.max(0, (recorder?.steps.length ?? 0) - 1),
+      kind: .changed,
+      text: text,
+    );
+    final startedAt = match.startedAt.millisecondsSinceEpoch;
+    int at(int step) => step == 0 || step > times.length
+        ? 0
+        : (times[step - 1][0]! as DateTime).millisecondsSinceEpoch - startedAt;
+    return MatchRecord(
+      id: match.id,
+      mode: match.mode,
+      p1Handle: handles.single[0] as String? ?? 'Player 1',
+      p2Handle: handles.single[1] as String? ?? 'Player 2',
+      startedAt: startedAt,
+      cards: cardsChecksum(catalog, [match.p1Deck, match.p2Deck]),
+      record: record,
+      steps: [
+        for (final (i, step) in (recorder?.steps ?? const []).indexed)
+          MatchStep(at: at(i), check: step.check, log: step.log),
+      ],
+      problems: [
+        ...?recorder?.problems,
+        if (match.packVersion != packVersion)
+          changed(
+            'Played with version ${match.packVersion} of the cards, and this '
+            'log was made with version $packVersion.',
+          ),
+        if (recorder == null)
+          changed('The match cannot begin with the cards of today.')
+        else if (isComplete && !(result?.fits(recorder.state) ?? true))
+          changed(
+            'The match ended with ${match.winnerSeat?.name ?? 'nobody'} as the '
+            'winner, but not when it is played again.',
+          ),
+      ],
+      result: result,
+    );
+  }
+
+  /// The IDs of all matches, from the oldest to the newest.
+  Future<List<String>> listIds() async {
+    final rows = await _pool.execute(
+      'SELECT id::text FROM matches ORDER BY started_at, id',
+    );
+    return [for (final row in rows) row[0]! as String];
   }
 
   /// Persists one authoritative action row.
