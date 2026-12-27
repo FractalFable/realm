@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 import '../card_catalog.dart';
 import '../deck.dart';
 import 'card_upgrade.dart';
+import 'default_voyage.dart';
 import 'voyage_json.dart';
 
 /// Which cards of a deck a [Treasure] improves.
@@ -303,6 +304,13 @@ class EncounterChoice {
 
   /// Random cards that leave the deck, with all their copies.
   final int lostCards;
+
+  /// Whether it costs nothing, so that everybody can choose it.
+  bool get isFree => gold >= 0 && lives >= 0 && lostCards == 0;
+
+  /// Whether the player gets anything.
+  bool get promises =>
+      gold > 0 || lives > 0 || treasures + customCards + cards + upgrades > 0;
 }
 
 /// A little story with a choice.
@@ -322,7 +330,13 @@ class const VoyageEncounter({
       for (final (index, choice) in read.objects('choices').indexed)
         EncounterChoice.fromJson(choice, '$where.choices[$index]'),
     ];
-    if (!choices.any((choice) => choice.gold >= 0 && choice.lives >= 0)) {
+    // One that costs a card for something may not be possible, if there is
+    // nothing left to give.
+    if (!choices.any(
+      (choice) =>
+          choice.isFree ||
+          (choice.gold >= 0 && choice.lives >= 0 && !choice.promises),
+    )) {
       throw FormatException('$where: one choice has to be free');
     }
     return VoyageEncounter(
@@ -455,7 +469,13 @@ class VoyageContent {
   String? problemWith(CardCatalog catalog) {
     final treasureIds = {for (final treasure in treasures) treasure.id};
     final standardIds = {for (final upgrade in standardUpgrades) upgrade.id};
-    final takenIds = {...treasureIds, ...standardIds};
+    final takenIds = {
+      ...treasureIds,
+      ...standardIds,
+      // They stand in for those that a pack leaves out.
+      if (treasures.isEmpty)
+        for (final treasure in defaultTreasures) treasure.id,
+    };
     final custom = {for (final card in cards) card.id: card};
     bool isLeader(String id) => catalog[id]?.type == .leader;
     for (final id in pool) {
