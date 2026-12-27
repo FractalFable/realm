@@ -34,8 +34,8 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
   - `invite list`, in place of `invite`, shows the links that nobody has used yet: the ID that was printed in front of the link, when it was made, and until when it works. The links themselves are not kept, so they cannot be shown again.
   - `invite cancel <ID>` stops a link from working. The whole link does in place of the ID, and `invite cancel all` stops every one. Accounts that were made with a link stay.
 - **`CORSAIR_CARD_PACK_URL`**: optional address of a JSON file with your own cards. See [Your own cards](#your-own-cards).
-- **External card artwork CDN & CSP**: by default, [`Caddyfile`](Caddyfile) enforces a strict `Content-Security-Policy` that allows only same-origin resources (`'self'`) and same-origin WebSockets (`wss://{$DOMAIN}`). You have two ways to serve custom card artwork or branding:
-  1. **Self-hosted (recommended, no CSP change)**: place files in `branding/`, run `chmod -R a+rX branding`, and point your pack's `imageBaseUrl` or logo at `https://<DOMAIN>/branding/`.
+- **External card artwork CDN & CSP**: by default, [`Caddyfile`](Caddyfile) enforces a strict `Content-Security-Policy` that allows only same-origin resources (`'self'`) and same-origin WebSockets (`wss://{$DOMAIN}`). You have two ways to serve custom card artwork:
+  1. **Self-hosted (recommended, no CSP change)**: place files in `branding/`, run `chmod -R a+rX branding`, and point your pack's `imageBaseUrl` at `https://<DOMAIN>/branding/`. Only players who are signed in can open what is in there.
   2. **External artwork host**: if `CORSAIR_CARD_PACK_URL` references card images on a separate HTTPS CDN (for example `https://cards.example.com`), use a `Caddyfile` of your own. Updates leave it alone, so after each update, run the first command again and compare the two.
      ```bash
      docker run --rm "$(docker compose config --images | grep caddy)" cat /etc/caddy/Caddyfile > Caddyfile.new \
@@ -55,6 +55,8 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
 ## Your own cards
 
 Your cards join the built-in ones. They can also replace them, with a game of your own: see [below](#a-game-of-your-own). The server reads the file when it starts, and gives it to every player.
+
+**Who can see them**: only players who are signed in. That goes for the cards, their pictures, and everything else in `branding/`, so with cards of your own the app asks everyone to sign in first. But by default anyone can create an account: set `CORSAIR_REGISTRATION_MODE=inviteOnly` in `.env` to keep your cards among the people you invite. If you use a `Caddyfile` of your own, compare it with the new one after an update, because the rules for `branding/` are in it. Files on another server are as open as that server leaves them.
 
 1. Write the file, for example `branding/cards.json`, and run `chmod -R a+rX branding`:
    ```json

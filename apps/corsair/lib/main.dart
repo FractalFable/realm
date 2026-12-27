@@ -3,6 +3,7 @@ import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 
 import 'src/corsair_app.dart';
+import 'src/corsair_start.dart';
 
 /// Resolves the backend endpoint from `API_BASE_URL` or the browser origin,
 /// returning `null` when launched outside an HTTP(S) origin.
@@ -33,21 +34,14 @@ Future<void> main() async {
     runApp(CorsairApp(dependencies: CorsairDependencies.offline()));
     return;
   }
-  final api = ApiClient(config: config);
+  ApiClient openApi() => ApiClient(config: config);
   final storage = openAppStorage('corsair');
-  final (cards, branding) = await (
-    ServerCards.load(api, storage),
-    loadServerBranding(api, storage),
-  ).wait;
   runApp(
-    CorsairApp(
-      dependencies: CorsairDependencies.live(
-        config,
-        api: api,
-        cards: cards,
-        storage: storage,
-        branding: branding,
-      ),
+    CorsairStart(
+      config: config,
+      storage: storage,
+      opening: await CorsairOpening.load(openApi(), storage),
+      openApi: openApi,
     ),
   );
 }

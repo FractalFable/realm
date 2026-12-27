@@ -23,6 +23,16 @@ import '../profiles/profile_service.dart';
 import '../rooms/room_endpoints.dart';
 import '../rooms/room_service.dart';
 
+/// [getCardPack] for a server that does not need to know who asks.
+final _getCardPackOfAnyone = Endpoint<EmptyPayload, CardPackResponse>.get(
+  getCardPack.path,
+  decodeRequest: getCardPack.decodeRequest,
+  encodeRequest: getCardPack.encodeRequest,
+  decodeResponse: getCardPack.decodeResponse,
+  encodeResponse: getCardPack.encodeResponse,
+  requiresAuth: false,
+);
+
 /// Builds the Corsair [RelicApp] router serving health, bootstrap, public
 /// config, auth, decks, rooms, matchmaking, replays, and live WebSockets.
 RelicApp createCorsairServerApp({
@@ -79,9 +89,30 @@ RelicApp createCorsairServerApp({
         catalogFingerprint: buildDefaultCorsairCatalog(customPack: cardPack)
             .fingerprint,
       );
-      app.handle(getCardPack, (_, _) => Ok(cardPackResponse), limiter: reads());
+      // The cards of the owner are only for players. Without a pack there is
+      // nothing to hide, and without a database there are no players.
+      if (cardPack != null && auth != null) {
+        app.handleAs(
+          getCardPack,
+          SessionAuthenticator.inBackground(auth),
+          (_, _, _) => Ok(cardPackResponse),
+          limiter: reads(),
+        );
+      } else {
+        app.handle(
+          _getCardPackOfAnyone,
+          (_, _) => Ok(cardPackResponse),
+          limiter: reads(),
+        );
+      }
 
       if (auth != null) {
+        // Without a limiter, because it is asked for every picture.
+        app.handleAs(
+          checkBrandingAccess,
+          SessionAuthenticator.inBackground(auth),
+          (_, _, _) => const Ok(EmptyPayload()),
+        );
         registerAuthEndpoints(app, auth, trustProxy: effectiveTrustProxy);
         if (registration != null) {
           registerPlayerAuthEndpoints(

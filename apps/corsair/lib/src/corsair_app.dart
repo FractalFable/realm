@@ -64,7 +64,7 @@ class CorsairApp extends StatefulWidget {
   /// Light or dark at the start, or `null` to follow the device.
   final Brightness? brightness;
 
-  /// Optional initial route path override, useful in widget tests.
+  /// Where to start, or `null` for the address of the page.
   final String? initialLocation;
 
   @override
@@ -105,6 +105,7 @@ class _CorsairAppState extends State<CorsairApp> {
 
   late final GoRouter _router = GoRouter(
     initialLocation: widget.initialLocation,
+    overridePlatformDefaultLocation: widget.initialLocation != null,
     onException: (_, _, router) => router.go(CorsairRoutes.lobby),
     routes: [
       GoRoute(

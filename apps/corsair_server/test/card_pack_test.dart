@@ -171,22 +171,18 @@ void main() {
 
     test('players get its cards and can use them in decks', () async {
       final server = await openCorsairServer(postgres, cardPack: _pack());
-      final answer = await server.openBrowser().call(
-        getCardPack,
-        const EmptyPayload(),
+      final (browser, _) = await registerTestPlayer(
+        server,
+        email: 'own@example.com',
+        handle: 'Own',
       );
+      final answer = await browser.call(getCardPack, const EmptyPayload());
       expect(answer.valueOrNull?.pack?.toJson(), _pack().toJson());
       expect(
         answer.valueOrNull?.catalogFingerprint,
         buildDefaultCorsairCatalog(customPack: answer.valueOrNull?.pack)
             .fingerprint,
         reason: 'the same as in the app, which gets the pack this way',
-      );
-
-      final (browser, _) = await registerTestPlayer(
-        server,
-        email: 'own@example.com',
-        handle: 'Own',
       );
       final saved = await browser.call(
         saveDeck,
@@ -198,6 +194,29 @@ void main() {
       );
       expect(saved.valueOrNull?.isValid, isTrue);
       expect((await saveStarterDeck(browser)).isValid, isTrue);
+    });
+
+    test('only players get the cards and the files of the owner', () async {
+      final server = await openCorsairServer(postgres, cardPack: _pack());
+      final guest = server.openBrowser();
+      Future<List<ApiErrorCode?>> refusals(TestBrowser browser) async => [
+        (await browser.call(getCardPack, const EmptyPayload()))
+            .errorOrNull
+            ?.code,
+        (await browser.call(checkBrandingAccess, const EmptyPayload()))
+            .errorOrNull
+            ?.code,
+      ];
+      expect(await refusals(guest), everyElement(ApiErrorCode.unauthorized));
+
+      final (player, _) = await registerTestPlayer(
+        server,
+        email: 'own@example.com',
+        handle: 'Own',
+      );
+      expect(await refusals(player), everyElement(isNull));
+      await player.call(signOut, const EmptyPayload());
+      expect(await refusals(player), everyElement(ApiErrorCode.unauthorized));
     });
 
     test('players play the game of a pack with rules', () async {
@@ -287,7 +306,7 @@ void main() {
         getCardPack,
         const EmptyPayload(),
       );
-      expect(answer.isOk, isTrue);
+      expect(answer.isOk, isTrue, reason: 'guests can play as well');
       expect(answer.valueOrNull?.pack, isNull);
     });
 

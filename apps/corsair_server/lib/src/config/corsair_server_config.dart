@@ -67,7 +67,6 @@ class const CorsairServerConfig({
   CorsairConfigDto toConfigDto({String? packVersion}) => CorsairConfigDto(
     registrationMode: registrationMode,
     resourceLabel: resourceLabel,
-    cardPackUrl: cardPackUrl,
     packVersion: packVersion,
   );
 }

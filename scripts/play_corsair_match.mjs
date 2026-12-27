@@ -134,9 +134,13 @@ async function check(before) {
   assert.equal((await red.get('players/me')).wins, before.red.profile.wins + 1);
 }
 
-/** Opens the app, loses the connection, and starts a solo match and goes on with it. */
+/** Signs in for the owner's cards, loses the connection, and starts a solo match and goes on with it. */
 async function offline() {
-  const { page } = await open();
+  const { page, post } = await open();
+  await post('players/register', { email: 'solo@example.com', handle: 'SoloCaptain', password });
+  // The page shows the sign-in form to guests, and loads the cards after it.
+  await page.reload();
+  await page.waitForFunction(() => localStorage.getItem('corsair.card_pack')?.includes('OWN-002'));
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await page.context().setOffline(true);

@@ -70,13 +70,19 @@ void main() {
         200,
       ),
     );
+    final refusal = Response(
+      jsonEncode(
+        ApiError(code: .unauthorized, message: 'Sign in first.').toJson(),
+      ),
+      401,
+    );
     late ApiClient gone;
     setUp(
       () => gone = server((_) async => throw ClientException('No connection.')),
     );
 
     Future<bool> hasOwn(ApiClient api) async =>
-        (await ServerCards.load(api, storage)).catalog['OWN-001'] != null;
+        (await ServerCards.load(api, storage))!.catalog['OWN-001'] != null;
 
     test('counts without a connection, also after a refusal', () async {
       expect(await hasOwn(gone), isFalse);
@@ -87,6 +93,21 @@ void main() {
       expect(await hasOwn(gone), isTrue);
       expect(await hasOwn(server((_) async => Response('', 502))), isTrue);
       expect((await loadServerBranding(gone, storage))?.name, 'Example');
+    });
+
+    test('does not count when the server wants a sign-in first', () async {
+      expect(
+        await ServerCards.load(server((_) async => refusal), storage),
+        isNull,
+      );
+      await hasOwn(answering(own));
+      expect(
+        await ServerCards.load(server((_) async => refusal), storage),
+        isNull,
+      );
+      expect(await hasOwn(gone), isTrue, reason: 'for a day without it');
+      ServerCards.forget(storage);
+      expect(await hasOwn(gone), isFalse);
     });
 
     test('goes when the server has something else', () async {
@@ -120,7 +141,7 @@ void main() {
 
     test('can be another game, with its rules and decks', () async {
       Future<CardCatalog> load(ApiClient api) async =>
-          (await ServerCards.load(api, storage)).catalog;
+          (await ServerCards.load(api, storage))!.catalog;
       final online = await load(answering(lanternPack()));
       expect(online.rules.id, 'lanterns');
       expect(online.byId, hasLength(6));
@@ -187,11 +208,14 @@ void main() {
           final answer = await back.call(getCardPack, const EmptyPayload());
           return answer.isOk
               ? Response(jsonEncode(answer.valueOrNull!.toJson()), 200)
-              : Response('', 502);
+              : Response(
+                  '',
+                  answer.errorOrNull?.code == .unauthorized ? 401 : 502,
+                );
         });
         final cards = await ServerCards.load(api, storage);
         isBack = true;
-        return cards;
+        return cards!;
       }
 
       Matcher saying(String text) => throwsA(
@@ -209,7 +233,9 @@ void main() {
       await expectLater(none.check(), saying('Reload'));
       final still = await startOffline(() => gone);
       await expectLater(still.check(), saying('Try again'));
-      await (await ServerCards.load(answering(changed), storage)).check();
+      final out = await startOffline(() => server((_) async => refusal));
+      await expectLater(out.check(), saying('Sign in again'));
+      await (await ServerCards.load(answering(changed), storage))!.check();
 
       // This page is from before a release that changed a built-in card.
       final older = ServerCards(answering(null), buildStarterCatalog());
@@ -230,7 +256,7 @@ void main() {
         ServerCards.load(
           server((_) => late.future),
           storage,
-        ).then((value) => catalog = value.catalog),
+        ).then((value) => catalog = value?.catalog),
       );
       await tester.pump(const Duration(seconds: 3));
       expect(catalog, isNull);

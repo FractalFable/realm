@@ -22,7 +22,6 @@ enum RegistrationMode {
 class const CorsairConfigDto({
   required final RegistrationMode registrationMode,
   final String resourceLabel = 'Energy',
-  final String? cardPackUrl,
   final String? packVersion,
 }) {
   /// Decodes a [CorsairConfigDto] from JSON.
@@ -32,7 +31,6 @@ class const CorsairConfigDto({
           json['registrationMode']! as String,
         ),
         resourceLabel: (json['resourceLabel'] as String?) ?? 'Energy',
-        cardPackUrl: json['cardPackUrl'] as String?,
         packVersion: json['packVersion'] as String?,
       );
 
@@ -40,7 +38,6 @@ class const CorsairConfigDto({
   Map<String, Object?> toJson() => {
     'registrationMode': registrationMode.name,
     'resourceLabel': resourceLabel,
-    if (cardPackUrl != null) 'cardPackUrl': cardPackUrl,
     if (packVersion != null) 'packVersion': packVersion,
   };
 
@@ -50,16 +47,13 @@ class const CorsairConfigDto({
       (other is CorsairConfigDto &&
           other.registrationMode == registrationMode &&
           other.resourceLabel == resourceLabel &&
-          other.cardPackUrl == cardPackUrl &&
           other.packVersion == packVersion);
 
   @override
-  int get hashCode =>
-      Object.hash(registrationMode, resourceLabel, cardPackUrl, packVersion);
+  int get hashCode => Object.hash(registrationMode, resourceLabel, packVersion);
 }
 
-/// Fetches public Corsair runtime settings (registration mode and optional
-/// operator-configured card pack manifest URL).
+/// Fetches public Corsair runtime settings, such as the registration mode.
 const getCorsairConfig = Endpoint<EmptyPayload, CorsairConfigDto>.get(
   '/api/v1/corsair/config',
   decodeRequest: EmptyPayload.fromJson,
@@ -103,13 +97,24 @@ class const CardPackResponse({
 
 /// Fetches the server's custom card pack. The server reads it from where the
 /// owner keeps it, so that the client needs to reach only the server.
+///
+/// The cards are only for players. A server without a pack answers everyone.
 const getCardPack = Endpoint<EmptyPayload, CardPackResponse>.get(
   '/api/v1/corsair/card-pack',
   decodeRequest: EmptyPayload.fromJson,
   encodeRequest: _encodeEmpty,
   decodeResponse: CardPackResponse.fromJson,
   encodeResponse: _encodeCardPack,
-  requiresAuth: false,
+);
+
+/// Whether the sender may see the files in the server's branding folder, such
+/// as the pictures of its cards. The proxy that serves them asks this first.
+const checkBrandingAccess = Endpoint<EmptyPayload, EmptyPayload>.get(
+  '/api/v1/corsair/branding-access',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: _encodeEmpty,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
 );
 
 Map<String, Object?> _encodeCardPack(CardPackResponse value) => value.toJson();
