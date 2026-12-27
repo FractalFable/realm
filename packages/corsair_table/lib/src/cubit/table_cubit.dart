@@ -1000,19 +1000,28 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
-  /// Shows the local match as it is now, and lets the player go on.
-  void _showLocalOutcome(TableActive table) {
+  /// The solo or goldfish match as it is now, also while steps of the bot are
+  /// still shown. `null` without such a match.
+  TableActive? get localOutcome => switch (state) {
+    final TableActive table => _outcomeOn(table),
+    _ => null,
+  };
+
+  TableActive? _outcomeOn(TableActive table) {
     final local = _localState;
-    if (local == null) return;
-    emit(
-      table.copyWith(
-        projectedState: projectGameState(local, .p1),
-        opponentActing: false,
-        legalHints: TableLegalHints.fromLegalActions(
-          _engine.legalActions(local, .p1),
-        ),
+    if (local == null) return null;
+    return table.copyWith(
+      projectedState: projectGameState(local, .p1),
+      opponentActing: false,
+      legalHints: TableLegalHints.fromLegalActions(
+        _engine.legalActions(local, .p1),
       ),
     );
+  }
+
+  /// Shows the local match as it is now, and lets the player go on.
+  void _showLocalOutcome(TableActive table) {
+    if (_outcomeOn(table) case final outcome?) emit(outcome);
   }
 
   GameState _advanceAutomatedOpponent(

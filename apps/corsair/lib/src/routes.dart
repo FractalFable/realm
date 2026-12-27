@@ -30,6 +30,12 @@ abstract final class CorsairRoutes {
   /// Single-player goldfish testing playmat.
   static const String playGoldfish = '/play/goldfish';
 
+  /// Learning path for new players.
+  static const String learn = '/learn';
+
+  /// The match of the open step of [learn].
+  static const String learnMatch = '/learn/match';
+
   /// Route pattern for an authoritative online match session.
   static const String matchPattern = '/match/:matchId';
 
