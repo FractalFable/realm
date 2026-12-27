@@ -26,7 +26,7 @@ void main() {
     );
   }
 
-  test('a weak deck gets better, stays legal, and keeps its Leader', () {
+  test('a weak deck gets better, stays legal, and keeps its Leader', () async {
     final start = weakDeck();
     final improver = DeckImprover(
       catalog: catalog,
@@ -38,7 +38,7 @@ void main() {
         finalPairs: 60,
       ),
     );
-    final steps = improver.run(start).toList();
+    final steps = await improver.run(start).toList();
     final done = steps.last as ImproverDone;
     expect(done.gain, greaterThan(0.1));
     expect(done.gain, greaterThan(done.gainMargin));
@@ -48,7 +48,7 @@ void main() {
     final difference = deckDifference(start, done.deck);
     expect(difference, isNotEmpty);
     expect(difference.values.reduce((a, b) => a + b), 0);
-    expect(steps.whereType<ImproverChecking>().length, 60);
+    expect(steps.whereType<ImproverChecking>().length, 2 * 60);
     expect(done.gamesPlayed, improver.effort.maxGames);
     var games = 0;
     for (final step in steps) {
@@ -58,12 +58,12 @@ void main() {
     }
   });
 
-  test('changes that do not hold up leave the deck as it was', () {
+  test('changes that do not hold up leave the deck as it was', () async {
     final start = buildStarterDeck(.blue);
     // So few matches decide that much of what the search adopts is luck.
     var undone = 0;
     for (var seed = 0; seed < 10; seed++) {
-      final steps = DeckImprover(
+      final steps = await DeckImprover(
         catalog: catalog,
         meta: meta,
         difficulty: .standard,
@@ -88,7 +88,7 @@ void main() {
     expect(undone, greaterThan(0));
   });
 
-  test('a format and its limits hold for every deck on the way', () {
+  test('a format and its limits hold for every deck on the way', () async {
     // Without the format, blue decks take four of each of these two.
     final format = GameFormat(
       id: 'test',
@@ -110,7 +110,7 @@ void main() {
         finalPairs: 1,
       ),
     );
-    for (final step in improver.run(start)) {
+    await for (final step in improver.run(start)) {
       changed = changed || deckDifference(start, step.deck).isNotEmpty;
       expect(validateDeck(step.deck, catalog, format: format), isEmpty);
     }
@@ -125,12 +125,12 @@ void main() {
     );
   });
 
-  test('in an evolving meta, each deck meets what the others became', () {
+  test('in an evolving meta, each deck meets what the others became', () async {
     final start = [
       MetaDeck(deck: weakDeck(), weight: 3),
       MetaDeck(deck: buildStarterDeck(.green)),
     ];
-    final steps = MetaEvolution(
+    final steps = await MetaEvolution(
       catalog: catalog,
       meta: start,
       difficulty: .standard,

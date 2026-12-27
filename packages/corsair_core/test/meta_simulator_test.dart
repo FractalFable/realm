@@ -151,7 +151,7 @@ void main() {
     expect(const MatchupRecord().winRateRange, (low: 0, high: 1));
   });
 
-  test('every pair plays, and the ranking follows the weights', () {
+  test('every pair plays, and the ranking follows the weights', () async {
     final simulator = MetaSimulator(
       catalog: catalog,
       decks: [
@@ -161,7 +161,7 @@ void main() {
       ],
       gamesPerMatchup: 20,
     );
-    final reports = simulator.run().toList();
+    final reports = await simulator.run().toList();
     expect(reports.length, 30);
     expect(reports.first.gamesPlayed, 2);
     final report = reports.last;

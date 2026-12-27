@@ -8,6 +8,7 @@ import '../rng.dart';
 import '../solo_bot.dart';
 import 'match_simulation.dart';
 import 'meta_simulator.dart';
+import 'pair_player.dart';
 
 /// How long a [DeckImprover] searches. More work finds smaller improvements.
 @immutable
@@ -116,11 +117,11 @@ class DeckImprover {
   final int seed;
 
   /// Improves [start], with news after every pair of matches. The last item is
-  /// an [ImproverDone]. The caller sets the pace, and stops by not asking for
-  /// more.
+  /// an [ImproverDone]. [player] decides where the matches are played, and by
+  /// default that is here.
   ///
-  /// Throws [ArgumentError] if [start] is not legal.
-  Iterable<ImproverProgress> run(DeckList start) sync* {
+  /// Fails with an [ArgumentError] if [start] is not legal.
+  Stream<ImproverProgress> run(DeckList start, {PairPlayer? player}) async* {
     checkMetaDecks([MetaDeck(deck: start)], catalog, format: format);
     final opponents = _opponents(
       math.max(effort.pairsPerSwap, effort.finalPairs),
@@ -130,15 +131,35 @@ class DeckImprover {
     var best = start.expandMainDeck();
     var games = 0;
 
-    double play(List<String> cards, int pair, int seed) {
-      games += 2;
-      return playPair(
-        catalog,
-        deck: _deck(start, cards),
-        opponent: opponents[pair],
-        seed: simulationSeed(seed, pair),
-        difficulty: difficulty,
-      ).winRate;
+    final matches = player ?? LocalPairPlayer(catalog);
+
+    // Lets each of [trials] play up to [count] pairs, those of all trials side
+    // by side, with news after each.
+    Stream<void> play(List<_Trial> trials, int count, int seed) async* {
+      final places = [
+        for (final trial in trials)
+          for (var pair = trial.scores.length; pair < count; pair++)
+            (trial, pair),
+      ];
+      for (final trial in trials) {
+        final missing = math.max(0, count - trial.scores.length);
+        trial.scores.addAll(List.filled(missing, 0));
+      }
+      final pairs = [
+        for (final (trial, pair) in places)
+          MatchPair(
+            deck: _deck(start, trial.cards),
+            opponent: opponents[pair],
+            seed: simulationSeed(seed, pair),
+            difficulty: difficulty,
+          ),
+      ];
+      await for (final (i, record) in matches.play(pairs)) {
+        final (trial, pair) = places[i];
+        trial.scores[pair] = record.winRate;
+        games += 2;
+        yield null;
+      }
     }
 
     for (var round = 1; round <= effort.rounds; round++) {
@@ -150,15 +171,12 @@ class DeckImprover {
         break;
       }
       for (final (pairs, survivors) in effort.stages) {
-        for (final trial in [current, ...trials]) {
-          while (trial.scores.length < pairs) {
-            trial.scores.add(play(trial.cards, trial.scores.length, roundSeed));
-            yield ImproverSearching(
-              deck: _grouped(start, best),
-              gamesPlayed: games,
-              round: round,
-            );
-          }
+        await for (final _ in play([current, ...trials], pairs, roundSeed)) {
+          yield ImproverSearching(
+            deck: _grouped(start, best),
+            gamesPlayed: games,
+            round: round,
+          );
         }
         trials.sort((a, b) => b.lead(current).compareTo(a.lead(current)));
         if (survivors == 0 && trials.first.leads(current)) {
@@ -174,10 +192,7 @@ class DeckImprover {
     final checkSeed = simulationSeed(seed, effort.rounds + 1);
     final first = _Trial(start.expandMainDeck());
     final last = _Trial(best);
-    for (var pair = 0; pair < effort.finalPairs; pair++) {
-      for (final trial in [first, last]) {
-        trial.scores.add(play(trial.cards, pair, checkSeed));
-      }
+    await for (final _ in play([first, last], effort.finalPairs, checkSeed)) {
       yield ImproverChecking(deck: _grouped(start, best), gamesPlayed: games);
     }
     final better = last.leads(first);
