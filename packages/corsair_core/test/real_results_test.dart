@@ -111,22 +111,4 @@ void main() {
       play(CardCatalog.fromManifest(base), PlanningWeights.blank).turns,
     );
   });
-
-  test('a simulation lets others work after every move', () {
-    final simulator = MetaSimulator(
-      catalog: buildStarterCatalog(),
-      decks: [
-        MetaDeck(deck: red),
-        MetaDeck(deck: blue),
-      ],
-      gamesPerMatchup: 4,
-    );
-    final steps = simulator.steps().toList();
-    final reports = simulator.run().toList();
-    expect(reports, hasLength(2));
-    expect(steps.nonNulls, hasLength(2));
-    expect(steps.length, greaterThan(100));
-    expect(steps.last!.gamesPlayed, 4);
-    expect(reports.last.matchup(0, 1).wins, steps.last!.matchup(0, 1).wins);
-  });
 }

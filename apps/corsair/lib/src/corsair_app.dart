@@ -247,6 +247,7 @@ class _CorsairAppState extends State<CorsairApp> {
             launch: launch,
             resolveDefaultDeck: _resolveActiveDeck,
             resolvePlayerHandle: _resolvePlayerHandle,
+            storage: _modeStorage,
             onBack: _exitTable,
           );
         },
@@ -281,6 +282,7 @@ class _CorsairAppState extends State<CorsairApp> {
           },
           resolveDefaultDeck: _resolveActiveDeck,
           resolvePlayerHandle: _resolvePlayerHandle,
+          storage: _modeStorage,
           onBack: _exitTable,
         ),
       ),
@@ -292,6 +294,7 @@ class _CorsairAppState extends State<CorsairApp> {
           ),
           resolveDefaultDeck: _resolveActiveDeck,
           resolvePlayerHandle: _resolvePlayerHandle,
+          storage: _modeStorage,
           onBack: _exitTable,
         ),
       ),
@@ -305,6 +308,7 @@ class _CorsairAppState extends State<CorsairApp> {
           ),
           resolveDefaultDeck: _resolveActiveDeck,
           resolvePlayerHandle: _resolvePlayerHandle,
+          storage: _modeStorage,
           onBack: _exitTable,
         ),
       ),
@@ -1076,12 +1080,14 @@ final class _ReplayLaunch extends _TableLaunch {
 class _TableRouteScreen extends StatefulWidget {
   const _TableRouteScreen({
     required this.launch,
+    required this.storage,
     required this.resolveDefaultDeck,
     required this.resolvePlayerHandle,
     required this.onBack,
   });
 
   final _TableLaunch launch;
+  final AppStorage storage;
   final DeckList Function() resolveDefaultDeck;
   final String Function() resolvePlayerHandle;
   final VoidCallback onBack;
@@ -1239,6 +1245,7 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
   @override
   Widget build(BuildContext context) => GameTableScreen(
     onBack: widget.onBack,
+    storage: widget.storage,
     cardArtBuilder: (context, card, fallback) => CorsairCardArt(
       card: card,
       catalog: context.read<TableCubit>().catalog,

@@ -24,6 +24,9 @@ void main() {
       'globalThis.self = globalThis; require(${jsonEncode(script)})',
     ]);
     expect(run.exitCode, 0, reason: '${run.stderr}');
-    expect(const LineSplitter().convert('${run.stdout}'), playBotMatches());
+    expect(
+      const LineSplitter().convert('${run.stdout}'),
+      await playBotMatches(),
+    );
   }, timeout: const Timeout(Duration(minutes: 2)));
 }

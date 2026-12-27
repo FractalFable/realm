@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_meta/corsair_meta.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -149,6 +151,39 @@ void main() {
     expect(cubit.state.report!.gamesPlayed, 150);
   });
 
+  test('every run has its own player, which ends with it', () async {
+    final players = <_Player>[];
+    final cubit =
+        MetaCubit(
+            catalog: catalog,
+            saveDeck: (_) async => null,
+            effortOf: (_) => tiny,
+            openPlayer: (catalog) {
+              players.add(_Player(catalog));
+              return players.last;
+            },
+          )
+          ..setDecks([red, blue])
+          ..setGamesPerMatchup(50);
+    await cubit.simulate();
+    expect(players.single.isClosed, isTrue, reason: 'the run is over');
+
+    for (final end in <FutureOr<void> Function()>[
+      cubit.stop,
+      cubit.reset,
+      cubit.close,
+    ]) {
+      cubit.setDecks([red, blue]);
+      final run = cubit.improve('red');
+      await Future<void>.delayed(Duration.zero);
+      expect(players.last.isClosed, isFalse);
+      await end();
+      expect(players.last.isClosed, isTrue);
+      await run;
+    }
+    expect(players.length, 4);
+  });
+
   test('closing in the middle of a run is quiet', () async {
     final cubit = build();
     final run = cubit.simulate();
@@ -268,6 +303,18 @@ void main() {
     expect(cubit.state.hasFailed, isTrue);
     expect(cubit.state.isRunning, isFalse);
   });
+}
+
+class _Player extends LocalPairPlayer {
+  _Player(super._catalog);
+
+  bool isClosed = false;
+
+  @override
+  void close() {
+    isClosed = true;
+    super.close();
+  }
 }
 
 class _Quiet extends MetaCubit {

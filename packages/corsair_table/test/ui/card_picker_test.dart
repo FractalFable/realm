@@ -1,6 +1,8 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/card_preview.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -284,6 +286,144 @@ void main() {
         inHand.instanceId,
       ]),
     );
+  });
+
+  for (final size in const [
+    Size(1920, 945),
+    Size(1366, 650),
+    Size(844, 390),
+    Size(390, 844),
+  ]) {
+    testWidgets('a Life card asks and leaves the table in sight at $size', (
+      tester,
+    ) async {
+      final definition = catalog.search().firstWhere(
+        (card) => card.triggerText.isNotEmpty,
+      );
+      final card = CardInstance(instanceId: 'life', cardId: definition.id);
+      await show(
+        tester,
+        start.copyWith(
+          pendingPrompt: LifeTriggerPrompt(player: .p1, lifeCard: card),
+        ),
+        size: size,
+      );
+      expect(find.text(definition.nameWithId).hitTestable(), findsOneWidget);
+      expect(find.text(definition.triggerText).hitTestable(), findsWidgets);
+      for (final leader in [leader, start.p2.leader.instanceId]) {
+        final place = tester.getRect(_key('corsair_card_$leader'));
+        // The power is in the upper corner.
+        final power = place.topRight + const Offset(-12, 12);
+        if (_key('corsair_card_panel').evaluate().isNotEmpty) {
+          final panel = tester.getRect(_key('corsair_card_panel'));
+          expect(panel.contains(power), isFalse);
+        }
+      }
+      expect(
+        _key('corsair_card_panel'),
+        size.height < 760 || size.width < 600 ? findsOneWidget : findsNothing,
+      );
+      // Its picture is large enough to be known by it.
+      final picture = tester.getRect(find.byType(LargeCard));
+      expect(picture.width, greaterThan(60));
+      await tap(tester, 'corsair_activate_trigger');
+      expect(
+        sent(),
+        isA<ResolveLifeTriggerAction>().having(
+          (a) => a.activateTrigger,
+          'trigger',
+          isTrue,
+        ),
+      );
+    });
+  }
+
+  testWidgets('a few cards to choose from leave the table in sight', (
+    tester,
+  ) async {
+    await show(tester, search, size: const Size(1920, 945));
+    final panel = tester.getRect(_key('corsair_card_panel'));
+    expect(panel.top, greaterThan(945 * 0.35));
+    expect(
+      _key('corsair_card_${start.p2.leader.instanceId}').hitTestable(),
+      findsOneWidget,
+    );
+    for (final card in revealed) {
+      final place = tester.getRect(_key('corsair_pick_${card.instanceId}'));
+      expect(place.width, greaterThan(150));
+      expect(panel.contains(place.topLeft), isTrue);
+    }
+  });
+
+  testWidgets('a card of a panel gets large on top of the panel', (
+    tester,
+  ) async {
+    await show(tester, search, size: const Size(1280, 560));
+    Future<Color> colorAt(Offset place) async {
+      final image = await captureImage(tester.element(find.byType(RealmApp)));
+      final bytes = await tester.runAsync(image.toByteData);
+      final scale = image.width / 1280;
+      final at = place * scale;
+      final start = (at.dy.floor() * image.width + at.dx.floor()) * 4;
+      return Color.fromARGB(
+        255,
+        bytes!.getUint8(start),
+        bytes.getUint8(start + 1),
+        bytes.getUint8(start + 2),
+      );
+    }
+
+    final first = _key('corsair_pick_${revealed.first.instanceId}');
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(first));
+    await tester.pump(CardPreviewHost.delay);
+    await tester.pumpAndSettle();
+    final preview = _key('corsair_card_preview');
+    final panel = tester.getRect(_key('corsair_card_panel'));
+    final shared = panel.intersect(tester.getRect(preview));
+    expect(shared.width, greaterThan(20));
+    final edge = Offset(shared.left + 6, shared.center.dy);
+    final shown = await colorAt(edge);
+
+    // A tap reads the card in the panel, and the large one goes away.
+    await mouse.down(tester.getCenter(first));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing);
+    expect(await colorAt(edge), isNot(shown));
+  });
+
+  testWidgets('an attack is not drawn on top of a panel', (tester) async {
+    Future<List<int>> panelOf(GameState state) async {
+      await show(tester, state, size: const Size(390, 664));
+      final panel = tester.getRect(_key('corsair_card_panel'));
+      final image = await captureImage(tester.element(find.byType(RealmApp)));
+      final bytes = await tester.runAsync(image.toByteData);
+      final scale = image.width / 390;
+      return [
+        for (var y = panel.top + 4; y < panel.bottom; y++)
+          for (var x = panel.left; x < panel.right; x++)
+            bytes!.getUint32(
+              ((y * scale).floor() * image.width + (x * scale).floor()) * 4,
+            ),
+      ];
+    }
+
+    final calm = await panelOf(search);
+    final attacked = await panelOf(
+      search.copyWith(
+        battle: ActiveBattle(
+          attackerSeat: .p2,
+          attackerInstanceId: start.p2.leader.instanceId,
+          defenderSeat: .p1,
+          targetInstanceId: leader,
+          step: .counter,
+        ),
+      ),
+    );
+    expect(listEquals(attacked, calm), isTrue);
   });
 
   testWidgets('a Life card is shown with what it does', (tester) async {

@@ -16,9 +16,18 @@ dependencies:
   flutter_bloc: ^9.1.1
   meta: ^1.17.0
   realm_ui: ^0.1.0
+  realm_web_worker: ^0.1.0
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   realm_core: ^0.1.0
   realm_lints: ^0.1.0
+
+flutter:
+  assets:
+    - path: assets/match_worker.js
+      transformers:
+        - package: realm_web_worker
+          args: ["--entry=package:corsair_meta/src/players/match_worker.dart"]

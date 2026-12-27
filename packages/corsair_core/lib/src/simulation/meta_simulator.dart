@@ -8,6 +8,7 @@ import '../game_state.dart';
 import '../planning_bot.dart';
 import '../solo_bot.dart';
 import 'match_simulation.dart';
+import 'pair_player.dart';
 
 /// How one deck did against one other deck.
 @immutable
@@ -26,6 +27,15 @@ class const MatchupRecord({
   /// Turns of all matches together.
   final int totalTurns = 0,
 }) {
+  factory MatchupRecord.fromJson(Map<String, Object?> json) => MatchupRecord(
+    winsGoingFirst: json['winsGoingFirst']! as int,
+    lossesGoingFirst: json['lossesGoingFirst']! as int,
+    winsGoingSecond: json['winsGoingSecond']! as int,
+    lossesGoingSecond: json['lossesGoingSecond']! as int,
+    unfinished: json['unfinished']! as int,
+    totalTurns: json['totalTurns']! as int,
+  );
+
   int get wins => winsGoingFirst + winsGoingSecond;
   int get losses => lossesGoingFirst + lossesGoingSecond;
   int get games => wins + losses + unfinished;
@@ -78,6 +88,25 @@ class const MatchupRecord({
       totalTurns: totalTurns + match.turns,
     );
   }
+
+  /// The matches of this record and those of [other].
+  MatchupRecord plus(MatchupRecord other) => MatchupRecord(
+    winsGoingFirst: winsGoingFirst + other.winsGoingFirst,
+    lossesGoingFirst: lossesGoingFirst + other.lossesGoingFirst,
+    winsGoingSecond: winsGoingSecond + other.winsGoingSecond,
+    lossesGoingSecond: lossesGoingSecond + other.lossesGoingSecond,
+    unfinished: unfinished + other.unfinished,
+    totalTurns: totalTurns + other.totalTurns,
+  );
+
+  Map<String, Object?> toJson() => {
+    'winsGoingFirst': winsGoingFirst,
+    'lossesGoingFirst': lossesGoingFirst,
+    'winsGoingSecond': winsGoingSecond,
+    'lossesGoingSecond': lossesGoingSecond,
+    'unfinished': unfinished,
+    'totalTurns': totalTurns,
+  };
 
   /// The same matches from the other deck's side.
   MatchupRecord get reversed => MatchupRecord(
@@ -231,83 +260,43 @@ class MetaSimulator {
   final PlanningEffort effort;
   final int seed;
 
-  /// Plays the matches one pair at a time and gives the report so far after
-  /// each. The caller sets the pace, and stops by not asking for more.
+  /// Plays all matches and gives the report so far after every pair of them.
+  /// [player] decides where they are played, and by default that is here.
   ///
   /// All matchups advance together, so an early report is rough but complete.
-  Iterable<MetaReport> run() => steps().nonNulls;
-
-  /// Like [run], with `null` after every move, because a match of bots that
-  /// think can take long.
-  Iterable<MetaReport?> steps() sync* {
+  Stream<MetaReport> run({PairPlayer? player}) async* {
     final n = decks.length;
     final records = [
       for (var i = 0; i < n; i++) List.filled(n, const MatchupRecord()),
     ];
-    for (var round = 0; round < gamesPerMatchup ~/ 2; round++) {
-      for (var i = 0; i < n; i++) {
-        for (var j = i + 1; j < n; j++) {
-          var record = records[i][j];
-          for (final isFirst in const [true, false]) {
-            final (first, second) = isFirst ? (i, j) : (j, i);
-            for (final match in simulateMatchSteps(
-              catalog,
-              first: decks[first].deck,
-              second: decks[second].deck,
-              seed: simulationSeed(seed, round * n * n + i * n + j),
-              difficulty: difficulty,
-              effort: effort,
-            )) {
-              if (match == null) {
-                yield null;
-              } else {
-                record = record.add(match, wentFirst: isFirst);
-              }
-            }
-          }
-          records[i][j] = record;
-          records[j][i] = record.reversed;
-          yield MetaReport(
-            decks: decks,
-            records: records,
-            gamesPerMatchup: gamesPerMatchup,
-          );
-        }
-      }
+    final places = [
+      for (var i = 0; i < n; i++)
+        for (var j = i + 1; j < n; j++) (i, j),
+    ];
+    final pairs = [
+      for (var round = 0; round < gamesPerMatchup ~/ 2; round++)
+        for (final (i, j) in places)
+          MatchPair(
+            deck: decks[i].deck,
+            opponent: decks[j].deck,
+            seed: simulationSeed(seed, round * n * n + i * n + j),
+            difficulty: difficulty,
+            effort: effort,
+          ),
+    ];
+    await for (final (played, record)
+        in (player ?? LocalPairPlayer(catalog)).play(pairs)) {
+      final (i, j) = places[played % places.length];
+      records[i][j] = records[i][j].plus(record);
+      records[j][i] = records[i][j].reversed;
+      yield MetaReport(
+        decks: decks,
+        records: records,
+        gamesPerMatchup: gamesPerMatchup,
+      );
     }
   }
 }
-
-/// Plays two matches, in which each deck goes first once, and adds them to
-/// [record].
-MatchupRecord playPair(
-  CardCatalog catalog, {
-  required DeckList deck,
-  required DeckList opponent,
-  required int seed,
-  required BotDifficulty difficulty,
-  MatchupRecord record = const MatchupRecord(),
-}) => record
-    .add(
-      simulateMatch(
-        catalog,
-        first: deck,
-        second: opponent,
-        seed: seed,
-        difficulty: difficulty,
-      ),
-      wentFirst: true,
-    )
-    .add(
-      simulateMatch(
-        catalog,
-        first: opponent,
-        second: deck,
-        seed: seed,
-        difficulty: difficulty,
-      ),
-      wentFirst: false,
-    );
 
 /// Throws [ArgumentError] if a deck is not legal, or if no deck has a weight.
 void checkMetaDecks(

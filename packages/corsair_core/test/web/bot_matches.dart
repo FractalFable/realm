@@ -2,13 +2,13 @@ import 'package:corsair_core/corsair_core.dart';
 
 /// Every move of a few bot matches, and a deck that improved. `web_parity_test.dart` runs this on the
 /// Dart VM and as JavaScript.
-void main() {
+Future<void> main() async {
   // The output is what the test compares.
   // ignore: avoid_print
-  playBotMatches().forEach(print);
+  (await playBotMatches()).forEach(print);
 }
 
-List<String> playBotMatches() {
+Future<List<String>> playBotMatches() async {
   final catalog = buildDefaultCorsairCatalog();
   final engine = GameEngine(catalog);
   final moves = <String>[];
@@ -40,7 +40,7 @@ List<String> playBotMatches() {
     for (final color in <CardColor>[.red, .yellow])
       MetaDeck(deck: buildStarterDeck(color)),
   ];
-  final done = DeckImprover(
+  final done = await DeckImprover(
     catalog: catalog,
     meta: decks,
     effort: const ImproverEffort(

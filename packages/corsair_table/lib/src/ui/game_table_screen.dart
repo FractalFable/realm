@@ -6,6 +6,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/table_cubit.dart';
@@ -145,11 +146,15 @@ class GameTableScreen extends StatelessWidget {
     this.onBack,
     this.nowMs,
     this.cardArtBuilder,
+    this.storage,
     super.key,
   });
 
   /// Draws the artwork of a card, for an app that has some.
   final CardArtBuilder? cardArtBuilder;
+
+  /// Keeps how the player sorts their cards, for the next match.
+  final AppStorage? storage;
 
   /// Optional callback invoked when the user taps the Back button.
   final VoidCallback? onBack;
@@ -199,6 +204,7 @@ class GameTableScreen extends StatelessWidget {
           catalog: context.read<TableCubit>().catalog,
           onBack: onBack,
           nowMs: nowMs,
+          storage: storage,
         ),
       ),
     },
@@ -289,12 +295,14 @@ class _ActivePlaymat extends StatefulWidget {
     required this.catalog,
     this.onBack,
     this.nowMs,
+    this.storage,
   });
 
   final TableActive active;
   final CardCatalog catalog;
   final VoidCallback? onBack;
   final int Function()? nowMs;
+  final AppStorage? storage;
 
   @override
   State<_ActivePlaymat> createState() => _ActivePlaymatState();
@@ -311,9 +319,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   /// Whether the log is beside the table, where there is room for that.
   bool _actionLogDocked = false;
 
-  /// How the player looks at their hand, and at a trash, in this match.
-  CardSort _handSort = .none;
-  CardSort _trashSort = .none;
+  /// How the player looks at their hand, and at a trash. It stays on until they
+  /// choose something else.
+  late CardSort _handSort = .recall(widget.storage, 'hand');
+  late CardSort _trashSort = .recall(widget.storage, 'trash');
 
   @override
   void initState() {
@@ -427,7 +436,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     final isRoomy = _hasRoomyRail(page);
     final docksLog = _actionLogDocked && _canDockLog(page);
     final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
-    final panel = _panel(isRoomy: isRoomy);
+    final panel = _panel(isRoomy: isRoomy, isTall: page.height >= 760);
     final icons = _TableIcons(
       active: active,
       catalog: catalog,
@@ -481,7 +490,16 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
               child: Stack(
                 children: [
                   Positioned.fill(child: table),
-                  if (panel != null) Positioned.fill(child: panel),
+                  if (panel != null)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height:
+                          (isRoomy ? _panelHeight(room, textScale) : null) ??
+                          room.height,
+                      child: AboveTableEffects(child: panel),
+                    ),
                 ],
               ),
             ),
@@ -554,7 +572,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                     ),
                   ],
                 ),
-                if (panel != null) Positioned.fill(child: panel),
+                if (panel != null)
+                  Positioned.fill(child: AboveTableEffects(child: panel)),
               ],
             ),
           ),
@@ -563,7 +582,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     );
   }
 
-  void _sortHand(CardSort sort) => setState(() => _handSort = sort);
+  void _sortHand(CardSort sort) {
+    setState(() => _handSort = sort);
+    sort.keep(widget.storage, 'hand');
+  }
 
   /// Both boards and the hand, and nothing else.
   Widget _buildTable({
@@ -587,7 +609,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       onBoardTap: _handleBoardCardTap,
       trashSort: _trashSort,
       // The next time a trash is opened, it is sorted like that.
-      onSortTrash: (sort) => setState(() => _trashSort = sort),
+      onSortTrash: (sort) {
+        setState(() => _trashSort = sort);
+        sort.keep(widget.storage, 'trash');
+      },
     );
     final hand = active.mode == .replay
         // On a phone on its side, half of the room is for the table.
@@ -757,7 +782,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   /// The cards that the match asks about and that are not on the table. Where
   /// nothing beside the table can show it, also the card that asks.
-  Widget? _panel({required bool isRoomy}) {
+  Widget? _panel({required bool isRoomy, required bool isTall}) {
     final active = widget.active;
     final catalog = widget.catalog;
     final words = catalog.words;
@@ -830,7 +855,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         catalog: catalog,
         onDone: submit,
       ),
-      LifeTriggerPrompt(:final lifeCard) => _question(
+      LifeTriggerPrompt(:final lifeCard) when !isRoomy || !isTall => _question(
         prompt,
         key: key,
         card: catalog.require(lifeCard.cardId),
@@ -857,6 +882,33 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         },
       _ => null,
     };
+  }
+
+  /// How high the panel with the cards has to be, so that the table stays in
+  /// sight above a few of them. `null` if they need all of the [room].
+  double? _panelHeight(Size room, double textScale) {
+    final (count, piles) = switch (_askedOf(widget.active)) {
+      SelectTargetsPrompt(:final candidateInstanceIds) => (
+        candidateInstanceIds.length,
+        1,
+      ),
+      SelectFromRevealedPrompt(:final revealedCards) => (
+        revealedCards.length,
+        1,
+      ),
+      // Each pile has a place at its end.
+      ArrangeCardsPrompt(:final cards, :final toBottom) =>
+        toBottom ? (cards.length + 1, 2) : (cards.length, 1),
+      _ => (0, 0),
+    };
+    if (count == 0) return null;
+    final width = (room.height * 0.21).clamp(120, 320);
+    final columns = math.max(1, (room.width - 16) ~/ (width + 8));
+    final rows = (count / columns).ceil() * piles;
+    // The title, the text of a card, and the buttons.
+    final height =
+        rows * (width * BoardCardTile.ratio + 12) + 84 + 100 * textScale;
+    return height > room.height * 0.65 ? null : height;
   }
 
   Widget _question(
@@ -1850,7 +1902,8 @@ String _abilityTriggerLabel(AbilityTrigger trigger, GameWords words) =>
       .insteadOfKo || .insteadOfLeaving => 'Instead',
     };
 
-/// A card that asks something, large, with its text and the answers.
+/// A card that asks something, with its text and the answers, on the lower edge
+/// of the table. Where there is a high column beside the table, that asks.
 class const _CardQuestionPanel({
   required final String title,
   required final CardDefinition card,
@@ -1863,26 +1916,38 @@ class const _CardQuestionPanel({
   super.key,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => CardPanel(
+  Widget build(BuildContext context) => LayoutBuilder(
+    // On a phone on its side, more of the table is to be seen.
+    builder: (context, room) => _panel(context, room.maxHeight < 500 ? 66 : 92),
+  );
+
+  Widget _panel(BuildContext context, double cardWidth) => CardPanel(
     title: title,
     note: note,
     actions: actions,
-    child: Column(
-      spacing: 8,
+    isLow: true,
+    child: Row(
+      spacing: 12,
       children: [
+        RealmPressable(
+          key: const ValueKey('corsair_question_card'),
+          onPressed: () =>
+              showCardInspectorDialog(context, definition: card, words: words),
+          child: Semantics(
+            label: 'Inspect ${card.nameWithId}',
+            child: LargeCard(definition: card, words: words, width: cardWidth),
+          ),
+        ),
         Expanded(
-          child: LayoutBuilder(
-            builder: (_, box) => Center(
-              child: LargeCard(
-                definition: card,
-                words: words,
-                width: cardWidthFor(1, box.biggest, most: 400),
-              ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: BoardCardTile.heightFor(cardWidth),
+            ),
+            child: SingleChildScrollView(
+              child: Text(text, style: context.texts.body),
             ),
           ),
         ),
-        if (text.isNotEmpty)
-          Text(text, textAlign: .center, style: context.texts.body),
       ],
     ),
   );

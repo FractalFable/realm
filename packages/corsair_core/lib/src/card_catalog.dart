@@ -1852,6 +1852,16 @@ class CardCatalog {
     ).._checkStarterDecks();
   }
 
+  /// Decodes what [toJson] wrote.
+  factory CardCatalog.fromJson(Map<String, Object?> json) => CardCatalog.merge(
+    [
+      for (final pack in json['packs']! as List<Object?>)
+        CardPackManifest.fromJson(_castMap(pack)),
+    ],
+    resourceLabel: json['resourceLabel']! as String,
+    rules: json.containsKey('rules') ? GameRules.fromJson(json['rules']) : null,
+  );
+
   const CardCatalog._({
     required this.manifest,
     required this.rules,
@@ -1860,6 +1870,13 @@ class CardCatalog {
     required this.byId,
     required this._packByCardId,
   });
+
+  /// Encodes the whole catalog, for another thread that plays with it.
+  Map<String, Object?> toJson() => {
+    'packs': [for (final pack in packs) pack.toJson()],
+    'resourceLabel': manifest.resourceLabel,
+    if (!identical(rules, GameRules.builtIn)) 'rules': rules.toJson(),
+  };
 
   /// This catalog, in which [card] can be looked up too: a stand-in for one
   /// that a player cannot see.
