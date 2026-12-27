@@ -2078,6 +2078,9 @@ String _abilityTriggerLabel(AbilityTrigger trigger, GameWords words) =>
       .onLifeTriggerUsed => '${words.trigger} Used',
       .onEnergyReturned => '${words.energy} Returned',
       .onHandTrashed => 'Hand to ${words.trash}',
+      .onDraw => 'After Drawing',
+      .onEnergyAttached => '${words.energy} Attached',
+      .onGameStart => 'Start of the Match',
       .insteadOfKo || .insteadOfLeaving => 'Instead',
     };
 

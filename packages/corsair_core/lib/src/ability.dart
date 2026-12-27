@@ -61,6 +61,15 @@ enum AbilityTrigger {
   /// [CardAbility.watch] is about the card with that effect.
   onHandTrashed,
 
+  /// An effect has made the controller draw cards, once for each time.
+  onDraw,
+
+  /// The card got Energy attached.
+  onEnergyAttached,
+
+  /// Before the first cards are drawn. Only a Leader is there by then.
+  onGameStart,
+
   /// Replaces a K.O.: what the ability costs and does happens instead.
   insteadOfKo,
 
@@ -91,6 +100,7 @@ enum AbilityTrigger {
         .counter ||
         .lifeTrigger ||
         .yourTurnAura ||
+        .onGameStart ||
         .continuous => false,
         _ => true,
       };
@@ -106,6 +116,7 @@ enum AbilityTrigger {
         .onRested ||
         .onAttackDamage ||
         .onBattleKo ||
+        .onEnergyAttached ||
         .onHandTrashed => true,
         _ => false,
       };
@@ -120,12 +131,17 @@ enum AbilityTrigger {
         .onRested ||
         .onLifeLost ||
         .onEnergyReturned ||
+        .onEnergyAttached ||
+        .onDraw ||
         .onHandTrashed => true,
         _ => false,
       };
 
   /// Whether it can be about a number of cards at once.
-  bool get counts => this == .onEnergyReturned || this == .onHandTrashed;
+  bool get counts => switch (this) {
+    .onEnergyReturned || .onHandTrashed || .onDraw => true,
+    _ => false,
+  };
 
   /// Parses an [AbilityTrigger] from its wire [name].
   static AbilityTrigger fromName(String name) {
@@ -799,6 +815,9 @@ sealed class EffectStep {
         'emptyDeck' => EmptyDeckEffect(
           EmptyDeck.fromName(_reqString(json, 'rule')),
         ),
+        'faceUpLife' => FaceUpLifeEffect(
+          CardDestination.fromName(_reqString(json, 'to')),
+        ),
         'atEndOfTurn' => AtEndOfTurnEffect([
           for (final raw in _reqList(json, 'effects'))
             EffectStep.fromJson(_asMap(raw, 'effects')),
@@ -863,8 +882,10 @@ sealed class EffectStep {
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           minTargets: _optInt(json, 'minTargets') ?? 0,
         ),
-        'searchTopDeck' => SearchTopDeckEffect(
-          lookCount: _reqInt(json, 'lookCount'),
+        'searchDeck' || 'searchTopDeck' => SearchTopDeckEffect(
+          lookCount: json['kind'] == 'searchDeck'
+              ? null
+              : _reqInt(json, 'lookCount'),
           filter: TargetFilter.fromJson(_reqMap(json, 'filter')),
           maxPicks: _optInt(json, 'maxPicks') ?? 1,
           play: switch (_optString(json, 'to')) {
@@ -1512,6 +1533,15 @@ final class const EmptyDeckEffect(final EmptyDeck rule) extends CardRuleEffect {
   Map<String, Object?> toJson() => {'kind': 'emptyDeck', 'rule': rule.name};
 }
 
+/// Puts face-up Life cards that would go to the player's hand [to] another
+/// place.
+@immutable
+final class const FaceUpLifeEffect(final CardDestination to)
+    extends CardRuleEffect {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'faceUpLife', 'to': to.name};
+}
+
 /// Does [effects] at the end of this turn, after the abilities for that time.
 @immutable
 final class const AtEndOfTurnEffect(final List<EffectStep> effects)
@@ -1723,6 +1753,9 @@ final class const AttachEnergyEffect({
 
   /// The card that gives one, once that is chosen.
   final String? sourceId,
+
+  /// Whether the card got some of it before.
+  final bool isRest = false,
 }) extends EffectStep {
   factory AttachEnergyEffect._read(
     Map<String, Object?> json, {
@@ -1738,19 +1771,25 @@ final class const AttachEnergyEffect({
     minTargets: minTargets,
     targetId: _optString(json, 'targetId'),
     sourceId: _optString(json, 'sourceId'),
+    isRest: _optBool(json, 'isRest'),
   );
 
   /// This effect with [count] Energy for the card [targetId].
-  AttachEnergyEffect to(String targetId, {int? count, String? sourceId}) =>
-      AttachEnergyEffect(
-        target: target,
-        count: count ?? this.count,
-        from: from,
-        owner: owner,
-        minTargets: minTargets,
-        targetId: targetId,
-        sourceId: sourceId,
-      );
+  AttachEnergyEffect to(
+    String targetId, {
+    int? count,
+    String? sourceId,
+    bool isRest = false,
+  }) => AttachEnergyEffect(
+    target: target,
+    count: count ?? this.count,
+    from: from,
+    owner: owner,
+    minTargets: minTargets,
+    targetId: targetId,
+    sourceId: sourceId,
+    isRest: isRest || this.isRest,
+  );
 
   @override
   Map<String, Object?> toJson() => {
@@ -1762,6 +1801,7 @@ final class const AttachEnergyEffect({
     if (minTargets > 0) 'minTargets': minTargets,
     if (targetId != null) 'targetId': targetId,
     if (sourceId != null) 'sourceId': sourceId,
+    if (isRest) 'isRest': true,
   };
 }
 
@@ -1802,9 +1842,11 @@ final class const ActivateEventEffect({
 
 /// Looks at the top [lookCount] cards, lets the controller take up to
 /// [maxPicks] that match [filter], and puts the others where [rest] says.
+///
+/// Without [lookCount] it is the whole deck, which is shuffled afterwards.
 @immutable
 final class const SearchTopDeckEffect({
-  required final int lookCount,
+  required final int? lookCount,
   required final TargetFilter filter,
   final int maxPicks = 1,
 
@@ -1823,8 +1865,8 @@ final class const SearchTopDeckEffect({
 }) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {
-    'kind': 'searchTopDeck',
-    'lookCount': lookCount,
+    'kind': lookCount == null ? 'searchDeck' : 'searchTopDeck',
+    'lookCount': ?lookCount,
     'filter': filter.toJson(),
     if (maxPicks != 1) 'maxPicks': maxPicks,
     if (play) 'to': 'play',
@@ -2096,6 +2138,7 @@ sealed class AbilityCondition {
         'yourTurn' => const YourTurnCondition(),
         'opponentTurn' => const OpponentTurnCondition(),
         'playedThisTurn' => const PlayedThisTurnCondition(),
+        'handTrashedThisTurn' => const HandTrashedThisTurnCondition(),
         'turn' => TurnCondition(
           min: _optInt(json, 'min'),
           max: _optIntWith(json, 'max', other: 'min'),
@@ -2198,6 +2241,14 @@ final class const OpponentTurnCondition() extends AbilityCondition {
 final class const PlayedThisTurnCondition() extends AbilityCondition {
   @override
   Map<String, Object?> toJson() => {'kind': 'playedThisTurn'};
+}
+
+/// Holds if an effect or its cost has trashed a card from the hand of the
+/// controller in this turn.
+@immutable
+final class const HandTrashedThisTurnCondition() extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'handTrashedThisTurn'};
 }
 
 /// Holds from turn [min] to turn [max] of the match, counting both players'
@@ -2328,6 +2379,10 @@ class const CardAbility({
   /// Where the card of [AbilityTrigger.onCharacterPlayed] has to come from.
   final TargetZone? from,
 
+  /// For [AbilityTrigger.onLifeLost]: whether it is only about a card that
+  /// has come to its player's hand.
+  final bool toHand = false,
+
   /// How many cards it takes at once, for a trigger that [AbilityTrigger.counts].
   final int min = 1,
 
@@ -2371,6 +2426,11 @@ class const CardAbility({
     from: switch (_optString(json, 'from')) {
       final String zone => TargetZone.fromName(zone),
       null => null,
+    },
+    toHand: switch (_optString(json, 'to')) {
+      null => false,
+      'hand' => true,
+      final other => throw ArgumentError.value(other, 'to', 'Must be "hand".'),
     },
     min: _optInt(json, 'min') ?? 1,
     orTrigger: switch (_optString(json, 'orTrigger')) {
@@ -2417,6 +2477,7 @@ class const CardAbility({
     if (watch != null) 'watch': watch!.toJson(),
     if (by.isNotEmpty) 'by': [for (final cause in by) cause.name],
     if (from != null) 'from': from!.name,
+    if (toHand) 'to': 'hand',
     if (min > 1) 'min': min,
     if (orTrigger != null) 'orTrigger': orTrigger!.name,
     if (orWatch != null) 'orWatch': orWatch!.toJson(),

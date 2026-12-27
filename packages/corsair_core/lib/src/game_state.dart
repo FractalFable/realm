@@ -665,6 +665,10 @@ abstract interface class MatchView {
   List<StatModifier> get costModifiers;
   List<KeywordModifier> get keywordModifiers;
   List<Restriction> get restrictions;
+
+  /// The players of whose hands an effect trashed cards in this turn. Only kept
+  /// if a card asks for it.
+  Set<PlayerSeat> get handsTrashed;
   BoardView boardOf(PlayerSeat seat);
 }
 
@@ -1029,6 +1033,7 @@ class GameState implements MatchView {
     List<PendingRemoval> pendingRemovals = const [],
     List<PendingTrigger> atEndOfTurn = const [],
     this.turnEnding = false,
+    this.handsTrashed = const {},
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
@@ -1104,6 +1109,9 @@ class GameState implements MatchView {
   /// Whether the last phase of the turn is over, and only those are left.
   final bool turnEnding;
 
+  @override
+  final Set<PlayerSeat> handsTrashed;
+
   /// Deterministic 32-bit PRNG state for subsequent shuffles.
   final int rngState;
 
@@ -1147,6 +1155,7 @@ class GameState implements MatchView {
     List<PendingRemoval>? pendingRemovals,
     List<PendingTrigger>? atEndOfTurn,
     bool? turnEnding,
+    Set<PlayerSeat>? handsTrashed,
     int? rngState,
     int? sequence,
     PlayerSeat? winner,
@@ -1171,6 +1180,7 @@ class GameState implements MatchView {
     pendingRemovals: pendingRemovals ?? this.pendingRemovals,
     atEndOfTurn: atEndOfTurn ?? this.atEndOfTurn,
     turnEnding: turnEnding ?? this.turnEnding,
+    handsTrashed: handsTrashed ?? this.handsTrashed,
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,
     winner: winner ?? this.winner,

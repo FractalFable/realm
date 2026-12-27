@@ -859,8 +859,25 @@ class const GameEngine(final CardCatalog catalog) {
       kind: 'matchLifecycle',
       message: '${first.name.toUpperCase()} will go first.',
     );
+    next = _react(
+      next,
+      .onGameStart,
+      _Happening(
+        seen: next,
+        cards: {next.p1.leader.instanceId, next.p2.leader.instanceId},
+      ),
+    );
+    return next.pendingTriggers.isEmpty ? _dealHands(next) : next;
+  }
 
-    next = _drawCards(next, first, _rules.openingHand, checkDeckOut: false);
+  GameState _dealHands(GameState state) {
+    final first = state.firstPlayer;
+    var next = _drawCards(
+      state,
+      first,
+      _rules.openingHand,
+      checkDeckOut: false,
+    );
     next = _drawCards(
       next,
       first.opponent,
@@ -920,9 +937,27 @@ class const GameEngine(final CardCatalog catalog) {
     final remainingDeck = board.deck.sublist(lifeCount);
     return state.withBoard(
       seat,
-      board.copyWith(deck: remainingDeck, life: lifeCards),
+      // What came into play before may have put some there.
+      board.copyWith(deck: remainingDeck, life: [...board.life, ...lifeCards]),
     );
   }
+
+  CardDestination _handFromLife(
+    GameState state,
+    PlayerSeat seat,
+    CardInstance card,
+  ) => card.faceUp
+      ? catalog.handFromFaceUpLife(
+          catalog.require(state.boardOf(seat).leader.cardId),
+        )
+      : .hand;
+
+  static String _nameOf(CardDestination to) => switch (to) {
+    .hand => 'hand',
+    .trash => 'trash',
+    .deckTop || .deckBottom || .deckTopOrBottom => 'deck',
+    .lifeTop || .lifeBottom || .lifeTopOrBottom => 'Life',
+  };
 
   EngineResult<GameState> _resolveLifeTrigger(
     GameState state,
@@ -935,24 +970,29 @@ class const GameEngine(final CardCatalog catalog) {
     final def = catalog.require(lifeCard.cardId);
 
     if (!activateTrigger) {
-      next = next.withBoard(
-        defender,
-        board.copyWith(hand: [...board.hand, lifeCard]),
-      );
+      final to = _handFromLife(next, defender, lifeCard);
+      next = next.withBoard(defender, _put(board, lifeCard, to));
       next = _appendLog(
         next,
         actor: defender,
         type: 'lifeAddedToHand',
         kind: 'life',
-        message: '${defender.name.toUpperCase()} added Life card to hand.',
+        message:
+            '${defender.name.toUpperCase()} added Life card to '
+            '${_nameOf(to)}.',
       );
-      return EngineOk(next);
+      return EngineOk(to == .hand ? _reactToLifeInHand(next, defender) : next);
     }
 
     // Activate Trigger: trash the Life card and execute its lifeTrigger effects.
     next = next.withBoard(
       defender,
-      board.copyWith(trash: [...board.trash, lifeCard]),
+      board.copyWith(
+        trash: [
+          ...board.trash,
+          ..._faceDown([lifeCard]),
+        ],
+      ),
     );
     next = _appendLog(
       next,
@@ -1008,11 +1048,10 @@ class const GameEngine(final CardCatalog catalog) {
       AttachEnergyEffect(targetId: null) => [
         for (final id in chosenIds) effect.to(id),
       ],
-      AttachEnergyEffect(:final targetId?, :final count) => [
-        for (final id in chosenIds) ...[
-          effect.to(targetId, count: 1, sourceId: id),
-          if (count > 1) effect.to(targetId, count: count - 1),
-        ],
+      AttachEnergyEffect(:final targetId?) => [
+        for (final id in chosenIds) effect.to(targetId, sourceId: id),
+        // The player stops here.
+        if (chosenIds.isEmpty) effect.to(targetId, count: 0),
       ],
       _ => const <EffectStep>[],
     };
@@ -1246,6 +1285,13 @@ class const GameEngine(final CardCatalog catalog) {
     if (_isDeckOut(next, actor)) {
       return EngineOk(_deckOut(next, actor));
     }
+    if (search != null && search.lookCount == null) {
+      final b = next.boardOf(actor);
+      final (shuffled, rng) = SeededRng(next.rngState).shuffle(b.deck);
+      next = next
+          .withBoard(actor, b.copyWith(deck: shuffled))
+          .copyWith(rngState: rng.state);
+    }
 
     // The cards that it plays come before the rest finds its place.
     final played = effects
@@ -1295,7 +1341,11 @@ class const GameEngine(final CardCatalog catalog) {
       }
     }
     next = _enterPhase(
-      next.copyWith(turnNumber: turnNumber, activePlayer: active),
+      next.copyWith(
+        turnNumber: turnNumber,
+        activePlayer: active,
+        handsTrashed: const {},
+      ),
       _rules.turn.start,
     );
     return _appendLog(
@@ -1378,6 +1428,9 @@ class const GameEngine(final CardCatalog catalog) {
         next = _resolveRemoval(next);
       } else if (next.pendingTriggers.isNotEmpty) {
         next = _resolveNextTrigger(next);
+      } else if (next.phase == .mulligan) {
+        // What happens at the start of the match is done.
+        next = _dealHands(next);
       } else if ((next.battle?.remainingLeaderDamage ?? 0) > 0) {
         next = _takeNextLife(next);
       } else {
@@ -1682,7 +1735,7 @@ class const GameEngine(final CardCatalog catalog) {
         message:
             '${actor.name.toUpperCase()} attached ${action.amount} Energy to Leader.',
       );
-      return EngineOk(next);
+      return EngineOk(_reactToAttached(next, action.targetInstanceId));
     }
 
     final idx = board.characters.indexWhere(
@@ -1717,7 +1770,7 @@ class const GameEngine(final CardCatalog catalog) {
       message:
           '${actor.name.toUpperCase()} attached ${action.amount} Energy to ${catalog.require(target.cardId).name}.',
     );
-    return EngineOk(next);
+    return EngineOk(_reactToAttached(next, target.instanceId));
   }
 
   EngineResult<GameState> _applyPlayCard(
@@ -2458,7 +2511,10 @@ class const GameEngine(final CardCatalog catalog) {
       );
     }
 
-    final topLife = defenderBoard.life.first.copyWith(faceUp: false);
+    final top = defenderBoard.life.first;
+    final to = _handFromLife(state, battle.defenderSeat, top);
+    // It stays face up for as long as that says where it goes.
+    final topLife = to == .hand ? top.copyWith(faceUp: false) : top;
     final remainingLife = defenderBoard.life.sublist(1);
     final attackerFound = state.findInPlay(battle.attackerInstanceId);
     final hasBanish =
@@ -2484,7 +2540,12 @@ class const GameEngine(final CardCatalog catalog) {
       final b = next.boardOf(battle.defenderSeat);
       next = next.withBoard(
         battle.defenderSeat,
-        b.copyWith(trash: [...b.trash, topLife]),
+        b.copyWith(
+          trash: [
+            ...b.trash,
+            ..._faceDown([topLife]),
+          ],
+        ),
       );
       next = _appendLog(
         next,
@@ -2522,7 +2583,9 @@ class const GameEngine(final CardCatalog catalog) {
     final b = next.boardOf(battle.defenderSeat);
     next = next.withBoard(
       battle.defenderSeat,
-      b.copyWith(hand: [...b.hand, topLife]),
+      to == .hand
+          ? b.copyWith(hand: [...b.hand, topLife])
+          : _put(b, topLife, to),
     );
     next = _appendLog(
       next,
@@ -2532,9 +2595,9 @@ class const GameEngine(final CardCatalog catalog) {
       sourceInstanceId: battle.attackerInstanceId,
       targetInstanceIds: [defenderBoard.leader.instanceId],
       message:
-          '${battle.defenderSeat.name.toUpperCase()} took 1 Life into hand.',
+          '${battle.defenderSeat.name.toUpperCase()} took 1 Life into ${_nameOf(to)}.',
     );
-    return next;
+    return to == .hand ? _reactToLifeInHand(next, battle.defenderSeat) : next;
   }
 
   GameState _cleanupBattle(GameState state) => _withoutModifiers(
@@ -2759,16 +2822,20 @@ class const GameEngine(final CardCatalog catalog) {
           next = _turnLife(next, actor, count, faceUp: faceUp);
         case TakeLifeCost(:final count):
           final b = next.boardOf(actor);
-          final taken = _faceDown(b.life.sublist(0, count));
+          final taken = b.life.sublist(0, count);
           final before = next;
           next = next.withBoard(
             actor,
-            b.copyWith(
-              life: b.life.sublist(count),
-              hand: [...b.hand, ...taken],
+            _putAll(
+              b.copyWith(life: b.life.sublist(count)),
+              taken,
+              (card) => _handFromLife(before, actor, card),
             ),
           );
           next = _reactToLifeLost(before, next, taken, effectOf: actor);
+          if (taken.any((c) => _handFromLife(before, actor, c) == .hand)) {
+            next = _reactToLifeInHand(next, actor, effectOf: actor);
+          }
       }
     }
     return next;
@@ -3075,6 +3142,7 @@ class const GameEngine(final CardCatalog catalog) {
             next,
             controller,
             step.countWith(next.boardOf(controller).hand.length),
+            byEffect: true,
           );
         case TrashDownToEffect(:final count, :final life, :final owner):
           final b = next.boardOf(
@@ -3146,7 +3214,7 @@ class const GameEngine(final CardCatalog catalog) {
           }
         case SearchTopDeckEffect(:final lookCount, :final filter, :final play):
           final b = next.boardOf(controller);
-          final actual = lookCount > b.deck.length ? b.deck.length : lookCount;
+          final actual = min(lookCount ?? b.deck.length, b.deck.length);
           if (actual == 0) {
             continue;
           }
@@ -3351,7 +3419,7 @@ class const GameEngine(final CardCatalog catalog) {
             ),
           );
         case DrawThenTrashEffect(:final drawCount, :final trashCount):
-          next = _drawCards(next, controller, drawCount);
+          next = _drawCards(next, controller, drawCount, byEffect: true);
           if (next.isGameOver) {
             return next;
           }
@@ -3501,7 +3569,10 @@ class const GameEngine(final CardCatalog catalog) {
           );
         case AttachEnergyEffect(:final targetId?, :final count):
           final available = _attachable(next, step, targetId);
-          if (available == 0) {
+          if (available == 0 || count == 0) {
+            if (step.isRest) {
+              next = _reactToAttached(next, targetId, effectOf: controller);
+            }
             continue;
           }
           final seat = next.findInPlay(targetId)!.$1;
@@ -3522,6 +3593,7 @@ class const GameEngine(final CardCatalog catalog) {
               ),
             );
             next = _attached(next, controller, seat, targetId, n);
+            next = _reactToAttached(next, targetId, effectOf: controller);
             continue;
           }
           final givers = [
@@ -3555,9 +3627,10 @@ class const GameEngine(final CardCatalog catalog) {
             (card) => card.copyWith(attachedEnergy: card.attachedEnergy - 1),
           );
           next = _attached(next, controller, seat, targetId, 1);
-          if (count > 1) {
-            return resolve([step.to(targetId, count: count - 1), ...remaining]);
-          }
+          return resolve([
+            step.to(targetId, count: count - 1, isRest: true),
+            ...remaining,
+          ]);
         case TurnLifeEffect(:final count, :final faceUp, orBottom: true):
           final ends = _turnable(
             next.boardOf(controller),
@@ -4168,6 +4241,7 @@ class const GameEngine(final CardCatalog catalog) {
               targetId,
               (c) => c.copyWith(attachedEnergy: c.attachedEnergy + actual),
             );
+            next = _reactToAttached(next, targetId, effectOf: controller);
           }
         case DrawCardsEffect():
         case AddEnergyEffect():
@@ -4427,13 +4501,10 @@ class const GameEngine(final CardCatalog catalog) {
     final cards = pile.sublist(start, start + count);
     final rest = [...pile]..removeRange(start, start + count);
     board = isLife ? board.copyWith(life: rest) : board.copyWith(deck: rest);
-    // The top card of the pile stays above the others.
-    for (final card
-        in step.to == .deckTop || step.to == .lifeTop
-            ? cards.reversed
-            : cards) {
-      board = _put(board, card, step.to, faceUp: step.faceUp);
-    }
+    CardDestination placeOf(CardInstance card) => isLife && step.to == .hand
+        ? _handFromLife(state, owner, card)
+        : step.to;
+    board = _putAll(board, cards, placeOf, faceUp: step.faceUp);
     final next = _appendLog(
       state.withBoard(owner, board),
       actor: controller,
@@ -4442,16 +4513,36 @@ class const GameEngine(final CardCatalog catalog) {
       message:
           '${owner.name.toUpperCase()} moved $count '
           '${isLife ? 'Life' : 'deck'} card${count == 1 ? '' : 's'} to '
-          '${switch (step.to) {
-            .hand => 'hand',
-            .trash => 'trash',
-            .deckTop || .deckBottom || .deckTopOrBottom => 'deck',
-            .lifeTop || .lifeBottom || .lifeTopOrBottom => 'Life',
-          }}.',
+          '${{for (final card in cards) _nameOf(placeOf(card))}.join(' and ')}.',
     );
-    return isLife && !step.to.isLife
-        ? _reactToLifeLost(state, next, cards, effectOf: controller)
-        : next;
+    if (!isLife || step.to.isLife) {
+      return next;
+    }
+    final lost = _reactToLifeLost(state, next, cards, effectOf: controller);
+    return step.to == .hand && cards.any((card) => placeOf(card) == .hand)
+        ? _reactToLifeInHand(lost, owner, effectOf: controller)
+        : lost;
+  }
+
+  /// [board] with [cards] of one pile where [placeOf] says. The top card stays
+  /// above the others.
+  PlayerBoardState _putAll(
+    PlayerBoardState board,
+    List<CardInstance> cards,
+    CardDestination Function(CardInstance card) placeOf, {
+    bool faceUp = false,
+  }) {
+    bool isOnTop(CardInstance card) => switch (placeOf(card)) {
+      .deckTop || .lifeTop => true,
+      _ => false,
+    };
+    return [
+      ...cards.where((card) => !isOnTop(card)),
+      ...cards.reversed.where(isOnTop),
+    ].fold(
+      board,
+      (board, card) => _put(board, card, placeOf(card), faceUp: faceUp),
+    );
   }
 
   /// [board] with [card] as a new card in another place.
@@ -4856,6 +4947,7 @@ class const GameEngine(final CardCatalog catalog) {
   ) {
     if (event.whose != null && event.whose != controller ||
         event.count < ability.min ||
+        ability.toHand != (event.toHandOf != null) ||
         ability.from != null && ability.from != event.from) {
       return false;
     }
@@ -4872,6 +4964,11 @@ class const GameEngine(final CardCatalog catalog) {
       return false;
     }
     return switch (ability.watch) {
+      final watch? when event.toHandOf != null => switch (watch.owner) {
+        .self => event.toHandOf == controller,
+        .opponent => event.toHandOf == controller.opponent,
+        .any => true,
+      },
       final watch? =>
         event.seen
             .findTargets(
@@ -5022,6 +5119,24 @@ class const GameEngine(final CardCatalog catalog) {
     ),
   );
 
+  /// After a Life card of [seat] has come to the hand. The other abilities
+  /// about lost Life do not wait for that.
+  GameState _reactToLifeInHand(
+    GameState state,
+    PlayerSeat seat, {
+    PlayerSeat? effectOf,
+  }) => _react(
+    state,
+    .onLifeLost,
+    _Happening(
+      seen: state,
+      cards: const {},
+      effectOf: effectOf,
+      inBattle: effectOf == null,
+      toHandOf: seat,
+    ),
+  );
+
   /// For the Characters that have left play between [before] and [after].
   GameState _reactToLeaving(
     GameState before,
@@ -5044,6 +5159,18 @@ class const GameEngine(final CardCatalog catalog) {
             _Happening(seen: before, cards: {id}, effectOf: effectOf),
           ),
         );
+
+  /// After the card [id] got Energy, by an effect of [effectOf] or as its player
+  /// likes.
+  GameState _reactToAttached(
+    GameState state,
+    String id, {
+    PlayerSeat? effectOf,
+  }) => _react(
+    state,
+    .onEnergyAttached,
+    _Happening(seen: state, cards: {id}, effectOf: effectOf),
+  );
 
   /// After an effect or a cost of [seat] has returned [count] of its Energy.
   GameState _reactToEnergy(
@@ -5081,6 +5208,9 @@ class const GameEngine(final CardCatalog catalog) {
           .where((card) => ids.contains(card.instanceId))
           .length;
       if (count > 0) {
+        if (catalog.remembersTrashedHands) {
+          next = next.copyWith(handsTrashed: {...next.handsTrashed, seat});
+        }
         next = _react(
           next,
           .onHandTrashed,
@@ -5581,6 +5711,7 @@ class const GameEngine(final CardCatalog catalog) {
     PlayerSeat seat,
     int count, {
     bool checkDeckOut = true,
+    bool byEffect = false,
   }) {
     if (count <= 0) {
       return state;
@@ -5598,7 +5729,19 @@ class const GameEngine(final CardCatalog catalog) {
     if (checkDeckOut && (failed || _isDeckOut(next, seat))) {
       return _deckOut(next, seat);
     }
-    return next;
+    return byEffect && actual > 0
+        ? _react(
+            next,
+            .onDraw,
+            _Happening(
+              seen: next,
+              cards: const {},
+              effectOf: seat,
+              whose: seat,
+              count: actual,
+            ),
+          )
+        : next;
   }
 
   EmptyDeck _emptyDeckOf(GameState state, PlayerSeat seat) =>
@@ -5693,6 +5836,9 @@ class const _Happening({
 
   /// The only player whose abilities react, if it is about something of theirs.
   final PlayerSeat? whose,
+
+  /// Whose Life card has come to the hand, if it is about that.
+  final PlayerSeat? toHandOf,
 
   /// Where a card came from that was played.
   final TargetZone? from,
