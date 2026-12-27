@@ -224,6 +224,10 @@ sealed class ProjectedPrompt {
         LifeTriggerPrompt(
           player: player,
           lifeCard: CardInstance.fromJson(_castMap(json['lifeCard'])),
+          effectOf: switch (json['effectOf']) {
+            final String seat => PlayerSeat.fromName(seat),
+            _ => null,
+          },
         ),
       ),
       'confirmAbility' => VisiblePrompt(

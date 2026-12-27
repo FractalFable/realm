@@ -1050,6 +1050,7 @@ sealed class EffectStep {
             first: TargetFilter.fromJson(_asMap(first, 'targets')),
             second: TargetFilter.fromJson(_asMap(second, 'targets')),
             duration: ModifierDuration._of(json),
+            firstId: _optString(json, 'firstId'),
           ),
           final other => throw ArgumentError.value(
             other,
@@ -1692,14 +1693,14 @@ bool _countsMovedTooEarly(Map<String, Object?> ability) {
       return false;
     }
     // What comes at the end of the turn is a new ability.
-    final before = hasMoved;
-    hasMoved &= json['kind'] != 'atEndOfTurn';
+    final before = hasMoved && json['kind'] == 'atEndOfTurn';
+    hasMoved &= !before;
     if (json['of'] == Known.moved.name && !hasMoved ||
         json.values.any(isEarly)) {
       return true;
     }
     // The answer to a life trigger comes before what follows damage.
-    hasMoved = (hasMoved || before) && json['kind'] != 'dealDamage';
+    hasMoved = json['kind'] != 'dealDamage' && (hasMoved || before);
     hasMoved |= const {
       'koTarget', 'koAll', 'bounceToHand', 'bottomDeck', 'moveCards', //
       'returnFromTrash', 'draw', 'drawThenTrash', 'trashTopLife',
@@ -2314,7 +2315,8 @@ final class const RevealHandEffect({
 }
 
 /// Gives a card that fits [first] and another one that fits [second] the base
-/// power of each other. The player can decline.
+/// power of each other. The player can decline. As always, the highest base
+/// power that something gives a card is the one that counts.
 @immutable
 final class const SwapBasePowerEffect({
   required final TargetFilter first,

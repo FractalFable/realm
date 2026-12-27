@@ -1,4 +1,4 @@
-import 'dart:math' show min;
+import 'dart:math' show max, min;
 
 import 'ability.dart';
 import 'card_catalog.dart';
@@ -220,6 +220,54 @@ class const SoloBot(
       score += 800;
     }
     return score;
+  }
+
+  /// The choice that leads to the most power for [seat] against the opponent, or
+  /// `null` if none is worth it.
+  SelectTargetsAction? _bestSwap(
+    GameState state,
+    PlayerSeat seat,
+    SwapBasePowerEffect effect,
+    String sourceInstanceId,
+    List<SelectTargetsAction> choices,
+  ) {
+    (int, int) sideAndPower(String id) => switch (state.findInPlay(id)) {
+      (final owner, final card) => (
+        owner == seat ? 1 : -1,
+        state.basePower(card, catalog) ?? 0,
+      ),
+      null => (0, 0),
+    };
+    int gain(String a, String b) {
+      final (sideA, powerA) = sideAndPower(a);
+      final (sideB, powerB) = sideAndPower(b);
+      return (sideA - sideB) * (powerB - powerA);
+    }
+
+    final firstId = effect.firstId;
+    final others = firstId != null
+        ? const <String>[]
+        : state.findTargets(
+            seat,
+            effect.second,
+            catalog,
+            sourceInstanceId: sourceInstanceId,
+          );
+    SelectTargetsAction? best;
+    var most = 0;
+    for (final choice in choices) {
+      final id = choice.targetInstanceIds.single;
+      final worth = firstId != null
+          ? gain(firstId, id)
+          : others
+                .where((other) => other != id)
+                .map((other) => gain(id, other))
+                .fold(0, max);
+      if (worth > most) {
+        (best, most) = (choice, worth);
+      }
+    }
+    return best;
   }
 
   /// Puts good cards on top of a pile of [seat], and bad ones on top of one of
@@ -802,6 +850,17 @@ class const SoloBot(
     final emptySelection = _findEmptyTargetSelection(legal);
     if (singleTargets.isEmpty) {
       return emptySelection ?? legal.first;
+    }
+
+    if (effect is SwapBasePowerEffect) {
+      final best = _bestSwap(
+        state,
+        seat,
+        effect,
+        prompt.sourceInstanceId,
+        singleTargets,
+      );
+      return best ?? emptySelection ?? singleTargets.first;
     }
 
     final isHarmful = switch (effect) {

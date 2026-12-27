@@ -779,7 +779,7 @@ class const GameEngine(final CardCatalog catalog) {
         keepHand: keepHand,
       ),
       (
-        LifeTriggerPrompt(:final lifeCard),
+        LifeTriggerPrompt(:final lifeCard, :final effectOf),
         ResolveLifeTriggerAction(:final activateTrigger),
       ) =>
         _resolveLifeTrigger(
@@ -787,6 +787,7 @@ class const GameEngine(final CardCatalog catalog) {
           actor,
           lifeCard,
           activateTrigger: activateTrigger,
+          effectOf: effectOf,
         ),
       (
         final SelectTargetsPrompt p,
@@ -964,6 +965,7 @@ class const GameEngine(final CardCatalog catalog) {
     PlayerSeat defender,
     CardInstance lifeCard, {
     required bool activateTrigger,
+    PlayerSeat? effectOf,
   }) {
     var next = _bumpSeq(state).copyWith(clearPrompt: true);
     final board = next.boardOf(defender);
@@ -981,7 +983,11 @@ class const GameEngine(final CardCatalog catalog) {
             '${defender.name.toUpperCase()} added Life card to '
             '${_nameOf(to)}.',
       );
-      return EngineOk(to == .hand ? _reactToLifeInHand(next, defender) : next);
+      return EngineOk(
+        to == .hand
+            ? _reactToLifeInHand(next, defender, effectOf: effectOf)
+            : next,
+      );
     }
 
     // Activate Trigger: trash the Life card and execute its lifeTrigger effects.
@@ -3292,7 +3298,9 @@ class const GameEngine(final CardCatalog catalog) {
         candidates.length <= effect.minTargets ||
         _rules.takesOnlyTarget &&
             candidates.length == 1 &&
-            effect.maxTargets == 1;
+            effect.maxTargets == 1 &&
+            // It could make things worse for the player.
+            effect is! SwapBasePowerEffect;
     return takesAll ? candidates : null;
   }
 
@@ -4076,6 +4084,7 @@ class const GameEngine(final CardCatalog catalog) {
             pendingPrompt: LifeTriggerPrompt(
               player: seat,
               lifeCard: to == .hand ? top.copyWith(faceUp: false) : top,
+              effectOf: controller,
             ),
             // The rest waits until its player has answered.
             pendingTriggers: [
@@ -4607,12 +4616,7 @@ class const GameEngine(final CardCatalog catalog) {
           if (powers case (final one?, final two?)) {
             next = next.copyWith(
               powerModifiers: [
-                // An older base power would count if it is higher.
-                for (final m in next.powerModifiers)
-                  if (!m.isBase ||
-                      m.targetInstanceId != firstId &&
-                          m.targetInstanceId != targetId)
-                    m,
+                ...next.powerModifiers,
                 for (final (id, power) in [(firstId!, two), (targetId, one)])
                   StatModifier(
                     targetInstanceId: id,

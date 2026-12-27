@@ -99,6 +99,16 @@ final _pack = CardPackManifest.parse(
         ability: {'trigger': 'onLifeLost', 'watch': _at('life', 'opponent')},
       ),
       _card(
+        'WITNESS',
+        effects: _draw,
+        ability: {
+          'trigger': 'onLifeLost',
+          'watch': _at('life', 'opponent'),
+          'by': 'ownEffect',
+          'to': 'hand',
+        },
+      ),
+      _card(
         'SPY',
         effects: [
           {
@@ -130,6 +140,14 @@ final _pack = CardPackManifest.parse(
       _card(
         'TRADER',
         effects: [_swap(_at('character'), _at('character', 'opponent'))],
+      ),
+      _card('SMALLER', more: {'power': 1000}),
+      _card(
+        'STATUE',
+        effects: [
+          {'kind': 'setBasePower', 'power': 8000, 'target': _self},
+        ],
+        ability: {'trigger': 'continuous'},
       ),
       _card('MIXER', effects: [_swap(_at('character'), _at('character'))]),
       _card(
@@ -389,6 +407,22 @@ void main() {
       expect(_ids(state.p2.life), ['x2']);
     });
 
+    test('is no battle, whatever the life trigger does', () {
+      for (final life in ['PLAIN', 'SPARK']) {
+        var state = _withLife(_state(['BURNER', 'WITNESS']), [life, 'PLAIN']);
+        state = _use(state, 'burner');
+        if (life == 'SPARK') {
+          state = _do(
+            state,
+            const ResolveLifeTriggerAction(activateTrigger: false),
+          );
+        }
+        expect(_ids(state.p2.hand), ['x0', 'x1']);
+        // One card for each Life card, and nothing for damage in battle.
+        expect(state.p1.hand, hasLength(2));
+      }
+    });
+
     test('can be a cost', () {
       final state = _pick(_use(_state(['MARTYR']), 'martyr'), 0);
       expect(state.p1.life, hasLength(3));
@@ -461,21 +495,53 @@ void main() {
       expect(_asked(state).candidateInstanceIds, ['mixer', 'giant']);
     });
 
-    test('can be declined, and swaps back what is swapped again', () {
-      final before = _state(['TRADER', 'MIXER'], theirs: ['GIANT']);
-      expect(_choose(_use(before, 'trader'), []).powerModifiers, isEmpty);
-      var state = _choose(_use(before, 'trader'), ['trader']);
-      if (state.pendingPrompt != null) {
-        state = _choose(state, ['giant']);
-      }
-      expect(_power(state, 'trader'), 9000);
-      state = _choose(_use(state, 'mixer'), ['trader']);
-      if (state.pendingPrompt != null) {
-        state = _choose(state, ['mixer']);
-      }
-      expect(_power(state, 'trader'), 5000);
-      expect(_power(state, 'mixer'), 9000);
-      expect(_power(state, 'giant'), 5000);
+    test('can be declined', () {
+      final state = _choose(
+        _use(_state(['TRADER'], theirs: ['GIANT']), 'trader'),
+        [],
+      );
+      expect(state.pendingPrompt, isNull);
+      expect(state.powerModifiers, isEmpty);
+    });
+
+    test('keeps the highest base power that something gives a card', () {
+      final state = _choose(
+        _use(_state(['TRADER', 'STATUE'], theirs: ['SMALL']), 'trader'),
+        ['statue'],
+      );
+      expect(_power(state, 'statue'), 8000);
+      expect(_power(state, 'small'), 8000);
+    });
+
+    test('says over the wire which card is chosen already', () {
+      final state = _choose(
+        _use(_state(['MIXER', 'SMALL', 'GIANT']), 'mixer'),
+        ['small'],
+      );
+      final effect = _asked(state).pendingEffect;
+      expect(
+        EffectStep.fromJson(effect.toJson()),
+        isA<SwapBasePowerEffect>()
+            .having((e) => e.firstId, 'firstId', 'small')
+            .having((e) => e.minTargets, 'minTargets', 1),
+      );
+    });
+
+    test('is used by the solo opponent only to its advantage', () {
+      final bot = SoloBot(_catalog);
+      var state = _use(
+        _state(['TRADER', 'SMALL', 'GIANT'], theirs: ['BURNER', 'SMALLER']),
+        'trader',
+      );
+      state = _do(state, bot.chooseAction(state, .p1));
+      state = _do(state, bot.chooseAction(state, .p1));
+      expect(_power(state, 'small'), 5000);
+      expect(_power(state, 'burner'), 2000);
+      expect(_power(state, 'giant'), 9000);
+      state = _use(_state(['TRADER'], theirs: ['SMALLER']), 'trader');
+      state = _do(state, bot.chooseAction(state, .p1));
+      expect(state.pendingPrompt, isNull);
+      expect(state.powerModifiers, isEmpty);
     });
   });
 
@@ -551,6 +617,7 @@ void main() {
         state = _do(state, bot.chooseAction(state, seat));
       }
       expect(state.isGameOver || state.turnNumber > 5, isTrue);
+      expect(state.log.map((e) => e.sourceInstanceId), contains('burner'));
     });
   }
 
@@ -633,6 +700,16 @@ void main() {
       [
         ko,
         {'kind': 'dealDamage', 'owner': 'opponent'},
+        perMoved,
+      ],
+      [
+        ko,
+        {
+          'kind': 'mayDo',
+          'effects': [
+            {'kind': 'dealDamage', 'owner': 'self'},
+          ],
+        },
         perMoved,
       ],
     ]) {
