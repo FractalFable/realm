@@ -45,6 +45,16 @@ String activateMainLabel(
   return alreadyUsed ? '$base · Used' : base;
 }
 
+/// What the cards that [effect] takes have to be together, or nothing.
+String togetherLabel(EffectStep effect) => switch (effect) {
+  TargetedEffect(:final target) => [
+    if (target.differentNames) ' All with different names.',
+    if (target.maxTotalCost case final most?) ' Together at most cost $most.',
+    if (target.maxTotalPower case final most?) ' Together at most $most power.',
+  ].join(),
+  _ => '',
+};
+
 /// The title above the choice of targets for [effect].
 String targetTitle(EffectStep effect, {required GameWords words}) =>
     switch (effect) {

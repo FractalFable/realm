@@ -268,6 +268,9 @@ class const SoloBot(
       // As few as possible.
       return const ChooseOptionAction(0);
     }
+    if (_guess(state, prompt) case final index?) {
+      return ChooseOptionAction(index);
+    }
     final controller = prompt.controller;
     final source = [
       for (final owner in PlayerSeat.values) ...[
@@ -297,6 +300,65 @@ class const SoloBot(
           (controller == seat),
     );
     return ChooseOptionAction(index < 0 ? prompt.labels.length - 1 : index);
+  }
+
+  /// Which option names the cost that most of the owner's cards in sight have,
+  /// if [prompt] asks for a cost.
+  int? _guess(GameState state, ChooseOptionPrompt prompt) {
+    final steps = [
+      for (final effects in prompt.options)
+        if (effects.firstOrNull case final GuessTopDeckEffect step) step,
+    ];
+    if (steps.length < prompt.options.length || steps.isEmpty) {
+      return null;
+    }
+    final seat = steps.first.owner == .self
+        ? prompt.controller
+        : prompt.controller.opponent;
+    final seen = <int, int>{};
+    for (final card in [
+      ...state.cardsInPlay(seat),
+      ...state.boardOf(seat).trash,
+    ]) {
+      if (catalog.require(card.cardId).cost case final cost?) {
+        seen[cost] = (seen[cost] ?? 0) + 1;
+      }
+    }
+    // Without anything to go by, one in the middle.
+    var best = steps.length ~/ 2;
+    for (final (i, step) in steps.indexed) {
+      if ((seen[step.cost] ?? 0) > (seen[steps[best].cost] ?? 0)) {
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  /// [first], and as many of the other cards of [prompt] as fit with it, the
+  /// best of [ranked] first.
+  GameAction _withMore(
+    GameState state,
+    SelectTargetsPrompt prompt,
+    GameAction first,
+    List<String> ranked, {
+    required int limit,
+  }) {
+    final effect = prompt.pendingEffect;
+    if (first is! SelectTargetsAction || first.targetInstanceIds.isEmpty) {
+      return first;
+    }
+    final chosen = [...first.targetInstanceIds];
+    for (final id in ranked) {
+      if (chosen.length >= min(limit, prompt.maxTargets)) {
+        break;
+      }
+      if (!chosen.contains(id) &&
+          (effect is! TargetedEffect ||
+              state.fitTogether(effect.target, [...chosen, id], catalog))) {
+        chosen.add(id);
+      }
+    }
+    return SelectTargetsAction(targetInstanceIds: chosen);
   }
 
   /// Whether the card [saved] is worth more than what [trigger] costs.
@@ -441,6 +503,13 @@ class const SoloBot(
                 ? effects
                 : otherwise,
           ),
+        GuessTopDeckEffect(:final effects) => _stepsNow(
+          state,
+          seat,
+          sourceInstanceId,
+          def,
+          effects,
+        ),
         WithTargetEffect(:final unfolded) => _stepsNow(
           state,
           seat,
@@ -659,7 +728,18 @@ class const SoloBot(
         effect is PlayCardEffect ||
         effect is ActivateEventEffect ||
         effect is MoveCardsEffect && effect.target.zone == .trash) {
-      return _chooseTrashTarget(state, seat, legal);
+      final first = _chooseTrashTarget(state, seat, legal);
+      return effect is PlayCardEffect && prompt.maxTargets > 1
+          ? _withMore(
+              state,
+              prompt,
+              first,
+              _byWorth(state, seat, prompt.candidateInstanceIds),
+              limit:
+                  catalog.rules.maxCharacters -
+                  state.boardOf(seat).characters.length,
+            )
+          : first;
     }
 
     final singleTargets = <SelectTargetsAction>[
@@ -713,6 +793,8 @@ class const SoloBot(
       MayDoEffect() ||
       AtEndOfTurnEffect() ||
       ForbidEffect() ||
+      GuessTopDeckEffect() ||
+      ModifyCounterEffect() ||
       CardRuleEffect() ||
       RecoverLifeFromDeckEffect() => false,
     };
@@ -774,10 +856,13 @@ class const SoloBot(
 
     if (several && useful.length > 1) {
       useful.sort((a, b) => b.$2.compareTo(a.$2));
-      return SelectTargetsAction(
-        targetInstanceIds: [
-          for (final (id, _) in useful.take(prompt.maxTargets)) id,
-        ],
+      final ranked = [for (final (id, _) in useful) id];
+      return _withMore(
+        state,
+        prompt,
+        SelectTargetsAction(targetInstanceIds: [ranked.first]),
+        ranked,
+        limit: prompt.maxTargets,
       );
     }
     return fighter ?? best ?? emptySelection ?? singleTargets.first;
@@ -814,6 +899,23 @@ class const SoloBot(
       }
     }
     return best ?? legal.first;
+  }
+
+  /// [ids] of cards of [seat] out of play, the most useful first.
+  List<String> _byWorth(GameState state, PlayerSeat seat, List<String> ids) {
+    final board = state.boardOf(seat);
+    int worth(CardInstance card) {
+      final def = catalog.require(card.cardId);
+      return (def.cost ?? 0) * 1200 + (def.power ?? 0) ~/ 10;
+    }
+
+    return [
+      for (final card in [
+        ...board.trash,
+        ...board.hand,
+      ]..sort((a, b) => worth(b).compareTo(worth(a))))
+        if (ids.contains(card.instanceId)) card.instanceId,
+    ];
   }
 
   GameAction _chooseTrashTarget(
@@ -1141,8 +1243,9 @@ class const SoloBot(
         continue;
       }
       final def = catalog.require(card.cardId);
-      if (def.type == .character && def.counter > 0) {
-        charCounters.add((action, def.counter));
+      final counter = state.counterOf(card, catalog);
+      if (counter > 0) {
+        charCounters.add((action, counter));
       } else if (def.type == .event) {
         final bonus = _counterEventPowerBonus(def);
         if (bonus > 0) {
@@ -1791,6 +1894,8 @@ class const SoloBot(
                   SetBasePowerEffect() ||
                   AtEndOfTurnEffect() ||
                   ForbidEffect() ||
+                  GuessTopDeckEffect() ||
+                  ModifyCounterEffect() ||
                   CardRuleEffect() ||
                   RevealFromHandEffect() ||
                   RedirectAttackEffect() ||
@@ -2262,15 +2367,18 @@ class const SoloBot(
             PayOrMoreEffect() ||
             ReturnEnergyEffect(owner: .self || .any):
           break;
-        case ForbidEffect(what: .block, :final filter):
+        case ForbidEffect(what: .block, :final filter?):
           if (filter.owner != .self &&
               opp.characters.any((c) => state.canBlock(c, catalog))) {
             anyBeneficial = true;
           }
-        case ForbidEffect(what: .play, :final filter):
+        case ForbidEffect(what: .play, :final filter?):
           if (filter.owner != .self) {
             anyBeneficial = true;
           }
+        // The price of what else the ability does.
+        case ForbidEffect() || GuessTopDeckEffect() || ModifyCounterEffect():
+          break;
         case CardRuleEffect():
           break;
         case RestEnergyCardsEffect(:final owner):
@@ -2541,6 +2649,8 @@ class _TacticalCtx {
     ChooseTurnOrderPrompt() => bot._chooseTurnOrder(raw, seat, legal),
     MulliganPrompt() => bot._chooseMulligan(raw, seat, legal),
     ConfirmAbilityPrompt(:final trigger) => bot._chooseToUse(r, seat, trigger),
+    final ChooseOptionPrompt choice when bot._guess(r, choice) != null =>
+      bot._chooseOption(r, seat, choice),
     ChooseOptionPrompt() =>
       _pick(r, _uniq(legal, 8), _lowest, battle: false) ??
           bot._chooseOption(r, seat, p),
@@ -2610,8 +2720,9 @@ class _TacticalCtx {
       final card = hand[a.handInstanceId];
       if (card == null) continue;
       final d = catalog.require(card.cardId);
-      final bonus = d.type == .character
-          ? d.counter
+      final counter = s.counterOf(card, catalog);
+      final bonus = counter > 0 || d.type != .event
+          ? counter
           : bot._counterEventPowerBonus(d);
       if (bonus >= need) singles.add((a, -bonus));
     }

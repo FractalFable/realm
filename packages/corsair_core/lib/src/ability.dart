@@ -322,6 +322,15 @@ class const TargetFilter({
   final bool chosen = false,
   final Set<String>? chosenIds,
 
+  /// Only cards that have no Counter printed on them.
+  final bool withoutCounter = false,
+
+  /// What the cards that one choice takes have to be together: no two with the
+  /// same name, and no more than this in all.
+  final bool differentNames = false,
+  final int? maxTotalCost,
+  final int? maxTotalPower,
+
   /// Only these cards, whatever else the filter says. Set by the engine once a
   /// cost is accepted, so that what is paid first cannot change what fits.
   final Set<String>? onlyIds,
@@ -391,6 +400,10 @@ class const TargetFilter({
       null => null,
       final number => CountedNumber.fromJson(_asMap(number, 'maxCostOf')),
     },
+    withoutCounter: _optBool(json, 'withoutCounter'),
+    differentNames: _optBool(json, 'differentNames'),
+    maxTotalCost: _optInt(json, 'maxTotalCost'),
+    maxTotalPower: _optInt(json, 'maxTotalPower'),
     chosen: _optBool(json, 'chosen'),
     chosenIds: json['chosenIds'] == null
         ? null
@@ -423,6 +436,10 @@ class const TargetFilter({
     }
     return TargetFilter._read(json, owner: owner, zone: zone);
   }
+
+  /// Whether the cards that one choice takes have to fit together.
+  bool get isAboutAll =>
+      differentNames || maxTotalCost != null || maxTotalPower != null;
 
   /// All zones in which this filter looks.
   List<TargetZone> get zones => [zone, ?orZone];
@@ -465,6 +482,10 @@ class const TargetFilter({
       ],
     if (maxCostOf != null) 'maxCostOf': maxCostOf!.toJson(),
     if (minAttachedEnergy > 0) 'minAttachedEnergy': minAttachedEnergy,
+    if (withoutCounter) 'withoutCounter': true,
+    if (differentNames) 'differentNames': true,
+    if (maxTotalCost != null) 'maxTotalCost': maxTotalCost,
+    if (maxTotalPower != null) 'maxTotalPower': maxTotalPower,
     if (chosen) 'chosen': true,
     if (chosenIds != null) 'chosenIds': chosenIds!.toList(),
   };
@@ -875,6 +896,39 @@ sealed class EffectStep {
           .block,
           filter: TargetFilter.fromJson(_reqMap(json, 'filter')),
           duration: ModifierDuration.fromName(_reqString(json, 'duration')),
+        ),
+        'forbidEffect' => switch (Forbidden.values.asNameMap()[_reqString(
+          json,
+          'what',
+        )]) {
+          final what? when what.isOfEffects => ForbidEffect(
+            what,
+            duration: ModifierDuration.fromName(_reqString(json, 'duration')),
+            cardTypes: {
+              for (final raw in _optStringList(json, 'cardTypes'))
+                CardType.fromName(raw),
+            },
+          ),
+          _ => throw ArgumentError.value(
+            json['what'],
+            'what',
+            'Must be "draw", "lifeToHand", or "setEnergyActive".',
+          ),
+        },
+        'guessTopDeck' => GuessTopDeckEffect(
+          owner: TargetOwner.fromName(
+            _optString(json, 'owner') ?? TargetOwner.opponent.name,
+          ),
+          effects: [
+            for (final raw in _reqList(json, 'effects'))
+              EffectStep.fromJson(_asMap(raw, 'effects')),
+          ],
+          cost: _optInt(json, 'cost'),
+        ),
+        'modifyCounter' => ModifyCounterEffect(
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+          delta: _optInt(json, 'delta') ?? 0,
+          value: _optInt(json, 'value'),
         ),
         'alsoNamed' => AlsoNamedEffect(_optStringList(json, 'names')),
         'anyNumberInDeck' => const AnyNumberInDeckEffect(),
@@ -1456,6 +1510,57 @@ String? bindingProblem(Map<String, Object?> json) {
       : null;
 }
 
+/// What is wrong with [json], an ability, in what it says about cards that fit
+/// together. See [TargetFilter.isAboutAll].
+String? togetherProblem(Map<String, Object?> json) =>
+    _isAboutAllElsewhere(json, isOneChoice: json['trigger'] != 'continuous')
+    ? 'can only say "differentNames", "maxTotalCost", or "maxTotalPower" of '
+          'the cards that one choice of an effect takes, with "minTargets" 0 '
+          'or 1. "matching" and "per" can count "differentNames".'
+    : null;
+
+const _together = ['differentNames', 'maxTotalCost', 'maxTotalPower'];
+
+bool _isAboutAllElsewhere(Object? json, {required bool isOneChoice}) {
+  bool elsewhere(Object? value) =>
+      _isAboutAllElsewhere(value, isOneChoice: isOneChoice);
+  bool within(Object? filter) =>
+      (filter! as Map<String, Object?>).values.any(elsewhere);
+  return switch (json) {
+    {'kind': 'matching', 'filter': final Map<String, Object?> filter} =>
+      _together.skip(1).any(filter.containsKey) || within(filter),
+    {'per': {'filter': final Map<String, Object?> filter}}
+        when filter.containsKey('differentNames') =>
+      _together.skip(1).any(filter.containsKey) ||
+          within(filter) ||
+          json.entries.any((e) => e.key != 'per' && elsewhere(e.value)),
+    {'kind': final String kind, 'target': final Object target}
+        when isOneChoice &&
+            json['duration'] != 'continuous' &&
+            const {
+              'koTarget', 'bounceToHand', 'bottomDeck', 'moveCards', //
+              'playCard', 'restTarget', 'setActive', 'modifyPower',
+              'modifyCost', 'grantKeyword', 'withTarget',
+            }.contains(kind) &&
+            json['allTargets'] != true &&
+            json['orEnergy'] != true &&
+            json['chosenBy'] == null &&
+            (json['minTargets'] as int? ?? 0) <= 1 =>
+      within(target) ||
+          json.entries.any((e) => e.key != 'target' && elsewhere(e.value)),
+    final Map<String, Object?> map =>
+      _together.any(map.containsKey) ||
+          map.entries.any(
+            (e) => _isAboutAllElsewhere(
+              e.value,
+              isOneChoice: isOneChoice && e.key != 'costs',
+            ),
+          ),
+    final List<Object?> list => list.any(elsewhere),
+    _ => false,
+  };
+}
+
 /// Whether [json], a step, has a filter with [TargetFilter.chosen].
 bool mentionsChosen(Object? json) => switch (json) {
   final Map<String, Object?> map =>
@@ -1756,15 +1861,32 @@ enum EmptyDeck {
 }
 
 /// What a [ForbidEffect] is about.
-enum Forbidden { play, block }
+enum Forbidden {
+  play,
+  block,
+
+  /// What the player cannot do with their own effects.
+  draw,
+  lifeToHand,
+  setEnergyActive;
+
+  /// Whether it is about effects, and not about cards.
+  bool get isOfEffects => this != .play && this != .block;
+}
 
 /// Keeps a player from doing something with the cards that match [filter],
 /// also with those that come later.
 @immutable
 final class const ForbidEffect(
   final Forbidden what, {
-  required final TargetFilter filter,
   required final ModifierDuration duration,
+
+  /// Which cards it is about, or `null` if [what] is about effects. Those are
+  /// the effects of the player with this one.
+  final TargetFilter? filter,
+
+  /// Only effects of cards of these types, if there are any.
+  final Set<CardType> cardTypes = const {},
 
   /// Whether cards from other places than the hand can still be played.
   final bool fromHand = false,
@@ -1774,10 +1896,55 @@ final class const ForbidEffect(
     'kind': switch (what) {
       .play => 'forbidPlay',
       .block => 'forbidBlock',
+      _ => 'forbidEffect',
     },
-    'filter': filter.toJson(),
+    if (what.isOfEffects) 'what': what.name,
+    'filter': ?filter?.toJson(),
     'duration': duration.name,
+    if (cardTypes.isNotEmpty) 'cardTypes': [for (final t in cardTypes) t.name],
     if (fromHand) 'fromHand': true,
+  };
+}
+
+/// The controller names a cost, and [owner] shows the top card of their deck. If
+/// it has that cost, [effects] follow. The card stays there.
+@immutable
+final class const GuessTopDeckEffect({
+  required final TargetOwner owner,
+  required final List<EffectStep> effects,
+
+  /// Set by the engine once the player has named it.
+  final int? cost,
+}) extends EffectStep {
+  /// This effect once [cost] is named.
+  GuessTopDeckEffect guessing(int cost) =>
+      GuessTopDeckEffect(owner: owner, effects: effects, cost: cost);
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'guessTopDeck',
+    'owner': owner.name,
+    'effects': [for (final e in effects) e.toJson()],
+    'cost': ?cost,
+  };
+}
+
+/// Adds [delta] to the Counter of the cards that match [target], in the hand of
+/// their player. For an ability that is always on.
+@immutable
+final class const ModifyCounterEffect({
+  required final TargetFilter target,
+  final int delta = 0,
+
+  /// What the Counter is instead of the printed one, before any [delta].
+  final int? value,
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'modifyCounter',
+    'target': target.toJson(),
+    if (delta != 0) 'delta': delta,
+    'value': ?value,
   };
 }
 

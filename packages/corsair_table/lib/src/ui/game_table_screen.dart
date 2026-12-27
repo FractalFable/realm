@@ -676,11 +676,29 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     }
   }
 
+  /// Whether the effect that asks can take [instanceId], too.
+  bool _fitsPending(String instanceId) {
+    final state = widget.active.projectedState;
+    return switch (state.pendingPrompt) {
+      VisiblePrompt(
+        prompt: SelectTargetsPrompt(
+          pendingEffect: TargetedEffect(:final target),
+        ),
+      ) =>
+        state.fitTogether(target, [
+          ..._pendingMultiTargets,
+          instanceId,
+        ], widget.catalog),
+      _ => true,
+    };
+  }
+
   void _toggleMultiTarget(String instanceId, int maxTargets) {
     setState(() {
       if (_pendingMultiTargets.contains(instanceId)) {
         _pendingMultiTargets.remove(instanceId);
-      } else if (_pendingMultiTargets.length < maxTargets) {
+      } else if (_pendingMultiTargets.length < maxTargets &&
+          _fitsPending(instanceId)) {
         _pendingMultiTargets.add(instanceId);
       }
     });
@@ -2544,6 +2562,7 @@ class _SelectTargetsPromptBody extends StatelessWidget {
           targetCountLabel: 'Chosen: $chosen / $reqLabel',
           instructions: multiSelect
               ? 'Tap highlighted board cards or buttons below, then confirm.'
+                    '${togetherLabel(prompt.pendingEffect)}'
               : 'Tap a highlighted board card or choose a target below.',
         ),
         Wrap(
@@ -3198,6 +3217,7 @@ class const _HandCards({
           words: words,
           instance: card,
           effectiveCost: cost,
+          counter: projected.counterOf(card, catalog),
           width: metrics.handCardWidth,
           cue: canCounter ? .counter : .play,
           selected: active.selectedHandInstanceId == card.instanceId,
@@ -3289,6 +3309,9 @@ class const _SelectionActions({
     final selectedHandDef = selectedHandCard == null
         ? null
         : catalog.require(selectedHandCard.cardId);
+    final selectedHandCounter = selectedHandCard == null
+        ? 0
+        : projected.counterOf(selectedHandCard, catalog);
     final isCounterWindow =
         active.isViewerDefending && projected.battle?.step == .counter;
     final selectedBoardCard = boardCard;
@@ -3311,8 +3334,8 @@ class const _SelectionActions({
                 key: const ValueKey('corsair_play_counter'),
                 onPressed: () => unawaited(cubit.playSelectedCard()),
                 child: Text(
-                  selectedHandDef.counter > 0
-                      ? '${words.counter} (+${selectedHandDef.counter})'
+                  selectedHandCounter > 0
+                      ? '${words.counter} (+$selectedHandCounter)'
                       : 'Play ${words.counter} ${words.event}',
                 ),
               ),

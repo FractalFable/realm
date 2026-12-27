@@ -641,7 +641,7 @@ class const GameEngine(final CardCatalog catalog) {
         final actions = <GameAction>[];
         for (final card in defenderBoard.hand) {
           final def = catalog.require(card.cardId);
-          if (def.type == .character && def.counter > 0) {
+          if (state.counterOf(card, catalog) > 0) {
             actions.add(PlayCounterCardAction(handInstanceId: card.instanceId));
           } else if (def.type == .event &&
               def.abilitiesFor(.counter).isNotEmpty &&
@@ -1029,7 +1029,17 @@ class const GameEngine(final CardCatalog catalog) {
     if (unique.length != chosenIds.length ||
         chosenIds.length < prompt.minTargets ||
         chosenIds.length > prompt.maxTargets ||
-        !chosenIds.every(prompt.candidateInstanceIds.contains)) {
+        !chosenIds.every(prompt.candidateInstanceIds.contains) ||
+        switch (prompt.pendingEffect) {
+          // This is about who makes room.
+          PlayCardEffect(chosenId: _?) => false,
+          TargetedEffect(:final target) => !state.fitTogether(
+            target,
+            chosenIds,
+            catalog,
+          ),
+          _ => false,
+        }) {
       return const EngineErr(
         RuleError(
           code: .invalidTarget,
@@ -2310,8 +2320,9 @@ class const GameEngine(final CardCatalog catalog) {
       final def = catalog.require(card.cardId);
 
       // Character Counter (+1000 / +2000 from hand)
-      if (def.type == .character) {
-        if (def.counter <= 0) {
+      final counter = state.counterOf(card, catalog);
+      if (def.type == .character || counter > 0) {
+        if (counter <= 0) {
           return EngineErr(
             RuleError(
               code: .invalidCounter,
@@ -2331,7 +2342,7 @@ class const GameEngine(final CardCatalog catalog) {
             )
             .copyWith(
               battle: battle.copyWith(
-                counterPowerBonus: battle.counterPowerBonus + def.counter,
+                counterPowerBonus: battle.counterPowerBonus + counter,
               ),
             );
         next = _appendLog(
@@ -2342,7 +2353,7 @@ class const GameEngine(final CardCatalog catalog) {
           sourceInstanceId: card.instanceId,
           targetInstanceIds: [battle.targetInstanceId],
           message:
-              '${actor.name.toUpperCase()} countered with ${def.name} (+${def.counter}).',
+              '${actor.name.toUpperCase()} countered with ${def.name} (+$counter).',
         );
         return EngineOk(next);
       }
@@ -2658,6 +2669,21 @@ class const GameEngine(final CardCatalog catalog) {
     var neededHandTrash = 0;
     var neededLife = 0;
     for (final cost in costs) {
+      final step = switch (cost) {
+        TakeLifeCost(:final count) => _fromOwnLife(
+          count,
+          .hand,
+          orBottom: false,
+        ),
+        CardsCost(:final step) => step,
+        _ => null,
+      };
+      if (step != null && _isForbidden(state, actor, source.instanceId, step)) {
+        return const RuleError(
+          code: .abilityUnavailable,
+          message: 'Effects cannot add Life cards to the hand now.',
+        );
+      }
       switch (cost) {
         case RestEnergyCost(:final amount):
           neededActiveEnergy += amount;
@@ -2996,6 +3022,12 @@ class const GameEngine(final CardCatalog catalog) {
       catalog,
       sourceInstanceId: sourceInstanceId,
     );
+    if (effect.target.isAboutAll) {
+      found = [
+        for (final id in found)
+          if (state.fitTogether(effect.target, [id], catalog)) id,
+      ];
+    }
     // A cost was checked before anything was paid.
     if (effect.target.onlyIds == null) {
       found = [
@@ -3167,6 +3199,9 @@ class const GameEngine(final CardCatalog catalog) {
         return next;
       }
       final step = effects[i];
+      if (_isForbidden(next, controller, sourceInstanceId, step)) {
+        continue;
+      }
       final remaining = effects.sublist(i + 1);
       GameState ask(
         Map<String, List<EffectStep>> options, {
@@ -3341,6 +3376,22 @@ class const GameEngine(final CardCatalog catalog) {
               ...remaining,
             ]);
           }
+        case GuessTopDeckEffect(:final owner, :final effects, :final cost):
+          final seat = owner == .self ? controller : controller.opponent;
+          final top = next.boardOf(seat).deck.firstOrNull;
+          if (top == null) {
+            continue;
+          }
+          if (cost == null) {
+            return ask({
+              for (final cost in catalog.costs)
+                'Cost $cost': [step.guessing(cost)],
+            });
+          }
+          next = _logRevealed(next, seat, sourceInstanceId, [top]);
+          if (catalog.require(top.cardId).cost == cost) {
+            return resolve([...effects, ...remaining]);
+          }
         case ArrangeCardsEffect(:final count, :final life, :final owner):
           List<CardInstance> pile(PlayerSeat seat) =>
               life ? next.boardOf(seat).life : next.boardOf(seat).deck;
@@ -3466,7 +3517,14 @@ class const GameEngine(final CardCatalog catalog) {
             ),
           );
         case DrawThenTrashEffect(:final drawCount, :final trashCount):
-          next = _drawCards(next, controller, drawCount, byEffect: true);
+          if (!_isForbidden(
+            next,
+            controller,
+            sourceInstanceId,
+            DrawCardsEffect(drawCount),
+          )) {
+            next = _drawCards(next, controller, drawCount, byEffect: true);
+          }
           if (next.isGameOver) {
             return next;
           }
@@ -3775,6 +3833,7 @@ class const GameEngine(final CardCatalog catalog) {
         case ForbidEffect(
           :final what,
           :final filter,
+          :final cardTypes,
           :final duration,
           :final fromHand,
         ):
@@ -3784,13 +3843,14 @@ class const GameEngine(final CardCatalog catalog) {
               Restriction(
                 what: what,
                 filter: filter,
+                cardTypes: cardTypes,
                 duration: duration,
                 sourceSeat: controller,
                 fromHand: fromHand,
               ),
             ],
           );
-        case CardRuleEffect():
+        case CardRuleEffect() || ModifyCounterEffect():
           break;
         case AtEndOfTurnEffect(:final effects):
           next = next.copyWith(
@@ -4374,6 +4434,8 @@ class const GameEngine(final CardCatalog catalog) {
         case ArrangeCardsEffect():
         case AtEndOfTurnEffect():
         case ForbidEffect():
+        case GuessTopDeckEffect():
+        case ModifyCounterEffect():
         case CardRuleEffect():
           break;
       }
@@ -4398,6 +4460,53 @@ class const GameEngine(final CardCatalog catalog) {
         '${[for (final c in cards) catalog.require(c.cardId).name].join(', ')}.',
   );
 
+  /// Whether an earlier effect keeps [controller] from doing [step].
+  bool _isForbidden(
+    MatchView state,
+    PlayerSeat controller,
+    String sourceInstanceId,
+    EffectStep step,
+  ) {
+    if (state.restrictions.isEmpty) {
+      return false;
+    }
+    final what = switch (step) {
+      DrawCardsEffect() => Forbidden.draw,
+      SetEnergyActiveEffect() => Forbidden.setEnergyActive,
+      MoveCardsEffect(
+        target: TargetFilter(zone: .life, owner: .self),
+        to: .hand,
+      ) =>
+        Forbidden.lifeToHand,
+      _ => null,
+    };
+    return what != null &&
+        state.forbidsEffect(
+          controller,
+          what,
+          sourceType: _typeOf(state, sourceInstanceId),
+        );
+  }
+
+  /// The type of the card [instanceId], wherever it is, or `null` if [state]
+  /// does not show it.
+  CardType? _typeOf(MatchView state, String instanceId) {
+    for (final seat in PlayerSeat.values) {
+      final board = state.boardOf(seat);
+      for (final card in [
+        ...state.cardsInPlay(seat),
+        ...board.trash,
+        ...board.knownHand,
+        if (board is PlayerBoardState) ...[...board.life, ...board.deck],
+      ]) {
+        if (card.instanceId == instanceId) {
+          return catalog.require(card.cardId).type;
+        }
+      }
+    }
+    return null;
+  }
+
   /// Whether [controller] could do [step] now: all of it if [fully], or else
   /// some of it. A card pack can only ask for [fully] with the effects that
   /// are counted here.
@@ -4410,6 +4519,9 @@ class const GameEngine(final CardCatalog catalog) {
   }) {
     final own = state.boardOf(controller);
     bool enough(int there, int wanted) => there >= (fully ? max(1, wanted) : 1);
+    if (_isForbidden(state, controller, sourceInstanceId, step)) {
+      return false;
+    }
     return switch (step) {
       ModifyPowerEffect(:final per?) || ModifyCostEffect(:final per?)
           when state.timesOf(
@@ -4468,7 +4580,15 @@ class const GameEngine(final CardCatalog catalog) {
         count,
       ),
       DrawThenTrashEffect(:final drawCount, :final trashCount) => enough(
-        own.hand.length + drawCount,
+        own.hand.length +
+            (_isForbidden(
+                  state,
+                  controller,
+                  sourceInstanceId,
+                  DrawCardsEffect(drawCount),
+                )
+                ? 0
+                : drawCount),
         trashCount,
       ),
       ReturnEnergyEffect(:final amount, :final owner, :final activeOnly) =>
