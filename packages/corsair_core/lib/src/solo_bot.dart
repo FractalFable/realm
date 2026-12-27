@@ -85,6 +85,7 @@ class const SoloBot(
     ChooseTurnOrderPrompt() => _chooseTurnOrder(state, seat, legal),
     MulliganPrompt() => _chooseMulligan(state, seat, legal),
     ConfirmAbilityPrompt(:final trigger) => _chooseToUse(state, seat, trigger),
+    final ChooseOptionPrompt prompt => _chooseOption(state, seat, prompt),
     LifeTriggerPrompt(:final lifeCard) => _chooseLifeTrigger(
       state,
       seat,
@@ -185,6 +186,43 @@ class const SoloBot(
     );
   }
 
+  /// The first option that helps [seat], or else the last one.
+  GameAction _chooseOption(
+    GameState state,
+    PlayerSeat seat,
+    ChooseOptionPrompt prompt,
+  ) {
+    final controller = prompt.controller;
+    final source = [
+      for (final owner in PlayerSeat.values) ...[
+        ...state.cardsInPlay(owner),
+        ...state.boardOf(owner).trash,
+        ...state.boardOf(owner).hand,
+      ],
+    ].where((card) => card.instanceId == prompt.sourceInstanceId).firstOrNull;
+    if (source == null) {
+      return ChooseOptionAction(prompt.labels.length - 1);
+    }
+    final index = prompt.options.indexWhere(
+      (effects) =>
+          _isEffectListBeneficial(
+            state,
+            controller,
+            _stepsNow(
+              state,
+              controller,
+              source.instanceId,
+              catalog.require(source.cardId),
+              effects,
+            ),
+            sourceInstanceId: source.instanceId,
+            allowInBattle: state.battle != null,
+          ) ==
+          (controller == seat),
+    );
+    return ChooseOptionAction(index < 0 ? prompt.labels.length - 1 : index);
+  }
+
   /// Whether the card [saved] is worth more than what [trigger] costs.
   bool _isWorthSaving(
     GameState state,
@@ -206,6 +244,8 @@ class const SoloBot(
         ReturnEnergyCost(:final amount) => amount * 2500,
         TrashFromHandCost(:final count) => count * 2500,
         TakeLifeCost(:final count) => count * 3500,
+        TrashLifeCost(:final count) => count * 5000,
+        TurnLifeCost() => 0,
         RestSelfCost() => 800,
         TrashSelfCost() => switch (state.findInPlay(trigger.sourceInstanceId)) {
           (_, final card) => worth(card),
@@ -292,6 +332,20 @@ class const SoloBot(
                 ? effects
                 : otherwise,
           ),
+        MayDoEffect(:final effects, :final ifDone) => _stepsNow(
+          state,
+          seat,
+          sourceInstanceId,
+          def,
+          [...effects, ...ifDone],
+        ),
+        ChooseOneEffect(:final options) => _stepsNow(
+          state,
+          seat,
+          sourceInstanceId,
+          def,
+          options.first.effects,
+        ),
         UseAbilityEffect(:final trigger) => [
           for (final ability in def.abilitiesFor(trigger))
             ..._stepsNow(state, seat, sourceInstanceId, def, ability.effects),
@@ -415,7 +469,19 @@ class const SoloBot(
       // The first is a rested one, if there is any.
       return legal.first;
     }
+    if (effect is MoveCardsEffect &&
+        effect.to.isLife &&
+        effect.target.owner == .self &&
+        effect.target.zone == .hand) {
+      return _chooseHandTrash(state, seat, [
+        for (final action in legal)
+          if (action is SelectTargetsAction &&
+              action.targetInstanceIds.isNotEmpty)
+            action,
+      ]);
+    }
     if (effect is DrawThenTrashEffect ||
+        prompt.controller != seat ||
         effect is TargetedEffect &&
             effect.target.owner == .self &&
             prompt.minTargets > 0 ||
@@ -467,6 +533,9 @@ class const SoloBot(
       ReturnEnergyEffect() ||
       ConditionalEffect() ||
       UseAbilityEffect() ||
+      TurnLifeEffect() ||
+      ChooseOneEffect() ||
+      MayDoEffect() ||
       RecoverLifeFromDeckEffect() => false,
     };
 
@@ -1184,7 +1253,7 @@ class const SoloBot(
 
     for (final cost in costs) {
       switch (cost) {
-        case TakeLifeCost(:final count):
+        case TakeLifeCost(:final count) || TrashLifeCost(:final count):
           if (board.life.length - count < 2 && !pushingLethal) {
             return false;
           }
@@ -1205,7 +1274,10 @@ class const SoloBot(
               owned.length <= count) {
             return false;
           }
-        case RestEnergyCost() || RestSelfCost() || TrashSelfCost():
+        case RestEnergyCost() ||
+            RestSelfCost() ||
+            TrashSelfCost() ||
+            TurnLifeCost():
           break;
       }
     }
@@ -1501,6 +1573,9 @@ class const SoloBot(
                 score += min(count, board.restedEnergy + cost) * 900;
               case ConditionalEffect() ||
                   UseAbilityEffect() ||
+                  TurnLifeEffect() ||
+                  ChooseOneEffect() ||
+                  MayDoEffect() ||
                   RevealFromHandEffect() ||
                   ReturnEnergyEffect():
                 break;
@@ -1763,7 +1838,7 @@ class const SoloBot(
           if (board.deck.length <= drawCount + 2) {
             return false;
           }
-          anyBeneficial = true;
+          anyBeneficial = anyBeneficial || drawCount > 0;
         case RecoverLifeFromDeckEffect(:final count):
           if (board.deck.length <= count + 2) {
             return false;
@@ -1904,6 +1979,9 @@ class const SoloBot(
         case ConditionalEffect() ||
             UseAbilityEffect() ||
             RevealFromHandEffect() ||
+            TurnLifeEffect() ||
+            ChooseOneEffect() ||
+            MayDoEffect() ||
             ReturnEnergyEffect():
           break;
       }
@@ -1927,8 +2005,10 @@ class const SoloBot(
             effect: effect,
             sourceInstanceId: sourceInstanceId,
           ),
-    MoveCardsEffect(:final target) =>
-      (target.owner == .opponent || target.zone == .trash) &&
+    MoveCardsEffect(:final target, :final to) =>
+      (target.owner == .opponent ||
+              target.zone == .trash ||
+              to.isLife && target.zone != .character) &&
           _hasMatchingTarget(
             state,
             seat,
@@ -2162,6 +2242,9 @@ class _TacticalCtx {
     ChooseTurnOrderPrompt() => bot._chooseTurnOrder(raw, seat, legal),
     MulliganPrompt() => bot._chooseMulligan(raw, seat, legal),
     ConfirmAbilityPrompt(:final trigger) => bot._chooseToUse(r, seat, trigger),
+    ChooseOptionPrompt() =>
+      _pick(r, _uniq(legal, 8), _lowest, battle: false) ??
+          bot._chooseOption(r, seat, p),
     LifeTriggerPrompt(:final lifeCard) => bot._chooseLifeTrigger(
       r,
       seat,
@@ -2184,7 +2267,7 @@ class _TacticalCtx {
   ) {
     if (p.pendingEffect
         case DrawThenTrashEffect() ||
-            MoveCardsEffect(target: TargetFilter(owner: .self, zone: .hand))) {
+            MoveCardsEffect(target: TargetFilter(zone: .hand))) {
       final hand = {for (final c in s.boardOf(seat).hand) c.instanceId: c};
       int val(SelectTargetsAction x) => x.targetInstanceIds.fold<int>(
         0,
@@ -2371,6 +2454,8 @@ class _TacticalCtx {
       switch (p) {
         case ConfirmAbilityPrompt(:final player, :final trigger) when _take():
           cur = step(cur, player, bot._chooseToUse(cur, player, trigger));
+        case final ChooseOptionPrompt choice when _take():
+          cur = step(cur, seat, bot._chooseOption(cur, seat, choice));
         case SelectTargetsPrompt(:final pendingEffect) when _take():
           more =
               pendingEffect is MoveCardsEffect ||

@@ -191,6 +191,24 @@ void main() {
     );
 
     await show(
+      ChooseOptionPrompt(
+        player: .p1,
+        controller: .p2,
+        sourceInstanceId: initial.p1.leader.instanceId,
+        abilityId: 'a',
+        labels: const ['Draw 2', 'Trash 1'],
+      ),
+    );
+    expect(find.text('$leader: Choose One'), findsOneWidget);
+    expect(find.text('Draw 2'), findsOneWidget);
+    await tester.tap(find.text('Trash 1'));
+    await tester.pumpAndSettle();
+    expect(
+      repo.sentMessages.whereType<SubmitMatchActionMessage>().last.action,
+      isA<ChooseOptionAction>().having((a) => a.index, 'index', 1),
+    );
+
+    await show(
       SelectTargetsPrompt(
         player: .p1,
         sourceInstanceId: initial.p1.leader.instanceId,

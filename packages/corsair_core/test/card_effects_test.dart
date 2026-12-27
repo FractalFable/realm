@@ -1023,7 +1023,7 @@ void main() {
       'target': _at('hand', owner: 'opponent'),
       'to': 'trash',
     });
-    refused({'kind': 'moveCards', 'target': _at('life'), 'to': 'hand'});
+    refused({'kind': 'moveCards', 'target': _at('life'), 'to': 'lifeTop'});
     refused({'kind': 'playCard', 'target': _at('character')});
     refused({
       'kind': 'moveCards',

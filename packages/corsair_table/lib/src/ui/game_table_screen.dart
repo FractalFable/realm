@@ -2204,6 +2204,11 @@ class _PromptBanner extends StatelessWidget {
           },
           catalog: catalog,
         ),
+        final ChooseOptionPrompt prompt => _ChooseOptionPromptBody(
+          prompt: prompt,
+          card: _cardIn(active.projectedState, prompt.sourceInstanceId),
+          catalog: catalog,
+        ),
         LifeTriggerPrompt(:final lifeCard) => _LifeTriggerPromptBody(
           lifeCard: lifeCard,
           catalog: catalog,
@@ -2366,6 +2371,58 @@ class _ConfirmAbilityPromptBody extends StatelessWidget {
   }
 }
 
+class _ChooseOptionPromptBody extends StatelessWidget {
+  const _ChooseOptionPromptBody({
+    required this.prompt,
+    required this.card,
+    required this.catalog,
+  });
+
+  final ChooseOptionPrompt prompt;
+
+  /// The card that asks, if this player can see it.
+  final CardInstance? card;
+  final CardCatalog catalog;
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<TableCubit>();
+    final def = card == null ? null : catalog.require(card!.cardId);
+    return Column(
+      crossAxisAlignment: .stretch,
+      spacing: 8,
+      children: [
+        _PromptHeader(
+          title: def == null ? 'Choose One' : '${def.name}: Choose One',
+          instructions: switch (def) {
+            null => 'What happens next?',
+            _
+                when def.abilities.any(
+                  (a) => a.id == prompt.abilityId && a.trigger == .lifeTrigger,
+                ) =>
+              def.triggerText,
+            _ => def.effectText,
+          },
+        ),
+        Wrap(
+          alignment: .center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            for (final (index, label) in prompt.labels.indexed)
+              RealmButton.outline(
+                key: ValueKey('corsair_option_$index'),
+                onPressed: () =>
+                    unawaited(cubit.submitAction(ChooseOptionAction(index))),
+                child: Text(label),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _LifeTriggerPromptBody extends StatelessWidget {
   const _LifeTriggerPromptBody({required this.lifeCard, required this.catalog});
 
@@ -2504,6 +2561,16 @@ class _SelectTargetsPromptBody extends StatelessWidget {
   }
 }
 
+/// The card [instanceId] in play, in a trash, or in the hand of the viewer.
+CardInstance? _cardIn(ProjectedGameState state, String instanceId) =>
+    state.findInPlay(instanceId)?.$2 ??
+    [
+      for (final board in [state.p1, state.p2]) ...[
+        ...?board.visibleHand,
+        ...board.trash,
+      ],
+    ].where((c) => c.instanceId == instanceId).firstOrNull;
+
 class _TargetCandidateButton extends StatelessWidget {
   const _TargetCandidateButton({
     required this.active,
@@ -2522,14 +2589,7 @@ class _TargetCandidateButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = active.projectedState;
-    final card =
-        state.findInPlay(candidateId)?.$2 ??
-        [
-          for (final board in [state.p1, state.p2]) ...[
-            ...?board.visibleHand,
-            ...board.trash,
-          ],
-        ].where((c) => c.instanceId == candidateId).firstOrNull;
+    final card = _cardIn(state, candidateId);
     final resource = catalog.words.energy;
     final label = switch (candidateId) {
       ReturnEnergyEffect.active => 'Active $resource',

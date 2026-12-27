@@ -418,6 +418,9 @@ class CardDefinition {
         final (step, zones) = switch (cost) {
           TrashFromHandCost() => (null, const [TargetZone.hand]),
           CardsCost(:final step) => (step, step.target.zones),
+          TakeLifeCost() ||
+          TrashLifeCost() ||
+          TurnLifeCost() => (null, const [TargetZone.life]),
           _ => (null, const <TargetZone>[]),
         };
         for (final zone in zones.expand(_partsOf).toSet()) {
@@ -495,6 +498,12 @@ class CardDefinition {
         ..._allSteps(e.effects),
         ..._allSteps(e.otherwise),
       ],
+      if (e is ChooseOneEffect)
+        for (final option in e.options) ..._allSteps(option.effects),
+      if (e is MayDoEffect) ...[
+        ..._allSteps(e.effects),
+        ..._allSteps(e.ifDone),
+      ],
     ],
   );
 
@@ -532,10 +541,65 @@ class CardDefinition {
                 CardDestination.trash,
               }.contains(rest) =>
         'searches in a way that is not possible.',
-      MoveCardsEffect(:final target)
+      MoveCardsEffect(chosenId: _?) =>
+        'has "chosenId", which only the engine sets.',
+      MoveCardsEffect(:final faceUp, :final to) when faceUp && !to.isLife =>
+        'can only have "faceUp" for cards that go to Life.',
+      MoveCardsEffect(:final target, :final byOpponent)
+          when byOpponent && target.owner != .opponent =>
+        'lets the opponent choose among cards that are not theirs.',
+      MoveCardsEffect(
+        :final target,
+        :final to,
+        :final minTargets,
+        :final maxTargets,
+        :final byOpponent,
+        :final allTargets,
+      )
+          when effect.fromPile =>
+        target.owner == .any || target.toJson().length > 2
+            ? 'takes the next cards of a pile, so its target can only be an '
+                  '"owner" and a "zone".'
+            : minTargets != 0 && minTargets != maxTargets
+            ? 'takes the next cards of a pile, so "minTargets" is 0 or the same '
+                  'as "maxTargets".'
+            : byOpponent || allTargets || target.zone == .life && to.isLife
+            ? 'cannot move the cards of a pile that way.'
+            : null,
+      MoveCardsEffect(orBottom: true) =>
+        'can only have "orBottom" for the cards of a pile.',
+      MoveCardsEffect(:final target, :final byOpponent)
           when !only(target, const {.hand, .trash, .character, .field}) ||
-              target.zones.contains(TargetZone.hand) && target.owner != .self =>
+              target.zones.contains(TargetZone.hand) &&
+                  target.owner != .self &&
+                  !byOpponent =>
         'cannot move cards from that zone.',
+      ChooseOneEffect(:final options)
+          when options.length < 2 ||
+              {for (final option in options) option.label}.length <
+                  options.length =>
+        'needs two or more options with different labels.',
+      MayDoEffect(:final effects) when effects.isEmpty =>
+        'has nothing that its player may do.',
+      MayDoEffect(:final effects, :final ifDone)
+          when ifDone.isNotEmpty && effects.length > 1 =>
+        'has "ifDone", which can only follow one effect.',
+      MayDoEffect(effects: [TargetedEffect(minTargets: 0)], :final ifDone)
+          when ifDone.isNotEmpty =>
+        'has "ifDone", so what comes before it needs "minTargets".',
+      MayDoEffect(:final effects, :final ifDone)
+          when ifDone.isNotEmpty &&
+              switch (effects.first) {
+                TargetedEffect() ||
+                DrawThenTrashEffect() ||
+                ReturnEnergyEffect() ||
+                DrawCardsEffect() ||
+                RecoverLifeFromDeckEffect() ||
+                TurnLifeEffect() => false,
+                _ => true,
+              } =>
+        'has "ifDone" after an effect that cannot tell if it is done.',
+      TurnLifeEffect(:final count) when count < 1 => 'turns no Life cards.',
       PlayCardEffect(:final target, :final chosenId)
           when chosenId != null ||
               target.owner != .self ||
