@@ -1,0 +1,565 @@
+import 'package:meta/meta.dart';
+
+import '../card_catalog.dart';
+import '../deck.dart';
+import 'card_upgrade.dart';
+import 'voyage_json.dart';
+
+/// Which cards of a deck a [Treasure] improves.
+@immutable
+class CardMatcher {
+  /// Creates a [CardMatcher]. Whatever is `null` doesn't matter.
+  const CardMatcher({this.type, this.maxCost, this.minCost, this.trait});
+
+  /// Reads a matcher from a pack file.
+  factory CardMatcher.fromJson(Map<String, Object?> json, String where) {
+    final read = VoyageReader(json, where, const {
+      'type', 'maxCost', 'minCost', 'trait', //
+    });
+    return CardMatcher(
+      type: json['type'] == null
+          ? null
+          : read.choice('type', CardType.values, .character),
+      maxCost: json['maxCost'] == null ? null : read.number('maxCost'),
+      minCost: json['minCost'] == null ? null : read.number('minCost'),
+      trait: read.optionalText('trait'),
+    );
+  }
+
+  /// The only type that it finds.
+  final CardType? type;
+
+  /// The highest printed cost.
+  final int? maxCost;
+
+  /// The lowest printed cost.
+  final int? minCost;
+
+  /// A trait that the card must have.
+  final String? trait;
+
+  /// Whether [card], as printed, is one of them. A Leader never is.
+  bool matches(CardDefinition card) =>
+      card.type != .leader &&
+      (type == null || card.type == type) &&
+      (maxCost == null || card.cost! <= maxCost!) &&
+      (minCost == null || card.cost! >= minCost!) &&
+      (trait == null || card.traits.contains(trait));
+}
+
+/// Something that helps for the whole voyage. Opponents can have some, too.
+@immutable
+class Treasure {
+  /// Creates a [Treasure].
+  const Treasure({
+    required this.id,
+    required this.name,
+    required this.text,
+    this.isRare = false,
+    this.extraCards = 0,
+    this.extraEnergy = 0,
+    this.leader,
+    this.cards,
+    this.matcher = const CardMatcher(),
+    this.gold = 0,
+    this.lives = 0,
+    this.goldPerFight = 0,
+    this.extraOffers = 0,
+  });
+
+  /// Reads a treasure from a pack file.
+  factory Treasure.fromJson(Map<String, Object?> json, String where) {
+    final read = VoyageReader(json, where, const {
+      'id', 'name', 'text', 'isRare', 'extraCards', 'extraEnergy', 'leader', //
+      'cards', 'matcher', 'gold', 'lives', 'goldPerFight', 'extraOffers',
+    });
+    final id = read.id('id');
+    CardUpgrade? upgrade(String key) => switch (read.object(key)) {
+      null => null,
+      // Upgraded cards are named after the treasure, so there is only one ID.
+      final json when json.containsKey('id') => throw FormatException(
+        '$where.$key: unknown key "id"',
+      ),
+      final json => CardUpgrade.fromJson({
+        'name': read.text('name'),
+        'text': read.text('text'),
+        ...json,
+        'id': id,
+      }, '$where.$key'),
+    };
+    return Treasure(
+      id: id,
+      name: read.text('name'),
+      text: read.text('text'),
+      isRare: read.flag('isRare'),
+      extraCards: read.number('extraCards', min: 0, max: 3),
+      extraEnergy: read.number('extraEnergy', min: 0, max: 5),
+      leader: upgrade('leader'),
+      cards: upgrade('cards'),
+      matcher: CardMatcher.fromJson(
+        read.object('matcher') ?? const {},
+        '$where.matcher',
+      ),
+      gold: read.number('gold', min: 0),
+      lives: read.number('lives', min: 0, max: 3),
+      goldPerFight: read.number('goldPerFight', min: 0),
+      extraOffers: read.number('extraOffers', min: 0, max: 2),
+    );
+  }
+
+  /// Differs from all other treasures.
+  final String id;
+
+  /// What it is called.
+  final String name;
+
+  /// What it does.
+  final String text;
+
+  /// Whether only bosses leave it behind.
+  final bool isRare;
+
+  /// Cards on top of the opening hand.
+  final int extraCards;
+
+  /// Energy before the first turn.
+  final int extraEnergy;
+
+  /// What it changes about the Leader.
+  final CardUpgrade? leader;
+
+  /// What it changes about the cards that [matcher] finds.
+  final CardUpgrade? cards;
+
+  /// The cards that [cards] is for.
+  final CardMatcher matcher;
+
+  /// Gold, once.
+  final int gold;
+
+  /// Lives, once.
+  final int lives;
+
+  /// More gold after each fight.
+  final int goldPerFight;
+
+  /// More cards to choose from after each fight.
+  final int extraOffers;
+
+  /// This treasure, where the text calls Energy [energy].
+  Treasure withWord(String energy) => Treasure(
+    id: id,
+    name: name,
+    text: text.replaceAll('Energy', energy),
+    isRare: isRare,
+    extraCards: extraCards,
+    extraEnergy: extraEnergy,
+    leader: leader?.withWord(energy),
+    cards: cards?.withWord(energy),
+    matcher: matcher,
+    gold: gold,
+    lives: lives,
+    goldPerFight: goldPerFight,
+    extraOffers: extraOffers,
+  );
+
+  /// Whether it does something in a fight, and so also for an opponent.
+  bool get helpsInFights =>
+      extraCards > 0 || extraEnergy > 0 || leader != null || cards != null;
+}
+
+/// How hard a place on the map is.
+enum FightKind {
+  /// A normal opponent.
+  fight,
+
+  /// A stronger one, who guards a treasure.
+  elite,
+
+  /// The end of a sea.
+  boss,
+}
+
+/// Somebody to fight.
+@immutable
+class VoyageOpponent {
+  /// Creates a [VoyageOpponent].
+  const VoyageOpponent({
+    required this.id,
+    required this.name,
+    required this.leaderId,
+    this.kind = .fight,
+    this.sea,
+    this.text,
+    this.deck,
+    this.treasures = const [],
+  });
+
+  /// Reads an opponent from a pack file.
+  factory VoyageOpponent.fromJson(Map<String, Object?> json, String where) {
+    final read = VoyageReader(json, where, const {
+      'id', 'name', 'leaderId', 'kind', 'sea', 'text', 'deck', 'treasures', //
+    });
+    final leaderId = read.text('leaderId').toUpperCase();
+    return VoyageOpponent(
+      id: read.id('id'),
+      name: read.text('name'),
+      leaderId: leaderId,
+      kind: read.choice('kind', FightKind.values, .fight),
+      sea: json['sea'] == null
+          ? null
+          : read.number('sea', min: 1, max: voyageSeas),
+      text: read.optionalText('text'),
+      deck: json['deck'] == null
+          ? null
+          : [
+              for (final entry in read.objects('deck'))
+                VoyageReader(entry, '$where.deck', const {
+                  'cardId', 'count', //
+                }).guard('deck', () => DeckEntry.fromJson(entry)),
+            ],
+      treasures: read.texts('treasures'),
+    );
+  }
+
+  /// Differs from all other opponents.
+  final String id;
+
+  /// What they are called.
+  final String name;
+
+  /// Their Leader.
+  final String leaderId;
+
+  /// How strong they are meant to be.
+  final FightKind kind;
+
+  /// The only sea where they are, from 1, or `null` for all.
+  final int? sea;
+
+  /// What they say, or are known for.
+  final String? text;
+
+  /// Their cards, or `null` for a deck made from the pool.
+  final List<DeckEntry>? deck;
+
+  /// IDs of treasures that they always have.
+  final List<String> treasures;
+}
+
+/// What happens if a player chooses one way out of a [VoyageEncounter].
+@immutable
+class EncounterChoice {
+  /// Creates an [EncounterChoice].
+  const EncounterChoice({
+    required this.label,
+    this.gold = 0,
+    this.lives = 0,
+    this.treasures = 0,
+    this.customCards = 0,
+    this.cards = 0,
+    this.upgrades = 0,
+    this.lostCards = 0,
+  });
+
+  /// Reads a choice from a pack file.
+  factory EncounterChoice.fromJson(Map<String, Object?> json, String where) {
+    final read = VoyageReader(json, where, const {
+      'label', 'gold', 'lives', 'treasures', 'customCards', 'cards', //
+      'upgrades', 'lostCards',
+    });
+    return EncounterChoice(
+      label: read.text('label'),
+      gold: read.number('gold'),
+      lives: read.number('lives', min: -1, max: 3),
+      treasures: read.number('treasures', min: 0, max: 2),
+      customCards: read.number('customCards', min: 0, max: 3),
+      cards: read.number('cards', min: 0, max: 3),
+      upgrades: read.number('upgrades', min: 0, max: 5),
+      lostCards: read.number('lostCards', min: 0, max: 3),
+    );
+  }
+
+  /// What the player does. The app adds what they get and pay.
+  final String label;
+
+  /// Gold won, or lost if negative. Nobody can choose it without enough gold.
+  final int gold;
+
+  /// Lives won, or lost if negative. Nobody can choose to lose the last one.
+  final int lives;
+
+  /// Random treasures.
+  final int treasures;
+
+  /// Random custom cards, two copies of each.
+  final int customCards;
+
+  /// Random normal cards, two copies of each.
+  final int cards;
+
+  /// Upgrades of random cards.
+  final int upgrades;
+
+  /// Random cards that leave the deck, with all their copies.
+  final int lostCards;
+}
+
+/// A little story with a choice.
+@immutable
+class const VoyageEncounter({
+  required final String id,
+  required final String title,
+  required final String text,
+  required final List<EncounterChoice> choices,
+}) {
+  /// Reads an encounter from a pack file.
+  factory VoyageEncounter.fromJson(Map<String, Object?> json, String where) {
+    final read = VoyageReader(json, where, const {
+      'id', 'title', 'text', 'choices', //
+    });
+    final choices = [
+      for (final (index, choice) in read.objects('choices').indexed)
+        EncounterChoice.fromJson(choice, '$where.choices[$index]'),
+    ];
+    if (!choices.any((choice) => choice.gold >= 0 && choice.lives >= 0)) {
+      throw FormatException('$where: one choice has to be free');
+    }
+    return VoyageEncounter(
+      id: read.id('id'),
+      title: read.text('title'),
+      text: read.text('text'),
+      choices: choices,
+    );
+  }
+}
+
+/// How many seas a voyage crosses.
+const int voyageSeas = 3;
+
+/// Everything that a voyage can bring, apart from the normal cards.
+@immutable
+class VoyageContent {
+  /// Creates a [VoyageContent].
+  const VoyageContent({
+    this.pool = const {},
+    this.leaders = const [],
+    this.cards = const [],
+    this.upgrades = const {},
+    this.treasures = const [],
+    this.opponents = const [],
+    this.encounters = const [],
+    this._source,
+  });
+
+  /// Reads the `voyage` part of a pack file.
+  ///
+  /// Throws a [FormatException] that says what is wrong with it.
+  factory VoyageContent.fromJson(Map<String, Object?> json) {
+    final read = VoyageReader(json, 'voyage', const {
+      'pool', 'leaders', 'cards', 'upgrades', 'treasures', 'opponents', //
+      'encounters',
+    });
+    List<T> list<T>(
+      String key,
+      T Function(Map<String, Object?> json, String where) from,
+      String Function(T item) idOf,
+    ) {
+      final ids = <String>{};
+      return List.unmodifiable([
+        for (final (index, item) in read.objects(key).indexed)
+          () {
+            final value = from(item, 'voyage.$key[$index]');
+            if (!ids.add(idOf(value))) {
+              throw FormatException('voyage.$key: "${idOf(value)}" twice');
+            }
+            return value;
+          }(),
+      ]);
+    }
+
+    final upgrades = read.object('upgrades') ?? const {};
+    final upgradedIds = <String>{};
+    for (final id in upgrades.keys) {
+      if (!upgradedIds.add(id.toUpperCase())) {
+        throw FormatException('voyage.upgrades: "$id" twice');
+      }
+    }
+    return VoyageContent(
+      source: json,
+      pool: {for (final id in read.texts('pool')) id.toUpperCase()},
+      leaders: [for (final id in read.texts('leaders')) id.toUpperCase()],
+      cards: list(
+        'cards',
+        (json, where) => VoyageReader(
+          json,
+          where,
+          CardDefinition.jsonKeys,
+        ).guard('card', () => CardDefinition.fromJson(json)),
+        (card) => card.id,
+      ),
+      upgrades: {
+        for (final cardId in upgrades.keys)
+          cardId.toUpperCase(): [
+            for (final (index, item) in VoyageReader(
+              upgrades,
+              'voyage.upgrades',
+              upgrades.keys.toSet(),
+            ).objects(cardId).indexed)
+              CardUpgrade.fromJson(item, 'voyage.upgrades.$cardId[$index]'),
+          ],
+      },
+      treasures: list('treasures', Treasure.fromJson, (item) => item.id),
+      opponents: list('opponents', VoyageOpponent.fromJson, (item) => item.id),
+      encounters: list(
+        'encounters',
+        VoyageEncounter.fromJson,
+        (item) => item.id,
+      ),
+    );
+  }
+
+  /// IDs of the normal cards and Leaders that take part. Empty for all that the
+  /// engine can play.
+  final Set<String> pool;
+
+  /// IDs of the Leaders to start with. Empty for all with enough cards.
+  final List<String> leaders;
+
+  /// Cards that exist only in voyages, usually far too strong. A Leader among
+  /// them is for opponents only.
+  final List<CardDefinition> cards;
+
+  /// Upgrades for single cards, by the ID of the card. They are always among
+  /// those offered.
+  final Map<String, List<CardUpgrade>> upgrades;
+
+  /// What players can find.
+  final List<Treasure> treasures;
+
+  /// Whom they can meet. If nobody fits a place, any Leader is there.
+  final List<VoyageOpponent> opponents;
+
+  /// What can happen on the way.
+  final List<VoyageEncounter> encounters;
+
+  final Map<String, Object?>? _source;
+
+  /// What [VoyageContent.fromJson] read. Content that was made in code cannot be
+  /// written to a file.
+  Map<String, Object?> toJson() =>
+      _source ?? (throw StateError('This content is not from a file.'));
+
+  /// The first thing in here that doesn't fit [catalog] or the rest, as a
+  /// message, or `null` if all is well.
+  String? problemWith(CardCatalog catalog) {
+    final treasureIds = {for (final treasure in treasures) treasure.id};
+    final standardIds = {for (final upgrade in standardUpgrades) upgrade.id};
+    final takenIds = {...treasureIds, ...standardIds};
+    final custom = {for (final card in cards) card.id: card};
+    bool isLeader(String id) => catalog[id]?.type == .leader;
+    for (final id in pool) {
+      if (catalog[id] == null) {
+        return 'voyage.pool: there is no card $id';
+      }
+    }
+    for (final id in leaders) {
+      if (!isLeader(id)) {
+        return 'voyage.leaders: there is no Leader $id';
+      }
+    }
+    for (final card in cards) {
+      if (catalog[card.id] != null) {
+        return 'voyage.cards: ${card.id} is also a normal card';
+      }
+    }
+    for (final MapEntry(key: id, :value) in upgrades.entries) {
+      if (catalog[id] == null && !custom.containsKey(id)) {
+        return 'voyage.upgrades: there is no card $id';
+      }
+      final ownIds = {for (final upgrade in value) upgrade.id};
+      // The ID of an upgraded card is made of these, so each needs one meaning.
+      if (ownIds.length < value.length || ownIds.any(takenIds.contains)) {
+        return 'voyage.upgrades.$id: an ID is taken already';
+      }
+      // One by one, as a run does: one that replaces abilities would hide what
+      // is wrong with those of another.
+      for (final upgrade in value) {
+        if (_refusal(catalog[id] ?? custom[id]!, upgrade) case final problem?) {
+          return 'voyage.upgrades.$id: $problem';
+        }
+      }
+    }
+    for (final treasure in treasures) {
+      final where = 'voyage.treasures.${treasure.id}';
+      if (standardIds.contains(treasure.id)) {
+        return '$where: this ID is taken already';
+      }
+      for (final (type, upgrade) in [
+        (CardType.leader, treasure.leader),
+        for (final type in CardType.values)
+          if (type != .leader && (treasure.matcher.type ?? type) == type)
+            (type, treasure.cards),
+      ]) {
+        if (upgrade == null) {
+          continue;
+        }
+        // Any card will do, because whether it can have an ability depends only
+        // on its type. The real ones can come from another pack.
+        final example = CardDefinition(
+          id: 'ANY',
+          name: 'Any ${type.name}',
+          type: type,
+          colors: const {.red},
+          cost: type == .leader ? null : 1,
+          power: 1000,
+          life: type == .leader ? 5 : null,
+        );
+        if (_refusal(example, upgrade) case final problem?) {
+          return '$where: $problem';
+        }
+      }
+    }
+    for (final opponent in opponents) {
+      final where = 'voyage.opponents.${opponent.id}';
+      if (!isLeader(opponent.leaderId) &&
+          custom[opponent.leaderId]?.type != .leader) {
+        return '$where: there is no Leader ${opponent.leaderId}';
+      }
+      for (final entry in opponent.deck ?? const <DeckEntry>[]) {
+        final card = catalog[entry.cardId] ?? custom[entry.cardId];
+        if (card == null || card.type == .leader) {
+          return '$where: ${entry.cardId} cannot be in a deck';
+        }
+      }
+      final deck = opponent.deck;
+      if (deck != null) {
+        if (deck.any((entry) => entry.count < 1 || entry.count > 100)) {
+          return '$where: a deck has from 1 to 100 copies of a card';
+        }
+        final size = deck.fold(0, (sum, entry) => sum + entry.count);
+        if (size < 40 || size > 100) {
+          return '$where: the deck needs from 40 to 100 cards';
+        }
+      }
+      for (final id in opponent.treasures) {
+        if (!treasureIds.contains(id)) {
+          return '$where: there is no treasure $id';
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Why [card] cannot have [upgrade], or `null` if it can.
+  static String? _refusal(CardDefinition card, CardUpgrade upgrade) {
+    try {
+      upgradedCard(card, [upgrade]);
+      return null;
+      // This is how a card refuses an ability.
+      // ignore: avoid_catching_errors
+    } on ArgumentError catch (error) {
+      return '${card.name} cannot have it: ${error.message}';
+    }
+  }
+}
