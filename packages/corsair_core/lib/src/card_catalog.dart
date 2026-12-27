@@ -372,11 +372,19 @@ class CardDefinition {
             hasLifeTrigger != filter.hasLifeTrigger ||
         filter.withoutEffect && hasEffect ||
         filter.withoutCounter && counter > 0 ||
+        filter.withoutTrigger != null &&
+            abilitiesFor(filter.withoutTrigger!).isNotEmpty ||
+        filter.withoutAttribute != null &&
+            attributes.contains(filter.withoutAttribute) ||
         filter.multicolored && colors.length < 2) {
       return false;
     }
     if (filter.traitContains case final text?
         when !traits.any((trait) => trait.contains(text))) {
+      return false;
+    }
+    if (filter.withoutTraitContains case final text?
+        when traits.any((trait) => trait.contains(text))) {
       return false;
     }
     return _isWithin(cost, filter.minBaseCost, filter.maxBaseCost);
@@ -688,6 +696,7 @@ class CardDefinition {
       if (e is MayDoEffect) ...[
         ..._allSteps(e.effects),
         ..._allSteps(e.ifDone),
+        ..._allSteps(e.otherwise),
       ],
     ],
   );
@@ -793,15 +802,22 @@ class CardDefinition {
       DeckLimitEffect(:final filter) when !_isPrintedOnly(filter) =>
         'can only look at what is printed on the cards of a deck.',
       GrantKeywordEffect(against: _?, :final keyword)
-          when keyword != .battleProof =>
-        'can only have "against" with "battleProof".',
+          when !const {
+            CardKeyword.battleProof,
+            CardKeyword.koProof,
+            CardKeyword.cannotAttack,
+          }.contains(keyword) =>
+        'can only have "against" with "battleProof", "koProof", or '
+            '"cannotAttack".',
       GrantKeywordEffect(:final against?)
           when !only(against, const {
-            .leader,
-            .character,
-            .leaderOrCharacter,
-          }) =>
-        'is "against" cards that do not battle.',
+                .leader,
+                .character,
+                .leaderOrCharacter,
+              }) ||
+              against.cardTypes.contains(CardType.event) ||
+              against.cardTypes.contains(CardType.stage) =>
+        'is "against" cards that are not a Leader or a Character.',
       ForbidEffect(duration: .continuous) =>
         'forbids something without an end.',
       ForbidEffect(what: .play, :final filter?)
@@ -820,6 +836,34 @@ class CardDefinition {
         'needs one owner, and how many cards are left.',
       ReturnEnergyEffect(orMore: true, activeOnly: true) =>
         'cannot have "orMore" together with "activeOnly".',
+      DrawCardsEffect(owner: .any) ||
+      AddEnergyEffect(owner: .any) => 'needs one owner.',
+      DrawCardsEffect(
+        :final upToHand,
+        :final perTriggerCard,
+        :final owner,
+        :final per,
+      )
+          when (upToHand != null || perTriggerCard) &&
+              (owner != .self || per != null) =>
+        'cannot have "owner" or "per" together with "upToHand" or '
+            '"perTriggerCard".',
+      DrawCardsEffect(per: Per(:final every)) ||
+      DrawThenTrashEffect(
+        per: Per(:final every),
+      ) when every < 1 => 'counts something "per" less than one.',
+      DrawCardsEffect(per: Per(:final filter?)) ||
+      DrawThenTrashEffect(per: Per(:final filter?))
+          when filter.zones.any(
+            (z) => z == .hand || z == .life || z == .deckTop,
+          ) =>
+        'counts cards that players cannot see.',
+      ModifyPowerEffect(value: _?, :final duration) ||
+      ModifyCostEffect(value: _?, :final duration)
+          when duration == .continuous =>
+        'sets a number at one moment, so it cannot be "continuous".',
+      MoveCardsEffect(to: .deckShuffled) when effect.fromPile =>
+        'cannot shuffle the cards of a pile into the deck.',
       DrawCardsEffect(:final upToHand?, :final perTriggerCard)
           when perTriggerCard || upToHand < 1 =>
         'can only draw up to one or more cards, and not for each card, too.',
@@ -857,7 +901,8 @@ class CardDefinition {
         "gives Energy to its player's own cards in play, one or more to each.",
       SearchTopDeckEffect(play: false, rested: true) =>
         'can only have "rested" for cards that come into play.',
-      RevealTopDeckEffect(:final to?) when to.ends != null || to == .deckTop =>
+      RevealTopDeckEffect(:final to?)
+          when to.ends != null || to == .deckTop || to == .deckShuffled =>
         'cannot move a revealed card there.',
       ArrangeCardsEffect(life: false, :final owner) when owner != .self =>
         "can only arrange its player's own deck.",
@@ -952,22 +997,22 @@ class CardDefinition {
         'needs two or more options with different labels.',
       MayDoEffect(:final effects) when effects.isEmpty =>
         'has nothing that its player may do.',
-      MayDoEffect(:final effects, :final ifDone)
-          when ifDone.isNotEmpty && !_areApart(effects) =>
-        'has "ifDone", so the effects before it cannot need the same things.',
-      MayDoEffect(:final effects, :final ifDone)
-          when ifDone.isNotEmpty &&
-              effects.any(
-                (e) => switch (e) {
-                  TargetedEffect(:final minTargets) ||
-                  AttachEnergyEffect(:final minTargets) => minTargets == 0,
-                  _ => false,
-                },
-              ) =>
-        'has "ifDone", so what comes before it needs "minTargets".',
-      MayDoEffect(:final effects, :final ifDone)
-          when ifDone.isNotEmpty && effects.any((e) => _needs(e).isEmpty) =>
-        'has "ifDone" after an effect that cannot tell if it is done.',
+      MayDoEffect(:final effects, isStrict: true) when !_areApart(effects) =>
+        'has "ifDone" or "otherwise", so the effects before it cannot need the '
+            'same things.',
+      MayDoEffect(:final effects, isStrict: true)
+          when effects.any(
+            (e) => switch (e) {
+              TargetedEffect(:final minTargets) ||
+              AttachEnergyEffect(:final minTargets) => minTargets == 0,
+              _ => false,
+            },
+          ) =>
+        'has "ifDone" or "otherwise", so what comes before it needs '
+            '"minTargets".',
+      MayDoEffect(:final effects, isStrict: true)
+          when effects.any((e) => _needs(e).isEmpty) =>
+        'has "ifDone" or "otherwise" after an effect that cannot tell if it is done.',
       TurnLifeEffect(:final count) when count < 1 => 'turns no Life cards.',
       PlayCardEffect(:final target, :final chosenId)
           when chosenId != null ||
@@ -1015,6 +1060,8 @@ class CardDefinition {
     // Its own effects may need anything.
     WithTargetEffect() => const {},
     TargetedEffect(:final target) => target.zones.expand(_partsOf).toSet(),
+    // Nobody knows before how much that will be.
+    DrawThenTrashEffect(per: _?) || DrawCardsEffect(per: _?) => const {},
     DrawThenTrashEffect() => const {TargetZone.hand, TargetZone.deckTop},
     ReturnEnergyEffect() || RestEnergyCardsEffect() => const {Countable.energy},
     AttachEnergyEffect(:final target) => {
@@ -1110,6 +1157,13 @@ class CardDefinition {
       if (trigger == .onLifeLost && watch.toJson().length > 2) {
         return 'can only watch whose Life it is, because the cards are hidden.';
       }
+    }
+    if (mentionsTriggerCard(ability.toJson()) &&
+        (!trigger.canWatch ||
+            trigger == .onLifeLost ||
+            ability.watch != null &&
+                mentionsTriggerCard(ability.watch!.toJson()))) {
+      return 'has no "triggerCard" with that trigger.';
     }
     if (ability.by.isNotEmpty && !trigger.canAskCause) {
       return 'cannot have "by" with that trigger.';

@@ -381,8 +381,8 @@ class const SoloBot(
         RestEnergyCost(:final amount) => amount * 500,
         ReturnEnergyCost(:final amount) => amount * 2500,
         TrashFromHandCost(:final count) => count * 2500,
-        TakeLifeCost(:final count) => count * 3500,
-        TrashLifeCost(:final count) => count * 5000,
+        TakeLifeCost(:final all, :final count) => (all ? 4 : count) * 3500,
+        TrashLifeCost(:final all, :final count) => (all ? 4 : count) * 5000,
         TurnLifeCost() => 0,
         AttachEnergyCost() => 300,
         RestSelfCost() => 800,
@@ -473,6 +473,23 @@ class const SoloBot(
         .firstOrNull;
   }
 
+  /// [counted] as often as [per] says, or nothing.
+  List<EffectStep> _counted(
+    GameState state,
+    PlayerSeat seat,
+    Per per,
+    String sourceInstanceId,
+    EffectStep Function(int times) counted,
+  ) => switch (state.timesOf(
+    seat,
+    per,
+    catalog,
+    sourceInstanceId: sourceInstanceId,
+  )) {
+    0 => const [],
+    final times => [counted(times)],
+  };
+
   /// What [effects] of the card [def] would do now: the branch of each
   /// condition that holds, and the abilities that they use.
   List<EffectStep> _stepsNow(
@@ -525,13 +542,47 @@ class const SoloBot(
               if (!mentionsChosen(more.toJson())) more,
           ]),
         ],
-        MayDoEffect(:final effects, :final ifDone) => _stepsNow(
+        // The opponent decides for what is worse, and that is hard to know.
+        MayDoEffect(
+          :final effects,
+          :final ifDone,
+          :final otherwise,
+          :final byOpponent,
+        ) =>
+          _stepsNow(
+            state,
+            seat,
+            sourceInstanceId,
+            def,
+            byOpponent && otherwise.isNotEmpty
+                ? otherwise
+                : [...effects, ...ifDone],
+          ),
+        ModifyPowerEffect(value: _?, :final target, :final duration) => [
+          ModifyPowerEffect(
+            target: target,
+            delta: target.owner == .self ? 2000 : -2000,
+            duration: duration,
+          ),
+        ],
+        ModifyCostEffect(value: _?, :final target, :final duration) => [
+          ModifyCostEffect(target: target, delta: -2, duration: duration),
+        ],
+        DrawCardsEffect(:final per?) => _counted(
           state,
           seat,
+          per,
           sourceInstanceId,
-          def,
-          [...effects, ...ifDone],
+          step.counted,
         ),
+        DrawThenTrashEffect(:final per?) => _counted(
+          state,
+          seat,
+          per,
+          sourceInstanceId,
+          step.counted,
+        ),
+        DrawCardsEffect(owner: .opponent) => const [],
         ChooseOneEffect(:final options) => _stepsNow(
           state,
           seat,
@@ -760,6 +811,8 @@ class const SoloBot(
       BottomDeckEffect() ||
       MoveCardsEffect() ||
       RestTargetEffect() => true,
+      ModifyPowerEffect(value: _?, :final target) ||
+      ModifyCostEffect(value: _?, :final target) => target.owner != .self,
       ModifyPowerEffect(:final delta) => delta < 0,
       SetBasePowerEffect(:final target) => target.owner == .opponent,
       ModifyCostEffect(:final delta) => delta < 0,
@@ -1552,8 +1605,9 @@ class const SoloBot(
 
     for (final cost in costs) {
       switch (cost) {
-        case TakeLifeCost(:final count) || TrashLifeCost(:final count):
-          if (board.life.length - count < 2 && !pushingLethal) {
+        case TakeLifeCost(:final all, :final count) ||
+            TrashLifeCost(:final all, :final count):
+          if ((all ? 0 : board.life.length - count) < 2 && !pushingLethal) {
             return false;
           }
         case ReturnEnergyCost(:final amount):
@@ -2474,7 +2528,14 @@ class const SoloBot(
         final found = state.findInPlay(id);
         return found == null ||
             effect == null ||
-            !state.resists(found.$1, found.$2, effect, controller, catalog);
+            !state.resists(
+              found.$1,
+              found.$2,
+              effect,
+              controller,
+              catalog,
+              sourceInstanceId: sourceInstanceId,
+            );
       });
 
   /// How many of [cards] would fall to [effect] of [controller].
@@ -2496,7 +2557,14 @@ class const SoloBot(
         if (state.findInPlay(id) case (final owner, final card)
             when cards.contains(card) &&
                 !state.hasKeyword(card, .steadfast, catalog) &&
-                !state.resists(owner, card, effect, controller, catalog))
+                !state.resists(
+                  owner,
+                  card,
+                  effect,
+                  controller,
+                  catalog,
+                  sourceInstanceId: sourceInstanceId,
+                ))
           id,
     ].length;
   }

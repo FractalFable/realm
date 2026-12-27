@@ -14,8 +14,8 @@ class _Continuous {
   final baseCounter = <String, int>{};
   final keywords = <String, Set<CardKeyword>>{};
 
-  /// Against which cards some are battle proof, as which player sees them.
-  final battleProof = <String, List<(PlayerSeat, TargetFilter)>>{};
+  /// Keywords that are only about some other cards, as which player sees those.
+  final against = <String, List<(CardKeyword, PlayerSeat, TargetFilter)>>{};
 
   static final none = _Continuous();
 }
@@ -87,12 +87,35 @@ extension MatchRules on MatchView {
         : battle?.attackerInstanceId;
     final foe = foeId == null ? null : findInPlay(foeId);
     return foe != null &&
-        [
-          for (final mod in keywordModifiers)
-            if (mod.targetInstanceId == card.instanceId)
-              if (mod.against case final against?) (mod.sourceSeat, against),
-          ...?continuous.battleProof[card.instanceId],
-        ].any((one) => _isMeant(one.$1, one.$2, foe.$1, foe.$2, catalog));
+        _isAgainst(card, .battleProof, foe.$1, foe.$2, catalog);
+  }
+
+  /// Whether [card] has [keyword] only about some cards, and [other] of [owner]
+  /// is one of those.
+  bool _isAgainst(
+    CardInstance card,
+    CardKeyword keyword,
+    PlayerSeat owner,
+    CardInstance other,
+    CardCatalog catalog,
+  ) {
+    final type = catalog.require(other.cardId).type;
+    return [
+      for (final mod in keywordModifiers)
+        if (mod.targetInstanceId == card.instanceId)
+          if (mod.against case final against?)
+            (mod.keyword, mod.sourceSeat, against),
+      ...?_continuous(catalog).against[card.instanceId],
+    ].any(
+      (one) =>
+          one.$1 == keyword &&
+          switch (one.$3.zone) {
+            .leader => type == .leader,
+            .character => type == .character,
+            _ => type == .leader || type == .character,
+          } &&
+          _isMeant(one.$2, one.$3, owner, other, catalog),
+    );
   }
 
   /// Whether [filter] of [controller] means [card] of [owner], wherever the
@@ -225,6 +248,10 @@ extension MatchRules on MatchView {
     required CardInstance attacker,
   }) {
     final targets = catalog.rules.attackTargets;
+    if (findInPlay(card.instanceId) case (final owner, _)
+        when _isAgainst(attacker, .cannotAttack, owner, card, catalog)) {
+      return false;
+    }
     return switch (catalog.require(card.cardId).type) {
       .leader =>
         targets.contains(AttackTarget.leader) &&
@@ -259,21 +286,33 @@ extension MatchRules on MatchView {
       };
 
   /// Whether a keyword keeps [card] of [owner] from what [effect] of
-  /// [controller] would do to it.
+  /// [controller] would do to it. The effect is that of the card
+  /// [sourceInstanceId].
   bool resists(
     PlayerSeat owner,
     CardInstance card,
     EffectStep effect,
     PlayerSeat controller,
-    CardCatalog catalog,
-  ) => switch (effect) {
+    CardCatalog catalog, {
+    required String sourceInstanceId,
+  }) => switch (effect) {
     RestTargetEffect() =>
       hasKeyword(card, .cannotBeRested, catalog) ||
           owner != controller && hasKeyword(card, .restProof, catalog),
     KoTargetEffect() || KoAllEffect() =>
       owner != controller &&
-          (hasKeyword(card, .effectProof, catalog) ||
-              hasKeyword(card, .koProof, catalog)),
+              (hasKeyword(card, .effectProof, catalog) ||
+                  hasKeyword(card, .koProof, catalog)) ||
+          switch (_anywhere(sourceInstanceId)) {
+            final source? => _isAgainst(
+              card,
+              .koProof,
+              controller,
+              source,
+              catalog,
+            ),
+            null => false,
+          },
     BounceToHandEffect() || BottomDeckEffect() || MoveCardsEffect() =>
       owner != controller && hasKeyword(card, .effectProof, catalog),
     _ => false,
@@ -354,8 +393,8 @@ extension MatchRules on MatchView {
     _Continuous continuous,
     String sourceInstanceId,
   ) {
-    if (per.isPaid || per.isChosenCost) {
-      // Before a cost is paid or a card is known, that much is certain.
+    if (per.known != null) {
+      // Until the engine knows it, that much is likely.
       return 1;
     }
     if (per.times case final times?) {
@@ -415,15 +454,25 @@ extension MatchRules on MatchView {
     return highest;
   }
 
-  int _cost(CardInstance card, CardCatalog catalog, _Continuous continuous) {
+  int _cost(CardInstance card, CardCatalog catalog, _Continuous continuous) =>
+      max(0, _unlimitedCost(card, catalog, continuous));
+
+  /// What [card] would cost if a cost could be less than nothing.
+  int unlimitedCost(CardInstance card, CardCatalog catalog) =>
+      _unlimitedCost(card, catalog, _continuous(catalog));
+
+  int _unlimitedCost(
+    CardInstance card,
+    CardCatalog catalog,
+    _Continuous continuous,
+  ) {
     var cost = catalog.require(card.cardId).cost ?? 0;
     for (final mod in costModifiers) {
       if (mod.targetInstanceId == card.instanceId) {
         cost += mod.delta;
       }
     }
-    cost += continuous.cost[card.instanceId] ?? 0;
-    return cost < 0 ? 0 : cost;
+    return cost + (continuous.cost[card.instanceId] ?? 0);
   }
 
   /// The IDs of the cards that match [filter] for an ability of [controller].
@@ -520,6 +569,11 @@ extension MatchRules on MatchView {
         battle?.opposite(sourceInstanceId) != card.instanceId) {
       return false;
     }
+    if (filter.triggerCard ||
+        filter.attacking && battle?.attackerInstanceId != card.instanceId ||
+        filter.attacked && battle?.targetInstanceId != card.instanceId) {
+      return false;
+    }
     final isSource = card.instanceId == sourceInstanceId;
     if (filter.excludeSelf && isSource || filter.onlySelf && !isSource) {
       return false;
@@ -542,6 +596,10 @@ extension MatchRules on MatchView {
     }
     if (filter.requiredKeyword case final keyword?
         when !_hasKeyword(card, keyword, catalog, continuous)) {
+      return false;
+    }
+    if (filter.withoutKeyword case final keyword?
+        when _hasKeyword(card, keyword, catalog, continuous)) {
       return false;
     }
     if (filter.anyOf.isNotEmpty &&
@@ -587,6 +645,28 @@ extension MatchRules on MatchView {
       }
     }
     return true;
+  }
+
+  /// The card [id], if it is not hidden. An ability can go on after its card
+  /// has gone somewhere else to pay for it.
+  CardInstance? _anywhere(String id) {
+    for (final seat in PlayerSeat.values) {
+      final board = boardOf(seat);
+      for (final zone in const [
+        TargetZone.field,
+        TargetZone.trash,
+        TargetZone.hand,
+        TargetZone.life,
+        TargetZone.deckTop,
+      ]) {
+        for (final card in _pool(board, zone)) {
+          if (card.instanceId == id) {
+            return card;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   (PlayerSeat, CardInstance)? _inTrash(String id) {
@@ -741,6 +821,7 @@ extension MatchRules on MatchView {
       .deck => board.deckCount,
       .trash => board.trash.length,
       .characters => board.characters.length,
+      .lifeAndHand => board.lifeCount + board.handCount,
       .characterCost => board.characters.fold(
         0,
         (sum, card) => sum + _cost(card, catalog, continuous),
@@ -864,8 +945,8 @@ extension MatchRules on MatchView {
                   value,
                 );
               }
-            case GrantKeywordEffect(:final against?):
-              (result.battleProof[id] ??= []).add((seat, against));
+            case GrantKeywordEffect(:final keyword, :final against?):
+              (result.against[id] ??= []).add((keyword, seat, against));
             case GrantKeywordEffect(:final keyword):
               (result.keywords[id] ??= {}).add(keyword);
             default:

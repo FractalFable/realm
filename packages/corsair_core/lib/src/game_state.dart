@@ -977,6 +977,9 @@ class const PendingRemoval({
 
   /// What the same ability does after that.
   final List<EffectStep> remainingEffects = const [],
+
+  /// What [GameState.moved] was before any replacement was used.
+  final int moved = 0,
 }) {
   /// Whether they are K.O.'d, and do not just leave.
   bool get isKo => effect == null || effect is KoTargetEffect;
@@ -1002,6 +1005,7 @@ class const PendingRemoval({
         leaving: leaving,
         offered: offered ?? this.offered,
         remainingEffects: remainingEffects,
+        moved: moved,
       );
 }
 
@@ -1085,6 +1089,7 @@ class GameState implements MatchView {
     List<PendingTrigger> atEndOfTurn = const [],
     this.turnEnding = false,
     this.handsTrashed = const {},
+    this.moved = 0,
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
@@ -1163,6 +1168,10 @@ class GameState implements MatchView {
   @override
   final Set<PlayerSeat> handsTrashed;
 
+  /// How many cards the last effect that does so has moved, K.O.'d, or drawn.
+  /// See [Known.moved].
+  final int moved;
+
   /// Deterministic 32-bit PRNG state for subsequent shuffles.
   final int rngState;
 
@@ -1207,6 +1216,7 @@ class GameState implements MatchView {
     List<PendingTrigger>? atEndOfTurn,
     bool? turnEnding,
     Set<PlayerSeat>? handsTrashed,
+    int? moved,
     int? rngState,
     int? sequence,
     PlayerSeat? winner,
@@ -1232,6 +1242,7 @@ class GameState implements MatchView {
     atEndOfTurn: atEndOfTurn ?? this.atEndOfTurn,
     turnEnding: turnEnding ?? this.turnEnding,
     handsTrashed: handsTrashed ?? this.handsTrashed,
+    moved: moved ?? this.moved,
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,
     winner: winner ?? this.winner,
