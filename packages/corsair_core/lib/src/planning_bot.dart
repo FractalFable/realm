@@ -1,0 +1,625 @@
+import 'dart:math' as math;
+
+import 'package:meta/meta.dart';
+
+import 'card_catalog.dart';
+import 'game_engine.dart';
+import 'game_state.dart';
+import 'json_fields.dart';
+import 'match_rules.dart';
+import 'rng.dart';
+import 'solo_bot.dart';
+
+/// How long a [PlanningBot] thinks about one decision.
+@immutable
+class const PlanningEffort({
+  /// Guesses of the hidden cards. Every move is tried with each of them.
+  final int guesses = 3,
+
+  /// Different moves that it compares.
+  final int moves = 8,
+}) {
+  this : assert(guesses > 0 && moves > 0, 'It needs something to compare.');
+}
+
+/// What a [PlanningBot] thinks that things on the table are worth, in steps on
+/// the scale of [chanceOf]. `BotTrainer` finds such numbers in played matches.
+@immutable
+class const PlanningWeights({
+  /// One for each of [PositionFeature.values], for the player whose turn it is.
+  final List<double> now = _now,
+
+  /// The same for the other player.
+  final List<double> next = _next,
+
+  /// Other numbers for the players of some Leaders, by card ID. A deck that
+  /// gets its Energy back each turn, for example, has less need to save it.
+  final Map<String, PlanningWeights> leaders = const {},
+
+  /// What single cards are worth on top of that in hand and in play, by card
+  /// ID.
+  final Map<String, ({double hand, double play})> cards = const {},
+}) {
+  /// Reads what [toJson] wrote. A feature that is missing is worth nothing.
+  factory PlanningWeights.fromJson(Map<String, Object?> json) {
+    final fields = JsonFields(json, 'the bot');
+    final features = fields.object('features');
+    (double, double) pairOf(JsonFields from, String name) =>
+        switch (from[name]) {
+          [final num first, final num second] => (
+            first.toDouble(),
+            second.toDouble(),
+          ),
+          null => (0, 0),
+          _ => from.refuse(name, 'must be two numbers.'),
+        };
+    final pairs = [
+      for (final feature in PositionFeature.values)
+        pairOf(features, feature.name),
+    ];
+    features.done();
+    final leaders = fields.object('leaders');
+    final cards = fields.object('cards');
+    fields.done();
+    return PlanningWeights(
+      now: [for (final (now, _) in pairs) now],
+      next: [for (final (_, next) in pairs) next],
+      leaders: {
+        for (final id in leaders.names)
+          id: PlanningWeights.fromJson(
+            JsonFields.asObject(leaders[id], 'the bot for $id'),
+          ),
+      },
+      cards: {
+        for (final id in cards.names)
+          if (pairOf(cards, id) case (final hand, final play))
+            id: (hand: hand, play: play),
+      },
+    );
+  }
+
+  /// One that finds everything worth nothing, to start a training with.
+  static final PlanningWeights blank = PlanningWeights(
+    now: List.filled(PositionFeature.values.length, 0),
+    next: List.filled(PositionFeature.values.length, 0),
+  );
+
+  /// Found by `BotTrainer` in 9,800 matches between 11 different decks.
+  static const _now = <double>[
+    .161,
+    .449,
+    .329,
+    .191,
+    .067,
+    .053,
+    -.006,
+    .009,
+    .04,
+    .06,
+    .008,
+    .138,
+    .138,
+    .024,
+    .016,
+    -.035,
+    .059,
+    .418,
+    .003,
+    .039,
+    .14,
+    -.013,
+    -.063,
+    .066,
+    .834,
+    -.16,
+    .029,
+    .287,
+    .011,
+    -.625,
+  ];
+  static const _next = <double>[
+    .386,
+    .66,
+    .457,
+    .295,
+    .176,
+    .073,
+    -.03,
+    .016,
+    .017,
+    .047,
+    .023,
+    .137,
+    .12,
+    .022,
+    .014,
+    .1,
+    .105,
+    -.035,
+    .011,
+    -.009,
+    .18,
+    -.014,
+    .114,
+    .056,
+    .089,
+    -1.364,
+    .022,
+    .2,
+    .004,
+    -.698,
+  ];
+
+  /// Rounds all numbers, because more digits say nothing.
+  Map<String, Object?> toJson() {
+    double round(double value) => (value * 1000).round() / 1000;
+    return {
+      'features': {
+        for (final PositionFeature(:index, :name) in PositionFeature.values)
+          name: [round(now[index]), round(next[index])],
+      },
+      if (leaders.isNotEmpty)
+        'leaders': {
+          for (final MapEntry(:key, :value) in leaders.entries)
+            key: value.toJson(),
+        },
+      if (cards.isNotEmpty)
+        'cards': {
+          for (final MapEntry(:key, :value) in cards.entries)
+            key: [round(value.hand), round(value.play)],
+        },
+    };
+  }
+
+  /// How likely [seat] wins from [state], from 0 to 1.
+  double chanceOf(GameState state, PlayerSeat seat, CardCatalog catalog) =>
+      1 /
+      (1 +
+          math.exp(
+            _worthOf(state, seat.opponent, catalog) -
+                _worthOf(state, seat, catalog),
+          ));
+
+  double _worthOf(GameState state, PlayerSeat seat, CardCatalog catalog) {
+    final own = leaders[state.boardOf(seat).leader.cardId] ?? this;
+    final values = state.activePlayer == seat ? own.now : own.next;
+    final features = PositionFeature.of(state, seat, catalog);
+    var sum = 0.0;
+    for (var i = 0; i < features.length; i++) {
+      sum += features[i] * values[i];
+    }
+    if (cards.isNotEmpty) {
+      final board = state.boardOf(seat);
+      for (final card in board.hand) {
+        sum += cards[card.cardId]?.hand ?? 0;
+      }
+      for (final card in board.characters) {
+        sum += cards[card.cardId]?.play ?? 0;
+      }
+    }
+    return sum;
+  }
+}
+
+/// What a [PlanningBot] looks at to tell who is ahead.
+enum PositionFeature {
+  /// The first to the fifth Life card.
+  life1,
+  life2,
+  life3,
+  life4,
+  life5,
+
+  /// Cards in hand, how many of them are more than six, and what they add as
+  /// Counters, in thousands.
+  hand,
+  handAboveSix,
+  counter,
+
+  /// Cards in hand that can be paid for soon, and what the dearest one costs.
+  playable,
+  playableCost,
+
+  /// Characters in play, and those with at least 5000 power or a cost of 8.
+  characters,
+  strongCharacters,
+  dearCharacters,
+  cost,
+  power,
+  blockers,
+  keywords,
+
+  /// Characters that the opponent can attack.
+  rested,
+  leaderPower,
+  energy,
+  stage,
+
+  /// Characters in the trash, up to ten.
+  trash,
+
+  /// Characters that can hit the opponent's Leader, and the Counters of 1000
+  /// that it takes to stop them all.
+  attackers,
+  hits,
+
+  /// [attackers] divided by the Life that the opponent has left.
+  pressure,
+
+  /// The attackers of the opponent, divided by what is there to stop them.
+  danger,
+
+  /// Things that are worth more together.
+  lifeTimesHand,
+  lifeTimesEnergy,
+  powerTimesEnergy,
+
+  /// Cards that are missing from a deck of five.
+  deckOut;
+
+  /// How much of each [seat] has.
+  static List<double> of(
+    GameState state,
+    PlayerSeat seat,
+    CardCatalog catalog,
+  ) {
+    final result = List<double>.filled(values.length, 0);
+    void add(PositionFeature feature, num amount) =>
+        result[feature.index] += amount;
+    final board = state.boardOf(seat);
+    final opponent = state.boardOf(seat.opponent);
+    final life = board.life.length;
+    final energy = board.totalEnergy - board.energyDeck;
+    for (var i = 0; i < life; i++) {
+      result[math.min(i, 4)]++;
+    }
+    add(.hand, board.hand.length);
+    add(.handAboveSix, math.max(0, board.hand.length - 6));
+    var counter = 0;
+    var dearest = 0;
+    for (final card in board.hand) {
+      counter += state.counterOf(card, catalog);
+      final cost = catalog.require(card.cardId).cost ?? 0;
+      // Two more Energy cards come before the next turn.
+      if (cost <= energy + 2) {
+        add(.playable, 1);
+        dearest = math.max(dearest, cost);
+      }
+    }
+    add(.counter, counter / 1000);
+    add(.playableCost, dearest);
+    final ownLeader = state.effectivePower(seat, board.leader, catalog);
+    final theirLeader = state.effectivePower(
+      seat.opponent,
+      opponent.leader,
+      catalog,
+    );
+    add(.leaderPower, ownLeader / 1000);
+    var attackers = 0;
+    var total = 0;
+    for (final card in board.characters) {
+      final power = state.effectivePower(seat, card, catalog);
+      final cost = catalog.require(card.cardId).cost ?? 0;
+      add(.characters, 1);
+      add(.cost, cost);
+      add(.power, power / 1000);
+      total += math.min(power, 12000);
+      if (power >= 5000) {
+        add(.strongCharacters, 1);
+      }
+      if (cost >= 8) {
+        add(.dearCharacters, 1);
+      }
+      if (state.hasKeyword(card, .blocker, catalog)) {
+        add(.blockers, 1);
+      }
+      for (final keyword in _strong) {
+        if (state.hasKeyword(card, keyword, catalog)) {
+          add(.keywords, 1);
+        }
+      }
+      if (card.rested) {
+        add(.rested, 1);
+      }
+      if (power >= theirLeader &&
+          !state.hasKeyword(card, .cannotAttack, catalog)) {
+        attackers++;
+        add(.hits, math.min(5, (power - theirLeader) ~/ 1000 + 1));
+      }
+    }
+    add(.attackers, attackers);
+    add(.pressure, attackers / (1 + opponent.life.length));
+    var threats = 1;
+    for (final card in opponent.characters) {
+      if (state.effectivePower(seat.opponent, card, catalog) >= ownLeader) {
+        threats++;
+      }
+    }
+    add(.danger, threats / (1 + life + counter / 2000));
+    add(.energy, energy);
+    add(.lifeTimesHand, life * board.hand.length);
+    add(.lifeTimesEnergy, life * energy / 10);
+    add(.powerTimesEnergy, total * energy / 10000);
+    if (board.stage != null) {
+      add(.stage, 1);
+    }
+    var trashed = 0;
+    for (final card in board.trash) {
+      if (catalog.require(card.cardId).type == .character) {
+        trashed++;
+      }
+    }
+    add(.trash, math.min(trashed, 10));
+    add(.deckOut, math.max(0, 5 - board.deck.length));
+    return result;
+  }
+
+  static const _strong = <CardKeyword>[
+    .doubleAttack,
+    .banish,
+    .evasive,
+    .steadfast,
+  ];
+}
+
+/// A bot that plays every move that it thinks about to the end of the turn,
+/// several times, and takes the one that ends best.
+///
+/// It looks at nothing that a player at the table would not see: the cards in
+/// the opponent's hand, in the decks, and in Life are guessed anew each time.
+/// It does know which cards the opponent's deck is made of.
+class PlanningBot {
+  PlanningBot(
+    this.catalog, {
+    this.effort = const PlanningEffort(),
+    this.weights = const PlanningWeights(),
+  }) : _engine = GameEngine(catalog, writesLog: false),
+       _policy = SoloBot(catalog);
+
+  final CardCatalog catalog;
+  final PlanningEffort effort;
+  final PlanningWeights weights;
+  final GameEngine _engine;
+  final SoloBot _policy;
+
+  /// Selects a legal action for [seat] in [state]. The same state always gives
+  /// the same action.
+  GameAction chooseAction(GameState state, PlayerSeat seat) {
+    final legal = _engine.legalActions(state, seat);
+    if (legal.length == 1) {
+      return legal.first;
+    }
+    final usual = _policy.chooseAction(state, seat);
+    if (state.pendingPrompt is ChooseTurnOrderPrompt) {
+      return usual;
+    }
+    final moves = _movesToTry(state, seat, legal, usual);
+    if (moves.length == 1) {
+      return moves.first;
+    }
+    var rng = SeededRng(
+      state.rngState ^ (state.sequence * 7919) ^ (seat == .p1 ? 1 : 2),
+    );
+    // Warm up, because near seeds start alike.
+    for (var i = 0; i < 4; i++) {
+      rng = rng.nextUint32().$2;
+    }
+    final sums = List<double>.filled(moves.length, 0);
+    var left = [for (var i = 0; i < moves.length; i++) i];
+    for (var guess = 0; guess < effort.guesses; guess++) {
+      final (world, next) = _guess(state, seat, rng);
+      rng = next;
+      for (final i in left) {
+        final result = _engine.applyAction(world, seat, moves[i]).valueOrNull;
+        sums[i] += result == null
+            ? 0
+            : _playOut(
+                result,
+                seat,
+                turn: state.turnNumber,
+                mover: state.activePlayer,
+              );
+      }
+      // The worse half is out after a third of the guesses.
+      if (guess + 1 == (effort.guesses / 3).ceil() && left.length > 3) {
+        left = (left..sort((a, b) => _byValue(sums, a, b))).sublist(
+          0,
+          (left.length + 1) ~/ 2,
+        );
+      }
+    }
+    left.sort((a, b) => _byValue(sums, a, b));
+    return moves[left.first];
+  }
+
+  static int _byValue(List<double> sums, int a, int b) {
+    final byValue = sums[b].compareTo(sums[a]);
+    return byValue != 0 ? byValue : a.compareTo(b);
+  }
+
+  /// The moves worth a thought, [usual] first. Copies of one card count once.
+  List<GameAction> _movesToTry(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> legal,
+    GameAction usual,
+  ) {
+    final board = state.boardOf(seat);
+    final cards = {
+      for (final card in [
+        ...board.hand,
+        ...board.trash,
+        ...switch (state.pendingPrompt) {
+          SelectFromRevealedPrompt(:final revealedCards) => revealedCards,
+          _ => const <CardInstance>[],
+        },
+      ])
+        card.instanceId: card.cardId,
+    };
+    String nameOf(GameAction action) => switch (action) {
+      PlayCardAction(:final handInstanceId, :final trashCharacterInstanceId) =>
+        'play ${cards[handInstanceId]} $trashCharacterInstanceId',
+      PlayCounterCardAction(:final handInstanceId) =>
+        'counter ${cards[handInstanceId]}',
+      SelectTargetsAction(:final targetInstanceIds) =>
+        'targets ${([for (final id in targetInstanceIds) cards[id] ?? id]..sort()).join(' ')}',
+      SelectRevealedCardAction(:final chosenInstanceId) =>
+        'take ${cards[chosenInstanceId] ?? chosenInstanceId}',
+      _ => action.toJson().toString(),
+    };
+    final seen = {nameOf(usual)};
+    final others = <(GameAction, int)>[];
+    for (final action in legal) {
+      if (!seen.add(nameOf(action))) {
+        continue;
+      }
+      final rank = switch (action) {
+        ConcedeAction() => null,
+        DeclareAttackAction(
+          :final attackerInstanceId,
+          :final targetInstanceId,
+        ) =>
+          _rankAttack(state, seat, attackerInstanceId, targetInstanceId),
+        AttachEnergyAction(:final targetInstanceId) =>
+          state.turnNumber < catalog.rules.firstAttackTurn ||
+                  !state.canAttack(
+                    state.findInPlay(targetInstanceId)!.$2,
+                    catalog,
+                  )
+              ? null
+              : 20,
+        PlayCardAction(:final handInstanceId) =>
+          30 +
+              (catalog.require(cards[handInstanceId]!).cost ?? 0) -
+              (board.characters.length >= catalog.rules.maxCharacters ? 25 : 0),
+        ActivateAbilityAction() => 35,
+        EndMainPhaseAction() => 25,
+        DeclareBlockerAction() || PassCounterStepAction() => 40,
+        _ => 10,
+      };
+      if (rank != null) {
+        others.add((action, rank));
+      }
+    }
+    // Sorting is not stable, so the position decides between equal ones.
+    final order = [for (var i = 0; i < others.length; i++) i]
+      ..sort((a, b) {
+        final byRank = others[b].$2.compareTo(others[a].$2);
+        return byRank != 0 ? byRank : a.compareTo(b);
+      });
+    return [usual, for (final i in order.take(effort.moves - 1)) others[i].$1];
+  }
+
+  int? _rankAttack(
+    GameState state,
+    PlayerSeat seat,
+    String attackerId,
+    String targetId,
+  ) {
+    final (_, attacker) = state.findInPlay(attackerId)!;
+    final (_, target) = state.findInPlay(targetId)!;
+    final lead =
+        state.effectivePower(seat, attacker, catalog) -
+        state.effectivePower(seat.opponent, target, catalog);
+    return lead < (catalog.rules.tieHits ? 0 : 1)
+        ? null
+        : catalog.require(target.cardId).type == .leader
+        ? 32
+        : 31;
+  }
+
+  /// [state] with other cards in all places that [seat] can't see.
+  (GameState, SeededRng) _guess(
+    GameState state,
+    PlayerSeat seat,
+    SeededRng rng,
+  ) {
+    // What a choice shows is known.
+    final known = switch (state.pendingPrompt) {
+      SelectFromRevealedPrompt(:final revealedCards) => {
+        for (final card in revealedCards) card.instanceId,
+      },
+      ArrangeCardsPrompt(:final cards) => {
+        for (final card in cards) card.instanceId,
+      },
+      _ => const <String>{},
+    };
+    var random = rng;
+    PlayerBoardState mix(PlayerBoardState board, {required bool hideHand}) {
+      bool isHidden(CardInstance card) =>
+          !card.faceUp && !known.contains(card.instanceId);
+      final places = [if (hideHand) board.hand, board.deck, board.life];
+      // Sorted first, so that where the cards are has no part in it.
+      final (ids, next) = random.shuffle(
+        [
+          for (final place in places)
+            for (final card in place)
+              if (isHidden(card)) card.cardId,
+        ]..sort(),
+      );
+      random = next;
+      var i = 0;
+      List<CardInstance> filled(List<CardInstance> place) => [
+        for (final card in place)
+          if (isHidden(card))
+            CardInstance(instanceId: card.instanceId, cardId: ids[i++])
+          else
+            card,
+      ];
+      final hand = hideHand ? filled(board.hand) : board.hand;
+      return board.copyWith(
+        hand: hand,
+        deck: filled(board.deck),
+        life: filled(board.life),
+      );
+    }
+
+    final p1 = mix(state.p1, hideHand: seat != .p1);
+    final p2 = mix(state.p2, hideHand: seat != .p2);
+    final (seed, next) = random.nextUint32();
+    return (
+      state.copyWith(p1: p1, p2: p2, rngState: seed, log: const []),
+      next,
+    );
+  }
+
+  /// How well [start] turns out for [seat], from 0 to 1, when both players go
+  /// on with the simple bot until [turn] is over.
+  ///
+  /// [mover] is the player whose turn it was before the move, which can have
+  /// ended that turn.
+  double _playOut(
+    GameState start,
+    PlayerSeat seat, {
+    required int turn,
+    required PlayerSeat mover,
+  }) {
+    var state = start;
+    for (
+      var i = 0;
+      i < 200 &&
+          !state.isGameOver &&
+          (state.turnNumber <= turn ||
+              // An extra turn belongs to the plan.
+              state.turnNumber == turn + 1 && state.activePlayer == mover);
+      i++
+    ) {
+      final actor =
+          state.pendingPrompt?.player ??
+          state.battle?.defenderSeat ??
+          state.activePlayer;
+      final next = _engine
+          .applyAction(state, actor, _policy.chooseAction(state, actor))
+          .valueOrNull;
+      if (next == null) {
+        break;
+      }
+      state = next;
+    }
+    return _valueOf(state, seat);
+  }
+
+  double _valueOf(GameState state, PlayerSeat seat) => state.isGameOver
+      ? (state.winner == seat ? 1 : 0)
+      : weights.chanceOf(state, seat, catalog);
+}

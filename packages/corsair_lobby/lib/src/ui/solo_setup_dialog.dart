@@ -505,6 +505,7 @@ String soloDifficultyLabel(BotDifficulty difficulty) => switch (difficulty) {
   .novice => 'Novice',
   .standard => 'Standard',
   .tactical => 'Tactical',
+  .planning => 'Planning',
 };
 
 /// Concise gameplay description for a [BotDifficulty] tier.
@@ -514,5 +515,7 @@ String soloDifficultyDescription(BotDifficulty difficulty) =>
         'Forgiving: sometimes forgets to defend itself. '
             'Good for learning a new deck.',
       .standard => 'A fair match: attacks and defends sensibly.',
-      .tactical => 'The strongest: thinks a few moves ahead before it acts.',
+      .tactical => 'Hard: thinks a few moves ahead before it acts.',
+      .planning =>
+        'The strongest: tries out how its turn can go before it acts.',
     };

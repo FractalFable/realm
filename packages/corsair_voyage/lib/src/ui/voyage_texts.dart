@@ -51,6 +51,7 @@ List<String> strengthsOf(VoyageFight fight) => [
     .novice => 'Plays like a beginner',
     .standard => 'Plays well',
     .tactical => 'Thinks ahead',
+    .planning => 'Plans whole turns',
   },
   if (fight.opponentUpgrades > 0)
     'Has upgraded ${counted(fight.opponentUpgrades, 'card')}',

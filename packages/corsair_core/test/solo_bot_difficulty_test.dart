@@ -78,11 +78,12 @@ void main() {
         BotDifficulty.novice,
         BotDifficulty.standard,
         BotDifficulty.tactical,
+        BotDifficulty.planning,
       ]);
     });
   });
 
-  group('Determinism & Energy conservation across all 3 tiers', () {
+  group('Determinism & Energy conservation across all tiers', () {
     for (final difficulty in BotDifficulty.values) {
       test(
         '${difficulty.name} is deterministic with zero illegal moves and Energy=10',
