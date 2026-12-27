@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:meta/meta.dart';
 
+import 'bot_network.dart';
 import 'card_catalog.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
@@ -39,6 +40,10 @@ class const PlanningWeights({
   /// What single cards are worth on top of that in hand and in play, by card
   /// ID.
   final Map<String, ({double hand, double play})> cards = const {},
+
+  /// What judges the table and suggests moves in place of the numbers above, if
+  /// it is there.
+  final BotNetwork? network,
 }) {
   /// Reads what [toJson] wrote. A feature that is missing is worth nothing.
   factory PlanningWeights.fromJson(Map<String, Object?> json) {
@@ -60,6 +65,7 @@ class const PlanningWeights({
     features.done();
     final leaders = fields.object('leaders');
     final cards = fields.object('cards');
+    final network = fields['network'];
     fields.done();
     return PlanningWeights(
       now: [for (final (now, _) in pairs) now],
@@ -75,6 +81,7 @@ class const PlanningWeights({
           if (pairOf(cards, id) case (final hand, final play))
             id: (hand: hand, play: play),
       },
+      network: network == null ? null : BotNetwork.fromJson(network),
     );
   }
 
@@ -168,6 +175,7 @@ class const PlanningWeights({
           for (final MapEntry(:key, :value) in cards.entries)
             key: [round(value.hand), round(value.play)],
         },
+      'network': ?network?.toJson(),
     };
   }
 
@@ -374,28 +382,43 @@ class PlanningBot {
     this.effort = const PlanningEffort(),
     this.weights = const PlanningWeights(),
   }) : _engine = GameEngine(catalog, writesLog: false),
-       _policy = SoloBot(catalog);
+       _policy = SoloBot(catalog),
+       _sense = switch (weights.network) {
+         final network? => (
+           input: NetworkInput(network, catalog),
+           run: NetworkRun(network),
+         ),
+         null => null,
+       };
 
   final CardCatalog catalog;
   final PlanningEffort effort;
   final PlanningWeights weights;
   final GameEngine _engine;
   final SoloBot _policy;
+  final ({NetworkInput input, NetworkRun run})? _sense;
 
   /// Selects a legal action for [seat] in [state]. The same state always gives
   /// the same action.
-  GameAction chooseAction(GameState state, PlayerSeat seat) {
+  GameAction chooseAction(GameState state, PlayerSeat seat) =>
+      decide(state, seat).action;
+
+  /// [chooseAction], with what the bot thinks of the other moves.
+  PlannedMove decide(GameState state, PlayerSeat seat) {
     final legal = _engine.legalActions(state, seat);
     if (legal.length == 1) {
-      return legal.first;
+      return PlannedMove([legal.first], const [0]);
     }
-    final usual = _policy.chooseAction(state, seat);
+    final usual = _policy.chooseFrom(legal, state, seat);
     if (state.pendingPrompt is ChooseTurnOrderPrompt) {
-      return usual;
+      return PlannedMove([usual], const [0]);
     }
-    final moves = _movesToTry(state, seat, legal, usual);
+    final distinct = distinctMoves(state, seat, legal, usual);
+    final (moves, hunches) = _sense == null
+        ? (_movesToTry(state, seat, distinct), null)
+        : _likelyMoves(state, seat, distinct, usual);
     if (moves.length == 1) {
-      return moves.first;
+      return PlannedMove(moves, const [0]);
     }
     var rng = SeededRng(
       state.rngState ^ (state.sequence * 7919) ^ (seat == .p1 ? 1 : 2),
@@ -405,12 +428,22 @@ class PlanningBot {
       rng = rng.nextUint32().$2;
     }
     final sums = List<double>.filled(moves.length, 0);
+    final tries = List<int>.filled(moves.length, 0);
     var left = [for (var i = 0; i < moves.length; i++) i];
+    // How good a move is after its tries. A hunch settles what they leave open.
+    double worth(int i) =>
+        sums[i] / tries[i] * _trust + (hunches == null ? 0 : hunches[i]);
+    int byWorth(int a, int b) {
+      final order = worth(b).compareTo(worth(a));
+      return order != 0 ? order : a.compareTo(b);
+    }
+
     for (var guess = 0; guess < effort.guesses; guess++) {
       final (world, next) = _guess(state, seat, rng);
       rng = next;
       for (final i in left) {
         final result = _engine.applyAction(world, seat, moves[i]).valueOrNull;
+        tries[i]++;
         sums[i] += result == null
             ? 0
             : _playOut(
@@ -421,24 +454,88 @@ class PlanningBot {
               );
       }
       // The worse half is out after a third of the guesses.
-      if (guess + 1 == (effort.guesses / 3).ceil() && left.length > 3) {
-        left = (left..sort((a, b) => _byValue(sums, a, b))).sublist(
-          0,
-          (left.length + 1) ~/ 2,
-        );
+      if (guess + 1 == (effort.guesses / 3).ceil() &&
+          guess + 1 < effort.guesses &&
+          left.length > 3) {
+        left = (left..sort(byWorth)).sublist(0, (left.length + 1) ~/ 2);
       }
     }
-    left.sort((a, b) => _byValue(sums, a, b));
-    return moves[left.first];
+    left.sort(byWorth);
+    final out = [
+      for (var i = 0; i < moves.length; i++)
+        if (!left.contains(i)) i,
+    ]..sort(byWorth);
+    // What is out had fewer tries, so it never counts as better than the rest.
+    final least = worth(left.last);
+    return PlannedMove(
+      [for (final i in left) moves[i], for (final i in out) moves[i]],
+      [
+        for (final i in left) worth(i),
+        for (final i in out) math.min(worth(i), least),
+      ],
+    );
   }
 
-  static int _byValue(List<double> sums, int a, int b) {
-    final byValue = sums[b].compareTo(sums[a]);
-    return byValue != 0 ? byValue : a.compareTo(b);
+  /// How much a better chance to win counts against a hunch of the network.
+  static const _trust = 25.0;
+
+  /// The moves of [distinct] that look best to the network, and how good.
+  (List<GameAction>, List<double>) _likelyMoves(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> distinct,
+    GameAction usual,
+  ) {
+    final scores = _scoresOf(state, seat, distinct, usual);
+    final order = [for (var i = 0; i < distinct.length; i++) i]
+      ..sort((a, b) {
+        final byScore = scores[b].compareTo(scores[a]);
+        return byScore != 0 ? byScore : a.compareTo(b);
+      });
+    final best = order.take(effort.moves);
+    return (
+      [for (final i in best) distinct[i]],
+      [for (final i in best) scores[i]],
+    );
   }
 
-  /// The moves worth a thought, [usual] first. Copies of one card count once.
-  List<GameAction> _movesToTry(
+  List<double> _scoresOf(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> moves,
+    GameAction usual,
+  ) {
+    final (:input, :run) = _sense!;
+    input
+      ..readState(state, seat, seesAll: false)
+      ..readMoves(state, seat, moves, usual);
+    run.readState(input);
+    return run.scoresOf(input);
+  }
+
+  /// What the bot does while it plays a turn through in its head.
+  GameAction _quickMove(GameState state, PlayerSeat seat) {
+    final legal = _engine.legalActions(state, seat);
+    if (legal.length == 1) {
+      return legal.first;
+    }
+    final usual = _policy.chooseFrom(legal, state, seat);
+    if (_sense == null) {
+      return usual;
+    }
+    final scores = _scoresOf(state, seat, legal, usual);
+    var best = 0;
+    for (var i = 1; i < scores.length; i++) {
+      if (scores[i] > scores[best]) {
+        best = i;
+      }
+    }
+    return legal[best];
+  }
+
+  /// [legal] without a second move that does the same with a copy of a card.
+  /// The first is [usual].
+  static List<GameAction> distinctMoves(
     GameState state,
     PlayerSeat seat,
     List<GameAction> legal,
@@ -468,13 +565,27 @@ class PlanningBot {
       _ => action.toJson().toString(),
     };
     final seen = {nameOf(usual)};
+    return [
+      usual,
+      for (final action in legal)
+        if (action is! ConcedeAction && seen.add(nameOf(action))) action,
+    ];
+  }
+
+  /// The moves worth a thought, the usual one first.
+  List<GameAction> _movesToTry(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> distinct,
+  ) {
+    final board = state.boardOf(seat);
+    final costs = {
+      for (final card in board.hand)
+        card.instanceId: catalog.require(card.cardId).cost ?? 0,
+    };
     final others = <(GameAction, int)>[];
-    for (final action in legal) {
-      if (!seen.add(nameOf(action))) {
-        continue;
-      }
+    for (final action in distinct.skip(1)) {
       final rank = switch (action) {
-        ConcedeAction() => null,
         DeclareAttackAction(
           :final attackerInstanceId,
           :final targetInstanceId,
@@ -490,7 +601,7 @@ class PlanningBot {
               : 20,
         PlayCardAction(:final handInstanceId) =>
           30 +
-              (catalog.require(cards[handInstanceId]!).cost ?? 0) -
+              costs[handInstanceId]! -
               (board.characters.length >= catalog.rules.maxCharacters ? 25 : 0),
         ActivateAbilityAction() => 35,
         EndMainPhaseAction() => 25,
@@ -507,7 +618,10 @@ class PlanningBot {
         final byRank = others[b].$2.compareTo(others[a].$2);
         return byRank != 0 ? byRank : a.compareTo(b);
       });
-    return [usual, for (final i in order.take(effort.moves - 1)) others[i].$1];
+    return [
+      distinct.first,
+      for (final i in order.take(effort.moves - 1)) others[i].$1,
+    ];
   }
 
   int? _rankAttack(
@@ -609,7 +723,7 @@ class PlanningBot {
           state.battle?.defenderSeat ??
           state.activePlayer;
       final next = _engine
-          .applyAction(state, actor, _policy.chooseAction(state, actor))
+          .applyAction(state, actor, _quickMove(state, actor))
           .valueOrNull;
       if (next == null) {
         break;
@@ -619,7 +733,28 @@ class PlanningBot {
     return _valueOf(state, seat);
   }
 
-  double _valueOf(GameState state, PlayerSeat seat) => state.isGameOver
-      ? (state.winner == seat ? 1 : 0)
-      : weights.chanceOf(state, seat, catalog);
+  double _valueOf(GameState state, PlayerSeat seat) {
+    if (state.isGameOver) {
+      return state.winner == seat ? 1 : 0;
+    }
+    if (_sense case (:final input, :final run)) {
+      input.readState(state, state.activePlayer, seesAll: true);
+      run.readState(input);
+      final lead = run.leadOf(input);
+      return 1 / (1 + math.exp(state.activePlayer == seat ? -lead : lead));
+    }
+    return weights.chanceOf(state, seat, catalog);
+  }
+}
+
+/// What a [PlanningBot] found out about one decision.
+class const PlannedMove(
+  /// The moves that it compared, the best first.
+  final List<GameAction> moves,
+
+  /// How good each of [moves] is. A move that is 1 ahead of another is about
+  /// three times as likely to be the best.
+  final List<double> scores,
+) {
+  GameAction get action => moves.first;
 }
