@@ -519,6 +519,10 @@ sealed class AbilityCost {
         'turnLife' => TurnLifeCost(
           _reqInt(json, 'count'),
           faceUp: _reqBool(json, 'faceUp'),
+          orBottom: _optBool(json, 'orBottom'),
+        ),
+        'attachEnergy' => AttachEnergyCost(
+          AttachEnergyEffect._read(json, minTargets: 1),
         ),
         final other => throw ArgumentError.value(
           other,
@@ -705,16 +709,30 @@ final class const TrashLifeCost(
   };
 }
 
+/// Attaches Energy, all of it, to a card that the player chooses.
+@immutable
+final class const AttachEnergyCost(final AttachEnergyEffect step)
+    extends AbilityCost {
+  @override
+  Map<String, Object?> toJson() => step.toJson()..remove('minTargets');
+}
+
 /// Turns the top [count] of the player's own Life cards, which all have to lie
 /// the other way.
 @immutable
-final class const TurnLifeCost(final int count, {required final bool faceUp})
-    extends AbilityCost {
+final class const TurnLifeCost(
+  final int count, {
+  required final bool faceUp,
+
+  /// Whether the player may turn those at the bottom instead.
+  final bool orBottom = false,
+}) extends AbilityCost {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'turnLife',
     'count': count,
     'faceUp': faceUp,
+    if (orBottom) 'orBottom': true,
   };
 }
 
@@ -833,6 +851,18 @@ sealed class EffectStep {
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           count: _reqInt(json, 'count'),
         ),
+        'attachEnergy' => AttachEnergyEffect._read(
+          json,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
+        ),
+        'redirectAttack' => RedirectAttackEffect(
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+          minTargets: _optInt(json, 'minTargets') ?? 0,
+        ),
+        'activateEvent' => ActivateEventEffect(
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+          minTargets: _optInt(json, 'minTargets') ?? 0,
+        ),
         'searchTopDeck' => SearchTopDeckEffect(
           lookCount: _reqInt(json, 'lookCount'),
           filter: TargetFilter.fromJson(_reqMap(json, 'filter')),
@@ -934,13 +964,17 @@ sealed class EffectStep {
           allTargets: _optBool(json, 'allTargets'),
           faceUp: _optBool(json, 'faceUp'),
           orBottom: _optBool(json, 'orBottom'),
-          byOpponent: _optChooser(json),
+          fromBottom: _optBool(json, 'fromBottom'),
+          byChance: json['chosenBy'] == 'chance',
+          byOpponent: json['chosenBy'] != 'chance' && _optChooser(json),
           chosenId: _optString(json, 'chosenId'),
         ),
         'turnLife' => TurnLifeEffect(
           all: _optBool(json, 'all'),
           count: _optInt(json, 'count') ?? 1,
           faceUp: _reqBool(json, 'faceUp'),
+          orBottom: _optBool(json, 'orBottom'),
+          fromBottom: _optBool(json, 'fromBottom'),
         ),
         'chooseOne' => ChooseOneEffect(
           options: [
@@ -1064,6 +1098,9 @@ final class const MoveCardsEffect({
   /// Whether the opponent of the controller chooses the cards.
   final bool byOpponent = false,
 
+  /// Whether nobody chooses: it takes [maxTargets] cards at random.
+  final bool byChance = false,
+
   /// The one card to move, once it is chosen but not where it goes.
   final String? chosenId,
 
@@ -1104,6 +1141,7 @@ final class const MoveCardsEffect({
     faceUp: faceUp,
     orBottom: orBottom ?? this.orBottom,
     byOpponent: byOpponent,
+    byChance: byChance,
     chosenId: chosenId ?? this.chosenId,
     fromBottom: fromBottom ?? this.fromBottom,
   );
@@ -1117,6 +1155,8 @@ final class const MoveCardsEffect({
     if (faceUp) 'faceUp': true,
     if (orBottom) 'orBottom': true,
     if (byOpponent) 'chosenBy': 'opponent',
+    if (byChance) 'chosenBy': 'chance',
+    if (fromBottom) 'fromBottom': true,
     if (chosenId != null) 'chosenId': chosenId,
   };
 }
@@ -1127,12 +1167,20 @@ final class const TurnLifeEffect({
   required final bool faceUp,
   final int count = 1,
   final bool all = false,
+
+  /// Whether the player may turn those at the bottom instead.
+  final bool orBottom = false,
+
+  /// Set by the engine once the bottom is chosen.
+  final bool fromBottom = false,
 }) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'turnLife',
     if (all) 'all': true else 'count': count,
     'faceUp': faceUp,
+    if (orBottom) 'orBottom': true,
+    if (fromBottom) 'fromBottom': true,
   };
 }
 
@@ -1651,6 +1699,104 @@ final class const AttachRestedEnergyEffect({
     'kind': 'attachRestedEnergy',
     'target': target.toJson(),
     'count': count,
+  };
+}
+
+/// Attaches [count] Energy of [owner], or what there is of it, to one card that
+/// matches [target]. The Energy is that of the card's player.
+@immutable
+final class const AttachEnergyEffect({
+  required final TargetFilter target,
+  required final int count,
+
+  /// Which Energy: active, rested, or attached to other cards. If `null`,
+  /// what is not attached: first rested Energy of the controller, or active
+  /// Energy of the opponent.
+  final Countable? from,
+  final TargetOwner owner = .self,
+
+  /// 1 if the player has to choose a card.
+  final int minTargets = 0,
+
+  /// The card that gets it, once that is chosen.
+  final String? targetId,
+
+  /// The card that gives one, once that is chosen.
+  final String? sourceId,
+}) extends EffectStep {
+  factory AttachEnergyEffect._read(
+    Map<String, Object?> json, {
+    required int minTargets,
+  }) => AttachEnergyEffect(
+    target: TargetFilter.fromJson(_reqMap(json, 'target')),
+    count: _reqInt(json, 'count'),
+    from: switch (_optString(json, 'from')) {
+      final String from => Countable.fromName(from),
+      null => null,
+    },
+    owner: _optOwner(json),
+    minTargets: minTargets,
+    targetId: _optString(json, 'targetId'),
+    sourceId: _optString(json, 'sourceId'),
+  );
+
+  /// This effect with [count] Energy for the card [targetId].
+  AttachEnergyEffect to(String targetId, {int? count, String? sourceId}) =>
+      AttachEnergyEffect(
+        target: target,
+        count: count ?? this.count,
+        from: from,
+        owner: owner,
+        minTargets: minTargets,
+        targetId: targetId,
+        sourceId: sourceId,
+      );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'attachEnergy',
+    'target': target.toJson(),
+    'count': count,
+    if (from != null) 'from': from!.name,
+    if (owner != .self) 'owner': owner.name,
+    if (minTargets > 0) 'minTargets': minTargets,
+    if (targetId != null) 'targetId': targetId,
+    if (sourceId != null) 'sourceId': sourceId,
+  };
+}
+
+/// Turns the attack on the controller that is going on to a card that matches
+/// [target], whatever can be attacked otherwise.
+@immutable
+final class const RedirectAttackEffect({
+  @override required final TargetFilter target,
+  @override final int minTargets = 0,
+}) extends TargetedEffect {
+  @override
+  int get maxTargets => 1;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'redirectAttack',
+    'target': target.toJson(),
+    if (minTargets > 0) 'minTargets': minTargets,
+  };
+}
+
+/// Uses an Event that matches [target] without its cost, as if it was played.
+@immutable
+final class const ActivateEventEffect({
+  @override required final TargetFilter target,
+  @override final int minTargets = 0,
+}) extends TargetedEffect {
+  @override
+  int get maxTargets => 1;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'activateEvent',
+    'target': target.toJson(),
+    if (minTargets > 0) 'minTargets': minTargets,
   };
 }
 

@@ -16,6 +16,7 @@ enum _LogTone { neutral, play, ability, combat, danger, result }
 const _combatKeys = <String>{
   'attack',
   'attackDeclared',
+  'attackRedirected',
   'block',
   'blockerDeclared',
   'counter',
@@ -622,7 +623,9 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
     'cardPlayed' => (RealmIcons.plusSquare, 'Play', .play),
     'energy' ||
     'energyAttached' => (RealmIcons.lightning, words.energy, .ability),
-    'attack' || 'attackDeclared' => (RealmIcons.crosshair, 'Attack', .combat),
+    'attack' ||
+    'attackDeclared' ||
+    'attackRedirected' => (RealmIcons.crosshair, 'Attack', .combat),
     'block' || 'blockerDeclared' => (RealmIcons.shield, 'Block', .combat),
     'counter' ||
     'counterPlayed' ||

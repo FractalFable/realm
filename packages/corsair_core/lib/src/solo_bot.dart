@@ -322,6 +322,7 @@ class const SoloBot(
         TakeLifeCost(:final count) => count * 3500,
         TrashLifeCost(:final count) => count * 5000,
         TurnLifeCost() => 0,
+        AttachEnergyCost() => 300,
         RestSelfCost() => 800,
         TrashSelfCost() => switch (state.findInPlay(trigger.sourceInstanceId)) {
           (_, final card) => worth(card),
@@ -377,6 +378,36 @@ class const SoloBot(
         (catalog.rules.tieHits ? 1 : 0);
     return lead > 0 &&
         boosts.fold(0, (sum, step) => sum + step.delta.abs()) >= lead;
+  }
+
+  /// A card that matches [filter] and withstands the attack on [seat], if the
+  /// one that is attacked does not.
+  String? _shieldFor(
+    GameState state,
+    PlayerSeat seat,
+    TargetFilter filter,
+    String sourceInstanceId,
+  ) {
+    final battle = state.battle;
+    final attacker = state.findInPlay(battle?.attackerInstanceId ?? '');
+    if (battle == null || battle.defenderSeat != seat || attacker == null) {
+      return null;
+    }
+    final attack =
+        state.effectivePower(attacker.$1, attacker.$2, catalog) +
+        (catalog.rules.tieHits ? 1 : 0);
+    int power(String id) => switch (state.findInPlay(id)) {
+      (final owner, final card) => state.effectivePower(owner, card, catalog),
+      null => attack,
+    };
+
+    if (power(battle.targetInstanceId) >= attack) {
+      return null;
+    }
+    return state
+        .findTargets(seat, filter, catalog, sourceInstanceId: sourceInstanceId)
+        .where((id) => power(id) >= attack)
+        .firstOrNull;
   }
 
   /// What [effects] of the card [def] would do now: the branch of each
@@ -562,6 +593,22 @@ class const SoloBot(
             action,
       ]);
     }
+    if (effect is RedirectAttackEffect) {
+      final shield = _shieldFor(
+        state,
+        seat,
+        effect.target,
+        prompt.sourceInstanceId,
+      );
+      return legal.firstWhere(
+        (action) =>
+            action is SelectTargetsAction &&
+            (shield == null
+                ? action.targetInstanceIds.isEmpty
+                : action.targetInstanceIds.contains(shield)),
+        orElse: () => legal.first,
+      );
+    }
     if (effect is DrawThenTrashEffect ||
         prompt.controller != seat ||
         effect is TargetedEffect &&
@@ -575,6 +622,7 @@ class const SoloBot(
     if (effect is ReturnFromTrashEffect ||
         effect is PlayFromTrashEffect ||
         effect is PlayCardEffect ||
+        effect is ActivateEventEffect ||
         effect is MoveCardsEffect && effect.target.zone == .trash) {
       return _chooseTrashTarget(state, seat, legal);
     }
@@ -601,6 +649,7 @@ class const SoloBot(
       SetBasePowerEffect(:final target) => target.owner == .opponent,
       ModifyCostEffect(:final delta) => delta < 0,
       GrantKeywordEffect(:final keyword) => keyword.hinders,
+      AttachEnergyEffect(:final owner) => owner == .opponent,
       ReturnFromTrashEffect() ||
       PlayFromTrashEffect() ||
       DrawThenTrashEffect() ||
@@ -614,6 +663,8 @@ class const SoloBot(
       TrashTopLifeEffect() ||
       TrashDownToEffect() ||
       PlayCardEffect() ||
+      ActivateEventEffect() ||
+      RedirectAttackEffect() ||
       SetEnergyActiveEffect() ||
       RestEnergyCardsEffect() ||
       RevealFromHandEffect() ||
@@ -1368,6 +1419,7 @@ class const SoloBot(
         case RestEnergyCost() ||
             RestSelfCost() ||
             TrashSelfCost() ||
+            AttachEnergyCost() ||
             TurnLifeCost():
           break;
       }
@@ -1684,6 +1736,7 @@ class const SoloBot(
                   ForbidEffect() ||
                   CardRuleEffect() ||
                   RevealFromHandEffect() ||
+                  RedirectAttackEffect() ||
                   ReturnEnergyEffect():
                 break;
               case RestEnergyCardsEffect(:final owner):
@@ -1708,6 +1761,25 @@ class const SoloBot(
                   sourceInstanceId: card.instanceId,
                 )) {
                   score += 1500;
+                }
+              case AttachEnergyEffect():
+                if (_isEffectListBeneficial(
+                  state,
+                  seat,
+                  [step],
+                  sourceInstanceId: card.instanceId,
+                  allowInBattle: false,
+                )) {
+                  score += 1000;
+                }
+              case ActivateEventEffect(:final target):
+                if (_hasMatchingTarget(
+                  state,
+                  seat,
+                  target,
+                  sourceInstanceId: card.instanceId,
+                )) {
+                  score += 1800;
                 }
               case AttachRestedEnergyEffect():
                 if (board.restedEnergy > 0 &&
@@ -2080,6 +2152,31 @@ class const SoloBot(
                 effect: step,
                 sourceInstanceId: sourceInstanceId,
               )) {
+            anyBeneficial = true;
+          }
+        case AttachEnergyEffect(owner: .self || .any, :final from):
+          if (from != .attachedEnergy &&
+              board.activeEnergy + board.restedEnergy > 0 &&
+              _hasActiveAttacker(state, seat)) {
+            anyBeneficial = true;
+          }
+        case AttachEnergyEffect(owner: .opponent, :final from):
+          // What is attached cannot pay in the opponent's next turn.
+          if (from != .attachedEnergy &&
+              opp.activeEnergy + opp.restedEnergy > 0) {
+            anyBeneficial = true;
+          }
+        case RedirectAttackEffect(:final target):
+          if (_shieldFor(state, seat, target, sourceInstanceId) != null) {
+            anyBeneficial = true;
+          }
+        case ActivateEventEffect(:final target):
+          if (_hasMatchingTarget(
+            state,
+            seat,
+            target,
+            sourceInstanceId: sourceInstanceId,
+          )) {
             anyBeneficial = true;
           }
         case AttachRestedEnergyEffect():
@@ -2609,6 +2706,8 @@ class _TacticalCtx {
               pendingEffect is MoveCardsEffect ||
               pendingEffect is ReturnEnergyEffect ||
               pendingEffect is RevealFromHandEffect ||
+              pendingEffect is AttachEnergyEffect ||
+              pendingEffect is ActivateEventEffect ||
               pendingEffect is PlayCardEffect;
           final pl = engine.legalActions(cur, seat);
           if (pl.isNotEmpty) {
