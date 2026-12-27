@@ -136,6 +136,7 @@ Iterable<LearningIdea> _ideasOfEffect(EffectStep effect) => switch (effect) {
     ...effects.expand(_ideasOfEffect),
     ...ifDone.expand(_ideasOfEffect),
   ],
+  WithTargetEffect(unfolded: final effects) ||
   RevealTopDeckEffect(:final effects) ||
   AtEndOfTurnEffect(:final effects) => effects.expand(_ideasOfEffect),
   _ => [?_ideaOfEffect(effect)],

@@ -12,9 +12,11 @@ String activateMainLabel(
       '${words.energy} x${ability.energyRequired}',
     for (final cost in ability.costs)
       switch (cost) {
-        RestEnergyCost(:final amount) => 'Rest $amount ${words.energy}',
+        RestEnergyCost(:final amount, :final orMore) =>
+          'Rest $amount${orMore ? '+' : ''} ${words.energy}',
         RestSelfCost() => 'Rest Self',
-        TrashFromHandCost(:final count) => '$count Hand to ${words.trash}',
+        TrashFromHandCost(:final count, :final orMore) =>
+          '$count${orMore ? '+' : ''} Hand to ${words.trash}',
         ReturnEnergyCost(:final amount, :final orMore) =>
           'Return $amount${orMore ? '+' : ''} ${words.energy}',
         AttachEnergyCost(:final step) => 'Attach ${step.count} ${words.energy}',
@@ -46,6 +48,7 @@ String activateMainLabel(
 /// The title above the choice of targets for [effect].
 String targetTitle(EffectStep effect, {required GameWords words}) =>
     switch (effect) {
+      PayOrMoreEffect(:final cost) => targetTitle(cost.step, words: words),
       ReturnEnergyEffect(:final amount) =>
         'Return ${words.energy} ($amount to go)',
       AttachEnergyEffect(targetId: _?) => 'Take ${words.energy} from',

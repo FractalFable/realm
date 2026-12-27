@@ -440,6 +440,13 @@ class const SoloBot(
                 ? effects
                 : otherwise,
           ),
+        WithTargetEffect(:final unfolded) => _stepsNow(
+          state,
+          seat,
+          sourceInstanceId,
+          def,
+          unfolded,
+        ),
         MayDoEffect(:final effects, :final ifDone) => _stepsNow(
           state,
           seat,
@@ -461,6 +468,16 @@ class const SoloBot(
           def,
           effects,
         ),
+        ModifyCostEffect(:final per?) => [
+          step.counted(
+            state.timesOf(
+              seat,
+              per,
+              catalog,
+              sourceInstanceId: sourceInstanceId,
+            ),
+          ),
+        ],
         ModifyPowerEffect(:final per?) => [
           step.counted(
             state.timesOf(
@@ -577,7 +594,13 @@ class const SoloBot(
     SelectTargetsPrompt prompt,
     List<GameAction> legal,
   ) {
-    final effect = prompt.pendingEffect;
+    final effect = switch (prompt.pendingEffect) {
+      // The first effect says best what the choice is for.
+      final WithTargetEffect step =>
+        step.unfolded.whereType<TargetedEffect>().firstOrNull ?? step,
+      PayOrMoreEffect(:final cost) => cost.step,
+      final step => step,
+    };
     if (effect is ReturnEnergyEffect) {
       // The first is a rested one, if there is any.
       return legal.first;
@@ -665,6 +688,8 @@ class const SoloBot(
       PlayCardEffect() ||
       ActivateEventEffect() ||
       RedirectAttackEffect() ||
+      WithTargetEffect() ||
+      PayOrMoreEffect() ||
       SetEnergyActiveEffect() ||
       RestEnergyCardsEffect() ||
       RevealFromHandEffect() ||
@@ -1737,6 +1762,8 @@ class const SoloBot(
                   CardRuleEffect() ||
                   RevealFromHandEffect() ||
                   RedirectAttackEffect() ||
+                  WithTargetEffect() ||
+                  PayOrMoreEffect() ||
                   ReturnEnergyEffect():
                 break;
               case RestEnergyCardsEffect(:final owner):
@@ -2199,6 +2226,8 @@ class const SoloBot(
             MayDoEffect() ||
             SetBasePowerEffect() ||
             AtEndOfTurnEffect() ||
+            WithTargetEffect() ||
+            PayOrMoreEffect() ||
             ReturnEnergyEffect(owner: .self || .any):
           break;
         case ForbidEffect(what: .block, :final filter):

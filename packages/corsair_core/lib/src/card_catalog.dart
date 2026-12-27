@@ -467,8 +467,35 @@ class CardDefinition {
           ability.costs.any((cost) => cost is TrashSelfCost)) {
         refuse('cannot be paid by trashing this card.');
       }
-      if (_reactionProblem(type, ability) case final problem?) {
+      if (bindingProblem(ability.toJson()) ?? _reactionProblem(type, ability)
+          case final problem?) {
         refuse(problem);
+      }
+      if (ability.costs.any(
+            (c) => switch (c) {
+              RestEnergyCost(:final orMore) => orMore,
+              CardsCost(:final orEnergy, :final orMore) => orEnergy && orMore,
+              _ => false,
+            },
+          ) &&
+          ability.costs.any(
+            (c) => switch (c) {
+              ReturnEnergyCost() || AttachEnergyCost() => true,
+              RestEnergyCost(:final orMore) => !orMore,
+              CardsCost(:final orEnergy) => orEnergy,
+              _ => false,
+            },
+          )) {
+        refuse('rests any number of Energy, and pays with Energy again.');
+      }
+      if (ability.costs.any(
+        (c) =>
+            c is CardsCost &&
+            c.orMore &&
+            (c.kind == .modifyPower ||
+                c.target.zones.any((z) => z == .life || z == .deckTop)),
+      )) {
+        refuse('cannot have "orMore" with that cost.');
       }
       if (ability.costs.whereType<ReturnEnergyCost>().length > 1) {
         refuse('has two costs that return Energy.');
@@ -633,6 +660,8 @@ class CardDefinition {
         for (final option in e.options) ..._allSteps(option.effects),
       if (e is RevealTopDeckEffect) ..._allSteps(e.effects),
       if (e is AtEndOfTurnEffect) ..._allSteps(e.effects),
+      if (e is WithTargetEffect) ..._allSteps(e.effects),
+      if (e is PlayCardEffect) ..._allSteps(e.then),
       if (e is MayDoEffect) ...[
         ..._allSteps(e.effects),
         ..._allSteps(e.ifDone),
@@ -705,6 +734,14 @@ class CardDefinition {
               .any((e) => e is AtEndOfTurnEffect || e is UseAbilityEffect) =>
         'cannot put that off until the end of the turn.',
       AlsoNamedEffect(:final names) when names.isEmpty => 'has no names.',
+      PayOrMoreEffect() ||
+      RestEnergyCardsEffect(orMore: true) => 'has a part of the engine.',
+      WithTargetEffect(:final target, :final effects)
+          when effects.isEmpty ||
+              target.zones.any(
+                (z) => z == .hand || z == .life || z == .deckTop,
+              ) =>
+        'needs "effects", and cards that both players see.',
       SearchTopDeckEffect(lookCount: null, :final rest)
           when rest != .deckBottom =>
         'shuffles the rest into the deck, so it cannot have "rest".',
@@ -918,6 +955,8 @@ class CardDefinition {
       ...target.zones.expand(_partsOf),
       TargetZone.life,
     },
+    // Its own effects may need anything.
+    WithTargetEffect() => const {},
     TargetedEffect(:final target) => target.zones.expand(_partsOf).toSet(),
     DrawThenTrashEffect() => const {TargetZone.hand, TargetZone.deckTop},
     ReturnEnergyEffect() || RestEnergyCardsEffect() => const {Countable.energy},
