@@ -7,6 +7,7 @@ import 'deck.dart';
 import 'ex02_pack.dart';
 import 'game_rules.dart';
 import 'json_fields.dart';
+import 'learning/learning_path.dart';
 import 'voyage/voyage_content.dart';
 
 /// Official six colors of the card game.
@@ -717,8 +718,10 @@ class CardPackManifest {
     this.rules,
     bool replacesBuiltIn = false,
     List<StarterDeck> starterDecks = const [],
+    List<LearningPath> learning = const [],
   }) : replacesBuiltIn = replacesBuiltIn || rules != null,
        starterDecks = List.unmodifiable(starterDecks),
+       learning = List.unmodifiable(learning),
        cards = List.unmodifiable(cards),
        bannedBaseIds = Set.unmodifiable({
          for (final id in bannedBaseIds) normalizeBaseCardId(id),
@@ -751,8 +754,12 @@ class CardPackManifest {
     final CardPackManifest manifest;
     try {
       manifest = CardPackManifest.fromJson(decoded);
-      if (manifest.voyage case final voyage? when manifest.cards.isNotEmpty) {
-        final problem = voyage.problemWith(CardCatalog.fromManifest(manifest));
+      if (manifest.cards.isNotEmpty &&
+          (manifest.learning.isNotEmpty || manifest.voyage != null)) {
+        final catalog = CardCatalog.fromManifest(manifest);
+        final problem =
+            learningProblem(manifest.learning, catalog) ??
+            manifest.voyage?.problemWith(catalog);
         if (problem != null) throw FormatException(problem);
       }
       // Fields and starter decks that do not fit are an ArgumentError.
@@ -826,6 +833,7 @@ class CardPackManifest {
       voyage: json['voyage'] == null
           ? null
           : VoyageContent.fromJson(_castMap(json['voyage'])),
+      learning: LearningPath.listFromJson(json),
       rules: fields.has('rules') ? GameRules.fromJson(fields['rules']) : null,
       replacesBuiltIn: fields.flag('replacesBuiltIn'),
       starterDecks: [
@@ -866,6 +874,10 @@ class CardPackManifest {
   /// What this pack brings to voyages, the solo mode with a growing deck.
   final VoyageContent? voyage;
 
+  /// Ways to learn the game with the cards of this pack. They take the place of
+  /// the built-in ones.
+  final List<LearningPath> learning;
+
   /// How the game goes that these cards are for, or `null` for the built-in
   /// one.
   final GameRules? rules;
@@ -889,6 +901,8 @@ class CardPackManifest {
     if (restrictedBaseIds.isNotEmpty) 'restrictedBaseIds': restrictedBaseIds,
     if (formats.isNotEmpty) 'formats': [for (final f in formats) f.toJson()],
     if (voyage case final voyage?) 'voyage': voyage.toJson(),
+    if (learning.isNotEmpty)
+      'learning': [for (final path in learning) path.toJson()],
     'rules': ?rules?.toJson(),
     if (replacesBuiltIn) 'replacesBuiltIn': true,
     if (starterDecks.isNotEmpty)
@@ -978,6 +992,7 @@ class CardCatalog {
             bannedBaseIds: banned,
             restrictedBaseIds: restricted,
             formats: formats,
+            learning: [for (final pack in manifests) ...pack.learning],
           );
 
     return CardCatalog._(

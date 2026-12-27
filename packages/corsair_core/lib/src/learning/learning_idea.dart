@@ -1,0 +1,150 @@
+import '../ability.dart';
+import '../card_catalog.dart';
+
+/// What a step of a learning path is about, in the order of teaching.
+enum LearningTopic {
+  basics,
+  defense,
+  onPlay,
+  attack,
+  events,
+  removal,
+  energy,
+  abilities,
+  life,
+  tricks,
+}
+
+/// One thing that a new player has to understand to use a card.
+enum LearningIdea {
+  turn(.basics),
+  attackLeader(.basics),
+  attachEnergy(.basics),
+  counterFromHand(.defense),
+  blocker(.defense),
+  leaderAbility(.onPlay),
+  onPlay(.onPlay),
+  searchDeck(.onPlay),
+  rush(.attack),
+  doubleAttack(.attack),
+  banish(.attack),
+  whenAttacking(.attack),
+  mainEvent(.events),
+  counterEvent(.events),
+  knockOut(.removal),
+  rest(.removal),
+  sendAway(.removal),
+  weaken(.removal),
+  gainEnergy(.energy),
+  returnEnergy(.energy),
+  playForFree(.energy),
+  activate(.abilities),
+  needsEnergy(.abilities),
+  alwaysOn(.abilities),
+  stage(.abilities),
+  lifeTrigger(.life),
+  changeLife(.life),
+  evasive(.tricks),
+  steadfast(.tricks),
+  fromTrash(.tricks),
+  drawAndTrash(.tricks),
+  onKo(.tricks),
+  condition(.tricks);
+
+  const LearningIdea(this.topic);
+
+  /// The topic that this idea belongs to.
+  final LearningTopic topic;
+}
+
+/// What a player has to understand to use [card], in the order of teaching.
+/// Empty for a plain card, which only has numbers.
+///
+/// Follows the abilities that the engine runs, not the printed text.
+Set<LearningIdea> learningIdeasOf(CardDefinition card) {
+  final ideas = <LearningIdea>{
+    for (final keyword in card.keywords) _ideaOfKeyword(keyword),
+    if (card.type == .stage) .stage,
+  };
+  for (final ability in card.abilities) {
+    ideas.addAll([
+      ?switch (ability.trigger) {
+        .onPlay when card.type == .event => .mainEvent,
+        .onPlay => .onPlay,
+        .counter => .counterEvent,
+        .whenAttacking => .whenAttacking,
+        .activateMain => .activate,
+        .lifeTrigger => .lifeTrigger,
+        .onKO => .onKo,
+        .continuous => .alwaysOn,
+        _ => null,
+      },
+      if (ability.energyRequired > 0) .needsEnergy,
+      if (ability.conditions.isNotEmpty) .condition,
+      for (final cost in ability.costs)
+        ?switch (cost) {
+          ReturnEnergyCost() => .returnEnergy,
+          TakeLifeCost() => .changeLife,
+          _ => null,
+        },
+      ...ability.effects.expand(_ideasOfEffect),
+    ]);
+  }
+  return {
+    for (final idea in LearningIdea.values)
+      if (ideas.contains(idea)) idea,
+  };
+}
+
+/// The topic after which a player understands all of [card].
+LearningTopic learningTopicOf(CardDefinition card) =>
+    LearningTopic.values[[
+      0,
+      for (final idea in learningIdeasOf(card)) idea.topic.index,
+    ].reduce((a, b) => a > b ? a : b)];
+
+LearningIdea _ideaOfKeyword(CardKeyword keyword) => switch (keyword) {
+  .rush => .rush,
+  .blocker => .blocker,
+  .doubleAttack => .doubleAttack,
+  .banish => .banish,
+  .evasive => .evasive,
+  .steadfast => .steadfast,
+};
+
+/// The ideas of [effect] and of what it can lead to.
+Iterable<LearningIdea> _ideasOfEffect(EffectStep effect) => switch (effect) {
+  ConditionalEffect(:final effects, :final otherwise) => [
+    .condition,
+    ...effects.expand(_ideasOfEffect),
+    ...otherwise.expand(_ideasOfEffect),
+  ],
+  _ => [?_ideaOfEffect(effect)],
+};
+
+/// `null` for effects that explain themselves, such as drawing a card.
+LearningIdea? _ideaOfEffect(EffectStep effect) => switch (effect) {
+  SearchTopDeckEffect() => .searchDeck,
+  KoTargetEffect() || KoAllEffect() => .knockOut,
+  RestTargetEffect() => .rest,
+  BounceToHandEffect() || BottomDeckEffect() => .sendAway,
+  ModifyCostEffect() => .weaken,
+  ModifyPowerEffect(:final delta) when delta < 0 => .weaken,
+  AddEnergyEffect() ||
+  AttachRestedEnergyEffect() ||
+  SetEnergyActiveEffect() => .gainEnergy,
+  PlayCardEffect(target: TargetFilter(zone: .trash)) => .fromTrash,
+  PlayCardEffect() => .playForFree,
+  MoveCardsEffect(to: .lifeTop) => .changeLife,
+  MoveCardsEffect(target: TargetFilter(zone: .trash), to: .hand) => .fromTrash,
+  MoveCardsEffect(
+    target: TargetFilter(owner: .opponent || .any, zone: .character || .field),
+    to: .hand || .deckTop || .deckBottom,
+  ) =>
+    .sendAway,
+  TrashTopLifeEffect() || RecoverLifeFromDeckEffect() => .changeLife,
+  GrantKeywordEffect(:final keyword) => _ideaOfKeyword(keyword),
+  ReturnFromTrashEffect() || PlayFromTrashEffect() => .fromTrash,
+  DrawThenTrashEffect() => .drawAndTrash,
+  _ => null,
+};
