@@ -14,6 +14,8 @@ Lines it reads from the PR body, each on its own line (a leading "- " is fine):
     Sensitive lines: <"Tier 4", or why the lines that changes.py flagged are harmless>
     Evals: <score lines, after changing `critic` or a skill that has a test case>
 
+The text must not have a name that `reserved_names.py` refuses, because everyone can read it.
+
 The id comes from `./scripts/changes.py --fingerprint` on the reviewed commit. A
 rebase keeps it; an edit changes it, and then `After review:` must say what changed.
 """
@@ -24,6 +26,8 @@ import pathlib
 import re
 import sys
 from collections.abc import Sequence
+
+import reserved_names
 
 from changes import (
     MAX_FILES, MAX_LINES, ROOT, Report, changed_files, classify, fingerprint, merge_base,
@@ -149,11 +153,13 @@ def main() -> int:
     body = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
     base = merge_base()
     files = changed_files(base)
-    found = files and problems(
-        classify(files), fingerprint(base), body,
-        sensitive=sensitive_files(base, files), evals=needs_evals(list(files)),
-        money=money_files(list(files)),
-    )
+    found = reserved_names.text_problems("PR text", body)
+    if files:
+        found += problems(
+            classify(files), fingerprint(base), body,
+            sensitive=sensitive_files(base, files), evals=needs_evals(list(files)),
+            money=money_files(list(files)),
+        )
     for problem in found:
         print(f"PR_GATE_FAILED: {problem}", file=sys.stderr)
     if not found:

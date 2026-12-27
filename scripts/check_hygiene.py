@@ -7,6 +7,8 @@ import pathlib
 import re
 import sys
 
+import reserved_names
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]+)\)")
@@ -325,6 +327,7 @@ def main() -> int:
     check_dart_lib_urls(errors)
     check_test_clocks(errors)
     check_offline_workers(errors)
+    errors += reserved_names.workspace_problems()
     if errors:
         for err in errors:
             print(err, file=sys.stderr)

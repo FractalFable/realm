@@ -16,6 +16,9 @@ fi
 ROOT_DIR="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 cd "$ROOT_DIR"
 
+# 0. Check what `git push` would publish (.githooks/pre-push).
+git config core.hooksPath .githooks
+
 # Pin: keep in sync with .flutter-version (CI reads that file). Get the hash for
 # a new version from releases_linux.json in the Flutter release bucket.
 FLUTTER_VERSION="$(tr -d '[:space:]' < .flutter-version)"
