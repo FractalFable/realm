@@ -892,8 +892,10 @@ class CardDefinition {
               !only(target, const {.leader, .character, .leaderOrCharacter}) =>
         "can only turn an attack to its player's own Leader or Characters.",
       ActivateEventEffect(:final target)
-          when target.owner != .self || !only(target, const {.hand}) =>
-        "can only use Events from its player's own hand.",
+          when target.owner != .self || !only(target, const {.hand, .trash}) =>
+        "can only use Events from its player's own hand or trash.",
+      RevealTopDeckEffect(life: true, :final effects) when effects.isEmpty =>
+        'shows a Life card, but has no "effects".',
       TurnLifeEffect(all: true, orBottom: true) =>
         'turns all Life cards, so it cannot have "orBottom".',
       MoveCardsEffect(
@@ -970,8 +972,10 @@ class CardDefinition {
       PlayCardEffect(:final target, :final chosenId)
           when chosenId != null ||
               target.owner != .self ||
-              !only(target, const {.hand, .trash}) =>
-        "can play cards only from its player's own hand or trash.",
+              !only(target, const {.hand, .trash}) &&
+                  !(target.chosen && only(target, const {.life})) =>
+        "can play cards only from its player's own hand or trash, or the Life "
+            'card that "revealTopLife" shows.',
       UseAbilityEffect(:final trigger)
           when trigger == ability.trigger ||
               trigger == .continuous ||
@@ -1052,6 +1056,15 @@ class CardDefinition {
                   e is! SearchTopDeckEffect || !e.play || e.lookCount != null,
             ))) {
       return 'can only put cards from the deck of a Leader into play then.';
+    }
+    // Two of them could use each other without an end.
+    if (type == .event &&
+        _allSteps(ability.effects).any(
+          (e) =>
+              e is ActivateEventEffect &&
+              e.target.zones.contains(TargetZone.trash),
+        )) {
+      return 'cannot use Events from the trash, because it is an Event.';
     }
     if (type == .event &&
         trigger.index >= AbilityTrigger.onOpponentAttack.index) {

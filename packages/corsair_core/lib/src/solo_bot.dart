@@ -2203,6 +2203,10 @@ class const SoloBot(
               (life ? opp.life : opp.hand).length > count) {
             anyBeneficial = true;
           }
+        case RevealTopDeckEffect(life: true):
+          if (board.life.isNotEmpty) {
+            anyBeneficial = true;
+          }
         case SearchTopDeckEffect() ||
             RevealTopDeckEffect() ||
             ArrangeCardsEffect():

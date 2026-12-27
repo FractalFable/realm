@@ -129,6 +129,7 @@ String _countableLabel(Countable of, GameWords words) => switch (of) {
   .deck => 'Deck',
   .trash => words.trash,
   .characters => words.characters,
+  .characterCost => '${words.characters} Cost',
   .energy => words.energy,
   .activeEnergy => 'Active ${words.energy}',
   .restedEnergy => 'Rested ${words.energy}',

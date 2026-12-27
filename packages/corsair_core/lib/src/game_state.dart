@@ -368,6 +368,16 @@ class const ActiveBattle({
 
   /// Where this attack is, or `null` for the phase that fits [step].
   final PhasePoint? point,
+
+  /// The target for which [AbilityTrigger.onBattle] has happened.
+  final String? metTarget,
+
+  /// The match right before the damage, if an ability reacts to the end of a
+  /// battle. The cards may be gone by then.
+  final GameState? beforeDamage,
+
+  /// Whether only those abilities are left.
+  final bool isOver = false,
 }) {
   /// Decodes an [ActiveBattle] from JSON.
   factory ActiveBattle.fromJson(Map<String, Object?> json) => ActiveBattle(
@@ -381,6 +391,13 @@ class const ActiveBattle({
     remainingLeaderDamage: (json['remainingLeaderDamage'] as int?) ?? 0,
   );
 
+  /// The card that battles [instanceId], if that is in this battle.
+  String? opposite(String instanceId) => instanceId == attackerInstanceId
+      ? targetInstanceId
+      : instanceId == targetInstanceId
+      ? attackerInstanceId
+      : null;
+
   /// Returns an updated copy of this battle.
   ActiveBattle copyWith({
     String? targetInstanceId,
@@ -389,6 +406,9 @@ class const ActiveBattle({
     bool? blockerUsed,
     int? remainingLeaderDamage,
     PhasePoint? point,
+    String? metTarget,
+    GameState? beforeDamage,
+    bool? isOver,
   }) => ActiveBattle(
     attackerSeat: attackerSeat,
     attackerInstanceId: attackerInstanceId,
@@ -399,6 +419,9 @@ class const ActiveBattle({
     blockerUsed: blockerUsed ?? this.blockerUsed,
     remainingLeaderDamage: remainingLeaderDamage ?? this.remainingLeaderDamage,
     point: point ?? this.point,
+    metTarget: metTarget ?? this.metTarget,
+    beforeDamage: beforeDamage ?? this.beforeDamage,
+    isOver: isOver ?? this.isOver,
   );
 
   /// Encodes this battle to JSON.
