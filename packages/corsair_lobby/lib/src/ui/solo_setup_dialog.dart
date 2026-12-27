@@ -167,8 +167,15 @@ List<DeckList> soloOpponentDecks({
 bool _isSameDeck(DeckList a, DeckList b) =>
     a.name == b.name &&
     a.leaderId == b.leaderId &&
-    a.mainDeck.length == b.mainDeck.length &&
-    setEquals(a.mainDeck.toSet(), b.mainDeck.toSet());
+    mapEquals(_copiesIn(a), _copiesIn(b));
+
+Map<String, int> _copiesIn(DeckList deck) {
+  final copies = <String, int>{};
+  for (final DeckEntry(:cardId, :count) in deck.mainDeck) {
+    copies[cardId] = (copies[cardId] ?? 0) + count;
+  }
+  return copies;
+}
 
 /// Opens the modal dialog for picking solo bot difficulty and opponent deck.
 /// The bot can also play the player's [ownDecks].
@@ -218,9 +225,12 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
   late DeckList? _selectedDeck = _initialDeck();
 
   DeckList? _initialDeck() {
-    final initial = widget.initialOpponentDeck?.leaderId;
+    final initial = widget.initialOpponentDeck;
     return _opponentDecks
-            .where((deck) => deck.leaderId == initial)
+            .where((deck) => initial != null && _isSameDeck(deck, initial))
+            .firstOrNull ??
+        _opponentDecks
+            .where((deck) => deck.leaderId == initial?.leaderId)
             .firstOrNull ??
         _previewCatalog.opponentDeck() ??
         _opponentDecks.firstOrNull;

@@ -477,6 +477,27 @@ void main() {
     expect(result?.opponentDeck.name, 'Mine');
   });
 
+  testWidgets('starts with the asked deck, not another with its Leader', (
+    tester,
+  ) async {
+    final red = buildStarterDeck(.red);
+    SoloSetupDraft? result;
+    await pumpHost(
+      tester,
+      catalog: buildDefaultCorsairCatalog(),
+      ownDecks: [
+        DeckList(name: 'Mine', leaderId: red.leaderId, mainDeck: red.mainDeck),
+      ],
+      initialOpponentDeck: red,
+      onResult: (draft) => result = draft,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_solo_setup_start_button')),
+    );
+    await tester.pumpAndSettle();
+    expect(result?.opponentDeck.name, red.name);
+  });
+
   testWidgets('cancel returns null without error', (tester) async {
     var called = false;
     SoloSetupDraft? result;
