@@ -177,6 +177,9 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
           ./scripts/pr_gate.py "$RUNNER_TEMP/body.md"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.title, .head.ref' > "$RUNNER_TEMP/title.txt"
+          ./scripts/reserved_names.py --text "$RUNNER_TEMP/title.txt"
+          ./scripts/reserved_names.py --commits origin/develop..HEAD
 
   # The Windows app of Corsair. Other changes than those in `release_plan` can only
   # break what the tests see on Linux, too.

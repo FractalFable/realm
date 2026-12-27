@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 
+import reserved_names
 from changes import ROOT, changed_files, classify, merge_base
 from pr_gate import is_tier_4
 
@@ -156,6 +157,8 @@ def main() -> int:
     branch = args.branch or git("branch", "--show-current")
     if branch in ("", "develop", "staging", "production"):
         stop("check out a feature branch, or pass --branch")
+    if found := reserved_names.text_problems("title or branch name", f"{args.title}\n{branch}"):
+        stop("\n".join(found))
     repo = repo_path()
     owner = repo.split("/")[1]
     pulls = f"{repo}/pulls"
@@ -177,6 +180,7 @@ def main() -> int:
         stop("`flutter pub get` changed files; commit them")
     print(run("./scripts/check.sh", "--quiet", "--changed").stdout.strip())
     print(run("./scripts/pr_gate.py", str(body)).stdout.strip())
+    run("./scripts/reserved_names.py", "--unpushed")  # Every commit, because all of them get public.
 
     report = classify(files)
     tier = 4 if is_tier_4(report, body.read_text(encoding="utf-8")) else report.tier

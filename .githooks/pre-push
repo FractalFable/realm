@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Refuses to publish names, numbers, and pictures of other companies, also those in
+# an earlier commit of the branch. The session start hook turns this on.
+exec "$(git rev-parse --show-toplevel)/scripts/reserved_names.py" --pre-push
