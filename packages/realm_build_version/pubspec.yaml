@@ -1,0 +1,13 @@
+name: realm_build_version
+description: "Tells an app which commit it was built from, however it was started."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dev_dependencies:
+  realm_lints: ^0.1.0
+  test: ^1.30.0
