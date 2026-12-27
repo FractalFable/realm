@@ -635,6 +635,8 @@ void main() {
         expect(theirs.bottom, lessThanOrEqualTo(own.top));
         expect(own.left, greaterThanOrEqualTo(0));
         expect(own.right, lessThanOrEqualTo(size.width));
+        expect(own.bottom, lessThanOrEqualTo(size.height));
+        expect(theirs.top, greaterThanOrEqualTo(0));
         await tester.pump(MatchEmote.cooldown);
         await tester.pump(const Duration(milliseconds: 300));
       });
