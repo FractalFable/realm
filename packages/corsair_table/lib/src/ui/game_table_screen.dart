@@ -2063,6 +2063,17 @@ String _abilityTriggerLabel(AbilityTrigger trigger, GameWords words) =>
       .endOfTurn => 'End of Turn',
       .yourTurnAura => 'Start of Turn',
       .continuous => 'Always',
+      .onOpponentAttack => "On Opponent's Attack",
+      .endOfOpponentTurn => "End of Opponent's Turn",
+      .onRested => 'When Rested',
+      .onAttackDamage => 'On Damage',
+      .onBattleKo || .onCharacterKo => 'After a ${words.knockedOut}',
+      .onCharacterPlayed => '${words.character} Played',
+      .onEventPlayed => '${words.event} Used',
+      .onLifeLost => '${words.life} Lost',
+      .onEnergyReturned => '${words.energy} Returned',
+      .onHandTrashed => 'Hand to ${words.trash}',
+      .insteadOfKo || .insteadOfLeaving => 'Instead',
     };
 
 class _PromptBanner extends StatelessWidget {
@@ -2187,6 +2198,11 @@ class _PromptBanner extends StatelessWidget {
         ),
         ConfirmAbilityPrompt(:final trigger) => _ConfirmAbilityPromptBody(
           card: catalog.require(trigger.sourceCardId),
+          saved: switch (trigger.saves) {
+            final id? => active.projectedState.findInPlay(id)?.$2,
+            null => null,
+          },
+          catalog: catalog,
         ),
         LifeTriggerPrompt(:final lifeCard) => _LifeTriggerPromptBody(
           lifeCard: lifeCard,
@@ -2296,9 +2312,17 @@ class _PromptHeader extends StatelessWidget {
 }
 
 class _ConfirmAbilityPromptBody extends StatelessWidget {
-  const _ConfirmAbilityPromptBody({required this.card});
+  const _ConfirmAbilityPromptBody({
+    required this.card,
+    required this.saved,
+    required this.catalog,
+  });
 
   final CardDefinition card;
+
+  /// The card that stays in play if the player says yes.
+  final CardInstance? saved;
+  final CardCatalog catalog;
 
   @override
   Widget build(BuildContext context) {
@@ -2308,7 +2332,12 @@ class _ConfirmAbilityPromptBody extends StatelessWidget {
       spacing: 8,
       children: [
         _PromptHeader(
-          title: 'Use the ability of ${card.name}?',
+          title: switch (saved) {
+            final saved? =>
+              'Use the ability of ${card.name} to keep '
+                  '${catalog.require(saved.cardId).name} in play?',
+            null => 'Use the ability of ${card.name}?',
+          },
           instructions: card.effectText,
         ),
         Wrap(

@@ -18,7 +18,83 @@ enum AbilityTrigger {
 
   /// Never resolves: its effects hold for as long as the card is in play and
   /// the ability's conditions are met. See [CardAbility.trigger].
-  continuous;
+  continuous,
+
+  /// After the opponent has declared an attack and its own abilities are done.
+  onOpponentAttack,
+  endOfOpponentTurn,
+
+  /// The card becomes rested, but not if it enters play that way.
+  onRested,
+
+  /// An attack of the card has taken Life.
+  onAttackDamage,
+
+  /// The card has K.O.'d the one that it battled.
+  onBattleKo,
+
+  /// These four are about the cards that fit [CardAbility.watch].
+  onCharacterKo,
+  onCharacterPlayed,
+  onEventPlayed,
+  onLifeLost,
+
+  /// Energy of the controller has gone back to the Energy deck, once for each
+  /// effect or cost.
+  onEnergyReturned,
+
+  /// An effect or its cost has trashed cards from the hand of the controller.
+  /// [CardAbility.watch] is about the card with that effect.
+  onHandTrashed,
+
+  /// Replaces a K.O.: what the ability costs and does happens instead.
+  insteadOfKo,
+
+  /// Replaces any way out of play by a battle or an effect, a K.O. too. Making
+  /// room for another card is neither.
+  insteadOfLeaving;
+
+  /// Whether abilities with this trigger replace what would happen.
+  bool get replaces => this == .insteadOfKo || this == .insteadOfLeaving;
+
+  /// Whether an ability has to say which cards it is about.
+  bool get needsWatch => switch (this) {
+    .onCharacterKo ||
+    .onCharacterPlayed ||
+    .onEventPlayed ||
+    .onLifeLost => true,
+    _ => false,
+  };
+
+  /// Whether an ability can say which cards it is about. Most are otherwise
+  /// about the card that has them.
+  bool get canWatch =>
+      needsWatch ||
+      replaces ||
+      switch (this) {
+        .onOpponentAttack ||
+        .onRested ||
+        .onAttackDamage ||
+        .onBattleKo ||
+        .onHandTrashed => true,
+        _ => false,
+      };
+
+  /// Whether an ability can ask what caused it.
+  bool get canAskCause =>
+      replaces ||
+      switch (this) {
+        .onKO ||
+        .onCharacterKo ||
+        .onRested ||
+        .onLifeLost ||
+        .onEnergyReturned ||
+        .onHandTrashed => true,
+        _ => false,
+      };
+
+  /// Whether it can be about a number of cards at once.
+  bool get counts => this == .onEnergyReturned || this == .onHandTrashed;
 
   /// Parses an [AbilityTrigger] from its wire [name].
   static AbilityTrigger fromName(String name) {
@@ -28,6 +104,30 @@ enum AbilityTrigger {
       }
     }
     throw ArgumentError.value(name, 'trigger', 'Unknown AbilityTrigger.');
+  }
+}
+
+/// What may have caused something that an ability reacts to or replaces.
+enum AbilityCause {
+  /// An effect of either player, or the cost of one.
+  effect,
+  ownEffect,
+  opponentEffect,
+
+  /// An attack.
+  battle,
+
+  /// Any K.O., in battle or by an effect.
+  ko;
+
+  /// Parses an [AbilityCause] from its wire [name].
+  static AbilityCause fromName(String name) {
+    for (final value in values) {
+      if (value.name == name) {
+        return value;
+      }
+    }
+    throw ArgumentError.value(name, 'by', 'Unknown AbilityCause.');
   }
 }
 
@@ -475,7 +575,10 @@ sealed class EffectStep {
   /// Decodes an [EffectStep] from JSON.
   factory EffectStep.fromJson(Map<String, Object?> json) =>
       switch (_reqString(json, 'kind')) {
-        'draw' => DrawCardsEffect(_reqInt(json, 'count')),
+        'draw' => DrawCardsEffect(
+          _optIntWith(json, 'count', other: 'perTriggerCard') ?? 1,
+          perTriggerCard: _optBool(json, 'perTriggerCard'),
+        ),
         'modifyPower' => ModifyPowerEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           delta: _reqInt(json, 'delta'),
@@ -743,9 +846,18 @@ final class const UseAbilityEffect(final AbilityTrigger trigger)
 
 /// Draws [count] cards from the controller's deck.
 @immutable
-final class const DrawCardsEffect(final int count) extends EffectStep {
+final class const DrawCardsEffect(
+  final int count, {
+
+  /// Draws that many for each card that the ability reacts to.
+  final bool perTriggerCard = false,
+}) extends EffectStep {
   @override
-  Map<String, Object?> toJson() => {'kind': 'draw', 'count': count};
+  Map<String, Object?> toJson() => {
+    'kind': 'draw',
+    'count': count,
+    if (perTriggerCard) 'perTriggerCard': true,
+  };
 }
 
 /// Modifies power of up to [maxTargets] cards matching [target].
@@ -934,7 +1046,12 @@ final class const RevealFromHandEffect({
 /// Returns [amount] of the controller's Energy cards to the Energy Deck. They
 /// choose each: [active], [rested], or the ID of a card that has some.
 @immutable
-final class const ReturnEnergyEffect(final int amount) extends EffectStep {
+final class const ReturnEnergyEffect(
+  final int amount, {
+
+  /// How many the same effect has returned already. Counted by the engine.
+  final int returned = 0,
+}) extends EffectStep {
   static const active = 'energy_active';
   static const rested = 'energy_rested';
 
@@ -1284,6 +1401,19 @@ class const CardAbility({
 
   /// Whether its player is asked before it resolves by itself.
   final bool optional = false,
+
+  /// The cards that a reaction or a replacement is about. It sees them as they
+  /// were just before, or after for one that has come into play.
+  final TargetFilter? watch,
+
+  /// If not empty, one of these has to be the cause.
+  final Set<AbilityCause> by = const {},
+
+  /// Where the card of [AbilityTrigger.onCharacterPlayed] has to come from.
+  final TargetZone? from,
+
+  /// How many cards it takes at once, for a trigger that [AbilityTrigger.counts].
+  final int min = 1,
 }) {
   /// Decodes a [CardAbility] from JSON.
   factory CardAbility.fromJson(Map<String, Object?> json) => CardAbility(
@@ -1305,7 +1435,26 @@ class const CardAbility({
         AbilityCondition.fromJson(_asMap(raw, 'conditions')),
     ],
     optional: _optBool(json, 'optional'),
+    watch: switch (json['watch']) {
+      null => null,
+      final filter => TargetFilter.fromJson(_asMap(filter, 'watch')),
+    },
+    by: switch (json['by']) {
+      final String cause => {AbilityCause.fromName(cause)},
+      _ => {
+        for (final cause in _optStringList(json, 'by'))
+          AbilityCause.fromName(cause),
+      },
+    },
+    from: switch (_optString(json, 'from')) {
+      final String zone => TargetZone.fromName(zone),
+      null => null,
+    },
+    min: _optInt(json, 'min') ?? 1,
   );
+
+  /// The [id] that no card can use, because it stands for the rules themselves.
+  static const idOfRules = 'phase';
 
   /// Encodes this ability to JSON.
   Map<String, Object?> toJson() => {
@@ -1318,6 +1467,10 @@ class const CardAbility({
     if (conditions.isNotEmpty)
       'conditions': [for (final c in conditions) c.toJson()],
     if (optional) 'optional': true,
+    if (watch != null) 'watch': watch!.toJson(),
+    if (by.isNotEmpty) 'by': [for (final cause in by) cause.name],
+    if (from != null) 'from': from!.name,
+    if (min > 1) 'min': min,
   };
 }
 

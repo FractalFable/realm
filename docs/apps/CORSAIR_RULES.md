@@ -42,7 +42,7 @@ Screens read the words from `CardCatalog.words`. The log of a match, the engine'
 | `returnEnergy` | turn | Brings attached and rested Energy back as active |
 | `draw`, `gainEnergy` | turn | `count` cards or Energy |
 | `discardDownTo` | turn | They choose cards to trash until `count` are left in hand |
-| `trigger` | both | Resolves abilities with this `trigger`: `yourTurnAura` or `endOfTurn` in a turn, `whenAttacking` of the attacker in an attack |
+| `trigger` | both | Resolves abilities with this `trigger`: `yourTurnAura`, `endOfTurn`, or `endOfOpponentTurn` (of the other player) in a turn; `whenAttacking` (of the attacker) or `onOpponentAttack` (of the defender's cards) in an attack. Cards with such a trigger need the step |
 | `dealDamage` | attack | Compares both sides and applies the result |
 
 Actions of a turn are `play`, `attach`, `activate`, and `attack`. In an attack, a phase has at most one: `block` (skipped if nobody can) or `counter`.

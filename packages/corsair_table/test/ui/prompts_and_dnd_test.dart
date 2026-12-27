@@ -173,6 +173,24 @@ void main() {
     );
 
     await show(
+      ConfirmAbilityPrompt(
+        PendingTrigger(
+          controller: .p1,
+          sourceInstanceId: initial.p1.leader.instanceId,
+          sourceCardId: initial.p1.leader.cardId,
+          abilityId: 'a',
+          trigger: .insteadOfKo,
+          effects: const [],
+          saves: initial.p1.leader.instanceId,
+        ),
+      ),
+    );
+    expect(
+      find.text('Use the ability of $leader to keep $leader in play?'),
+      findsOneWidget,
+    );
+
+    await show(
       SelectTargetsPrompt(
         player: .p1,
         sourceInstanceId: initial.p1.leader.instanceId,

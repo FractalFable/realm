@@ -29,8 +29,9 @@ enum RulesStepKind {
   discardDownTo,
 
   /// Resolves the abilities with this `trigger`. During an attack, those of
-  /// the attacker or the defender; otherwise those of the active player's
-  /// board.
+  /// the attacker, or of the defender's board for
+  /// [AbilityTrigger.onOpponentAttack]; otherwise those of the active player's
+  /// board, or of the other one for [AbilityTrigger.endOfOpponentTurn].
   trigger,
 
   /// Compares both sides of the attack and applies the result.
@@ -84,8 +85,8 @@ class const RulesStep({
         : null;
     final fits = switch (kind) {
       .trigger => switch (trigger!) {
-        .whenAttacking => inAttack,
-        .yourTurnAura || .endOfTurn => !inAttack,
+        .whenAttacking || .onOpponentAttack => inAttack,
+        .yourTurnAura || .endOfTurn || .endOfOpponentTurn => !inAttack,
         _ => fields.refuse('trigger', 'cannot be set off by a phase.'),
       },
       .dealDamage => inAttack,

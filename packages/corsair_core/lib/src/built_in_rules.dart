@@ -42,7 +42,10 @@ const builtInRulesJson = '''
       },
       "end": {
         "name": "End",
-        "auto": [{"do": "trigger", "trigger": "endOfTurn"}],
+        "auto": [
+          {"do": "trigger", "trigger": "endOfTurn"},
+          {"do": "trigger", "trigger": "endOfOpponentTurn"}
+        ],
         "next": "finish"
       }
     }
@@ -52,7 +55,10 @@ const builtInRulesJson = '''
     "phases": {
       "declare": {
         "name": "Attack",
-        "auto": [{"do": "trigger", "trigger": "whenAttacking"}],
+        "auto": [
+          {"do": "trigger", "trigger": "whenAttacking"},
+          {"do": "trigger", "trigger": "onOpponentAttack"}
+        ],
         "next": "block"
       },
       "block": {"name": "Block", "actions": ["block"], "next": "counter"},

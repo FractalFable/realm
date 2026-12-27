@@ -368,6 +368,9 @@ class CardDefinition {
         'abilities',
         'Ability "${ability.id}" of card "$cardId" $problem',
       );
+      if (ability.id == CardAbility.idOfRules) {
+        refuse('needs another id, because that one stands for the rules.');
+      }
       if (!ids.add(ability.id)) {
         refuse('has the same id as another one of that card.');
       }
@@ -399,6 +402,13 @@ class CardDefinition {
           default:
             break;
         }
+      }
+      if ((type == .leader || type == .event) &&
+          ability.costs.any((cost) => cost is TrashSelfCost)) {
+        refuse('cannot be paid by trashing this card.');
+      }
+      if (_reactionProblem(type, ability) case final problem?) {
+        refuse(problem);
       }
       if (ability.costs.whereType<ReturnEnergyCost>().length > 1) {
         refuse('has two costs that return Energy.');
@@ -535,6 +545,9 @@ class CardDefinition {
           when trigger == ability.trigger ||
               trigger == .continuous ||
               trigger == .lifeTrigger ||
+              trigger.replaces ||
+              trigger.needsWatch ||
+              trigger.counts ||
               // The card has left play by then.
               (ability.trigger == .onKO || ability.trigger == .lifeTrigger) &&
                   trigger != .onPlay &&
@@ -550,6 +563,59 @@ class CardDefinition {
         'has a condition that is missing.',
       _ => null,
     };
+  }
+
+  static String? _reactionProblem(CardType type, CardAbility ability) {
+    final trigger = ability.trigger;
+    if (type == .event &&
+        trigger.index >= AbilityTrigger.onOpponentAttack.index) {
+      return 'never happens, because an Event is not in play.';
+    }
+    if (trigger.needsWatch && ability.watch == null) {
+      return 'has to say with "watch" which cards it is about.';
+    }
+    if (ability.watch case final watch?) {
+      if (!trigger.canWatch) {
+        return 'cannot have "watch" with that trigger.';
+      }
+      final seen = switch (trigger) {
+        .onEventPlayed => const {TargetZone.trash},
+        .onLifeLost => const {TargetZone.life},
+        // An Event with an effect is in the trash by then.
+        .onHandTrashed => const {
+          TargetZone.leader,
+          TargetZone.character,
+          TargetZone.field,
+          TargetZone.trash,
+        },
+        .onCharacterKo ||
+        .onCharacterPlayed => const {TargetZone.character, TargetZone.field},
+        _ => const {TargetZone.leader, TargetZone.character, TargetZone.field},
+      };
+      if (!watch.zones.expand(_partsOf).any(seen.contains)) {
+        return 'watches a zone in which that never happens.';
+      }
+      if (trigger == .onLifeLost && watch.toJson().length > 2) {
+        return 'can only watch whose Life it is, because the cards are hidden.';
+      }
+    }
+    if (ability.by.isNotEmpty && !trigger.canAskCause) {
+      return 'cannot have "by" with that trigger.';
+    }
+    if (ability.from != null && trigger != .onCharacterPlayed) {
+      return 'cannot have "from" with that trigger.';
+    }
+    if (ability.min < 1 || ability.min > 1 && !trigger.counts) {
+      return 'cannot have that "min".';
+    }
+    bool counted(EffectStep e) => e is DrawCardsEffect && e.perTriggerCard;
+    if (_allSteps(ability.effects).any(counted) &&
+        (!trigger.counts ||
+            _allSteps(ability.effects).where(counted).length !=
+                ability.effects.where(counted).length)) {
+      return 'has nothing that "perTriggerCard" could count.';
+    }
+    return null;
   }
 
   static String? _continuousProblem(CardType type, CardAbility ability) {
@@ -1207,6 +1273,7 @@ class CardCatalog {
 
   static final _continuous = Expando<bool>();
   static final _keywordsInUse = Expando<Set<CardKeyword>>();
+  static final _triggersInUse = Expando<Set<AbilityTrigger>>();
 
   /// Whether any card has a continuous ability. Matches without one skip the
   /// search for them.
@@ -1222,6 +1289,12 @@ class CardCatalog {
         for (final step in CardDefinition._allSteps(ability.effects))
           if (step is GrantKeywordEffect) step.keyword,
     ],
+  };
+
+  /// The triggers that abilities here have. A match looks for no others.
+  Set<AbilityTrigger> get triggersInUse => _triggersInUse[this] ??= {
+    for (final card in byId.values)
+      for (final ability in card.abilities) ability.trigger,
   };
 
   /// Looks up a card by exact printing ID (case-insensitive).

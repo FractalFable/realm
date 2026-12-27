@@ -646,6 +646,7 @@ class PendingTrigger {
     this.energyRequired = 0,
     this.oncePerTurn = false,
     this.optional = false,
+    this.saves,
   }) : effects = List.unmodifiable(effects),
        costs = List.unmodifiable(costs),
        conditions = List.unmodifiable(conditions);
@@ -672,6 +673,7 @@ class PendingTrigger {
     energyRequired: (json['energyRequired'] as int?) ?? 0,
     oncePerTurn: (json['oncePerTurn'] as bool?) ?? false,
     optional: (json['optional'] as bool?) ?? false,
+    saves: json['saves'] as String?,
   );
 
   /// Seat controlling the triggered ability.
@@ -707,6 +709,10 @@ class PendingTrigger {
   /// Whether the player still has to be asked.
   final bool optional;
 
+  /// The card that stays in play if this resolves, for an ability that replaces
+  /// how it leaves.
+  final String? saves;
+
   /// Encodes this trigger to JSON for authoritative snapshots.
   Map<String, Object?> toJson() => {
     'controller': controller.name,
@@ -721,7 +727,58 @@ class PendingTrigger {
     if (energyRequired > 0) 'energyRequired': energyRequired,
     if (oncePerTurn) 'oncePerTurn': true,
     if (optional) 'optional': true,
+    if (saves != null) 'saves': saves,
   };
+}
+
+/// Cards that are about to leave play, while players may still have something
+/// else happen instead.
+@immutable
+class const PendingRemoval({
+  required final PlayerSeat controller,
+  required final String sourceInstanceId,
+  required final String abilityId,
+
+  /// What removes them, or `null` if they lost a battle.
+  required final EffectStep? effect,
+
+  /// All cards that [effect] is applied to.
+  required final List<String> targetIds,
+
+  /// Those of them that have to leave play for that.
+  required final Set<String> leaving,
+
+  /// The replacements that were offered already.
+  final Set<String> offered = const {},
+
+  /// What the same ability does after that.
+  final List<EffectStep> remainingEffects = const [],
+}) {
+  /// Whether they are K.O.'d, and do not just leave.
+  bool get isKo => effect == null || effect is KoTargetEffect;
+
+  /// This removal after the replacement [key] was offered.
+  PendingRemoval offering(String key) => _with(offered: {...offered, key});
+
+  /// This removal without the card [instanceId], which stays in play.
+  PendingRemoval sparing(String instanceId) => _with(
+    targetIds: [
+      for (final id in targetIds)
+        if (id != instanceId) id,
+    ],
+  );
+
+  PendingRemoval _with({List<String>? targetIds, Set<String>? offered}) =>
+      PendingRemoval(
+        controller: controller,
+        sourceInstanceId: sourceInstanceId,
+        abilityId: abilityId,
+        effect: effect,
+        targetIds: targetIds ?? this.targetIds,
+        leaving: leaving,
+        offered: offered ?? this.offered,
+        remainingEffects: remainingEffects,
+      );
 }
 
 /// Public structured event entry emitted into the match log.
@@ -799,6 +856,7 @@ class GameState implements MatchView {
     List<KeywordModifier> keywordModifiers = const [],
     this.pendingPrompt,
     List<PendingTrigger> pendingTriggers = const [],
+    List<PendingRemoval> pendingRemovals = const [],
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
@@ -806,6 +864,7 @@ class GameState implements MatchView {
        costModifiers = _freeze(costModifiers),
        keywordModifiers = _freeze(keywordModifiers),
        pendingTriggers = _freeze(pendingTriggers),
+       pendingRemovals = _freeze(pendingRemovals),
        log = _freeze(log);
 
   /// Match identifier.
@@ -857,6 +916,10 @@ class GameState implements MatchView {
   /// FIFO queue of triggered abilities awaiting deterministic resolution.
   final List<PendingTrigger> pendingTriggers;
 
+  /// Cards about to leave play, the most urgent last. They come before
+  /// [pendingTriggers].
+  final List<PendingRemoval> pendingRemovals;
+
   /// Deterministic 32-bit PRNG state for subsequent shuffles.
   final int rngState;
 
@@ -896,6 +959,7 @@ class GameState implements MatchView {
     PendingPrompt? pendingPrompt,
     bool clearPrompt = false,
     List<PendingTrigger>? pendingTriggers,
+    List<PendingRemoval>? pendingRemovals,
     int? rngState,
     int? sequence,
     PlayerSeat? winner,
@@ -916,6 +980,7 @@ class GameState implements MatchView {
     keywordModifiers: keywordModifiers ?? this.keywordModifiers,
     pendingPrompt: clearPrompt ? null : (pendingPrompt ?? this.pendingPrompt),
     pendingTriggers: pendingTriggers ?? this.pendingTriggers,
+    pendingRemovals: pendingRemovals ?? this.pendingRemovals,
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,
     winner: winner ?? this.winner,
