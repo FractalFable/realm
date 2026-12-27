@@ -3,12 +3,6 @@ import 'package:meta/meta.dart';
 import 'card_catalog.dart';
 import 'game_rules.dart';
 
-/// Standard constructed main deck size.
-const int mainDeckRequiredSize = 50;
-
-/// Standard Energy deck size.
-const int energyDeckSize = 10;
-
 /// Single quantity + card ID row in a [DeckList].
 @immutable
 class const DeckEntry({

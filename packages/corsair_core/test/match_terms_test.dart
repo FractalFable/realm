@@ -70,7 +70,7 @@ void main() {
       const MatchTerms(p2: SeatTerms(extraCards: 2, extraEnergy: 3)),
     );
     expect(state.p2.activeEnergy, 3);
-    expect(state.p2.totalEnergy, energyDeckSize);
+    expect(state.p2.totalEnergy, 10);
     state = act(state, const ChooseTurnOrderAction(goFirst: true));
     expect(state.p1.hand, hasLength(5));
     expect(state.p2.hand, hasLength(7));

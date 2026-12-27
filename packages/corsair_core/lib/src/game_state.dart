@@ -17,12 +17,6 @@ List<T> _freeze<T>(List<T> list) {
   return copy;
 }
 
-/// Maximum number of Characters a player may have in play simultaneously.
-const int maxCharactersInPlay = 5;
-
-/// Opening hand size dealt before mulligan.
-const int openingHandSize = 5;
-
 /// Player seat in a 1v1 match.
 enum PlayerSeat {
   p1,
@@ -556,7 +550,7 @@ class PlayerBoardState implements BoardView {
   @override
   final CardInstance leader;
 
-  /// Up to [maxCharactersInPlay] Characters currently on the board.
+  /// Up to `GameRules.maxCharacters` Characters currently on the board.
   @override
   final List<CardInstance> characters;
 

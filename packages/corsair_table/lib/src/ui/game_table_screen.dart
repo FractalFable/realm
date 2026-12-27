@@ -34,7 +34,7 @@ final class const HandCardDrag({
 /// Dragging an active Energy token onto an own Leader or Character to attach.
 final class const EnergyTokenDrag() extends TableDragPayload;
 
-/// Dragging a ready attacker onto an opponent Leader or rested Character.
+/// Dragging a ready attacker onto a card of the opponent that it may attack.
 final class const AttackerCardDrag(final String instanceId)
     extends TableDragPayload;
 
@@ -42,15 +42,95 @@ TableLegalHints _resolveHints(TableActive active, CardCatalog catalog) =>
     active.legalHints ??
     TableLegalHints.fromProjectedState(active.projectedState, catalog);
 
+/// What an attack may aim at, in words.
+String _attackTargetsLabel(GameRules rules) {
+  final targets = rules.attackTargets;
+  final character = switch ((
+    targets.contains(AttackTarget.restedCharacters),
+    targets.contains(AttackTarget.activeCharacters),
+  )) {
+    (true, true) => 'a rested or ready Character',
+    (true, false) => 'a rested Character',
+    (false, true) => 'a ready Character',
+    (false, false) => null,
+  };
+  return [
+    if (targets.contains(AttackTarget.leader)) 'opponent Leader',
+    ?character,
+  ].join(' or ');
+}
+
+/// What the viewer can do in the phase that their turn is in.
+String _phaseHint(TableActive active, CardCatalog catalog) {
+  final phase = active.projectedState.turnPhase(catalog.rules);
+  final actions = phase?.actions ?? const {};
+  final choices = [
+    if (actions.contains(RulesAction.play)) 'tap a hand card to play',
+    if (actions.contains(RulesAction.attach))
+      'attach ${catalog.manifest.resourceLabel}',
+    if (actions.contains(RulesAction.attack))
+      'tap a ready card to attack'
+    // Where cards attack, the same tap also shows their abilities.
+    else if (actions.contains(RulesAction.activate))
+      'tap a card in play to use its ability',
+  ];
+  final name = 'Your ${phase?.name ?? 'Main'} Phase';
+  if (choices.isEmpty) return '$name.';
+  final last = choices.removeLast();
+  final list = switch (choices.length) {
+    0 => last,
+    1 => '${choices.single}, or $last',
+    _ => '${choices.join(', ')}, or $last',
+  };
+  return '$name — $list.';
+}
+
+/// What the button that ends the phase of the viewer's turn says.
+String _endLabel(TableActive active, CardCatalog catalog) {
+  final turn = catalog.rules.turn;
+  final phase = active.isViewerMainPhase
+      ? active.projectedState.turnPhase(catalog.rules)
+      : null;
+  return phase == null || turn.isLastToAct(phase)
+      ? 'End Turn'
+      : 'End ${phase.name}';
+}
+
+/// Asks which Character makes room for one more, if there is no room.
+///
+/// `ok` is `false` if the card should stay in hand. Where a full board refuses
+/// more Characters, it asks nothing, and the engine says why it cannot be
+/// played.
+Future<({bool ok, String? replaceId})> _makeRoom(
+  BuildContext context, {
+  required TableActive active,
+  required CardCatalog catalog,
+  required CardType cardType,
+}) async {
+  final characters = active.bottomBoard.characters;
+  if (cardType != .character ||
+      catalog.rules.fullBoard == .refuse ||
+      characters.length < catalog.rules.maxCharacters) {
+    return (ok: true, replaceId: null);
+  }
+  final replaceId = await showReplaceCharacterDialog(
+    context,
+    characters: characters,
+    catalog: catalog,
+  );
+  return (ok: replaceId != null, replaceId: replaceId);
+}
+
 String _selectedBoardHint(TableActive active, CardCatalog catalog) {
+  final targets = _attackTargetsLabel(catalog.rules);
   final selectedId = active.selectedAttackerInstanceId;
   if (selectedId == null) {
-    return 'Tap opponent Leader or a rested Character to declare attack.';
+    return 'Tap $targets to declare attack.';
   }
   final projected = active.projectedState;
   final found = projected.findInPlay(selectedId);
   if (found == null) {
-    return 'Tap opponent Leader or a rested Character to declare attack.';
+    return 'Tap $targets to declare attack.';
   }
   final (owner, card) = found;
   final def = catalog.require(card.cardId);
@@ -60,12 +140,11 @@ String _selectedBoardHint(TableActive active, CardCatalog catalog) {
     catalog,
   ).attackTargetsByAttacker.containsKey(selectedId);
   if (canAttack) {
-    return 'Attack with ${def.name} ($power) — tap opponent Leader or a '
-        'rested Character.';
+    return 'Attack with ${def.name} ($power) — tap $targets.';
   }
   final hasMainAbility =
       owner == active.bottomSeat &&
-      active.isViewerMainPhase &&
+      active.allows(.activate, catalog) &&
       def.abilitiesFor(.activateMain).isNotEmpty;
   if (hasMainAbility) {
     return '${def.name} ($power) selected — cannot attack right now; '
@@ -82,16 +161,13 @@ Future<void> _playHandCardWithReplace(
   required CardType cardType,
 }) async {
   final cubit = context.read<TableCubit>();
-  String? replaceId;
-  if (cardType == .character &&
-      active.bottomBoard.characters.length >= maxCharactersInPlay) {
-    replaceId = await showReplaceCharacterDialog(
-      context,
-      characters: active.bottomBoard.characters,
-      catalog: catalog,
-    );
-    if (replaceId == null) return;
-  }
+  final (:ok, :replaceId) = await _makeRoom(
+    context,
+    active: active,
+    catalog: catalog,
+    cardType: cardType,
+  );
+  if (!ok) return;
   await cubit.submitAction(
     PlayCardAction(
       handInstanceId: handInstanceId,
@@ -354,7 +430,6 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   Widget _buildScaffold(BuildContext context) {
     final active = widget.active;
     final catalog = widget.catalog;
-    final resourceLabel = catalog.manifest.resourceLabel;
     return RealmPage(
       child: SafeArea(
         child: LayoutBuilder(
@@ -363,6 +438,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
             final metrics = TableMetrics.fit(
               constraints.biggest,
               textScale: MediaQuery.textScalerOf(context).scale(10) / 10,
+              places: TableMetrics.placesFor(
+                allowed: catalog.rules.maxCharacters,
+              ),
             );
             final boards = [
               _BoardZoneSection(
@@ -416,7 +494,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
               children: [
                 _TopBar(
                   active: active,
-                  resourceLabel: resourceLabel,
+                  catalog: catalog,
                   compact: isCompact,
                   onBack: widget.onBack,
                   nowMs: widget.nowMs,
@@ -429,7 +507,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                       active: active,
                       board: active.topBoard,
                       handle: active.topHandle,
-                      resourceLabel: resourceLabel,
+                      resourceLabel: catalog.manifest.resourceLabel,
                       compact: true,
                     ),
                   ),
@@ -462,7 +540,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                       active: active,
                       board: active.bottomBoard,
                       handle: active.bottomHandle,
-                      resourceLabel: resourceLabel,
+                      resourceLabel: catalog.manifest.resourceLabel,
                       compact: isCompact,
                     ),
                   ),
@@ -636,7 +714,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.active,
-    required this.resourceLabel,
+    required this.catalog,
     required this.compact,
     required this.onToggleActionLog,
     this.onBack,
@@ -644,7 +722,7 @@ class _TopBar extends StatelessWidget {
   });
 
   final TableActive active;
-  final String resourceLabel;
+  final CardCatalog catalog;
   final bool compact;
   final VoidCallback onToggleActionLog;
   final VoidCallback? onBack;
@@ -655,7 +733,7 @@ class _TopBar extends StatelessWidget {
     final colors = context.colors;
     final projected = active.projectedState;
     final activeHandle = active.handleOf(projected.activePlayer);
-    final phaseLabel = _phaseLabel(projected, resourceLabel);
+    final phaseLabel = _phaseLabel(projected, catalog);
     final isOnline = active.mode == .online;
     final statusLabel = switch (active.mode) {
       .soloBot => 'Solo Bot',
@@ -757,9 +835,8 @@ class _TopBar extends StatelessWidget {
             key: const ValueKey('corsair_shortcuts_help'),
             tooltip: 'Keyboard shortcuts',
             icon: const Icon(RealmIcons.keyboard),
-            onPressed: () => unawaited(
-              showShortcutsHelpDialog(context, resourceLabel: resourceLabel),
-            ),
+            onPressed: () =>
+                unawaited(showShortcutsHelpDialog(context, catalog: catalog)),
           ),
         ),
       Semantics(
@@ -834,7 +911,7 @@ class _TopBar extends StatelessWidget {
                 active: active,
                 board: active.topBoard,
                 handle: active.topHandle,
-                resourceLabel: resourceLabel,
+                resourceLabel: catalog.manifest.resourceLabel,
                 compact: false,
               ),
             ),
@@ -852,21 +929,33 @@ class _TopBar extends StatelessWidget {
     }
   }
 
-  static String _phaseLabel(ProjectedGameState state, String resourceLabel) {
+  static String _phaseLabel(ProjectedGameState state, CardCatalog catalog) {
+    final GameRules(:turn, :attack) = catalog.rules;
     if (state.battle case final battle?) {
+      String nameOf(RulesAction action, String otherwise) =>
+          attack.phases.values
+              .where((phase) => phase.actions.contains(action))
+              .firstOrNull
+              ?.name ??
+          otherwise;
       return switch (battle.step) {
         .attack => 'Battle: Attack',
-        .block => 'Battle: Block',
-        .counter => 'Battle: Counter',
+        .block => 'Battle: ${nameOf(.block, 'Block')}',
+        .counter => 'Battle: ${nameOf(.counter, 'Counter')}',
         .damage => 'Battle: Damage',
       };
+    }
+    if (state.isGameOver) return 'Game Over';
+    // The built-in game calls the phase what the pack calls Energy.
+    if (turn != GameRules.builtIn.turn || state.phase == .main) {
+      if (state.turnPhase(catalog.rules) case final phase?) return phase.name;
     }
     return switch (state.phase) {
       .chooseTurnOrder => 'Turn Order',
       .mulligan => 'Mulligan',
       .refresh => 'Refresh',
       .draw => 'Draw',
-      .energy => resourceLabel,
+      .energy => catalog.manifest.resourceLabel,
       .main => 'Main',
       .end => 'End',
       .gameOver => 'Game Over',
@@ -1182,8 +1271,12 @@ class _BoardZoneSection extends StatelessWidget {
       _buildPlayCardTile(context, board.leader),
       place(board.stage, 'stage', 'Stage', RealmIcons.castleTurret),
     ];
+    final places = TableMetrics.placesFor(
+      allowed: catalog.rules.maxCharacters,
+      inPlay: board.characters.length,
+    );
     final characters = [
-      for (var i = 0; i < maxCharactersInPlay; i++)
+      for (var i = 0; i < places; i++)
         place(
           board.characters.elementAtOrNull(i),
           'char_$i',
@@ -1247,7 +1340,7 @@ class _BoardZoneSection extends StatelessWidget {
       ),
       child: boardRows,
     );
-    if (!isBottom || !active.isViewerMainPhase) {
+    if (!isBottom || !active.allows(.play, catalog)) {
       return _withEmoteOverlay(context, zoneBox);
     }
     return _withEmoteOverlay(
@@ -1333,7 +1426,7 @@ class _BoardZoneSection extends StatelessWidget {
     final isHighlighted = _isCardHighlighted(card, hints);
     final canActivate =
         isBottom &&
-        active.isViewerMainPhase &&
+        active.allows(.activate, catalog) &&
         def
             .abilitiesFor(.activateMain)
             .any(
@@ -1815,9 +1908,7 @@ class _CenterBattlefieldBanner extends StatelessWidget {
         active,
         catalog,
       ),
-      _ when active.isViewerMainPhase =>
-        'Your Main Phase — tap a hand card to play, attach $resourceLabel, '
-            'or tap a ready card to attack.',
+      _ when active.isViewerMainPhase => _phaseHint(active, catalog),
       _ => 'Waiting on ${active.handleOf(projected.activePlayer)}...',
     };
 
@@ -2545,8 +2636,11 @@ class _BattleBanner extends StatelessWidget {
     final isEvasiveAttack = attackerKeywords.contains(CardKeyword.evasive);
 
     final defenderBoard = projected.boardOf(battle.defenderSeat);
+    final rules = catalog.rules;
+    final hits = attackerKeywords.contains(CardKeyword.doubleAttack) ? 2 : 1;
     final isLethalAttack =
-        targetDef?.type == .leader && defenderBoard.life.isEmpty;
+        targetDef?.type == .leader &&
+        defenderBoard.life.length <= (rules.lifeLoss == .atZero ? hits : 0);
     final blockers = isEvasiveAttack
         ? const <CardInstance>[]
         : [
@@ -2557,9 +2651,14 @@ class _BattleBanner extends StatelessWidget {
                 character,
           ];
 
-    final isDefending = defenderPower > attackerPower;
     final powerGap = attackerPower - defenderPower;
-    final neededCounter = powerGap % 1000 == 0 ? powerGap + 1000 : powerGap + 1;
+    final isDefending = rules.tieHits ? powerGap < 0 : powerGap <= 0;
+    // Counters come in thousands in games whose power does, too.
+    final neededCounter = !rules.tieHits
+        ? powerGap
+        : powerGap % 1000 == 0 && attackerPower >= 1000
+        ? powerGap + 1000
+        : powerGap + 1;
     final outcomeLabel = isDefending
         ? 'Defending (+${defenderPower - attackerPower})'
         : 'Need +$neededCounter to defend';
@@ -2735,42 +2834,45 @@ class const _PlayerHandAndControlsDock({
   Widget build(BuildContext context) {
     final cubit = context.read<TableCubit>();
     final resourceLabel = catalog.manifest.resourceLabel;
-    final attach = Semantics(
-      identifier: active.opponentActing
-          ? 'corsair_skip_opponent'
-          : 'corsair_attach_energy',
-      // Not in the place of End Turn, which a late tap would then press.
-      child: active.opponentActing
-          ? RealmButton.soft(
-              key: const ValueKey('corsair_skip_opponent'),
-              onPressed: cubit.skipOpponentSteps,
-              child: const Text('Skip'),
-            )
-          : active.attachingEnergy
-          ? RealmButton.soft(
-              key: const ValueKey('corsair_attach_energy'),
-              onPressed: cubit.toggleAttachEnergyMode,
-              child: Text('Cancel +1 $resourceLabel'),
-            )
-          : active.isViewerMainPhase && active.bottomBoard.activeEnergy > 0
-          ? Draggable<TableDragPayload>(
-              data: const EnergyTokenDrag(),
-              feedback: RealmTag(
-                tone: .brand,
-                child: Text('+1 $resourceLabel'),
-              ),
-              child: RealmButton.outline(
-                key: const ValueKey('corsair_attach_energy'),
-                onPressed: cubit.toggleAttachEnergyMode,
-                child: Text('+1 $resourceLabel'),
-              ),
-            )
-          : RealmButton.outline(
-              key: const ValueKey('corsair_attach_energy'),
-              onPressed: null,
-              child: Text('+1 $resourceLabel'),
-            ),
-    );
+    final attach = !active.opponentActing && !catalog.rules.uses(.attach)
+        ? null
+        : Semantics(
+            identifier: active.opponentActing
+                ? 'corsair_skip_opponent'
+                : 'corsair_attach_energy',
+            // Not in the place of End Turn, which a late tap would then press.
+            child: active.opponentActing
+                ? RealmButton.soft(
+                    key: const ValueKey('corsair_skip_opponent'),
+                    onPressed: cubit.skipOpponentSteps,
+                    child: const Text('Skip'),
+                  )
+                : active.attachingEnergy
+                ? RealmButton.soft(
+                    key: const ValueKey('corsair_attach_energy'),
+                    onPressed: cubit.toggleAttachEnergyMode,
+                    child: Text('Cancel +1 $resourceLabel'),
+                  )
+                : active.allows(.attach, catalog) &&
+                      active.bottomBoard.activeEnergy > 0
+                ? Draggable<TableDragPayload>(
+                    data: const EnergyTokenDrag(),
+                    feedback: RealmTag(
+                      tone: .brand,
+                      child: Text('+1 $resourceLabel'),
+                    ),
+                    child: RealmButton.outline(
+                      key: const ValueKey('corsair_attach_energy'),
+                      onPressed: cubit.toggleAttachEnergyMode,
+                      child: Text('+1 $resourceLabel'),
+                    ),
+                  )
+                : RealmButton.outline(
+                    key: const ValueKey('corsair_attach_energy'),
+                    onPressed: null,
+                    child: Text('+1 $resourceLabel'),
+                  ),
+          );
     final endTurn = Semantics(
       identifier: 'corsair_end_turn',
       child: RealmButton(
@@ -2778,7 +2880,7 @@ class const _PlayerHandAndControlsDock({
         onPressed: active.isViewerMainPhase
             ? () => unawaited(cubit.endTurn())
             : null,
-        child: const Text('End Turn'),
+        child: Text(_endLabel(active, catalog)),
       ),
     );
     final hand = active.bottomBoard.visibleHand == null
@@ -2821,7 +2923,7 @@ class const _PlayerHandAndControlsDock({
                   ),
                   child: FittedBox(
                     fit: .scaleDown,
-                    child: Row(spacing: 6, children: [attach, endTurn]),
+                    child: Row(spacing: 6, children: [?attach, endTurn]),
                   ),
                 ),
               ],
@@ -2859,13 +2961,13 @@ class const _PlayerHandAndControlsDock({
                       ),
                     if (active.bottomBoard.visibleHand != null)
                       energy(large: side >= 270),
-                    if (!short) attach,
+                    if (!short) ?attach,
                   ],
                 ),
               ),
               Expanded(child: hand),
               if (short)
-                Row(spacing: 6, children: [attach, endTurn])
+                Row(spacing: 6, children: [?attach, endTurn])
               else
                 SizedBox(
                   width: side,
@@ -2955,7 +3057,7 @@ class const _HandCards({
     final cost = projected.effectiveCost(card, catalog);
     final hints = _resolveHints(active, catalog);
     final canPlay =
-        active.isViewerMainPhase &&
+        active.allows(.play, catalog) &&
         hints.playableHandIds.contains(card.instanceId);
     final canCounter =
         active.isViewerDefending &&
@@ -3089,7 +3191,7 @@ class const _SelectionActions({
                 ),
               ),
             )
-          else if (active.isViewerMainPhase)
+          else if (active.allows(.play, catalog))
             Semantics(
               identifier: 'corsair_play_card',
               child: RealmButton.soft(
@@ -3119,7 +3221,7 @@ class const _SelectionActions({
             child: const Text('Inspect'),
           ),
         if (selectedBoardCard != null && selectedBoardDef != null) ...[
-          if (active.isViewerMainPhase)
+          if (active.allows(.activate, catalog))
             for (final ability in selectedBoardAbilities)
               _buildBoardActivateButton(
                 cubit: cubit,
@@ -3146,7 +3248,7 @@ class const _SelectionActions({
                   catalog,
                 );
                 final canActivate =
-                    active.isViewerMainPhase &&
+                    active.allows(.activate, catalog) &&
                     selectedBoardAbilities.any(
                       (ability) => GameEngine(catalog).canActivate(
                         projected,
@@ -3242,20 +3344,15 @@ class const _SelectionActions({
 
   Future<void> _playSelected(BuildContext context, CardDefinition def) async {
     final cubit = context.read<TableCubit>();
-    if (def.type == .character &&
-        active.bottomBoard.characters.length >= maxCharactersInPlay) {
-      final replaceId = await showReplaceCharacterDialog(
-        context,
-        characters: active.bottomBoard.characters,
-        catalog: catalog,
-      );
-      if (replaceId == null) {
-        return;
-      }
+    final (:ok, :replaceId) = await _makeRoom(
+      context,
+      active: active,
+      catalog: catalog,
+      cardType: def.type,
+    );
+    if (ok) {
       await cubit.playSelectedCard(trashCharacterInstanceId: replaceId);
-      return;
     }
-    await cubit.playSelectedCard();
   }
 }
 

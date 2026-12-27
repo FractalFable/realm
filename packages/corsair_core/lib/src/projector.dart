@@ -4,6 +4,7 @@ import 'ability.dart';
 import 'card_catalog.dart';
 import 'deck.dart';
 import 'game_engine.dart';
+import 'game_rules.dart';
 import 'game_state.dart';
 import 'match_terms.dart';
 
@@ -349,6 +350,7 @@ class ProjectedGameState implements MatchView {
     required this.p1,
     required this.p2,
     required this.sequence,
+    this.turnPhaseId,
     this.battle,
     List<StatModifier> powerModifiers = const [],
     List<StatModifier> costModifiers = const [],
@@ -376,6 +378,7 @@ class ProjectedGameState implements MatchView {
     viewer: ViewerRole.fromName(json['viewer']! as String),
     p1: ProjectedPlayerBoard.fromJson(_castMap(json['p1'])),
     p2: ProjectedPlayerBoard.fromJson(_castMap(json['p2'])),
+    turnPhaseId: json['turnPhase'] as String?,
     battle: json['battle'] == null
         ? null
         : ActiveBattle.fromJson(_castMap(json['battle'])),
@@ -429,6 +432,10 @@ class ProjectedGameState implements MatchView {
   /// Current lifecycle/turn phase.
   final TurnPhase phase;
 
+  /// ID of the phase in [GameRules.turn], or `null` before the first turn and
+  /// in what older versions sent or stored. See [turnPhase].
+  final String? turnPhaseId;
+
   /// Perspective this projection was built for.
   final ViewerRole viewer;
 
@@ -476,6 +483,15 @@ class ProjectedGameState implements MatchView {
   /// Whether this match has ended.
   bool get isGameOver => phase == .gameOver;
 
+  /// The phase in [rules] that the turn is in, or `null` if that is unknown.
+  RulesPhase? turnPhase(GameRules rules) =>
+      rules.turn.phases[turnPhaseId] ??
+      (phase == .main
+          ? rules.turn.phases.values
+                .where((phase) => phase.actions.isNotEmpty)
+                .firstOrNull
+          : null);
+
   /// Returns the projected board owned by [seat].
   @override
   ProjectedPlayerBoard boardOf(PlayerSeat seat) => seat == .p1 ? p1 : p2;
@@ -487,6 +503,7 @@ class ProjectedGameState implements MatchView {
     'firstPlayer': firstPlayer.name,
     'activePlayer': activePlayer.name,
     'phase': phase.name,
+    if (turnPhaseId != null) 'turnPhase': turnPhaseId,
     'viewer': viewer.name,
     'p1': p1.toJson(),
     'p2': p2.toJson(),
@@ -514,6 +531,7 @@ ProjectedGameState projectGameState(GameState state, ViewerRole viewer) =>
       firstPlayer: state.firstPlayer,
       activePlayer: state.activePlayer,
       phase: state.phase,
+      turnPhaseId: state.turnPoint?.id,
       viewer: viewer,
       p1: _projectBoard(state.p1, viewer),
       p2: _projectBoard(state.p2, viewer),

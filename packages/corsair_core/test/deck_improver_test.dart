@@ -54,7 +54,7 @@ void main() {
     for (final step in steps) {
       expect(step.gamesPlayed, greaterThanOrEqualTo(games));
       games = step.gamesPlayed;
-      expect(step.deck.mainDeckCount, mainDeckRequiredSize);
+      expect(step.deck.mainDeckCount, GameRules.builtIn.minDeckSize);
     }
   });
 

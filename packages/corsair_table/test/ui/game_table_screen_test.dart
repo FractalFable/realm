@@ -327,6 +327,81 @@ void main() {
       return projectGameState(initial, .p1);
     }
 
+    testWidgets('it counts by the rules of the game', (tester) async {
+      final json = GameRules.builtIn.toJson();
+      final rules = GameRules.fromJson({
+        ...json,
+        'life': const {'amount': 5, 'lose': 'atZero'},
+        'combat': {
+          ...json['combat']! as Map<String, Object?>,
+          'tieHits': false,
+        },
+      });
+      final repo = FakeMatchSessionRepository();
+      addTearDown(repo.dispose);
+      final cubit = TableCubit(
+        catalog: CardCatalog.fromManifest(catalog.manifest, rules: rules),
+        onlineRepository: repo,
+      );
+      addTearDown(cubit.close);
+      await cubit.joinOnlineMatch(matchId: 'other-math');
+      final base = baseState('other-math');
+      var sequence = base.sequence;
+
+      /// An attack for 2 Life with 8000 on a Leader with 5000.
+      Future<void> showBattle({required int life, int counter = 0}) async {
+        repo.emit(
+          MatchSnapshotMessage(
+            state: ProjectedGameState(
+              matchId: base.matchId,
+              turnNumber: 4,
+              firstPlayer: base.firstPlayer,
+              activePlayer: .p2,
+              phase: .main,
+              viewer: base.viewer,
+              p1: boardWith(
+                base.p1,
+                life: [
+                  for (var i = 0; i < life; i++)
+                    ProjectedLifeSlot(instanceId: 'life_$i', faceUp: false),
+                ],
+              ),
+              p2: boardWith(
+                base.p2,
+                characters: [
+                  CardInstance(instanceId: 'titan', cardId: 'EX01-049'),
+                ],
+              ),
+              sequence: ++sequence,
+              battle: ActiveBattle(
+                attackerSeat: .p2,
+                attackerInstanceId: 'titan',
+                defenderSeat: .p1,
+                targetInstanceId: base.p1.leader.instanceId,
+                step: .counter,
+                counterPowerBonus: counter,
+              ),
+            ),
+            p1Handle: 'Alpha',
+            p2Handle: 'Bravo',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await showBattle(life: 3);
+      await pumpTable(tester, cubit);
+      expect(find.text('Need +3000 to defend'), findsOneWidget);
+      expect(_key('corsair_battle_lethal_badge'), findsNothing);
+      // The last Life is gone, and that is the end here.
+      await showBattle(life: 2, counter: 2000);
+      expect(find.text('Need +1000 to defend'), findsOneWidget);
+      expect(_key('corsair_battle_lethal_badge'), findsOneWidget);
+      // A tie does not hit.
+      await showBattle(life: 2, counter: 3000);
+      expect(find.text('Defending (+0)'), findsOneWidget);
+    });
+
     testWidgets(
       'shows counter math, lethal badge, and printed plus granted keywords',
       (tester) async {

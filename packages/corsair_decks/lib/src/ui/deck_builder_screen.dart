@@ -333,7 +333,8 @@ class _CompactBody extends StatelessWidget {
       RealmTab(
         key: const ValueKey('corsair_decks_tab_deck'),
         identifier: 'corsair_decks_tab_deck',
-        label: 'Deck (${state.totalMainDeckCards}/$mainDeckRequiredSize)',
+        label:
+            'Deck (${state.totalMainDeckCards}/${catalog.rules.deckSizeLabel})',
         child: _DeckPanelPane(
           catalog: catalog,
           state: state,
@@ -581,7 +582,11 @@ class _DeckPanelPane extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        _LegalityBanner(state: state, formatName: activeFormat?.name),
+        _LegalityBanner(
+          state: state,
+          deckSize: catalog.rules.deckSizeLabel,
+          formatName: activeFormat?.name,
+        ),
         const SizedBox(height: 12),
         DeckCostCurveChart(
           key: const ValueKey('corsair_decks_cost_curve'),
@@ -597,7 +602,7 @@ class _DeckPanelPane extends StatelessWidget {
         Semantics(
           header: true,
           child: Text(
-            'Main Deck (${state.totalMainDeckCards}/$mainDeckRequiredSize)',
+            'Main Deck (${state.totalMainDeckCards}/${catalog.rules.deckSizeLabel})',
             style: texts.name,
           ),
         ),
@@ -702,9 +707,14 @@ class _LeaderCard extends StatelessWidget {
 }
 
 class _LegalityBanner extends StatelessWidget {
-  const _LegalityBanner({required this.state, this.formatName});
+  const _LegalityBanner({
+    required this.state,
+    required this.deckSize,
+    this.formatName,
+  });
 
   final DeckBuilderReady state;
+  final String deckSize;
   final String? formatName;
 
   @override
@@ -713,9 +723,10 @@ class _LegalityBanner extends StatelessWidget {
     final legal = state.isLegal;
     final background = legal ? colors.brandSoft : colors.dangerSoft;
     final foreground = legal ? colors.onBrandSoft : colors.onDangerSoft;
+    final count = '${state.totalMainDeckCards}/$deckSize';
     final baseLabel = legal
-        ? '${state.totalMainDeckCards}/$mainDeckRequiredSize Legal'
-        : '${state.totalMainDeckCards}/$mainDeckRequiredSize — '
+        ? '$count Legal'
+        : '$count — '
               '${state.validationIssues.length} issue(s)';
     final heading = formatName == null ? baseLabel : '$baseLabel • $formatName';
 

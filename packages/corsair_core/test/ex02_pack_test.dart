@@ -160,8 +160,8 @@ void main() {
                 '${result.errorOrNull}',
           );
           state = result.valueOrNull!;
-          expect(state.p1.totalEnergy, energyDeckSize);
-          expect(state.p2.totalEnergy, energyDeckSize);
+          expect(state.p1.totalEnergy, GameRules.builtIn.maxEnergy);
+          expect(state.p2.totalEnergy, GameRules.builtIn.maxEnergy);
           steps++;
         }
 

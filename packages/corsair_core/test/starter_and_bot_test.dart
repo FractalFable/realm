@@ -2,6 +2,7 @@ import 'package:corsair_core/src/ability.dart';
 import 'package:corsair_core/src/card_catalog.dart';
 import 'package:corsair_core/src/deck.dart';
 import 'package:corsair_core/src/game_engine.dart';
+import 'package:corsair_core/src/game_rules.dart';
 import 'package:corsair_core/src/game_state.dart';
 import 'package:corsair_core/src/solo_bot.dart';
 import 'package:corsair_core/src/starter_pack.dart';
@@ -154,7 +155,7 @@ void main() {
         '${color.name} starter deck is tournament-legal and round-trips',
         () {
           final deck = buildStarterDeck(color);
-          expect(deck.mainDeckCount, mainDeckRequiredSize);
+          expect(deck.mainDeckCount, GameRules.builtIn.minDeckSize);
 
           final issues = validateDeck(deck, catalog);
           expect(issues, isEmpty, reason: 'Unexpected issues: $issues');
@@ -171,7 +172,7 @@ void main() {
             reason: 'Parse issues: ${parsed.issues}',
           );
           expect(parsed.deck!.leaderId, deck.leaderId);
-          expect(parsed.deck!.mainDeckCount, mainDeckRequiredSize);
+          expect(parsed.deck!.mainDeckCount, GameRules.builtIn.minDeckSize);
           expect(formatDeckListText(parsed.deck!), formatted);
         },
       );
@@ -348,8 +349,8 @@ void main() {
       expect(created.isOk, isTrue, reason: '${created.errorOrNull}');
       var state = created.valueOrNull!;
 
-      expect(state.p1.totalEnergy, energyDeckSize);
-      expect(state.p2.totalEnergy, energyDeckSize);
+      expect(state.p1.totalEnergy, GameRules.builtIn.maxEnergy);
+      expect(state.p2.totalEnergy, GameRules.builtIn.maxEnergy);
 
       var steps = 0;
       while (!state.isGameOver && steps < maxSteps) {
@@ -369,24 +370,24 @@ void main() {
         // Verify Energy conservation after EVERY SINGLE ACTION.
         expect(
           state.p1.totalEnergy,
-          energyDeckSize,
+          GameRules.builtIn.maxEnergy,
           reason: 'P1 Energy conservation violated at step $steps ($action)',
         );
         expect(
           state.p2.totalEnergy,
-          energyDeckSize,
+          GameRules.builtIn.maxEnergy,
           reason: 'P2 Energy conservation violated at step $steps ($action)',
         );
 
         // Verify 50 main-deck card conservation after EVERY SINGLE ACTION.
         expect(
           _totalMainDeckCards(state, .p1),
-          mainDeckRequiredSize,
+          GameRules.builtIn.minDeckSize,
           reason: 'P1 card conservation violated at step $steps ($action)',
         );
         expect(
           _totalMainDeckCards(state, .p2),
-          mainDeckRequiredSize,
+          GameRules.builtIn.minDeckSize,
           reason: 'P2 card conservation violated at step $steps ($action)',
         );
       }

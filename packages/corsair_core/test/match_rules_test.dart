@@ -79,9 +79,9 @@ void main() {
       sourceInstanceId: '',
     );
     final seen = projectGameState(state, .p1);
-    expect(hand(seen, .self), hasLength(openingHandSize));
+    expect(hand(seen, .self), hasLength(GameRules.builtIn.openingHand));
     expect(hand(seen, .opponent), isEmpty);
-    expect(hand(state, .opponent), hasLength(openingHandSize));
+    expect(hand(state, .opponent), hasLength(GameRules.builtIn.openingHand));
   });
 
   test('the bot readies the card that an effect lets attack at once', () {
