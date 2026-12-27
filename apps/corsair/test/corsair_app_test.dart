@@ -217,6 +217,47 @@ void main() {
     );
   });
 
+  testWidgets('the bot can play a deck that the player built', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final green = buildStarterDeck(.green);
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: _testDependencies(
+          deckRepository: FakeDeckRepository(
+            initialDecks: [
+              SavedDeckDto(
+                id: 'own',
+                name: 'Own Deck',
+                leaderId: green.leaderId,
+                mainDeck: green.mainDeck,
+                isValid: true,
+                updatedAt: DateTime.utc(2026, 12, 27),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('corsair_solo_setup_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Own Deck (${green.leaderId}) • Your deck'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_solo_setup_start_button')),
+    );
+    await tester.pumpAndSettle();
+    final table = tester
+        .element(find.byType(GameTableScreen))
+        .read<TableCubit>();
+    expect(table.localReplayRecord?.p2Deck.name, 'Own Deck');
+  });
+
   testWidgets('a deck that the cards do not allow is not offered to play', (
     tester,
   ) async {

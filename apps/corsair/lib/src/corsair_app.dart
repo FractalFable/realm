@@ -883,7 +883,15 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
 
   Future<void> _openSoloSetup(DeckList? deck) async {
     final catalog = context.read<TableCubit>().catalog;
-    final draft = await showSoloSetupDialog(context, catalog: catalog);
+    final decks = switch (context.read<DeckBuilderCubit>().state) {
+      DeckBuilderReady(:final decks) => decks,
+      DeckBuilderLoading() || DeckBuilderFailure() => const <SavedDeckDto>[],
+    };
+    final draft = await showSoloSetupDialog(
+      context,
+      catalog: catalog,
+      ownDecks: [for (final saved in decks) _cardsOf(saved)],
+    );
     if (draft == null || !mounted) {
       return;
     }
