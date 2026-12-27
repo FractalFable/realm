@@ -203,7 +203,7 @@ void main() {
 
   group('the trainer', () {
     final positions = [
-      for (var seed = 1; seed <= 40; seed++)
+      for (var seed = 1; seed <= 80; seed++)
         if (statesOf(seed) case final states)
           for (final (i, state) in states.indexed)
             if (i > 0 &&

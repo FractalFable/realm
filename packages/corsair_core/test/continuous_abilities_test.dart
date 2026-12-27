@@ -85,6 +85,35 @@ final _catalog = CardCatalog.fromManifest(
       ),
       _character('CREW', traits: ['Voyager']),
       _character(
+        'GILDER',
+        abilities: [
+          _always([
+            const ModifyCostEffect(
+              target: _self,
+              delta: 10,
+              duration: .continuous,
+            ),
+          ]),
+        ],
+      ),
+      _character(
+        'ADMIRER',
+        abilities: [
+          _always(
+            [_power(3000)],
+            conditions: [
+              const MatchingCardsCondition(
+                filter: TargetFilter(
+                  owner: .self,
+                  zone: .character,
+                  minCost: 12,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      _character(
         'BANNER',
         abilities: [
           _always([
@@ -140,8 +169,8 @@ final _catalog = CardCatalog.fromManifest(
                 duration: .continuous,
               ),
             ],
-            conditions: const [
-              MatchingCardsCondition(
+            conditions: [
+              const MatchingCardsCondition(
                 filter: TargetFilter(
                   owner: .self,
                   zone: .leader,
@@ -447,6 +476,28 @@ void main() {
     );
   });
 
+  test('one that asks for a cost sees what others add to it', () {
+    expect(_powerOf(_state(own: [_card('ADMIRER')]), 'admirer'), 4000);
+    // In any order on the table.
+    for (final own in [
+      [_card('ADMIRER'), _card('GILDER')],
+      [_card('GILDER'), _card('ADMIRER')],
+    ]) {
+      expect(_powerOf(_state(own: own), 'admirer'), 7000);
+    }
+    final silenced = _state(own: [_card('ADMIRER'), _card('GILDER')]).copyWith(
+      keywordModifiers: const [
+        KeywordModifier(
+          targetInstanceId: 'gilder',
+          keyword: .silenced,
+          duration: .thisTurn,
+          sourceSeat: .p2,
+        ),
+      ],
+    );
+    expect(_powerOf(silenced, 'admirer'), 4000);
+  });
+
   test("a change can last until the opponent's turn ends", () {
     var state = _state(own: [_card('PLAIN')]).copyWith(
       powerModifiers: const [
@@ -506,14 +557,17 @@ void main() {
       abilities: [
         _always(
           [_power(1000)],
-          conditions: const [
-            TurnCondition(min: 2),
-            CountCondition(of: .life, owner: .any, max: 3),
-            CompareCountCondition(of: .hand, maxDifference: -1),
-            MatchingCardsCondition(
+          conditions: [
+            const TurnCondition(min: 2),
+            const CountCondition(of: .life, owner: .any, max: 3),
+            const CompareCountCondition(of: .hand, maxDifference: -1),
+            const MatchingCardsCondition(
               filter: TargetFilter(owner: .self, zone: .leader, names: {'A'}),
             ),
-            AnyOfCondition([YourTurnCondition(), PlayedThisTurnCondition()]),
+            const AnyOfCondition([
+              YourTurnCondition(),
+              PlayedThisTurnCondition(),
+            ]),
           ],
         ),
       ],
@@ -611,8 +665,8 @@ void main() {
     refused('a question when a card in hand was played', [
       _always(
         [cheaper(itselfInHand)],
-        conditions: const [
-          AnyOfCondition([PlayedThisTurnCondition()]),
+        conditions: [
+          const AnyOfCondition([PlayedThisTurnCondition()]),
         ],
       ),
     ]);

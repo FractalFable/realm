@@ -258,6 +258,19 @@ GameState _attack(GameState state, String attacker) => _do(
 );
 
 void main() {
+  test("once per turn means again in the opponent's turn", () {
+    var state = _do(
+      _state(['HOURGLASS']),
+      .p1,
+      const ActivateAbilityAction(sourceInstanceId: 'p1_0', abilityId: 'a'),
+    );
+    Set<String> used() => state.p1.characters.single.usedOncePerTurnAbilityIds;
+    expect(used(), {'a'});
+    state = _end(state.copyWith(clearNextTurnOf: true));
+    expect(state.activePlayer, PlayerSeat.p2);
+    expect(used(), isEmpty);
+  });
+
   group('an extra turn', () {
     test('starts after this one like any other, and only once', () {
       final used = _do(

@@ -5,6 +5,9 @@ import 'card_catalog.dart';
 import 'game_rules.dart';
 import 'game_state.dart';
 
+/// The order in which continuous abilities are added up.
+enum _Stage { silencing, costs, others }
+
 /// What the continuous abilities in play do to each card at the moment.
 class _Continuous {
   _Continuous(this.catalog);
@@ -855,8 +858,10 @@ extension MatchRules on MatchView {
   /// Adds up the continuous abilities of the cards in play, and of cards in
   /// hand that change their own cost.
   ///
-  /// Their conditions and filters see power, cost, and keywords as they are
-  /// without any continuous ability, so that no two can depend on each other.
+  /// Their conditions and filters see power and keywords as they are without
+  /// any continuous ability, so that no two can depend on each other. They do
+  /// see costs that others change, because cards ask for a cost that only such
+  /// an ability can reach. What changes costs in play sees no other change.
   _Continuous _continuous(CardCatalog catalog) {
     final notes = switch (this) {
       final GameState state => state.notes,
@@ -870,18 +875,33 @@ extension MatchRules on MatchView {
       return _Continuous.none;
     }
     final result = _Continuous(catalog);
-    // First who is silenced, because the abilities of those do not count.
-    for (final silencing in const [true, false]) {
+    // First who is silenced, because the abilities of those do not count. Then
+    // the costs in play, which the others may ask for.
+    var seen = _Continuous.none;
+    for (final stage in _Stage.values) {
       for (final seat in PlayerSeat.values) {
         for (final card in cardsInPlay(seat)) {
-          if (silencing || !_isGiven(card, .silenced, result)) {
-            _addContinuous(result, seat, card, catalog, silencing: silencing);
+          if (stage == .silencing || !_isGiven(card, .silenced, result)) {
+            _addContinuous(result, seat, card, catalog, seen, stage);
           }
         }
         for (final card
-            in silencing ? const <CardInstance>[] : boardOf(seat).knownHand) {
-          _addContinuous(result, seat, card, catalog, inHand: true);
+            in stage == .others
+                ? boardOf(seat).knownHand
+                : const <CardInstance>[]) {
+          _addContinuous(
+            result,
+            seat,
+            card,
+            catalog,
+            seen,
+            stage,
+            inHand: true,
+          );
         }
+      }
+      if (stage == .costs && result.cost.isNotEmpty) {
+        seen = _Continuous(catalog)..cost.addAll(result.cost);
       }
     }
     notes.continuous = result;
@@ -892,22 +912,23 @@ extension MatchRules on MatchView {
     _Continuous result,
     PlayerSeat seat,
     CardInstance card,
-    CardCatalog catalog, {
+    CardCatalog catalog,
+    _Continuous seen,
+    _Stage stage, {
     bool inHand = false,
-    bool silencing = false,
   }) {
+    final silencing = stage == .silencing;
+    bool isNow(EffectStep effect) =>
+        silencing ||
+        inHand ||
+        (effect is ModifyCostEffect) == (stage == .costs);
     for (final ability in catalog.require(card.cardId).abilities) {
       if (ability.trigger != .continuous ||
           silencing != ability.effects.any(_silences) ||
           silencing && _isGiven(card, .silenced, _Continuous.none) ||
+          !ability.effects.any(isNow) ||
           card.attachedEnergy < ability.energyRequired ||
-          !_allMet(
-            seat,
-            ability.conditions,
-            catalog,
-            _Continuous.none,
-            card.instanceId,
-          )) {
+          !_allMet(seat, ability.conditions, catalog, seen, card.instanceId)) {
         continue;
       }
       for (final effect in ability.effects) {
@@ -920,6 +941,7 @@ extension MatchRules on MatchView {
           _ => null,
         };
         if (target == null ||
+            !isNow(effect) ||
             inHand && !(target.zone == .hand && target.onlySelf)) {
           continue;
         }
@@ -928,23 +950,17 @@ extension MatchRules on MatchView {
             seat,
             effect,
             catalog,
-            _Continuous.none,
+            seen,
             card.instanceId,
           ),
           _ => null,
         };
         final times = switch (effect) {
           ModifyPowerEffect(:final per?) || ModifyCostEffect(:final per?) =>
-            _times(seat, per, catalog, _Continuous.none, card.instanceId),
+            _times(seat, per, catalog, seen, card.instanceId),
           _ => 1,
         };
-        for (final id in _find(
-          seat,
-          target,
-          catalog,
-          _Continuous.none,
-          card.instanceId,
-        )) {
+        for (final id in _find(seat, target, catalog, seen, card.instanceId)) {
           switch (effect) {
             case ModifyPowerEffect(:final delta):
               result.power[id] = (result.power[id] ?? 0) + delta * times;

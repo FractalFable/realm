@@ -1512,11 +1512,8 @@ class const GameEngine(
         _ => duration,
       },
     );
-    // In an extra turn, the opponent had no turn in between.
-    for (final seat in [
-      active,
-      if (state.activePlayer == active) active.opponent,
-    ]) {
+    // Once per turn means in each turn, also in that of the opponent.
+    for (final seat in PlayerSeat.values) {
       for (final card in next.cardsInPlay(seat)) {
         if (card.usedOncePerTurnAbilityIds.isNotEmpty) {
           next = _updateInPlayCard(
@@ -5980,6 +5977,15 @@ class const GameEngine(
   // ---------------------------------------------------------------------------
   // Trigger Queue & Conditions
   // ---------------------------------------------------------------------------
+
+  /// Whether [ability] of [source] could happen now: its conditions hold, and
+  /// [controller] can pay for it.
+  bool couldHappen(
+    GameState state,
+    PlayerSeat controller,
+    CardInstance source,
+    CardAbility ability,
+  ) => _whyNotTriggered(state, controller, source, ability) == null;
 
   /// Why [ability] cannot trigger now, or `null` if it can.
   String? _whyNotTriggered(
