@@ -1005,6 +1005,15 @@ class const GameEngine(final CardCatalog catalog) {
       MoveCardsEffect(:final to) when to.ends != null => effect.eachOf(
         chosenIds,
       ),
+      AttachEnergyEffect(targetId: null) => [
+        for (final id in chosenIds) effect.to(id),
+      ],
+      AttachEnergyEffect(:final targetId?, :final count) => [
+        for (final id in chosenIds) ...[
+          effect.to(targetId, count: 1, sourceId: id),
+          if (count > 1) effect.to(targetId, count: count - 1),
+        ],
+      ],
       _ => const <EffectStep>[],
     };
     var next = _bumpSeq(state).copyWith(clearPrompt: true);
@@ -2550,7 +2559,6 @@ class const GameEngine(final CardCatalog catalog) {
     var attachedEnergy = 0;
     var neededHandTrash = 0;
     var neededLife = 0;
-
     for (final cost in costs) {
       switch (cost) {
         case RestEnergyCost(:final amount):
@@ -2636,9 +2644,34 @@ class const GameEngine(final CardCatalog catalog) {
           }
         case TakeLifeCost(:final count) || TrashLifeCost(:final count):
           neededLife += count;
-        case TurnLifeCost(:final count, :final faceUp):
-          final top = board.lifeFaceUp.take(count);
-          if (top.length < count || top.contains(faceUp)) {
+        case AttachEnergyCost(:final step):
+          if (step.from == .activeEnergy && step.owner == .self) {
+            neededActiveEnergy += step.count;
+          }
+          final targets = _attachTargets(
+            state,
+            actor,
+            step,
+            source.instanceId,
+            step.count,
+          );
+          // A card that is trashed to pay is gone before the choice.
+          if (costs.any((c) => c is TrashSelfCost)) {
+            targets.remove(source.instanceId);
+          }
+          if (targets.isEmpty) {
+            return const RuleError(
+              code: .insufficientEnergy,
+              message: 'Not enough Energy, or no card to attach it to.',
+            );
+          }
+        case TurnLifeCost(:final count, :final faceUp, :final orBottom):
+          if (_turnable(
+            board,
+            count,
+            faceUp: faceUp,
+            orBottom: orBottom,
+          ).isEmpty) {
             return const RuleError(
               code: .abilityUnavailable,
               message: 'The top Life cards cannot be turned that way.',
@@ -2697,6 +2730,8 @@ class const GameEngine(final CardCatalog catalog) {
           next = _rest(next, actor, source.instanceId, effectOf: actor);
         case TrashFromHandCost() ||
             CardsCost() ||
+            AttachEnergyCost() ||
+            TurnLifeCost(orBottom: true) ||
             TakeLifeCost(orBottom: true) ||
             TrashLifeCost() ||
             ReturnEnergyCost(isChosen: true):
@@ -2787,6 +2822,10 @@ class const GameEngine(final CardCatalog catalog) {
           TrashLifeCost(:final count, :final orBottom) => [
             _fromOwnLife(count, .trash, orBottom: orBottom),
           ],
+          AttachEnergyCost(:final step) => [step],
+          TurnLifeCost(:final count, :final faceUp, orBottom: true) => [
+            TurnLifeEffect(faceUp: faceUp, count: count, orBottom: true),
+          ],
           ReturnEnergyCost(:final amount, :final orMore, isChosen: true) => [
             ReturnEnergyEffect(amount, orMore: orMore),
           ],
@@ -2865,6 +2904,20 @@ class const GameEngine(final CardCatalog catalog) {
                       !state.hasKeyword(card, .steadfast, catalog)))
             id,
       ],
+      RedirectAttackEffect() => [
+        if (state.battle case final battle?
+            when battle.defenderSeat == controller && battle.step != .damage)
+          for (final id in found)
+            if (id != battle.targetInstanceId) id,
+      ],
+      ActivateEventEffect() => [
+        for (final card in state.boardOf(controller).knownHand)
+          if (found.contains(card.instanceId) &&
+              catalog.require(card.cardId).type == .event &&
+              catalog.require(card.cardId).abilitiesFor(.onPlay).isNotEmpty &&
+              state.mayPlay(controller, card, catalog, fromHand: true))
+            card.instanceId,
+      ],
       // A Leader never moves.
       MoveCardsEffect() => [
         for (final id in found)
@@ -2892,6 +2945,59 @@ class const GameEngine(final CardCatalog catalog) {
       if (board.activeEnergy > 0) ReturnEnergyEffect.active,
       for (final card in [board.leader, ...board.characters])
         if (card.attachedEnergy > 0) card.instanceId,
+    ];
+  }
+
+  /// How much Energy [step] could attach to the card [targetId].
+  int _attachable(MatchView state, AttachEnergyEffect step, String targetId) {
+    final seat = state.findInPlay(targetId)?.$1;
+    if (seat == null) {
+      return 0;
+    }
+    final board = state.boardOf(seat);
+    return switch (step.from) {
+      .activeEnergy => board.activeEnergy,
+      .restedEnergy => board.restedEnergy,
+      .attachedEnergy => [
+        for (final card in [board.leader, ...board.characters])
+          if (card.instanceId != targetId) card.attachedEnergy,
+      ].fold(0, (sum, count) => sum + count),
+      _ => board.activeEnergy + board.restedEnergy,
+    };
+  }
+
+  /// The cards to which [step] can attach at least [count] Energy.
+  List<String> _attachTargets(
+    MatchView state,
+    PlayerSeat controller,
+    AttachEnergyEffect step,
+    String sourceInstanceId,
+    int count,
+  ) => [
+    for (final id in state.findTargets(
+      controller,
+      step.target,
+      catalog,
+      sourceInstanceId: sourceInstanceId,
+    ))
+      if (_attachable(state, step, id) >= count) id,
+  ];
+
+  /// From which ends of the Life cards [count] can be turned: `true` stands for
+  /// the bottom.
+  static List<bool> _turnable(
+    BoardView board,
+    int count, {
+    required bool faceUp,
+    required bool orBottom,
+  }) {
+    final life = board.lifeFaceUp;
+    return [
+      if (life.length >= count)
+        for (final bottom in [false, if (orBottom && life.length > count) true])
+          if (!(bottom ? life.skip(life.length - count) : life.take(count))
+              .contains(faceUp))
+            bottom,
     ];
   }
 
@@ -3367,6 +3473,119 @@ class const GameEngine(final CardCatalog catalog) {
               remainingEffects: [rest, ...remaining],
             ),
           );
+        case AttachEnergyEffect(targetId: null, :final count):
+          List<String> reached(int count) =>
+              _attachTargets(next, controller, step, sourceInstanceId, count);
+          final targets = switch (reached(count)) {
+            [] => reached(1),
+            final enough => enough,
+          };
+          if (targets.isEmpty) {
+            continue;
+          }
+          if (targets.length == 1 &&
+              (step.minTargets == 1 || _rules.takesOnlyTarget)) {
+            return resolve([step.to(targets.single), ...remaining]);
+          }
+          return next.copyWith(
+            pendingPrompt: SelectTargetsPrompt(
+              player: controller,
+              sourceInstanceId: sourceInstanceId,
+              abilityId: abilityId,
+              candidateInstanceIds: targets,
+              minTargets: step.minTargets,
+              maxTargets: 1,
+              pendingEffect: step,
+              remainingEffects: remaining,
+            ),
+          );
+        case AttachEnergyEffect(:final targetId?, :final count):
+          final available = _attachable(next, step, targetId);
+          if (available == 0) {
+            continue;
+          }
+          final seat = next.findInPlay(targetId)!.$1;
+          final b = next.boardOf(seat);
+          if (step.from != .attachedEnergy) {
+            final n = min(count, available);
+            final rested = switch (step.from) {
+              .restedEnergy => n,
+              .activeEnergy => 0,
+              _ when seat == controller => min(n, b.restedEnergy),
+              _ => max(0, n - b.activeEnergy),
+            };
+            next = next.withBoard(
+              seat,
+              b.copyWith(
+                restedEnergy: b.restedEnergy - rested,
+                activeEnergy: b.activeEnergy - (n - rested),
+              ),
+            );
+            next = _attached(next, controller, seat, targetId, n);
+            continue;
+          }
+          final givers = [
+            for (final card in [b.leader, ...b.characters])
+              if (card.attachedEnergy > 0 && card.instanceId != targetId)
+                card.instanceId,
+          ];
+          final giver =
+              step.sourceId ??
+              (givers.length == 1 || step.minTargets == 1 && available <= count
+                  ? givers.first
+                  : null);
+          if (giver == null) {
+            return next.copyWith(
+              pendingPrompt: SelectTargetsPrompt(
+                player: controller,
+                sourceInstanceId: sourceInstanceId,
+                abilityId: abilityId,
+                candidateInstanceIds: givers,
+                minTargets: step.minTargets,
+                maxTargets: 1,
+                pendingEffect: step,
+                remainingEffects: remaining,
+              ),
+            );
+          }
+          next = _updateInPlayCard(
+            next,
+            seat,
+            giver,
+            (card) => card.copyWith(attachedEnergy: card.attachedEnergy - 1),
+          );
+          next = _attached(next, controller, seat, targetId, 1);
+          if (count > 1) {
+            return resolve([step.to(targetId, count: count - 1), ...remaining]);
+          }
+        case TurnLifeEffect(:final count, :final faceUp, orBottom: true):
+          final ends = _turnable(
+            next.boardOf(controller),
+            count,
+            faceUp: faceUp,
+            orBottom: true,
+          );
+          if (ends.length == 1) {
+            next = _turnLife(
+              next,
+              controller,
+              count,
+              faceUp: faceUp,
+              bottom: ends.single,
+            );
+          } else if (ends.length > 1) {
+            final life = catalog.words.life;
+            return ask({
+              for (final bottom in ends)
+                '${bottom ? 'Bottom' : 'Top'} of $life': [
+                  TurnLifeEffect(
+                    faceUp: faceUp,
+                    count: count,
+                    fromBottom: bottom,
+                  ),
+                ],
+            });
+          }
         case TurnLifeEffect(:final count, :final all, :final faceUp):
           final life = next.boardOf(controller).life.length;
           next = _turnLife(
@@ -3374,6 +3593,7 @@ class const GameEngine(final CardCatalog catalog) {
             controller,
             all ? life : count,
             faceUp: faceUp,
+            bottom: step.fromBottom,
           );
         case ModifyPowerEffect(:final per?):
           final times = next.timesOf(
@@ -3621,7 +3841,15 @@ class const GameEngine(final CardCatalog catalog) {
           if (candidates.isEmpty) {
             continue;
           }
-          if (_withoutChoice(step, candidates) case final reached?) {
+          List<String>? byChance;
+          if (step is MoveCardsEffect && step.byChance) {
+            final (shuffled, rng) = SeededRng(next.rngState)
+                .shuffle(candidates);
+            next = next.copyWith(rngState: rng.state);
+            byChance = shuffled.take(maxTargets).toList();
+          }
+          if (byChance ?? _withoutChoice(step, candidates)
+              case final reached?) {
             if (step is PlayCardEffect) {
               return resolve([...step.eachOf(reached), ...remaining]);
             }
@@ -3794,6 +4022,34 @@ class const GameEngine(final CardCatalog catalog) {
       );
       return effect.to == .trash ? trashed(next) : next;
     }
+    if (effect is RedirectAttackEffect) {
+      final battle = state.battle;
+      return battle == null || targetIds.isEmpty
+          ? state
+          : _appendLog(
+              state.copyWith(
+                // Counters were played for the card that was attacked before.
+                battle: battle.copyWith(
+                  targetInstanceId: targetIds.single,
+                  counterPowerBonus: 0,
+                ),
+              ),
+              actor: controller,
+              type: 'attackRedirected',
+              kind: 'attack',
+              sourceInstanceId: sourceInstanceId,
+              targetInstanceIds: targetIds,
+              message:
+                  '${controller.name.toUpperCase()} turned the attack to '
+                  '${catalog.require(state.findInPlay(targetIds.single)!.$2.cardId).name}.',
+            );
+    }
+    if (effect is ActivateEventEffect) {
+      return targetIds.fold(
+        state,
+        (next, id) => _useEvent(next, controller, id),
+      );
+    }
     if (effect is PlayCardEffect) {
       // What was chosen makes room for the card.
       return targetIds.fold(
@@ -3870,6 +4126,9 @@ class const GameEngine(final CardCatalog catalog) {
         case DrawThenTrashEffect():
         case MoveCardsEffect():
         case PlayCardEffect():
+        case ActivateEventEffect():
+        case RedirectAttackEffect():
+        case AttachEnergyEffect():
         case RevealFromHandEffect():
           break;
         case BounceToHandEffect():
@@ -4043,6 +4302,19 @@ class const GameEngine(final CardCatalog catalog) {
           final board => (life ? board.life : board.hand).length > count,
         },
       RecoverLifeFromDeckEffect(:final count) => enough(own.deck.length, count),
+      AttachEnergyEffect(:final count) => _attachTargets(
+        state,
+        controller,
+        step,
+        sourceInstanceId,
+        fully ? count : 1,
+      ).isNotEmpty,
+      TurnLifeEffect(:final count, :final faceUp, orBottom: true) => _turnable(
+        own,
+        count,
+        faceUp: faceUp,
+        orBottom: true,
+      ).isNotEmpty,
       TurnLifeEffect(:final count, :final all, :final faceUp) => enough(
         own.lifeFaceUp
             .take(all ? own.life.length : count)
@@ -4070,18 +4342,74 @@ class const GameEngine(final CardCatalog catalog) {
     PlayerSeat seat,
     int count, {
     required bool faceUp,
+    bool bottom = false,
   }) {
     final board = state.boardOf(seat);
+    final length = board.life.length;
     return state.withBoard(
       seat,
       board.copyWith(
         life: [
-          for (final card in board.life.take(count))
-            card.copyWith(faceUp: faceUp),
-          ...board.life.skip(count),
+          for (final (i, card) in board.life.indexed)
+            if (bottom ? i >= length - count : i < count)
+              card.copyWith(faceUp: faceUp)
+            else
+              card,
         ],
       ),
     );
+  }
+
+  /// [state] with [count] more Energy on the card [targetId] of [seat].
+  GameState _attached(
+    GameState state,
+    PlayerSeat controller,
+    PlayerSeat seat,
+    String targetId,
+    int count,
+  ) => _appendLog(
+    _updateInPlayCard(
+      state,
+      seat,
+      targetId,
+      (card) => card.copyWith(attachedEnergy: card.attachedEnergy + count),
+    ),
+    actor: controller,
+    type: 'energyAttached',
+    kind: 'energy',
+    targetInstanceIds: [targetId],
+    message:
+        '${controller.name.toUpperCase()} attached $count Energy to '
+        '${catalog.require(state.findInPlay(targetId)!.$2.cardId).name}.',
+  );
+
+  /// Uses the Event [id] in the hand of [controller] without its cost.
+  GameState _useEvent(GameState state, PlayerSeat controller, String id) {
+    final card = state
+        .boardOf(controller)
+        .hand
+        .where((card) => card.instanceId == id)
+        .firstOrNull;
+    if (card == null) {
+      return state;
+    }
+    var next = _take(state, controller, card);
+    next = next.withBoard(
+      controller,
+      _put(next.boardOf(controller), card, .trash),
+    );
+    next = _appendLog(
+      next,
+      actor: controller,
+      type: 'cardPlayed',
+      kind: 'play',
+      sourceInstanceId: id,
+      message:
+          '${controller.name.toUpperCase()} used '
+          '${catalog.require(card.cardId).name}.',
+    );
+    next = _asNewCard(next, card);
+    return _reactToPlay(next, controller, card, from: .hand);
   }
 
   /// Moves the next cards of a pile of [owner], as many as there are.

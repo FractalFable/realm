@@ -15,7 +15,9 @@ String activateMainLabel(
         RestEnergyCost(:final amount) => 'Rest $amount ${words.energy}',
         RestSelfCost() => 'Rest Self',
         TrashFromHandCost(:final count) => '$count Hand to ${words.trash}',
-        ReturnEnergyCost(:final amount) => 'Return $amount ${words.energy}',
+        ReturnEnergyCost(:final amount, :final orMore) =>
+          'Return $amount${orMore ? '+' : ''} ${words.energy}',
+        AttachEnergyCost(:final step) => 'Attach ${step.count} ${words.energy}',
         CardsCost(:final kind, :final count, :final delta) => switch (kind) {
           .moveCards => 'Move $count',
           .restCards => 'Rest $count',
@@ -46,6 +48,10 @@ String targetTitle(EffectStep effect, {required GameWords words}) =>
     switch (effect) {
       ReturnEnergyEffect(:final amount) =>
         'Return ${words.energy} ($amount to go)',
+      AttachEnergyEffect(targetId: _?) => 'Take ${words.energy} from',
+      AttachEnergyEffect() => 'Attach ${words.energy}',
+      ActivateEventEffect() => 'Use a card',
+      RedirectAttackEffect() => 'Turn the attack',
       PlayCardEffect(chosenId: _?) => 'Choose who makes room',
       PlayCardEffect() => 'Play a card',
       RevealFromHandEffect() => 'Show a card',

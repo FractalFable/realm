@@ -489,6 +489,44 @@ class CardDefinition {
       )) {
         refuse('can only have "orEnergy" to rest cards.');
       }
+      final attached = ability.costs.whereType<AttachEnergyCost>();
+      if (attached.isNotEmpty) {
+        final target = attached.first.step.target;
+        if (target.owner == .any) {
+          refuse('pays with Energy, so it needs one "owner".');
+        }
+        if (ability.costs.any((c) => c is RestSelfCost) &&
+            [target, ...target.anyOf].any((f) => f.mustBeActive)) {
+          refuse('attaches Energy to an active card, and rests itself to pay.');
+        }
+        if (ability.costs.any(
+          (c) => switch (c) {
+            AttachEnergyCost() => attached.length > 1,
+            ReturnEnergyCost() => true,
+            TrashSelfCost() => attached.first.step.from == .attachedEnergy,
+            CardsCost(:final target) => target.zones.any((z) => z.isInPlay),
+            _ => false,
+          },
+        )) {
+          refuse(
+            'attaches Energy as a cost, and has another cost that could '
+            'take that Energy or the card away.',
+          );
+        }
+        if (_effectProblem(abilities, ability, attached.single.step)
+            case final problem?) {
+          refuse(problem);
+        }
+      }
+      if (ability.costs.any((c) => c is TurnLifeCost && c.orBottom) &&
+          ability.costs.any(
+            (c) => switch (c) {
+              CardsCost(step: MoveCardsEffect(:final to)) => to.isLife,
+              _ => false,
+            },
+          )) {
+        refuse('turns a Life card to pay, and puts another one there.');
+      }
       final paidFrom = <TargetZone>{};
       for (final cost in ability.costs) {
         final (step, zones) = switch (cost) {
@@ -711,6 +749,51 @@ class CardDefinition {
       ArrangeCardsEffect(life: false, :final owner) when owner != .self =>
         "can only arrange its player's own deck.",
       ArrangeCardsEffect(:final count?) when count < 1 => 'arranges no cards.',
+      AttachEnergyEffect(targetId: _?) || AttachEnergyEffect(sourceId: _?) =>
+        'has "targetId" or "sourceId", which only the engine sets.',
+      MoveCardsEffect(fromBottom: true) || TurnLifeEffect(fromBottom: true) =>
+        'has "fromBottom", which only the engine sets.',
+      AttachEnergyEffect(
+        :final target,
+        :final count,
+        :final from,
+        :final owner,
+        :final minTargets,
+      )
+          when count < 1 ||
+              minTargets < 0 ||
+              minTargets > 1 ||
+              target.owner != owner ||
+              !only(target, const {.leader, .character, .leaderOrCharacter}) ||
+              !const {
+                null,
+                Countable.activeEnergy,
+                Countable.restedEnergy,
+                Countable.attachedEnergy,
+              }.contains(from) =>
+        'can only attach Energy to a Leader or Character of its player.',
+      RedirectAttackEffect(:final target)
+          when target.owner != .self ||
+              !only(target, const {.leader, .character, .leaderOrCharacter}) =>
+        "can only turn an attack to its player's own Leader or Characters.",
+      ActivateEventEffect(:final target)
+          when target.owner != .self || !only(target, const {.hand}) =>
+        "can only use Events from its player's own hand.",
+      TurnLifeEffect(all: true, orBottom: true) =>
+        'turns all Life cards, so it cannot have "orBottom".',
+      MoveCardsEffect(
+        byChance: true,
+        :final target,
+        :final to,
+        :final allTargets,
+      )
+          when target.owner == .any ||
+              target.toJson().length > 2 ||
+              target.zone != .hand ||
+              to.ends != null ||
+              allTargets =>
+        'can only take cards of one hand by chance, whatever they are, and '
+            'put them in one place.',
       MoveCardsEffect(chosenId: _?) =>
         'has "chosenId", which only the engine sets.',
       MoveCardsEffect(:final faceUp, :final to) when faceUp && !to.isLife =>
@@ -738,11 +821,12 @@ class CardDefinition {
             : null,
       MoveCardsEffect(orBottom: true) =>
         'can only have "orBottom" for the cards of a pile.',
-      MoveCardsEffect(:final target, :final byOpponent)
+      MoveCardsEffect(:final target, :final byOpponent, :final byChance)
           when !only(target, const {.hand, .trash, .character, .field}) ||
               target.zones.contains(TargetZone.hand) &&
                   target.owner != .self &&
-                  !byOpponent =>
+                  !byOpponent &&
+                  !byChance =>
         'cannot move cards from that zone.',
       ChooseOneEffect(:final options)
           when options.length < 2 ||
@@ -752,23 +836,20 @@ class CardDefinition {
       MayDoEffect(:final effects) when effects.isEmpty =>
         'has nothing that its player may do.',
       MayDoEffect(:final effects, :final ifDone)
-          when ifDone.isNotEmpty && effects.length > 1 =>
-        'has "ifDone", which can only follow one effect.',
-      MayDoEffect(effects: [TargetedEffect(minTargets: 0)], :final ifDone)
-          when ifDone.isNotEmpty =>
-        'has "ifDone", so what comes before it needs "minTargets".',
+          when ifDone.isNotEmpty && !_areApart(effects) =>
+        'has "ifDone", so the effects before it cannot need the same things.',
       MayDoEffect(:final effects, :final ifDone)
           when ifDone.isNotEmpty &&
-              switch (effects.first) {
-                TargetedEffect() ||
-                DrawThenTrashEffect() ||
-                ReturnEnergyEffect() ||
-                RestEnergyCardsEffect() ||
-                DrawCardsEffect() ||
-                RecoverLifeFromDeckEffect() ||
-                TurnLifeEffect() => false,
-                _ => true,
-              } =>
+              effects.any(
+                (e) => switch (e) {
+                  TargetedEffect(:final minTargets) ||
+                  AttachEnergyEffect(:final minTargets) => minTargets == 0,
+                  _ => false,
+                },
+              ) =>
+        'has "ifDone", so what comes before it needs "minTargets".',
+      MayDoEffect(:final effects, :final ifDone)
+          when ifDone.isNotEmpty && effects.any((e) => _needs(e).isEmpty) =>
         'has "ifDone" after an effect that cannot tell if it is done.',
       TurnLifeEffect(:final count) when count < 1 => 'turns no Life cards.',
       PlayCardEffect(:final target, :final chosenId)
@@ -798,6 +879,36 @@ class CardDefinition {
         'has a condition that is missing.',
       _ => null,
     };
+  }
+
+  /// What [effect] uses up or changes to be done in full: zones, or
+  /// [Countable.energy]. Empty if nobody can tell that it is done.
+  static Set<Object> _needs(EffectStep effect) => switch (effect) {
+    RestTargetEffect(orEnergy: true, :final target) => {
+      ...target.zones.expand(_partsOf),
+      Countable.energy,
+    },
+    MoveCardsEffect(:final target, :final to) when to.isLife => {
+      ...target.zones.expand(_partsOf),
+      TargetZone.life,
+    },
+    TargetedEffect(:final target) => target.zones.expand(_partsOf).toSet(),
+    DrawThenTrashEffect() => const {TargetZone.hand, TargetZone.deckTop},
+    ReturnEnergyEffect() || RestEnergyCardsEffect() => const {Countable.energy},
+    AttachEnergyEffect(:final target) => {
+      ...target.zones.expand(_partsOf),
+      Countable.energy,
+    },
+    DrawCardsEffect() => const {TargetZone.deckTop},
+    RecoverLifeFromDeckEffect() => const {TargetZone.deckTop, TargetZone.life},
+    TurnLifeEffect() => const {TargetZone.life},
+    _ => const {},
+  };
+
+  /// Whether each of [effects] leaves alone what the others need.
+  static bool _areApart(List<EffectStep> effects) {
+    final needed = <Object>{};
+    return effects.every((e) => _needs(e).every(needed.add));
   }
 
   static String? _reactionProblem(CardType type, CardAbility ability) {

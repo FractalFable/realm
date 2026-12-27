@@ -152,9 +152,10 @@ LearningIdea? _ideaOfEffect(EffectStep effect) => switch (effect) {
   SetBasePowerEffect(target: TargetFilter(owner: .opponent)) => .weaken,
   AddEnergyEffect() ||
   AttachRestedEnergyEffect() ||
+  AttachEnergyEffect(owner: .self || .any) ||
   SetEnergyActiveEffect() => .gainEnergy,
   PlayCardEffect(target: TargetFilter(zone: .trash)) => .fromTrash,
-  PlayCardEffect() => .playForFree,
+  PlayCardEffect() || ActivateEventEffect() => .playForFree,
   MoveCardsEffect(to: CardDestination(isLife: true)) ||
   MoveCardsEffect(target: TargetFilter(zone: .life)) ||
   TurnLifeEffect() ||
