@@ -49,7 +49,9 @@ class _MissingCardsDialog extends StatelessWidget {
               CardListsFailure(:final message) => Text(
                 'Could not load your lists. $message',
               ),
-              CardListsReady(:final lists) => _content(context, missing, lists),
+              CardListsReady(:final lists) => RealmSelectionArea(
+                child: _content(context, missing, lists),
+              ),
             },
             actions: [
               _button(

@@ -506,8 +506,14 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                             key: const ValueKey('corsair_action_log_list'),
                             controller: _scroll,
                             itemCount: groups.length,
-                            itemBuilder: (ctx, i) =>
-                                _turnGroup(ctx, groups[i].$1, groups[i].$2),
+                            // One turn at a time. The button copies it all.
+                            itemBuilder: (ctx, i) => RealmSelectionArea(
+                              child: _turnGroup(
+                                ctx,
+                                groups[i].$1,
+                                groups[i].$2,
+                              ),
+                            ),
                           ),
                         ),
                         if (_showJumpToLatest)

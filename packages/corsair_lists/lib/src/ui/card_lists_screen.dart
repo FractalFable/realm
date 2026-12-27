@@ -386,19 +386,21 @@ class _CardRow extends StatelessWidget {
           : cubit.gotFromWantList(cardId, n),
     );
 
-    final title = Column(
-      crossAxisAlignment: .start,
-      children: [
-        Text(name, style: texts.name),
-        Text(
-          [
-            if (card == null) 'Not in the cards loaded now' else cardId,
-            if (kind != .owned && counts.owned > 0) 'you own ${counts.owned}',
-            if (kind != .buy && counts.toBuy > 0) '${counts.toBuy} to buy',
-          ].join(' • '),
-          style: texts.small,
-        ),
-      ],
+    final title = RealmSelectionArea(
+      child: Column(
+        crossAxisAlignment: .start,
+        children: [
+          Text(name, style: texts.name),
+          Text(
+            [
+              if (card == null) 'Not in the cards loaded now' else cardId,
+              if (kind != .owned && counts.owned > 0) 'you own ${counts.owned}',
+              if (kind != .buy && counts.toBuy > 0) '${counts.toBuy} to buy',
+            ].join(' • '),
+            style: texts.small,
+          ),
+        ],
+      ),
     );
     final actions = Wrap(
       alignment: .end,

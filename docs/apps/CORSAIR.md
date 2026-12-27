@@ -13,7 +13,7 @@
 
 ## Naming a Card
 
-Different cards often have the same name. Wherever text names a card (lists, prompts, messages, the log, copied text, screen reader labels), use `CardDefinition.nameWithId`, such as `Deckhand (EX01-003)`, unless the number stands right next to the name. The small cards on the table have no room for it: their preview and their screen reader label have it.
+Different cards often have the same name. Wherever text names a card (lists, prompts, messages, the log, copied text, screen reader labels), use `CardDefinition.nameWithId`, such as `Deckhand (EX01-003)`, unless the number stands right next to the name. The small cards on the table have no room for it: their preview and their screen reader label have it. People can select and copy such lists (`RealmSelectionArea`).
 
 ## Packages & Apps
 

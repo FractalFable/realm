@@ -152,7 +152,7 @@ class _Scroll extends StatelessWidget {
     child: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
-        child: child,
+        child: RealmSelectionArea(child: child),
       ),
     ),
   );

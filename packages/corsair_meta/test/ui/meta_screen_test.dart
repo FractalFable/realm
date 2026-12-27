@@ -288,10 +288,38 @@ void main() {
     );
     expect(find.textContaining('No better build found.'), findsOneWidget);
     expect(
-      find.text('+4 ${catalog.require('EX01-013').nameWithId}'),
+      find.text('+4 ${catalog.require('EX01-013').name} (EX01-013)'),
       findsOneWidget,
     );
     expect(key('corsair_meta_save_blue'), findsNothing);
+  });
+
+  testWidgets('copies the changes of a deck as lines', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    await pump(tester, full);
+    final added = catalog.require('EX01-013').nameWithId;
+    final removed = catalog.require(before.mainDeck.first.cardId).nameWithId;
+    final start = tester.getTopLeft(find.text('+4 $added'));
+    final end = tester.getBottomRight(find.text('−4 $removed'));
+    final mouse = await tester.startGesture(start, kind: .mouse);
+    await tester.pump();
+    await mouse.moveTo(end);
+    await tester.pump();
+    await mouse.up();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(copied, '+4 $added\n−4 $removed');
   });
 
   testWidgets('offers improved decks only if one of them takes part', (

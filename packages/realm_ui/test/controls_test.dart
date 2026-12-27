@@ -28,6 +28,63 @@ class _WordsDelegate extends LocalizationsDelegate<String> {
 }
 
 void main() {
+  testWidgets('copies lines as lines, and leaves out controls', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    await pump(
+      tester,
+      RealmSelectionArea(
+        child: Column(
+          mainAxisSize: .min,
+          children: [
+            const Text('+4 Lantern (EX01-004)'),
+            const Text('−4 Anchor (EX01-009)'),
+            RealmButton(onPressed: () {}, child: const Text('Save')),
+            const Row(
+              mainAxisSize: .min,
+              crossAxisAlignment: .end,
+              spacing: 8,
+              // A small text next to the foot of a tall one is on its line.
+              children: [
+                Text('Wins', style: TextStyle(fontSize: 60)),
+                Text('63%', style: TextStyle(fontSize: 12)),
+              ],
+            ),
+            const Row(
+              mainAxisSize: .min,
+              spacing: 8,
+              children: [
+                Text('Total', style: TextStyle(fontSize: 60)),
+                Column(children: [Text('12 cards'), Text('4 Leaders')]),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    // Texts join the area after the first frame.
+    await tester.pump();
+    await tester.longPress(find.text('Wins'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select all'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    expect(
+      copied,
+      '+4 Lantern (EX01-004)\n−4 Anchor (EX01-009)\nWins 63%\n'
+      'Total 12 cards\n4 Leaders',
+    );
+  });
+
   testWidgets('a control works by tap, Enter, and Space', (tester) async {
     var presses = 0;
     await pump(

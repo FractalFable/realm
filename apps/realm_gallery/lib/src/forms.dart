@@ -167,6 +167,12 @@ class _FormsState extends State<Forms> {
             ],
           ),
           const RealmSelectableText('A text to select and copy'),
+          const RealmSelectionArea(
+            child: Column(
+              crossAxisAlignment: .start,
+              children: [Text('Two lines to select'), Text('and copy at once')],
+            ),
+          ),
         ],
       ),
     ],

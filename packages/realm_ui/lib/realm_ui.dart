@@ -28,7 +28,8 @@ export 'src/widgets/select.dart' show RealmSelect;
 export 'src/widgets/slider.dart' show RealmSlider;
 export 'src/widgets/tabs.dart' show RealmTab, RealmTabs;
 export 'src/widgets/text_field.dart' show RealmTextField;
-export 'src/widgets/text_selection.dart' show RealmSelectableText;
+export 'src/widgets/text_selection.dart'
+    show RealmSelectableText, RealmSelectionArea;
 export 'src/widgets/tile.dart'
     show
         RealmCheckTile,

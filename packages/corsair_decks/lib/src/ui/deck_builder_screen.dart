@@ -820,21 +820,23 @@ class _DeckEntryRow extends StatelessWidget {
             ],
             Expanded(
               child: MergeSemantics(
-                child: Column(
-                  crossAxisAlignment: .start,
-                  mainAxisSize: .min,
-                  children: [
-                    Text(
-                      label,
-                      style: texts.body,
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                    ),
-                    Text(
-                      subtitle,
-                      style: texts.small.copyWith(color: colors.inkSoft),
-                    ),
-                  ],
+                child: RealmSelectionArea(
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    mainAxisSize: .min,
+                    children: [
+                      Text(
+                        label,
+                        style: texts.body,
+                        maxLines: 1,
+                        overflow: .ellipsis,
+                      ),
+                      Text(
+                        subtitle,
+                        style: texts.small.copyWith(color: colors.inkSoft),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

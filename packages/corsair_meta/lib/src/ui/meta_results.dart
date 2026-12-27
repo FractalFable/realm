@@ -94,12 +94,15 @@ class _MetaResultsState extends State<MetaResults> {
                     'their number from the list above.' : ''}',
           style: context.texts.small,
         ),
-        _MatchupTable(
-          report: report,
-          ranking: ranking,
-          labels: labels,
-          open: open,
-          onOpen: (matchup) => setState(() => _open = matchup),
+        // Without its headings, copied numbers say nothing.
+        SelectionContainer.disabled(
+          child: _MatchupTable(
+            report: report,
+            ranking: ranking,
+            labels: labels,
+            open: open,
+            onOpen: (matchup) => setState(() => _open = matchup),
+          ),
         ),
         if (open != null)
           Semantics(
