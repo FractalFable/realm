@@ -1479,14 +1479,20 @@ class const GameEngine(
         _ => duration,
       },
     );
-    for (final card in next.cardsInPlay(active)) {
-      if (card.usedOncePerTurnAbilityIds.isNotEmpty) {
-        next = _updateInPlayCard(
-          next,
-          active,
-          card.instanceId,
-          (c) => c.copyWith(usedOncePerTurnAbilityIds: const {}),
-        );
+    // In an extra turn, the opponent had no turn in between.
+    for (final seat in [
+      active,
+      if (state.activePlayer == active) active.opponent,
+    ]) {
+      for (final card in next.cardsInPlay(seat)) {
+        if (card.usedOncePerTurnAbilityIds.isNotEmpty) {
+          next = _updateInPlayCard(
+            next,
+            seat,
+            card.instanceId,
+            (c) => c.copyWith(usedOncePerTurnAbilityIds: const {}),
+          );
+        }
       }
     }
     next = _enterPhase(
@@ -1523,7 +1529,11 @@ class const GameEngine(
         .untilStartOfNextTurn || .untilEndOfNextTurn || .continuous => duration,
       },
     );
-    return _startTurn(next, active.opponent, turnNumber: next.turnNumber + 1);
+    return _startTurn(
+      next.copyWith(clearNextTurnOf: true),
+      next.nextTurnOf ?? active.opponent,
+      turnNumber: next.turnNumber + 1,
+    );
   }
 
   /// [state] with only what still lasts: [left] says how long, or `null`.
@@ -1889,7 +1899,12 @@ class const GameEngine(
               ])
             : _enqueueTriggers(
                 state,
-                _collectCardTriggers(state, active, attacker, step.trigger!),
+                _collectBoardTriggers(
+                  state,
+                  active,
+                  step.trigger!,
+                  _Happening(seen: state, cards: {attacker.instanceId}),
+                ),
               );
       case .dealDamage:
         return _dealDamage(state);
@@ -4309,6 +4324,12 @@ class const GameEngine(
               )) {
             return resolve([...effects, ...remaining]);
           }
+        case ExtraTurnEffect():
+          // After a turn of the opponent, the next one is the controller's
+          // anyway, so that must not take an extra turn away.
+          if (controller == next.activePlayer) {
+            next = next.copyWith(nextTurnOf: controller);
+          }
         case AtEndOfTurnEffect(:final effects):
           next = next.copyWith(
             atEndOfTurn: [
@@ -4942,6 +4963,7 @@ class const GameEngine(
         case RevealTopDeckEffect():
         case ArrangeCardsEffect():
         case AtEndOfTurnEffect():
+        case ExtraTurnEffect():
         case DealDamageEffect():
         case RevealHandEffect():
         case ForbidEffect():
@@ -5882,7 +5904,9 @@ class const GameEngine(
   ]) {
     final def = catalog.require(source.cardId);
     final out = <PendingTrigger>[];
-    if (state.hasKeyword(source, .silenced, catalog)) {
+    // Most cards have none, and to ask who is silenced takes long.
+    if (!def.hasAbilityFor(timing) ||
+        state.hasKeyword(source, .silenced, catalog)) {
       return out;
     }
     final saves = timing.replaces ? event?.cards.single : null;

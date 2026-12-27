@@ -11,7 +11,7 @@ export 'src/deck_forge.dart';
 export 'src/ex02_pack.dart';
 export 'src/game_engine.dart';
 export 'src/game_rules.dart';
-export 'src/game_state.dart';
+export 'src/game_state.dart' hide StateNotes;
 export 'src/game_words.dart';
 export 'src/json_fields.dart';
 export 'src/learning/built_in_paths.dart';

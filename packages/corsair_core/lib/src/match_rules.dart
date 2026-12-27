@@ -7,6 +7,9 @@ import 'game_state.dart';
 
 /// What the continuous abilities in play do to each card at the moment.
 class _Continuous {
+  _Continuous(this.catalog);
+
+  final CardCatalog? catalog;
   final power = <String, int>{};
   final basePower = <String, int>{};
   final cost = <String, int>{};
@@ -17,11 +20,11 @@ class _Continuous {
   /// Keywords that are only about some other cards, as which player sees those.
   final against = <String, List<(CardKeyword, PlayerSeat, TargetFilter)>>{};
 
-  static final none = _Continuous();
+  static final none = _Continuous(null);
 }
 
-/// Kept for each state, because it never changes and is asked many times.
-final _continuousOf = Expando<(CardCatalog, _Continuous)>();
+/// Notes about views that have no place for them.
+final _notesOf = Expando<StateNotes>();
 
 /// The rules that the server, the bot, and the table's display share.
 extension MatchRules on MatchView {
@@ -855,14 +858,18 @@ extension MatchRules on MatchView {
   /// Their conditions and filters see power, cost, and keywords as they are
   /// without any continuous ability, so that no two can depend on each other.
   _Continuous _continuous(CardCatalog catalog) {
+    final notes = switch (this) {
+      final GameState state => state.notes,
+      _ => _notesOf[this] ??= StateNotes(),
+    };
+    if (notes.continuous case final _Continuous known
+        when identical(known.catalog, catalog)) {
+      return known;
+    }
     if (!catalog.hasContinuousAbilities) {
       return _Continuous.none;
     }
-    if (_continuousOf[this] case (final known, final result)
-        when identical(known, catalog)) {
-      return result;
-    }
-    final result = _Continuous();
+    final result = _Continuous(catalog);
     // First who is silenced, because the abilities of those do not count.
     for (final silencing in const [true, false]) {
       for (final seat in PlayerSeat.values) {
@@ -877,7 +884,7 @@ extension MatchRules on MatchView {
         }
       }
     }
-    _continuousOf[this] = (catalog, result);
+    notes.continuous = result;
     return result;
   }
 

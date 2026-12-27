@@ -120,6 +120,7 @@ enum AbilityTrigger {
       needsWatch ||
       replaces ||
       switch (this) {
+        .whenAttacking ||
         .onOpponentAttack ||
         .onAttacked ||
         .onRested ||
@@ -1058,6 +1059,7 @@ sealed class EffectStep {
             'Needs one filter for each of the two cards.',
           ),
         },
+        'extraTurn' => const ExtraTurnEffect(),
         'atEndOfTurn' => AtEndOfTurnEffect([
           for (final raw in _reqList(json, 'effects'))
             EffectStep.fromJson(_asMap(raw, 'effects')),
@@ -2368,6 +2370,14 @@ final class const AtEndOfTurnEffect(final List<EffectStep> effects)
     'kind': 'atEndOfTurn',
     'effects': [for (final e in effects) e.toJson()],
   };
+}
+
+/// The controller takes the turn after this one, too. In a turn of the opponent
+/// that is so anyway, and nothing changes.
+@immutable
+final class const ExtraTurnEffect() extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'extraTurn'};
 }
 
 /// Modifies power of up to [maxTargets] cards matching [target].

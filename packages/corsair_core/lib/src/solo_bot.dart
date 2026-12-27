@@ -904,6 +904,7 @@ class const SoloBot(
       ChooseOneEffect() ||
       MayDoEffect() ||
       AtEndOfTurnEffect() ||
+      ExtraTurnEffect() ||
       DealDamageEffect() ||
       RevealHandEffect() ||
       ForbidEffect() ||
@@ -2014,6 +2015,7 @@ class const SoloBot(
                   MayDoEffect() ||
                   SetBasePowerEffect() ||
                   AtEndOfTurnEffect() ||
+                  ExtraTurnEffect() ||
                   RevealHandEffect() ||
                   SwapBasePowerEffect() ||
                   ForbidEffect() ||
@@ -2230,7 +2232,20 @@ class const SoloBot(
           if (state.hasKeyword(attacker, .evasive, catalog)) {
             score += 2500;
           }
-          if (attackerDef.abilitiesFor(.whenAttacking).isNotEmpty) {
+          if (attackerDef
+              .abilitiesFor(.whenAttacking)
+              .any(
+                (ability) => switch (ability.watch) {
+                  null => true,
+                  final watch => _matchesFilter(
+                    state,
+                    seat,
+                    attacker,
+                    watch,
+                    sourceInstanceId: attacker.instanceId,
+                  ),
+                },
+              )) {
             score += 3500;
           }
           if (opp.life.length == 1) {
@@ -2496,6 +2511,7 @@ class const SoloBot(
             MayDoEffect() ||
             SetBasePowerEffect() ||
             AtEndOfTurnEffect() ||
+            ExtraTurnEffect() ||
             RevealHandEffect() ||
             SwapBasePowerEffect() ||
             WithTargetEffect() ||

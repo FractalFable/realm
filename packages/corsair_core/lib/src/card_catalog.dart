@@ -416,6 +416,16 @@ class CardDefinition {
   /// Returns whether this card has [keyword].
   bool hasKeyword(CardKeyword keyword) => keywords.contains(keyword);
 
+  /// Whether any ability on this card matches [trigger].
+  bool hasAbilityFor(AbilityTrigger trigger) {
+    for (final ability in abilities) {
+      if (ability.trigger == trigger || ability.orTrigger == trigger) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// Returns all abilities on this card matching [trigger].
   List<CardAbility> abilitiesFor(AbilityTrigger trigger) => [
     for (final ability in abilities)
