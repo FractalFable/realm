@@ -103,7 +103,7 @@ void main() {
     );
     refused(
       'an unknown choice',
-      'must be one of losesAtOnce, losesOnDraw, nothing',
+      'must be one of losesAtOnce, losesOnDraw, losesAtEndOfTurn, wins, nothing',
       (json) => _in(json, ['deck'])['empty'] = 'explodes',
     );
     refused(

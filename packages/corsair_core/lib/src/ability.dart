@@ -693,6 +693,14 @@ sealed class EffectStep {
         ),
         'alsoNamed' => AlsoNamedEffect(_optStringList(json, 'names')),
         'anyNumberInDeck' => const AnyNumberInDeckEffect(),
+        'deckLimit' => DeckLimitEffect(
+          TargetFilter.fromJson(_reqMap(json, 'filter')),
+          without: _optBool(json, 'without'),
+        ),
+        'energyDeck' => EnergyDeckEffect(_reqInt(json, 'size')),
+        'emptyDeck' => EmptyDeckEffect(
+          EmptyDeck.fromName(_reqString(json, 'rule')),
+        ),
         'atEndOfTurn' => AtEndOfTurnEffect([
           for (final raw in _reqList(json, 'effects'))
             EffectStep.fromJson(_asMap(raw, 'effects')),
@@ -1244,6 +1252,29 @@ final class const SetBasePowerEffect({
   };
 }
 
+/// What an empty deck means for its player.
+enum EmptyDeck {
+  /// They lose as soon as the last card is gone.
+  losesAtOnce,
+
+  /// They lose when they have to draw and cannot.
+  losesOnDraw,
+
+  /// They lose if it is empty at the end of any turn.
+  losesAtEndOfTurn,
+
+  /// They win as soon as the last card is gone.
+  wins,
+
+  /// Nothing.
+  nothing;
+
+  /// Parses an [EmptyDeck] from its wire [name].
+  static EmptyDeck fromName(String name) =>
+      values.asNameMap()[name] ??
+      (throw ArgumentError.value(name, 'rule', 'Unknown EmptyDeck.'));
+}
+
 /// What a [ForbidEffect] is about.
 enum Forbidden { play, block }
 
@@ -1273,7 +1304,8 @@ final class const ForbidEffect(
 /// Gives the card more [names], everywhere and always. For an ability that is
 /// always on.
 @immutable
-final class const AlsoNamedEffect(final List<String> names) extends EffectStep {
+final class const AlsoNamedEffect(final List<String> names)
+    extends CardRuleEffect {
   @override
   Map<String, Object?> toJson() => {'kind': 'alsoNamed', 'names': names};
 }
@@ -1281,9 +1313,42 @@ final class const AlsoNamedEffect(final List<String> names) extends EffectStep {
 /// Lets a deck have as many copies of the card as fit. For an ability that is
 /// always on.
 @immutable
-final class const AnyNumberInDeckEffect() extends EffectStep {
+final class const AnyNumberInDeckEffect() extends CardRuleEffect {
   @override
   Map<String, Object?> toJson() => {'kind': 'anyNumberInDeck'};
+}
+
+/// Something that is true of a card, or of the deck of a Leader, at all times.
+/// For an ability that is always on, without conditions.
+sealed class const CardRuleEffect() extends EffectStep;
+
+/// Lets the deck of a Leader have only cards that match [filter] as they are
+/// printed, or only others if [without].
+@immutable
+final class const DeckLimitEffect(
+  final TargetFilter filter, {
+  final bool without = false,
+}) extends CardRuleEffect {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'deckLimit',
+    'filter': filter.toJson(),
+    if (without) 'without': true,
+  };
+}
+
+/// Gives the player of a Leader [size] Energy cards for the whole match.
+@immutable
+final class const EnergyDeckEffect(final int size) extends CardRuleEffect {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'energyDeck', 'size': size};
+}
+
+/// What an empty deck means for the player of a Leader.
+@immutable
+final class const EmptyDeckEffect(final EmptyDeck rule) extends CardRuleEffect {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'emptyDeck', 'rule': rule.name};
 }
 
 /// Does [effects] at the end of this turn, after the abilities for that time.

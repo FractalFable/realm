@@ -84,6 +84,7 @@ enum DeckIssueCode {
   wrongMainDeckSize,
   leaderInMainDeck,
   colorMismatch,
+  notAllowedByLeader,
   copyLimitExceeded,
   bannedCard,
   nonPositiveCount,
@@ -331,6 +332,17 @@ List<DeckValidationIssue> validateDeck(
           cardId: card.id,
           message:
               '"${card.id}" color(s) do not match ${words.leader} "${leader.id}".',
+        ),
+      );
+    }
+    if (leader != null && !leader.allowsInDeck(card)) {
+      issues.add(
+        DeckValidationIssue(
+          code: .notAllowedByLeader,
+          cardId: card.id,
+          message:
+              '${words.leader} "${leader.id}" does not allow "${card.id}" in '
+              'its deck.',
         ),
       );
     }

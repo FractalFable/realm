@@ -83,6 +83,7 @@ class const MatchTerms({
 const _onlyForFullDecks = {
   DeckIssueCode.wrongMainDeckSize,
   DeckIssueCode.colorMismatch,
+  DeckIssueCode.notAllowedByLeader,
   DeckIssueCode.copyLimitExceeded,
   DeckIssueCode.bannedCard,
 };

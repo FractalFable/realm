@@ -96,6 +96,62 @@ void main() {
       expect(blue(), before);
     });
 
+    test('takes only cards that the Leader allows', () async {
+      CardDefinition card(String id, CardType type, [String? trait]) =>
+          CardDefinition(
+            id: id,
+            name: id,
+            type: type,
+            colors: const {.red},
+            power: 3000,
+            life: type == .leader ? 4 : null,
+            cost: type == .leader ? null : 1,
+            traits: [?trait],
+            abilities: [
+              if (type == .leader)
+                const CardAbility(
+                  id: 'rules',
+                  trigger: .continuous,
+                  effects: [
+                    DeckLimitEffect(
+                      TargetFilter(
+                        owner: .self,
+                        zone: .deckTop,
+                        requiredTrait: 'Mill',
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          );
+      final cards = CardCatalog.fromManifest(
+        CardPackManifest(
+          packId: 'x',
+          name: 'x',
+          version: '1',
+          cards: [
+            card('PURIST', .leader),
+            card('MILLER', .character, 'Mill'),
+            card('STRAY', .character),
+          ],
+        ),
+      );
+      final cubit = DeckBuilderCubit(
+        repository: FakeDeckRepository(catalog: cards, initialDecks: const []),
+        catalog: cards,
+      );
+      addTearDown(cubit.close);
+      await cubit.load();
+      cubit.setLeader('PURIST');
+      DeckBuilderReady ready() => cubit.state as DeckBuilderReady;
+      expect(ready().filteredPool(cards).map((c) => c.id), ['MILLER']);
+      cubit.addCard('STRAY');
+      expect(ready().totalMainDeckCards, 0);
+      expect(ready().statusMessage, 'PURIST does not allow STRAY in its deck.');
+      cubit.addCard('MILLER');
+      expect(ready().totalMainDeckCards, 1);
+    });
+
     test('a new deck starts as one of its starter decks', () {
       expect(newDeckChoices(lanterns).map((d) => d.id), ['lights', 'shades']);
       expect(newDeckChoices(buildDefaultCorsairCatalog()).map((d) => d.id), [

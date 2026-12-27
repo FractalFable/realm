@@ -947,7 +947,7 @@ class VoyageEngine {
           .fold(0, (sum, treasure) => sum + treasure.extraCards)
           .clamp(0, max(0, min(5, room))),
       extraEnergy: min(
-        base.rules.maxEnergy,
+        base.energyOf(leader),
         treasures.fold(0, (sum, treasure) => sum + treasure.extraEnergy),
       ),
     );

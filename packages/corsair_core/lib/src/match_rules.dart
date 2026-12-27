@@ -403,36 +403,14 @@ extension MatchRules on MatchView {
       return false;
     }
     final def = catalog.require(card.cardId);
-    if (filter.cardTypes.isNotEmpty && !filter.cardTypes.contains(def.type) ||
-        filter.requiredColor != null &&
-            !def.colors.contains(filter.requiredColor) ||
-        filter.requiredTrait != null &&
-            !def.traits.contains(filter.requiredTrait) ||
-        filter.anyTraits.isNotEmpty &&
-            !def.traits.any(filter.anyTraits.contains) ||
-        filter.names.isNotEmpty && !def.names.any(filter.names.contains) ||
-        filter.excludedNames.isNotEmpty &&
-            def.names.any(filter.excludedNames.contains) ||
-        filter.requiredAttribute != null &&
-            !def.attributes.contains(filter.requiredAttribute) ||
-        filter.hasLifeTrigger != null &&
-            def.hasLifeTrigger != filter.hasLifeTrigger ||
-        filter.withoutEffect && def.hasEffect ||
-        filter.multicolored && def.colors.length < 2) {
+    if (!def.fits(filter)) {
       return false;
     }
-    if (filter.traitContains case final text?
-        when !def.traits.any((trait) => trait.contains(text))) {
-      return false;
-    }
-    bool within(int? value, int? min, int? max) =>
-        min == null && max == null || value != null && _within(value, min, max);
-    if (!within(def.cost, filter.minBaseCost, filter.maxBaseCost) ||
-        !within(
-          _basePower(card, catalog, continuous),
-          filter.minBasePower,
-          filter.maxBasePower,
-        )) {
+    final power = _basePower(card, catalog, continuous);
+    if (filter.minBasePower != null &&
+            (power == null || power < filter.minBasePower!) ||
+        filter.maxBasePower != null &&
+            (power == null || power > filter.maxBasePower!)) {
       return false;
     }
     if (filter.requiredKeyword case final keyword?

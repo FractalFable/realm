@@ -36,9 +36,7 @@ class DeckForge {
   /// The cards of [pool] that a deck with [leader] may have.
   List<CardDefinition> cardsFor(CardDefinition leader) => [
     for (final card in pool)
-      if (!catalog.rules.leaderColors ||
-          card.colors.every(leader.colors.contains))
-        card,
+      if (catalog.allowsInDeck(card, leader)) card,
   ];
 
   /// A deck of [size] cards for [leader], with up to [copies] of each. Without

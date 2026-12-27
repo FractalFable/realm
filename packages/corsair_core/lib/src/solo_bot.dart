@@ -613,8 +613,7 @@ class const SoloBot(
       MayDoEffect() ||
       AtEndOfTurnEffect() ||
       ForbidEffect() ||
-      AlsoNamedEffect() ||
-      AnyNumberInDeckEffect() ||
+      CardRuleEffect() ||
       RecoverLifeFromDeckEffect() => false,
     };
 
@@ -1661,8 +1660,7 @@ class const SoloBot(
                   SetBasePowerEffect() ||
                   AtEndOfTurnEffect() ||
                   ForbidEffect() ||
-                  AlsoNamedEffect() ||
-                  AnyNumberInDeckEffect() ||
+                  CardRuleEffect() ||
                   RevealFromHandEffect() ||
                   ReturnEnergyEffect():
                 break;
@@ -2087,7 +2085,7 @@ class const SoloBot(
           if (filter.owner != .self) {
             anyBeneficial = true;
           }
-        case AlsoNamedEffect() || AnyNumberInDeckEffect():
+        case CardRuleEffect():
           break;
         case RestEnergyCardsEffect(:final owner):
           if (owner == .opponent && opp.activeEnergy > 0) {
