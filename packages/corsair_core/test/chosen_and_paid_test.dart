@@ -363,6 +363,25 @@ void main() {
       ], containsAll(['plain', 'giant']));
     });
 
+    test('a card that was played again is not the chosen one', () {
+      final chosen = _choose(
+        _use(_state(['PAIR', 'SUMMONER'], theirs: ['PLAIN']), 'pair'),
+        ['plain'],
+      );
+      expect(chosen.atEndOfTurn, hasLength(1));
+      List<String> left(GameState state) => [
+        for (final c in _do(state, const EndMainPhaseAction()).p2.characters)
+          c.instanceId,
+      ];
+      expect(left(chosen), isEmpty);
+      final again = chosen.copyWith(
+        atEndOfTurn: [
+          for (final t in chosen.atEndOfTurn) t.withoutCard('plain'),
+        ],
+      );
+      expect(left(again), ['plain']);
+    });
+
     test('a card that an effect plays can get more', () {
       final state = _state(['SUMMONER'], hand: ['GIANT', 'PLAIN']);
       final next = _choose(_use(state, 'summoner'), ['h_giant']);
@@ -503,6 +522,30 @@ void main() {
       throwsArgumentError,
       reason: '$effects $costs',
     );
+    for (final per in [
+      {'of': 'trash', 'every': 0},
+      {'filter': _at('hand', 'opponent')},
+    ]) {
+      refuses([
+        {
+          'kind': 'modifyCost',
+          'target': _at('character', 'opponent'),
+          'delta': -1,
+          'duration': 'thisTurn',
+          'per': per,
+        },
+      ]);
+    }
+    refuses(_draw, [
+      {'kind': 'trashFromHand', 'count': 0, 'orMore': true},
+    ]);
+    refuses([
+      {
+        'kind': 'payOrMore',
+        'cost': {'kind': 'restSelf'},
+        'maxTargets': 1,
+      },
+    ]);
     // Nothing was chosen or paid before.
     refuses([
       {'kind': 'koTarget', 'target': _chosen('opponent')},

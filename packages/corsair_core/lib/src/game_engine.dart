@@ -3968,6 +3968,9 @@ class const GameEngine(final CardCatalog catalog) {
             );
           }
           if (candidates.isEmpty) {
+            if (step is PayOrMoreEffect) {
+              return resolve(withPaid(remaining, 0));
+            }
             continue;
           }
           List<String>? byChance;
@@ -5140,13 +5143,10 @@ class const GameEngine(final CardCatalog catalog) {
     CardInstance card, {
     required TargetZone from,
   }) {
-    // What it put off before it left was about the card that it was then.
+    // What was put off before it left was about the card that it was then.
     List<PendingTrigger> detached(List<PendingTrigger> triggers) => [
       for (final t in triggers)
-        if (t.delayed && t.sourceInstanceId == card.instanceId)
-          t.withoutSource
-        else
-          t,
+        if (t.delayed) t.withoutCard(card.instanceId) else t,
     ];
     var next = state.copyWith(
       atEndOfTurn: detached(state.atEndOfTurn),

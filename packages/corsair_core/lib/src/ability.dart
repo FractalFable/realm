@@ -1103,10 +1103,12 @@ sealed class EffectStep {
               EffectStep.fromJson(_asMap(raw, 'effects')),
           ],
         ),
-        'payOrMore' => PayOrMoreEffect(
-          AbilityCost.fromJson(_reqMap(json, 'cost')) as CardsCost,
-          maxTargets: _reqInt(json, 'maxTargets'),
-        ),
+        'payOrMore' => PayOrMoreEffect(switch (AbilityCost.fromJson(
+          _reqMap(json, 'cost'),
+        )) {
+          final CardsCost cost => cost,
+          _ => throw ArgumentError.value(json, 'cost', 'Must be of cards.'),
+        }, maxTargets: _reqInt(json, 'maxTargets')),
         'setEnergyActive' => SetEnergyActiveEffect(_reqInt(json, 'count')),
         'conditional' => ConditionalEffect(
           conditions: [
@@ -1442,18 +1444,19 @@ String? bindingProblem(Map<String, Object?> json) {
       counts && (paying.isEmpty || paying.single == 'returnEnergy')) {
     return 'needs one cost with "orMore" that "paid" can count, and no other.';
   }
-  return _mentionsChosen(json)
+  return mentionsChosen(json)
       ? 'says "chosen" outside of "withTarget" and "then".'
       : null;
 }
 
-bool _mentionsChosen(Object? json) => switch (json) {
+/// Whether [json], a step, has a filter with [TargetFilter.chosen].
+bool mentionsChosen(Object? json) => switch (json) {
   final Map<String, Object?> map =>
     map['chosen'] == true ||
         map.entries.any(
-          (e) => !_choosesAgain(map, e.key) && _mentionsChosen(e.value),
+          (e) => !_choosesAgain(map, e.key) && mentionsChosen(e.value),
         ),
-  final List<Object?> list => list.any(_mentionsChosen),
+  final List<Object?> list => list.any(mentionsChosen),
   _ => false,
 };
 
@@ -1471,6 +1474,35 @@ List<EffectStep> withChosen(List<EffectStep> steps, List<String> ids) =>
             isInner: _choosesAgain,
           ),
       ];
+
+/// [steps] without the card [id], which is no longer the one that was chosen.
+List<EffectStep> withoutChosen(List<EffectStep> steps, String id) => [
+  for (final step in steps)
+    if (_hasChosen(step.toJson(), id))
+      _rewritten(
+        step,
+        (json) => switch (json['chosenIds']) {
+          final List<Object?> ids => {
+            ...json,
+            'chosenIds': [
+              for (final other in ids)
+                if (other != id) other,
+            ],
+          },
+          _ => json,
+        },
+      )
+    else
+      step,
+];
+
+bool _hasChosen(Object? json, String id) => switch (json) {
+  final Map<String, Object?> map =>
+    ((map['chosenIds'] as List<Object?>?)?.contains(id) ?? false) ||
+        map.values.any((value) => _hasChosen(value, id)),
+  final List<Object?> list => list.any((item) => _hasChosen(item, id)),
+  _ => false,
+};
 
 /// [steps] once a cost was paid with [count] cards.
 List<EffectStep> withPaid(List<EffectStep> steps, int count) => [

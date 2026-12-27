@@ -139,6 +139,10 @@ Iterable<LearningIdea> _ideasOfEffect(EffectStep effect) => switch (effect) {
   WithTargetEffect(unfolded: final effects) ||
   RevealTopDeckEffect(:final effects) ||
   AtEndOfTurnEffect(:final effects) => effects.expand(_ideasOfEffect),
+  PlayCardEffect(:final then) => [
+    ?_ideaOfEffect(effect),
+    ...then.expand(_ideasOfEffect),
+  ],
   _ => [?_ideaOfEffect(effect)],
 };
 

@@ -447,6 +447,14 @@ class const SoloBot(
           def,
           unfolded,
         ),
+        PlayCardEffect(:final then) when then.isNotEmpty => [
+          step,
+          ..._stepsNow(state, seat, sourceInstanceId, def, [
+            // What the new card itself gets matters less than having it.
+            for (final more in then)
+              if (!mentionsChosen(more.toJson())) more,
+          ]),
+        ],
         MayDoEffect(:final effects, :final ifDone) => _stepsNow(
           state,
           seat,

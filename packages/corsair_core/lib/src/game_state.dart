@@ -875,13 +875,13 @@ class PendingTrigger {
   final bool delayed;
 
   /// This without a card that it could be about.
-  PendingTrigger get withoutSource => PendingTrigger(
+  PendingTrigger withoutCard(String id) => PendingTrigger(
     controller: controller,
-    sourceInstanceId: '',
+    sourceInstanceId: sourceInstanceId == id ? '' : sourceInstanceId,
     sourceCardId: sourceCardId,
     abilityId: abilityId,
     trigger: trigger,
-    effects: effects,
+    effects: withoutChosen(effects, id),
     delayed: delayed,
   );
 

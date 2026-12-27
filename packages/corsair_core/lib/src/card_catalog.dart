@@ -497,6 +497,16 @@ class CardDefinition {
       )) {
         refuse('cannot have "orMore" with that cost.');
       }
+      if (ability.costs.any(
+        (c) => switch (c) {
+          RestEnergyCost(:final amount, orMore: true) => amount < 1,
+          TrashFromHandCost(:final count, orMore: true) => count < 1,
+          CardsCost(:final count, orMore: true) => count < 1,
+          _ => false,
+        },
+      )) {
+        refuse('cannot pay "orMore" than nothing.');
+      }
       if (ability.costs.whereType<ReturnEnergyCost>().length > 1) {
         refuse('has two costs that return Energy.');
       }
@@ -722,9 +732,12 @@ class CardDefinition {
       BottomDeckEffect(:final target)
           when !only(target, const {.character, .leaderOrCharacter}) =>
         'can only do that to Characters; use moveCards for other cards.',
-      ModifyPowerEffect(per: Per(:final every)) when every < 1 =>
-        'counts something "per" less than one.',
-      ModifyPowerEffect(per: Per(:final filter?))
+      ModifyPowerEffect(per: Per(:final every)) ||
+      ModifyCostEffect(
+        per: Per(:final every),
+      ) when every < 1 => 'counts something "per" less than one.',
+      ModifyPowerEffect(per: Per(:final filter?)) ||
+      ModifyCostEffect(per: Per(:final filter?))
           when filter.zones.any(
             (z) => z == .hand || z == .life || z == .deckTop,
           ) =>
