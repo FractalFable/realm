@@ -1,0 +1,252 @@
+import 'dart:async';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+import '../cubit/voyage_cubit.dart';
+import '../cubit/voyage_state.dart';
+import 'voyage_card_picker.dart';
+import 'voyage_fight_view.dart';
+import 'voyage_map_view.dart';
+import 'voyage_parts.dart';
+import 'voyage_start_view.dart';
+import 'voyage_stop_views.dart';
+
+/// A voyage: the choice of a Leader, the map, and every stop on the way. The
+/// fights themselves happen on the table of the app.
+class VoyageScreen extends StatelessWidget {
+  /// Creates a [VoyageScreen].
+  const VoyageScreen({
+    required this.cardBuilder,
+    required this.onFight,
+    super.key,
+    this.unfinishedFight,
+  });
+
+  /// Draws a card.
+  final VoyageCardBuilder cardBuilder;
+
+  /// Opens the table for a fight.
+  final void Function(VoyageFight fight) onFight;
+
+  /// The ID of the fight that the player has left in the middle, if any.
+  final String? unfinishedFight;
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<VoyageCubit, VoyageState>(
+    builder: (context, state) {
+      final cubit = context.read<VoyageCubit>();
+      return switch (state) {
+        VoyageUnavailable() => const Center(
+          child: Padding(
+            padding: .all(24),
+            child: Text(
+              'These cards have no Leader that a voyage could start with.',
+              key: ValueKey('corsair_voyage_unavailable'),
+              textAlign: .center,
+            ),
+          ),
+        ),
+        final VoyageChoosing state => _Scroll(
+          name: 'start',
+          child: VoyageStartView(
+            cubit: cubit,
+            state: state,
+            cardBuilder: cardBuilder,
+          ),
+        ),
+        VoyageUnderway(:final run, :final isSaved) => Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            _Status(cubit: cubit, run: run, cardBuilder: cardBuilder),
+            if (!isSaved)
+              const Padding(
+                padding: .fromLTRB(16, 8, 16, 0),
+                child: RealmTag(
+                  key: ValueKey('corsair_voyage_not_saved'),
+                  tone: .bad,
+                  icon: Icon(RealmIcons.warning),
+                  child: Text(
+                    'This device has no room to keep your voyage. It is lost '
+                    'when you close the page.',
+                  ),
+                ),
+              ),
+            Expanded(
+              child: _Scroll(
+                name: '${run.sea}/${run.row}/${run.stop.runtimeType}',
+                child: _stop(cubit, run),
+              ),
+            ),
+          ],
+        ),
+      };
+    },
+  );
+
+  Widget _stop(VoyageCubit cubit, VoyageRun run) => switch (run.stop) {
+    OnMap() => VoyageMapView(
+      map: cubit.engine.mapOf(run),
+      run: run,
+      onSail: (column) => cubit.act((run) => cubit.engine.sail(run, column)),
+    ),
+    BeforeFight() => VoyageFightView(
+      // A kept fight is always one of this map: see VoyageEngine.repaired.
+      fight: cubit.fight!,
+      run: run,
+      isOpen: cubit.fight!.id == unfinishedFight,
+      cardBuilder: cardBuilder,
+      onFight: onFight,
+    ),
+    final AtReward reward => VoyageRewardView(
+      cubit: cubit,
+      run: run,
+      cardBuilder: cardBuilder,
+      reward: reward,
+    ),
+    final AtMarket market => VoyageMarketView(
+      cubit: cubit,
+      run: run,
+      cardBuilder: cardBuilder,
+      market: market,
+    ),
+    AtHarbor() => VoyageHarborView(
+      cubit: cubit,
+      run: run,
+      cardBuilder: cardBuilder,
+    ),
+    AtEncounter(:final id) => VoyageEncounterView(
+      cubit: cubit,
+      run: run,
+      cardBuilder: cardBuilder,
+      encounter: cubit.engine.encounter(id),
+    ),
+    AfterEncounter(:final news) => VoyageNewsView(
+      cubit: cubit,
+      run: run,
+      cardBuilder: cardBuilder,
+      news: news,
+    ),
+    VoyageOver(:final hasWon) => VoyageOverView(
+      cubit: cubit,
+      run: run,
+      cardBuilder: cardBuilder,
+      hasWon: hasWon,
+    ),
+  };
+}
+
+/// Starts at the top again for every stop.
+class _Scroll extends StatelessWidget {
+  const _Scroll({required this.name, required this.child});
+
+  final String name;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    key: ValueKey('corsair_voyage_$name'),
+    padding: const .all(16),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// The lives, the gold, and the way to the deck, above every stop.
+class _Status extends StatelessWidget {
+  const _Status({
+    required this.cubit,
+    required this.run,
+    required this.cardBuilder,
+  });
+
+  final VoyageCubit cubit;
+  final VoyageRun run;
+  final VoyageCardBuilder cardBuilder;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: context.colors.line)),
+    ),
+    child: Padding(
+      padding: const .fromLTRB(16, 4, 8, 4),
+      child: Wrap(
+        alignment: .spaceBetween,
+        crossAxisAlignment: .center,
+        spacing: 12,
+        children: [
+          Row(
+            mainAxisSize: .min,
+            spacing: 16,
+            children: [
+              Semantics(
+                container: true,
+                label: '${run.lives} of $maxVoyageLives lives',
+                child: Row(
+                  mainAxisSize: .min,
+                  children: [
+                    for (var life = 1; life <= maxVoyageLives; life++)
+                      Icon(
+                        life <= run.lives
+                            ? RealmIcons.heart
+                            : RealmIcons.heartBreak,
+                        size: 22,
+                        color: life <= run.lives
+                            ? context.colors.danger
+                            : context.colors.lineStrong,
+                      ),
+                  ],
+                ),
+              ),
+              Semantics(
+                container: true,
+                label: '${run.gold} gold',
+                excludeSemantics: true,
+                child: Row(
+                  mainAxisSize: .min,
+                  spacing: 4,
+                  children: [
+                    Icon(
+                      RealmIcons.coins,
+                      size: 22,
+                      color: context.colors.ember,
+                    ),
+                    Text(
+                      '${run.gold}',
+                      key: const ValueKey('corsair_voyage_gold'),
+                      style: context.texts.label,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          VoyageButton(
+            name: 'corsair_voyage_deck',
+            label: 'Deck (${run.deckSize})',
+            icon: RealmIcons.cards,
+            kind: RealmButton.quiet,
+            onPressed: () => unawaited(
+              showVoyageDeck(
+                context,
+                engine: cubit.engine,
+                run: run,
+                cardBuilder: cardBuilder,
+                onGiveUp: run.stop is VoyageOver
+                    ? null
+                    : () => cubit.act(cubit.engine.giveUp),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
