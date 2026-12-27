@@ -24,13 +24,19 @@ class const ModeMatch({
   required final String opponentName,
   required final BotDifficulty difficulty,
   required final MatchTerms terms,
+
+  /// Decides the deal, or `null` for a new one each time.
+  final int? seed,
 });
 
 /// How long each step of the bot is shown, in every solo match.
 const Duration opponentStepInterval = Duration(milliseconds: 900);
 
 /// The slots of all solo modes. Their matches go when the player signs out.
-const List<String> modeSlots = [learningSlot];
+const List<String> modeSlots = [voyageSlot, learningSlot];
+
+/// The slot of voyages.
+const String voyageSlot = 'voyage';
 
 /// The slot of the learning path.
 const String learningSlot = 'learning';
@@ -150,7 +156,7 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
       playerDeck: _match.deck,
       botDeck: _match.opponentDeck,
       difficulty: _match.difficulty,
-      seed: newMatchSeed(),
+      seed: _match.seed ?? newMatchSeed(),
       playerHandle: widget.playerHandle,
       botHandle: _match.opponentName,
       terms: _match.terms,

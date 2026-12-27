@@ -1,0 +1,172 @@
+import 'dart:async';
+
+import 'package:corsair/src/corsair_app.dart';
+import 'package:corsair_catalog/corsair_catalog.dart';
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_voyage/corsair_voyage.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
+
+void main() {
+  late MemoryAppStorage storage;
+
+  setUp(() => storage = MemoryAppStorage());
+
+  Finder byName(String name) => find.byKey(ValueKey(name));
+
+  Future<void> tap(WidgetTester tester, String name) async {
+    await tester.ensureVisible(byName(name));
+    await tester.pumpAndSettle();
+    await tester.tap(byName(name));
+    await tester.pumpAndSettle();
+  }
+
+  /// Opens the app as if the page was loaded, with what the device kept.
+  Future<void> open(WidgetTester tester, {String? at}) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      CorsairApp(
+        key: UniqueKey(),
+        dependencies: CorsairDependencies.offline(storage: storage),
+        initialLocation: at,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  VoyageRun run() => VoyageStore(storage).load()!;
+
+  TableCubit table(WidgetTester tester) =>
+      tester.element(find.byType(GameTableScreen)).read<TableCubit>();
+
+  testWidgets('from the lobby to a fight with a deck and cards of its own', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, 'corsair_mode_voyage_button');
+    await tap(tester, 'corsair_voyage_start_0');
+    await tap(tester, 'corsair_voyage_place_0_0');
+    await tap(tester, 'corsair_voyage_fight');
+
+    final active = table(tester).state as TableActive;
+    final board = active.bottomBoard;
+    expect(
+      board.deckCount + board.handCount + board.lifeCount,
+      voyageStartSize,
+    );
+    // The first opponent is hurt already: its Leader is a card of this fight.
+    expect(active.projectedState.p2.leader.cardId, endsWith('+LESS.2'));
+
+    // Leaving is not losing, and the same fight goes on after a reload.
+    await tap(tester, 'corsair_back');
+    expect(find.text('Continue Fight'), findsOneWidget);
+    expect(run().lives, 3);
+    await open(tester, at: CorsairRoutes.voyageFight);
+    expect(
+      (table(tester).state as TableActive).projectedState.matchId,
+      active.projectedState.matchId,
+    );
+
+    await table(tester).concede();
+    await tester.pumpAndSettle();
+    expect(run().lives, 2);
+    await tap(tester, 'corsair_back');
+    expect(find.text('You have lost to them 1 time'), findsOneWidget);
+    expect(find.text('Continue Fight'), findsNothing);
+  });
+
+  testWidgets('a fight that is won brings gold and cards', (tester) async {
+    final engine = VoyageEngine(buildDefaultCorsairCatalog());
+    final leader = engine.startLeaders(5).first;
+    final before = engine.sail(engine.start(seed: 5, leaderId: leader.id), 0);
+    VoyageStore(storage).save(before);
+    final fight = engine.fight(before)!;
+    await open(tester, at: CorsairRoutes.voyage);
+    await tap(tester, 'corsair_voyage_fight');
+
+    // The best bot plays for the player. The deal follows from the voyage.
+    final bot = SoloBot(fight.catalog, difficulty: .tactical);
+    for (var i = 0; i < 400; i++) {
+      final kept = LocalMatchStore(storage, slot: 'voyage').load(.soloBot);
+      if (kept == null) {
+        break;
+      }
+      final EngineOk(value: now) = replayToStep(
+        fight.catalog,
+        kept.record,
+        kept.record.actions.length,
+      ) as EngineOk<GameState>;
+      await table(tester).submitAction(bot.chooseAction(now, .p1));
+      await tester.pumpAndSettle();
+    }
+    final end = table(tester).localOutcome!;
+    expect(end.projectedState.winner, PlayerSeat.p1);
+    final after = run();
+    expect(after.wins, 1);
+    expect(after.gold, before.gold + 20 + 3 * end.bottomBoard.lifeCount);
+
+    await tap(tester, 'corsair_back');
+    expect(find.text('You have won!'), findsOneWidget);
+    final card = (after.stop as AtReward).cards.first;
+    await tap(tester, 'corsair_voyage_take_$card');
+    expect(run().deckSize, voyageStartSize + copiesPerOffer);
+  });
+
+  testWidgets('a fight counts even if other cards came in the meantime', (
+    tester,
+  ) async {
+    final engine = VoyageEngine(buildDefaultCorsairCatalog());
+    final leader = engine.startLeaders(5).first;
+    VoyageStore(storage)
+        .save(engine.sail(engine.start(seed: 5, leaderId: leader.id), 0));
+    // Without this Leader, the voyage cannot go on.
+    final starter = buildStarterPackManifest();
+    final otherCards = CardCatalog.fromManifest(
+      CardPackManifest(
+        packId: 'own',
+        name: 'Own cards',
+        version: starter.version,
+        cards: [...starter.cards.where((card) => card.id != leader.id)],
+      ),
+    );
+    final arrival = Completer<CardCatalog>();
+    final offline = CorsairDependencies.offline(storage: storage);
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: CorsairDependencies(
+          storage: storage,
+          catalogRepository: FakeCatalogRepository(
+            onLoadInitial: () => arrival.future,
+          ),
+          deckRepository: offline.deckRepository,
+          lobbyRepository: offline.lobbyRepository,
+          authRepository: offline.authRepository,
+          cardListRepository: offline.cardListRepository,
+        ),
+        initialLocation: CorsairRoutes.voyage,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'corsair_voyage_fight');
+    arrival.complete(otherCards);
+    await tester.pumpAndSettle();
+    await table(tester).concede();
+    await tester.pumpAndSettle();
+    expect(run().lives, 2);
+    await tap(tester, 'corsair_back');
+    expect(byName('corsair_voyage_start_0'), findsOneWidget);
+  });
+
+  testWidgets('without a fight, its address leads to the voyage', (
+    tester,
+  ) async {
+    await open(tester, at: CorsairRoutes.voyageFight);
+    expect(byName('corsair_voyage_start_0'), findsOneWidget);
+  });
+}
