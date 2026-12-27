@@ -1387,7 +1387,7 @@ class const GameEngine(final CardCatalog catalog) {
   bool _waitsForPlayer(GameState state, RulesPhase phase) {
     final battle = state.battle;
     if (battle == null || !phase.actions.contains(RulesAction.block)) {
-      return phase.actions.isNotEmpty;
+      return phase.actions.isNotEmpty && !state.turnEnding;
     }
     return !battle.blockerUsed &&
         _eligibleBlockers(
@@ -1452,11 +1452,24 @@ class const GameEngine(final CardCatalog catalog) {
             state.findInPlay(battle.targetInstanceId) == null)) {
       return _cleanupBattle(state);
     }
-    final to = _exitOf(state);
+    final to = state.turnEnding ? finishPhase : _exitOf(state);
     if (to != finishPhase) {
       return _enterPhase(state, to);
     }
-    return battle == null ? _finishTurn(state) : _cleanupBattle(state);
+    if (battle == null && state.atEndOfTurn.isNotEmpty) {
+      final active = state.activePlayer;
+      return state.copyWith(
+        atEndOfTurn: const [],
+        turnEnding: true,
+        pendingTriggers: [
+          ...state.atEndOfTurn.where((t) => t.controller == active),
+          ...state.atEndOfTurn.where((t) => t.controller != active),
+        ],
+      );
+    }
+    return battle == null
+        ? _finishTurn(state.copyWith(turnEnding: false))
+        : _cleanupBattle(state);
   }
 
   GameState _runStep(GameState state, RulesStep step) {
@@ -2736,7 +2749,9 @@ class const GameEngine(final CardCatalog catalog) {
       for (final id in _candidates(state, actor, step, source.instanceId))
         // A card that leaves play to pay cannot be what the ability keeps there.
         if ((!usesSelf || id != source.instanceId) &&
-            (id != saves || step is RestTargetEffect))
+            (id != saves ||
+                step is RestTargetEffect ||
+                step is ModifyPowerEffect))
           id,
     ];
   }
@@ -3165,6 +3180,31 @@ class const GameEngine(final CardCatalog catalog) {
             all ? life : count,
             faceUp: faceUp,
           );
+        case ModifyPowerEffect(:final per?):
+          final times = next.timesOf(
+            controller,
+            per,
+            catalog,
+            sourceInstanceId: sourceInstanceId,
+          );
+          if (times > 0) {
+            return resolve([step.counted(times), ...remaining]);
+          }
+        case AtEndOfTurnEffect(:final effects):
+          next = next.copyWith(
+            atEndOfTurn: [
+              ...next.atEndOfTurn,
+              PendingTrigger(
+                controller: controller,
+                sourceInstanceId: sourceInstanceId,
+                sourceCardId: _cardIdOf(next, sourceInstanceId),
+                abilityId: abilityId,
+                trigger: .endOfTurn,
+                effects: effects,
+                delayed: true,
+              ),
+            ],
+          );
         case ChooseOneEffect(:final options, :final byOpponent):
           return ask({
             for (final option in options) option.label: option.effects,
@@ -3508,6 +3548,19 @@ class const GameEngine(final CardCatalog catalog) {
               ),
             ],
           );
+        case SetBasePowerEffect(:final power, :final duration):
+          next = next.copyWith(
+            powerModifiers: [
+              ...next.powerModifiers,
+              StatModifier(
+                targetInstanceId: targetId,
+                delta: power,
+                duration: duration,
+                sourceSeat: controller,
+                isBase: true,
+              ),
+            ],
+          );
         case ModifyCostEffect(:final delta, :final duration):
           next = next.copyWith(
             costModifiers: [
@@ -3593,6 +3646,7 @@ class const GameEngine(final CardCatalog catalog) {
         case MayDoEffect():
         case RevealTopDeckEffect():
         case ArrangeCardsEffect():
+        case AtEndOfTurnEffect():
           break;
       }
     }
@@ -3629,6 +3683,15 @@ class const GameEngine(final CardCatalog catalog) {
     final own = state.boardOf(controller);
     bool enough(int there, int wanted) => there >= (fully ? max(1, wanted) : 1);
     return switch (step) {
+      ModifyPowerEffect(:final per?)
+          when state.timesOf(
+                controller,
+                per,
+                catalog,
+                sourceInstanceId: sourceInstanceId,
+              ) ==
+              0 =>
+        false,
       MoveCardsEffect(:final target, :final maxTargets) when step.fromPile =>
         enough(switch (state.boardOf(
           target.owner == .self ? controller : controller.opponent,
@@ -3766,6 +3829,23 @@ class const GameEngine(final CardCatalog catalog) {
       .lifeTopOrBottom => board.copyWith(life: [moved, ...board.life]),
       .lifeBottom => board.copyWith(life: [...board.life, moved]),
     };
+  }
+
+  String _cardIdOf(GameState state, String instanceId) {
+    for (final board in [state.p1, state.p2]) {
+      for (final card in [
+        ...state.cardsInPlay(board.seat),
+        ...board.trash,
+        ...board.hand,
+        ...board.life,
+        ...board.deck,
+      ]) {
+        if (card.instanceId == instanceId) {
+          return card.cardId;
+        }
+      }
+    }
+    return state.boardOf(state.activePlayer).leader.cardId;
   }
 
   /// The owner of a card that was chosen for [target], if it is still there.
@@ -4206,9 +4286,21 @@ class const GameEngine(final CardCatalog catalog) {
     CardInstance card, {
     required TargetZone from,
   }) {
-    final next = _enqueueTriggers(
-      state,
-      _collectCardTriggers(state, controller, card, .onPlay),
+    // What it put off before it left was about the card that it was then.
+    List<PendingTrigger> detached(List<PendingTrigger> triggers) => [
+      for (final t in triggers)
+        if (t.delayed && t.sourceInstanceId == card.instanceId)
+          t.withoutSource
+        else
+          t,
+    ];
+    var next = state.copyWith(
+      atEndOfTurn: detached(state.atEndOfTurn),
+      pendingTriggers: detached(state.pendingTriggers),
+    );
+    next = _enqueueTriggers(
+      next,
+      _collectCardTriggers(next, controller, card, .onPlay),
     );
     return switch (catalog.require(card.cardId).type) {
       .character => _react(
@@ -4502,6 +4594,7 @@ class const GameEngine(final CardCatalog catalog) {
     var next = state;
     final inPlay = next.findInPlay(trigger.sourceInstanceId);
     final requiresInPlay =
+        !trigger.delayed &&
         trigger.trigger != .onKO &&
         trigger.trigger != .lifeTrigger &&
         trigger.trigger != .counter &&
@@ -4518,7 +4611,9 @@ class const GameEngine(final CardCatalog catalog) {
     if (requiresInPlay && source.attachedEnergy < trigger.energyRequired) {
       return next;
     }
-    if (inPlay != null && next.hasKeyword(source, .silenced, catalog)) {
+    if (inPlay != null &&
+        !trigger.delayed &&
+        next.hasKeyword(source, .silenced, catalog)) {
       return next;
     }
     if (trigger.oncePerTurn &&

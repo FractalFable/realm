@@ -435,6 +435,13 @@ sealed class AbilityCost {
           target: TargetFilter.fromJson(_reqMap(json, 'filter')),
           count: _reqInt(json, 'count'),
         ),
+        'modifyPower' => CardsCost(
+          kind: .modifyPower,
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+          count: _optInt(json, 'count') ?? 1,
+          delta: _reqInt(json, 'delta'),
+          duration: ModifierDuration.fromName(_reqString(json, 'duration')),
+        ),
         'trashSelf' => const TrashSelfCost(),
         'takeLife' => TakeLifeCost(
           _reqInt(json, 'count'),
@@ -510,7 +517,8 @@ enum CardsCostKind {
   moveCards,
   restCards,
   koCards,
-  revealFromHand;
+  revealFromHand,
+  modifyPower;
 
   /// Parses a [CardsCostKind] from its wire [name].
   static CardsCostKind fromName(String name) => values.byName(name);
@@ -526,6 +534,10 @@ final class const CardsCost({
 
   /// Where [CardsCostKind.moveCards] puts them.
   final CardDestination? to,
+
+  /// What the kind `modifyPower` adds to the power of each.
+  final int delta = 0,
+  final ModifierDuration duration = .thisTurn,
 }) extends AbilityCost {
   /// The same as an effect, with a choice that has to be made.
   TargetedEffect get step => stepOn(target);
@@ -553,6 +565,13 @@ final class const CardsCost({
       minTargets: count,
       maxTargets: count,
     ),
+    .modifyPower => ModifyPowerEffect(
+      target: target,
+      delta: delta,
+      duration: duration,
+      minTargets: count,
+      maxTargets: count,
+    ),
   };
 
   @override
@@ -561,6 +580,7 @@ final class const CardsCost({
     kind == .revealFromHand ? 'filter' : 'target': target.toJson(),
     'count': count,
     if (to != null) 'to': to!.name,
+    if (kind == .modifyPower) ...{'delta': delta, 'duration': duration.name},
   };
 }
 
@@ -635,7 +655,23 @@ sealed class EffectStep {
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
           minTargets: _optInt(json, 'minTargets') ?? 0,
           allTargets: _optBool(json, 'allTargets'),
+          per: switch (json['per']) {
+            null => null,
+            final per => Per.fromJson(_asMap(per, 'per')),
+          },
         ),
+        'setBasePower' => SetBasePowerEffect(
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+          power: _reqInt(json, 'power'),
+          duration: ModifierDuration._of(json),
+          maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          minTargets: _optInt(json, 'minTargets') ?? 0,
+          allTargets: _optBool(json, 'allTargets'),
+        ),
+        'atEndOfTurn' => AtEndOfTurnEffect([
+          for (final raw in _reqList(json, 'effects'))
+            EffectStep.fromJson(_asMap(raw, 'effects')),
+        ]),
         'modifyCost' => ModifyCostEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           delta: _reqInt(json, 'delta'),
@@ -1101,6 +1137,86 @@ final class const DrawCardsEffect(
   };
 }
 
+/// How often an amount counts: once for every [every] of something.
+@immutable
+class const Per({
+  /// What is counted, unless there is a [filter].
+  final Countable? of,
+
+  /// Whose, for [of].
+  final TargetOwner owner = .self,
+
+  /// Counts the cards that match.
+  final TargetFilter? filter,
+  final int every = 1,
+}) {
+  /// Decodes a [Per] from JSON.
+  factory Per.fromJson(Map<String, Object?> json) {
+    final of = switch (_optString(json, 'of')) {
+      final of? => Countable.fromName(of),
+      null => null,
+    };
+    final filter = switch (json['filter']) {
+      null => null,
+      final filter => TargetFilter.fromJson(_asMap(filter, 'filter')),
+    };
+    if ((of == null) == (filter == null) ||
+        filter != null && json['owner'] != null) {
+      throw ArgumentError.value(
+        json,
+        'per',
+        'Needs "of", with an "owner"?, or a "filter".',
+      );
+    }
+    return Per(
+      of: of,
+      owner: _optOwner(json),
+      filter: filter,
+      every: _optInt(json, 'every') ?? 1,
+    );
+  }
+
+  /// Encodes this to JSON.
+  Map<String, Object?> toJson() => {
+    if (of != null) 'of': of!.name,
+    if (owner != .self) 'owner': owner.name,
+    if (filter != null) 'filter': filter!.toJson(),
+    if (every != 1) 'every': every,
+  };
+}
+
+/// Gives up to [maxTargets] cards matching [target] another printed power.
+/// If several do that to a card, the highest one counts.
+@immutable
+final class const SetBasePowerEffect({
+  @override required final TargetFilter target,
+  required final int power,
+  required final ModifierDuration duration,
+  @override final int maxTargets = 1,
+  @override final int minTargets = 0,
+  @override final bool allTargets = false,
+}) extends TargetedEffect {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'setBasePower',
+    'target': target.toJson(),
+    'power': power,
+    'duration': duration.name,
+    ..._reach,
+  };
+}
+
+/// Does [effects] at the end of this turn, after the abilities for that time.
+@immutable
+final class const AtEndOfTurnEffect(final List<EffectStep> effects)
+    extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'atEndOfTurn',
+    'effects': [for (final e in effects) e.toJson()],
+  };
+}
+
 /// Modifies power of up to [maxTargets] cards matching [target].
 @immutable
 final class const ModifyPowerEffect({
@@ -1110,7 +1226,20 @@ final class const ModifyPowerEffect({
   @override final int maxTargets = 1,
   @override final int minTargets = 0,
   @override final bool allTargets = false,
+
+  /// How often [delta] counts, if not once.
+  final Per? per,
 }) extends TargetedEffect {
+  /// This effect with [times] times [delta].
+  ModifyPowerEffect counted(int times) => ModifyPowerEffect(
+    target: target,
+    delta: delta * times,
+    duration: duration,
+    maxTargets: maxTargets,
+    minTargets: minTargets,
+    allTargets: allTargets,
+  );
+
   @override
   Map<String, Object?> toJson() => {
     'kind': 'modifyPower',
@@ -1118,6 +1247,7 @@ final class const ModifyPowerEffect({
     'delta': delta,
     'duration': duration.name,
     ..._reach,
+    if (per != null) 'per': per!.toJson(),
   };
 }
 

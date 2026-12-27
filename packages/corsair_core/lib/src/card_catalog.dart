@@ -440,13 +440,15 @@ class CardDefinition {
           if (step.target.owner != .self) {
             refuse("can only be paid with its player's own cards.");
           }
+          if (step is ModifyPowerEffect &&
+              (!_isInPlay(step.target) || step.duration == .continuous)) {
+            refuse(
+              'changes power as a cost, so the cards must be in play, and it '
+              'needs an end.',
+            );
+          }
           if (step is RestTargetEffect &&
-              (!step.target.mustBeActive ||
-                  step.target.zones.any(
-                    (z) =>
-                        !_partsOf(TargetZone.field).contains(z) &&
-                        z != .leaderOrCharacter,
-                  ))) {
+              (!step.target.mustBeActive || !_isInPlay(step.target))) {
             refuse(
               'rests cards as a cost, so they must be in play, and it needs '
               '"mustBeActive".',
@@ -482,6 +484,7 @@ class CardDefinition {
   static (ModifierDuration, TargetFilter)? _reach(EffectStep effect) =>
       switch (effect) {
         ModifyPowerEffect(:final duration, :final target) ||
+        SetBasePowerEffect(:final duration, :final target) ||
         ModifyCostEffect(:final duration, :final target) ||
         GrantKeywordEffect(
           :final duration,
@@ -501,6 +504,7 @@ class CardDefinition {
       if (e is ChooseOneEffect)
         for (final option in e.options) ..._allSteps(option.effects),
       if (e is RevealTopDeckEffect) ..._allSteps(e.effects),
+      if (e is AtEndOfTurnEffect) ..._allSteps(e.effects),
       if (e is MayDoEffect) ...[
         ..._allSteps(e.effects),
         ..._allSteps(e.ifDone),
@@ -513,6 +517,9 @@ class CardDefinition {
     .field => const [.leader, .character, .field],
     _ => [zone],
   };
+
+  static bool _isInPlay(TargetFilter target) =>
+      target.zones.expand(_partsOf).every(_partsOf(TargetZone.field).contains);
 
   static String? _effectProblem(
     List<CardAbility> abilities,
@@ -531,6 +538,17 @@ class CardDefinition {
       BottomDeckEffect(:final target)
           when !only(target, const {.character, .leaderOrCharacter}) =>
         'can only do that to Characters; use moveCards for other cards.',
+      ModifyPowerEffect(per: Per(:final every)) when every < 1 =>
+        'counts something "per" less than one.',
+      ModifyPowerEffect(per: Per(:final filter?))
+          when filter.zones.any(
+            (z) => z == .hand || z == .life || z == .deckTop,
+          ) =>
+        'counts cards that players cannot see.',
+      AtEndOfTurnEffect(:final effects)
+          when _allSteps(effects)
+              .any((e) => e is AtEndOfTurnEffect || e is UseAbilityEffect) =>
+        'cannot put that off until the end of the turn.',
       RevealFromHandEffect(:final target)
           when target.owner != .self || !only(target, const {.hand}) =>
         "can only show cards from its player's own hand.",

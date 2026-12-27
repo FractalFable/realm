@@ -135,7 +135,8 @@ Iterable<LearningIdea> _ideasOfEffect(EffectStep effect) => switch (effect) {
     ...effects.expand(_ideasOfEffect),
     ...ifDone.expand(_ideasOfEffect),
   ],
-  RevealTopDeckEffect(:final effects) => effects.expand(_ideasOfEffect),
+  RevealTopDeckEffect(:final effects) ||
+  AtEndOfTurnEffect(:final effects) => effects.expand(_ideasOfEffect),
   _ => [?_ideaOfEffect(effect)],
 };
 
@@ -147,6 +148,7 @@ LearningIdea? _ideaOfEffect(EffectStep effect) => switch (effect) {
   BounceToHandEffect() || BottomDeckEffect() => .sendAway,
   ModifyCostEffect() => .weaken,
   ModifyPowerEffect(:final delta) when delta < 0 => .weaken,
+  SetBasePowerEffect(target: TargetFilter(owner: .opponent)) => .weaken,
   AddEnergyEffect() ||
   AttachRestedEnergyEffect() ||
   SetEnergyActiveEffect() => .gainEnergy,

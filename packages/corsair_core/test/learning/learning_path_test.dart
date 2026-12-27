@@ -137,6 +137,23 @@ void main() {
       LearningIdea.searchDeck,
       LearningIdea.changeLife,
     });
+    const later = CardAbility(
+      id: 'later',
+      trigger: .onPlay,
+      effects: [
+        AtEndOfTurnEffect([
+          SetBasePowerEffect(
+            target: TargetFilter(owner: .opponent, zone: .character),
+            power: 0,
+            duration: .thisTurn,
+          ),
+        ]),
+      ],
+    );
+    expect(learningIdeasOf(plainWith(later)), {
+      LearningIdea.onPlay,
+      LearningIdea.weaken,
+    });
     // Moving cards teaches something else for each way they go.
     for (final (owner, zone, to, idea)
         in <(TargetOwner, TargetZone, CardDestination, LearningIdea?)>[

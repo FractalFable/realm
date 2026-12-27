@@ -16,11 +16,12 @@ String activateMainLabel(
         RestSelfCost() => 'Rest Self',
         TrashFromHandCost(:final count) => '$count Hand to ${words.trash}',
         ReturnEnergyCost(:final amount) => 'Return $amount ${words.energy}',
-        CardsCost(:final kind, :final count) => switch (kind) {
+        CardsCost(:final kind, :final count, :final delta) => switch (kind) {
           .moveCards => 'Move $count',
           .restCards => 'Rest $count',
           .koCards => '${words.knockedOut} $count',
           .revealFromHand => 'Show $count Hand',
+          .modifyPower => '${delta < 0 ? '' : '+'}$delta Power',
         },
         TrashSelfCost() => 'Self to ${words.trash}',
         TakeLifeCost(:final count) => 'Take $count ${words.life}',

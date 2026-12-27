@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'ability.dart';
 import 'card_catalog.dart';
 import 'game_rules.dart';
@@ -6,6 +8,7 @@ import 'game_state.dart';
 /// What the continuous abilities in play do to each card at the moment.
 class _Continuous {
   final power = <String, int>{};
+  final basePower = <String, int>{};
   final cost = <String, int>{};
   final keywords = <String, Set<CardKeyword>>{};
 
@@ -161,12 +164,12 @@ extension MatchRules on MatchView {
     CardCatalog catalog,
     _Continuous continuous,
   ) {
-    var power = catalog.require(card.cardId).power ?? 0;
+    var power = _basePower(card, catalog, continuous) ?? 0;
     if (owner == activePlayer || catalog.rules.attachedPowerAlways) {
       power += card.attachedEnergy * catalog.rules.attachedPower;
     }
     for (final mod in powerModifiers) {
-      if (mod.targetInstanceId == card.instanceId) {
+      if (mod.targetInstanceId == card.instanceId && !mod.isBase) {
         power += mod.delta;
       }
     }
@@ -175,6 +178,53 @@ extension MatchRules on MatchView {
       power += battle.counterPowerBonus;
     }
     return power + (continuous.power[card.instanceId] ?? 0);
+  }
+
+  /// The printed power of [card], or the highest one that an effect puts in
+  /// its place.
+  int? _basePower(
+    CardInstance card,
+    CardCatalog catalog,
+    _Continuous continuous,
+  ) {
+    var base = continuous.basePower[card.instanceId];
+    for (final mod in powerModifiers) {
+      if (mod.isBase &&
+          mod.targetInstanceId == card.instanceId &&
+          mod.delta > (base ?? mod.delta - 1)) {
+        base = mod.delta;
+      }
+    }
+    return base ?? catalog.require(card.cardId).power;
+  }
+
+  /// How often something counts that is [per] an amount.
+  int timesOf(
+    PlayerSeat controller,
+    Per per,
+    CardCatalog catalog, {
+    required String sourceInstanceId,
+  }) =>
+      _times(controller, per, catalog, _continuous(catalog), sourceInstanceId);
+
+  int _times(
+    PlayerSeat controller,
+    Per per,
+    CardCatalog catalog,
+    _Continuous continuous,
+    String sourceInstanceId,
+  ) {
+    final count = switch (per.filter) {
+      final filter? => _find(
+        controller,
+        filter,
+        catalog,
+        continuous,
+        sourceInstanceId,
+      ).length,
+      null => _countOf(controller, per.of!, per.owner),
+    };
+    return count ~/ per.every;
   }
 
   int _cost(CardInstance card, CardCatalog catalog, _Continuous continuous) {
@@ -307,7 +357,11 @@ extension MatchRules on MatchView {
     bool within(int? value, int? min, int? max) =>
         min == null && max == null || value != null && _within(value, min, max);
     if (!within(def.cost, filter.minBaseCost, filter.maxBaseCost) ||
-        !within(def.power, filter.minBasePower, filter.maxBasePower)) {
+        !within(
+          _basePower(card, catalog, continuous),
+          filter.minBasePower,
+          filter.maxBasePower,
+        )) {
       return false;
     }
     if (filter.requiredKeyword case final keyword?
@@ -505,6 +559,7 @@ extension MatchRules on MatchView {
       for (final effect in ability.effects) {
         final target = switch (effect) {
           ModifyPowerEffect(:final target) ||
+          SetBasePowerEffect(:final target) ||
           ModifyCostEffect(:final target) ||
           GrantKeywordEffect(:final target) => target,
           _ => null,
@@ -513,6 +568,16 @@ extension MatchRules on MatchView {
             inHand && !(target.zone == .hand && target.onlySelf)) {
           continue;
         }
+        final times = switch (effect) {
+          ModifyPowerEffect(:final per?) => _times(
+            seat,
+            per,
+            catalog,
+            _Continuous.none,
+            card.instanceId,
+          ),
+          _ => 1,
+        };
         for (final id in _find(
           seat,
           target,
@@ -522,7 +587,9 @@ extension MatchRules on MatchView {
         )) {
           switch (effect) {
             case ModifyPowerEffect(:final delta):
-              result.power[id] = (result.power[id] ?? 0) + delta;
+              result.power[id] = (result.power[id] ?? 0) + delta * times;
+            case SetBasePowerEffect(:final power):
+              result.basePower[id] = max(result.basePower[id] ?? power, power);
             case ModifyCostEffect(:final delta):
               result.cost[id] = (result.cost[id] ?? 0) + delta;
             case GrantKeywordEffect(:final keyword):
