@@ -65,7 +65,7 @@ class const PracticeMatch({
         for (final move in planned.moves)
           distinct.indexWhere((other) => _isSame(move, other)),
       ];
-      if (numbers.any((number) => number < 0 || number > 255)) {
+      if (numbers.length > 255 || numbers.any((n) => n < 0 || n > 255)) {
         throw StateError('A move does not fit into the record.');
       }
       decisions.add([
@@ -112,11 +112,16 @@ class const PracticeMatch({
       final count = next(256);
       final shares = List<double>.filled(distinct.length, 0);
       var sum = 0;
+      var isListed = false;
       for (var i = 0; i < count; i++) {
         final number = next(distinct.length);
         final share = next(256);
+        isListed |= number == chosen;
         shares[number] += share;
         sum += share;
+      }
+      if (!isListed) {
+        throw StateError('This match was played with other rules.');
       }
       for (var i = 0; i < shares.length; i++) {
         shares[i] /= math.max(1, sum);

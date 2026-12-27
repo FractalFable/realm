@@ -113,7 +113,9 @@ void main() {
         bytes.sublist(0, bytes.length - 1),
         bytes.sublist(0, bytes.length ~/ 2),
         Uint8List.fromList([...bytes, 0]),
-        Uint8List.fromList([200, ...bytes.skip(1)]),
+        Uint8List.fromList([255, ...bytes.skip(1)]),
+        // The first decision without any move that was compared.
+        Uint8List.fromList([bytes[0], 0, ...bytes.skip(2 + 2 * bytes[1])]),
       ]) {
         expect(
           () => replayed(
