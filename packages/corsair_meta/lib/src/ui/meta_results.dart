@@ -77,9 +77,13 @@ class _MetaResultsState extends State<MetaResults> {
           'decks than it does.',
       children: [
         if (report.firstTurnWinRate case final rate?)
-          Text(
-            'The player who goes first wins ${percent(rate)} of all matches.',
-            style: context.texts.label,
+          Semantics(
+            identifier: 'corsair_meta_first_turn',
+            container: true,
+            child: Text(
+              'The player who goes first wins ${percent(rate)} of all matches.',
+              style: context.texts.label,
+            ),
           ),
         for (final (place, deck) in ranking.indexed)
           _RankingRow(
