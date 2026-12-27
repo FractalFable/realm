@@ -517,8 +517,8 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                   Expanded(
                     child: Text(
                       'You have no complete deck yet. Solo matches use a '
-                      'starter deck. To play online, build a legal 50-card '
-                      'deck.',
+                      'starter deck. To play online, build a legal deck '
+                      'of ${widget.catalog.rules.deckSizeLabel} cards.',
                       style: context.texts.body,
                     ),
                   ),

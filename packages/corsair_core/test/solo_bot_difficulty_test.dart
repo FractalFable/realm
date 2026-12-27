@@ -40,8 +40,8 @@ void main() {
       state = result.valueOrNull!;
       actions.add(action);
       steps++;
-      expect(state.p1.totalEnergy, energyDeckSize);
-      expect(state.p2.totalEnergy, energyDeckSize);
+      expect(state.p1.totalEnergy, GameRules.builtIn.maxEnergy);
+      expect(state.p2.totalEnergy, GameRules.builtIn.maxEnergy);
     }
     expect(
       state.isGameOver,

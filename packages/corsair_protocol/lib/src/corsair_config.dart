@@ -69,13 +69,15 @@ const getCorsairConfig = Endpoint<EmptyPayload, CorsairConfigDto>.get(
   requiresAuth: false,
 );
 
-/// The cards that whoever runs the server adds to the built-in ones.
+/// The cards that whoever runs the server adds to the built-in ones, or has in
+/// their place, with rules of their own.
 @immutable
 class const CardPackResponse({
   required final CardPackManifest? pack,
 
   /// [CardCatalog.fingerprint] of all cards on the server, with the built-in
-  /// ones. `null` from a server that is older than this field.
+  /// ones unless the pack replaces them. `null` from a server that is older
+  /// than this field.
   final String? catalogFingerprint,
 }) {
   /// Decodes a [CardPackResponse] from JSON.

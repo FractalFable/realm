@@ -574,11 +574,22 @@ void main() {
     ) async {
       await pumpDialogTrigger(
         tester,
-        onOpen: (context) =>
-            showShortcutsHelpDialog(context, resourceLabel: 'Mana'),
+        onOpen: (context) => showShortcutsHelpDialog(
+          context,
+          catalog: CardCatalog.fromManifest(
+            CardPackManifest.fromJson({
+              ...buildStarterPackManifest().toJson(),
+              'resourceLabel': 'Mana',
+            }),
+          ),
+        ),
       );
       expect(_key('corsair_shortcuts_dialog'), findsOneWidget);
       expect(find.text('Toggle Attach +1 Mana mode'), findsOneWidget);
+      expect(
+        find.text('End Turn (Main) / Pass Counter (Defending)'),
+        findsOneWidget,
+      );
       await tester.tap(_key('corsair_shortcuts_close'));
       await tester.pumpAndSettle();
       expect(_key('corsair_shortcuts_dialog'), findsNothing);

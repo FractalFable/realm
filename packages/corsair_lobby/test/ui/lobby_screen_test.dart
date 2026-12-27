@@ -261,6 +261,10 @@ void main() {
           find.byKey(const ValueKey('corsair_lobby_no_valid_deck')),
           findsOneWidget,
         );
+        expect(
+          find.textContaining('build a legal deck of 50 cards'),
+          findsOneWidget,
+        );
         final enqueueButton = tester.widget<RealmButton>(
           find.byKey(const ValueKey('corsair_lobby_enqueue_button')),
         );

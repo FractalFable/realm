@@ -452,6 +452,17 @@ void main() {
         '${fight.catalog.imageUriFor(custom)}',
         'https://example.com/cards/x1.webp',
       );
+      // Also before a fight, when they are in no catalog yet.
+      final base = own.base;
+      expect(
+        '${base.imageUriFor(own.cardIn(run, 'OWN-X1'))}',
+        'https://example.com/cards/x1.webp',
+      );
+      expect(
+        '${base.imageUriFor(own.cardIn(run, 'OWN-002'))}',
+        'https://example.com/cards/EX01-002.webp',
+      );
+      expect(own.cardIn(run, 'OWN-002').printedId, 'OWN-002');
       expect(lookout.effectText, contains('add 1 rested Steam'));
       expect(own.treasure('battery').text, contains('1 Steam'));
     });

@@ -322,4 +322,59 @@ void main() {
       '${a.toRadixString(16)}-${b.toRadixString(16)}',
     );
   });
+
+  test('a player sees which phase of the turn it is', () {
+    final catalog = buildDefaultCorsairCatalog(customPack: lanternPack());
+    final GameRules(:turn) = catalog.rules;
+    final engine = GameEngine(catalog);
+    final [lights, shades] = catalog.starterDecks;
+    var state = (engine.createMatch(
+      p1Deck: lights.deck,
+      p2Deck: shades.deck,
+      seed: 3,
+      matchId: 'm',
+    ) as EngineOk<GameState>).value;
+    final seen = <String>[];
+    while (state.turnNumber < 3) {
+      final view = projectGameState(state, .p1);
+      final again = ProjectedGameState.fromJson(
+        jsonDecode(jsonEncode(view.toJson())) as Map<String, Object?>,
+      );
+      expect(again.toJson(), view.toJson());
+      if (state.pendingPrompt == null) {
+        seen.add(again.turnPhase(catalog.rules)!.name);
+      }
+      final next = engine.applyAction(
+        state,
+        state.activePlayer,
+        // The only prompt is that for too many cards in hand.
+        state.pendingPrompt == null
+            ? const EndMainPhaseAction()
+            : SoloBot(catalog).chooseAction(state, state.activePlayer),
+      );
+      state = (next as EngineOk<GameState>).value;
+    }
+    expect(seen, containsAllInOrder(['Plans', 'Plans', 'Clash', 'regroup']));
+
+    // A server from before this field, or a stored replay, does not say it.
+    final old = projectGameState(state, .p1).toJson()..remove('turnPhase');
+    expect(
+      ProjectedGameState.fromJson(old).turnPhase(catalog.rules)!.id,
+      'plans',
+    );
+
+    expect(turn.isLastToAct(turn.phases['plans']!), isFalse);
+    expect(turn.isLastToAct(turn.phases['clash']!), isFalse);
+    expect(turn.isLastToAct(turn.phases['regroup']!), isTrue);
+  });
+
+  test('rules say what the screens show', () {
+    final lanterns = lanternPack().rules!;
+    expect(lanterns.deckSizeLabel, '20–24');
+    expect(lanterns.uses(.attach), isFalse);
+    expect(lanterns.uses(.counter), isFalse);
+    final GameRules(:deckSizeLabel, :uses) = GameRules.builtIn;
+    expect(deckSizeLabel, '50');
+    expect(RulesAction.values.every(uses), isTrue);
+  });
 }

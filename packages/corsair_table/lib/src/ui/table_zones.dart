@@ -34,8 +34,8 @@ class const TableMetrics._({
     Size screen, {
     required double textScale,
 
-    /// How many Characters a player can have in play.
-    int places = maxCharactersInPlay,
+    /// How many places for Characters a board shows.
+    int places = 5,
   }) {
     // Beside the Characters, or in a row of their own: Life, the Leader, the
     // Stage, and the two piles.
@@ -85,6 +85,14 @@ class const TableMetrics._({
   /// Whether a screen is so low that the bars have to be thin, as on a phone
   /// that lies on its side.
   static bool isShort(double height) => height < 500;
+
+  /// The most places for Characters on a board that are drawn while empty.
+  static const maxPlaces = 8;
+
+  /// How many places for Characters a board with [inPlay] of them shows, if
+  /// the rules allow [allowed].
+  static int placesFor({required int allowed, int inPlay = 0}) =>
+      math.min(allowed, math.max(inPlay + 1, maxPlaces));
 
   double get cardHeight => BoardCardTile.heightFor(cardWidth);
 

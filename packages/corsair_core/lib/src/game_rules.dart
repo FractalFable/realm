@@ -263,6 +263,24 @@ class const PhaseGraph({
     return null;
   }
 
+  /// Whether the turn is over when its player ends [phase], because they can do
+  /// nothing in the phases that follow.
+  bool isLastToAct(RulesPhase phase) {
+    final seen = <String>{};
+    final open = [for (final exit in phase.exits) exit.to];
+    while (open.isNotEmpty) {
+      final next = phases[open.removeLast()];
+      if (next == null || !seen.add(next.id)) {
+        continue;
+      }
+      if (next.actions.isNotEmpty) {
+        return false;
+      }
+      open.addAll([for (final exit in next.exits) exit.to]);
+    }
+    return true;
+  }
+
   /// Whether the way from phase [from] to [to] can go only through phases in
   /// which no player acts. A block is skipped if nobody can, so it counts.
   bool _leadsByItself({required String from, required String to}) {
@@ -501,6 +519,16 @@ class GameRules {
 
   final PhaseGraph turn;
   final PhaseGraph attack;
+
+  /// The size of a deck to show on screen: one number, or the range.
+  String get deckSizeLabel =>
+      minDeckSize == maxDeckSize ? '$minDeckSize' : '$minDeckSize–$maxDeckSize';
+
+  /// Whether [action] is possible in any phase of a turn or an attack.
+  bool uses(RulesAction action) => [
+    ...turn.phases.values,
+    ...attack.phases.values,
+  ].any((phase) => phase.actions.contains(action));
 
   /// Encodes these rules to JSON.
   Map<String, Object?> toJson() => {

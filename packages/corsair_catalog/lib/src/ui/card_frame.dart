@@ -235,7 +235,7 @@ class CorsairCardFrame extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      '${card.id} • ${formatCardTypeLabel(card.type)}',
+                      '${card.printedId} • ${formatCardTypeLabel(card.type)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: texts.tiny.copyWith(color: colors.inkSoft),
@@ -526,7 +526,7 @@ class _GeometricEmblem extends StatelessWidget {
           type: card.type,
           primary: primary,
           secondary: secondary,
-          seed: card.id.hashCode,
+          seed: card.printedId.hashCode,
         ),
         child: const SizedBox.expand(),
       ),
@@ -762,7 +762,7 @@ class CardDetailSheet extends StatelessWidget {
                       children: [
                         Text(card.name, style: texts.heading),
                         Text(
-                          '${card.id} • ${formatCardTypeLabel(card.type)} • '
+                          '${card.printedId} • ${formatCardTypeLabel(card.type)} • '
                           '${card.colors.map(formatCardColorLabel).join(' / ')}',
                           style: texts.small.copyWith(color: colors.inkSoft),
                         ),

@@ -523,7 +523,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       if (result.deck case final parsed?) {
         final message = result.isValid
             ? 'Imported legal deck '
-                  '(${parsed.mainDeckCount}/$mainDeckRequiredSize).'
+                  '(${parsed.mainDeckCount}/${catalog.rules.deckSizeLabel}).'
             : 'Imported deck with ${result.issues.length} issue(s).';
         emit(
           ready.copyWith(
