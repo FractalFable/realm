@@ -2,7 +2,7 @@
 
 - **Purpose**: Screens of Voyage, a solo mode in which a deck grows from fight to fight.
 - **Allowed deps**: `corsair_core`, `flutter_bloc`, `meta`, `realm_client`, `realm_ui`.
-- **Public API**: `lib/corsair_voyage.dart` (`VoyageCubit`, `VoyageState`, `VoyageStore`, `VoyageCardBuilder`).
+- **Public API**: `lib/corsair_voyage.dart` (`VoyageScreen`, `VoyageCubit`, `VoyageState`, `VoyageStore`, `VoyageCardBuilder`).
 - **Commands**: `./scripts/check.sh --quiet packages/corsair_voyage`.
 - **Invariants**:
   - The rules are in `corsair_core` (`VoyageEngine`). Screens only ask it what is possible and pass its steps to `VoyageCubit.act`.

@@ -66,3 +66,21 @@ VoyageRun step(VoyageEngine engine, VoyageRun run, Random random) {
       return run;
   }
 }
+
+/// [run] with a card that the deck can do without.
+VoyageRun withRemovable(VoyageEngine engine, VoyageRun run) =>
+    run.copyWith(deck: {...run.deck, engine.content.cards.first.id: 6});
+
+/// The buttons that lead to each page and dialog about the deck of [run], which
+/// is at a harbor.
+List<List<String>> pagesForDeck(VoyageEngine engine, VoyageRun run) {
+  final upgraded = run.deck.keys.firstWhere(
+    (id) => engine.upgradesFor(run, id).isNotEmpty,
+  );
+  final removed = run.deck.keys.firstWhere((id) => engine.canRemove(run, id));
+  return [
+    ['corsair_voyage_deck', 'corsair_voyage_give_up'],
+    ['corsair_voyage_upgrade', 'corsair_voyage_pick_$upgraded'],
+    ['corsair_voyage_remove', 'corsair_voyage_pick_$removed'],
+  ];
+}

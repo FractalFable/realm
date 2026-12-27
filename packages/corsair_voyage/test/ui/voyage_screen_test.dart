@@ -1,0 +1,334 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_voyage/corsair_voyage.dart';
+import 'package:corsair_voyage/src/ui/voyage_texts.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+import '../runs.dart';
+
+Future<void> _loadFonts() async {
+  final loader = FontLoader(RealmTexts.sans);
+  for (final weight in ['Regular', 'Medium', 'Bold']) {
+    loader.addFont(
+      rootBundle.load('packages/realm_ui/fonts/RealmSans-$weight.ttf'),
+    );
+  }
+  await loader.load();
+}
+
+void main() {
+  final engine = VoyageEngine(buildDefaultCorsairCatalog());
+  final runs = runsAtEveryStop(engine);
+
+  late List<VoyageFight> fought;
+
+  Future<VoyageCubit> pump(
+    WidgetTester tester, {
+    VoyageRun? run,
+    Size size = const Size(390, 5000),
+    Brightness brightness = .light,
+    int brand = 0xFF1D4ED8,
+    double textScale = 1,
+    String? unfinishedFight,
+    bool isFull = false,
+  }) async {
+    await tester.runAsync(_loadFonts);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    fought = [];
+    final storage = MemoryAppStorage();
+    if (run != null) {
+      VoyageStore(storage).save(run);
+    }
+    final cubit = VoyageCubit(
+      engine: engine,
+      store: VoyageStore(storage),
+      newSeed: () => 7,
+    );
+    storage.isFull = isFull;
+    addTearDown(cubit.close);
+    await tester.pumpWidget(
+      RealmApp(
+        key: UniqueKey(),
+        title: 'Test',
+        branding: AppBranding(name: 'Test', primaryColorArgb: brand),
+        brightness: brightness,
+        home: RealmPage(
+          child: BlocProvider.value(
+            value: cubit,
+            child: VoyageScreen(
+              cardBuilder: (card) => Text(card.name),
+              onFight: fought.add,
+              unfinishedFight: unfinishedFight,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return cubit;
+  }
+
+  Finder byName(String name) => find.byKey(ValueKey(name));
+
+  Future<void> tap(WidgetTester tester, String name) async {
+    await tester.ensureVisible(byName(name));
+    await tester.pumpAndSettle();
+    await tester.tap(byName(name));
+    await tester.pumpAndSettle();
+  }
+
+  VoyageRun runOf(VoyageCubit cubit) => (cubit.state as VoyageUnderway).run;
+
+  /// A run at a market or a harbor with enough gold for everything.
+  VoyageRun richAt(Type stop) => runs[stop]!.copyWith(gold: 500, lives: 2);
+
+  testWidgets('from the Leader over the map to the first fight', (
+    tester,
+  ) async {
+    final cubit = await pump(tester);
+    await tap(tester, 'corsair_voyage_start_1');
+    expect(find.text('Sea 1'), findsOneWidget);
+    expect(find.text('Deck (36)'), findsOneWidget);
+
+    // The second row is too far away.
+    await tap(tester, 'corsair_voyage_place_1_0');
+    expect(runOf(cubit).row, -1);
+    await tap(tester, 'corsair_voyage_place_0_1');
+    expect(runOf(cubit).row, 0);
+    expect(find.text(cubit.fight!.opponent.name), findsOneWidget);
+    await tap(tester, 'corsair_voyage_fight');
+    expect(fought.single.id, cubit.fight!.id);
+  });
+
+  testWidgets('a fight in the middle goes on, and losses are shown', (
+    tester,
+  ) async {
+    final run = runs[BeforeFight]!.copyWith(
+      lives: 1,
+      stop: const BeforeFight(lost: 2),
+    );
+    await pump(tester, run: run, unfinishedFight: engine.fight(run)!.id);
+    expect(find.text('Continue Fight'), findsOneWidget);
+    expect(find.text('You have lost to them 2 times'), findsOneWidget);
+    expect(find.textContaining('your last life'), findsOneWidget);
+  });
+
+  testWidgets('a reward gives one card and one treasure', (tester) async {
+    final run = runs[AtReward]!;
+    final card = engine.content.cards.first.id;
+    final treasure = engine.content.treasures
+        .firstWhere((treasure) => !run.treasures.contains(treasure.id))
+        .id;
+    final cubit = await pump(
+      tester,
+      run: run.copyWith(
+        stop: AtReward(gold: 20, cards: [card], treasures: [treasure]),
+      ),
+    );
+    expect(find.textContaining('You get 20 gold'), findsOneWidget);
+    expect(find.text('Rare: only on voyages'), findsOneWidget);
+    await tap(tester, 'corsair_voyage_take_$card');
+    expect(runOf(cubit).deckSize, run.deckSize + copiesPerOffer);
+    await tap(tester, 'corsair_voyage_take_$treasure');
+    expect(runOf(cubit).treasures, contains(treasure));
+    await tap(tester, 'corsair_voyage_leave');
+    expect(runOf(cubit).stop, isNot(isA<AtReward>()));
+  });
+
+  testWidgets('a market sells what the player can pay', (tester) async {
+    final market = AtMarket(
+      cards: [engine.content.cards.first.id],
+      treasures: [
+        engine.content.treasures
+            .firstWhere(
+              (treasure) => !runs[AtMarket]!.treasures.contains(treasure.id),
+            )
+            .id,
+      ],
+    );
+    final run = richAt(AtMarket).copyWith(stop: market);
+    final cubit = await pump(tester, run: run.copyWith(gold: 74));
+    await tap(tester, 'corsair_voyage_buy_${market.cards.single}');
+    expect(runOf(cubit).gold, 74);
+
+    final rich = await pump(tester, run: run);
+    await tap(tester, 'corsair_voyage_buy_${market.cards.single}');
+    await tap(tester, 'corsair_voyage_buy_${market.treasures.single}');
+    expect(
+      runOf(rich).gold,
+      run.gold -
+          VoyagePrices.customCard -
+          VoyagePrices.treasure +
+          engine.treasure(market.treasures.single).gold,
+    );
+    expect(byName('corsair_voyage_buy_${market.cards.single}'), findsNothing);
+  });
+
+  testWidgets('an upgrade is chosen card first, and going back is possible', (
+    tester,
+  ) async {
+    final run = richAt(AtHarbor);
+    final cubit = await pump(tester, run: run);
+    final id = run.deck.keys.firstWhere(
+      (id) => engine.upgradesFor(run, id).isNotEmpty,
+    );
+    final upgrade = engine.upgradesFor(run, id).first;
+    await tap(tester, 'corsair_voyage_upgrade');
+    await tap(tester, 'corsair_voyage_pick_$id');
+    await tap(tester, 'corsair_voyage_picker_back');
+    expect(find.text('Upgrade a card'), findsOneWidget);
+    await tap(tester, 'corsair_voyage_pick_$id');
+    await tap(tester, 'corsair_voyage_upgrade_${upgrade.id}');
+    expect(runOf(cubit).upgrades[id], contains(upgrade.id));
+    expect(runOf(cubit).stop, isA<OnMap>());
+    expect(find.text('Sea ${run.sea}'), findsOneWidget);
+  });
+
+  testWidgets('a card leaves only after a question', (tester) async {
+    final run = withRemovable(engine, richAt(AtHarbor));
+    final cubit = await pump(tester, run: run);
+    final id = run.deck.keys.firstWhere((id) => engine.canRemove(run, id));
+    await tap(tester, 'corsair_voyage_remove');
+    await tap(tester, 'corsair_voyage_pick_$id');
+    await tap(tester, 'corsair_voyage_keep_card');
+    expect(runOf(cubit).deck, contains(id));
+    await tap(tester, 'corsair_voyage_pick_$id');
+    await tap(tester, 'corsair_voyage_confirm_removal');
+    expect(runOf(cubit).deck, isNot(contains(id)));
+    expect(find.text('Sea ${run.sea}'), findsOneWidget);
+  });
+
+  testWidgets('rest wins back a life, but not a fourth', (tester) async {
+    final cubit = await pump(tester, run: richAt(AtHarbor));
+    await tap(tester, 'corsair_voyage_rest');
+    expect(runOf(cubit).lives, 3);
+    final whole = await pump(tester, run: richAt(AtHarbor).copyWith(lives: 3));
+    await tap(tester, 'corsair_voyage_rest');
+    expect(runOf(whole).stop, isA<AtHarbor>());
+  });
+
+  testWidgets('an encounter tells its price first and its news after', (
+    tester,
+  ) async {
+    final run = runs[OnMap]!.copyWith(
+      gold: 0,
+      stop: const AtEncounter('smith'),
+    );
+    final cubit = await pump(tester, run: run);
+    expect(
+      find.textContaining('-50 gold, upgrades 2 random cards'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Not possible now'), findsOneWidget);
+    await tap(tester, 'corsair_voyage_choice_0');
+    expect(runOf(cubit).stop, isA<AtEncounter>());
+    await tap(tester, 'corsair_voyage_choice_1');
+    expect(find.textContaining('becomes better'), findsOneWidget);
+    await tap(tester, 'corsair_voyage_leave');
+    expect(find.text('Sea ${run.sea}'), findsOneWidget);
+  });
+
+  testWidgets('giving up asks first, and then a new voyage can start', (
+    tester,
+  ) async {
+    final cubit = await pump(tester, run: runs[OnMap]);
+    await tap(tester, 'corsair_voyage_deck');
+    await tap(tester, 'corsair_voyage_give_up');
+    await tap(tester, 'corsair_voyage_keep_going');
+    expect(runOf(cubit).stop, isA<OnMap>());
+    await tap(tester, 'corsair_voyage_give_up');
+    await tap(tester, 'corsair_voyage_confirm_give_up');
+    expect(find.text('The voyage is over'), findsOneWidget);
+    await tap(tester, 'corsair_voyage_deck');
+    expect(byName('corsair_voyage_give_up'), findsNothing);
+    await tap(tester, 'corsair_voyage_deck_back');
+    await tap(tester, 'corsair_voyage_again');
+    expect(cubit.state, isA<VoyageChoosing>());
+  });
+
+  testWidgets('a full device is no secret', (tester) async {
+    final cubit = await pump(tester, run: runs[AtHarbor], isFull: true);
+    expect(byName('corsair_voyage_not_saved'), findsNothing);
+    cubit.act(engine.leave);
+    await tester.pumpAndSettle();
+    expect(byName('corsair_voyage_not_saved'), findsOneWidget);
+  });
+
+  test('every choice says what it does', () {
+    expect(choiceText(const EncounterChoice(label: '')), 'Nothing happens');
+    expect(
+      choiceText(
+        const EncounterChoice(label: '', lives: -1, treasures: 1, cards: 2),
+      ),
+      'Costs 1 life, 1 treasure, 2 new cards',
+    );
+  });
+
+  const looks = [
+    (Size(390, 5000), Brightness.light, 0xFF1D4ED8, 1.0),
+    (Size(320, 12000), Brightness.dark, 0xFFF59E0B, 2.0),
+    (Size(740, 5000), Brightness.dark, 0xFF1D4ED8, 1.0),
+    (Size(1280, 5000), Brightness.light, 0xFFF59E0B, 1.0),
+  ];
+
+  Future<void> expectAccessible(WidgetTester tester) async {
+    expect(tester.takeException(), isNull);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+  }
+
+  test('there is a run for every stop', () => expect(runs, hasLength(8)));
+
+  for (final run in [null, ...runs.values]) {
+    final name = run?.stop.runtimeType ?? 'the start';
+    testWidgets('$name fits every size and brand, and is accessible', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      for (final (size, brightness, brand, scale) in looks) {
+        await pump(
+          tester,
+          run: run,
+          size: size,
+          brightness: brightness,
+          brand: brand,
+          textScale: scale,
+        );
+        await expectAccessible(tester);
+      }
+      handle.dispose();
+    });
+  }
+
+  testWidgets('the pages for the deck fit, too', (tester) async {
+    final harbor = withRemovable(engine, richAt(AtHarbor));
+    final handle = tester.ensureSemantics();
+    for (final (size, brightness, brand, scale) in looks) {
+      for (final buttons in pagesForDeck(engine, harbor)) {
+        await pump(
+          tester,
+          run: harbor,
+          size: size,
+          brightness: brightness,
+          brand: brand,
+          textScale: scale,
+        );
+        for (final button in buttons) {
+          await tap(tester, button);
+          await expectAccessible(tester);
+        }
+      }
+    }
+    handle.dispose();
+  });
+}
