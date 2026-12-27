@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 import reserved_names
-from reserved_names import file_problems, mark, names_in, text_problems, unpushed_problems
+from reserved_names import UNPUSHED, commit_problems, file_problems, mark, names_in, text_problems
 
 # Made up, because real ones must not be in this file either.
 NAMES = ("quorbin", "tallowjack", "zq##", "q-042", "blip!!")
@@ -60,6 +60,7 @@ class Files(WithNames):
         self.assertEqual(len(file_problems("docs/card.svg", b"<svg/>")), 1)
         self.assertEqual(len(file_problems("docs/card.dat", b"\0")), 1)
         self.assertEqual(file_problems("packages/realm_ui/fonts/New.ttf", b"\0"), [])
+        self.assertEqual(len(file_problems("packages/realm_ui/fonts/card.webp", b"\0")), 1)
         self.assertEqual(file_problems("lib/a.dart", b"const a = 1;"), [])
 
     def test_pictures_inside_text(self):
@@ -96,17 +97,22 @@ class Unpushed(WithNames):
     def test_name_that_a_later_commit_removes(self):
         self.commit("second", "a.txt", "Quorbin\n")
         self.commit("third", "a.txt", "fine again\n")
-        [problem] = unpushed_problems("HEAD")
+        [problem] = commit_problems("HEAD", *UNPUSHED)
         self.assertIn("a.txt:1", problem)
 
     def test_message(self):
         self.commit("add Quorbin", "b.txt", "fine\n")
-        self.assertIn("message of commit", unpushed_problems("HEAD")[0])
+        self.assertIn("message of commit", commit_problems("HEAD", *UNPUSHED)[0])
 
     def test_what_is_pushed_already_is_not_checked_again(self):
         self.commit("add Quorbin", "b.txt", "Quorbin\n")
         self.git(self.repo, "push", "-q", "origin", "HEAD:develop")
-        self.assertEqual(unpushed_problems("HEAD"), [])
+        self.assertEqual(commit_problems("HEAD", *UNPUSHED), [])
+
+    def test_range_for_ci_ignores_what_origin_has(self):
+        self.commit("add Quorbin", "b.txt", "fine\n")
+        self.git(self.repo, "push", "-q", "origin", "HEAD:feature")
+        self.assertEqual(len(commit_problems("HEAD~1..HEAD")), 1)
 
     def test_hook_reads_branches_and_skips_deleted_ones(self):
         def push(line):
@@ -117,8 +123,10 @@ class Unpushed(WithNames):
                 return reserved_names.main()
 
         self.assertEqual(push(f"refs/heads/x HEAD refs/heads/x {'0' * 40}\n"), 0)
-        self.assertEqual(push(f"(delete) {'0' * 40} refs/heads/x {'1' * 40}\n"), 0)
+        self.assertEqual(push(f"(delete) {'0' * 40} refs/heads/quorbin {'1' * 40}\n"), 0)
         self.assertEqual(push(f"refs/heads/x HEAD refs/heads/quorbin {'0' * 40}\n"), 1)
+        self.git(self.repo, "tag", "-a", "v1", "-m", "Quorbin")
+        self.assertEqual(push(f"refs/tags/v1 v1 refs/tags/v1 {'0' * 40}\n"), 1)
         self.commit("second", "a.txt", "Quorbin\n")
         self.assertEqual(push(f"refs/heads/x HEAD refs/heads/x {'0' * 40}\n"), 1)
 

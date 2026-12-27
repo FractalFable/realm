@@ -4,6 +4,8 @@
     ./scripts/reserved_names.py              # All files here
     ./scripts/reserved_names.py --unpushed   # What `git push` would publish: every commit, not only the last state
     ./scripts/reserved_names.py --pre-push   # The same as a Git hook (.githooks/pre-push)
+    ./scripts/reserved_names.py --commits origin/develop..HEAD   # Every commit of a range, for CI
+    ./scripts/reserved_names.py --text <file>   # Any text, such as a PR title, for CI
 
 `reserved_names.txt` has only fingerprints of the names, because a readable list
 would itself publish them. Its owner writes it from a private list. If it refuses an
@@ -13,6 +15,7 @@ owner, so that it does not come back.
 
 from __future__ import annotations
 
+import fnmatch
 import functools
 import hashlib
 import pathlib
@@ -36,11 +39,11 @@ MEDIA_RE = re.compile(
     re.IGNORECASE,
 )
 INLINE_MEDIA_RE = re.compile(r"data:(?:image|audio|video)/[\w.+-]+;base64,[A-Za-z0-9+/]{200}")
-# Where pictures, sounds, and fonts may be, and whose they are. The start of a path.
+# Where pictures, sounds, and fonts may be, and whose they are. `*` stands for a file name.
 MEDIA = {
     "apps/corsair/windows/runner/resources/app_icon.ico": "drawn for this project",
-    "packages/corsair_table/sounds/": "CC0, see its README.md",
-    "packages/realm_ui/fonts/": "OFL and MIT, see the licenses there",
+    "packages/corsair_table/sounds/*.mp3": "CC0, see its README.md",
+    "packages/realm_ui/fonts/*.ttf": "OFL and MIT, see the licenses there",
 }
 
 
@@ -105,7 +108,7 @@ MEDIA_ADVICE = (
 def file_problems(path: str, data: bytes) -> list[str]:
     out = text_problems("file name", path)
     binary = b"\0" in data[:8000]
-    if (binary or MEDIA_RE.search(path)) and not path.startswith(tuple(MEDIA)):
+    if (binary or MEDIA_RE.search(path)) and not any(fnmatch.fnmatchcase(path, known) for known in MEDIA):
         out.append(f"{path}: {MEDIA_ADVICE}")
     return out if binary else out + text_problems(path, data.decode("utf-8", "replace"))
 
@@ -126,14 +129,17 @@ def workspace_problems() -> list[str]:
     ]
 
 
-def unpushed_problems(*tips: str) -> list[str]:
-    """Problems in the messages and new files of all commits that origin lacks.
+UNPUSHED = ("--not", "--remotes=origin")
+
+
+def commit_problems(*revisions: str) -> list[str]:
+    """Problems in the messages and new files of all these commits.
 
     A name that one commit adds and the next one removes is public all the same.
     """
     out: list[str] = []
     seen: set[str] = set()
-    for commit in git("rev-list", *tips, "--not", "--remotes=origin").decode().split():
+    for commit in git("rev-list", *revisions).decode().split():
         out += text_problems(f"message of commit {commit[:8]}", git("log", "-1", "--format=%B", commit).decode())
         changes = git("diff-tree", "-r", "-m", "-z", "--root", "--no-commit-id", "--diff-filter=d", "--no-renames", commit)
         entries = changes.decode().split("\0")
@@ -151,18 +157,25 @@ def main() -> int:
     if mode == "--pre-push":
         # Git gives a line for each branch: local name, local commit, remote name, remote commit.
         rows = [line.split() for line in sys.stdin]
+        rows = [row for row in rows if set(row[1]) != {"0"}]  # Deleting a branch publishes nothing.
         out = [p for row in rows for p in text_problems("branch name", row[2])]
-        tips = [row[1] for row in rows if set(row[1]) != {"0"}]
-        out += unpushed_problems(*tips) if tips else []
+        for _, tip, name, _ in rows:
+            if git("cat-file", "-t", tip).strip() == b"tag":
+                out += text_problems(f"message of {name}", git("cat-file", "tag", tip).decode("utf-8", "replace"))
+        out += commit_problems(*(row[1] for row in rows), *UNPUSHED) if rows else []
     elif mode == "--unpushed":
-        out = unpushed_problems("HEAD")
+        out = commit_problems("HEAD", *UNPUSHED)
+    elif mode == "--commits" and len(sys.argv) == 3:
+        out = commit_problems(sys.argv[2])
+    elif mode == "--text" and len(sys.argv) == 3:
+        out = text_problems("text", pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
     elif not mode:
         out = workspace_problems()
     else:
         sys.exit(__doc__)
     for problem in out:
         print(problem, file=sys.stderr)
-    if out and mode:
+    if out and mode in ("--pre-push", "--unpushed"):
         print("Nothing was pushed. Take these out of the commits themselves, not in a new commit.", file=sys.stderr)
     return 1 if out else 0
 

@@ -150,8 +150,6 @@ def main() -> int:
 
     if not TITLE_RE.match(args.title):
         stop("the title must be a conventional commit, e.g. `feat: add x`")
-    if found := reserved_names.text_problems("title", args.title):
-        stop("\n".join(found))
     body = args.body.resolve(strict=True)
     os.environ["REALM_BASE"] = "origin/develop"  # Judge the diff that the PR will show.
     if git("status", "--porcelain"):
@@ -159,6 +157,8 @@ def main() -> int:
     branch = args.branch or git("branch", "--show-current")
     if branch in ("", "develop", "staging", "production"):
         stop("check out a feature branch, or pass --branch")
+    if found := reserved_names.text_problems("title or branch name", f"{args.title}\n{branch}"):
+        stop("\n".join(found))
     repo = repo_path()
     owner = repo.split("/")[1]
     pulls = f"{repo}/pulls"
