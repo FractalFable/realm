@@ -495,6 +495,7 @@ class PlanningBot {
         for (final i in [...left, ...out]) sums[i] / tries[i],
       ],
       why: quiet == null ? .compared : .quieter,
+      ownScore: quiet == null ? null : worth(quiet),
     );
   }
 
@@ -846,6 +847,10 @@ class const PlannedMove(
   /// For [MoveReason.lethal], how likely the attacks of this turn win.
   final List<double> chances = const [],
   final MoveReason why = .rules,
+
+  /// For [MoveReason.quieter], what the first move itself scored. In [scores] it
+  /// has the score of the best one, so that a training prefers it.
+  final double? ownScore,
 }) {
   GameAction get action => moves.first;
 }

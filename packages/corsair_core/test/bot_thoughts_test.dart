@@ -75,6 +75,28 @@ void main() {
     expect(named, greaterThan(20));
   });
 
+  test('a quieter move is not said to be better than it was', () {
+    final (state, _) = decisions.last;
+    final thoughts = BotThoughts.of(
+      catalog,
+      state,
+      const PlannedMove(
+        [EndMainPhaseAction(), ConcedeAction()],
+        [15, 15],
+        chances: [.58, .6],
+        why: .quieter,
+        ownScore: 14.6,
+      ),
+    )!;
+    expect([for (final move in thoughts.moves) move.score], [14.6, 15]);
+    for (final (_, planned) in decisions) {
+      expect(planned.ownScore, planned.why == .quieter ? isNotNull : isNull);
+      if (planned.ownScore case final own?) {
+        expect(own, lessThanOrEqualTo(planned.scores.first));
+      }
+    }
+  });
+
   test('a bot that follows rules has none', () {
     final (state, _) = decisions.first;
     final seat = engine.legalActions(state, .p1).isNotEmpty

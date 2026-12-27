@@ -45,7 +45,11 @@ void markMoment(BuildContext context, TableCubit cubit) {
 /// Says where the player marked something, or `null`.
 String? _marksText(List<MatchMark> marks) {
   if (marks.isEmpty) return null;
-  final turns = {for (final mark in marks) ?mark.turn};
+  // Turn 0 is before the first one.
+  final turns = {
+    for (final mark in marks)
+      if (mark.turn case final turn? when turn > 0) turn,
+  };
   return 'You marked ${marks.length == 1 ? '1 moment' : '${marks.length} moments'}'
       '${turns.isEmpty ? '' : ', in turn ${turns.join(', ')}'}.';
 }

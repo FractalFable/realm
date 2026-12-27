@@ -131,7 +131,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.widget<Text>(_key('corsair_report_marks')).data,
-        startsWith('You marked 2 moments, in turn '),
+        'You marked 2 moments, in turn 1.',
       );
       // It is a letter there.
       await tester.showKeyboard(_key('corsair_report_note'));

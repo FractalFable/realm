@@ -64,7 +64,11 @@ class const BotThoughts({
           ConsideredMove(
             moveInWords(catalog, state, planned.moves[i]),
             chance: planned.chances.elementAtOrNull(i),
-            score: why == .lethal ? null : planned.scores[i],
+            score: switch (why) {
+              .lethal => null,
+              .quieter when i == 0 => planned.ownScore,
+              _ => planned.scores[i],
+            },
           ),
       ],
     ),

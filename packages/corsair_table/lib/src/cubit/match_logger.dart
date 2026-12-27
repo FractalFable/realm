@@ -6,7 +6,7 @@ import '../repositories/match_log_store.dart';
 /// keeps it on the device after each action.
 class MatchLogger {
   /// Starts the log of a match that has come to `state` with [record].
-  /// If something was played already, this goes on with the log that was kept.
+  /// If it `resumes` a match, this goes on with the log that was kept.
   MatchLogger(
     this._catalog,
     this._store, {
@@ -16,10 +16,11 @@ class MatchLogger {
     required this.difficulty,
     required this.p1Handle,
     required this.p2Handle,
+    bool resumes = false,
     String? appVersion,
     int Function()? now,
   }) : _now = now ?? _clock {
-    final kept = _keptLog(record);
+    final kept = resumes ? _keptLog(record) : null;
     _startedAt = kept?.startedAt ?? _now();
     _id = kept?.id ?? '$_startedAt-${record.matchId}';
     _note = kept?.note;
@@ -75,7 +76,7 @@ class MatchLogger {
 
   MatchRecord? _keptLog(ReplayRecord record) {
     final store = _store;
-    if (store == null || record.actions.isEmpty) {
+    if (store == null) {
       return null;
     }
     for (final id in store.ids.reversed) {

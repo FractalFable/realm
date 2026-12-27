@@ -214,6 +214,29 @@ void main() {
       expect(second.marks, hasLength(20));
     });
 
+    test('a mark from before the first action stays, too', () async {
+      final first = open();
+      // Finds a deal in which the player begins.
+      var seed = 0;
+      do {
+        await first.startGoldfish(playerDeck: red, seed: ++seed);
+      } while (first.localReplayRecord!.actions.isNotEmpty);
+      logs().forgetAll();
+      expect(first.markMoment(), isTrue);
+      final id = logs().ids.single;
+
+      final second = open();
+      expect(await second.resumeLocalMatch(.goldfish), isTrue);
+      expect(second.marks, hasLength(1));
+      await play(second, 1);
+      expect(logs().ids, [id]);
+      expect(logs().loadAll().single.marks.single.step, 0);
+
+      // Another match with the same cards has a log of its own.
+      await second.startGoldfish(playerDeck: red, seed: seed);
+      expect(second.marks, isEmpty);
+    });
+
     test('a mark is where the player looks, not where the bot is', () async {
       final cubit = open(stepInterval: const Duration(hours: 1));
       await cubit.startSoloBot(playerDeck: red, seed: 7);

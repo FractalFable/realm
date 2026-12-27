@@ -345,6 +345,7 @@ class TableCubit extends Cubit<TableState> {
       p1Handle: saved.p1Handle,
       p2Handle: saved.p2Handle,
       terms: record.terms,
+      resumes: true,
     );
     return true;
   }
@@ -1042,6 +1043,7 @@ class TableCubit extends Cubit<TableState> {
     required String p2Handle,
     required MatchTerms terms,
     bool keep = true,
+    bool resumes = false,
   }) {
     _localP1Deck = p1Deck;
     _localP2Deck = p2Deck;
@@ -1059,6 +1061,7 @@ class TableCubit extends Cubit<TableState> {
       difficulty: mode == .soloBot ? _bot.difficulty.name : null,
       p1Handle: p1Handle,
       p2Handle: p2Handle,
+      resumes: resumes,
       appVersion: _appVersion,
     );
     final state = _advanceAutomatedOpponent(initial, mode);
