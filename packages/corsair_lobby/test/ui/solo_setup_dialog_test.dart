@@ -407,6 +407,8 @@ void main() {
       catalog: catalog,
       onResult: (draft) => result = draft,
     );
+    expect(find.text('Wick 9'), findsOneWidget);
+    expect(find.textContaining('20 Allies'), findsOneWidget);
     await tester.tap(
       find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
     );

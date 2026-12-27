@@ -56,24 +56,6 @@ _CardColorPalette _paletteFor(CardColor color) => switch (color) {
 /// Human-readable display label for a [CardColor].
 String formatCardColorLabel(CardColor color) => _paletteFor(color).label;
 
-/// Human-readable display label for a [CardType].
-String formatCardTypeLabel(CardType type) => switch (type) {
-  .leader => 'Leader',
-  .character => 'Character',
-  .event => 'Event',
-  .stage => 'Stage',
-};
-
-/// Human-readable display label for a [CardKeyword].
-String formatCardKeywordLabel(CardKeyword keyword) => switch (keyword) {
-  .rush => 'Rush',
-  .blocker => 'Blocker',
-  .doubleAttack => 'Double Attack',
-  .banish => 'Banish',
-  .evasive => 'Evasive',
-  .steadfast => 'Steadfast',
-};
-
 /// Human-readable display label for a [CardAttribute].
 String formatCardAttributeLabel(CardAttribute attribute) => switch (attribute) {
   .strike => 'Strike',
@@ -142,7 +124,7 @@ class CorsairCardFrame extends StatelessWidget {
         effectivePower != null &&
         card.power != null &&
         effectivePower != card.power;
-    final resourceLabel = catalog?.manifest.resourceLabel ?? 'Energy';
+    final words = catalog?.words ?? const GameWords();
     final imageUri = catalog?.imageUriFor(card);
 
     final borderColor = selected
@@ -208,7 +190,7 @@ class CorsairCardFrame extends StatelessWidget {
                 displayPower: displayPower,
                 isPowerModified: isPowerModified,
                 attachedEnergy: attachedEnergy,
-                resourceLabel: resourceLabel,
+                words: words,
                 rested: rested,
                 compact: compact,
               ),
@@ -235,7 +217,7 @@ class CorsairCardFrame extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      '${card.printedId} • ${formatCardTypeLabel(card.type)}',
+                      '${card.printedId} • ${words.cardType(card.type)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: texts.tiny.copyWith(color: colors.inkSoft),
@@ -260,7 +242,11 @@ class CorsairCardFrame extends StatelessWidget {
                   runSpacing: 4,
                   children: [
                     for (final keyword in card.keywords)
-                      _KeywordBadge(keyword: keyword, compact: compact),
+                      _KeywordBadge(
+                        words: words,
+                        keyword: keyword,
+                        compact: compact,
+                      ),
                   ],
                 ),
               if (card.effectText.isNotEmpty &&
@@ -275,7 +261,7 @@ class CorsairCardFrame extends StatelessWidget {
                 ),
               if (!compact && card.triggerText.isNotEmpty)
                 Text(
-                  'Trigger: ${card.triggerText}',
+                  '${words.trigger}: ${card.triggerText}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: texts.tiny.copyWith(
@@ -325,7 +311,7 @@ class _StatBadgeRow extends StatelessWidget {
     required this.displayPower,
     required this.isPowerModified,
     required this.attachedEnergy,
-    required this.resourceLabel,
+    required this.words,
     required this.rested,
     required this.compact,
   });
@@ -335,7 +321,7 @@ class _StatBadgeRow extends StatelessWidget {
   final int? displayPower;
   final bool isPowerModified;
   final int attachedEnergy;
-  final String resourceLabel;
+  final GameWords words;
   final bool rested;
   final bool compact;
 
@@ -349,7 +335,7 @@ class _StatBadgeRow extends StatelessWidget {
       children: [
         if (card.type == .leader && card.life != null)
           _SolidBadge(
-            text: 'Life ${card.life}',
+            text: '${words.life} ${card.life}',
             background: primaryPalette.accent,
             foreground: primaryPalette.onAccent,
             compact: compact,
@@ -377,7 +363,7 @@ class _StatBadgeRow extends StatelessWidget {
           ),
         if (attachedEnergy > 0)
           _SolidBadge(
-            text: '+$attachedEnergy $resourceLabel',
+            text: '+$attachedEnergy ${words.energy}',
             background: colors.brandSoft,
             foreground: colors.onBrandSoft,
             compact: compact,
@@ -430,8 +416,13 @@ class _SolidBadge extends StatelessWidget {
 }
 
 class _KeywordBadge extends StatelessWidget {
-  const _KeywordBadge({required this.keyword, required this.compact});
+  const _KeywordBadge({
+    required this.words,
+    required this.keyword,
+    required this.compact,
+  });
 
+  final GameWords words;
   final CardKeyword keyword;
   final bool compact;
 
@@ -450,7 +441,7 @@ class _KeywordBadge extends StatelessWidget {
           vertical: compact ? 1 : 2,
         ),
         child: Text(
-          formatCardKeywordLabel(keyword),
+          words.keyword(keyword),
           style: context.texts.tiny.copyWith(
             color: colors.ink,
             fontWeight: FontWeight.w600,
@@ -716,6 +707,7 @@ class CardDetailSheet extends StatelessWidget {
     final gradientColors = palettes.length >= 2
         ? [palettes.first.accent, palettes[1].accent]
         : [palettes.first.accent, palettes.first.accent];
+    final words = catalog?.words ?? const GameWords();
     final maxCopies = catalog?.maxCopiesFor(card.baseCardId);
     final imageUri = catalog?.imageUriFor(card);
     final emblem = _GeometricEmblem(
@@ -762,7 +754,7 @@ class CardDetailSheet extends StatelessWidget {
                       children: [
                         Text(card.name, style: texts.heading),
                         Text(
-                          '${card.printedId} • ${formatCardTypeLabel(card.type)} • '
+                          '${card.printedId} • ${words.cardType(card.type)} • '
                           '${card.colors.map(formatCardColorLabel).join(' / ')}',
                           style: texts.small.copyWith(color: colors.inkSoft),
                         ),
@@ -808,14 +800,17 @@ class CardDetailSheet extends StatelessWidget {
                       runSpacing: 8,
                       children: [
                         if (card.type == .leader && card.life != null)
-                          _DetailStatTile(label: 'Life', value: '${card.life}')
+                          _DetailStatTile(
+                            label: words.life,
+                            value: '${card.life}',
+                          )
                         else if (card.cost case final cost?)
                           _DetailStatTile(label: 'Cost', value: '$cost'),
                         if (card.power case final power?)
                           _DetailStatTile(label: 'Power', value: '$power'),
                         if (card.counter > 0)
                           _DetailStatTile(
-                            label: 'Counter',
+                            label: words.counter,
                             value: '+${card.counter}',
                           ),
                         if (card.setCode.isNotEmpty)
@@ -863,7 +858,11 @@ class CardDetailSheet extends StatelessWidget {
                           runSpacing: 6,
                           children: [
                             for (final keyword in card.keywords)
-                              _KeywordBadge(keyword: keyword, compact: false),
+                              _KeywordBadge(
+                                words: words,
+                                keyword: keyword,
+                                compact: false,
+                              ),
                           ],
                         ),
                       ),
@@ -889,7 +888,7 @@ class CardDetailSheet extends StatelessWidget {
                       ),
                     if (card.triggerText.isNotEmpty)
                       _DetailSection(
-                        title: 'Trigger',
+                        title: words.trigger,
                         child: Text(card.triggerText, style: texts.body),
                       ),
                   ],

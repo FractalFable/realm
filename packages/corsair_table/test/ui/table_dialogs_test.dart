@@ -91,7 +91,7 @@ void main() {
         onOpen: (context) => showCardInspectorDialog(
           context,
           definition: freeMainCard,
-          resourceLabel: 'Mana',
+          words: const GameWords(energy: 'Mana', character: 'Ally'),
           instance: CardInstance(
             instanceId: 'c1',
             cardId: freeMainCard.id,
@@ -104,6 +104,7 @@ void main() {
         ),
       );
 
+      expect(find.textContaining(' · ALLY · '), findsOneWidget);
       expect(_key('corsair_card_inspector_dialog'), findsOneWidget);
       expect(
         find.descendant(
@@ -155,7 +156,7 @@ void main() {
           onOpen: (context) => showCardInspectorDialog(
             context,
             definition: freeMainCard,
-            resourceLabel: 'Energy',
+            words: const GameWords(),
             effectiveCost: 4,
             effectivePower: 3000,
           ),
@@ -209,7 +210,7 @@ void main() {
         onOpen: (context) => showCardInspectorDialog(
           context,
           definition: leaderCard,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
           effectiveCost: 0,
           effectivePower: 6000,
         ),
@@ -244,7 +245,7 @@ void main() {
         onOpen: (context) => showCardInspectorDialog(
           context,
           definition: leaderCard,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
         ),
       );
       expect(find.textContaining('Cost:'), findsNothing);
@@ -264,7 +265,7 @@ void main() {
         onOpen: (context) => showCardInspectorDialog(
           context,
           definition: leaderCard,
-          resourceLabel: 'Mana',
+          words: const GameWords(energy: 'Mana'),
           instance: CardInstance(instanceId: 'l0', cardId: leaderCard.id),
           canActivateAbilities: true,
           onActivateAbility: (id) => activated = id,
@@ -286,7 +287,7 @@ void main() {
         onOpen: (context) => showCardInspectorDialog(
           context,
           definition: leaderCard,
-          resourceLabel: 'Mana',
+          words: const GameWords(energy: 'Mana'),
           instance: CardInstance(
             instanceId: 'l1',
             cardId: leaderCard.id,
@@ -308,7 +309,7 @@ void main() {
         onOpen: (context) => showCardInspectorDialog(
           context,
           definition: leaderCard,
-          resourceLabel: 'Mana',
+          words: const GameWords(energy: 'Mana'),
           instance: CardInstance(
             instanceId: 'l2',
             cardId: leaderCard.id,
@@ -334,7 +335,7 @@ void main() {
         onOpen: (context) => showCardInspectorDialog(
           context,
           definition: stageRestSelfCard,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
           instance: CardInstance(
             instanceId: 's1',
             cardId: stageRestSelfCard.id,
@@ -359,7 +360,7 @@ void main() {
         onOpen: (context) => showCardInspectorDialog(
           context,
           definition: stageRestSelfCard,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
           instance: CardInstance(
             instanceId: 's2',
             cardId: stageRestSelfCard.id,
@@ -384,7 +385,7 @@ void main() {
           onOpen: (context) => showCardInspectorDialog(
             context,
             definition: conditionLeaderCard,
-            resourceLabel: 'Energy',
+            words: const GameWords(),
             canActivateAbilities: true,
             onActivateAbility: (_) {},
           ),
@@ -398,7 +399,7 @@ void main() {
           onOpen: (context) => showCardInspectorDialog(
             context,
             definition: freeMainCard,
-            resourceLabel: 'Energy',
+            words: const GameWords(),
             canActivateAbilities: true,
             onActivateAbility: (_) {},
           ),
@@ -412,7 +413,7 @@ void main() {
           onOpen: (context) => showCardInspectorDialog(
             context,
             definition: freeMainCard,
-            resourceLabel: 'Energy',
+            words: const GameWords(),
             onActivateAbility: (_) {},
           ),
         );
@@ -456,7 +457,8 @@ void main() {
         expect(_key('corsair_replace_character_dialog'), findsOneWidget);
         expect(
           find.text(
-            'Select a Character to trash. Attached Mana returns rested.',
+            'Select which of your Characters to replace. Attached Mana '
+            'returns rested.',
           ),
           findsOneWidget,
         );
@@ -497,7 +499,7 @@ void main() {
 
       expect(_key('corsair_trash_dialog'), findsOneWidget);
       expect(find.text('Your Trash (0)'), findsOneWidget);
-      expect(find.text('Trash is empty.'), findsOneWidget);
+      expect(find.text('Trash: no cards.'), findsOneWidget);
       expect(_key('corsair_trash_summary'), findsNothing);
     });
 
@@ -614,7 +616,7 @@ void main() {
           onOpen: (context) => showCardInspectorDialog(
             context,
             definition: leaderCard,
-            resourceLabel: 'Mana',
+            words: const GameWords(energy: 'Mana'),
             instance: CardInstance(
               instanceId: 'l_a11y',
               cardId: leaderCard.id,

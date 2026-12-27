@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'ability_labels.dart';
-import 'action_log_sheet.dart';
 import 'card_art.dart';
 import 'card_tile.dart';
 
@@ -12,7 +11,7 @@ import 'card_tile.dart';
 Future<void> showCardInspectorDialog(
   BuildContext context, {
   required CardDefinition definition,
-  required String resourceLabel,
+  required GameWords words,
   CardInstance? instance,
   int? effectivePower,
   int? effectiveCost,
@@ -48,7 +47,7 @@ Future<void> showCardInspectorDialog(
           children: [
             Text(definition.name),
             Text(
-              '${definition.id} · ${definition.type.name.toUpperCase()} · '
+              '${definition.id} · ${words.cardType(definition.type).toUpperCase()} · '
               '${definition.colors.map((c) => c.name).join('/')}',
               style: texts.small.copyWith(color: colors.inkSoft),
             ),
@@ -110,12 +109,14 @@ Future<void> showCardInspectorDialog(
                         : Text('Power: $power'),
                   ),
                 if (definition.life != null)
-                  RealmTag(child: Text('Life: ${definition.life}')),
+                  RealmTag(child: Text('${words.life}: ${definition.life}')),
                 if (definition.counter > 0)
-                  RealmTag(child: Text('Counter: +${definition.counter}')),
+                  RealmTag(
+                    child: Text('${words.counter}: +${definition.counter}'),
+                  ),
                 if (instance != null && instance.attachedEnergy > 0)
                   RealmTag(
-                    child: Text('+${instance.attachedEnergy} $resourceLabel'),
+                    child: Text('+${instance.attachedEnergy} ${words.energy}'),
                   ),
                 if (instance?.rested ?? false)
                   const RealmTag(child: Text('Rested')),
@@ -132,14 +133,14 @@ Future<void> showCardInspectorDialog(
                 runSpacing: 6,
                 children: [
                   for (final keyword in definition.keywords)
-                    RealmTag(child: Text(cardKeywordLabel(keyword))),
+                    RealmTag(child: Text(cardKeywordLabel(keyword, words))),
                   for (final keyword in uniqueGranted)
                     RealmTag(
                       key: ValueKey(
                         'corsair_inspector_granted_${keyword.name}',
                       ),
                       tone: .attention,
-                      child: Text('+${cardKeywordLabel(keyword)}'),
+                      child: Text('+${cardKeywordLabel(keyword, words)}'),
                     ),
                 ],
               ),
@@ -154,7 +155,7 @@ Future<void> showCardInspectorDialog(
                 child: Padding(
                   padding: const EdgeInsets.all(8),
                   child: Text(
-                    '[Trigger] ${definition.triggerText}',
+                    '[${words.trigger}] ${definition.triggerText}',
                     style: texts.small.copyWith(color: colors.onLeafSoft),
                   ),
                 ),
@@ -169,7 +170,7 @@ Future<void> showCardInspectorDialog(
                   dialogContext,
                   ability: ability,
                   instance: instance,
-                  resourceLabel: resourceLabel,
+                  words: words,
                   onActivateAbility: onActivateAbility,
                 ),
             ],
@@ -194,7 +195,7 @@ Widget _buildInspectorActivateButton(
   BuildContext dialogContext, {
   required CardAbility ability,
   required CardInstance? instance,
-  required String resourceLabel,
+  required GameWords words,
   required void Function(String abilityId) onActivateAbility,
 }) {
   final alreadyUsed =
@@ -219,33 +220,11 @@ Widget _buildInspectorActivateButton(
             }
           : null,
       child: Text(
-        activateMainLabel(
-          ability,
-          resourceLabel: resourceLabel,
-          alreadyUsed: alreadyUsed,
-        ),
+        activateMainLabel(ability, words: words, alreadyUsed: alreadyUsed),
       ),
     ),
   );
 }
-
-/// Opens the turn-grouped, filterable action log sheet.
-///
-/// Forwarding alias kept for callers importing [showCombatLogSheet]; prefer
-/// `showActionLogSheet`.
-Future<void> showCombatLogSheet(
-  BuildContext context, {
-  required List<GameLogEntry> entries,
-  required String p1Handle,
-  required String p2Handle,
-  PlayerSeat? viewerSeat,
-}) => showActionLogSheet(
-  context,
-  entries: entries,
-  p1Handle: p1Handle,
-  p2Handle: p2Handle,
-  viewerSeat: viewerSeat,
-);
 
 /// Opens a dialog showing cards in a player's Trash pile.
 Future<void> showTrashViewerDialog(
@@ -259,6 +238,7 @@ Future<void> showTrashViewerDialog(
   builder: (dialogContext) {
     final colors = dialogContext.colors;
     final texts = dialogContext.texts;
+    final words = catalog.words;
     final reversed = cards.reversed.toList();
     final summary = _trashTypeSummary(cards, catalog);
     return RealmDialog(
@@ -267,7 +247,7 @@ Future<void> showTrashViewerDialog(
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
         child: reversed.isEmpty
-            ? const Text('Trash is empty.')
+            ? Text('${words.trash}: no cards.')
             : Column(
                 crossAxisAlignment: .start,
                 mainAxisSize: .min,
@@ -288,14 +268,14 @@ Future<void> showTrashViewerDialog(
                         if (catalog[card.cardId] case final def?)
                           BoardCardTile(
                             definition: def,
-                            resourceLabel: catalog.manifest.resourceLabel,
+                            words: catalog.words,
                             instance: card,
                             compact: true,
                             artBuilder: artBuilder,
                             onTap: () => showCardInspectorDialog(
                               dialogContext,
                               definition: def,
-                              resourceLabel: catalog.manifest.resourceLabel,
+                              words: catalog.words,
                               instance: card,
                               artBuilder: artBuilder,
                             ),
@@ -320,6 +300,7 @@ Future<void> showTrashViewerDialog(
 );
 
 String _trashTypeSummary(List<CardInstance> cards, CardCatalog catalog) {
+  final words = catalog.words;
   var characters = 0;
   var events = 0;
   var stages = 0;
@@ -336,9 +317,9 @@ String _trashTypeSummary(List<CardInstance> cards, CardCatalog catalog) {
     }
   }
   final parts = <String>[
-    if (characters > 0) '$characters Character${characters == 1 ? '' : 's'}',
-    if (events > 0) '$events Event${events == 1 ? '' : 's'}',
-    if (stages > 0) '$stages Stage${stages == 1 ? '' : 's'}',
+    if (characters > 0) words.countOf(characters, .character),
+    if (events > 0) words.countOf(events, .event),
+    if (stages > 0) words.countOf(stages, .stage),
   ];
   return parts.join(' · ');
 }
@@ -355,11 +336,11 @@ Future<String?> showReplaceCharacterDialog(
     final colors = dialogContext.colors;
     final texts = dialogContext.texts;
     final brightness = RealmStyle.of(dialogContext).brightness;
-    final resourceLabel = catalog.manifest.resourceLabel;
+    final words = catalog.words;
     final hasAttachedEnergy = characters.any((c) => c.attachedEnergy > 0);
     return RealmDialog(
       key: const ValueKey('corsair_replace_character_dialog'),
-      title: const Text('Board Full — Choose Character to Trash'),
+      title: Text('Board Full — Choose ${words.character} to Replace'),
       content: Column(
         mainAxisSize: .min,
         crossAxisAlignment: .stretch,
@@ -367,8 +348,10 @@ Future<String?> showReplaceCharacterDialog(
         children: [
           Text(
             hasAttachedEnergy
-                ? 'Select a Character to trash. Attached $resourceLabel returns rested.'
-                : 'Select a Character to trash to make room on your board.',
+                ? 'Select which of your ${words.characters} to replace. Attached '
+                      '${words.energy} returns rested.'
+                : 'Select which of your ${words.characters} to replace, to make '
+                      'room on your board.',
             key: const ValueKey('corsair_replace_character_hint'),
             style: texts.small.copyWith(color: colors.inkSoft),
           ),
@@ -401,11 +384,7 @@ Future<String?> showReplaceCharacterDialog(
                         : null,
                     title: Text(def?.name ?? character.cardId),
                     subtitle: Text(
-                      _replaceCharacterSubtitle(
-                        character,
-                        def,
-                        resourceLabel: resourceLabel,
-                      ),
+                      _replaceCharacterSubtitle(character, def, words: words),
                     ),
                     onPressed: () =>
                         Navigator.of(dialogContext).pop(character.instanceId),
@@ -432,16 +411,16 @@ Future<String?> showReplaceCharacterDialog(
 String _replaceCharacterSubtitle(
   CardInstance character,
   CardDefinition? def, {
-  required String resourceLabel,
+  required GameWords words,
 }) {
   final parts = <String>[
     if (def?.cost case final cost?) 'Cost $cost',
     if (def?.power case final power?) '$power Power',
     if (character.rested) 'Rested' else 'Active',
     if (character.attachedEnergy > 0)
-      '+${character.attachedEnergy} $resourceLabel',
+      '+${character.attachedEnergy} ${words.energy}',
     if (def != null && def.keywords.isNotEmpty)
-      def.keywords.map(cardKeywordLabel).join(', '),
+      def.keywords.map((k) => cardKeywordLabel(k, words)).join(', '),
   ];
   return parts.join(' · ');
 }
@@ -490,9 +469,14 @@ Future<void> showShortcutsHelpDialog(
         ? 'End Turn (${phases.single.name})'
         : 'End Phase or Turn';
     final shortcuts = <(String, String)>[
-      ('Space', rules.uses(.counter) ? '$end / Pass Counter (Defending)' : end),
+      (
+        'Space',
+        rules.uses(.counter)
+            ? '$end / Pass ${catalog.words.counter} (Defending)'
+            : end,
+      ),
       if (rules.uses(.attach))
-        ('E', 'Toggle Attach +1 ${catalog.manifest.resourceLabel} mode'),
+        ('E', 'Toggle Attach +1 ${catalog.words.energy} mode'),
       ('L', 'Toggle Action Log'),
       ('Esc', 'Cancel selection or attach mode'),
       ('← / →', 'Step Replay backward / forward'),

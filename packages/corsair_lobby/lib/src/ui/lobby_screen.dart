@@ -539,6 +539,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                     RealmOption(
                       value: deck.id,
                       child: DeckLabel(
+                        words: widget.catalog.words,
                         deck: deck,
                         leader: widget.catalog[deck.leaderId],
                       ),
@@ -983,8 +984,8 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
     .finished => 'Finished',
   };
 
-  static String _endReasonLabel(EndReason? reason) => switch (reason) {
-    .zeroLifeDamage => 'Zero Life',
+  String _endReasonLabel(EndReason? reason) => switch (reason) {
+    .zeroLifeDamage => 'Zero ${widget.catalog.words.life}',
     .deckOut => 'Deck Out',
     .concede => 'Conceded',
     .disconnectForfeit => 'Disconnect Forfeit',

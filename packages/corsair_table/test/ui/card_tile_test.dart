@@ -90,7 +90,7 @@ void main() {
       // Unmodified cost.
       await _pumpTile(
         tester,
-        BoardCardTile(definition: baseChar, resourceLabel: 'Energy'),
+        BoardCardTile(definition: baseChar, words: const GameWords()),
       );
       expect(_key('corsair_tile_cost_pill'), findsOneWidget);
       expect(find.text('4'), findsOneWidget);
@@ -106,7 +106,7 @@ void main() {
         tester,
         BoardCardTile(
           definition: baseChar,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
           effectiveCost: 2,
         ),
       );
@@ -122,7 +122,7 @@ void main() {
         tester,
         BoardCardTile(
           definition: baseChar,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
           effectiveCost: 6,
         ),
       );
@@ -138,7 +138,7 @@ void main() {
         tester,
         BoardCardTile(
           definition: leader,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
           effectiveCost: 2,
         ),
       );
@@ -156,7 +156,7 @@ void main() {
       // Unmodified power renders plain text, no power pill.
       await _pumpTile(
         tester,
-        BoardCardTile(definition: baseChar, resourceLabel: 'Energy'),
+        BoardCardTile(definition: baseChar, words: const GameWords()),
       );
       expect(_key('corsair_tile_power_pill'), findsNothing);
       expect(find.text('5000'), findsOneWidget);
@@ -166,7 +166,7 @@ void main() {
         tester,
         BoardCardTile(
           definition: baseChar,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
           effectivePower: 7000,
         ),
       );
@@ -183,7 +183,7 @@ void main() {
         tester,
         BoardCardTile(
           definition: baseChar,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
           effectivePower: 3000,
         ),
       );
@@ -209,7 +209,7 @@ void main() {
         tester,
         BoardCardTile(
           definition: baseChar,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
           instance: restedWithCounter,
         ),
       );
@@ -235,7 +235,7 @@ void main() {
         );
         await _pumpTile(
           tester,
-          BoardCardTile(definition: def, resourceLabel: 'Energy'),
+          BoardCardTile(definition: def, words: const GameWords()),
         );
         expect(_key('corsair_tile_counter_pill'), findsOneWidget);
         expect(find.text(expected), findsOneWidget);
@@ -251,7 +251,7 @@ void main() {
       // Trigger from triggerText, unselected.
       await _pumpTile(
         tester,
-        BoardCardTile(definition: triggerTextEvent, resourceLabel: 'Energy'),
+        BoardCardTile(definition: triggerTextEvent, words: const GameWords()),
       );
       expect(_key('corsair_tile_trigger_pill'), findsOneWidget);
       expect(find.text('TRG'), findsOneWidget);
@@ -265,7 +265,7 @@ void main() {
         tester,
         BoardCardTile(
           definition: triggerAbilityChar,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
           selected: true,
         ),
       );
@@ -281,7 +281,7 @@ void main() {
         tester,
         BoardCardTile(
           definition: triggerAbilityChar,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
           instance: CardInstance(
             instanceId: 'c_trig_rst',
             cardId: triggerAbilityChar.id,
@@ -305,7 +305,7 @@ void main() {
       );
       await _pumpTile(
         tester,
-        BoardCardTile(definition: trigWithCounter, resourceLabel: 'Energy'),
+        BoardCardTile(definition: trigWithCounter, words: const GameWords()),
       );
       expect(_key('corsair_tile_counter_pill'), findsOneWidget);
       expect(_key('corsair_tile_trigger_pill'), findsNothing);
@@ -339,7 +339,7 @@ void main() {
           tester,
           BoardCardTile(
             definition: richDef,
-            resourceLabel: 'Mana',
+            words: const GameWords(energy: 'Mana'),
             instance: instance,
             effectiveCost: 2,
             effectivePower: 7000,
@@ -371,7 +371,7 @@ void main() {
           tester,
           BoardCardTile(
             definition: baseChar,
-            resourceLabel: 'Energy',
+            words: const GameWords(),
             // Default selected: false keeps hasSelectedState false.
             onTap: () {},
           ),
@@ -403,7 +403,7 @@ void main() {
         tester,
         BoardCardTile(
           definition: baseChar,
-          resourceLabel: 'Energy',
+          words: const GameWords(),
           onTap: () => tapped++,
           onInspect: () => inspected++,
         ),
@@ -418,7 +418,7 @@ void main() {
 
       await _pumpTile(
         tester,
-        BoardCardTile(definition: baseChar, resourceLabel: 'Energy'),
+        BoardCardTile(definition: baseChar, words: const GameWords()),
       );
       expect(tester.takeException(), isNull);
     },
@@ -441,7 +441,7 @@ void main() {
       tester,
       BoardCardTile(
         definition: worstCase,
-        resourceLabel: 'Energy',
+        words: const GameWords(),
         instance: CardInstance(
           instanceId: 'c_max',
           cardId: worstCase.id,
@@ -478,7 +478,7 @@ void main() {
     );
     await _pumpTile(
       tester,
-      BoardCardTile(definition: twoColors, resourceLabel: 'Energy'),
+      BoardCardTile(definition: twoColors, words: const GameWords()),
     );
     for (final color in twoColors.colors) {
       final part = find.byWidgetPredicate(
@@ -508,14 +508,14 @@ void main() {
               children: [
                 BoardCardTile(
                   definition: triggerTextEvent,
-                  resourceLabel: 'Energy',
+                  words: const GameWords(),
                   selected: true,
                   onTap: () {},
                   onInspect: () {},
                 ),
                 BoardCardTile(
                   definition: baseChar,
-                  resourceLabel: 'Energy',
+                  words: const GameWords(),
                   effectiveCost: 2,
                   effectivePower: 7000,
                   grantedKeywords: const {.rush},
@@ -523,14 +523,14 @@ void main() {
                 ),
                 BoardCardTile(
                   definition: baseChar,
-                  resourceLabel: 'Energy',
+                  words: const GameWords(),
                   effectiveCost: 6,
                   effectivePower: 3000,
                   onTap: () {},
                 ),
                 BoardCardTile(
                   definition: baseChar,
-                  resourceLabel: 'Energy',
+                  words: const GameWords(),
                   instance: CardInstance(
                     instanceId: 'c_a11y_rst',
                     cardId: baseChar.id,
@@ -541,12 +541,12 @@ void main() {
                 ),
                 BoardCardTile(
                   definition: triggerAbilityChar,
-                  resourceLabel: 'Energy',
+                  words: const GameWords(),
                   onTap: () {},
                 ),
                 BoardCardTile(
                   definition: leader,
-                  resourceLabel: 'Energy',
+                  words: const GameWords(),
                   onTap: () {},
                 ),
                 const CardBackTile(width: 48, height: 64, label: '5'),

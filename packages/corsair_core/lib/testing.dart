@@ -19,7 +19,7 @@ CardPackManifest lanternPack([Map<String, Object?> changes = const {}]) =>
 
 /// It differs from the built-in game wherever it can: two chances to play cards
 /// around a phase only for attacks, a hand limit, no blocks or counters,
-/// attackers that can fall, and no Energy on cards.
+/// attackers that can fall, no Energy on cards, and words of its own.
 const _lanternPack = '''
 {
   "packId": "lanterns",
@@ -29,6 +29,14 @@ const _lanternPack = '''
     "format": 1,
     "id": "lanterns",
     "name": "Lantern Duel",
+    "words": {
+      "energy": "Oil",
+      "character": "Ally",
+      "characters": "Allies",
+      "life": "Wick",
+      "trash": "Ashes"
+    },
+    "keywordNames": {"rush": "Swift"},
     "deck": {"minSize": 20, "maxSize": 24, "copies": 5, "empty": "losesOnDraw"},
     "setup": {"hand": 4, "extraForSecond": 1},
     "energy": {"max": 6},

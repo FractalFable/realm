@@ -12,6 +12,7 @@ import 'card_tile.dart';
 @immutable
 class const PreviewedCard({
   required final CardDefinition definition,
+  required final GameWords words,
   final int? power,
   final int? cost,
   final Set<CardKeyword> grantedKeywords = const {},
@@ -36,14 +37,15 @@ class const CardPreview({
   Widget build(BuildContext context) {
     final colors = context.colors;
     final texts = context.texts;
-    final PreviewedCard(:definition, :power, :cost, :grantedKeywords) = card;
+    final PreviewedCard(:definition, :words, :power, :cost, :grantedKeywords) =
+        card;
     final keywords = {...definition.keywords, ...grantedKeywords};
     final numbers = [
       if (cost ?? definition.cost case final cost?) 'Cost $cost',
       if (definition.type != .stage)
         if (power ?? definition.power case final power?) 'Power $power',
-      if (definition.counter > 0) 'Counter +${definition.counter}',
-      ...keywords.map(cardKeywordLabel),
+      if (definition.counter > 0) '${words.counter} +${definition.counter}',
+      for (final keyword in keywords) cardKeywordLabel(keyword, words),
     ];
     final art = ClipRRect(
       borderRadius: BorderRadius.circular(artWidth * 0.05),
@@ -78,7 +80,7 @@ class const CardPreview({
           ),
         if (definition.triggerText.isNotEmpty)
           Text(
-            '[Trigger] ${definition.triggerText}',
+            '[${words.trigger}] ${definition.triggerText}',
             maxLines: wide ? 2 : 5,
             overflow: .ellipsis,
             style: texts.small,

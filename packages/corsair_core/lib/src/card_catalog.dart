@@ -6,6 +6,7 @@ import 'ability.dart';
 import 'deck.dart';
 import 'ex02_pack.dart';
 import 'game_rules.dart';
+import 'game_words.dart';
 import 'json_fields.dart';
 import 'learning/learning_path.dart';
 import 'voyage/voyage_content.dart';
@@ -709,7 +710,7 @@ class CardPackManifest {
     required this.name,
     required this.version,
     required List<CardDefinition> cards,
-    this.resourceLabel = 'Energy',
+    String? resourceLabel,
     this.imageBaseUrl,
     Set<String> bannedBaseIds = const {},
     Map<String, int> restrictedBaseIds = const {},
@@ -720,6 +721,8 @@ class CardPackManifest {
     List<StarterDeck> starterDecks = const [],
     List<LearningPath> learning = const [],
   }) : replacesBuiltIn = replacesBuiltIn || rules != null,
+       resourceLabel =
+           resourceLabel ?? (rules?.words ?? const GameWords()).energy,
        starterDecks = List.unmodifiable(starterDecks),
        learning = List.unmodifiable(learning),
        cards = List.unmodifiable(cards),
@@ -819,7 +822,7 @@ class CardPackManifest {
       version: _reqStr(json, 'version'),
       resourceLabel: (rawResourceLabel != null && rawResourceLabel.isNotEmpty)
           ? rawResourceLabel
-          : 'Energy',
+          : null,
       imageBaseUrl: parsedBase,
       cards: [
         for (final raw in rawCards) CardDefinition.fromJson(_castMap(raw)),
@@ -852,8 +855,9 @@ class CardPackManifest {
   /// Semver or revision tag stored in match replays for compatibility.
   final String version;
 
-  /// Display label for the game's attachable resource tokens (defaults to
-  /// `'Energy'`; operators or external packs may override this at runtime).
+  /// Display label for the game's attachable resource tokens (defaults to the
+  /// word of the [rules]; operators or external packs may override this at
+  /// runtime).
   final String resourceLabel;
 
   /// Optional runtime-configured base URL for resolving [CardDefinition.imagePath].
@@ -894,7 +898,8 @@ class CardPackManifest {
     'packId': packId,
     'name': name,
     'version': version,
-    if (resourceLabel != 'Energy') 'resourceLabel': resourceLabel,
+    if (resourceLabel != (rules?.words ?? const GameWords()).energy)
+      'resourceLabel': resourceLabel,
     if (imageBaseUrl != null) 'imageBaseUrl': imageBaseUrl.toString(),
     'cards': [for (final c in cards) c.toJson()],
     if (bannedBaseIds.isNotEmpty) 'bannedBaseIds': bannedBaseIds.toList(),
@@ -1152,6 +1157,9 @@ class CardCatalog {
 
   /// How the game goes that these cards are for.
   final GameRules rules;
+
+  /// What the game calls its parts on screen.
+  GameWords get words => rules.words.withEnergy(manifest.resourceLabel);
 
   /// Source pack manifests contributing cards to this catalog.
   final List<CardPackManifest> packs;

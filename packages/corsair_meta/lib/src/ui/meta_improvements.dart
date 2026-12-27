@@ -35,7 +35,8 @@ class _MetaImprovementsState extends State<MetaImprovements> {
       title: 'Improve decks',
       hint:
           'A deck swaps cards for as long as that wins it more matches '
-          'against the decks chosen below. It keeps its Leader. Your saved '
+          'against the decks chosen below. It keeps its '
+          '${cubit.catalog.words.leader}. Your saved '
           'decks stay as they are.',
       children: [
         Semantics(

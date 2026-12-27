@@ -1,7 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_core/testing.dart';
 import 'package:corsair_decks/corsair_decks.dart';
-import 'package:corsair_decks/src/ui/deck_color_visuals.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
@@ -239,7 +238,7 @@ void main() {
 
         final firstCard = catalog[drawn.first]!;
         expect(
-          find.textContaining(cardTypeLabel(firstCard.type)),
+          find.textContaining(catalog.words.cardType(firstCard.type)),
           findsWidgets,
         );
         if (firstCard.power case final power?) {
@@ -250,7 +249,9 @@ void main() {
         }
         if (drawn.contains(keywordCard.id)) {
           expect(
-            find.textContaining(cardKeywordLabel(keywordCard.keywords.first)),
+            find.textContaining(
+              catalog.words.keyword(keywordCard.keywords.first),
+            ),
             findsWidgets,
           );
         }
@@ -293,7 +294,9 @@ void main() {
         expect(
           find.descendant(
             of: detail,
-            matching: find.textContaining(cardTypeLabel(firstCard.type)),
+            matching: find.textContaining(
+              catalog.words.cardType(firstCard.type),
+            ),
           ),
           findsOneWidget,
         );

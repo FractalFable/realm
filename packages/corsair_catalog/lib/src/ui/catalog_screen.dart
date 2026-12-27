@@ -484,7 +484,7 @@ class _FilterBar extends StatelessWidget {
                   selected: state.selectedType == type,
                   onSelected: (selected) =>
                       cubit.setTypeFilter(selected ? type : null),
-                  child: Text(formatCardTypeLabel(type)),
+                  child: Text(state.catalog.words.cardType(type)),
                 ),
               ),
           ],
@@ -524,7 +524,7 @@ class _FilterBar extends StatelessWidget {
                     selected: state.selectedKeyword == keyword,
                     onSelected: (selected) =>
                         cubit.setKeywordFilter(selected ? keyword : null),
-                    child: Text(formatCardKeywordLabel(keyword)),
+                    child: Text(state.catalog.words.keyword(keyword)),
                   ),
                 ),
             ],

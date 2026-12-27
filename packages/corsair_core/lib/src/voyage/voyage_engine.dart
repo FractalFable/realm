@@ -210,7 +210,7 @@ class VoyageEngine {
   CardDefinition leaderIn(VoyageRun run) =>
       _leaderWith(base.require(run.leaderId), [...run.treasures.map(treasure)]);
 
-  static CardDefinition _leaderWith(
+  CardDefinition _leaderWith(
     CardDefinition leader,
     List<Treasure> treasures, {
     int life = 0,
@@ -225,7 +225,7 @@ class VoyageEngine {
           // With a dot, which no treasure can have in its ID.
           id: change > 0 ? 'life.$change' : 'less.${-change}',
           name: 'Voyage',
-          text: '${change > 0 ? '+' : ''}$change Life.',
+          text: '${change > 0 ? '+' : ''}$change ${base.words.life}.',
           life: change,
         ),
     ]);

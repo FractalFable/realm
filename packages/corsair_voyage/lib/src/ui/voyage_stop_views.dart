@@ -80,8 +80,8 @@ class VoyageRewardView extends _StopView {
       ),
       if (reward.gold > 0)
         Text(
-          'You get ${reward.gold} gold, more for each Life card that you had '
-          'left.',
+          'You get ${reward.gold} gold, more for each '
+          '${engine.base.words.life} card that you had left.',
         ),
       if (reward.treasures.isNotEmpty)
         VoyageSection(

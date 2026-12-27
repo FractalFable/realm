@@ -561,7 +561,7 @@ class TableCubit extends Cubit<TableState> {
     if (current.bottomBoard.activeEnergy <= 0) {
       emit(
         current.copyWith(
-          errorBanner: 'No active ${_catalog.manifest.resourceLabel} left.',
+          errorBanner: 'No active ${_catalog.words.energy} left.',
         ),
       );
       return;

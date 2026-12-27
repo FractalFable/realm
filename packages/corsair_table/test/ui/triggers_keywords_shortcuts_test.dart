@@ -281,7 +281,7 @@ void main() {
               child: Center(
                 child: BoardCardTile(
                   definition: def,
-                  resourceLabel: 'Energy',
+                  words: const GameWords(),
                   grantedKeywords: const {.blocker, .rush},
                   compact: true,
                 ),
@@ -496,7 +496,7 @@ void main() {
         home: Center(
           child: BoardCardTile(
             definition: definition,
-            resourceLabel: 'Energy',
+            words: const GameWords(),
             onTap: () {},
             onInspect: () {},
           ),

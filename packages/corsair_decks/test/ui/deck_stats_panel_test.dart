@@ -265,7 +265,7 @@ void main() {
         expect(find.text('Triggers: 4'), findsOneWidget);
         expect(find.text('Avg Cost 2.9'), findsOneWidget);
         expect(find.text('Avg Power 4800'), findsOneWidget);
-        expect(find.text('Counterable 71% (+7000)'), findsOneWidget);
+        expect(find.text('With Counter 71% (+7000)'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('corsair_decks_stat_type_bar')),
           findsOneWidget,

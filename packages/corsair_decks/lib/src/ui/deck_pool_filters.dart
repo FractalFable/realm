@@ -5,7 +5,6 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/deck_builder_cubit.dart';
 import '../cubit/deck_builder_state.dart';
-import 'deck_color_visuals.dart';
 
 typedef _ActiveFilter = ({String name, String label, VoidCallback onRemove});
 
@@ -17,7 +16,7 @@ List<_ActiveFilter> _activeFilters(
   if (state.typeFilter case final type?)
     (
       name: 'type',
-      label: cardTypeLabel(type),
+      label: catalog.words.cardType(type),
       onRemove: () => cubit.setTypeFilter(null),
     ),
   if (state.packFilter case final id?)
@@ -29,7 +28,7 @@ List<_ActiveFilter> _activeFilters(
   if (state.keywordFilter case final keyword?)
     (
       name: 'keyword',
-      label: cardKeywordLabel(keyword),
+      label: catalog.words.keyword(keyword),
       onRemove: () => cubit.setKeywordFilter(null),
     ),
 ];
@@ -156,7 +155,7 @@ class _FilterSheet extends StatelessWidget {
                             .event,
                             .stage,
                           ])
-                            type: (type.name, cardTypeLabel(type)),
+                            type: (type.name, catalog.words.cardType(type)),
                         },
                         onSelected: cubit.setTypeFilter,
                       ),
@@ -182,7 +181,7 @@ class _FilterSheet extends StatelessWidget {
                             for (final keyword in keywords)
                               keyword: (
                                 keyword.name,
-                                cardKeywordLabel(keyword),
+                                catalog.words.keyword(keyword),
                               ),
                           },
                           onSelected: cubit.setKeywordFilter,

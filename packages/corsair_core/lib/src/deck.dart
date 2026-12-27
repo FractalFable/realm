@@ -139,6 +139,7 @@ DeckParseResult parseDeckListText(
   required CardCatalog catalog,
   String name = 'Imported Deck',
 }) {
+  final words = catalog.words;
   final parseIssues = <DeckValidationIssue>[];
   final counts = <String, int>{};
   String? leaderId;
@@ -187,7 +188,7 @@ DeckParseResult parseDeckListText(
           DeckValidationIssue(
             code: .multipleLeaders,
             cardId: cardId,
-            message: 'Deck must contain exactly 1 Leader.',
+            message: 'Deck must contain exactly 1 ${words.leader}.',
           ),
         );
       } else {
@@ -200,9 +201,9 @@ DeckParseResult parseDeckListText(
 
   if (leaderId == null) {
     parseIssues.add(
-      const DeckValidationIssue(
+      DeckValidationIssue(
         code: .missingLeader,
-        message: 'Deck is missing a Leader card.',
+        message: 'Deck is missing a ${words.leader} card.',
       ),
     );
     return DeckParseResult(issues: parseIssues);
@@ -241,6 +242,7 @@ List<DeckValidationIssue> validateDeck(
   CardCatalog catalog, {
   GameFormat? format,
 }) {
+  final words = catalog.words;
   final issues = <DeckValidationIssue>[];
   final leader = catalog[deck.leaderId];
   if (leader == null) {
@@ -248,7 +250,8 @@ List<DeckValidationIssue> validateDeck(
       DeckValidationIssue(
         code: .unknownCard,
         cardId: deck.leaderId,
-        message: 'Leader "${deck.leaderId}" does not exist in catalog.',
+        message:
+            '${words.leader} "${deck.leaderId}" does not exist in catalog.',
       ),
     );
   } else if (leader.type != .leader) {
@@ -256,7 +259,7 @@ List<DeckValidationIssue> validateDeck(
       DeckValidationIssue(
         code: .invalidLeaderType,
         cardId: deck.leaderId,
-        message: '"${deck.leaderId}" is not a Leader card.',
+        message: '"${deck.leaderId}" is not a ${words.leader} card.',
       ),
     );
   } else {
@@ -268,7 +271,7 @@ List<DeckValidationIssue> validateDeck(
             code: .cardNotInFormat,
             cardId: leader.id,
             message:
-                'Leader "${leader.id}" is not legal in format "${format.name}".',
+                '${words.leader} "${leader.id}" is not legal in format "${format.name}".',
           ),
         );
       }
@@ -278,7 +281,7 @@ List<DeckValidationIssue> validateDeck(
         DeckValidationIssue(
           code: .bannedCard,
           cardId: leader.id,
-          message: 'Leader "${leader.id}" is banned.',
+          message: '${words.leader} "${leader.id}" is banned.',
         ),
       );
     }
@@ -314,7 +317,8 @@ List<DeckValidationIssue> validateDeck(
         DeckValidationIssue(
           code: .leaderInMainDeck,
           cardId: card.id,
-          message: 'Leader "${card.id}" cannot be placed in the main deck.',
+          message:
+              '${words.leader} "${card.id}" cannot be placed in the main deck.',
         ),
       );
     }
@@ -325,7 +329,8 @@ List<DeckValidationIssue> validateDeck(
         DeckValidationIssue(
           code: .colorMismatch,
           cardId: card.id,
-          message: '"${card.id}" color(s) do not match Leader "${leader.id}".',
+          message:
+              '"${card.id}" color(s) do not match ${words.leader} "${leader.id}".',
         ),
       );
     }
@@ -400,7 +405,7 @@ List<DeckValidationIssue> validateDeck(
           code: .wrongMainDeckSize,
           cardId: deck.leaderId,
           message:
-              'Main deck has $totalCards cards, but a player with Leader '
+              'Main deck has $totalCards cards, but a player with ${words.leader} '
               '"${deck.leaderId}" gets $dealt before the first turn.',
         ),
       );

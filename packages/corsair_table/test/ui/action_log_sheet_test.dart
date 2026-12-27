@@ -61,6 +61,7 @@ void main() {
             entries: entries,
             p1Handle: 'Alpha',
             p2Handle: 'Beta',
+            words: const GameWords(),
             viewerSeat: viewerSeat,
             onClose: onClose,
           ),
@@ -412,6 +413,7 @@ void main() {
         entries: const [],
         p1Handle: 'Alpha',
         p2Handle: 'Beta',
+        words: const GameWords(),
       ),
       isEmpty,
     );
@@ -445,6 +447,7 @@ void main() {
       ],
       p1Handle: 'Alpha',
       p2Handle: 'Beta',
+      words: const GameWords(),
     );
 
     expect(

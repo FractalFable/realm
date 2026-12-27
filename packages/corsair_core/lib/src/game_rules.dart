@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:meta/meta.dart';
 
 import 'ability.dart';
+import 'game_words.dart';
 import 'json_fields.dart';
 
 part 'built_in_rules.dart';
@@ -376,6 +377,7 @@ class GameRules {
     required this.takesOnlyTarget,
     required this.turn,
     required this.attack,
+    required this.words,
   });
 
   /// Decodes rules, and refuses what this version does not know.
@@ -425,6 +427,10 @@ class GameRules {
       takesOnlyTarget: choices.flag('takeOnlyTarget'),
       turn: PhaseGraph.fromJson(fields.object('turn'), inAttack: false),
       attack: PhaseGraph.fromJson(fields.object('attack'), inAttack: true),
+      words: GameWords.fromJson(
+        fields.object('words'),
+        fields.object('keywordNames'),
+      ),
     );
     final dealt =
         rules.openingHand + rules.extraCardsForSecond + (rules.lifeAmount ?? 0);
@@ -520,6 +526,10 @@ class GameRules {
   final PhaseGraph turn;
   final PhaseGraph attack;
 
+  /// What the game calls its parts. Screens use `CardCatalog.words`, in which
+  /// the pack may have another word for Energy.
+  final GameWords words;
+
   /// The size of a deck to show on screen: one number, or the range.
   String get deckSizeLabel =>
       minDeckSize == maxDeckSize ? '$minDeckSize' : '$minDeckSize–$maxDeckSize';
@@ -568,6 +578,12 @@ class GameRules {
     if (takesOnlyTarget) 'choices': {'takeOnlyTarget': true},
     'turn': turn.toJson(),
     'attack': attack.toJson(),
+    if (words.toJson() case final json when json.isNotEmpty) 'words': json,
+    if (words.keywordNames.isNotEmpty)
+      'keywordNames': {
+        for (final MapEntry(:key, :value) in words.keywordNames.entries)
+          key.name: value,
+      },
   };
 }
 

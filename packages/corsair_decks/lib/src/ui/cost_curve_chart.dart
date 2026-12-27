@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -147,8 +148,12 @@ class DeckCostCurveChart extends StatelessWidget {
   const DeckCostCurveChart({
     required this.costCounts,
     required this.totalCards,
+    this.words = const GameWords(),
     super.key,
   });
+
+  /// What the game calls its parts.
+  final GameWords words;
 
   /// Map of cost bucket (`0`..`7`, where `7` represents `7+`) to card count.
   final Map<int, int> costCounts;
@@ -218,7 +223,7 @@ class DeckCostCurveChart extends StatelessWidget {
               Semantics(
                 label: 'Cost curve empty',
                 child: Text(
-                  'Add cards to see your Energy cost curve and tempo mix.',
+                  'Add cards to see your ${words.energy} cost curve and tempo mix.',
                   key: const ValueKey('corsair_decks_cost_curve_empty'),
                   style: texts.small.copyWith(color: colors.inkSoft),
                 ),
