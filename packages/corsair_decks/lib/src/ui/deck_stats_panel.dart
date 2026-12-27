@@ -188,7 +188,14 @@ const _mainDeckTypes = [CardType.character, CardType.event, CardType.stage];
 /// keyword, and trait breakdowns.
 class DeckStatsPanel extends StatelessWidget {
   /// Creates a [DeckStatsPanel] from precomputed [stats].
-  const DeckStatsPanel({required this.stats, super.key});
+  const DeckStatsPanel({
+    required this.stats,
+    this.words = const GameWords(),
+    super.key,
+  });
+
+  /// What the game calls its parts.
+  final GameWords words;
 
   /// Aggregated deck statistics to render.
   final DeckStats stats;
@@ -232,15 +239,15 @@ class DeckStatsPanel extends StatelessWidget {
                   child: RealmTag(
                     key: const ValueKey('corsair_decks_trigger_count'),
                     tone: stats.triggerCount > 0 ? .brand : .calm,
-                    child: Text('Triggers: ${stats.triggerCount}'),
+                    child: Text('${words.triggers}: ${stats.triggerCount}'),
                   ),
                 ),
               ],
             ),
             if (stats.totalCards == 0)
               Text(
-                'Add cards to see composition, counter mix, keywords, and '
-                'traits.',
+                'Add cards to see composition, '
+                '${words.counter.toLowerCase()} mix, keywords, and traits.',
                 key: const ValueKey('corsair_decks_stats_empty'),
                 style: texts.small.copyWith(color: colors.inkSoft),
               )
@@ -266,7 +273,7 @@ class DeckStatsPanel extends StatelessWidget {
                     key: const ValueKey('corsair_decks_stat_counter_summary'),
                     tone: stats.hasHighNonCounterShare ? .attention : .calm,
                     child: Text(
-                      'Counterable ${(stats.counterableRatio * 100).round()}% '
+                      'With ${words.counter} ${(stats.counterableRatio * 100).round()}% '
                       '(+${stats.totalCounterValue})',
                     ),
                   ),
@@ -292,6 +299,7 @@ class DeckStatsPanel extends StatelessWidget {
                     children: [
                       for (final type in _mainDeckTypes)
                         _TypeLegendItem(
+                          words: words,
                           type: type,
                           count: stats.typeCounts[type] ?? 0,
                           dotColor: _typeSegmentColor(type, colors),
@@ -325,7 +333,7 @@ class DeckStatsPanel extends StatelessWidget {
                   spacing: 6,
                   children: [
                     Text(
-                      'Counter Mix',
+                      '${words.counter} Mix',
                       style: texts.tiny.copyWith(color: colors.inkSoft),
                     ),
                     Wrap(
@@ -340,8 +348,8 @@ class DeckStatsPanel extends StatelessWidget {
                             ),
                             child: Text(
                               value == 0
-                                  ? 'No Counter: ${stats.counterCounts[value]}'
-                                  : '+$value Counter: '
+                                  ? 'No ${words.counter}: ${stats.counterCounts[value]}'
+                                  : '+$value ${words.counter}: '
                                         '${stats.counterCounts[value]}',
                               key: ValueKey(
                                 'corsair_decks_stat_counter_$value',
@@ -371,7 +379,7 @@ class DeckStatsPanel extends StatelessWidget {
                               'corsair_decks_stat_keyword_${entry.key.name}',
                             ),
                             child: Text(
-                              '${cardKeywordLabel(entry.key)}: ${entry.value}',
+                              '${words.keyword(entry.key)}: ${entry.value}',
                             ),
                           ),
                       ],
@@ -467,11 +475,13 @@ class _TypeCompositionBar extends StatelessWidget {
 
 class _TypeLegendItem extends StatelessWidget {
   const _TypeLegendItem({
+    required this.words,
     required this.type,
     required this.count,
     required this.dotColor,
   });
 
+  final GameWords words;
   final CardType type;
   final int count;
   final Color dotColor;
@@ -492,7 +502,7 @@ class _TypeLegendItem extends StatelessWidget {
           ),
         ),
         Text(
-          '${cardTypeLabel(type)}: $count',
+          '${words.cardType(type)}: $count',
           key: ValueKey('corsair_decks_stat_type_${type.name}'),
           style: texts.small.copyWith(
             color: count > 0 ? colors.ink : colors.inkSoft,

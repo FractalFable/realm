@@ -8,6 +8,7 @@ import 'deck_color_visuals.dart';
 Future<void> showDeckCardDetails(
   BuildContext context, {
   required CardDefinition card,
+  required GameWords words,
   required List<String> traits,
   required String triggerLine,
 }) => showRealmDialog<void>(
@@ -16,11 +17,11 @@ Future<void> showDeckCardDetails(
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final facts = [
       card.id,
-      cardTypeLabel(card.type),
+      words.cardType(card.type),
       if (card.colors.isNotEmpty) card.colors.map(cardColorLabel).join(' / '),
       if (card.cost case final cost?) 'Cost $cost',
       if (card.power case final power?) 'Power $power',
-      if (card.counter > 0) 'Counter +${card.counter}',
+      if (card.counter > 0) '${words.counter} +${card.counter}',
     ];
     return RealmDialog(
       key: const ValueKey('corsair_decks_card_details'),
@@ -37,10 +38,7 @@ Future<void> showDeckCardDetails(
               runSpacing: 6,
               children: [
                 for (final keyword in card.keywords)
-                  RealmTag(
-                    tone: .brand,
-                    child: Text(cardKeywordLabel(keyword)),
-                  ),
+                  RealmTag(tone: .brand, child: Text(words.keyword(keyword))),
                 for (final trait in traits) RealmTag(child: Text(trait)),
               ],
             ),

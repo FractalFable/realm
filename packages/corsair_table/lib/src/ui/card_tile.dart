@@ -2,6 +2,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'ability_labels.dart';
 import 'card_art.dart';
 
 /// Maps a [CardColor] to a decorative banner accent color.
@@ -18,20 +19,16 @@ Color cardColorAccent(CardColor color, Brightness brightness) {
 }
 
 /// Short human-readable label for a [CardKeyword].
-String cardKeywordLabel(CardKeyword keyword) => switch (keyword) {
-  .rush => 'Rush',
-  .blocker => 'Blocker',
-  .doubleAttack => '2x Attack',
-  .banish => 'Banish',
-  .evasive => 'Evasive',
-  .steadfast => 'Steadfast',
-};
+String cardKeywordLabel(CardKeyword keyword, GameWords words) =>
+    keyword == .doubleAttack && !words.keywordNames.containsKey(keyword)
+    ? '2x Attack'
+    : words.keyword(keyword);
 
 /// What the player can do with a highlighted card. Shown as a sign and a word,
 /// so that nobody has to tell it from the color of the border alone.
 enum CardCue {
   play('Play', RealmIcons.play, 'playable'),
-  counter('Counter', RealmIcons.shieldCheck, 'can counter'),
+  counter('Counter', RealmIcons.shieldCheck, 'can defend'),
   attack('Ready', RealmIcons.sword, 'can attack'),
   target('Target', RealmIcons.crosshair, 'legal target'),
   block('Block', RealmIcons.shield, 'can block'),
@@ -52,7 +49,7 @@ class BoardCardTile extends StatelessWidget {
   /// Creates a [BoardCardTile].
   const BoardCardTile({
     required this.definition,
-    required this.resourceLabel,
+    required this.words,
     this.instance,
     this.effectivePower,
     this.effectiveCost,
@@ -73,8 +70,8 @@ class BoardCardTile extends StatelessWidget {
   /// Metadata for the card printing.
   final CardDefinition definition;
 
-  /// Runtime display label for attachable resource tokens (e.g. `Energy`).
-  final String resourceLabel;
+  /// What the game calls its parts.
+  final GameWords words;
 
   /// Live match card instance, if rendered in play or hand.
   final CardInstance? instance;
@@ -197,7 +194,7 @@ class BoardCardTile extends StatelessWidget {
 
     final semanticsParts = <String>[
       definition.name,
-      definition.type.name,
+      words.cardType(definition.type).toLowerCase(),
       if (cost != null)
         if (costModified)
           'cost $cost (base ${definition.cost})'
@@ -208,13 +205,16 @@ class BoardCardTile extends StatelessWidget {
           'power $power (base ${definition.power})'
         else
           'power $power',
-      if (attachedEnergy > 0) '+$attachedEnergy $resourceLabel',
-      if (definition.type == .leader) 'life ${definition.life ?? 0}',
-      if (definition.counter > 0) 'counter ${definition.counter}',
-      if (hasTrigger) 'trigger',
-      for (final keyword in definition.keywords) cardKeywordLabel(keyword),
+      if (attachedEnergy > 0) '+$attachedEnergy ${words.energy}',
+      if (definition.type == .leader)
+        '${words.life.toLowerCase()} ${definition.life ?? 0}',
+      if (definition.counter > 0)
+        '${words.counter.toLowerCase()} ${definition.counter}',
+      if (hasTrigger) words.trigger.toLowerCase(),
+      for (final keyword in definition.keywords)
+        cardKeywordLabel(keyword, words),
       for (final keyword in uniqueGranted)
-        'granted ${cardKeywordLabel(keyword)}',
+        'granted ${cardKeywordLabel(keyword, words)}',
       if (rested) 'rested',
       if (inBattle) 'in battle',
       ?cue?.semantics,
@@ -261,6 +261,7 @@ class BoardCardTile extends StatelessWidget {
                             art: CardArt(card: definition, builder: artBuilder),
                             dimmed: rested,
                             cue: cue,
+                            counterWord: words.counter,
                             children: [
                               Row(
                                 mainAxisAlignment: .spaceBetween,
@@ -271,7 +272,8 @@ class BoardCardTile extends StatelessWidget {
                                       key: const ValueKey(
                                         'corsair_tile_life_pill',
                                       ),
-                                      label: 'L${definition.life ?? 0}',
+                                      label:
+                                          '${words.life.characters.first}${definition.life ?? 0}',
                                       background: colors.leafSoft,
                                       foreground: colors.onLeafSoft,
                                     )
@@ -344,7 +346,7 @@ class BoardCardTile extends StatelessWidget {
                                       key: const ValueKey(
                                         'corsair_tile_trigger_pill',
                                       ),
-                                      label: 'TRG',
+                                      label: triggerBadgeLabel(words),
                                       background: selected
                                           ? colors.surface
                                           : colors.brandSoft,
@@ -369,7 +371,7 @@ class BoardCardTile extends StatelessWidget {
                                 const SizedBox(height: 2),
                                 Text(
                                   definition.keywords
-                                      .map(cardKeywordLabel)
+                                      .map((k) => cardKeywordLabel(k, words))
                                       .join(' · '),
                                   maxLines: 1,
                                   overflow: .ellipsis,
@@ -415,7 +417,7 @@ class BoardCardTile extends StatelessWidget {
                                               vertical: 0.5,
                                             ),
                                             child: Text(
-                                              '+${cardKeywordLabel(keyword)}',
+                                              '+${cardKeywordLabel(keyword, words)}',
                                               maxLines: 1,
                                               style: context.texts.tiny
                                                   .copyWith(
@@ -478,7 +480,9 @@ class BoardCardTile extends StatelessWidget {
                                   else
                                     Flexible(
                                       child: Text(
-                                        definition.type.name.toUpperCase(),
+                                        words
+                                            .cardType(definition.type)
+                                            .toUpperCase(),
                                         maxLines: 1,
                                         overflow: .ellipsis,
                                         style: context.texts.tiny.copyWith(
@@ -537,6 +541,7 @@ class const _CardFace({
 
   /// Whether the card is rested, and its artwork steps back.
   required final bool dimmed,
+  required final String counterWord,
   required final List<Widget> children,
 }) extends StatelessWidget {
   @override
@@ -576,7 +581,7 @@ class const _CardFace({
                     child: _StatPill(
                       key: const ValueKey('corsair_tile_cue'),
                       icon: cue.icon,
-                      label: cue.label,
+                      label: cue == .counter ? counterWord : cue.label,
                       background: cue == .chosen ? colors.brand : colors.ember,
                       foreground: cue == .chosen
                           ? colors.onBrand

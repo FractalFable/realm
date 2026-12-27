@@ -8,10 +8,10 @@
   - `TableMode`, `TableState`, `TableIdle`, `TableConnecting`, `TableActive`, `TableError`, `ProjectedGameStateMetrics`
   - `TableCubit`
   - `GameTableScreen`, `BoardCardTile`, `CardBackTile`, `cardColorAccent`, `cardKeywordLabel`
-  - `showCardInspectorDialog`, `showActionLogSheet`, `ActionLogSheet`, `ActionLogFilter`, `showCombatLogSheet`, `showTrashViewerDialog`, `showReplaceCharacterDialog`, `confirmConcedeDialog`
+  - `showCardInspectorDialog`, `showActionLogSheet`, `ActionLogSheet`, `ActionLogFilter`, `showTrashViewerDialog`, `showReplaceCharacterDialog`, `confirmConcedeDialog`
 - **Commands**: `dart format packages/corsair_table`, `dart analyze --fatal-infos packages/corsair_table`, `(cd packages/corsair_table && flutter test --reporter=failures-only)`.
 - **Invariants**:
-  - Zero copyrighted or trademarked franchise names, card codes, images, or resource names; always display `catalog.manifest.resourceLabel` (defaulting to `Energy`).
+  - Zero copyrighted or trademarked franchise names, card codes, images, or resource names; always display the words of `catalog.words` (such as `energy`, `character`, `life`), and what `catalog.rules` allows.
   - Zero hardcoded `http(s)://` or `ws(s)://` URLs in `lib/`; `WebSocketMatchRepository` derives match socket URIs strictly from `ClientEndpointConfig.endpoint(matchWebSocketPath(matchId))`.
   - No code generation; keep `TableState` sealed and immutable, and keep playmat rendering self-contained from `CardDefinition` and `CardInstance` across light/dark `RealmTheme` and compact/expanded viewports.
   - Replay mode never dispatches gameplay mutations and steps deterministically via `replayToStep`.

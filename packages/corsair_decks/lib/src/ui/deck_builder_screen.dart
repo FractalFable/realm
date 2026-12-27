@@ -464,7 +464,7 @@ class _CardPoolPane extends StatelessWidget {
                   DeckPoolActiveFilters(state: state, catalog: catalog),
                   Text(
                     '${pool.length} ${pool.length == 1 ? 'card' : 'cards'} in '
-                    'your leader’s colors: $colorSummary',
+                    'the colors of your ${catalog.words.leader}: $colorSummary',
                     style: texts.tiny,
                   ),
                 ],
@@ -492,6 +492,7 @@ class _CardPoolPane extends StatelessWidget {
               itemBuilder: (context, index) {
                 final card = pool[index];
                 return DeckCardTile(
+                  words: catalog.words,
                   key: ValueKey('corsair_decks_pool_tile_${card.id}'),
                   card: card,
                   width: width - 32,
@@ -552,6 +553,7 @@ class _DeckPanelPane extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _LeaderCard(
+          words: catalog.words,
           leader: leader,
           leaderId: state.leaderId,
           onPickLeader: onPickLeader,
@@ -589,12 +591,14 @@ class _DeckPanelPane extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         DeckCostCurveChart(
+          words: catalog.words,
           key: const ValueKey('corsair_decks_cost_curve'),
           costCounts: state.costCurve(catalog),
           totalCards: state.totalMainDeckCards,
         ),
         const SizedBox(height: 12),
         DeckStatsPanel(
+          words: catalog.words,
           key: const ValueKey('corsair_decks_stats_panel'),
           stats: computeDeckStats(state.entries, catalog),
         ),
@@ -620,6 +624,7 @@ class _DeckPanelPane extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: _DeckEntryRow(
+                words: catalog.words,
                 key: ValueKey('corsair_decks_deck_row_${entry.cardId}'),
                 entry: entry,
                 card: catalog[entry.cardId],
@@ -634,11 +639,13 @@ class _DeckPanelPane extends StatelessWidget {
 
 class _LeaderCard extends StatelessWidget {
   const _LeaderCard({
+    required this.words,
     required this.leader,
     required this.leaderId,
     required this.onPickLeader,
   });
 
+  final GameWords words;
   final CardDefinition? leader;
   final String leaderId;
   final VoidCallback onPickLeader;
@@ -666,7 +673,7 @@ class _LeaderCard extends StatelessWidget {
                     CardColorDot(color: color, size: 12),
                 Expanded(
                   child: Text(
-                    leader?.name ?? 'Unknown Leader ($leaderId)',
+                    leader?.name ?? 'Unknown ${words.leader} ($leaderId)',
                     style: texts.name,
                     maxLines: 2,
                     overflow: .ellipsis,
@@ -679,7 +686,7 @@ class _LeaderCard extends StatelessWidget {
                     child: RealmButton.outline(
                       key: const ValueKey('corsair_decks_leader_picker'),
                       onPressed: onPickLeader,
-                      child: const Text('Change Leader'),
+                      child: Text('Change ${words.leader}'),
                     ),
                   ),
                 ),
@@ -687,7 +694,7 @@ class _LeaderCard extends StatelessWidget {
             ),
             if (leader case final card?) ...[
               Text(
-                '${card.id} • Life ${card.life ?? 0} • Power ${card.power ?? 0}'
+                '${card.id} • ${words.life} ${card.life ?? 0} • Power ${card.power ?? 0}'
                 ' • ${card.colors.map(cardColorLabel).join(' / ')}',
                 style: texts.small.copyWith(color: colors.inkSoft),
               ),
@@ -774,6 +781,7 @@ class _LegalityBanner extends StatelessWidget {
 
 class _DeckEntryRow extends StatelessWidget {
   const _DeckEntryRow({
+    required this.words,
     required this.entry,
     required this.card,
     required this.onAdd,
@@ -781,6 +789,7 @@ class _DeckEntryRow extends StatelessWidget {
     super.key,
   });
 
+  final GameWords words;
   final DeckEntry entry;
   final CardDefinition? card;
   final VoidCallback onAdd;
@@ -792,7 +801,7 @@ class _DeckEntryRow extends StatelessWidget {
     final label = card?.name ?? entry.cardId;
     final subtitle = card == null
         ? 'Unknown card'
-        : '${card!.id} • Cost ${card!.cost ?? 0} • ${cardTypeLabel(card!.type)}';
+        : '${card!.id} • Cost ${card!.cost ?? 0} • ${words.cardType(card!.type)}';
 
     return DecoratedBox(
       decoration: BoxDecoration(

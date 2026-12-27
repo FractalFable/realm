@@ -1,33 +1,35 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 
 /// The text of the button that uses an [Activate: Main] [ability].
 String activateMainLabel(
   CardAbility ability, {
-  required String resourceLabel,
+  required GameWords words,
   required bool alreadyUsed,
 }) {
   final parts = [
-    if (ability.energyRequired > 0) '$resourceLabel x${ability.energyRequired}',
+    if (ability.energyRequired > 0)
+      '${words.energy} x${ability.energyRequired}',
     for (final cost in ability.costs)
       switch (cost) {
-        RestEnergyCost(:final amount) => 'Rest $amount $resourceLabel',
+        RestEnergyCost(:final amount) => 'Rest $amount ${words.energy}',
         RestSelfCost() => 'Rest Self',
-        TrashFromHandCost(:final count) => 'Trash $count Hand',
-        ReturnEnergyCost(:final amount) => 'Return $amount $resourceLabel',
+        TrashFromHandCost(:final count) => '$count Hand to ${words.trash}',
+        ReturnEnergyCost(:final amount) => 'Return $amount ${words.energy}',
         CardsCost(:final kind, :final count) => switch (kind) {
           .moveCards => 'Move $count',
           .restCards => 'Rest $count',
-          .koCards => 'K.O. $count',
+          .koCards => '${words.knockedOut} $count',
           .revealFromHand => 'Show $count Hand',
         },
-        TrashSelfCost() => 'Trash Self',
-        TakeLifeCost(:final count) => 'Take $count Life',
+        TrashSelfCost() => 'Self to ${words.trash}',
+        TakeLifeCost(:final count) => 'Take $count ${words.life}',
       },
   ];
   if (parts.isEmpty) {
     parts.addAll([
       for (final condition in ability.conditions)
-        conditionLabel(condition, resourceLabel: resourceLabel),
+        conditionLabel(condition, words: words),
     ]);
   }
   final base = parts.isEmpty
@@ -37,29 +39,30 @@ String activateMainLabel(
 }
 
 /// The title above the choice of targets for [effect].
-String targetTitle(EffectStep effect, {required String resourceLabel}) =>
+String targetTitle(EffectStep effect, {required GameWords words}) =>
     switch (effect) {
       ReturnEnergyEffect(:final amount) =>
-        'Return $resourceLabel ($amount to go)',
+        'Return ${words.energy} ($amount to go)',
       PlayCardEffect(chosenId: _?) => 'Choose who makes room',
       PlayCardEffect() => 'Play a card',
       RevealFromHandEffect() => 'Show a card',
       MoveCardsEffect(:final target, to: .trash)
           when target.zone == .hand && target.owner == .self =>
-        'Trash from hand',
+        'Hand to ${words.trash}',
       _ => 'Target Selection',
     };
 
 /// A few words for [condition].
 String conditionLabel(
   AbilityCondition condition, {
-  required String resourceLabel,
+  required GameWords words,
 }) => switch (condition) {
-  LifeAtMostCondition(:final count) => 'Life <=$count',
+  LifeAtMostCondition(:final count) => '${words.life} <=$count',
   HandAtMostCondition(:final count) => 'Hand <=$count',
   ControlsTraitCondition(:final trait, :final minCount) =>
     minCount > 1 ? '${minCount}x $trait' : trait,
-  OpponentCharactersAtLeastCondition(:final count) => 'Opp Chars >=$count',
+  OpponentCharactersAtLeastCondition(:final count) =>
+    'Opp ${words.characters} >=$count',
   YourTurnCondition() => 'Your Turn',
   OpponentTurnCondition() => "Opponent's Turn",
   PlayedThisTurnCondition() => 'Played This Turn',
@@ -69,20 +72,18 @@ String conditionLabel(
       .self => '',
       .opponent => 'Opp ',
       .any => 'Both ',
-    }}${_countableLabel(of, resourceLabel)}${_range(min, max)}',
+    }}${_countableLabel(of, words)}${_range(min, max)}',
   CompareCountCondition(
     :final of,
     :final minDifference,
     :final maxDifference,
   ) =>
-    '${_countableLabel(of, resourceLabel)} vs Opp'
+    '${_countableLabel(of, words)} vs Opp'
         '${_range(minDifference, maxDifference, signed: true)}',
   MatchingCardsCondition(:final filter, :final min, :final max) =>
-    '${_filterLabel(filter)}${min == 1 && max == null ? '' : _range(min, max)}',
+    '${_filterLabel(filter, words)}${min == 1 && max == null ? '' : _range(min, max)}',
   AnyOfCondition(:final conditions) =>
-    conditions
-        .map((c) => conditionLabel(c, resourceLabel: resourceLabel))
-        .join(' or '),
+    conditions.map((c) => conditionLabel(c, words: words)).join(' or '),
 };
 
 String _range(int? min, int? max, {bool signed = false}) {
@@ -96,19 +97,19 @@ String _range(int? min, int? max, {bool signed = false}) {
   };
 }
 
-String _countableLabel(Countable of, String resourceLabel) => switch (of) {
-  .life => 'Life',
+String _countableLabel(Countable of, GameWords words) => switch (of) {
+  .life => words.life,
   .hand => 'Hand',
   .deck => 'Deck',
-  .trash => 'Trash',
-  .characters => 'Characters',
-  .energy => resourceLabel,
-  .activeEnergy => 'Active $resourceLabel',
-  .restedEnergy => 'Rested $resourceLabel',
-  .attachedEnergy => 'Attached $resourceLabel',
+  .trash => words.trash,
+  .characters => words.characters,
+  .energy => words.energy,
+  .activeEnergy => 'Active ${words.energy}',
+  .restedEnergy => 'Rested ${words.energy}',
+  .attachedEnergy => 'Attached ${words.energy}',
 };
 
-String _filterLabel(TargetFilter filter) {
+String _filterLabel(TargetFilter filter, GameWords words) {
   final names = filter.names.isNotEmpty
       ? filter.names
       : {?filter.requiredTrait, ...filter.anyTraits, ?filter.traitContains};
@@ -118,9 +119,17 @@ String _filterLabel(TargetFilter filter) {
     if (filter.mustBeActive) 'Active',
     if (names.isNotEmpty) names.join(' or '),
     switch (filter.zone) {
-      .leader => 'Leader',
-      .trash => 'in Trash',
+      .leader => words.leader,
+      .trash => 'in ${words.trash}',
       _ => 'in Play',
     },
   ].join(' ');
+}
+
+/// The three letters on a hand card that has a trigger.
+String triggerBadgeLabel(GameWords words) {
+  final word = words.trigger;
+  return word == const GameWords().trigger
+      ? 'TRG'
+      : word.characters.take(3).toString().toUpperCase();
 }

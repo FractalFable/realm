@@ -44,18 +44,19 @@ TableLegalHints _resolveHints(TableActive active, CardCatalog catalog) =>
 
 /// What an attack may aim at, in words.
 String _attackTargetsLabel(GameRules rules) {
+  final words = rules.words;
   final targets = rules.attackTargets;
   final character = switch ((
     targets.contains(AttackTarget.restedCharacters),
     targets.contains(AttackTarget.activeCharacters),
   )) {
-    (true, true) => 'a rested or ready Character',
-    (true, false) => 'a rested Character',
-    (false, true) => 'a ready Character',
+    (true, true) => 'a rested or ready ${words.character}',
+    (true, false) => 'a rested ${words.character}',
+    (false, true) => 'a ready ${words.character}',
     (false, false) => null,
   };
   return [
-    if (targets.contains(AttackTarget.leader)) 'opponent Leader',
+    if (targets.contains(AttackTarget.leader)) 'opponent ${words.leader}',
     ?character,
   ].join(' or ');
 }
@@ -66,8 +67,7 @@ String _phaseHint(TableActive active, CardCatalog catalog) {
   final actions = phase?.actions ?? const {};
   final choices = [
     if (actions.contains(RulesAction.play)) 'tap a hand card to play',
-    if (actions.contains(RulesAction.attach))
-      'attach ${catalog.manifest.resourceLabel}',
+    if (actions.contains(RulesAction.attach)) 'attach ${catalog.words.energy}',
     if (actions.contains(RulesAction.attack))
       'tap a ready card to attack'
     // Where cards attack, the same tap also shows their abilities.
@@ -179,7 +179,7 @@ Future<void> _playHandCardWithReplace(
 Widget _draggableCard({
   required TableDragPayload data,
   required CardDefinition definition,
-  required String resourceLabel,
+  required GameWords words,
   required CardInstance instance,
   required double width,
   required Widget child,
@@ -195,7 +195,7 @@ Widget _draggableCard({
     opacity: 0.85,
     child: BoardCardTile(
       definition: definition,
-      resourceLabel: resourceLabel,
+      words: words,
       instance: instance,
       effectivePower: effectivePower,
       effectiveCost: effectiveCost,
@@ -209,7 +209,7 @@ Widget _draggableCard({
     opacity: 0.35,
     child: BoardCardTile(
       definition: definition,
-      resourceLabel: resourceLabel,
+      words: words,
       instance: instance,
       effectivePower: effectivePower,
       effectiveCost: effectiveCost,
@@ -507,7 +507,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                       active: active,
                       board: active.topBoard,
                       handle: active.topHandle,
-                      resourceLabel: catalog.manifest.resourceLabel,
+                      words: catalog.words,
                       compact: true,
                     ),
                   ),
@@ -540,7 +540,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                       active: active,
                       board: active.bottomBoard,
                       handle: active.bottomHandle,
-                      resourceLabel: catalog.manifest.resourceLabel,
+                      words: catalog.words,
                       compact: isCompact,
                     ),
                   ),
@@ -668,6 +668,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         p1Handle: active.p1Handle,
         p2Handle: active.p2Handle,
         viewerSeat: active.projectedState.viewer.seat,
+        words: widget.catalog.words,
       );
     } finally {
       _actionLogOpen = false;
@@ -911,7 +912,7 @@ class _TopBar extends StatelessWidget {
                 active: active,
                 board: active.topBoard,
                 handle: active.topHandle,
-                resourceLabel: catalog.manifest.resourceLabel,
+                words: catalog.words,
                 compact: false,
               ),
             ),
@@ -941,7 +942,7 @@ class _TopBar extends StatelessWidget {
       return switch (battle.step) {
         .attack => 'Battle: Attack',
         .block => 'Battle: ${nameOf(.block, 'Block')}',
-        .counter => 'Battle: ${nameOf(.counter, 'Counter')}',
+        .counter => 'Battle: ${nameOf(.counter, catalog.words.counter)}',
         .damage => 'Battle: Damage',
       };
     }
@@ -955,7 +956,7 @@ class _TopBar extends StatelessWidget {
       .mulligan => 'Mulligan',
       .refresh => 'Refresh',
       .draw => 'Draw',
-      .energy => catalog.manifest.resourceLabel,
+      .energy => catalog.words.energy,
       .main => 'Main',
       .end => 'End',
       .gameOver => 'Game Over',
@@ -1196,7 +1197,7 @@ class _BoardZoneSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final projected = active.projectedState;
-    final resourceLabel = catalog.manifest.resourceLabel;
+    final words = catalog.words;
     final isActiveSeat = projected.activePlayer == board.seat;
 
     final TableMetrics(:stacked, :gap, :sideWidth, :cardHeight) = metrics;
@@ -1209,11 +1210,7 @@ class _BoardZoneSection extends StatelessWidget {
         width: sideWidth,
         height: cardHeight,
         onInspectFaceUp: (def) => unawaited(
-          showCardInspectorDialog(
-            context,
-            definition: def,
-            resourceLabel: resourceLabel,
-          ),
+          showCardInspectorDialog(context, definition: def, words: words),
         ),
       ),
     );
@@ -1232,7 +1229,7 @@ class _BoardZoneSection extends StatelessWidget {
         place: .trash(seat),
         child: CardPile(
           key: ValueKey('corsair_trash_${board.seat.name}'),
-          label: 'Trash',
+          label: words.trash,
           count: board.trash.length,
           width: sideWidth,
           height: pileHeight,
@@ -1240,7 +1237,7 @@ class _BoardZoneSection extends StatelessWidget {
           onPressed: () => unawaited(
             showTrashViewerDialog(
               context,
-              title: '$handle Trash',
+              title: '$handle ${words.trash}',
               cards: board.trash,
               catalog: catalog,
               artBuilder: CardArtScope.maybeOf(context),
@@ -1269,7 +1266,7 @@ class _BoardZoneSection extends StatelessWidget {
     );
     final leaderAndStage = [
       _buildPlayCardTile(context, board.leader),
-      place(board.stage, 'stage', 'Stage', RealmIcons.castleTurret),
+      place(board.stage, 'stage', words.stage, RealmIcons.castleTurret),
     ];
     final places = TableMetrics.placesFor(
       allowed: catalog.rules.maxCharacters,
@@ -1280,7 +1277,7 @@ class _BoardZoneSection extends StatelessWidget {
         place(
           board.characters.elementAtOrNull(i),
           'char_$i',
-          'Character ${i + 1}',
+          '${words.character} ${i + 1}',
           RealmIcons.user,
         ),
     ];
@@ -1439,7 +1436,7 @@ class _BoardZoneSection extends StatelessWidget {
       child: BoardCardTile(
         key: ValueKey('corsair_card_${card.instanceId}'),
         definition: def,
-        resourceLabel: catalog.manifest.resourceLabel,
+        words: catalog.words,
         instance: card,
         effectivePower: power,
         effectiveCost: cost,
@@ -1455,7 +1452,7 @@ class _BoardZoneSection extends StatelessWidget {
           showCardInspectorDialog(
             context,
             definition: def,
-            resourceLabel: catalog.manifest.resourceLabel,
+            words: catalog.words,
             instance: card,
             effectivePower: power,
             effectiveCost: cost,
@@ -1477,6 +1474,7 @@ class _BoardZoneSection extends StatelessWidget {
     final hoverable = PreviewOnHover(
       card: PreviewedCard(
         definition: def,
+        words: catalog.words,
         power: power,
         cost: cost,
         grantedKeywords: grantedKeywords,
@@ -1493,7 +1491,7 @@ class _BoardZoneSection extends StatelessWidget {
         ? _draggableCard(
             data: AttackerCardDrag(card.instanceId),
             definition: def,
-            resourceLabel: catalog.manifest.resourceLabel,
+            words: catalog.words,
             instance: card,
             effectivePower: power,
             effectiveCost: cost,
@@ -1594,7 +1592,7 @@ class const _PlayerLine({
   required final TableActive active,
   required final ProjectedPlayerBoard board,
   required final String handle,
-  required final String resourceLabel,
+  required final GameWords words,
   required final bool compact,
 }) extends StatelessWidget {
   @override
@@ -1626,7 +1624,7 @@ class const _PlayerLine({
           place: .energy(board.seat),
           child: EnergyTokens(
             board: board,
-            label: resourceLabel,
+            label: words.energy,
             compact: compact,
           ),
         ),
@@ -1740,7 +1738,7 @@ class _LifeColumnState extends State<_LifeColumn> {
             mainAxisAlignment: .spaceBetween,
             children: [
               Text(
-                'Life',
+                widget.catalog.words.life,
                 textScaler: .linear(scale),
                 style: context.texts.tiny.copyWith(
                   color: colors.inkSoft,
@@ -1814,7 +1812,7 @@ class _CenterBattlefieldBanner extends StatelessWidget {
           ? 'Draw'
           : active.handleOf(projected.winner!);
       final reason = switch (projected.endReason) {
-        .zeroLifeDamage => 'Zero Life Damage',
+        .zeroLifeDamage => 'Zero ${catalog.words.life} Damage',
         .deckOut => 'Deck Out',
         .concede => 'Conceded',
         .disconnectForfeit => 'Disconnect Forfeit',
@@ -1897,13 +1895,14 @@ class _CenterBattlefieldBanner extends StatelessWidget {
       return _BattleBanner(active: active, battle: battle, catalog: catalog);
     }
 
-    final resourceLabel = catalog.manifest.resourceLabel;
+    final words = catalog.words;
     final hint = switch (active.mode) {
       .replay =>
         'Replay Mode · Step ${active.replayStep ?? 0} of '
             '${active.replayTotalSteps ?? 0}',
       _ when active.attachingEnergy =>
-        'Tap your Leader or a Character to attach +1 $resourceLabel.',
+        'Tap your ${words.leader} or one of your ${words.characters} to attach '
+            '+1 ${words.energy}.',
       _ when active.selectedAttackerInstanceId != null => _selectedBoardHint(
         active,
         catalog,
@@ -1976,7 +1975,7 @@ class _PendingTriggerQueueTray extends StatelessWidget {
                     color: colors.onLeafSoft,
                   ),
                   Text(
-                    'Triggers (${triggers.length})',
+                    '${catalog.words.triggers} (${triggers.length})',
                     key: const ValueKey('corsair_trigger_queue_count'),
                     style: context.texts.small.copyWith(
                       color: colors.onLeafSoft,
@@ -1993,8 +1992,8 @@ class _PendingTriggerQueueTray extends StatelessWidget {
                         t.abilityId == 'hidden' || t.sourceCardId == null;
                     final fg = hidden ? colors.inkSoft : colors.ink;
                     final text = hidden
-                        ? 'Hidden trigger'
-                        : '${catalog[t.sourceCardId!]?.name ?? t.sourceCardId!} · ${_abilityTriggerLabel(t.trigger)}';
+                        ? 'Hidden ${catalog.words.trigger.toLowerCase()}'
+                        : '${catalog[t.sourceCardId!]?.name ?? t.sourceCardId!} · ${_abilityTriggerLabel(t.trigger, catalog.words)}';
                     return DecoratedBox(
                       key: ValueKey('corsair_trigger_chip_$i'),
                       decoration: BoxDecoration(
@@ -2052,18 +2051,19 @@ class _PendingTriggerQueueTray extends StatelessWidget {
   }
 }
 
-String _abilityTriggerLabel(AbilityTrigger trigger) => switch (trigger) {
-  .onPlay => 'On Play',
-  .whenAttacking => 'When Attacking',
-  .onBlock => 'On Block',
-  .onKO => 'On KO',
-  .activateMain => 'Activate Main',
-  .counter => 'Counter',
-  .lifeTrigger => 'Life Trigger',
-  .endOfTurn => 'End of Turn',
-  .yourTurnAura => 'Start of Turn',
-  .continuous => 'Always',
-};
+String _abilityTriggerLabel(AbilityTrigger trigger, GameWords words) =>
+    switch (trigger) {
+      .onPlay => 'On Play',
+      .whenAttacking => 'When Attacking',
+      .onBlock => 'On Block',
+      .onKO => 'On ${words.knockedOut}',
+      .activateMain => 'Activate Main',
+      .counter => words.counter,
+      .lifeTrigger => '${words.life} ${words.trigger}',
+      .endOfTurn => 'End of Turn',
+      .yourTurnAura => 'Start of Turn',
+      .continuous => 'Always',
+    };
 
 class _PromptBanner extends StatelessWidget {
   const _PromptBanner({
@@ -2350,10 +2350,12 @@ class _LifeTriggerPromptBody extends StatelessWidget {
     return _PromptLayout(
       children: [
         _PromptHeader(
-          title: 'Life [Trigger] — ${def.name}',
+          title:
+              '${catalog.words.life} [${catalog.words.trigger}] — ${def.name}',
           instructions: def.triggerText.isNotEmpty
               ? def.triggerText
-              : "Activate this card's trigger effect or add it to your hand.",
+              : "Activate this card's ${catalog.words.trigger.toLowerCase()} "
+                    'effect or add it to your hand.',
         ),
         Wrap(
           alignment: .center,
@@ -2369,7 +2371,7 @@ class _LifeTriggerPromptBody extends StatelessWidget {
                     const ResolveLifeTriggerAction(activateTrigger: true),
                   ),
                 ),
-                child: const Text('Activate [Trigger]'),
+                child: Text('Activate [${catalog.words.trigger}]'),
               ),
             ),
             Semantics(
@@ -2421,10 +2423,7 @@ class _SelectTargetsPromptBody extends StatelessWidget {
     return _PromptLayout(
       children: [
         _PromptHeader(
-          title: targetTitle(
-            prompt.pendingEffect,
-            resourceLabel: catalog.manifest.resourceLabel,
-          ),
+          title: targetTitle(prompt.pendingEffect, words: catalog.words),
           targetCountLabel: 'Chosen: $chosen / $reqLabel',
           instructions: multiSelect
               ? 'Tap highlighted board cards or buttons below, then confirm.'
@@ -2502,7 +2501,7 @@ class _TargetCandidateButton extends StatelessWidget {
             ...board.trash,
           ],
         ].where((c) => c.instanceId == candidateId).firstOrNull;
-    final resource = catalog.manifest.resourceLabel;
+    final resource = catalog.words.energy;
     final label = switch (candidateId) {
       ReturnEnergyEffect.active => 'Active $resource',
       ReturnEnergyEffect.rested => 'Rested $resource',
@@ -2553,7 +2552,7 @@ class _SelectRevealedPromptBody extends StatelessWidget {
                 BoardCardTile(
                   key: ValueKey('corsair_revealed_${card.instanceId}'),
                   definition: catalog.require(card.cardId),
-                  resourceLabel: catalog.manifest.resourceLabel,
+                  words: catalog.words,
                   instance: card,
                   compact: true,
                   highlighted: prompt.eligibleInstanceIds.contains(
@@ -2684,7 +2683,8 @@ class _BattleBanner extends StatelessWidget {
                 textAlign: .center,
               ),
               _HeaderBadge(
-                label: 'Step: ${battle.step.name.toUpperCase()}',
+                label:
+                    'Step: ${(battle.step == .counter ? catalog.words.counter : battle.step.name).toUpperCase()}',
                 background: colors.ground,
                 foreground: colors.ink,
               ),
@@ -2707,14 +2707,15 @@ class _BattleBanner extends StatelessWidget {
               if (battle.counterPowerBonus > 0)
                 _HeaderBadge(
                   key: const ValueKey('corsair_battle_counter_badge'),
-                  label: '+${battle.counterPowerBonus} Counter',
+                  label:
+                      '+${battle.counterPowerBonus} ${catalog.words.counter}',
                   background: colors.emberSoft,
                   foreground: colors.onEmberSoft,
                 ),
               for (final keyword in attackerCombatKeywords)
                 _HeaderBadge(
                   key: ValueKey('corsair_battle_kw_${keyword.name}'),
-                  label: cardKeywordLabel(keyword),
+                  label: cardKeywordLabel(keyword, catalog.words),
                   background: colors.brandSoft,
                   foreground: colors.onBrandSoft,
                 ),
@@ -2764,7 +2765,7 @@ class _BattleBanner extends StatelessWidget {
               runSpacing: 8,
               children: [
                 Text(
-                  'Tap a Counter card in hand or pass:',
+                  'Tap a card with ${catalog.words.counter} in hand, or pass:',
                   style: context.texts.small.copyWith(
                     color: colors.onDangerSoft,
                   ),
@@ -2776,7 +2777,7 @@ class _BattleBanner extends StatelessWidget {
                     onPressed: () => unawaited(
                       cubit.submitAction(const PassCounterStepAction()),
                     ),
-                    child: const Text('Pass Counter'),
+                    child: Text('Pass ${catalog.words.counter}'),
                   ),
                 ),
               ],
@@ -2833,7 +2834,7 @@ class const _PlayerHandAndControlsDock({
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<TableCubit>();
-    final resourceLabel = catalog.manifest.resourceLabel;
+    final words = catalog.words;
     final attach = !active.opponentActing && !catalog.rules.uses(.attach)
         ? null
         : Semantics(
@@ -2851,7 +2852,7 @@ class const _PlayerHandAndControlsDock({
                 ? RealmButton.soft(
                     key: const ValueKey('corsair_attach_energy'),
                     onPressed: cubit.toggleAttachEnergyMode,
-                    child: Text('Cancel +1 $resourceLabel'),
+                    child: Text('Cancel +1 ${words.energy}'),
                   )
                 : active.allows(.attach, catalog) &&
                       active.bottomBoard.activeEnergy > 0
@@ -2859,18 +2860,18 @@ class const _PlayerHandAndControlsDock({
                     data: const EnergyTokenDrag(),
                     feedback: RealmTag(
                       tone: .brand,
-                      child: Text('+1 $resourceLabel'),
+                      child: Text('+1 ${words.energy}'),
                     ),
                     child: RealmButton.outline(
                       key: const ValueKey('corsair_attach_energy'),
                       onPressed: cubit.toggleAttachEnergyMode,
-                      child: Text('+1 $resourceLabel'),
+                      child: Text('+1 ${words.energy}'),
                     ),
                   )
                 : RealmButton.outline(
                     key: const ValueKey('corsair_attach_energy'),
                     onPressed: null,
-                    child: Text('+1 $resourceLabel'),
+                    child: Text('+1 ${words.energy}'),
                   ),
           );
     final endTurn = Semantics(
@@ -2890,7 +2891,7 @@ class const _PlayerHandAndControlsDock({
       place: .energy(active.bottomSeat),
       child: EnergyTokens(
         board: active.bottomBoard,
-        label: resourceLabel,
+        label: words.energy,
         compact: compact,
         stacked: !compact,
         large: large,
@@ -3052,7 +3053,7 @@ class const _HandCards({
   Widget _handCard(BuildContext context, CardInstance card) {
     final cubit = context.read<TableCubit>();
     final projected = active.projectedState;
-    final resourceLabel = catalog.manifest.resourceLabel;
+    final words = catalog.words;
     final def = catalog.require(card.cardId);
     final cost = projected.effectiveCost(card, catalog);
     final hints = _resolveHints(active, catalog);
@@ -3064,13 +3065,13 @@ class const _HandCards({
         projected.battle?.step == .counter &&
         hints.counterHandIds.contains(card.instanceId);
     final tile = PreviewOnHover(
-      card: PreviewedCard(definition: def, cost: cost),
+      card: PreviewedCard(definition: def, words: words, cost: cost),
       child: EffectAnchor(
         place: .card(card.instanceId),
         child: BoardCardTile(
           key: ValueKey('corsair_hand_${card.instanceId}'),
           definition: def,
-          resourceLabel: resourceLabel,
+          words: words,
           instance: card,
           effectiveCost: cost,
           width: metrics.handCardWidth,
@@ -3084,7 +3085,7 @@ class const _HandCards({
             showCardInspectorDialog(
               context,
               definition: def,
-              resourceLabel: resourceLabel,
+              words: words,
               instance: card,
               effectiveCost: cost,
             ),
@@ -3096,7 +3097,7 @@ class const _HandCards({
     return _draggableCard(
       data: HandCardDrag(instanceId: card.instanceId, type: def.type),
       definition: def,
-      resourceLabel: resourceLabel,
+      words: words,
       instance: card,
       effectiveCost: cost,
       width: metrics.handCardWidth,
@@ -3120,6 +3121,7 @@ class const _SelectionTray({
         key: const ValueKey('corsair_selection_tray'),
         card: PreviewedCard(
           definition: catalog.require(inHand.cardId),
+          words: catalog.words,
           cost: active.projectedState.effectiveCost(inHand, catalog),
         ),
         artWidth: 112,
@@ -3158,7 +3160,7 @@ class const _SelectionActions({
   Widget build(BuildContext context) {
     final cubit = context.read<TableCubit>();
     final projected = active.projectedState;
-    final resourceLabel = catalog.manifest.resourceLabel;
+    final words = catalog.words;
     final selectedHandCard = handCard;
     final selectedHandDef = selectedHandCard == null
         ? null
@@ -3186,8 +3188,8 @@ class const _SelectionActions({
                 onPressed: () => unawaited(cubit.playSelectedCard()),
                 child: Text(
                   selectedHandDef.counter > 0
-                      ? 'Counter (+${selectedHandDef.counter})'
-                      : 'Play Counter Event',
+                      ? '${words.counter} (+${selectedHandDef.counter})'
+                      : 'Play ${words.counter} ${words.event}',
                 ),
               ),
             )
@@ -3210,7 +3212,7 @@ class const _SelectionActions({
               showCardInspectorDialog(
                 context,
                 definition: selectedHandDef,
-                resourceLabel: resourceLabel,
+                words: words,
                 instance: selectedHandCard,
                 effectiveCost: projected.effectiveCost(
                   selectedHandCard,
@@ -3228,7 +3230,7 @@ class const _SelectionActions({
                 projected: projected,
                 card: selectedBoardCard,
                 ability: ability,
-                resourceLabel: resourceLabel,
+                words: words,
               ),
           Semantics(
             identifier: 'corsair_inspect_board_card',
@@ -3261,7 +3263,7 @@ class const _SelectionActions({
                   showCardInspectorDialog(
                     context,
                     definition: selectedBoardDef,
-                    resourceLabel: resourceLabel,
+                    words: words,
                     instance: selectedBoardCard,
                     effectivePower: boardPower,
                     effectiveCost: boardCost,
@@ -3291,7 +3293,7 @@ class const _SelectionActions({
     required ProjectedGameState projected,
     required CardInstance card,
     required CardAbility ability,
-    required String resourceLabel,
+    required GameWords words,
   }) {
     final alreadyUsed =
         ability.oncePerTurn &&
@@ -3307,11 +3309,7 @@ class const _SelectionActions({
                   unawaited(cubit.activateAbility(card.instanceId, ability.id))
             : null,
         child: Text(
-          activateMainLabel(
-            ability,
-            resourceLabel: resourceLabel,
-            alreadyUsed: alreadyUsed,
-          ),
+          activateMainLabel(ability, words: words, alreadyUsed: alreadyUsed),
         ),
       ),
     );
@@ -3405,14 +3403,14 @@ class _ReplayDock extends StatelessWidget {
                       final def = catalog.require(card.cardId);
                       return BoardCardTile(
                         definition: def,
-                        resourceLabel: catalog.manifest.resourceLabel,
+                        words: catalog.words,
                         instance: card,
                         compact: compact,
                         onInspect: () => unawaited(
                           showCardInspectorDialog(
                             context,
                             definition: def,
-                            resourceLabel: catalog.manifest.resourceLabel,
+                            words: catalog.words,
                             instance: card,
                           ),
                         ),

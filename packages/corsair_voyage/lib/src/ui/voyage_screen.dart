@@ -43,7 +43,7 @@ class VoyageScreen extends StatelessWidget {
           child: Padding(
             padding: .all(24),
             child: Text(
-              'These cards have no Leader that a voyage could start with.',
+              'No voyage can start with these cards.',
               key: ValueKey('corsair_voyage_unavailable'),
               textAlign: .center,
             ),

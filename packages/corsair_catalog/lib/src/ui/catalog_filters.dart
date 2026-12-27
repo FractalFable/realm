@@ -24,13 +24,17 @@ List<(String, String, VoidCallback)> activeCatalogFilters(
   if (state.selectedColor case final color?)
     ('color', formatCardColorLabel(color), () => cubit.setColorFilter(null)),
   if (state.selectedType case final type?)
-    ('type', formatCardTypeLabel(type), () => cubit.setTypeFilter(null)),
+    (
+      'type',
+      state.catalog.words.cardType(type),
+      () => cubit.setTypeFilter(null),
+    ),
   if (state.selectedCost case final cost?)
     ('cost', 'Cost $cost', () => cubit.setCostFilter(null)),
   if (state.selectedKeyword case final keyword?)
     (
       'keyword',
-      formatCardKeywordLabel(keyword),
+      state.catalog.words.keyword(keyword),
       () => cubit.setKeywordFilter(null),
     ),
   if (state.selectedTrait case final trait?)

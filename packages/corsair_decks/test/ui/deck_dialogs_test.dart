@@ -96,6 +96,14 @@ void main() {
       expect(filterLeaders(leaders, query: 'double attack').map((c) => c.id), [
         'TST-L02',
       ]);
+      expect(
+        filterLeaders(
+          leaders,
+          query: 'swift',
+          words: const GameWords(keywordNames: {.doubleAttack: 'Swift'}),
+        ).map((c) => c.id),
+        ['TST-L02'],
+      );
       expect(filterLeaders(leaders, query: 'opposing').map((c) => c.id), [
         'TST-L03',
       ]);
@@ -217,6 +225,8 @@ void main() {
       expect(find.textContaining('Lights'), findsOneWidget);
       expect(find.textContaining('Warden'), findsOneWidget);
       expect(find.textContaining('Starter'), findsNothing);
+      expect(find.textContaining('Wick 9'), findsNWidgets(2));
+      expect(find.textContaining('Life'), findsNothing);
     });
 
     testWidgets('cancel resolves null', (tester) async {

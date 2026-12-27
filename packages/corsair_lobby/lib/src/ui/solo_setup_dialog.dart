@@ -280,6 +280,7 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
               ),
             ),
             _OpponentDeckPreview(
+              words: _previewCatalog.words,
               summary: summarizeSoloOpponentDeck(selectedDeck, _previewCatalog),
             ),
           ],
@@ -308,9 +309,10 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
 }
 
 class _OpponentDeckPreview extends StatelessWidget {
-  const _OpponentDeckPreview({required this.summary});
+  const _OpponentDeckPreview({required this.summary, required this.words});
 
   final SoloOpponentSummary summary;
+  final GameWords words;
 
   @override
   Widget build(BuildContext context) {
@@ -320,11 +322,11 @@ class _OpponentDeckPreview extends StatelessWidget {
         : '${summary.leaderId} • ${summary.leaderTraits.join(' / ')}';
     final compositionParts = [
       '${summary.mainDeckCount} cards',
-      '${summary.characterCount} Characters',
-      if (summary.eventCount > 0) '${summary.eventCount} Events',
-      if (summary.stageCount > 0) '${summary.stageCount} Stages',
+      words.countOf(summary.characterCount, .character),
+      if (summary.eventCount > 0) words.countOf(summary.eventCount, .event),
+      if (summary.stageCount > 0) words.countOf(summary.stageCount, .stage),
       if (summary.counterCardCount > 0)
-        '${summary.counterCardCount} Counter cards',
+        '${summary.counterCardCount} ${words.counter} cards',
     ];
 
     return DecoratedBox(
@@ -392,7 +394,7 @@ class _OpponentDeckPreview extends StatelessWidget {
                 if (summary.leaderLife case final life?)
                   RealmTag(
                     key: const ValueKey('corsair_solo_setup_preview_life'),
-                    child: Text('Life $life'),
+                    child: Text('${words.life} $life'),
                   ),
                 if (summary.leaderPower case final power?)
                   RealmTag(
@@ -407,7 +409,7 @@ class _OpponentDeckPreview extends StatelessWidget {
                 ),
                 RealmTag(
                   key: const ValueKey('corsair_solo_setup_preview_triggers'),
-                  child: Text('Triggers ${summary.triggerCount}'),
+                  child: Text('${words.triggers} ${summary.triggerCount}'),
                 ),
               ],
             ),
@@ -419,7 +421,7 @@ class _OpponentDeckPreview extends StatelessWidget {
             if (summary.keywords.isNotEmpty)
               Text(
                 'Keywords: '
-                '${summary.keywords.map(_cardKeywordLabel).join(', ')}',
+                '${summary.keywords.map(words.keyword).join(', ')}',
                 key: const ValueKey('corsair_solo_setup_preview_keywords'),
                 style: texts.small.copyWith(color: colors.inkSoft),
               ),
@@ -498,15 +500,6 @@ String soloColorLabel(CardColor color) => switch (color) {
   .yellow => 'Yellow',
 };
 
-String _cardKeywordLabel(CardKeyword keyword) => switch (keyword) {
-  .rush => 'Rush',
-  .blocker => 'Blocker',
-  .doubleAttack => 'Double Attack',
-  .banish => 'Banish',
-  .evasive => 'Evasive',
-  .steadfast => 'Steadfast',
-};
-
 /// Human-readable display label for a [BotDifficulty] tier.
 String soloDifficultyLabel(BotDifficulty difficulty) => switch (difficulty) {
   .novice => 'Novice',
@@ -518,9 +511,8 @@ String soloDifficultyLabel(BotDifficulty difficulty) => switch (difficulty) {
 String soloDifficultyDescription(BotDifficulty difficulty) =>
     switch (difficulty) {
       .novice =>
-        'Forgiving: sometimes forgets to block or counter. '
+        'Forgiving: sometimes forgets to defend itself. '
             'Good for learning a new deck.',
-      .standard =>
-        'A fair match: makes sensible attacks, blocks, and counters.',
+      .standard => 'A fair match: attacks and defends sensibly.',
       .tactical => 'The strongest: thinks a few moves ahead before it acts.',
     };

@@ -46,6 +46,20 @@ GameState _with(
 }
 
 void main() {
+  test('what is wrong with a deck is said in the words of the game', () {
+    final rules = lanternPackJson()['rules']! as Map<String, Object?>;
+    final catalog = buildDefaultCorsairCatalog(
+      customPack: lanternPack({
+        'rules': {
+          ...rules,
+          'words': {'leader': 'Keeper'},
+        },
+      }),
+    );
+    final parsed = parseDeckListText('', catalog: catalog);
+    expect(parsed.issues.single.message, 'Deck is missing a Keeper card.');
+  });
+
   test('decks follow the size, copies, and colors of the rules', () {
     DeckList deck(int moths) => DeckList(
       name: 'd',

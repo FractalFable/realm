@@ -111,6 +111,8 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
   int _mulligans = 0;
   int? _selectedIndex;
 
+  GameWords get words => widget.catalog.words;
+
   int get _handSize => widget.catalog.rules.openingHand;
 
   @override
@@ -149,10 +151,6 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
     final hasCards = _shuffled.isNotEmpty;
     final canDraw = _drawnCount < _shuffled.length;
     final label = name.isEmpty ? 'Untitled Deck' : name;
-    final rawResourceLabel = widget.catalog.manifest.resourceLabel.trim();
-    final resourceLabel = rawResourceLabel.isEmpty
-        ? 'Energy'
-        : rawResourceLabel;
     final selectedIndex =
         _selectedIndex != null && _selectedIndex! < drawn.length
         ? _selectedIndex
@@ -180,12 +178,12 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
                 for (final (k, t, tone) in [
                   (
                     'playable_1',
-                    '1 $resourceLabel: ${s.playableAt1}',
+                    '1 ${words.energy}: ${s.playableAt1}',
                     RealmTone.calm,
                   ),
                   (
                     'playable_2',
-                    '2 $resourceLabel: ${s.playableAt2}',
+                    '2 ${words.energy}: ${s.playableAt2}',
                     RealmTone.calm,
                   ),
                   (
@@ -195,13 +193,17 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
                   ),
                   (
                     'counter',
-                    'Total Counter: +${s.totalCounter}',
+                    'Total ${words.counter}: +${s.totalCounter}',
                     RealmTone.calm,
                   ),
-                  ('triggers', 'Triggers: ${s.triggerCount}', RealmTone.calm),
+                  (
+                    'triggers',
+                    '${words.triggers}: ${s.triggerCount}',
+                    RealmTone.calm,
+                  ),
                   (
                     'no_counter',
-                    'No Counter: ${s.nonCounterCount}',
+                    'No ${words.counter}: ${s.nonCounterCount}',
                     s.nonCounterCount >= 3
                         ? RealmTone.attention
                         : RealmTone.calm,
@@ -281,7 +283,7 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
     final drawTag = i >= _handSize ? ' • Draw #${i - _handSize + 1}' : '';
     final meta = c == null
         ? '$id$drawTag'
-        : '${c.id} • ${cardTypeLabel(c.type)}$drawTag';
+        : '${c.id} • ${words.cardType(c.type)}$drawTag';
     final statsParts = [
       if (c?.cost case final cost?) 'Cost $cost' else 'Cost —',
       if (c?.power case final power?) '$power',
@@ -289,8 +291,8 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
     ];
     final badges = [
       if (c != null)
-        for (final kw in c.keywords) cardKeywordLabel(kw),
-      if (c != null && c.triggerText.trim().isNotEmpty) 'Trigger',
+        for (final kw in c.keywords) words.keyword(kw),
+      if (c != null && c.triggerText.trim().isNotEmpty) words.trigger,
     ];
     return Semantics(
       identifier: 'corsair_decks_hand_card_$i',
@@ -375,9 +377,9 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
     final statParts = [
       if (c?.cost case final cost?) 'Cost $cost',
       if (c?.power case final power?) 'Power $power',
-      if ((c?.counter ?? 0) > 0) 'Counter +${c!.counter}',
+      if ((c?.counter ?? 0) > 0) '${words.counter} +${c!.counter}',
       if (c != null)
-        for (final kw in c.keywords) cardKeywordLabel(kw),
+        for (final kw in c.keywords) words.keyword(kw),
     ];
 
     return Semantics(
@@ -421,7 +423,7 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
               )
             else ...[
               Text(
-                '$id • ${cardTypeLabel(c.type)} • '
+                '$id • ${words.cardType(c.type)} • '
                 '${c.colors.map(cardColorLabel).join(' / ')}'
                 '${c.traits.isEmpty ? '' : ' • ${c.traits.join(' / ')}'}',
                 style: tt.small.copyWith(color: cs.inkSoft),
@@ -431,7 +433,7 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
               if (effect.isNotEmpty) Text(effect, style: tt.body),
               if (trigger.isNotEmpty)
                 Text(
-                  'Trigger: $trigger',
+                  '${words.trigger}: $trigger',
                   style: tt.small.copyWith(color: cs.brand, fontWeight: .w600),
                 ),
               if (effect.isEmpty && trigger.isEmpty)

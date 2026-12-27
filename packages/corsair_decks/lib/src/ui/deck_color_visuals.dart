@@ -30,24 +30,6 @@ String cardColorLabel(CardColor color) => switch (color) {
   .yellow => 'Yellow',
 };
 
-/// Human-readable label for [type].
-String cardTypeLabel(CardType type) => switch (type) {
-  .leader => 'Leader',
-  .character => 'Character',
-  .event => 'Event',
-  .stage => 'Stage',
-};
-
-/// Human-readable label for [keyword].
-String cardKeywordLabel(CardKeyword keyword) => switch (keyword) {
-  .rush => 'Rush',
-  .blocker => 'Blocker',
-  .doubleAttack => 'Double Attack',
-  .banish => 'Banish',
-  .evasive => 'Evasive',
-  .steadfast => 'Steadfast',
-};
-
 /// Small decorative dot representing one [CardColor].
 class CardColorDot extends StatelessWidget {
   /// Creates a color dot for [color].

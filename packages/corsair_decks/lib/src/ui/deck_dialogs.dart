@@ -55,18 +55,19 @@ List<CardDefinition> filterLeaders(
   Iterable<CardDefinition> leaders, {
   String query = '',
   CardColor? color,
+  GameWords words = const GameWords(),
 }) {
   final needle = query.trim().toLowerCase();
   final filtered = [
     for (final card in leaders)
       if ((color == null || card.colors.contains(color)) &&
-          (needle.isEmpty || _leaderMatchesQuery(card, needle)))
+          (needle.isEmpty || _leaderMatchesQuery(card, needle, words)))
         card,
   ]..sort((a, b) => a.id.compareTo(b.id));
   return filtered;
 }
 
-bool _leaderMatchesQuery(CardDefinition card, String needle) {
+bool _leaderMatchesQuery(CardDefinition card, String needle, GameWords words) {
   if (card.name.toLowerCase().contains(needle) ||
       card.id.toLowerCase().contains(needle) ||
       card.effectText.toLowerCase().contains(needle)) {
@@ -78,7 +79,7 @@ bool _leaderMatchesQuery(CardDefinition card, String needle) {
     }
   }
   for (final keyword in card.keywords) {
-    if (cardKeywordLabel(keyword).toLowerCase().contains(needle)) {
+    if (words.keyword(keyword).toLowerCase().contains(needle)) {
       return true;
     }
   }
@@ -193,6 +194,7 @@ class _NewDeckDialog extends StatelessWidget {
             children: [
               for (final starter in choices)
                 _StarterDeckCard(
+                  words: catalog.words,
                   starter: starter,
                   leader: catalog[starter.deck.leaderId],
                   onPressed: () => Navigator.of(context).pop(starter),
@@ -217,12 +219,14 @@ class _NewDeckDialog extends StatelessWidget {
 
 class _StarterDeckCard extends StatelessWidget {
   const _StarterDeckCard({
+    required this.words,
     required this.starter,
     required this.leader,
     required this.onPressed,
   });
 
   final StarterDeck starter;
+  final GameWords words;
   final CardDefinition? leader;
   final VoidCallback onPressed;
 
@@ -293,7 +297,7 @@ class _StarterDeckCard extends StatelessWidget {
                         ),
                         if (leader != null)
                           Text(
-                            '${leader.name} · Life ${leader.life ?? 0} · '
+                            '${leader.name} · ${words.life} ${leader.life ?? 0} · '
                             'Power ${leader.power ?? 0}',
                             style: texts.tiny.copyWith(color: colors.inkSoft),
                             maxLines: 1,
@@ -376,19 +380,22 @@ class _LeaderPickerDialogState extends State<_LeaderPickerDialog> {
   @override
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
+    final words = widget.catalog.words;
     final filtered = filterLeaders(
       _allLeaders,
       query: _query,
       color: _selectedColor,
+      words: words,
     );
     final hasFilters = _query.trim().isNotEmpty || _selectedColor != null;
+    final leaders = words.leaders.toLowerCase();
     final showPackBadge = widget.catalog.packs.length > 1;
 
     return RealmDialog(
       key: const ValueKey('corsair_decks_leader_dialog'),
       maxWidth: 540,
       fillsWidth: true,
-      title: const Text('Select Leader'),
+      title: Text('Select ${words.leader}'),
       content: Column(
         mainAxisSize: .min,
         crossAxisAlignment: .stretch,
@@ -396,11 +403,11 @@ class _LeaderPickerDialogState extends State<_LeaderPickerDialog> {
         children: [
           Semantics(
             identifier: 'corsair_decks_leader_search_field',
-            label: 'Search leaders',
+            label: 'Search $leaders',
             child: RealmTextField(
               key: const ValueKey('corsair_decks_leader_search_field'),
               controller: _searchController,
-              hint: 'Search leaders by name, ID, trait, or effect…',
+              hint: 'Search $leaders by name, ID, trait, or effect…',
               prefix: const Icon(RealmIcons.search),
               suffix: _query.isNotEmpty
                   ? RealmIconButton(
@@ -443,7 +450,7 @@ class _LeaderPickerDialogState extends State<_LeaderPickerDialog> {
               ],
             ),
           Text(
-            'Showing ${filtered.length} of ${_allLeaders.length} leaders',
+            'Showing ${filtered.length} of ${_allLeaders.length} $leaders',
             key: const ValueKey('corsair_decks_leader_count'),
             style: texts.small.copyWith(color: colors.inkSoft),
           ),
@@ -462,7 +469,7 @@ class _LeaderPickerDialogState extends State<_LeaderPickerDialog> {
                   spacing: 10,
                   children: [
                     Text(
-                      'No leaders match the current filters.',
+                      'No $leaders match the current filters.',
                       style: texts.body.copyWith(color: colors.inkSoft),
                       textAlign: .center,
                     ),
@@ -489,6 +496,7 @@ class _LeaderPickerDialogState extends State<_LeaderPickerDialog> {
               children: [
                 for (final leader in filtered)
                   _LeaderOptionCard(
+                    words: words,
                     leader: leader,
                     selected: leader.id == widget.selectedLeaderId,
                     packId: showPackBadge
@@ -516,12 +524,14 @@ class _LeaderPickerDialogState extends State<_LeaderPickerDialog> {
 
 class _LeaderOptionCard extends StatelessWidget {
   const _LeaderOptionCard({
+    required this.words,
     required this.leader,
     required this.selected,
     required this.onPressed,
     this.packId,
   });
 
+  final GameWords words;
   final CardDefinition leader;
   final bool selected;
   final String? packId;
@@ -609,14 +619,16 @@ class _LeaderOptionCard extends StatelessWidget {
                           runSpacing: 4,
                           children: [
                             RealmTag(child: Text(leader.id)),
-                            RealmTag(child: Text('Life ${leader.life ?? 0}')),
+                            RealmTag(
+                              child: Text('${words.life} ${leader.life ?? 0}'),
+                            ),
                             RealmTag(child: Text('Power ${leader.power ?? 0}')),
                             if (packId case final pack?)
                               RealmTag(tone: .brand, child: Text(pack)),
                             for (final keyword in leader.keywords)
                               RealmTag(
                                 tone: .brand,
-                                child: Text(cardKeywordLabel(keyword)),
+                                child: Text(words.keyword(keyword)),
                               ),
                             for (final trait in traits)
                               RealmTag(child: Text(trait)),

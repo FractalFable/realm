@@ -227,7 +227,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         emit(
           ready.copyWith(
             statusMessage: () =>
-                'Leader "$normalized" is not in the active catalog.',
+                '${catalog.words.leader} "$normalized" is not in the active catalog.',
           ),
         );
         return;
@@ -235,7 +235,8 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       if (card.type != .leader) {
         emit(
           ready.copyWith(
-            statusMessage: () => '"${card.name}" is not a Leader card.',
+            statusMessage: () =>
+                '"${card.name}" cannot be the ${catalog.words.leader}.',
           ),
         );
         return;
@@ -284,7 +285,8 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       if (card.type == .leader) {
         emit(
           ready.copyWith(
-            statusMessage: () => 'Leader cards cannot be added to main deck.',
+            statusMessage: () =>
+                '${catalog.words.leader} cards cannot be added to main deck.',
           ),
         );
         return;

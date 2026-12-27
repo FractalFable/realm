@@ -48,7 +48,7 @@ void main() {
         wrapWithTheme(
           BoardCardTile(
             definition: def,
-            resourceLabel: 'Energy',
+            words: const GameWords(),
             instance: activeCard,
           ),
         ),
@@ -61,7 +61,7 @@ void main() {
         wrapWithTheme(
           BoardCardTile(
             definition: def,
-            resourceLabel: 'Energy',
+            words: const GameWords(),
             instance: restedCard,
           ),
         ),
@@ -74,7 +74,7 @@ void main() {
         wrapWithTheme(
           BoardCardTile(
             definition: def,
-            resourceLabel: 'Energy',
+            words: const GameWords(),
             instance: restedCard,
           ),
           disableAnimations: true,

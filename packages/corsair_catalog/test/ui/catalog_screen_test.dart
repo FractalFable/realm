@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -116,6 +117,21 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('corsair_catalog_pack_menu')));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('uses the words of the game', (tester) async {
+    final catalog = buildDefaultCorsairCatalog(customPack: lanternPack());
+    await pumpCatalogScreen(
+      tester,
+      repository: FakeCatalogRepository(
+        initialCatalog: catalog,
+        starterCatalog: catalog,
+      ),
+    );
+    expect(find.textContaining('KEEPER • Leader'), findsOneWidget);
+    expect(find.textContaining('MOTH • Ally'), findsOneWidget);
+    expect(find.text('Wick 9'), findsNWidgets(2));
+    expect(find.textContaining('Character'), findsNothing);
+  });
 
   bool canReset(WidgetTester tester) =>
       tester

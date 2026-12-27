@@ -377,4 +377,53 @@ void main() {
     expect(deckSizeLabel, '50');
     expect(RulesAction.values.every(uses), isTrue);
   });
+
+  test('a game has its own words, and the built-in ones for the rest', () {
+    CardCatalog catalog([Map<String, Object?> changes = const {}]) =>
+        buildDefaultCorsairCatalog(customPack: lanternPack(changes));
+    final words = catalog().words;
+    expect(words.countOf(1, .character), '1 Ally');
+    expect(words.countOf(2, .character), '2 Allies');
+    expect(words.cardType(.leader), 'Leader');
+    expect(words.life, 'Wick');
+    expect(words.knockedOut, 'KO');
+    expect(words.keyword(.rush), 'Swift');
+    expect(words.keyword(.banish), 'Banish');
+    expect(GameRules.builtIn.words.toJson(), isEmpty);
+
+    // The older field of a pack for the word for Energy is the stronger one.
+    expect(catalog().manifest.resourceLabel, 'Oil');
+    expect(lanternPack().toJson(), isNot(contains('resourceLabel')));
+    final wax = lanternPack({'resourceLabel': 'Wax'});
+    expect(CardPackManifest.fromJson(wax.toJson()).resourceLabel, 'Wax');
+    expect(catalog({'resourceLabel': 'Wax'}).words.energy, 'Wax');
+    expect(catalog({'resourceLabel': 'Wax'}).words.life, 'Wick');
+  });
+
+  test('a plural is the singular with an "s", unless it is given', () {
+    GameWords words(Map<String, Object?> json) =>
+        GameRules.fromJson({..._rules, 'words': json}).words;
+    expect(words({'event': 'Trick'}).events, 'Tricks');
+    final odd = words({'leader': 'Captain', 'leaders': 'Leaders'});
+    expect(words(odd.toJson()).leaders, 'Leaders');
+    final ability = words({'trigger': 'Ability', 'triggers': 'Abilities'});
+    expect(words(ability.toJson()).triggers, 'Abilities');
+    expect(ability.withEnergy('Oil').triggers, 'Abilities');
+  });
+
+  test('words that are not known are refused', () {
+    void refuses(Map<String, Object?> changes, String text) => expect(
+      () => GameRules.fromJson({..._rules, ...changes}),
+      _refuses(text),
+    );
+    refuses({
+      'words': {'lief': 'Wick'},
+    }, '"lief" of "words" of the rules is not something');
+    refuses({
+      'words': {'life': ' '},
+    }, '"life" of "words" of the rules is missing');
+    refuses({
+      'keywordNames': {'fast': 'Swift'},
+    }, '"fast" of "keywordNames" of the rules is not something');
+  });
 }

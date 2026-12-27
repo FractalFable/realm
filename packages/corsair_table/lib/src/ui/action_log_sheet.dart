@@ -95,6 +95,7 @@ String formatActionLogText({
   required List<GameLogEntry> entries,
   required String p1Handle,
   required String p2Handle,
+  required GameWords words,
 }) {
   if (entries.isEmpty) {
     return '';
@@ -109,7 +110,7 @@ String formatActionLogText({
     buffer.writeln('=== ${_turnLabel(turn)} ===');
     for (var i = 0; i < turnEntries.length; i++) {
       final entry = turnEntries[i];
-      final (_, kindLabel, _) = _logEntryMeta(entry);
+      final (_, kindLabel, _) = _logEntryMeta(entry, words);
       final actor = _actorLabel(entry.actor, p1Handle, p2Handle);
       final line = '[#${entry.sequence}] $kindLabel ($actor): ${entry.message}';
       if (g < groups.length - 1 || i < turnEntries.length - 1) {
@@ -129,6 +130,7 @@ Future<void> showActionLogSheet(
   required List<GameLogEntry> entries,
   required String p1Handle,
   required String p2Handle,
+  required GameWords words,
   PlayerSeat? viewerSeat,
 }) => showRealmSheet<void>(
   context: context,
@@ -158,6 +160,7 @@ Future<void> showActionLogSheet(
             p1Handle: p1Handle,
             p2Handle: p2Handle,
             viewerSeat: viewerSeat,
+            words: words,
             onClose: () => Navigator.of(sheetContext).pop(),
           ),
         ),
@@ -174,6 +177,7 @@ class ActionLogSheet extends StatefulWidget {
     required this.entries,
     required this.p1Handle,
     required this.p2Handle,
+    required this.words,
     this.viewerSeat,
     this.onClose,
     super.key,
@@ -190,6 +194,9 @@ class ActionLogSheet extends StatefulWidget {
 
   /// Viewer's seat, or `null` when spectating.
   final PlayerSeat? viewerSeat;
+
+  /// What the game calls its parts.
+  final GameWords words;
 
   /// Closes the log, where it lies above the table.
   final VoidCallback? onClose;
@@ -268,6 +275,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
           entries: entries,
           p1Handle: widget.p1Handle,
           p2Handle: widget.p2Handle,
+          words: widget.words,
         ),
       ),
     );
@@ -548,7 +556,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
 
   Widget _entryRow(BuildContext ctx, GameLogEntry entry) {
     final colors = ctx.colors;
-    final (icon, kindLabel, tone) = _logEntryMeta(entry);
+    final (icon, kindLabel, tone) = _logEntryMeta(entry, widget.words);
     final (bgColor, fgColor) = _toneColors(colors, tone);
     final actor = _actorLabel(entry.actor, widget.p1Handle, widget.p2Handle);
     final targetsSuffix = entry.targetInstanceIds.isEmpty
@@ -587,7 +595,10 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
 ///
 /// Checks specific `type` values first where `GameEngine` groups distinct
 /// lifecycle events under `kind: 'matchLifecycle'`.
-(IconData, String, _LogTone) _logEntryMeta(GameLogEntry entry) {
+(IconData, String, _LogTone) _logEntryMeta(
+  GameLogEntry entry,
+  GameWords words,
+) {
   if (entry.type == 'matchEnded' || entry.type == 'gameOver') {
     return (RealmIcons.trophy, 'Result', .result);
   }
@@ -609,12 +620,13 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
     'play' ||
     'playCard' ||
     'cardPlayed' => (RealmIcons.plusSquare, 'Play', .play),
-    'energy' || 'energyAttached' => (RealmIcons.lightning, 'Energy', .ability),
+    'energy' ||
+    'energyAttached' => (RealmIcons.lightning, words.energy, .ability),
     'attack' || 'attackDeclared' => (RealmIcons.crosshair, 'Attack', .combat),
     'block' || 'blockerDeclared' => (RealmIcons.shield, 'Block', .combat),
     'counter' ||
     'counterPlayed' ||
-    'counterEventPlayed' => (RealmIcons.magicWand, 'Counter', .combat),
+    'counterEventPlayed' => (RealmIcons.magicWand, words.counter, .combat),
     'battle' || 'attackBlockedOrDefended' => (
       RealmIcons.arrowsLeftRight,
       'Battle',
@@ -624,8 +636,8 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
     'lifeTaken' ||
     'lifeBanished' ||
     'lifeTriggerRevealed' => (RealmIcons.heartBreak, 'Damage', .danger),
-    'life' || 'lifeAddedToHand' => (RealmIcons.heart, 'Life', .play),
-    'ko' || 'characterKo' => (RealmIcons.close, 'KO', .danger),
+    'life' || 'lifeAddedToHand' => (RealmIcons.heart, words.life, .play),
+    'ko' || 'characterKo' => (RealmIcons.close, words.knockedOut, .danger),
     'ability' ||
     'trigger' ||
     'abilityActivated' ||

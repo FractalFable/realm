@@ -71,6 +71,7 @@ class DeckCardTile extends StatelessWidget {
     required this.onRemove,
     super.key,
     this.width,
+    this.words = const GameWords(),
     this.keyPrefix = 'corsair_decks_pool',
   });
 
@@ -92,6 +93,9 @@ class DeckCardTile extends StatelessWidget {
   /// The width of the tile, which decides how much it shows. Without one, that
   /// of the screen.
   final double? width;
+
+  /// What the game calls its parts.
+  final GameWords words;
 
   /// Prefix for child widget [ValueKey]s so pool tiles and deck rows stay
   /// uniquely addressable.
@@ -119,9 +123,11 @@ class DeckCardTile extends StatelessWidget {
     final rawTriggerText = card.triggerText.trim();
     final triggerLine = rawTriggerText.isEmpty
         ? ''
-        : (rawTriggerText.toLowerCase().startsWith('[trigger]')
+        : (rawTriggerText.toLowerCase().startsWith(
+                '[${words.trigger.toLowerCase()}]',
+              )
               ? rawTriggerText
-              : '[Trigger] $rawTriggerText');
+              : '[${words.trigger}] $rawTriggerText');
 
     final backgroundColor = switch (status) {
       .banned when count <= 0 => colors.sunken,
@@ -150,12 +156,12 @@ class DeckCardTile extends StatelessWidget {
         _tag('status', 'Maxed', tone: .good),
       if (card.power case final power?) _tag('power', 'Power $power'),
       if (card.counter > 0)
-        _tag('counter', 'Counter +${card.counter}', tone: .good),
-      if (hasTrigger) _tag('trigger_badge', 'Trigger', tone: .attention),
+        _tag('counter', '${words.counter} +${card.counter}', tone: .good),
+      if (hasTrigger) _tag('trigger_badge', words.trigger, tone: .attention),
       for (final keyword in orderedKeywords)
         _tag(
           'keyword',
-          cardKeywordLabel(keyword),
+          words.keyword(keyword),
           suffix: '_${keyword.name}',
           tone: .brand,
         ),
@@ -166,6 +172,7 @@ class DeckCardTile extends StatelessWidget {
       ],
     ];
     void showDetails() => showDeckCardDetails(
+      words: words,
       context,
       card: card,
       traits: traits,
@@ -203,7 +210,7 @@ class DeckCardTile extends StatelessWidget {
                         overflow: .ellipsis,
                       ),
                       Text(
-                        '${card.id} • ${cardTypeLabel(card.type)}',
+                        '${card.id} • ${words.cardType(card.type)}',
                         style: texts.tiny,
                       ),
                     ],

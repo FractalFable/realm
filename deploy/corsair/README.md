@@ -88,7 +88,7 @@ The same file can change the rules and hide the built-in cards. Add these parts 
 ]
 ```
 
-- `rules` says how a match goes: deck size, hand, Life, the phases of a turn, and so on. The lines above are only its start. [Rules File](../../docs/apps/CORSAIR_RULES.md) explains all parts, and has a complete one to copy. With `rules`, players get only your cards.
+- `rules` says how a match goes: deck size, hand, Life, the phases of a turn, the words on screen, and so on. The lines above are only its start. [Rules File](../../docs/apps/CORSAIR_RULES.md) explains all parts, and has a complete one to copy. With `rules`, players get only your cards.
 - `"replacesBuiltIn": true`, without `rules`, hides the built-in cards and keeps the built-in rules.
 - `starterDecks` are the decks for new players and the solo opponent. You need at least one when the built-in cards are hidden, and each must be allowed by the rules. In a pack that only adds cards, they replace the built-in starter decks.
 

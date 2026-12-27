@@ -392,7 +392,7 @@ class _TableEffectsState extends State<TableEffects> {
             to: end,
             delay: delay,
             definition: widget.catalog[effect.card?.cardId ?? ''],
-            resourceLabel: widget.catalog.manifest.resourceLabel,
+            words: widget.catalog.words,
             onDone: _onDone,
           );
           _running.add(flight);
@@ -629,7 +629,7 @@ class const _Flight({
   required final Rect to,
   required final Duration delay,
   required final CardDefinition? definition,
-  required final String resourceLabel,
+  required final GameWords words,
   required final ValueChanged<Widget> onDone,
   super.key,
 }) extends StatelessWidget {
@@ -656,7 +656,7 @@ class const _Flight({
         ? null
         : BoardCardTile(
             definition: definition!,
-            resourceLabel: resourceLabel,
+            words: words,
             instance: card,
             width: tileWidth,
           );

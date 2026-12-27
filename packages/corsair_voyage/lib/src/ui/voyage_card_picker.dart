@@ -256,7 +256,7 @@ Future<void> showVoyageDeck(
         children: [
           VoyageCard(
             picture: cardBuilder(engine.leaderIn(run)),
-            captions: const ['Your Leader'],
+            captions: ['Your ${engine.base.words.leader}'],
           ),
           for (final id in deckOrder(engine, run))
             VoyageCard(

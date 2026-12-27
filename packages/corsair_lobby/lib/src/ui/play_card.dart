@@ -218,7 +218,15 @@ class PlayWayTitle extends StatelessWidget {
 /// A deck by its name, with its Leader and the colors of that.
 class DeckLabel extends StatelessWidget {
   /// Creates a [DeckLabel].
-  const DeckLabel({required this.deck, required this.leader, super.key});
+  const DeckLabel({
+    required this.deck,
+    required this.leader,
+    this.words = const GameWords(),
+    super.key,
+  });
+
+  /// What the game calls its parts.
+  final GameWords words;
 
   /// The deck.
   final SavedDeckDto deck;
@@ -248,7 +256,7 @@ class DeckLabel extends StatelessWidget {
             ),
           TextSpan(
             text: leader == null
-                ? 'Leader ${deck.leaderId}'
+                ? '${words.leader} ${deck.leaderId}'
                 : '${leader.name} • ${colors.map(soloColorLabel).join(' / ')}',
             style: context.texts.small,
           ),

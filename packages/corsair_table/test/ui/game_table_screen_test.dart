@@ -331,6 +331,7 @@ void main() {
       final json = GameRules.builtIn.toJson();
       final rules = GameRules.fromJson({
         ...json,
+        'words': const {'counter': 'Parry'},
         'life': const {'amount': 5, 'lose': 'atZero'},
         'combat': {
           ...json['combat']! as Map<String, Object?>,
@@ -392,6 +393,8 @@ void main() {
       await showBattle(life: 3);
       await pumpTable(tester, cubit);
       expect(find.text('Need +3000 to defend'), findsOneWidget);
+      expect(find.text('Step: PARRY'), findsOneWidget);
+      expect(find.text('Pass Parry'), findsOneWidget);
       expect(_key('corsair_battle_lethal_badge'), findsNothing);
       // The last Life is gone, and that is the end here.
       await showBattle(life: 2, counter: 2000);
