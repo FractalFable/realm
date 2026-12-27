@@ -188,6 +188,11 @@ class const SoloBot(
     PlayerSeat seat,
     PendingTrigger trigger,
   ) {
+    if (_givesExtraTurn(state, seat, trigger.effects)) {
+      return ConfirmAbilityAction(
+        use: _isTurnWorthIt(state, seat, trigger.sourceInstanceId),
+      );
+    }
     if (!_areCostsWorthwhile(state, seat, trigger.costs)) {
       return const ConfirmAbilityAction(use: false);
     }
@@ -214,6 +219,30 @@ class const SoloBot(
             allowInBattle: state.battle != null,
           ),
     );
+  }
+
+  static bool _givesExtraTurn(
+    GameState state,
+    PlayerSeat seat,
+    List<EffectStep> effects,
+  ) =>
+      state.activePlayer == seat &&
+      state.nextTurnOf == null &&
+      effects.any((step) => step is ExtraTurnEffect);
+
+  /// Whether another turn is worth a high price. Simulated matches, each played
+  /// on with it and without it, say so only if it can end the match, if [seat]
+  /// may not get another chance, or if it has no Characters but the one with the
+  /// ability, [sourceId].
+  static bool _isTurnWorthIt(
+    GameState state,
+    PlayerSeat seat,
+    String sourceId,
+  ) {
+    final board = state.boardOf(seat);
+    return state.boardOf(seat.opponent).life.length <= 1 ||
+        board.life.isEmpty ||
+        board.characters.every((card) => card.instanceId == sourceId);
   }
 
   /// How much a player with [totalEnergy] wants to have [def] in hand.
@@ -1733,20 +1762,22 @@ class const SoloBot(
     CardInstance source,
     CardAbility ability,
   ) =>
+      _givesExtraTurn(state, seat, ability.effects) &&
+          _isTurnWorthIt(state, seat, source.instanceId) ||
       _areCostsWorthwhile(state, seat, ability.costs) &&
-      _isEffectListBeneficial(
-        state,
-        seat,
-        _stepsNow(
-          state,
-          seat,
-          source.instanceId,
-          catalog.require(source.cardId),
-          ability.effects,
-        ),
-        sourceInstanceId: source.instanceId,
-        allowInBattle: false,
-      );
+          _isEffectListBeneficial(
+            state,
+            seat,
+            _stepsNow(
+              state,
+              seat,
+              source.instanceId,
+              catalog.require(source.cardId),
+              ability.effects,
+            ),
+            sourceInstanceId: source.instanceId,
+            allowInBattle: false,
+          );
 
   PlayCardAction? _chooseBestCardPlay(
     GameState state,
@@ -3187,6 +3218,8 @@ class _TacticalCtx {
         s.pendingPrompt!.player == seat) {
       score += 2200;
     }
+    // It was only taken where it is worth what it has cost.
+    if (s.nextTurnOf == seat) score += 30000;
     if (opp.life.isEmpty && ready > oppBlk) score += 18000;
     if (self.life.isEmpty && oppBlk == 0) score -= 6000;
     if (self.deck.length <= 3) score -= (4 - self.deck.length) * 15000;

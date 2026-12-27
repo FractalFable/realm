@@ -268,9 +268,12 @@ void main() {
       PlayerSeat active = .p1,
       ActiveBattle? battle,
       ProjectedPrompt? prompt,
+      int turn = 3,
+      PlayerSeat? nextTurnOf,
     }) => ProjectedGameState(
       matchId: 'm',
-      turnNumber: 3,
+      turnNumber: turn,
+      nextTurnOf: nextTurnOf,
       firstPlayer: .p1,
       activePlayer: active,
       phase: .main,
@@ -290,12 +293,21 @@ void main() {
               EnergyAttached(:final to) => 'energy>${to.id}',
               AttackEnded(:final target, :final landed) =>
                 'attack ${target.id} $landed',
-              TurnPassed(:final seat) => 'turn ${seat.name}',
+              TurnPassed(:final seat, :final another) =>
+                '${another ? 'another ' : ''}turn ${seat.name}',
             },
         ];
 
     test('finds nothing where nothing happened', () {
       expect(between(game(), game()), isEmpty);
+    });
+
+    test('announces each turn, also a second one in a row', () {
+      expect(between(game(), game(turn: 4, active: .p2)), ['turn p2']);
+      expect(between(game(), game(nextTurnOf: .p1)), isEmpty);
+      expect(between(game(nextTurnOf: .p1), game(turn: 4)), [
+        'another turn p1',
+      ]);
     });
 
     test('follows the own cards', () {

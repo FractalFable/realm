@@ -259,6 +259,22 @@ void main() {
     expect(arranged.bottom, [first.instanceId]);
 
     await show(
+      ArrangeCardsPrompt(
+        player: .p1,
+        sourceInstanceId: initial.p1.leader.instanceId,
+        abilityId: 'a',
+        owner: .p1,
+        life: false,
+        cards: [first, second],
+        toBottom: false,
+        atBottom: true,
+      ),
+    );
+    expect(find.text('Bottom of Your Deck'), findsOneWidget);
+    expect(find.text('Very bottom last'), findsOneWidget);
+    expect(_key('corsair_arrange_end_bottom'), findsNothing);
+
+    await show(
       SelectTargetsPrompt(
         player: .p1,
         sourceInstanceId: initial.p1.leader.instanceId,

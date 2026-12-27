@@ -629,7 +629,8 @@ final class SelectFromRevealedPrompt extends PendingPrompt {
 }
 
 /// Player looks at the top [cards] of a pile, and puts each back on the top or
-/// the bottom. The cards stay on the pile meanwhile.
+/// the bottom. Or they order the last cards of a deck, see [atBottom]. The cards
+/// stay on the pile meanwhile.
 @immutable
 final class const ArrangeCardsPrompt({
   @override required final PlayerSeat player,
@@ -647,6 +648,13 @@ final class const ArrangeCardsPrompt({
 
   /// Whether cards can go to the bottom.
   required final bool toBottom,
+
+  /// Whether these are the last cards of the deck, which an effect has just put
+  /// there, and not the first. Then [toBottom] is `false`.
+  final bool atBottom = false,
+
+  /// Whose ability it is, if not that of [player]. Clients do not get it.
+  final PlayerSeat? controller,
   final List<EffectStep> remainingEffects = const [],
 }) extends PendingPrompt {
   @override
@@ -659,6 +667,7 @@ final class const ArrangeCardsPrompt({
     'life': life,
     'cards': [for (final card in cards) card.toJson()],
     'toBottom': toBottom,
+    if (atBottom) 'atBottom': true,
   };
 }
 

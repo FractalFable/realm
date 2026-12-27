@@ -1226,9 +1226,47 @@ class const GameEngine(
         ),
       );
     }
+    EngineResult<GameState> done(GameState next) => EngineOk(
+      _executeEffectQueue(
+        next,
+        controller: prompt.controller ?? prompt.player,
+        sourceInstanceId: prompt.sourceInstanceId,
+        abilityId: prompt.abilityId,
+        effects: prompt.remainingEffects,
+      ),
+    );
     final board = state.boardOf(prompt.owner);
+    final order = [for (final id in arranged.top) byId[id]!];
+    if (prompt.atBottom) {
+      final who = prompt.player.name.toUpperCase();
+      return done(
+        _appendLog(
+          _bumpSeq(state)
+              .copyWith(clearPrompt: true)
+              .withBoard(
+                prompt.owner,
+                board.copyWith(
+                  deck: [
+                    ...board.deck.take(board.deck.length - order.length),
+                    ...order,
+                  ],
+                ),
+              ),
+          actor: prompt.player,
+          type: 'cardsArranged',
+          kind: 'ability',
+          message:
+              '$who ordered the ${order.length} cards at the bottom of the '
+              'deck.',
+          hidden:
+              '$who ordered the cards at the bottom of the deck. The last one '
+              'is at the end: ${_namesOf(order)}.',
+          hiddenFor: prompt.player,
+        ),
+      );
+    }
     final pile = [
-      for (final id in arranged.top) byId[id]!,
+      ...order,
       ...(prompt.life ? board.life : board.deck).skip(prompt.cards.length),
       for (final id in arranged.bottom) byId[id]!,
     ];
@@ -1258,15 +1296,7 @@ class const GameEngine(
           '${arranged.bottom.isEmpty ? '' : '. At the bottom: ${_namesOf([for (final id in arranged.bottom) byId[id]!])}'}.',
       hiddenFor: prompt.player,
     );
-    return EngineOk(
-      _executeEffectQueue(
-        next,
-        controller: prompt.player,
-        sourceInstanceId: prompt.sourceInstanceId,
-        abilityId: prompt.abilityId,
-        effects: prompt.remainingEffects,
-      ),
-    );
+    return done(next);
   }
 
   EngineResult<GameState> _resolveSelectRevealed(
@@ -3449,6 +3479,32 @@ class const GameEngine(
     );
   }
 
+  /// What is left to ask after [effect] has put all of [ids] at the bottom of a
+  /// deck at once: each owner of different cards says in which order they are.
+  List<ArrangeCardsEffect> _toOrder(
+    GameState state,
+    PlayerSeat controller,
+    TargetedEffect effect,
+    List<String> ids,
+  ) {
+    if (effect is! BottomDeckEffect &&
+        !(effect is MoveCardsEffect && effect.to == .deckBottom)) {
+      return const [];
+    }
+    return [
+      for (final owner in const [TargetOwner.self, TargetOwner.opponent])
+        if (state
+                .boardOf(owner == .self ? controller : controller.opponent)
+                .deck
+                .reversed
+                .takeWhile((card) => ids.contains(card.instanceId))
+                .toList()
+            case final cards
+            when {for (final card in cards) card.cardId}.length > 1)
+          ArrangeCardsEffect(count: cards.length, owner: owner, atBottom: true),
+    ];
+  }
+
   /// Which of [candidates] an effect reaches without a choice, or `null` if
   /// the player has to choose.
   List<String>? _withoutChoice(TargetedEffect effect, List<String> candidates) {
@@ -3760,6 +3816,23 @@ class const GameEngine(
           if (catalog.require(top.cardId).cost == cost) {
             return resolve([...effects, ...remaining]);
           }
+        case ArrangeCardsEffect(atBottom: true, :final count?, :final owner):
+          final seat = owner == .self ? controller : controller.opponent;
+          final deck = next.boardOf(seat).deck;
+          return next.copyWith(
+            pendingPrompt: ArrangeCardsPrompt(
+              player: seat,
+              controller: controller,
+              sourceInstanceId: sourceInstanceId,
+              abilityId: abilityId,
+              owner: seat,
+              life: false,
+              cards: deck.sublist(deck.length - count),
+              toBottom: false,
+              atBottom: true,
+              remainingEffects: remaining,
+            ),
+          );
         case ArrangeCardsEffect(:final count, :final life, :final owner):
           List<CardInstance> pile(PlayerSeat seat) =>
               life ? next.boardOf(seat).life : next.boardOf(seat).deck;
@@ -4328,7 +4401,16 @@ class const GameEngine(
           // After a turn of the opponent, the next one is the controller's
           // anyway, so that must not take an extra turn away.
           if (controller == next.activePlayer) {
-            next = next.copyWith(nextTurnOf: controller);
+            next = _appendLog(
+              next.copyWith(nextTurnOf: controller),
+              actor: controller,
+              type: 'extraTurn',
+              kind: 'turn',
+              sourceInstanceId: sourceInstanceId,
+              message:
+                  '${controller.name.toUpperCase()} takes another turn after '
+                  'this one.',
+            );
           }
         case AtEndOfTurnEffect(:final effects):
           next = next.copyWith(
@@ -4598,6 +4680,13 @@ class const GameEngine(
               effect: step,
               targetIds: reached,
             );
+            // Nobody has picked them one after the other.
+            if (byChance == null && step.target.chosenIds == null) {
+              if (_toOrder(next, controller, step, reached) case final order
+                  when order.isNotEmpty) {
+                return resolve([...order, ...remaining]);
+              }
+            }
             continue;
           }
           return next.copyWith(

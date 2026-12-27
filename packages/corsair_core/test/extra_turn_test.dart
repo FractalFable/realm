@@ -111,6 +111,69 @@ final _catalog = CardCatalog.fromManifest(
           },
         ],
       ),
+      _card('ODD'),
+      _card(
+        'TIDE',
+        abilities: [
+          {
+            'id': 'a',
+            'trigger': 'activateMain',
+            'effects': [
+              {
+                'kind': 'moveCards',
+                'target': {
+                  'owner': 'any',
+                  'zone': 'character',
+                  'excludeSelf': true,
+                },
+                'to': 'deckBottom',
+                'allTargets': true,
+              },
+              {
+                'kind': 'draw',
+                'count': 1,
+                'per': {'of': 'moved'},
+              },
+            ],
+          },
+          {
+            'id': 'b',
+            'trigger': 'activateMain',
+            'effects': [
+              {
+                'kind': 'moveCards',
+                'target': {'owner': 'self', 'zone': 'hand'},
+                'to': 'deckBottom',
+                'maxTargets': 2,
+                'minTargets': 2,
+              },
+            ],
+          },
+        ],
+      ),
+      _card(
+        'COMET',
+        more: {'cost': 4},
+        abilities: [
+          {
+            'id': 'a',
+            'trigger': 'onPlay',
+            'optional': true,
+            'costs': [
+              {'kind': 'returnEnergy', 'amount': 4, 'choice': true},
+            ],
+            'effects': [
+              {
+                'kind': 'moveCards',
+                'target': {..._own, 'excludeSelf': true},
+                'to': 'deckBottom',
+                'allTargets': true,
+              },
+              {'kind': 'extraTurn'},
+            ],
+          },
+        ],
+      ),
       for (final (id, filter) in [
         ('OTHERS', {..._own, 'excludeSelf': true}),
         ('SELF', null),
@@ -119,6 +182,22 @@ final _catalog = CardCatalog.fromManifest(
     ],
   }),
 );
+CardCatalog _packWith(List<Map<String, Object?>> effects) =>
+    CardCatalog.fromManifest(
+      CardPackManifest.fromJson({
+        'packId': 'one',
+        'name': 'One',
+        'version': '1',
+        'cards': [
+          _card(
+            'ONLY',
+            abilities: [
+              {'id': 'a', 'trigger': 'activateMain', 'effects': effects},
+            ],
+          ),
+        ],
+      }),
+    );
 final _engine = GameEngine(_catalog);
 
 GameState _state(
@@ -188,6 +267,14 @@ void main() {
       );
       expect(used.activePlayer, PlayerSeat.p1);
       expect(used.nextTurnOf, PlayerSeat.p1);
+      expect(used.log.last.message, contains('takes another turn'));
+      for (final seat in PlayerSeat.values) {
+        final view = projectGameState(used, seat == .p1 ? .p1 : .p2);
+        expect(
+          ProjectedGameState.fromJson(view.toJson()).nextTurnOf,
+          PlayerSeat.p1,
+        );
+      }
       final tired = _attack(used, 'p1_1');
       final extra = _end(_do(tired, .p2, const PassCounterStepAction()));
 
@@ -197,6 +284,8 @@ void main() {
       expect(extra.p1.activeEnergy, 6);
       expect(extra.p1.characters.last.rested, isFalse);
       expect(extra.p2.hand, hasLength(1), reason: 'only the lost Life card');
+
+      expect(projectGameState(extra, .p1).nextTurnOf, isNull);
 
       final after = _end(extra);
       expect(after.activePlayer, PlayerSeat.p2);
@@ -248,6 +337,152 @@ void main() {
     test('the effect survives JSON', () {
       const effect = ExtraTurnEffect();
       expect(EffectStep.fromJson(effect.toJson()), isA<ExtraTurnEffect>());
+    });
+  });
+
+  group('the bot takes an extra turn at a high price', () {
+    GameState asked(List<String> cards, {int life = 4, int theirLife = 4}) {
+      final state = _state(cards);
+      final board = state.p1.copyWith(
+        hand: [CardInstance(instanceId: 'comet', cardId: 'COMET')],
+        life: state.p1.life.take(life).toList(),
+      );
+      return _do(
+        state
+            .withBoard(.p1, board)
+            .withBoard(
+              .p2,
+              state.p2.copyWith(life: state.p2.life.take(theirLife).toList()),
+            ),
+        .p1,
+        const PlayCardAction(handInstanceId: 'comet'),
+      );
+    }
+
+    for (final difficulty in [BotDifficulty.standard, BotDifficulty.tactical]) {
+      bool uses(GameState state) => (SoloBot(
+        _catalog,
+        difficulty: difficulty,
+      ).chooseAction(state, .p1) as ConfirmAbilityAction).use;
+
+      test('only when it is worth it (${difficulty.name})', () {
+        expect(uses(asked(['PLAIN', 'PLAIN'])), isFalse);
+        expect(uses(asked([])), isTrue, reason: 'nothing to lose');
+        expect(uses(asked(['PLAIN', 'PLAIN'], theirLife: 1)), isTrue);
+        expect(uses(asked(['PLAIN', 'PLAIN'], life: 0)), isTrue);
+      });
+    }
+  });
+
+  group('cards that go to the bottom of a deck all at once', () {
+    GameState use(GameState state, [String ability = 'a']) => _do(
+      state,
+      .p1,
+      ActivateAbilityAction(sourceInstanceId: 'p1_0', abilityId: ability),
+    );
+    List<String> bottomOf(PlayerBoardState board, int count) => [
+      for (final card in board.deck.skip(board.deck.length - count))
+        card.instanceId,
+    ];
+
+    test('are ordered by their owners before the effect goes on', () {
+      var next = use(
+        _state(['TIDE', 'PLAIN', 'ODD', 'SELF'], theirs: ['PLAIN', 'ODD']),
+      );
+      expect(next.p1.characters, hasLength(1));
+      expect(next.p2.characters, isEmpty);
+      expect(next.p1.hand, isEmpty);
+      final prompt = next.pendingPrompt! as ArrangeCardsPrompt;
+      expect(prompt.player, PlayerSeat.p1);
+      expect(prompt.atBottom, isTrue);
+      expect(
+        [for (final c in prompt.cards) c.instanceId],
+        ['p1_1', 'p1_2', 'p1_3'],
+      );
+
+      // The opponent waits, and the prompt survives the way to a client.
+      expect(
+        projectGameState(next, .p2).pendingPrompt,
+        isA<WaitingOnOpponentPrompt>(),
+      );
+      final sent = ProjectedGameState.fromJson(
+        projectGameState(next, .p1).toJson(),
+      ).pendingPrompt;
+      expect(
+        ((sent! as VisiblePrompt).prompt as ArrangeCardsPrompt).atBottom,
+        isTrue,
+      );
+      expect(
+        _engine
+            .applyAction(
+              next,
+              .p1,
+              const ArrangeCardsAction(top: ['p1_1'], bottom: ['p1_2', 'p1_3']),
+            )
+            .errorOrNull,
+        isNotNull,
+      );
+
+      next = _do(
+        next,
+        .p1,
+        const ArrangeCardsAction(top: ['p1_3', 'p1_1', 'p1_2']),
+      );
+      expect(bottomOf(next.p1, 3), ['p1_3', 'p1_1', 'p1_2']);
+      expect(next.p1.deck.first.instanceId, 'p1_d0');
+      expect(next.pendingPrompt!.player, PlayerSeat.p2);
+
+      next = _do(next, .p2, const ArrangeCardsAction(top: ['p2_1', 'p2_0']));
+      expect(bottomOf(next.p2, 2), ['p2_1', 'p2_0']);
+      expect(next.pendingPrompt, isNull);
+      // It is still the ability of the first player, about all moved cards.
+      expect(next.p1.hand, hasLength(5));
+      expect(next.p2.hand, isEmpty);
+    });
+
+    test('are only put in order by the engine, not by a card', () {
+      const step = ArrangeCardsEffect(count: 2, atBottom: true);
+      final decoded = EffectStep.fromJson(step.toJson());
+      expect((decoded as ArrangeCardsEffect).atBottom, isTrue);
+      expect(
+        () => _packWith([step.toJson()]),
+        throwsA(predicate((e) => '$e'.contains('atBottom'))),
+      );
+    });
+
+    test('need no order if there is one, or if they are the same', () {
+      for (final others in [
+        ['ODD'],
+        ['PLAIN', 'PLAIN'],
+      ]) {
+        final next = use(_state(['TIDE', ...others]));
+        expect(next.pendingPrompt, isNull);
+        expect(next.p1.hand, hasLength(others.length));
+      }
+    });
+
+    test('are ordered, too, if there are just enough of them', () {
+      final state = _state(['TIDE']);
+      GameState withHand(List<String> cards) => state.withBoard(
+        .p1,
+        state.p1.copyWith(
+          hand: [
+            for (final (i, id) in cards.indexed)
+              CardInstance(instanceId: 'h$i', cardId: id),
+          ],
+        ),
+      );
+      final next = use(withHand(['PLAIN', 'ODD']), 'b');
+      expect(next.pendingPrompt, isA<ArrangeCardsPrompt>());
+
+      // Otherwise the order is that in which they were chosen.
+      final chosen = _do(
+        use(withHand(['PLAIN', 'ODD', 'SELF']), 'b'),
+        .p1,
+        SelectTargetsAction(targetInstanceIds: ['h2', 'h0']),
+      );
+      expect(chosen.pendingPrompt, isNull);
+      expect(bottomOf(chosen.p1, 2), ['h2', 'h0']);
     });
   });
 

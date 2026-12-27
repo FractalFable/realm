@@ -277,6 +277,7 @@ sealed class ProjectedPrompt {
               CardInstance.fromJson(_castMap(raw)),
           ],
           toBottom: json['toBottom']! as bool,
+          atBottom: json['atBottom'] as bool? ?? false,
         ),
       ),
       'selectFromRevealed' => VisiblePrompt(
@@ -394,6 +395,7 @@ class ProjectedGameState implements MatchView {
     List<KeywordModifier> keywordModifiers = const [],
     List<Restriction> restrictions = const [],
     this.handsTrashed = const {},
+    this.nextTurnOf,
     this.pendingPrompt,
     List<ProjectedPendingTrigger> pendingTriggers = const [],
     this.winner,
@@ -443,6 +445,9 @@ class ProjectedGameState implements MatchView {
       for (final seat in (json['handsTrashed'] as List<Object?>?) ?? const [])
         PlayerSeat.fromName(seat! as String),
     },
+    nextTurnOf: json['nextTurnOf'] == null
+        ? null
+        : PlayerSeat.fromName(json['nextTurnOf']! as String),
     pendingPrompt: json['pendingPrompt'] == null
         ? null
         : ProjectedPrompt.fromJson(_castMap(json['pendingPrompt'])),
@@ -465,6 +470,9 @@ class ProjectedGameState implements MatchView {
 
   @override
   final Set<PlayerSeat> handsTrashed;
+
+  /// Who takes the turn after this one, if an effect says so.
+  final PlayerSeat? nextTurnOf;
 
   /// Match identifier.
   final String matchId;
@@ -571,6 +579,7 @@ class ProjectedGameState implements MatchView {
       'restrictions': [for (final r in restrictions) r.toJson()],
     if (handsTrashed.isNotEmpty)
       'handsTrashed': [for (final seat in handsTrashed) seat.name],
+    if (nextTurnOf != null) 'nextTurnOf': nextTurnOf!.name,
     if (pendingPrompt != null) 'pendingPrompt': pendingPrompt!.toJson(),
     if (pendingTriggers.isNotEmpty)
       'pendingTriggers': [for (final t in pendingTriggers) t.toJson()],
@@ -600,6 +609,7 @@ ProjectedGameState projectGameState(GameState state, ViewerRole viewer) =>
       keywordModifiers: state.keywordModifiers,
       restrictions: state.restrictions,
       handsTrashed: state.handsTrashed,
+      nextTurnOf: state.nextTurnOf,
       pendingPrompt: _projectPrompt(state.pendingPrompt, viewer),
       pendingTriggers: _projectPendingTriggers(state),
       sequence: state.sequence,

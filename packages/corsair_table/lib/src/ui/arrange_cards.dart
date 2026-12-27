@@ -140,7 +140,9 @@ class _ArrangeCardsState extends State<ArrangeCards> {
     final words = widget.catalog.words;
     final pile = prompt.life ? words.life : 'Deck';
     return CardPanel(
-      title: '${prompt.owner == prompt.player ? 'Your' : "Opponent's"} $pile',
+      title:
+          '${prompt.atBottom ? 'Bottom of ' : ''}'
+          '${prompt.owner == prompt.player ? 'Your' : "Opponent's"} $pile',
       note: 'Move the cards into order',
       actions: [
         Semantics(
@@ -175,7 +177,11 @@ class _ArrangeCardsState extends State<ArrangeCards> {
                 mainAxisSize: .min,
                 spacing: 12,
                 children: [
-                  _pile('Top first', _top, width),
+                  _pile(
+                    prompt.atBottom ? 'Very bottom last' : 'Top first',
+                    _top,
+                    width,
+                  ),
                   if (prompt.toBottom) _pile('Bottom', _bottom, width),
                 ],
               ),

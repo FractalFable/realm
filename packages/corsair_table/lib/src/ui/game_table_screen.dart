@@ -2140,7 +2140,9 @@ class _CenterBattlefieldBanner extends StatelessWidget {
       background: colors.ground,
       foreground: colors.ink,
       child: Text(
-        hint,
+        projected.nextTurnOf == null || projected.isGameOver
+            ? hint
+            : '$hint Another turn follows.',
         style:
             (compact || TableMetrics.isShort(MediaQuery.sizeOf(context).height)
                     ? context.texts.small
