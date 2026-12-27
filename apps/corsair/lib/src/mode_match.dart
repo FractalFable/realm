@@ -7,6 +7,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_client/realm_client.dart';
 
+import 'app_version.dart';
+
 /// A match against the bot that belongs to a solo mode with matches of its own.
 @immutable
 class const ModeMatch({
@@ -126,6 +128,7 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
     catalog: _match.catalog,
     localMatches: LocalMatchStore(widget.storage, slot: _match.slot),
     matchLogs: MatchLogStore(widget.storage),
+    appVersion: appVersion,
     opponentStepInterval: opponentStepInterval,
   );
   bool _hasEnded = false;

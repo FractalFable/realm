@@ -19,6 +19,7 @@ import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'app_version.dart';
 import 'mode_match.dart';
 import 'offline_repositories.dart';
 import 'page_exit/ask_before_page_exit.dart'
@@ -330,6 +331,7 @@ class _CorsairAppState extends State<CorsairApp> {
       onlineRepository: deps.matchRepository,
       localMatches: deps.localMatches,
       matchLogs: deps.matchLogs,
+      appVersion: appVersion,
       opponentStepInterval: opponentStepInterval,
     );
     _metaCubit = _newMetaCubit(_deckBuilderCubit);
@@ -560,6 +562,7 @@ class _CorsairAppState extends State<CorsairApp> {
       onlineRepository: deps.matchRepository,
       localMatches: deps.localMatches,
       matchLogs: deps.matchLogs,
+      appVersion: appVersion,
       opponentStepInterval: opponentStepInterval,
     );
     setState(() {

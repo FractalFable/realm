@@ -94,6 +94,52 @@ void main() {
     });
   }
 
+  for (final (size, hasButton) in const [
+    (Size(1920, 945), true),
+    (Size(1652, 800), true),
+    (Size(1280, 800), false),
+    (Size(360, 640), false),
+  ]) {
+    testWidgets('a moment can be marked and is in the file ($size)', (
+      tester,
+    ) async {
+      final cubit = await pump(tester, size);
+      await cubit.submitAction(const ChooseTurnOrderAction(goFirst: true));
+      await tester.pumpAndSettle();
+      expect(
+        _key('corsair_mark_moment'),
+        hasButton ? findsOneWidget : findsNothing,
+      );
+      if (!hasButton) {
+        await tester.tap(_key('corsair_table_menu'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(_key('corsair_mark_moment'));
+      await tester.pumpAndSettle();
+      expect(find.text('Marked for your report.'), findsOneWidget);
+      expect(cubit.marks, hasLength(1));
+
+      await cubit.submitAction(const MulliganAction(keepHand: true));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      await tester.pumpAndSettle();
+      expect(cubit.marks, hasLength(2));
+      showReportProblemDialog(
+        tester.element(find.byType(GameTableScreen)),
+        cubit: cubit,
+      ).ignore();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(_key('corsair_report_marks')).data,
+        startsWith('You marked 2 moments, in turn '),
+      );
+      // It is a letter there.
+      await tester.showKeyboard(_key('corsair_report_note'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      expect(cubit.marks, hasLength(2));
+    });
+  }
+
   testWidgets('saves files, also one with all matches', (tester) async {
     final cubit = await pump(tester, const Size(1280, 800));
     const goFirst = ChooseTurnOrderAction(goFirst: true);

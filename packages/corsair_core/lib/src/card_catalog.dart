@@ -1465,6 +1465,7 @@ class CardPackManifest {
     required this.name,
     required this.version,
     required List<CardDefinition> cards,
+    this.revision,
     String? resourceLabel,
     this.imageBaseUrl,
     Set<String> bannedBaseIds = const {},
@@ -1592,6 +1593,7 @@ class CardPackManifest {
       packId: _reqStr(json, 'packId'),
       name: _reqStr(json, 'name'),
       version: _reqStr(json, 'version'),
+      revision: fields['revision'] as String?,
       resourceLabel: (rawResourceLabel != null && rawResourceLabel.isNotEmpty)
           ? rawResourceLabel
           : null,
@@ -1675,6 +1677,10 @@ class CardPackManifest {
   /// Semver or revision tag stored in match replays for compatibility.
   final String version;
 
+  /// Where the files of this pack come from, such as a commit and its day. Only
+  /// for people who look into a match, see `MatchVersions`.
+  final String? revision;
+
   /// Display label for the game's attachable resource tokens (defaults to the
   /// word of the [rules]; operators or external packs may override this at
   /// runtime).
@@ -1725,6 +1731,7 @@ class CardPackManifest {
     'packId': packId,
     'name': name,
     'version': version,
+    'revision': ?revision,
     if (resourceLabel != (rules?.words ?? const GameWords()).energy)
       'resourceLabel': resourceLabel,
     if (imageBaseUrl != null) 'imageBaseUrl': imageBaseUrl.toString(),
@@ -1820,6 +1827,7 @@ class CardCatalog {
             packId: manifests.map((m) => m.packId).join('+'),
             name: manifests.map((m) => m.name).join(' + '),
             version: manifests.map((m) => m.version).join('+'),
+            revision: manifests.map((m) => m.revision).nonNulls.firstOrNull,
             resourceLabel: resourceLabel ?? manifests.first.resourceLabel,
             imageBaseUrl: manifests.first.imageBaseUrl,
             cards: allCards,

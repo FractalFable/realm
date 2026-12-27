@@ -16,6 +16,7 @@ class MatchLogger {
     required this.difficulty,
     required this.p1Handle,
     required this.p2Handle,
+    String? appVersion,
     int Function()? now,
   }) : _now = now ?? _clock {
     final kept = _keptLog(record);
@@ -28,6 +29,17 @@ class MatchLogger {
         // The log is gone, but not the match.
         : MatchRecorder.replay(_catalog, record) ??
               MatchRecorder(_catalog, _state);
+    final versions = MatchVersions.of(
+      _catalog,
+      app: appVersion,
+      step: record.actions.length,
+    );
+    _versions = [
+      ...?kept?.versions,
+      // Without its log, nobody knows what a match began with.
+      if (!(kept?.versions.lastOrNull?.isSameAs(versions) ?? false)) versions,
+    ];
+    _marks = [...?kept?.marks];
     // Those that the match began with.
     _cards =
         kept?.cards ?? cardsChecksum(_catalog, [record.p1Deck, record.p2Deck]);
@@ -56,6 +68,8 @@ class MatchLogger {
   late final String _id;
   late final int _startedAt;
   late final String _cards;
+  late final List<MatchVersions> _versions;
+  late final List<MatchMark> _marks;
   String? _note;
   Map<String, Object?>? _table;
 
@@ -75,9 +89,12 @@ class MatchLogger {
     return null;
   }
 
-  /// An action has led to [state].
-  void acted(GameState state) {
-    _recorder.acted(state, _now() - _startedAt);
+  /// See [MatchRecord.marks].
+  List<MatchMark> get marks => List.unmodifiable(_marks);
+
+  /// An action has led to [state]. [bot] says why, if the bot compared moves.
+  void acted(GameState state, {BotThoughts? bot}) {
+    _recorder.acted(state, _now() - _startedAt, bot: bot);
     _state = state;
   }
 
@@ -88,13 +105,35 @@ class MatchLogger {
   /// Adds what the player wrote, with the table as it is now.
   void addNote(String text) {
     _note = [?_note, text].join('\n\n');
+    _table = _describe(_state);
+  }
+
+  Map<String, Object?> _describe(GameState state) {
     try {
-      _table = describeTable(_catalog, _state);
+      return describeTable(_catalog, state);
       // The report matters most when the match is broken.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
-      _table = {'error': '$error'};
+      return {'error': '$error'};
     }
+  }
+
+  /// The most marks of a match. Each has the whole table with it.
+  static const maxMarks = 20;
+
+  /// Marks [state], which the player sees after [step] actions. Returns `false`
+  /// if there is no room for more marks. A moment is only marked once.
+  bool mark(GameState state, int step) {
+    if (_marks.any((mark) => mark.step == step)) {
+      return true;
+    }
+    if (_marks.length >= maxMarks) {
+      return false;
+    }
+    _marks.add(
+      MatchMark(step: step, at: _now() - _startedAt, table: _describe(state)),
+    );
+    return true;
   }
 
   /// The log after the actions of [record].
@@ -109,6 +148,8 @@ class MatchLogger {
     record: record,
     steps: _recorder.steps,
     problems: _recorder.problems,
+    versions: _versions,
+    marks: marks,
     result: .of(_state),
     note: _note,
     table: _table,
@@ -116,7 +157,9 @@ class MatchLogger {
 
   /// Keeps the log on the device, unless nothing has been played yet.
   void save(ReplayRecord record) {
-    if (record.actions.isNotEmpty || _recorder.problems.isNotEmpty) {
+    if (record.actions.isNotEmpty ||
+        _recorder.problems.isNotEmpty ||
+        _marks.isNotEmpty) {
       _store?.save(logOf(record));
     }
   }

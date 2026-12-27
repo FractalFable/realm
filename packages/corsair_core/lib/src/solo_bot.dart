@@ -55,6 +55,19 @@ class const SoloBot(
   GameAction chooseAction(GameState state, PlayerSeat seat) =>
       chooseFrom(GameEngine(catalog).legalActions(state, seat), state, seat);
 
+  /// [chooseAction], with what the bot thinks of the other moves. Only
+  /// [BotDifficulty.planning] compares any.
+  PlannedMove decide(GameState state, PlayerSeat seat) =>
+      difficulty == .planning
+      ? _planner.decide(state, seat)
+      : PlannedMove([chooseAction(state, seat)], const [0]);
+
+  PlanningBot get _planner => PlanningBot(
+    catalog,
+    effort: effort,
+    weights: weights ?? catalog.manifest.bot ?? const PlanningWeights(),
+  );
+
   /// [chooseAction] for a caller that already has the [legal] actions.
   GameAction chooseFrom(
     List<GameAction> legal,
@@ -75,11 +88,7 @@ class const SoloBot(
         seat,
         withoutWaste(legal, state, seat),
       ),
-      .planning => PlanningBot(
-        catalog,
-        effort: effort,
-        weights: weights ?? catalog.manifest.bot ?? const PlanningWeights(),
-      ).chooseAction(state, seat),
+      .planning => _planner.chooseAction(state, seat),
     };
   }
 

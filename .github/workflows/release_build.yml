@@ -49,6 +49,7 @@ jobs:
           for target in server caddy; do
             docker build --quiet --provenance=false --pull --target "$target" \
               --file "deploy/$APP/Dockerfile" --tag "$IMAGES/$APP-$target:$VERSION" \
+              --build-arg "${APP^^}_BUILD=$VERSION (${GITHUB_SHA::12})" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --label "org.opencontainers.image.version=$VERSION" \

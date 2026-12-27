@@ -688,6 +688,10 @@ class const _TableIcons({
   /// Whether there may be a keyboard.
   required final bool hasShortcuts,
 
+  /// Whether there is room for a button that marks a moment. Otherwise it is in
+  /// the menu.
+  required final bool hasMarkButton,
+
   /// Sorts the hand. Without it, a button beside the hand does that.
   final ValueChanged<CardSort>? onSortHand,
 }) {
@@ -709,6 +713,16 @@ class const _TableIcons({
           onPressed: onToggleActionLog,
         ),
       ),
+      if (hasMarkButton && cubit.canMarkMoment)
+        Semantics(
+          identifier: 'corsair_mark_moment',
+          child: RealmIconButton(
+            key: const ValueKey('corsair_mark_moment'),
+            tooltip: 'Mark this moment (M)',
+            icon: const Icon(RealmIcons.flagPennant),
+            onPressed: () => markMoment(context, cubit),
+          ),
+        ),
       if (_menu(context, cubit) case final options when options.isNotEmpty)
         Semantics(
           identifier: 'corsair_table_menu',
@@ -758,6 +772,13 @@ class const _TableIcons({
           'corsair_shortcuts_help',
           'Keyboard shortcuts',
           () => unawaited(showShortcutsHelpDialog(context, catalog: catalog)),
+        ),
+      if (!hasMarkButton && cubit.canMarkMoment)
+        option(
+          'corsair_mark_moment',
+          'Mark this moment',
+          () => markMoment(context, cubit),
+          icon: RealmIcons.flagPennant,
         ),
       if (active.mode != .replay)
         option(
@@ -1164,6 +1185,9 @@ class const _SideRail({
 }) extends StatelessWidget {
   /// How wide it is on a page that is [width] wide.
   static double widthFor(double width) => (width * 0.155).clamp(212, 380);
+
+  /// Whether five buttons of 48 pixels fit beside each other, with the padding.
+  static bool hasRoomToMark(double width) => widthFor(width) >= 5 * 48 + 16;
 
   /// The card that the question is about, or that is chosen.
   PreviewedCard? _card() {

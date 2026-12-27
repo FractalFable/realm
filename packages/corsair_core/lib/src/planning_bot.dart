@@ -411,7 +411,7 @@ class PlanningBot {
       seat,
     );
     if (legal.length == 1) {
-      return PlannedMove([legal.first], const [0]);
+      return PlannedMove([legal.first], const [0], why: .onlyMove);
     }
     final usual = _policy.chooseFrom(legal, state, seat);
     if (state.pendingPrompt is ChooseTurnOrderPrompt) {
@@ -419,7 +419,8 @@ class PlanningBot {
     }
     if (state.pendingPrompt == null && state.battle == null) {
       if (_policy.chooseLethal(state, seat, legal) case final move?) {
-        return PlannedMove([move], const [0]);
+        final chance = _policy.lethalPlanOf(state, seat)?.chance;
+        return PlannedMove([move], const [0], chances: [?chance], why: .lethal);
       }
     }
     final distinct = distinctMoves(state, seat, legal, usual);
@@ -427,7 +428,7 @@ class PlanningBot {
         ? (_movesToTry(state, seat, distinct), null)
         : _likelyMoves(state, seat, distinct, usual);
     if (moves.length == 1) {
-      return PlannedMove(moves, const [0]);
+      return PlannedMove(moves, const [0], why: .onlyMove);
     }
     var rng = SeededRng(
       state.rngState ^ (state.sequence * 7919) ^ (seat == .p1 ? 1 : 2),
@@ -490,6 +491,10 @@ class PlanningBot {
           if (i == quiet) top else worth(i),
         for (final i in out) math.min(worth(i), least),
       ],
+      chances: [
+        for (final i in [...left, ...out]) sums[i] / tries[i],
+      ],
+      why: quiet == null ? .compared : .quieter,
     );
   }
 
@@ -809,6 +814,25 @@ class PlanningBot {
   }
 }
 
+/// What made a bot choose its move.
+enum MoveReason {
+  /// It follows rules and compares nothing.
+  rules,
+
+  /// There was no other move worth a thought.
+  onlyMove,
+
+  /// Its attacks are likely enough to win in this turn.
+  lethal,
+
+  /// It played several moves through, and this one ended best.
+  compared,
+
+  /// Like [compared], but it took one that is about as good as the best and
+  /// tells the opponent less.
+  quieter,
+}
+
 /// What a [PlanningBot] found out about one decision.
 class const PlannedMove(
   /// The moves that it compared, the best first.
@@ -816,7 +840,12 @@ class const PlannedMove(
 
   /// How good each of [moves] is. A move that is 1 ahead of another is about
   /// three times as likely to be the best.
-  final List<double> scores,
-) {
+  final List<double> scores, {
+
+  /// How likely each of [moves] wins, from 0 to 1, as far as the bot tried them.
+  /// For [MoveReason.lethal], how likely the attacks of this turn win.
+  final List<double> chances = const [],
+  final MoveReason why = .rules,
+}) {
   GameAction get action => moves.first;
 }

@@ -22,7 +22,9 @@ RUN for file in /realm/LICENSE /flutter/bin/cache/dart-sdk/LICENSE /root/.pub-ca
   done > /out/LICENSES
 # Everything comes from this server, as the Caddyfile demands: no CDN. The list of
 # hashes tells web/offline_worker.js what to keep on a device.
-RUN (cd apps/corsair && flutter build web --release --no-web-resources-cdn --no-wasm-dry-run --web-content-hash --base-href /) \
+# CORSAIR_BUILD says in the logs of matches which version they were played with.
+ARG CORSAIR_BUILD=""
+RUN (cd apps/corsair && flutter build web --release --no-web-resources-cdn --no-wasm-dry-run --web-content-hash --base-href / "--dart-define=CORSAIR_BUILD=$CORSAIR_BUILD") \
   && find apps/corsair/build/web \( -name '*.symbols' -o -name '*.map' \) -delete
 
 FROM debian:trixie-slim AS server
