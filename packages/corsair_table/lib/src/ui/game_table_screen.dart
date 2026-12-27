@@ -487,7 +487,6 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     );
     if (hasRail) {
       return CardPreviewHost(
-        isDocked: isRoomy,
         child: Row(
           crossAxisAlignment: .stretch,
           children: [

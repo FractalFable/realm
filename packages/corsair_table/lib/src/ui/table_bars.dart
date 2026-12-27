@@ -1397,11 +1397,10 @@ class const _SideRail({
                   children: [
                     if (isRoomy)
                       Expanded(
-                        child: DockedCardPreview(
-                          card: _card(),
-                          // The question has the text that counts.
-                          isPictureFirst: _askedOf(active) is LifeTriggerPrompt,
-                        ),
+                        child: switch (_card()) {
+                          final card? => DockedCardPreview(card: card),
+                          null => const SizedBox.shrink(),
+                        },
                       ),
                     ConstrainedBox(
                       constraints: BoxConstraints(

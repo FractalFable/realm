@@ -7,6 +7,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'ability_labels.dart';
 import 'card_tile.dart';
+import 'table_dialogs.dart';
 import 'table_effects.dart';
 
 /// A card and what it counts at the moment, for [CardPreview].
@@ -27,11 +28,12 @@ class const CardPreview({
   /// How wide the picture is. Without one there is only the text.
   required final double? artWidth,
 
-  /// Whether it lies on the page, and not above other things.
-  final bool isFlat = false,
-
   /// Puts the text beside the picture instead of below it.
   final bool wide = false,
+
+  /// How wide a text is that is there to be read: large, and all of it. Without
+  /// one, it takes what is left, small and cut off.
+  final double? readingWidth,
 
   /// Buttons below the text.
   final Widget? actions,
@@ -66,105 +68,148 @@ class const CardPreview({
       ),
       null => null,
     };
+    final isReading = readingWidth != null;
+    final reading = texts.body.copyWith(
+      color: colors.ink,
+      fontSize: 18,
+      height: 1.35,
+    );
     final text = Column(
       crossAxisAlignment: .start,
       mainAxisSize: .min,
-      spacing: 4,
+      spacing: isReading ? 10 : 4,
       children: [
         Text(
           definition.nameWithId,
-          maxLines: 2,
-          overflow: .ellipsis,
-          style: texts.name,
+          maxLines: isReading ? null : 2,
+          overflow: isReading ? null : .ellipsis,
+          style: isReading ? texts.name.copyWith(fontSize: 21) : texts.name,
         ),
         if (changes.isNotEmpty)
           Text(
             changes.join(' · '),
-            style: texts.small.copyWith(color: colors.brand, fontWeight: .w700),
+            style: (isReading ? reading : texts.small).copyWith(
+              color: colors.brand,
+              fontWeight: .w700,
+            ),
           ),
         if (definition.effectText.isNotEmpty)
           Text(
             definition.effectText,
-            maxLines: isFlat ? null : (wide ? 5 : 12),
-            overflow: isFlat ? null : .ellipsis,
-            style: wide ? texts.small.copyWith(color: colors.ink) : texts.body,
+            maxLines: isReading ? null : (wide ? 5 : 12),
+            overflow: isReading ? null : .ellipsis,
+            style: isReading
+                ? reading
+                : wide
+                ? texts.small.copyWith(color: colors.ink)
+                : texts.body,
           ),
         if (definition.triggerText.isNotEmpty)
           Text(
             triggerTextOf(definition, words),
-            maxLines: isFlat ? null : (wide ? 2 : 5),
-            overflow: isFlat ? null : .ellipsis,
-            style: texts.small,
+            maxLines: isReading ? null : (wide ? 2 : 5),
+            overflow: isReading ? null : .ellipsis,
+            style: isReading
+                ? reading.copyWith(color: colors.inkSoft)
+                : texts.small,
           ),
         if (actions case final actions?)
           Padding(padding: const EdgeInsets.only(top: 4), child: actions),
       ],
     );
-    if (isFlat) {
-      return Column(
-        crossAxisAlignment: .start,
-        mainAxisSize: .min,
-        spacing: 8,
-        children: [
-          if (art != null) Center(child: art),
-          text,
-        ],
-      );
-    }
-    return DecoratedBox(
+    final shadow = [
+      BoxShadow(
+        color: colors.night.withValues(alpha: 0.35),
+        blurRadius: 24,
+        offset: const Offset(0, 8),
+      ),
+    ];
+    Widget onPanel(Widget child, {double padding = 10}) => DecoratedBox(
       decoration: BoxDecoration(
         color: colors.raised,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: colors.lineStrong),
-        boxShadow: [
-          BoxShadow(
-            color: colors.night.withValues(alpha: 0.35),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        boxShadow: shadow,
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: wide
-            ? Row(
-                crossAxisAlignment: .start,
-                mainAxisSize: .min,
-                spacing: 10,
-                children: [
-                  ?art,
-                  Expanded(child: text),
-                ],
-              )
-            : SizedBox(
-                width: artWidth,
-                child: Column(
-                  crossAxisAlignment: .stretch,
-                  mainAxisSize: .min,
-                  spacing: 8,
-                  children: [?art, text],
-                ),
+      child: Padding(padding: EdgeInsets.all(padding), child: child),
+    );
+    if (readingWidth case final width?) {
+      final picture = art == null
+          ? null
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(artWidth! * 0.05),
+                boxShadow: shadow,
               ),
-      ),
+              child: art,
+            );
+      // The panel ends with the text, so that more of the table is in sight. A
+      // very long text gets smaller, but none of it is cut off.
+      final panel = FittedBox(
+        fit: .scaleDown,
+        alignment: .topLeft,
+        child: SizedBox(width: width, child: onPanel(text, padding: 14)),
+      );
+      return wide
+          ? Row(
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
+              spacing: 8,
+              children: [
+                ?picture,
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: width,
+                    maxHeight: BoardCardTile.heightFor(artWidth ?? width),
+                  ),
+                  child: panel,
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
+              spacing: 8,
+              children: [
+                ?picture,
+                Flexible(child: panel),
+              ],
+            );
+    }
+    return onPanel(
+      wide
+          ? Row(
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
+              spacing: 10,
+              children: [
+                ?art,
+                Expanded(child: text),
+              ],
+            )
+          : SizedBox(
+              width: artWidth,
+              child: Column(
+                crossAxisAlignment: .stretch,
+                mainAxisSize: .min,
+                spacing: 8,
+                children: [?art, text],
+              ),
+            ),
     );
   }
 }
 
-/// Shows the card below the mouse pointer large: in a [DockedCardPreview] below
-/// it, or on the other side of the table. Fingers have no pointer that rests:
-/// there, a long press does it.
-class const CardPreviewHost({
-  required final Widget child,
-
-  /// Whether a [DockedCardPreview] shows it, so that nothing covers the table.
-  final bool isDocked = false,
-  super.key,
-}) extends StatefulWidget {
+/// Shows the card below the mouse pointer beside it, so large that all of it can
+/// be read, and on top of everything. Fingers have no pointer that rests: there,
+/// a long press does it.
+class const CardPreviewHost({required final Widget child, super.key})
+    extends StatefulWidget {
   /// How long the pointer rests on a card before it gets large.
   static const delay = Duration(milliseconds: 300);
 
-  /// The same, where it covers nothing.
-  static const dockedDelay = Duration(milliseconds: 80);
+  /// The same for the next card, while one is large or has just been.
+  static const nextDelay = Duration(milliseconds: 60);
 
   @override
   State<CardPreviewHost> createState() => _CardPreviewHostState();
@@ -172,129 +217,197 @@ class const CardPreviewHost({
 
 class _CardPreviewHostState extends State<CardPreviewHost> {
   Timer? _timer;
-  final _card = ValueNotifier<PreviewedCard?>(null);
-  bool _onLeft = false;
+  final _shown = ValueNotifier<({PreviewedCard card, Rect place})?>(null);
+
+  /// Runs for as long as somebody goes from card to card.
+  Timer? _reading;
 
   /// Which one the pointer is on.
   _PreviewOnHoverState? _from;
 
-  void _enter(_PreviewOnHoverState from, Offset position) {
+  void _enter(_PreviewOnHoverState from) {
     _timer?.cancel();
     _from = from;
-    final delay = widget.isDocked
-        ? CardPreviewHost.dockedDelay
-        : CardPreviewHost.delay;
-    _timer = Timer(delay, () {
-      if (!mounted || !from.mounted) return;
-      final box = context.findRenderObject()! as RenderBox;
-      _onLeft = box.globalToLocal(position).dx > box.size.width / 2;
-      _card.value = from.widget.card;
-    });
+    final isNext = _shown.value != null || (_reading?.isActive ?? false);
+    _timer = Timer(
+      isNext ? CardPreviewHost.nextDelay : CardPreviewHost.delay,
+      () {
+        if (!mounted || !from.mounted) return;
+        final box = from.context.findRenderObject()! as RenderBox;
+        final place = MatrixUtils.transformRect(
+          box.getTransformTo(context.findRenderObject()),
+          Offset.zero & box.size,
+        );
+        _shown.value = (card: from.widget.card, place: place);
+      },
+    );
   }
 
   void _leave() {
     _timer?.cancel();
     _from = null;
-    _card.value = null;
+    if (_shown.value == null) return;
+    _shown.value = null;
+    _reading?.cancel();
+    _reading = Timer(CardPreviewHost.delay, () {});
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _card.dispose();
+    _reading?.cancel();
+    _shown.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => _PreviewScope(
     state: this,
-    child: widget.isDocked
-        ? widget.child
-        : Listener(
-            onPointerDown: (_) => _leave(),
-            child: Stack(
-              children: [
-                Positioned.fill(child: widget.child),
-                Positioned.fill(
-                  child: ValueListenableBuilder(
-                    valueListenable: _card,
-                    builder: (_, card, _) => card == null
-                        ? const SizedBox.shrink()
-                        // It comes after a panel, and so on top of it.
-                        : AboveTableEffects(
-                            child: IgnorePointer(
-                              child: ExcludeSemantics(child: _floating(card)),
+    child: Listener(
+      onPointerDown: (_) => _leave(),
+      child: Stack(
+        children: [
+          Positioned.fill(child: widget.child),
+          Positioned.fill(
+            child: ValueListenableBuilder(
+              valueListenable: _shown,
+              builder: (_, shown, _) => shown == null
+                  ? const SizedBox.shrink()
+                  // It comes after a panel, and so on top of it.
+                  : AboveTableEffects(
+                      child: IgnorePointer(
+                        child: ExcludeSemantics(
+                          child: CustomSingleChildLayout(
+                            delegate: _Beside(shown.place),
+                            child: LayoutBuilder(
+                              builder: (_, room) =>
+                                  _large(shown.card, room.biggest),
                             ),
                           ),
-                  ),
-                ),
-              ],
+                        ),
+                      ),
+                    ),
             ),
           ),
-  );
-
-  Widget _floating(PreviewedCard card) => LayoutBuilder(
-    builder: (_, box) => Align(
-      alignment: _onLeft ? .centerLeft : .centerRight,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: CardPreview(
-          key: const ValueKey('corsair_card_preview'),
-          card: card,
-          artWidth: math.min(360, box.maxHeight * 0.4),
-        ),
+        ],
       ),
     ),
   );
-}
 
-/// The place beside the table for the card below the mouse pointer, or for
-/// [card] while there is none.
-class const DockedCardPreview({
-  required final PreviewedCard? card,
-
-  /// Whether the picture of [card] gets all the room but a line for its name.
-  final bool isPictureFirst = false,
-  super.key,
-}) extends StatelessWidget {
-  /// How much room the text gets below the picture.
-  static const _textHeight = 150.0;
-  static const _nameHeight = 40.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final host = context.getInheritedWidgetOfExactType<_PreviewScope>()!.state;
-    return ValueListenableBuilder(
-      valueListenable: host._card,
-      builder: (context, hovered, _) {
-        final shown = hovered ?? card;
-        if (shown == null) return const SizedBox.shrink();
-        return LayoutBuilder(
-          builder: (context, box) {
-            // A small picture says nothing that is not on the table.
-            final width = math.min(
-              box.maxWidth,
-              (box.maxHeight -
-                      (isPictureFirst && hovered == null
-                          ? _nameHeight
-                          : _textHeight)) /
-                  BoardCardTile.ratio,
-            );
-            return SingleChildScrollView(
-              child: CardPreview(
-                key: hovered == null
-                    ? const ValueKey('corsair_docked_card')
-                    : const ValueKey('corsair_card_preview'),
-                card: shown,
-                artWidth: width < 150 ? null : width,
-                isFlat: true,
-              ),
-            );
-          },
-        );
-      },
+  Widget _large(PreviewedCard card, Size room) {
+    // Higher than two thirds of the page, nobody can read it any better.
+    final height = math.min(620, math.max(240, room.height * 0.68));
+    final isNarrow = room.width < 560;
+    final width = math.min(
+      math.min(height, room.height) / BoardCardTile.ratio,
+      // Room for a text beside it that is almost as wide.
+      (room.width - 8) / 1.85,
+    );
+    return CardPreview(
+      key: const ValueKey('corsair_card_preview'),
+      card: card,
+      artWidth: isNarrow ? math.min(300, room.width * 0.55) : width,
+      wide: !isNarrow,
+      readingWidth: isNarrow ? math.min(360, room.width) : width * 0.85,
     );
   }
+}
+
+/// Puts a large card beside the [place] of the small one, where more room is.
+class _Beside(final Rect place) extends SingleChildLayoutDelegate {
+  static const _gap = 12.0;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen().deflate(const EdgeInsets.all(8));
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final isRight = size.width - place.right >= place.left;
+    final left = isRight
+        ? place.right + _gap
+        : place.left - _gap - childSize.width;
+    return Offset(
+      left.clamp(8, math.max(8, size.width - childSize.width - 8)),
+      (place.center.dy - childSize.height / 2).clamp(
+        8,
+        math.max(8, size.height - childSize.height - 8),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_Beside oldDelegate) => place != oldDelegate.place;
+}
+
+/// The place beside the table for the [card] that asks or that is chosen: only
+/// its picture and its name. The mouse pointer or a tap makes it large.
+class const DockedCardPreview({required final PreviewedCard card, super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final style = context.texts.name;
+      final nameHeight =
+          MediaQuery.textScalerOf(context).scale(style.fontSize ?? 16) * 2.8;
+      final width = math.min(
+        box.maxWidth,
+        (box.maxHeight - nameHeight - 6) / BoardCardTile.ratio,
+      );
+      final PreviewedCard(:definition, :words) = card;
+      final name = Text(
+        definition.nameWithId,
+        key: const ValueKey('corsair_docked_name'),
+        maxLines: 2,
+        overflow: .ellipsis,
+        textAlign: .center,
+        style: style,
+      );
+      return Align(
+        alignment: .topCenter,
+        child: PreviewOnHover(
+          card: card,
+          child: RealmPressable(
+            key: const ValueKey('corsair_docked_card'),
+            onPressed: () => unawaited(
+              showCardInspectorDialog(
+                context,
+                definition: definition,
+                words: words,
+                effectivePower: card.power,
+                effectiveCost: card.cost,
+                grantedKeywords: card.grantedKeywords,
+              ),
+            ),
+            child: Semantics(
+              label: 'Inspect ${definition.nameWithId}',
+              excludeSemantics: true,
+              // Smaller than that, a picture says nothing.
+              child: width < 80
+                  ? box.maxHeight < nameHeight
+                        ? const SizedBox.shrink()
+                        : name
+                  : Column(
+                      mainAxisSize: .min,
+                      spacing: 6,
+                      children: [
+                        LargeCard(
+                          definition: definition,
+                          words: words,
+                          width: width,
+                          cost: card.cost,
+                          power: card.power,
+                          grantedKeywords: card.grantedKeywords,
+                        ),
+                        name,
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class const _PreviewScope({
@@ -340,7 +453,7 @@ class _PreviewOnHoverState extends State<PreviewOnHover> {
             onEnter: (event) {
               if (event.kind != .mouse) return;
               _shownBy = host;
-              host._enter(this, event.position);
+              host._enter(this);
             },
             onExit: (_) {
               _shownBy = null;
@@ -348,7 +461,7 @@ class _PreviewOnHoverState extends State<PreviewOnHover> {
             },
             child: Listener(
               // A panel is not below the listener of the host.
-              onPointerDown: host.widget.isDocked ? null : (_) => host._leave(),
+              onPointerDown: (_) => host._leave(),
               child: widget.child,
             ),
           );
