@@ -420,6 +420,7 @@ sealed class AbilityCost {
         'returnEnergy' || 'donMinus' => ReturnEnergyCost(
           _reqInt(json, 'amount'),
           choice: _optBool(json, 'choice'),
+          activeOnly: _optBool(json, 'activeOnly'),
         ),
         'moveCards' || 'restCards' || 'koCards' => CardsCost(
           kind: CardsCostKind.fromName(_reqString(json, 'kind')),
@@ -429,6 +430,7 @@ sealed class AbilityCost {
             final String to => CardDestination.fromName(to),
             null => null,
           },
+          orEnergy: _optBool(json, 'orEnergy'),
         ),
         'revealFromHand' => CardsCost(
           kind: .revealFromHand,
@@ -503,12 +505,17 @@ final class const ReturnEnergyCost(
   /// Whether the player chooses which, also among those attached to cards. If
   /// not, rested ones go first, and attached ones stay.
   final bool choice = false,
+
+  /// Whether only active ones that are not attached can pay. They are all the
+  /// same, so there is no choice.
+  final bool activeOnly = false,
 }) extends AbilityCost {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'returnEnergy',
     'amount': amount,
     if (choice) 'choice': true,
+    if (activeOnly) 'activeOnly': true,
   };
 }
 
@@ -538,6 +545,9 @@ final class const CardsCost({
   /// What the kind `modifyPower` adds to the power of each.
   final int delta = 0,
   final ModifierDuration duration = .thisTurn,
+
+  /// Whether active Energy counts as a card that the kind `restCards` rests.
+  final bool orEnergy = false,
 }) extends AbilityCost {
   /// The same as an effect, with a choice that has to be made.
   TargetedEffect get step => stepOn(target);
@@ -554,6 +564,7 @@ final class const CardsCost({
       target: target,
       minTargets: count,
       maxTargets: count,
+      orEnergy: orEnergy,
     ),
     .koCards => KoTargetEffect(
       target: target,
@@ -580,6 +591,7 @@ final class const CardsCost({
     kind == .revealFromHand ? 'filter' : 'target': target.toJson(),
     'count': count,
     if (to != null) 'to': to!.name,
+    if (orEnergy) 'orEnergy': true,
     if (kind == .modifyPower) ...{'delta': delta, 'duration': duration.name},
   };
 }
@@ -699,6 +711,11 @@ sealed class EffectStep {
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
           minTargets: _optInt(json, 'minTargets') ?? 0,
+          orEnergy: _optBool(json, 'orEnergy'),
+        ),
+        'restEnergyCards' => RestEnergyCardsEffect(
+          count: _reqInt(json, 'count'),
+          owner: TargetOwner.fromName(_reqString(json, 'owner')),
         ),
         'setActive' => SetActiveEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
@@ -758,7 +775,11 @@ sealed class EffectStep {
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
           minTargets: _optInt(json, 'minTargets') ?? 0,
         ),
-        'returnEnergy' => ReturnEnergyEffect(_reqInt(json, 'amount')),
+        'returnEnergy' => ReturnEnergyEffect(
+          _reqInt(json, 'amount'),
+          owner: _optOwner(json),
+          activeOnly: _optBool(json, 'activeOnly'),
+        ),
         'trashTopLife' => TrashTopLifeEffect(
           targetOwner: TargetOwner.fromName(_reqString(json, 'targetOwner')),
           count: _reqInt(json, 'count'),
@@ -1322,12 +1343,32 @@ final class const RestTargetEffect({
   @override required final TargetFilter target,
   @override final int maxTargets = 1,
   @override final int minTargets = 0,
+
+  /// Whether active Energy of the same player counts as a card, too. What
+  /// [target] asks of a card does not matter for it.
+  final bool orEnergy = false,
 }) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'restTarget',
     'target': target.toJson(),
     ..._reach,
+    if (orEnergy) 'orEnergy': true,
+  };
+}
+
+/// Rests [count] active Energy of [owner], or as many as there are. They are
+/// all the same, so nobody chooses.
+@immutable
+final class const RestEnergyCardsEffect({
+  required final int count,
+  required final TargetOwner owner,
+}) extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'restEnergyCards',
+    'owner': owner.name,
+    'count': count,
   };
 }
 
@@ -1471,11 +1512,16 @@ final class const RevealFromHandEffect({
   };
 }
 
-/// Returns [amount] of the controller's Energy cards to the Energy Deck. They
-/// choose each: [active], [rested], or the ID of a card that has some.
+/// Returns [amount] Energy cards of [owner] to the Energy Deck. That player
+/// chooses each: [active], [rested], or the ID of a card that has some.
 @immutable
 final class const ReturnEnergyEffect(
   final int amount, {
+
+  final TargetOwner owner = .self,
+
+  /// Whether only active ones count that are not attached.
+  final bool activeOnly = false,
 
   /// How many the same effect has returned already. Counted by the engine.
   final int returned = 0,
@@ -1484,7 +1530,12 @@ final class const ReturnEnergyEffect(
   static const rested = 'energy_rested';
 
   @override
-  Map<String, Object?> toJson() => {'kind': 'returnEnergy', 'amount': amount};
+  Map<String, Object?> toJson() => {
+    'kind': 'returnEnergy',
+    'amount': amount,
+    if (owner != .self) 'owner': owner.name,
+    if (activeOnly) 'activeOnly': true,
+  };
 }
 
 /// Trashes [count] cards from the top of [targetOwner]'s Life Area.

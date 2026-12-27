@@ -413,6 +413,17 @@ class CardDefinition {
       if (ability.costs.whereType<ReturnEnergyCost>().length > 1) {
         refuse('has two costs that return Energy.');
       }
+      final orEnergy = ability.costs.where((c) => c is CardsCost && c.orEnergy);
+      if (orEnergy.length > 1 ||
+          orEnergy.isNotEmpty &&
+              ability.costs.any((c) => c is ReturnEnergyCost)) {
+        refuse('has two costs that need the same Energy.');
+      }
+      if (ability.costs.any(
+        (c) => c is CardsCost && c.orEnergy && c.kind != .restCards,
+      )) {
+        refuse('can only have "orEnergy" to rest cards.');
+      }
       final paidFrom = <TargetZone>{};
       for (final cost in ability.costs) {
         final (step, zones) = switch (cost) {
@@ -549,6 +560,11 @@ class CardDefinition {
           when _allSteps(effects)
               .any((e) => e is AtEndOfTurnEffect || e is UseAbilityEffect) =>
         'cannot put that off until the end of the turn.',
+      RestTargetEffect(:final target, orEnergy: true)
+          when target.owner == .any =>
+        'has "orEnergy", so it needs one owner.',
+      RestEnergyCardsEffect(owner: .any) || ReturnEnergyEffect(owner: .any) =>
+        'does something to Energy, so it needs one owner.',
       RevealFromHandEffect(:final target)
           when target.owner != .self || !only(target, const {.hand}) =>
         "can only show cards from its player's own hand.",
@@ -620,6 +636,7 @@ class CardDefinition {
                 TargetedEffect() ||
                 DrawThenTrashEffect() ||
                 ReturnEnergyEffect() ||
+                RestEnergyCardsEffect() ||
                 DrawCardsEffect() ||
                 RecoverLifeFromDeckEffect() ||
                 TurnLifeEffect() => false,

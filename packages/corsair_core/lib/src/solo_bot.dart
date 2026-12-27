@@ -603,6 +603,7 @@ class const SoloBot(
       TrashTopLifeEffect() ||
       PlayCardEffect() ||
       SetEnergyActiveEffect() ||
+      RestEnergyCardsEffect() ||
       RevealFromHandEffect() ||
       ReturnEnergyEffect() ||
       ConditionalEffect() ||
@@ -1659,6 +1660,8 @@ class const SoloBot(
                   RevealFromHandEffect() ||
                   ReturnEnergyEffect():
                 break;
+              case RestEnergyCardsEffect(:final owner):
+                score += owner == .opponent && opp.activeEnergy > 0 ? 700 : 0;
               case ModifyCostEffect(:final delta):
                 if (delta < 0 && opp.characters.isNotEmpty) {
                   score += 1200;
@@ -2001,7 +2004,8 @@ class const SoloBot(
             anyBeneficial = true;
           }
         case RestTargetEffect(:final target):
-          if ((allowInBattle || _hasActiveAttacker(state, seat)) &&
+          if (target.owner != .self &&
+              (allowInBattle || _hasActiveAttacker(state, seat)) &&
               _hasMatchingTarget(
                 state,
                 seat,
@@ -2066,8 +2070,16 @@ class const SoloBot(
             MayDoEffect() ||
             SetBasePowerEffect() ||
             AtEndOfTurnEffect() ||
-            ReturnEnergyEffect():
+            ReturnEnergyEffect(owner: .self || .any):
           break;
+        case RestEnergyCardsEffect(:final owner):
+          if (owner == .opponent && opp.activeEnergy > 0) {
+            anyBeneficial = true;
+          }
+        case ReturnEnergyEffect(owner: .opponent):
+          if (opp.totalEnergy > opp.energyDeck) {
+            anyBeneficial = true;
+          }
       }
     }
     return anyBeneficial;
