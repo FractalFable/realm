@@ -8,6 +8,19 @@ typedef PressableBuilder = Widget Function(
   Set<WidgetState> states,
 );
 
+/// Hears of every press on a control below it, such as to play a sound. It does
+/// not say which control it was. Around the whole app it also covers dialogs.
+class PressListener extends InheritedWidget {
+  /// Listens in [child].
+  const PressListener({required this.onPress, required super.child, super.key});
+
+  /// Called just before the control does what it is for.
+  final VoidCallback onPress;
+
+  @override
+  bool updateShouldNotify(PressListener oldWidget) => false;
+}
+
 /// What every control in Realm is made of: something to tap, click, or reach
 /// with the keyboard. It has no look of its own.
 ///
@@ -91,7 +104,11 @@ class _RealmPressableState extends State<RealmPressable> {
   void _press() {
     if (widget.onPressed case final onPressed?) {
       Feedback.forTap(context).ignore();
-      onPressed();
+      try {
+        context.getInheritedWidgetOfExactType<PressListener>()?.onPress();
+      } finally {
+        onPressed(); // Whatever the listener does.
+      }
     }
   }
 

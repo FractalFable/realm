@@ -564,4 +564,53 @@ void main() {
     await tester.pump();
     expect(style, RealmStyle.neutral(brightness: .dark));
   });
+
+  testWidgets('a listener hears every press, but none on what is off', (
+    tester,
+  ) async {
+    final heard = <String>[];
+    await tester.pumpWidget(
+      PressListener(
+        onPress: () => heard.add('press'),
+        child: RealmApp(
+          title: 'Example Venue',
+          home: Column(
+            children: [
+              RealmButton(
+                onPressed: () => heard.add('on'),
+                autofocus: true,
+                child: const Text('On'),
+              ),
+              const RealmButton(onPressed: null, child: Text('Off')),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('On'));
+    await tester.tap(find.text('Off'));
+    expect(heard, ['press', 'on']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(heard, ['press', 'on', 'press', 'on']);
+  });
+
+  testWidgets('a control works also when its listener fails', (tester) async {
+    var isPressed = false;
+    await tester.pumpWidget(
+      PressListener(
+        onPress: () => throw StateError('no sound'),
+        child: RealmApp(
+          title: 'Example Venue',
+          home: RealmButton(
+            onPressed: () => isPressed = true,
+            child: const Text('On'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('On'));
+    expect(tester.takeException(), isStateError);
+    expect(isPressed, isTrue);
+  });
 }

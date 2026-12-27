@@ -231,6 +231,8 @@ abstract final class RealmIcons {
   static const snowflake = IconData(0xe5aa, fontFamily: _o, fontPackage: _p);
   static const spark = IconData(0xe6a4, fontFamily: _o, fontPackage: _p);
   static const sparkle = IconData(0xe6a2, fontFamily: _o, fontPackage: _p);
+  static const speaker = IconData(0xe44a, fontFamily: _o, fontPackage: _p);
+  static const speakerSlash = IconData(0xe45a, fontFamily: _o, fontPackage: _p);
   static const square = IconData(0xe45e, fontFamily: _o, fontPackage: _p);
   static const star = IconData(0xe46a, fontFamily: _o, fontPackage: _p);
   static const starFilled = IconData(0xe46a, fontFamily: _f, fontPackage: _p);
