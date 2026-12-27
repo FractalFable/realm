@@ -3,19 +3,10 @@ import 'package:meta/meta.dart';
 import 'ability.dart';
 import 'card_catalog.dart' show CardCatalog, CardKeyword, CardType;
 
-/// Lists that [_freeze] made.
-final _frozen = Expando<bool>();
-
-/// A copy of [list] that nobody can change, or [list] itself if it is one.
+/// A copy of [list] that nobody can change, or [known] if there is no [list].
 /// States share such lists, since most actions leave most of them as they are.
-List<T> _freeze<T>(List<T> list) {
-  if (_frozen[list] ?? false) {
-    return list;
-  }
-  final copy = List<T>.unmodifiable(list);
-  _frozen[copy] = true;
-  return copy;
-}
+List<T> _frozenOr<T>(List<T>? list, List<T> known) =>
+    list == null ? known : List<T>.unmodifiable(list);
 
 /// Player seat in a 1v1 match.
 enum PlayerSeat {
@@ -743,11 +734,26 @@ class PlayerBoardState implements BoardView {
     required List<CardInstance> life,
     required List<CardInstance> trash,
     this.stage,
-  }) : characters = _freeze(characters),
-       deck = _freeze(deck),
-       hand = _freeze(hand),
-       life = _freeze(life),
-       trash = _freeze(trash);
+  }) : characters = List.unmodifiable(characters),
+       deck = List.unmodifiable(deck),
+       hand = List.unmodifiable(hand),
+       life = List.unmodifiable(life),
+       trash = List.unmodifiable(trash);
+
+  /// Takes the lists as they are, because nobody can change them.
+  const PlayerBoardState._shared({
+    required this.seat,
+    required this.leader,
+    required this.characters,
+    required this.stage,
+    required this.activeEnergy,
+    required this.restedEnergy,
+    required this.energyDeck,
+    required this.deck,
+    required this.hand,
+    required this.life,
+    required this.trash,
+  });
 
   /// Seat that owns this board.
   @override
@@ -825,18 +831,18 @@ class PlayerBoardState implements BoardView {
     List<CardInstance>? hand,
     List<CardInstance>? life,
     List<CardInstance>? trash,
-  }) => PlayerBoardState(
+  }) => PlayerBoardState._shared(
     seat: seat,
     leader: leader ?? this.leader,
-    characters: characters ?? this.characters,
+    characters: _frozenOr(characters, this.characters),
     stage: clearStage ? null : (stage ?? this.stage),
     activeEnergy: activeEnergy ?? this.activeEnergy,
     restedEnergy: restedEnergy ?? this.restedEnergy,
     energyDeck: energyDeck ?? this.energyDeck,
-    deck: deck ?? this.deck,
-    hand: hand ?? this.hand,
-    life: life ?? this.life,
-    trash: trash ?? this.trash,
+    deck: _frozenOr(deck, this.deck),
+    hand: _frozenOr(hand, this.hand),
+    life: _frozenOr(life, this.life),
+    trash: _frozenOr(trash, this.trash),
   );
 }
 
@@ -1177,6 +1183,12 @@ class const GameLogEntry({
   };
 }
 
+/// A place to keep a result that is asked for many times in one state.
+@internal
+class StateNotes {
+  Object? continuous;
+}
+
 /// Complete authoritative state of a 1v1 Corsair card battle match.
 @immutable
 class GameState implements MatchView {
@@ -1202,20 +1214,52 @@ class GameState implements MatchView {
     List<PendingRemoval> pendingRemovals = const [],
     List<PendingTrigger> atEndOfTurn = const [],
     this.turnEnding = false,
+    this.nextTurnOf,
     this.handsTrashed = const {},
     this.moved = 0,
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
     this.mark,
-  }) : powerModifiers = _freeze(powerModifiers),
-       costModifiers = _freeze(costModifiers),
-       keywordModifiers = _freeze(keywordModifiers),
-       restrictions = _freeze(restrictions),
-       pendingTriggers = _freeze(pendingTriggers),
-       pendingRemovals = _freeze(pendingRemovals),
-       atEndOfTurn = _freeze(atEndOfTurn),
-       log = _freeze(log);
+  }) : powerModifiers = List.unmodifiable(powerModifiers),
+       costModifiers = List.unmodifiable(costModifiers),
+       keywordModifiers = List.unmodifiable(keywordModifiers),
+       restrictions = List.unmodifiable(restrictions),
+       pendingTriggers = List.unmodifiable(pendingTriggers),
+       pendingRemovals = List.unmodifiable(pendingRemovals),
+       atEndOfTurn = List.unmodifiable(atEndOfTurn),
+       log = List.unmodifiable(log);
+
+  /// Takes the lists as they are, because nobody can change them.
+  GameState._shared({
+    required this.matchId,
+    required this.turnNumber,
+    required this.firstPlayer,
+    required this.activePlayer,
+    required this.phase,
+    required this.turnPoint,
+    required this.p1,
+    required this.p2,
+    required this.battle,
+    required this.powerModifiers,
+    required this.costModifiers,
+    required this.keywordModifiers,
+    required this.restrictions,
+    required this.pendingPrompt,
+    required this.pendingTriggers,
+    required this.pendingRemovals,
+    required this.atEndOfTurn,
+    required this.turnEnding,
+    required this.nextTurnOf,
+    required this.handsTrashed,
+    required this.moved,
+    required this.rngState,
+    required this.sequence,
+    required this.winner,
+    required this.endReason,
+    required this.log,
+    required this.mark,
+  });
 
   /// Match identifier.
   final String matchId;
@@ -1280,6 +1324,9 @@ class GameState implements MatchView {
   /// Whether the last phase of the turn is over, and only those are left.
   final bool turnEnding;
 
+  /// Who takes the turn after this one, if an effect says so.
+  final PlayerSeat? nextTurnOf;
+
   @override
   final Set<PlayerSeat> handsTrashed;
 
@@ -1306,6 +1353,10 @@ class GameState implements MatchView {
   /// Up to where [log] is complete, while the engine is at work. Without one,
   /// nothing is written into it.
   final LogMark? mark;
+
+  /// What `MatchRules` has worked out for this state, which never changes.
+  @internal
+  final StateNotes notes = StateNotes();
 
   /// Whether this match has ended.
   bool get isGameOver => phase == .gameOver;
@@ -1335,6 +1386,8 @@ class GameState implements MatchView {
     List<PendingRemoval>? pendingRemovals,
     List<PendingTrigger>? atEndOfTurn,
     bool? turnEnding,
+    PlayerSeat? nextTurnOf,
+    bool clearNextTurnOf = false,
     Set<PlayerSeat>? handsTrashed,
     int? moved,
     int? rngState,
@@ -1344,7 +1397,7 @@ class GameState implements MatchView {
     List<GameLogEntry>? log,
     LogMark? mark,
     bool clearMark = false,
-  }) => GameState(
+  }) => GameState._shared(
     matchId: matchId,
     turnNumber: turnNumber ?? this.turnNumber,
     firstPlayer: firstPlayer ?? this.firstPlayer,
@@ -1354,22 +1407,23 @@ class GameState implements MatchView {
     p1: p1 ?? this.p1,
     p2: p2 ?? this.p2,
     battle: clearBattle ? null : (battle ?? this.battle),
-    powerModifiers: powerModifiers ?? this.powerModifiers,
-    costModifiers: costModifiers ?? this.costModifiers,
-    keywordModifiers: keywordModifiers ?? this.keywordModifiers,
-    restrictions: restrictions ?? this.restrictions,
+    powerModifiers: _frozenOr(powerModifiers, this.powerModifiers),
+    costModifiers: _frozenOr(costModifiers, this.costModifiers),
+    keywordModifiers: _frozenOr(keywordModifiers, this.keywordModifiers),
+    restrictions: _frozenOr(restrictions, this.restrictions),
     pendingPrompt: clearPrompt ? null : (pendingPrompt ?? this.pendingPrompt),
-    pendingTriggers: pendingTriggers ?? this.pendingTriggers,
-    pendingRemovals: pendingRemovals ?? this.pendingRemovals,
-    atEndOfTurn: atEndOfTurn ?? this.atEndOfTurn,
+    pendingTriggers: _frozenOr(pendingTriggers, this.pendingTriggers),
+    pendingRemovals: _frozenOr(pendingRemovals, this.pendingRemovals),
+    atEndOfTurn: _frozenOr(atEndOfTurn, this.atEndOfTurn),
     turnEnding: turnEnding ?? this.turnEnding,
+    nextTurnOf: clearNextTurnOf ? null : (nextTurnOf ?? this.nextTurnOf),
     handsTrashed: handsTrashed ?? this.handsTrashed,
     moved: moved ?? this.moved,
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,
     winner: winner ?? this.winner,
     endReason: endReason ?? this.endReason,
-    log: log ?? this.log,
+    log: _frozenOr(log, this.log),
     mark: clearMark ? null : (mark ?? this.mark),
   );
 
