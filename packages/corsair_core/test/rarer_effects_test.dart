@@ -72,6 +72,48 @@ final _pack = CardPackManifest.parse(
         ),
       _card('DRAWER', effects: _draw),
       _card(
+        'FILTERER',
+        effects: [
+          {'kind': 'drawThenTrash', 'drawCount': 2, 'trashCount': 1},
+        ],
+      ),
+      _card(
+        'NO_draw_type',
+        effects: [
+          {
+            'kind': 'forbidEffect',
+            'what': 'draw',
+            'duration': 'thisTurn',
+            'cardTypes': ['character'],
+          },
+        ],
+      ),
+      _card(
+        'DIVER',
+        effects: [
+          {
+            'kind': 'moveCards',
+            'target': _at('character', 'self', {'onlySelf': true}),
+            'to': 'deckBottom',
+            'minTargets': 1,
+          },
+          ..._draw,
+        ],
+      ),
+      _card(
+        'SPELL',
+        effects: _draw,
+        ability: {'trigger': 'counter'},
+        more: {'type': 'event', 'power': null, 'cost': 1},
+      ),
+      _card(
+        'INSPIRER',
+        effects: [
+          {'kind': 'modifyCounter', 'target': _at('hand'), 'delta': 1000},
+        ],
+        ability: {'trigger': 'continuous'},
+      ),
+      _card(
         'TAKER',
         effects: [
           {'kind': 'setEnergyActive', 'count': 1},
@@ -320,6 +362,19 @@ void main() {
       expect(state.restrictions, isEmpty);
     });
 
+    test('to draw in any way', () {
+      var state = _state(['NO_draw', 'FILTERER'], cards: 2);
+      state = _use(_use(state, 'no_draw'), 'filterer');
+      expect(state.p1.hand, hasLength(2));
+      expect(_choose(state, ['p1_h0']).p1.hand, hasLength(1));
+      // The card with the effect can be gone by then.
+      final gone = _use(
+        _use(_state(['NO_draw_type', 'DIVER']), 'no_draw_type'),
+        'diver',
+      );
+      expect(gone.p1.hand, isEmpty);
+    });
+
     test('to take Life by effects, also to pay', () {
       final state = _state(['NO_lifeToHand', 'TAKER', 'LIFTER']);
       expect(_canUse(state, 'taker'), isTrue);
@@ -488,6 +543,33 @@ void main() {
     );
     expect(next.battle!.counterPowerBonus, 3000);
     expect(_ids(next.p2.trash), ['h_SHRINE']);
+  });
+
+  test('an Event with an ability to counter stays one', () {
+    final state = _state(['GIANT'], theirs: ['INSPIRER']);
+    final attacked = _do(
+      state.withBoard(
+        .p2,
+        state.p2.copyWith(
+          activeEnergy: 3,
+          restedEnergy: 2,
+          hand: [
+            CardInstance(instanceId: 'spell', cardId: 'SPELL'),
+            CardInstance(instanceId: 'tiny', cardId: 'TINY'),
+          ],
+        ),
+      ),
+      const DeclareAttackAction(
+        attackerInstanceId: 'giant',
+        targetInstanceId: 'p2_leader',
+      ),
+    );
+    final next = _do(
+      attacked,
+      const PlayCounterCardAction(handInstanceId: 'spell'),
+    );
+    expect(next.battle!.counterPowerBonus, 0);
+    expect((next.p2.activeEnergy, next.p2.hand.length), (2, 2));
   });
 
   for (final difficulty in BotDifficulty.values) {

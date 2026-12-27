@@ -3517,7 +3517,14 @@ class const GameEngine(final CardCatalog catalog) {
             ),
           );
         case DrawThenTrashEffect(:final drawCount, :final trashCount):
-          next = _drawCards(next, controller, drawCount, byEffect: true);
+          if (!_isForbidden(
+            next,
+            controller,
+            sourceInstanceId,
+            DrawCardsEffect(drawCount),
+          )) {
+            next = _drawCards(next, controller, drawCount, byEffect: true);
+          }
           if (next.isGameOver) {
             return next;
           }
@@ -4477,9 +4484,27 @@ class const GameEngine(final CardCatalog catalog) {
         state.forbidsEffect(
           controller,
           what,
-          catalog,
-          sourceInstanceId: sourceInstanceId,
+          sourceType: _typeOf(state, sourceInstanceId),
         );
+  }
+
+  /// The type of the card [instanceId], wherever it is, or `null` if [state]
+  /// does not show it.
+  CardType? _typeOf(MatchView state, String instanceId) {
+    for (final seat in PlayerSeat.values) {
+      final board = state.boardOf(seat);
+      for (final card in [
+        ...state.cardsInPlay(seat),
+        ...board.trash,
+        ...board.knownHand,
+        if (board is PlayerBoardState) ...[...board.life, ...board.deck],
+      ]) {
+        if (card.instanceId == instanceId) {
+          return catalog.require(card.cardId).type;
+        }
+      }
+    }
+    return null;
   }
 
   /// Whether [controller] could do [step] now: all of it if [fully], or else
@@ -4555,7 +4580,15 @@ class const GameEngine(final CardCatalog catalog) {
         count,
       ),
       DrawThenTrashEffect(:final drawCount, :final trashCount) => enough(
-        own.hand.length + drawCount,
+        own.hand.length +
+            (_isForbidden(
+                  state,
+                  controller,
+                  sourceInstanceId,
+                  DrawCardsEffect(drawCount),
+                )
+                ? 0
+                : drawCount),
         trashCount,
       ),
       ReturnEnergyEffect(:final amount, :final owner, :final activeOnly) =>

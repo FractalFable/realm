@@ -120,31 +120,18 @@ extension MatchRules on MatchView {
         controller,
       );
 
-  /// Whether an effect of [seat] may not do [what].
+  /// Whether an effect of [seat] may not do [what]. [sourceType] is that of the
+  /// card with the effect, if it is known.
   bool forbidsEffect(
     PlayerSeat seat,
-    Forbidden what,
-    CardCatalog catalog, {
-    required String sourceInstanceId,
-  }) {
-    final type =
-        [
-              for (final owner in PlayerSeat.values) ...[
-                ...cardsInPlay(owner),
-                ...boardOf(owner).trash,
-                ...boardOf(owner).knownHand,
-              ],
-            ]
-            .where((card) => card.instanceId == sourceInstanceId)
-            .map((card) => catalog.require(card.cardId).type)
-            .firstOrNull;
-    return restrictions.any(
-      (r) =>
-          r.what == what &&
-          r.sourceSeat == seat &&
-          (r.cardTypes.isEmpty || r.cardTypes.contains(type)),
-    );
-  }
+    Forbidden what, {
+    required CardType? sourceType,
+  }) => restrictions.any(
+    (r) =>
+        r.what == what &&
+        r.sourceSeat == seat &&
+        (r.cardTypes.isEmpty || r.cardTypes.contains(sourceType)),
+  );
 
   /// Whether one choice with [filter] can take the cards [ids] together. Each
   /// has to match [filter] on its own, too.
@@ -186,12 +173,15 @@ extension MatchRules on MatchView {
         power <= (filter.maxTotalPower ?? power);
   }
 
-  /// What [card] adds as a Counter from the hand.
+  /// What [card] adds as a Counter from the hand. An Event with an ability for
+  /// that does what it says instead.
   int counterOf(CardInstance card, CardCatalog catalog) {
+    final def = catalog.require(card.cardId);
+    if (def.type == .event && def.abilitiesFor(.counter).isNotEmpty) {
+      return 0;
+    }
     final continuous = _continuous(catalog);
-    final base =
-        continuous.baseCounter[card.instanceId] ??
-        catalog.require(card.cardId).counter;
+    final base = continuous.baseCounter[card.instanceId] ?? def.counter;
     return max(0, base + (continuous.counter[card.instanceId] ?? 0));
   }
 
@@ -589,14 +579,30 @@ extension MatchRules on MatchView {
     return true;
   }
 
+  (PlayerSeat, CardInstance)? _inTrash(String id) {
+    for (final seat in PlayerSeat.values) {
+      for (final card in boardOf(seat).trash) {
+        if (card.instanceId == id) {
+          return (seat, card);
+        }
+      }
+    }
+    return null;
+  }
+
   /// How many of [ids] there are, or how many with different names if [filter]
   /// asks for that.
   int _countApart(List<String> ids, TargetFilter filter, CardCatalog catalog) {
     if (!filter.differentNames) {
       return ids.length;
     }
+    // One with several names could keep others from counting.
+    int names(String id) => switch (findInPlay(id) ?? _inTrash(id)) {
+      (_, final card) => catalog.require(card.cardId).names.length,
+      null => 1,
+    };
     final apart = <String>[];
-    for (final id in ids) {
+    for (final id in [...ids]..sort((a, b) => names(a).compareTo(names(b)))) {
       if (fitTogether(filter, [...apart, id], catalog)) {
         apart.add(id);
       }
