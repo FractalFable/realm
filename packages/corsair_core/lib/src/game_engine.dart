@@ -1247,10 +1247,11 @@ class const GameEngine(final CardCatalog catalog) {
         picked != null && prompt.picksLeft > 1 && eligible.isNotEmpty;
     final rest = goesOn ? const <CardInstance>[] : others;
     final to = search?.rest ?? .deckBottom;
+    final toHand = search == null || search.to == .hand;
     next = next.withBoard(
       actor,
       board.copyWith(
-        hand: picked == null ? board.hand : [...board.hand, picked],
+        hand: picked == null || !toHand ? board.hand : [...board.hand, picked],
         deck: [
           if (to == .deckTop || to == .deckTopOrBottom) ...rest,
           ...board.deck,
@@ -1259,6 +1260,28 @@ class const GameEngine(final CardCatalog catalog) {
         trash: [...board.trash, if (to == .trash) ...rest],
       ),
     );
+    if (picked != null && !toHand) {
+      final b = _put(
+        next.boardOf(actor),
+        picked,
+        search.to,
+        faceUp: search.faceUp,
+      );
+      // The first pick stays above the others.
+      final above = search.maxPicks - prompt.picksLeft;
+      next = next.withBoard(
+        actor,
+        search.to == .lifeTop && above > 0
+            ? b.copyWith(
+                life: [
+                  ...b.life.sublist(1, above + 1),
+                  b.life.first,
+                  ...b.life.sublist(above + 1),
+                ],
+              )
+            : b,
+      );
+    }
     next = _appendLog(
       next,
       actor: actor,
@@ -1271,6 +1294,11 @@ class const GameEngine(final CardCatalog catalog) {
               .deckBottom => ' to deck bottom',
               _ => '',
             }}.'
+          : !toHand && search.to.isLife && !search.faceUp
+          // The opponent does not see which one.
+          ? '${actor.name.toUpperCase()} added a card to Life.'
+          : !toHand
+          ? '${actor.name.toUpperCase()} put ${catalog.require(picked.cardId).name} into the ${search.to.isLife ? 'Life cards' : 'trash'}.'
           : '${actor.name.toUpperCase()} revealed ${catalog.require(picked.cardId).name}${search != null && search.play ? '' : ' and added it to hand'}.',
     );
     if (goesOn) {
@@ -4037,7 +4065,11 @@ class const GameEngine(final CardCatalog catalog) {
               remainingEffects: remaining,
             ),
           );
-        case AttachRestedEnergyEffect(:final target):
+        case AttachRestedEnergyEffect(
+          :final target,
+          :final count,
+          :final allTargets,
+        ):
           final b = next.boardOf(controller);
           if (b.restedEnergy <= 0) {
             continue;
@@ -4051,8 +4083,15 @@ class const GameEngine(final CardCatalog catalog) {
           if (candidates.isEmpty) {
             continue;
           }
-          if (candidates.length == 1 &&
-              (_rules.takesOnlyTarget || target.chosenIds != null)) {
+          // The last one may get less than the others.
+          final reachable = (b.restedEnergy / count).ceil();
+          final wanted = allTargets
+              ? candidates.length
+              : min(step.maxTargets, candidates.length);
+          if (candidates.length == 1 && _rules.takesOnlyTarget ||
+              (allTargets || target.chosenIds != null) &&
+                  wanted == candidates.length &&
+                  (wanted == 1 || b.restedEnergy >= count * wanted)) {
             next = _applyTargetedEffect(
               next,
               controller: controller,
@@ -4070,7 +4109,7 @@ class const GameEngine(final CardCatalog catalog) {
               abilityId: abilityId,
               candidateInstanceIds: candidates,
               minTargets: 0,
-              maxTargets: 1,
+              maxTargets: min(wanted, reachable),
               pendingEffect: step,
               remainingEffects: remaining,
             ),

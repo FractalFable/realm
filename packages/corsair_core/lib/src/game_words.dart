@@ -103,6 +103,7 @@ class const GameWords({
         .battleProof => 'Battle Proof',
         .effectProof => 'Effect Proof',
         .koProof => 'K.O. Proof',
+        .restProof => 'Rest Proof',
         .cannotAttack => 'Cannot Attack',
         .cannotBlock => 'Cannot Block',
         .cannotBeRested => 'Cannot Be Rested',

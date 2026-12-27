@@ -526,6 +526,7 @@ sealed class AbilityCost {
           },
           orEnergy: _optBool(json, 'orEnergy'),
           orMore: _optBool(json, 'orMore'),
+          faceUp: _optBool(json, 'faceUp'),
         ),
         'revealFromHand' => CardsCost(
           kind: .revealFromHand,
@@ -671,6 +672,9 @@ final class const CardsCost({
 
   /// Whether the player may choose more than [count].
   final bool orMore = false,
+
+  /// Whether both players see the cards that go to Life.
+  final bool faceUp = false,
 }) extends AbilityCost {
   /// This cost for the cards that match [target].
   CardsCost on(TargetFilter target) => CardsCost(
@@ -681,6 +685,7 @@ final class const CardsCost({
     delta: delta,
     duration: duration,
     orMore: orMore,
+    faceUp: faceUp,
   );
 
   /// This cost once the cards [ids] are chosen to pay it.
@@ -692,6 +697,7 @@ final class const CardsCost({
         to: to,
         delta: delta,
         duration: duration,
+        faceUp: faceUp,
       ).stepOn(
         TargetFilter(
           owner: target.owner,
@@ -711,6 +717,7 @@ final class const CardsCost({
       to: to ?? .trash,
       minTargets: count,
       maxTargets: count,
+      faceUp: faceUp,
     ),
     .restCards => RestTargetEffect(
       target: target,
@@ -745,6 +752,7 @@ final class const CardsCost({
     if (to != null) 'to': to!.name,
     if (orEnergy) 'orEnergy': true,
     if (orMore) 'orMore': true,
+    if (faceUp) 'faceUp': true,
     if (kind == .modifyPower) ...{'delta': delta, 'duration': duration.name},
   };
 }
@@ -937,6 +945,8 @@ sealed class EffectStep {
         'attachRestedEnergy' || 'attachRestedDon' => AttachRestedEnergyEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           count: _reqInt(json, 'count'),
+          maxTargets: _optInt(json, 'maxTargets') ?? 1,
+          allTargets: _optBool(json, 'allTargets'),
         ),
         'attachEnergy' => AttachEnergyEffect._read(
           json,
@@ -956,15 +966,12 @@ sealed class EffectStep {
               : _reqInt(json, 'lookCount'),
           filter: TargetFilter.fromJson(_reqMap(json, 'filter')),
           maxPicks: _optInt(json, 'maxPicks') ?? 1,
-          play: switch (_optString(json, 'to')) {
-            null || 'hand' => false,
-            'play' => true,
-            final other => throw ArgumentError.value(
-              other,
-              'to',
-              'Must be "hand" or "play".',
-            ),
+          play: json['to'] == 'play',
+          to: switch (_optString(json, 'to')) {
+            null || 'play' => .hand,
+            final to => CardDestination.fromName(to),
           },
+          faceUp: _optBool(json, 'faceUp'),
           rest: CardDestination.fromName(
             _optString(json, 'rest') ?? CardDestination.deckBottom.name,
           ),
@@ -1054,8 +1061,8 @@ sealed class EffectStep {
           faceUp: _optBool(json, 'faceUp'),
           orBottom: _optBool(json, 'orBottom'),
           fromBottom: _optBool(json, 'fromBottom'),
-          byChance: json['chosenBy'] == 'chance',
-          byOpponent: json['chosenBy'] != 'chance' && _optChooser(json),
+          byChance: _byChance(json),
+          byOpponent: !_byChance(json) && _optChooser(json),
           chosenId: _optString(json, 'chosenId'),
         ),
         'turnLife' => TurnLifeEffect(
@@ -2032,13 +2039,21 @@ final class const AddEnergyEffect({
 @immutable
 final class const AttachRestedEnergyEffect({
   required final TargetFilter target,
+
+  /// How much each card gets, as long as there is some.
   required final int count,
+  final int maxTargets = 1,
+
+  /// Whether all of them get it. If there is too little, the player chooses.
+  final bool allTargets = false,
 }) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {
     'kind': 'attachRestedEnergy',
     'target': target.toJson(),
     'count': count,
+    if (maxTargets != 1) 'maxTargets': maxTargets,
+    if (allTargets) 'allTargets': true,
   };
 }
 
@@ -2160,8 +2175,14 @@ final class const SearchTopDeckEffect({
   required final TargetFilter filter,
   final int maxPicks = 1,
 
-  /// Whether they come into play. If not, into the hand.
+  /// Whether they come into play. If not, they go [to] another place.
   final bool play = false,
+
+  /// The hand, the trash, or the top of Life.
+  final CardDestination to = .hand,
+
+  /// Whether both players see the cards that go to Life.
+  final bool faceUp = false,
 
   /// The bottom or the top of the deck, either as the player wants, or the
   /// trash.
@@ -2179,7 +2200,8 @@ final class const SearchTopDeckEffect({
     'lookCount': ?lookCount,
     'filter': filter.toJson(),
     if (maxPicks != 1) 'maxPicks': maxPicks,
-    if (play) 'to': 'play',
+    if (play) 'to': 'play' else if (to != .hand) 'to': to.name,
+    if (faceUp) 'faceUp': true,
     if (rest != .deckBottom) 'rest': rest.name,
     if (rested) 'rested': true,
     if (reveal) 'reveal': true,
@@ -2846,6 +2868,14 @@ int? _optIntWith(
 }
 
 /// Whether the opponent makes the choice, from "chosenBy".
+/// Whether nobody chooses. A player who takes a card from the other one's hand
+/// sees only backs, so that is the same.
+bool _byChance(Map<String, Object?> json) => switch (json) {
+  {'chosenBy': 'chance'} => true,
+  {'chosenBy': 'opponent', 'target': {'zone': 'hand', 'owner': 'self'}} => true,
+  _ => false,
+};
+
 bool _optChooser(Map<String, Object?> json) =>
     switch (_optString(json, 'chosenBy')) {
       null || 'self' => false,

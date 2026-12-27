@@ -842,7 +842,7 @@ void main() {
     for (final effect in <Map<String, Object?>>[
       _move(_at('hand'), 'trash', {'faceUp': true}),
       _move(_at('hand'), 'trash', {'orBottom': true}),
-      _move(_at('hand'), 'trash', {'chosenBy': 'opponent'}),
+      _move(_at('trash'), 'trash', {'chosenBy': 'opponent'}),
       _move({..._at('life'), 'maxCost': 3}, 'hand'),
       _move(_at('deckTop'), 'trash', {'minTargets': 1, 'maxTargets': 2}),
       _move(_at('trash'), 'hand', {'chosenId': 'x'}),

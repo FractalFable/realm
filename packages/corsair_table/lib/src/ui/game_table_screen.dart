@@ -2661,7 +2661,12 @@ class _SelectRevealedPromptBody extends StatelessWidget {
           title: 'Revealed Cards',
           instructions:
               '${prompt.picksLeft > 1 ? 'You may take ${prompt.picksLeft}. ' : ''}'
-              'Pick an eligible highlighted card below, or choose Take None.',
+              'Pick an eligible highlighted card below, or choose Take None.'
+              '${switch (prompt.search?.to) {
+                .trash => ' It goes to the trash.',
+                .lifeTop => ' It goes on top of your ${catalog.words.life}.',
+                _ => '',
+              }}',
         ),
         SingleChildScrollView(
           scrollDirection: .horizontal,

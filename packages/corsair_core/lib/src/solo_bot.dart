@@ -98,10 +98,10 @@ class const SoloBot(
       lifeCard,
       legal,
     ),
-    SelectFromRevealedPrompt(:final revealedCards) => _chooseRevealedCard(
+    final SelectFromRevealedPrompt prompt => _chooseRevealedCard(
       state,
       seat,
-      revealedCards,
+      prompt,
       legal,
     ),
     SelectTargetsPrompt() => _chooseTargets(state, seat, prompt, legal),
@@ -328,7 +328,8 @@ class const SoloBot(
           (_, final card) => worth(card),
           null => 0,
         },
-        CardsCost(kind: .revealFromHand) => 0,
+        CardsCost(kind: .revealFromHand) ||
+        CardsCost(target: TargetFilter(owner: .opponent)) => 0,
         CardsCost(kind: .modifyPower, :final delta) => delta < 0 ? -delta : 0,
         CardsCost(kind: .restCards, :final count) => count * 800,
         CardsCost(:final target, :final count) =>
@@ -552,7 +553,7 @@ class const SoloBot(
   GameAction _chooseRevealedCard(
     GameState state,
     PlayerSeat seat,
-    List<CardInstance> revealedCards,
+    SelectFromRevealedPrompt prompt,
     List<GameAction> legal,
   ) {
     final board = state.boardOf(seat);
@@ -561,10 +562,12 @@ class const SoloBot(
         board.restedEnergy +
         board.leader.attachedEnergy +
         board.characters.fold<int>(0, (sum, c) => sum + c.attachedEnergy);
-    final byId = {for (final c in revealedCards) c.instanceId: c};
+    final byId = {for (final c in prompt.revealedCards) c.instanceId: c};
+    // The deck keeps what is better than the trash.
+    final isLost = prompt.search?.to == .trash;
 
     SelectRevealedCardAction? bestAction;
-    var bestScore = -1;
+    int? bestScore;
     for (final action in legal) {
       if (action is! SelectRevealedCardAction) {
         continue;
@@ -577,8 +580,9 @@ class const SoloBot(
       if (card == null) {
         continue;
       }
-      final score = _cardWorth(catalog.require(card.cardId), totalEnergy);
-      if (score > bestScore) {
+      final worth = _cardWorth(catalog.require(card.cardId), totalEnergy);
+      final score = isLost ? -worth : worth;
+      if (score > (bestScore ?? (isLost ? score - 1 : -1))) {
         bestScore = score;
         bestAction = action;
       }
@@ -714,11 +718,12 @@ class const SoloBot(
     };
 
     // Counter Event played during our opponent's attack: buff the battle target!
+    SelectTargetsAction? fighter;
     final battle = state.battle;
     if (!isHarmful && battle != null && battle.defenderSeat == seat) {
       for (final action in singleTargets) {
         if (action.targetInstanceIds.first == battle.targetInstanceId) {
-          return action;
+          fighter = action;
         }
       }
     }
@@ -726,13 +731,20 @@ class const SoloBot(
     if (!isHarmful && battle != null && battle.attackerSeat == seat) {
       for (final action in singleTargets) {
         if (action.targetInstanceIds.first == battle.attackerInstanceId) {
-          return action;
+          fighter = action;
         }
       }
+    }
+    // Costs of any size stay as small as they can be.
+    final several =
+        prompt.maxTargets > 1 && prompt.pendingEffect is! PayOrMoreEffect;
+    if (fighter != null && !several) {
+      return fighter;
     }
 
     SelectTargetsAction? best;
     var bestScore = -1000000;
+    final useful = <(String, int)>[];
     for (final action in singleTargets) {
       final targetId = action.targetInstanceIds.first;
       final found = state.findInPlay(targetId);
@@ -749,16 +761,26 @@ class const SoloBot(
       final score = isHarmful
           ? _scoreOpponentThreat(state, owner, card, effect)
           : _scoreFriendlyBuffTarget(state, seat, card, effect);
+      if (identical(action, fighter)) {
+        useful.add((targetId, 1000000));
+      } else if (score > 0) {
+        useful.add((targetId, score));
+      }
       if (score > bestScore) {
         bestScore = score;
         best = action;
       }
     }
 
-    if (best != null) {
-      return best;
+    if (several && useful.length > 1) {
+      useful.sort((a, b) => b.$2.compareTo(a.$2));
+      return SelectTargetsAction(
+        targetInstanceIds: [
+          for (final (id, _) in useful.take(prompt.maxTargets)) id,
+        ],
+      );
     }
-    return emptySelection ?? singleTargets.first;
+    return fighter ?? best ?? emptySelection ?? singleTargets.first;
   }
 
   GameAction _chooseHandTrash(
@@ -1440,7 +1462,8 @@ class const SoloBot(
           if (board.hand.length <= count) {
             return false;
           }
-        case CardsCost(:final target, :final count):
+        case CardsCost(:final target, :final count)
+            when target.owner != .opponent:
           final owned = target.zone == .hand ? board.hand : board.characters;
           if (cost.kind != .restCards &&
               cost.kind != .revealFromHand &&
@@ -1453,6 +1476,7 @@ class const SoloBot(
             RestSelfCost() ||
             TrashSelfCost() ||
             AttachEnergyCost() ||
+            CardsCost() ||
             TurnLifeCost():
           break;
       }
@@ -2469,6 +2493,7 @@ class _TacticalCtx {
     .battleProof: 2000,
     .effectProof: 1500,
     .koProof: 1000,
+    .restProof: 500,
     .cannotAttack: -2200,
     .cannotBlock: -300,
     .cannotBeRested: -2200,
@@ -2526,10 +2551,10 @@ class _TacticalCtx {
       lifeCard,
       legal,
     ),
-    SelectFromRevealedPrompt(:final revealedCards) => bot._chooseRevealedCard(
+    final SelectFromRevealedPrompt prompt => bot._chooseRevealedCard(
       r,
       seat,
-      revealedCards,
+      prompt,
       legal,
     ),
     SelectTargetsPrompt() => _targets(r, p, legal),

@@ -114,6 +114,7 @@ LearningIdea? _ideaOfKeyword(CardKeyword keyword) => switch (keyword) {
   .banish => .banish,
   .evasive => .evasive,
   .steadfast || .battleProof || .effectProof || .koProof => .steadfast,
+  .restProof ||
   .attacksActive ||
   .cannotAttack ||
   .cannotBlock ||
