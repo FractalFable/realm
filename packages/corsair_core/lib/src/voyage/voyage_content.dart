@@ -255,14 +255,7 @@ class VoyageOpponent {
           : read.number('sea', min: 1, max: voyageSeas),
       text: read.optionalText('text'),
       island: read.optionalText('island'),
-      deck: json['deck'] == null
-          ? null
-          : [
-              for (final entry in read.objects('deck'))
-                VoyageReader(entry, '$where.deck', const {
-                  'cardId', 'count', //
-                }).guard('deck', () => DeckEntry.fromJson(entry)),
-            ],
+      deck: json['deck'] == null ? null : read.deck('deck'),
       treasures: read.texts('treasures'),
     );
   }
@@ -398,6 +391,9 @@ class const VoyageEncounter({
 /// How many seas a voyage crosses.
 const int voyageSeas = 3;
 
+/// Fewest cards that a deck may shrink to, so that nobody runs out of cards.
+const int minVoyageDeckSize = 30;
+
 /// Everything that a voyage can bring, apart from the normal cards.
 @immutable
 class VoyageContent {
@@ -411,6 +407,7 @@ class VoyageContent {
     this.opponents = const [],
     this.encounters = const [],
     this.seas = const [],
+    this.starts = const {},
     this._source,
   });
 
@@ -420,7 +417,7 @@ class VoyageContent {
   factory VoyageContent.fromJson(Map<String, Object?> json) {
     final read = VoyageReader(json, 'voyage', const {
       'pool', 'leaders', 'cards', 'upgrades', 'treasures', 'opponents', //
-      'encounters', 'seas',
+      'encounters', 'seas', 'starts',
     });
     List<T> list<T>(
       String key,
@@ -440,13 +437,14 @@ class VoyageContent {
       ]);
     }
 
-    final upgrades = read.object('upgrades') ?? const {};
-    final upgradedIds = <String>{};
-    for (final id in upgrades.keys) {
-      if (!upgradedIds.add(id.toUpperCase())) {
-        throw FormatException('voyage.upgrades: "$id" twice');
-      }
-    }
+    final upgrades = VoyageReader.byCard(
+      read.object('upgrades') ?? const {},
+      'voyage.upgrades',
+    );
+    final starts = VoyageReader.byCard(
+      read.object('starts') ?? const {},
+      'voyage.starts',
+    );
     return VoyageContent(
       source: json,
       pool: {for (final id in read.texts('pool')) id.toUpperCase()},
@@ -461,13 +459,9 @@ class VoyageContent {
         (card) => card.id,
       ),
       upgrades: {
-        for (final cardId in upgrades.keys)
+        for (final cardId in upgrades.json.keys)
           cardId.toUpperCase(): [
-            for (final (index, item) in VoyageReader(
-              upgrades,
-              'voyage.upgrades',
-              upgrades.keys.toSet(),
-            ).objects(cardId).indexed)
+            for (final (index, item) in upgrades.objects(cardId).indexed)
               CardUpgrade.fromJson(item, 'voyage.upgrades.$cardId[$index]'),
           ],
       },
@@ -479,6 +473,10 @@ class VoyageContent {
         (item) => item.id,
       ),
       seas: list('seas', VoyageSea.fromJson, (item) => item.name),
+      starts: {
+        for (final leaderId in starts.json.keys)
+          leaderId.toUpperCase(): starts.deck(leaderId),
+      },
     );
   }
 
@@ -508,6 +506,10 @@ class VoyageContent {
 
   /// The names on the map, from the first sea to the last.
   final List<VoyageSea> seas;
+
+  /// The first deck of a run, by the ID of its Leader. The others get one made
+  /// from the pool.
+  final Map<String, List<DeckEntry>> starts;
 
   final Map<String, Object?>? _source;
 
@@ -598,20 +600,12 @@ class VoyageContent {
           custom[opponent.leaderId]?.type != .leader) {
         return '$where: there is no Leader ${opponent.leaderId}';
       }
-      for (final entry in opponent.deck ?? const <DeckEntry>[]) {
-        final card = catalog[entry.cardId] ?? custom[entry.cardId];
-        if (card == null || card.type == .leader) {
-          return '$where: ${entry.cardId} cannot be in a deck';
-        }
-      }
-      final deck = opponent.deck;
-      if (deck != null) {
-        if (deck.any((entry) => entry.count < 1 || entry.count > 100)) {
-          return '$where: a deck has from 1 to 100 copies of a card';
-        }
-        final size = deck.fold(0, (sum, entry) => sum + entry.count);
-        if (size < 40 || size > 100) {
-          return '$where: the deck needs from 40 to 100 cards';
+      if (opponent.deck case final deck?) {
+        if (_deckProblem(deck, min: 40, max: 100, (id) {
+              return catalog[id] ?? custom[id];
+            })
+            case final problem?) {
+          return '$where: $problem';
         }
       }
       for (final id in opponent.treasures) {
@@ -620,7 +614,46 @@ class VoyageContent {
         }
       }
     }
+    for (final MapEntry(key: id, value: deck) in starts.entries) {
+      if (!isLeader(id)) {
+        return 'voyage.starts: there is no Leader $id';
+      }
+      if (_deckProblem(
+            deck,
+            min: minVoyageDeckSize,
+            max: 60,
+            (id) => catalog[id],
+          )
+          case final problem?) {
+        return 'voyage.starts.$id: $problem';
+      }
+    }
     return null;
+  }
+
+  /// What is wrong with [deck], or `null` if nothing is.
+  static String? _deckProblem(
+    List<DeckEntry> deck,
+    CardDefinition? Function(String id) card, {
+    required int min,
+    required int max,
+  }) {
+    final ids = <String>{};
+    for (final DeckEntry(cardId: id, :count) in deck) {
+      if (card(id)?.type case null || .leader) {
+        return '$id cannot be in a deck';
+      }
+      if (!ids.add(id)) {
+        return '$id is in the deck twice';
+      }
+      if (count < 1 || count > 100) {
+        return 'a deck has from 1 to 100 copies of a card';
+      }
+    }
+    final size = deck.fold(0, (sum, entry) => sum + entry.count);
+    return size < min || size > max
+        ? 'the deck needs from $min to $max cards'
+        : null;
   }
 
   /// Why [card] cannot have [upgrade], or `null` if it can.

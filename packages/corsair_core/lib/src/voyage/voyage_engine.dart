@@ -22,9 +22,6 @@ const int maxVoyageLives = 3;
 /// Cards in the first deck.
 const int voyageStartSize = 36;
 
-/// Fewest cards that a deck may shrink to, so that nobody runs out of cards.
-const int minVoyageDeckSize = 30;
-
 /// Most Life that a Leader can have, however many treasures add some, so that
 /// it always fits the deck.
 const int maxVoyageLife = 15;
@@ -127,6 +124,7 @@ class VoyageEngine {
           ? defaultEncounters
           : given.encounters,
       seas: given.seas.isEmpty ? defaultSeas : given.seas,
+      starts: given.starts,
     );
     return VoyageEngine._(
       base,
@@ -326,16 +324,16 @@ class VoyageEngine {
     leaderId: leaderId,
     deck: {
       for (final entry
-          in _forge
-              .build(
-                name: 'Start',
-                leader: base.require(leaderId),
-                seed: simulationSeed(seed, 2),
-                size: voyageStartSize,
-                copies: 3,
-                strength: 0.2,
-              )
-              .mainDeck)
+          in content.starts[leaderId] ??
+              _forge
+                  .build(
+                    name: 'Start',
+                    leader: base.require(leaderId),
+                    seed: simulationSeed(seed, 2),
+                    size: voyageStartSize,
+                    copies: 3,
+                  )
+                  .mainDeck)
         entry.cardId: entry.count,
     },
     lives: maxVoyageLives,

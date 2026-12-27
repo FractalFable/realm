@@ -392,6 +392,56 @@ void main() {
     }
   });
 
+  test('a pack brings the first decks of its Leaders', () {
+    final leader = voyage.leaders.first;
+    final cards = voyage
+        .start(seed: 1, leaderId: leader.id)
+        .deck
+        .keys
+        .take(10)
+        .toList();
+    VoyageContent content(Map<String, Object?> starts) =>
+        VoyageContent.fromJson({'starts': starts});
+    List<Object?> deck([int count = 3]) => [
+      for (final id in cards) {'cardId': id, 'count': count},
+    ];
+    final own = content({leader.id.toLowerCase(): deck()});
+    expect(own.problemWith(catalog), isNull);
+    final engine = VoyageEngine(catalog, content: own);
+    for (final seed in [1, 2]) {
+      expect(engine.start(seed: seed, leaderId: leader.id).deck, {
+        for (final id in cards) id: 3,
+      });
+    }
+    // The others still get one.
+    final other = engine.start(seed: 1, leaderId: engine.leaders.last.id);
+    expect(other.deckSize, voyageStartSize);
+
+    for (final wrong in [
+      {cards.first: deck()},
+      {leader.id: deck(2)},
+      {leader.id: deck(0)},
+      {
+        leader.id: [...deck(), deck().first],
+      },
+      {
+        leader.id: [
+          {'cardId': leader.id, 'count': 30},
+        ],
+      },
+    ]) {
+      expect(
+        content(wrong).problemWith(catalog),
+        startsWith('voyage.starts'),
+        reason: '$wrong',
+      );
+    }
+    expect(
+      () => content({leader.id: deck(), leader.id.toLowerCase(): deck()}),
+      throwsFormatException,
+    );
+  });
+
   test('there is more Energy from sea to sea, for both', () {
     for (final (sea, limit, eachTurn) in [(1, 12, 2), (2, 16, 3), (3, 20, 4)]) {
       final (run, _) = at<BeforeFight>((run) => run.sea == sea);
