@@ -74,6 +74,9 @@ enum CardKeyword {
 
   /// Not K.O.'d by effects of the opponent, but they can remove it otherwise.
   koProof,
+
+  /// Not rested by effects of the opponent.
+  restProof,
   cannotAttack,
   cannotBlock,
 
@@ -588,10 +591,10 @@ class CardDefinition {
               !step.target.excludeSelf) {
             refuse('is paid from the trash, so it needs "excludeSelf".');
           }
-          // A card in play can be moved away from either player.
+          // Cards in play can be moved or rested for either player.
           if (step.target.owner != .self &&
-              !(step is MoveCardsEffect &&
-                  step.target.owner == .any &&
+              !((step is MoveCardsEffect ||
+                      step is RestTargetEffect && !step.orEnergy) &&
                   _isInPlay(step.target))) {
             refuse("can only be paid with its player's own cards.");
           }
@@ -816,6 +819,22 @@ class CardDefinition {
                 CardDestination.deckTopOrBottom,
               }.contains(rest) =>
         'searches in a way that is not possible.',
+      SearchTopDeckEffect(:final to, :final faceUp)
+          when to != .hand && to != .trash && to != .lifeTop ||
+              faceUp && to != .lifeTop =>
+        'can only take cards to the hand, to play, to the trash, or to '
+            '"lifeTop", and only there "faceUp".',
+      AttachRestedEnergyEffect(
+        :final count,
+        :final maxTargets,
+        :final target,
+        :final allTargets,
+      )
+          when count < 1 ||
+              maxTargets < 1 ||
+              (maxTargets > 1 || allTargets) &&
+                  (target.owner != .self || !_isInPlay(target)) =>
+        "gives Energy to its player's own cards in play, one or more to each.",
       SearchTopDeckEffect(play: false, rested: true) =>
         'can only have "rested" for cards that come into play.',
       RevealTopDeckEffect(:final to?) when to.ends != null || to == .deckTop =>

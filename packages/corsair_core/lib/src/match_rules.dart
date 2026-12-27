@@ -199,7 +199,9 @@ extension MatchRules on MatchView {
     PlayerSeat controller,
     CardCatalog catalog,
   ) => switch (effect) {
-    RestTargetEffect() => hasKeyword(card, .cannotBeRested, catalog),
+    RestTargetEffect() =>
+      hasKeyword(card, .cannotBeRested, catalog) ||
+          owner != controller && hasKeyword(card, .restProof, catalog),
     KoTargetEffect() || KoAllEffect() =>
       owner != controller &&
           (hasKeyword(card, .effectProof, catalog) ||

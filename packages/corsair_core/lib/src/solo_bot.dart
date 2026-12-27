@@ -328,7 +328,8 @@ class const SoloBot(
           (_, final card) => worth(card),
           null => 0,
         },
-        CardsCost(kind: .revealFromHand) => 0,
+        CardsCost(kind: .revealFromHand) ||
+        CardsCost(target: TargetFilter(owner: .opponent)) => 0,
         CardsCost(kind: .modifyPower, :final delta) => delta < 0 ? -delta : 0,
         CardsCost(kind: .restCards, :final count) => count * 800,
         CardsCost(:final target, :final count) =>
@@ -1440,7 +1441,8 @@ class const SoloBot(
           if (board.hand.length <= count) {
             return false;
           }
-        case CardsCost(:final target, :final count):
+        case CardsCost(:final target, :final count)
+            when target.owner != .opponent:
           final owned = target.zone == .hand ? board.hand : board.characters;
           if (cost.kind != .restCards &&
               cost.kind != .revealFromHand &&
@@ -1453,6 +1455,7 @@ class const SoloBot(
             RestSelfCost() ||
             TrashSelfCost() ||
             AttachEnergyCost() ||
+            CardsCost() ||
             TurnLifeCost():
           break;
       }
@@ -2469,6 +2472,7 @@ class _TacticalCtx {
     .battleProof: 2000,
     .effectProof: 1500,
     .koProof: 1000,
+    .restProof: 500,
     .cannotAttack: -2200,
     .cannotBlock: -300,
     .cannotBeRested: -2200,
