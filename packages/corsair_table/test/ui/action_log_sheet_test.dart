@@ -495,7 +495,7 @@ void main() {
     expect(
       copiedText,
       '=== Setup ===\n'
-      '[#1] Match (Alpha): P1 won the roll.\n'
+      '[#1] Match (Alpha): Alpha won the roll.\n'
       '\n'
       '=== Turn 1 ===\n'
       '[#2] Play (Alpha): Alpha played Harbor Scout.',

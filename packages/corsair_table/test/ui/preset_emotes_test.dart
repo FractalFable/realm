@@ -425,7 +425,7 @@ void main() {
             await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
             await tester.pumpAndSettle();
             expect(find.byType(ActionLogSheet), findsOneWidget);
-            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
             await tester.pumpAndSettle();
             expect(find.byType(ActionLogSheet), findsNothing);
 

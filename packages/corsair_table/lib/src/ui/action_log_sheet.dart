@@ -24,6 +24,7 @@ const _combatKeys = <String>{
   'counterEventPlayed',
   'battle',
   'attackBlockedOrDefended',
+  'attackHit',
   'damage',
   'lifeTaken',
   'lifeBanished',
@@ -41,6 +42,7 @@ const _playKeys = <String>{
   'energy',
   'energyAttached',
   'draw',
+  'move',
 };
 
 const _abilityKeys = <String>{
@@ -51,6 +53,7 @@ const _abilityKeys = <String>{
   'lifeTriggerActivated',
   'search',
   'searchResolved',
+  'state',
 };
 
 String _entryKey(GameLogEntry entry) =>
@@ -113,7 +116,8 @@ String formatActionLogText({
       final entry = turnEntries[i];
       final (_, kindLabel, _) = _logEntryMeta(entry, words);
       final actor = _actorLabel(entry.actor, p1Handle, p2Handle);
-      final line = '[#${entry.sequence}] $kindLabel ($actor): ${entry.message}';
+      final text = entry.textFor(p1Handle: p1Handle, p2Handle: p2Handle);
+      final line = '[#${entry.sequence}] $kindLabel ($actor): $text';
       if (g < groups.length - 1 || i < turnEntries.length - 1) {
         buffer.writeln(line);
       } else {
@@ -133,6 +137,9 @@ Future<void> showActionLogSheet(
   required String p2Handle,
   required GameWords words,
   PlayerSeat? viewerSeat,
+
+  /// The entries whenever there are new ones, so that the log goes on.
+  Stream<List<GameLogEntry>>? updates,
 }) => showRealmSheet<void>(
   context: context,
   label: 'Action log',
@@ -156,13 +163,17 @@ Future<void> showActionLogSheet(
         heightFactor: 0.72,
         child: Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: ActionLogSheet(
-            entries: entries,
-            p1Handle: p1Handle,
-            p2Handle: p2Handle,
-            viewerSeat: viewerSeat,
-            words: words,
-            onClose: () => Navigator.of(sheetContext).pop(),
+          child: StreamBuilder(
+            stream: updates,
+            initialData: entries,
+            builder: (context, latest) => ActionLogSheet(
+              entries: latest.data ?? entries,
+              p1Handle: p1Handle,
+              p2Handle: p2Handle,
+              viewerSeat: viewerSeat,
+              words: words,
+              onClose: () => Navigator.of(sheetContext).pop(),
+            ),
           ),
         ),
       ),
@@ -214,13 +225,15 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
   Timer? _copiedTimer;
   bool _showJumpToLatest = false;
 
+  /// Whether the newest entry is in view, so that the log goes on to the next.
+  /// Whoever has scrolled up to read is left there.
+  bool _follows = true;
+
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _scrollToEnd(force: true),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToEnd());
   }
 
   @override
@@ -228,7 +241,8 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
     super.didUpdateWidget(oldWidget);
     if (widget.entries.length > oldWidget.entries.length) {
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _scrollToEnd(force: false),
+        // The way back to the end can be needed without any scrolling.
+        (_) => _follows ? _scrollToEnd() : _onScroll(),
       );
     }
   }
@@ -245,26 +259,27 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
   void _onScroll() {
     if (!mounted || !_scroll.hasClients) return;
     final pos = _scroll.position;
-    final away = pos.maxScrollExtent - pos.pixels > 160;
-    if (away != _showJumpToLatest) {
-      setState(() => _showJumpToLatest = away);
+    _follows = pos.extentAfter < 8;
+    if (_showJumpToLatest == _follows) {
+      setState(() => _showJumpToLatest = !_follows);
     }
   }
 
-  void _scrollToEnd({required bool force}) {
+  /// Goes to the latest entry. How long the list is becomes known only as its
+  /// rows are laid out, so this looks again up to [tries] times.
+  void _scrollToEnd({int tries = 8}) {
     if (!mounted || !_scroll.hasClients) return;
     final pos = _scroll.position;
-    if (!force && pos.maxScrollExtent - pos.pixels > 160) return;
-    if (force || MediaQuery.disableAnimationsOf(context)) {
-      _scroll.jumpTo(pos.maxScrollExtent);
-    } else {
-      _scroll.animateTo(
-        pos.maxScrollExtent,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-      );
+    if (tries > 0 && pos.extentAfter > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // Unless the player has scrolled since then.
+        if (_follows) _scrollToEnd(tries: tries - 1);
+      });
+      WidgetsBinding.instance.scheduleFrame();
     }
-    if (force && _showJumpToLatest) {
+    _scroll.jumpTo(pos.maxScrollExtent);
+    _follows = true;
+    if (_showJumpToLatest) {
       setState(() => _showJumpToLatest = false);
     }
   }
@@ -397,7 +412,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                           _showJumpToLatest = false;
                         });
                         WidgetsBinding.instance.addPostFrameCallback(
-                          (_) => _scrollToEnd(force: true),
+                          (_) => _scrollToEnd(),
                         );
                       },
                       child: Text(label),
@@ -423,7 +438,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                           _showJumpToLatest = false;
                         });
                         WidgetsBinding.instance.addPostFrameCallback(
-                          (_) => _scrollToEnd(force: true),
+                          (_) => _scrollToEnd(),
                         );
                       },
                       child: Text(label),
@@ -466,7 +481,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                                       });
                                       WidgetsBinding.instance
                                           .addPostFrameCallback(
-                                            (_) => _scrollToEnd(force: true),
+                                            (_) => _scrollToEnd(),
                                           );
                                     },
                                     child: const Text('Clear filters'),
@@ -477,12 +492,23 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                     )
                   : Stack(
                       children: [
-                        ListView.builder(
-                          key: const ValueKey('corsair_action_log_list'),
-                          controller: _scroll,
-                          itemCount: groups.length,
-                          itemBuilder: (ctx, i) =>
-                              _turnGroup(ctx, groups[i].$1, groups[i].$2),
+                        NotificationListener<ScrollMetricsNotification>(
+                          // The end can come into view because the window has grown.
+                          onNotification: (_) {
+                            if (!_follows) {
+                              WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => _onScroll(),
+                              );
+                            }
+                            return false;
+                          },
+                          child: ListView.builder(
+                            key: const ValueKey('corsair_action_log_list'),
+                            controller: _scroll,
+                            itemCount: groups.length,
+                            itemBuilder: (ctx, i) =>
+                                _turnGroup(ctx, groups[i].$1, groups[i].$2),
+                          ),
                         ),
                         if (_showJumpToLatest)
                           Positioned(
@@ -493,7 +519,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                               child: RealmButton.soft(
                                 key: const ValueKey('corsair_log_jump_latest'),
                                 icon: const Icon(RealmIcons.arrowDown),
-                                onPressed: () => _scrollToEnd(force: true),
+                                onPressed: _scrollToEnd,
                                 child: const Text('Latest'),
                               ),
                             ),
@@ -574,7 +600,13 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
           child: Icon(icon, size: 16, color: fgColor),
         ),
       ),
-      title: Text(entry.message),
+      title: Text(
+        entry.textFor(
+          p1Handle: widget.p1Handle,
+          p2Handle: widget.p2Handle,
+          you: widget.viewerSeat,
+        ),
+      ),
       subtitle: Text(
         '$kindLabel · $actor · #${entry.sequence}$targetsSuffix',
         style: context.texts.small.copyWith(color: colors.inkSoft),
@@ -630,11 +662,9 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
     'counter' ||
     'counterPlayed' ||
     'counterEventPlayed' => (RealmIcons.magicWand, words.counter, .combat),
-    'battle' || 'attackBlockedOrDefended' => (
-      RealmIcons.arrowsLeftRight,
-      'Battle',
-      .combat,
-    ),
+    'battle' ||
+    'attackBlockedOrDefended' ||
+    'attackHit' => (RealmIcons.arrowsLeftRight, 'Battle', .combat),
     'damage' ||
     'lifeTaken' ||
     'lifeBanished' ||
@@ -647,6 +677,8 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
     'abilityTriggered' ||
     'lifeTriggerActivated' => (RealmIcons.sparkle, 'Ability', .ability),
     'search' || 'searchResolved' => (RealmIcons.search, 'Search', .ability),
+    'move' => (RealmIcons.arrowsLeftRight, 'Move', .neutral),
+    'state' => (RealmIcons.sparkle, 'Change', .ability),
     'gameOver' || 'matchEnded' => (RealmIcons.trophy, 'Result', .result),
     _ => (RealmIcons.receipt, rawKey.isEmpty ? 'Event' : rawKey, .neutral),
   };
