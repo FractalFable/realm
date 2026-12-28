@@ -46,5 +46,24 @@ void registerVaultEndpoints(
       anyone,
       (_, current, body) => vaults.delete(current.details.accountId, body),
       maxBodyBytes: 1024,
+    )
+    ..handleAs(
+      listVersions,
+      anyone,
+      (_, current, body) async =>
+          Ok(await vaults.listVersions(current.details.accountId, body.blobId)),
+      maxBodyBytes: 1024,
+    )
+    ..handleAs(
+      getVersion,
+      anyone,
+      (_, current, body) => vaults.findVersion(current.details.accountId, body),
+      maxBodyBytes: 1024,
+    )
+    ..handleAs(
+      keepVersion,
+      anyone,
+      (_, current, body) => vaults.keepVersion(current.details.accountId, body),
+      maxBodyBytes: 1024,
     );
 }

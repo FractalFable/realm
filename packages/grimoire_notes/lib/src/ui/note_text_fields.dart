@@ -3,6 +3,7 @@ import 'package:grimoire_core/grimoire_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/grimoire_workspace_cubit.dart';
+import 'block_menu.dart';
 
 /// A text of a note that the person can change where it stands.
 ///
@@ -141,6 +142,7 @@ class TextBlockEditor extends StatelessWidget {
     required this.block,
     required this.takesFocus,
     required this.onChanged,
+    required this.moves,
     required this.onDelete,
     super.key,
   });
@@ -153,6 +155,9 @@ class TextBlockEditor extends StatelessWidget {
 
   /// Gets the changed block.
   final ValueChanged<RichTextBlock> onChanged;
+
+  /// Where the block can go.
+  final BlockMoves moves;
 
   /// Takes the block away.
   final VoidCallback onDelete;
@@ -209,31 +214,13 @@ class TextBlockEditor extends StatelessWidget {
             onChanged: (text) => onChanged(_with(text: text)),
           ),
         ),
-        Semantics(
-          identifier: 'grimoire_text_menu_${block.id}',
-          child: RealmMenuButton<RichTextStyle?>(
-            key: ValueKey('grimoire_text_menu_${block.id}'),
-            tooltip: 'Change this part',
-            selected: block.style,
-            options: [
-              for (final MapEntry(key: style, value: name) in _names.entries)
-                RealmOption(
-                  value: style,
-                  identifier: 'grimoire_text_style_${style.name}',
-                  key: ValueKey('grimoire_text_style_${style.name}'),
-                  child: Text(name),
-                ),
-              const RealmOption(
-                value: null,
-                identifier: 'grimoire_text_delete',
-                key: ValueKey('grimoire_text_delete'),
-                icon: Icon(RealmIcons.delete),
-                child: Text('Delete this part'),
-              ),
-            ],
-            onSelected: (style) =>
-                style == null ? onDelete() : onChanged(_with(style: style)),
-          ),
+        BlockMenu(
+          name: 'grimoire_text_menu_${block.id}',
+          moves: moves,
+          onDelete: onDelete,
+          style: block.style,
+          styles: _names,
+          onStyle: (style) => onChanged(_with(style: style)),
         ),
       ],
     );

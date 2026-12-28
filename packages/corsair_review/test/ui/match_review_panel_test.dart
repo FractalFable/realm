@@ -19,6 +19,7 @@ void main() {
     int step = 0,
     bool isCompact = false,
     Error? error,
+    VoidCallback? onPlayFromHere,
     Brightness brightness = .light,
     int color = 0xFF6B2D5C,
   }) async {
@@ -50,6 +51,7 @@ void main() {
                 name: 'Ann',
                 step: step,
                 onSeek: seeks.add,
+                onPlayFromHere: onPlayFromHere,
                 isCompact: isCompact,
               ),
             ),
@@ -106,6 +108,28 @@ void main() {
       await tester.tap(_key('corsair_review_previous'), warnIfMissed: false);
       expect(seeks, [20, 20]);
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final isCompact in const [false, true]) {
+    testWidgets('lets the player go on from here ($isCompact)', (tester) async {
+      var taps = 0;
+      await pumpPanel(
+        tester,
+        moves: moves,
+        step: 10,
+        isCompact: isCompact,
+        onPlayFromHere: () => taps++,
+      );
+      await tester.tap(_key('corsair_review_play_from_here'));
+      expect(taps, 1);
+
+      await pumpPanel(tester, moves: moves, step: 30, isCompact: isCompact);
+      await tester.tap(
+        _key('corsair_review_play_from_here'),
+        warnIfMissed: false,
+      );
+      expect(taps, 1);
     });
   }
 

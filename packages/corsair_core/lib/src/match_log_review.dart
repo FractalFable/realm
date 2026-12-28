@@ -152,16 +152,18 @@ class const MatchLogReview(final CardCatalog catalog) {
   }
 
   /// Whether only Player 1 is a person. Each match against a bot has its
-  /// difficulty, while its mode can be the name of a part of the app.
+  /// difficulty, while its mode can be the name of a part of the app. In a try,
+  /// the person can be either of them.
   static bool _isLocal(MatchRecord log) =>
-      log.difficulty != null || log.mode == _practice;
+      log.mode != MatchRecord.tryMode &&
+      (log.difficulty != null || log.mode == _practice);
 
   /// The mode in which the opponent only passes.
   static const _practice = 'goldfish';
 
   /// Numbers about [logs] in lines: how matches end, and how often Leaders and
   /// cards win. Cards only count where the match still goes the same way. Counts
-  /// each match once, and none where the opponent only passed.
+  /// each match once, and none where the opponent only passed or that was a try.
   List<String> statistics(Iterable<MatchRecord> logs) {
     final ends = <String, int>{};
     final leaders = <String, _Tally>{};
@@ -171,7 +173,7 @@ class const MatchLogReview(final CardCatalog catalog) {
     var (turns, withTurns, unread) = (0, 0, 0);
     final counted = [
       for (final log in logs)
-        if (log.mode != _practice) log,
+        if (log.mode != _practice && log.mode != MatchRecord.tryMode) log,
     ];
     final all = {for (final log in counted) log.id}.length;
     // A match can be in several files, saved before and after its end.

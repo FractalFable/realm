@@ -13,6 +13,7 @@ class NoteList extends StatelessWidget {
     required this.searchController,
     required this.onSearchChanged,
     required this.onSelectNote,
+    required this.onFilterByTag,
     required this.onCreateNote,
     required this.showsTrash,
     required this.onShowTrash,
@@ -30,6 +31,9 @@ class NoteList extends StatelessWidget {
 
   /// Gets the words after every change.
   final ValueChanged<String> onSearchChanged;
+
+  /// Gets the tag that notes need, or an empty text for all notes.
+  final ValueChanged<String> onFilterByTag;
 
   /// Opens a note.
   final ValueChanged<String> onSelectNote;
@@ -57,6 +61,9 @@ class NoteList extends StatelessWidget {
     final titles = {for (final note in state.notes) note.id: note.title};
     final isSearching = state.searchQuery.trim().isNotEmpty;
     final hits = state.searchHits;
+    final filter = state.tagFilter;
+    // The chosen one stays until the note that lost it is saved.
+    final tags = {...state.allTags, if (filter.isNotEmpty) filter};
     return Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
@@ -98,8 +105,35 @@ class NoteList extends StatelessWidget {
             child: const Text('New note'),
           ),
         ),
+        if (tags.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Semantics(
+            identifier: 'grimoire_tag_filter',
+            child: RealmSelect<String>(
+              key: const ValueKey('grimoire_tag_filter'),
+              label: 'Tag',
+              value: filter,
+              options: [
+                const RealmOption(
+                  value: '',
+                  identifier: 'grimoire_tag_filter_all',
+                  key: ValueKey('grimoire_tag_filter_all'),
+                  child: Text('All notes'),
+                ),
+                for (final tag in tags)
+                  RealmOption(
+                    value: tag,
+                    identifier: 'grimoire_tag_filter_$tag',
+                    key: ValueKey('grimoire_tag_filter_$tag'),
+                    child: Text('#$tag'),
+                  ),
+              ],
+              onChanged: onFilterByTag,
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
-        if (isSearching && hits.isNotEmpty)
+        if ((isSearching || filter.isNotEmpty) && hits.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
             child: Semantics(
@@ -136,11 +170,11 @@ class NoteList extends StatelessWidget {
                               ? RealmIcons.shield
                               : RealmIcons.notePencil,
                         ),
-                        title: _title(
+                        title: titleOf(
                           titles[hit.note.id] ?? hit.note.title,
                           hit,
                         ),
-                        subtitle: _subtitle(hit),
+                        subtitle: subtitleOf(hit),
                         onPressed: () => onSelectNote(hit.note.id),
                       ),
                   ],
@@ -162,11 +196,12 @@ class NoteList extends StatelessWidget {
     );
   }
 
-  static Widget _title(String title, NoteSearchHit hit) =>
+  /// The [title] of a note, with the words of the search marked.
+  static Widget titleOf(String title, NoteSearchHit hit) =>
       _MarkedText(title, findSearchTerms(title, hit.matchedTerms));
 
   /// Where the words are, or how the note begins.
-  static Widget? _subtitle(NoteSearchHit hit) {
+  static Widget? subtitleOf(NoteSearchHit hit) {
     if (hit.excerpt case NoteExcerpt(:final text, :final matches)) {
       return _MarkedText(text, matches, maxLines: 2);
     }

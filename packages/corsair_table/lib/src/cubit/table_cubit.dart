@@ -28,6 +28,19 @@ const List<Duration> _reconnectBackoffDelays = [
 // Not `1 << 32`, which is 0 in a browser.
 int newMatchSeed() => 1 + Random().nextInt(0xFFFFFFFF);
 
+/// A replay with what is needed to play on from it.
+typedef _OpenReplay = ({
+  ReplayRecord record,
+  String p1Handle,
+  String p2Handle,
+
+  /// `goldfish` if the opponent only passed, and otherwise `soloBot`.
+  TableMode mode,
+
+  /// How well the bot played, or `null` if it was a person.
+  BotDifficulty? difficulty,
+});
+
 /// Coordinates solo bot, goldfish, online WebSocket, and deterministic replay
 /// match sessions for `GameTableScreen`.
 class TableCubit extends Cubit<TableState> {
@@ -100,6 +113,16 @@ class TableCubit extends Cubit<TableState> {
   Timer? _opponentTimer;
   GameState? _localState;
   GameState? _replayGameState;
+
+  /// The replay that is open, or from which this match goes on.
+  _OpenReplay? _replay;
+
+  /// Where this match goes on from [_replay], and who looked at it then.
+  ({int step, ViewerRole viewer})? _tried;
+
+  /// Where the player sits in a solo or goldfish match.
+  PlayerSeat _localSeat = .p1;
+  ViewerRole get _localViewer => _localSeat == .p1 ? .p1 : .p2;
   DeckList? _localP1Deck;
   DeckList? _localP2Deck;
   int? _localSeed;
@@ -159,8 +182,8 @@ class TableCubit extends Cubit<TableState> {
   }
 
   /// Whether [markMoment] works at this table. The private log of an online match
-  /// is on the server.
-  bool get canMarkMoment => _logger != null;
+  /// is on the server, and that of a try is not kept.
+  bool get canMarkMoment => _logger != null && _tried == null;
 
   /// The moments that the player marked in this match.
   List<MatchMark> get marks => _logger?.marks ?? const [];
@@ -171,7 +194,10 @@ class TableCubit extends Cubit<TableState> {
     final logger = _logger;
     final record = localReplayRecord;
     final table = state;
-    if (logger == null || record == null || table is! TableActive) {
+    if (!canMarkMoment ||
+        logger == null ||
+        record == null ||
+        table is! TableActive) {
       return false;
     }
     // The match can be ahead of what is shown.
@@ -235,12 +261,106 @@ class TableCubit extends Cubit<TableState> {
     }
     final p1Handle = _localP1Handle;
     final p2Handle = _localP2Handle;
+    final isGoldfish = switch (state) {
+      TableActive(:final mode) => mode == .goldfish,
+      _ => false,
+    };
     await loadReplay(
       record: record,
       p1Handle: p1Handle,
       p2Handle: p2Handle,
       viewer: viewer,
       initialStep: initialStep,
+      difficulty: _bot.difficulty,
+      isGoldfish: isGoldfish,
+    );
+  }
+
+  /// Whether [playFromHere] works at the step of the replay that is shown.
+  bool get canPlayFromHere => switch (_replayGameState) {
+    final shown? => _replay != null && !shown.isGameOver,
+    null => false,
+  };
+
+  /// Leaves the replay at the step that is shown, and lets the player at the
+  /// bottom of the table play on from there against the bot.
+  ///
+  /// The decks stay in the order they were in. This is a try: the device keeps
+  /// neither the match nor its log, so it counts nowhere, and an unfinished
+  /// match that the device keeps stays there. See [tryAgain] and
+  /// [backToReplay].
+  void playFromHere() {
+    final shown = state;
+    final replay = _replay;
+    if (shown is TableActive &&
+        shown.mode == .replay &&
+        replay != null &&
+        canPlayFromHere) {
+      _try(
+        replay,
+        step: shown.replayStep ?? 0,
+        viewer: shown.projectedState.viewer,
+      );
+    }
+  }
+
+  /// Begins the try of [playFromHere] again.
+  void tryAgain() {
+    if ((_replay, _tried) case (final replay?, final tried?)) {
+      _try(replay, step: tried.step, viewer: tried.viewer);
+    }
+  }
+
+  /// Goes back from a try to the step of the replay where it began.
+  Future<void> backToReplay() async {
+    if ((_replay, _tried) case (final replay?, final tried?)) {
+      await loadReplay(
+        record: replay.record,
+        p1Handle: replay.p1Handle,
+        p2Handle: replay.p2Handle,
+        viewer: tried.viewer,
+        initialStep: tried.step,
+        difficulty: replay.difficulty,
+        isGoldfish: replay.mode == .goldfish,
+      );
+    }
+  }
+
+  void _try(
+    _OpenReplay replay, {
+    required int step,
+    required ViewerRole viewer,
+  }) {
+    final ReplayRecord(:p1Deck, :p2Deck, :seed, :terms, :actions) =
+        replay.record;
+    final from = replayToStep(_catalog, replay.record, step).valueOrNull;
+    if (from == null || from.isGameOver) {
+      return;
+    }
+    _stopSessionTimers();
+    _clearLocalMatch();
+    _replay = replay;
+    _tried = (step: step, viewer: viewer);
+    _localSeat = viewer.seat ?? .p1;
+    _localActions.addAll(actions.take(step));
+    _bot = SoloBot(_catalog, difficulty: replay.difficulty ?? .planning);
+    var (p1Handle, p2Handle) = (replay.p1Handle, replay.p2Handle);
+    if (replay.difficulty == null) {
+      // The bot takes the place of a person.
+      _localSeat == .p1 ? p2Handle += ' (Bot)' : p1Handle += ' (Bot)';
+    } else if (_localSeat == .p2) {
+      // The player and the bot change places.
+      (p1Handle, p2Handle) = (p2Handle, p1Handle);
+    }
+    _enterLocalMatch(
+      from,
+      mode: replay.mode,
+      p1Deck: p1Deck,
+      p2Deck: p2Deck,
+      seed: seed,
+      p1Handle: p1Handle,
+      p2Handle: p2Handle,
+      terms: terms,
     );
   }
 
@@ -303,7 +423,7 @@ class TableCubit extends Cubit<TableState> {
   }
 
   /// Whether [playAgain] works now: a solo or goldfish match is over, and it was
-  /// a normal one. A mode with matches of its own decides itself what is next.
+  /// a normal one, no try. A mode with matches of its own decides itself what is next.
   bool get canPlayAgain {
     final table = state;
     return table is TableActive &&
@@ -311,6 +431,7 @@ class TableCubit extends Cubit<TableState> {
         table.projectedState.isGameOver &&
         _localP1Deck != null &&
         _localP2Deck != null &&
+        _tried == null &&
         _localTerms == .standard &&
         _localMatches?.slot == null;
   }
@@ -455,12 +576,18 @@ class TableCubit extends Cubit<TableState> {
 
   /// Loads a deterministic [ReplayRecord] at [initialStep] from [viewer]'s
   /// perspective.
+  ///
+  /// For [playFromHere], [difficulty] is that of the bot in this match, or
+  /// `null` if people played it, and [isGoldfish] says that the opponent only
+  /// passed.
   Future<void> loadReplay({
     required ReplayRecord record,
     String p1Handle = 'Player 1',
     String p2Handle = 'Player 2',
     ViewerRole viewer = .spectator,
     int initialStep = 0,
+    BotDifficulty? difficulty,
+    bool isGoldfish = false,
   }) async {
     _stopSessionTimers();
     await _disconnectOnline();
@@ -469,6 +596,13 @@ class TableCubit extends Cubit<TableState> {
     switch (replayToStep(_catalog, record, clamped)) {
       case EngineOk(:final value):
         _replayGameState = value;
+        _replay = (
+          record: record,
+          p1Handle: p1Handle,
+          p2Handle: p2Handle,
+          mode: isGoldfish ? .goldfish : .soloBot,
+          difficulty: difficulty,
+        );
         emit(
           TableActive(
             mode: .replay,
@@ -933,10 +1067,11 @@ class TableCubit extends Cubit<TableState> {
     }
     if (current.mode == .soloBot) {
       _startEmoteCooldown();
-      _showEmote(.p1, emote);
+      final bot = _localSeat.opponent;
+      _showEmote(_localSeat, emote);
       _botEmoteTimer?.cancel();
       if (_botAnswerTo(emote) case final answer?) {
-        _botEmoteTimer = Timer(botEmoteDelay, () => _showEmote(.p2, answer));
+        _botEmoteTimer = Timer(botEmoteDelay, () => _showEmote(bot, answer));
       }
       return;
     }
@@ -1108,10 +1243,12 @@ class TableCubit extends Cubit<TableState> {
     _localState = initial;
     _logger = MatchLogger(
       _catalog,
-      _matchLogs,
+      _tried == null ? _matchLogs : null,
       state: initial,
       record: localReplayRecord!,
-      mode: _localMatches?.slot ?? mode.name,
+      mode: _tried != null
+          ? MatchRecord.tryMode
+          : _localMatches?.slot ?? mode.name,
       difficulty: mode == .soloBot ? _bot.difficulty.name : null,
       p1Handle: p1Handle,
       p2Handle: p2Handle,
@@ -1127,18 +1264,20 @@ class TableCubit extends Cubit<TableState> {
     _showLocalOutcome(
       TableActive(
         mode: mode,
-        projectedState: projectGameState(state, .p1),
+        projectedState: projectGameState(state, _localViewer),
         p1Handle: p1Handle,
         p2Handle: p2Handle,
+        triedFrom: _tried?.step,
       ),
     );
   }
 
-  /// Keeps the local match on the device, or forgets it once it is over.
+  /// Keeps the local match on the device, or forgets it once it is over. A try
+  /// is not kept.
   void _keepLocalMatch(TableMode mode) {
     final store = _localMatches;
     final record = localReplayRecord;
-    if (store == null || record == null) {
+    if (store == null || record == null || _tried != null) {
       return;
     }
     if (_localState?.isGameOver ?? true) {
@@ -1162,7 +1301,7 @@ class TableCubit extends Cubit<TableState> {
       return;
     }
     final result = _orLog(
-      () => _engine.applyAction(local, .p1, action),
+      () => _engine.applyAction(local, _localSeat, action),
       action: action,
     );
     switch (result) {
@@ -1178,7 +1317,11 @@ class TableCubit extends Cubit<TableState> {
         );
       case EngineOk(:final value):
         _localActions.add(
-          ReplayActionEntry(seq: value.sequence, actor: .p1, action: action),
+          ReplayActionEntry(
+            seq: value.sequence,
+            actor: _localSeat,
+            action: action,
+          ),
         );
         _logger?.acted(value);
         final shown = [value];
@@ -1215,7 +1358,7 @@ class TableCubit extends Cubit<TableState> {
         }
         void showStep(TableActive table, GameState step) => emit(
           table.copyWith(
-            projectedState: projectGameState(step, .p1),
+            projectedState: projectGameState(step, _localViewer),
             opponentActing: true,
           ),
         );
@@ -1247,9 +1390,9 @@ class TableCubit extends Cubit<TableState> {
   TableActive? _outcomeOn(TableActive table) {
     final local = _localState;
     if (local == null) return null;
-    final options = _engine.legalActions(local, .p1);
+    final options = _engine.legalActions(local, _localSeat);
     return table.copyWith(
-      projectedState: projectGameState(local, .p1),
+      projectedState: projectGameState(local, _localViewer),
       opponentActing: false,
       legalHints: TableLegalHints.fromLegalActions(options),
       errorBanner: options.isEmpty && !local.isGameOver
@@ -1269,17 +1412,18 @@ class TableCubit extends Cubit<TableState> {
     TableMode mode, {
     void Function(GameAction action, GameState state)? onStep,
   }) {
+    final seat = _localSeat.opponent;
     var current = initial;
     for (var step = 0; step < _maxBotStepsPerTurn; step++) {
       if (current.isGameOver) {
         break;
       }
-      final legal = _engine.legalActions(current, .p2);
+      final legal = _engine.legalActions(current, seat);
       if (legal.isEmpty) {
         break;
       }
       final planned = mode == .soloBot
-          ? _orLog(() => _bot.decide(current, .p2))
+          ? _orLog(() => _bot.decide(current, seat))
           : null;
       final action = switch (mode) {
         .soloBot => planned?.action,
@@ -1290,7 +1434,7 @@ class TableCubit extends Cubit<TableState> {
         break;
       }
       final applied = _orLog(
-        () => _engine.applyAction(current, .p2, action),
+        () => _engine.applyAction(current, seat, action),
         action: action,
       );
       switch (applied) {
@@ -1298,7 +1442,7 @@ class TableCubit extends Cubit<TableState> {
           return current;
         case EngineOk(:final value):
           _localActions.add(
-            ReplayActionEntry(seq: value.sequence, actor: .p2, action: action),
+            ReplayActionEntry(seq: value.sequence, actor: seat, action: action),
           );
           _logger?.acted(
             value,
@@ -1540,6 +1684,9 @@ class TableCubit extends Cubit<TableState> {
     _localState = null;
     _logger = null;
     _replayGameState = null;
+    _replay = null;
+    _tried = null;
+    _localSeat = .p1;
     _localP1Deck = null;
     _localP2Deck = null;
     _localSeed = null;

@@ -114,6 +114,53 @@ void main() {
     );
   });
 
+  for (final (size, brightness, seed) in const [
+    (Size(1280, 800), Brightness.light, 0xFF6B2D5C),
+    (Size(390, 844), Brightness.dark, 0xFF0B6E4F),
+  ]) {
+    testWidgets('a try leads back to its replay ($size)', (tester) async {
+      final cubit = TableCubit(catalog: catalog);
+      addTearDown(cubit.close);
+      await cubit.startSoloBot(playerDeck: redDeck, botDeck: blueDeck);
+      await finishSetupToMain(cubit);
+      final step = cubit.localReplayRecord!.actions.length;
+      await cubit.concede();
+      await cubit.openLocalReplay(initialStep: step);
+      cubit.playFromHere();
+      await pumpTable(
+        tester,
+        cubit,
+        size: size,
+        brightness: brightness,
+        seed: seed,
+      );
+      TableActive table() => cubit.state as TableActive;
+
+      await tester.tap(find.byTooltip('Back to Review'));
+      await tester.pumpAndSettle();
+      expect(table().replayStep, step);
+      expect(find.byTooltip('Back to Review'), findsNothing);
+
+      cubit.playFromHere();
+      await cubit.concede();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Try over'), findsOneWidget);
+      expect(_key('corsair_watch_local_replay'), findsNothing);
+      await tester.tap(_key('corsair_try_again'));
+      await tester.pumpAndSettle();
+      expect(table().isPlaying, isTrue);
+      expect(table().triedFrom, step);
+
+      await cubit.concede();
+      await tester.pumpAndSettle();
+      await tester.tap(_key('corsair_back_to_review'));
+      await tester.pumpAndSettle();
+      expect(table().mode, TableMode.replay);
+      expect(table().replayStep, step);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   group('replay auto-play timer', () {
     test('advances at 1x and 2x and stops at end of replay', () async {
       final recorder = TableCubit(catalog: catalog);

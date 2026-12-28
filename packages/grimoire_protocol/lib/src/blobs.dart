@@ -106,6 +106,10 @@ const listBlobs = Endpoint<ListBlobsRequest, BlobPageDto>.post(
 /// Anything else that does not follow the stored revision is a conflict, and a
 /// note that was deleted is not found, whatever the revision: it never comes
 /// back.
+///
+/// The revision before stays as an earlier version if none was kept in the ten
+/// minutes before it, if it is ten minutes old, or if the new text is much
+/// shorter.
 const saveBlob = Endpoint<EncryptedBlobEnvelope, EncryptedBlobEnvelope>.post(
   '/api/v1/grimoire/blobs/save',
   decodeRequest: decodeBlob,
@@ -114,8 +118,8 @@ const saveBlob = Endpoint<EncryptedBlobEnvelope, EncryptedBlobEnvelope>.post(
   encodeResponse: _encodeBlob,
 );
 
-/// `POST /api/v1/grimoire/blobs/delete`: deletes a note for good. Also fine if
-/// it is gone already.
+/// `POST /api/v1/grimoire/blobs/delete`: deletes a note for good, with its
+/// earlier versions. Also fine if it is gone already.
 const deleteBlob = Endpoint<DeleteBlobRequest, EmptyPayload>.post(
   '/api/v1/grimoire/blobs/delete',
   decodeRequest: DeleteBlobRequest.fromJson,

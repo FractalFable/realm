@@ -433,35 +433,55 @@ _Status _gameOverStatus(
   final cubit = context.read<TableCubit>();
   return _Status(
     key: const ValueKey('corsair_game_over_banner'),
-    title: '$winner ($reason)',
+    title: active.isTry ? 'Try over. $winner ($reason)' : '$winner ($reason)',
     tone: .over,
     buttons: [
-      if (_hasLocalReplay(active, cubit))
+      if (active.isTry) ...[
         Semantics(
-          identifier: 'corsair_watch_local_replay',
+          identifier: 'corsair_try_again',
           child: RealmButton.outline(
-            key: const ValueKey('corsair_watch_local_replay'),
-            onPressed: () {
-              RealmToasts.of(context).clear();
-              unawaited(cubit.openLocalReplay());
-            },
-            icon: const Icon(RealmIcons.eye),
-            child: const Text('Review Match'),
-          ),
-        ),
-      if (cubit.canPlayAgain)
-        Semantics(
-          identifier: 'corsair_play_again',
-          child: RealmButton(
-            key: const ValueKey('corsair_play_again'),
-            onPressed: () {
-              RealmToasts.of(context).clear();
-              unawaited(cubit.playAgain());
-            },
+            key: const ValueKey('corsair_try_again'),
+            onPressed: cubit.tryAgain,
             icon: const Icon(RealmIcons.arrowCounterClockwise),
-            child: const Text('Play Again'),
+            child: const Text('Try Again'),
           ),
         ),
+        Semantics(
+          identifier: 'corsair_back_to_review',
+          child: RealmButton(
+            key: const ValueKey('corsair_back_to_review'),
+            onPressed: () => unawaited(cubit.backToReplay()),
+            child: const Text('Back to Review'),
+          ),
+        ),
+      ] else ...[
+        if (_hasLocalReplay(active, cubit))
+          Semantics(
+            identifier: 'corsair_watch_local_replay',
+            child: RealmButton.outline(
+              key: const ValueKey('corsair_watch_local_replay'),
+              onPressed: () {
+                RealmToasts.of(context).clear();
+                unawaited(cubit.openLocalReplay());
+              },
+              icon: const Icon(RealmIcons.eye),
+              child: const Text('Review Match'),
+            ),
+          ),
+        if (cubit.canPlayAgain)
+          Semantics(
+            identifier: 'corsair_play_again',
+            child: RealmButton(
+              key: const ValueKey('corsair_play_again'),
+              onPressed: () {
+                RealmToasts.of(context).clear();
+                unawaited(cubit.playAgain());
+              },
+              icon: const Icon(RealmIcons.arrowCounterClockwise),
+              child: const Text('Play Again'),
+            ),
+          ),
+      ],
     ],
   );
 }
@@ -843,17 +863,27 @@ class const _TableIcons({
   }
 }
 
-Widget? _backButton(VoidCallback? onBack) => onBack == null
-    ? null
-    : Semantics(
-        identifier: 'corsair_back',
-        child: RealmIconButton(
-          key: const ValueKey('corsair_back'),
-          tooltip: 'Back',
-          icon: const Icon(RealmIcons.arrowLeft),
-          onPressed: onBack,
-        ),
-      );
+/// Leaves the table, or goes from a try back to the replay it came from.
+Widget? _backButton(
+  BuildContext context,
+  TableActive active,
+  VoidCallback? onLeave,
+) {
+  final onBack = active.isTry
+      ? () => unawaited(context.read<TableCubit>().backToReplay())
+      : onLeave;
+  return onBack == null
+      ? null
+      : Semantics(
+          identifier: 'corsair_back',
+          child: RealmIconButton(
+            key: const ValueKey('corsair_back'),
+            tooltip: active.isTry ? 'Back to Review' : 'Back',
+            icon: const Icon(RealmIcons.arrowLeft),
+            onPressed: onBack,
+          ),
+        );
+}
 
 /// Says that the opponent is gone, and for how long they may be.
 Widget? _offlineChip(
@@ -1132,7 +1162,7 @@ class const _TopBar({
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(
           children: [
-            ?_backButton(onBack),
+            ?_backButton(context, active, onBack),
             Expanded(
               child: Column(
                 mainAxisAlignment: .center,
@@ -1480,7 +1510,7 @@ class const _SideRail({
           children: [
             Row(
               children: [
-                ?_backButton(onBack),
+                ?_backButton(context, active, onBack),
                 const Spacer(),
                 ...icons.build(context),
               ],
