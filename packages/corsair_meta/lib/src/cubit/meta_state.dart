@@ -67,6 +67,10 @@ class const DeckImprovement({
 
   /// How exact the difference is, with 95% confidence.
   required final double margin,
+
+  /// Whether the opponents had to play worse than the deck, because it had next
+  /// to no chance otherwise. Its win rates are too high then.
+  final bool isAgainstWeakPlayers = false,
   final ImprovementSaving saving = .notYet,
 }) {
   bool get isBetter => !identical(before, after);
@@ -78,6 +82,7 @@ class const DeckImprovement({
     winRateBefore: winRateBefore,
     winRateAfter: winRateAfter,
     margin: margin,
+    isAgainstWeakPlayers: isAgainstWeakPlayers,
     saving: saving,
   );
 }

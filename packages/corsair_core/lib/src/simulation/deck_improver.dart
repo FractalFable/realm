@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:meta/meta.dart';
 
 import '../card_catalog.dart';
+import '../card_fit.dart';
 import '../deck.dart';
+import '../planning_bot.dart';
 import '../rng.dart';
 import '../solo_bot.dart';
 import 'match_simulation.dart';
@@ -33,9 +35,13 @@ class const ImproverEffort({
     (pairsPerSwap, 0),
   ];
 
-  /// Most matches that one improvement can take. Nearly all of them do.
+  /// Pairs of matches that show how strong the opponents may be.
+  int get _trialPairs => math.min(12, pairsPerSwap);
+
+  /// Most matches that one improvement can take. Most of them take nearly as
+  /// many, and only weak decks need them all.
   int get maxGames {
-    var pairs = finalPairs * 2;
+    var pairs = finalPairs * 4 + _trialPairs * BotDifficulty.values.length;
     var played = 0;
     var competing = swapsPerRound;
     for (final (target, survivors) in stages) {
@@ -47,6 +53,50 @@ class const ImproverEffort({
   }
 }
 
+/// What the player wants of an improved deck, even if it costs wins. Cards are
+/// named by their base IDs, so that every printing counts.
+@immutable
+class DeckWishes {
+  DeckWishes({
+    Map<String, int> keep = const {},
+    Set<String> avoid = const {},
+    this.maxChanges,
+  }) : keep = Map.unmodifiable({
+         for (final MapEntry(:key, :value) in keep.entries)
+           normalizeBaseCardId(key): value,
+       }),
+       avoid = Set.unmodifiable(avoid.map(normalizeBaseCardId)) {
+    for (final copies in [...keep.values, ?maxChanges]) {
+      if (copies < 0) {
+        throw ArgumentError.value(copies, 'wishes', 'Must not be negative.');
+      }
+    }
+  }
+
+  /// Cards that make the deck what it is, and how many copies have to stay. If
+  /// the deck has fewer, all of them stay.
+  final Map<String, int> keep;
+
+  /// Cards that must not come into the deck. Copies that it has already may
+  /// stay or go.
+  final Set<String> avoid;
+
+  /// How many cards may be others than at the start, or `null` for any number.
+  final int? maxChanges;
+}
+
+/// One change that a [DeckImprover] adopted.
+@immutable
+class const DeckSwap({
+  /// Copies of each card that came in (positive) or left (negative), by its base
+  /// ID.
+  required final Map<String, int> changes,
+
+  /// How much more the deck won with it, from 0 to 1, in the matches that chose
+  /// it. As the best of several, it looks a little better than it is.
+  required final double gain,
+});
+
 /// Where a [DeckImprover] stands.
 @immutable
 sealed class const ImproverProgress({
@@ -55,12 +105,17 @@ sealed class const ImproverProgress({
 
   /// Matches played so far.
   required final int gamesPlayed,
+
+  /// The changes from the first deck to the best one, in the order in which
+  /// they were found. A later one can take back a part of an earlier one.
+  required final List<DeckSwap> swaps,
 });
 
 /// The deck tries card swaps.
 final class const ImproverSearching({
   required super.deck,
   required super.gamesPlayed,
+  required super.swaps,
 
   /// Round of the search, from 1.
   required final int round,
@@ -70,6 +125,7 @@ final class const ImproverSearching({
 final class const ImproverChecking({
   required super.deck,
   required super.gamesPlayed,
+  required super.swaps,
 }) extends ImproverProgress;
 
 /// The search is over. If the final check could not confirm that the changes
@@ -77,6 +133,7 @@ final class const ImproverChecking({
 final class const ImproverDone({
   required super.deck,
   required super.gamesPlayed,
+  required super.swaps,
 
   /// Win rate of the first deck against the meta, in the final check.
   required final double before,
@@ -84,8 +141,22 @@ final class const ImproverDone({
   /// Win rate of [deck] against the meta, in the final check.
   required final double after,
 
+  /// How well the opponents of the final check were played. Usually that is as
+  /// well as the deck itself, and only for a deck that has next to no chance
+  /// then, it is less. Its win rates are too high in that case, and only the
+  /// [gain] means something.
+  required final BotDifficulty opponents,
+
   /// The real gain is within this distance of [gain] with 95% confidence.
   required final double gainMargin,
+
+  /// How the first deck did against each deck of the meta in the final check,
+  /// in the order of the meta. The matches of all of them together are about
+  /// [before].
+  required final List<MatchupRecord> matchupsBefore,
+
+  /// Like [matchupsBefore], for [deck].
+  required final List<MatchupRecord> matchupsAfter,
 }) extends ImproverProgress {
   double get gain => after - before;
 }
@@ -95,7 +166,15 @@ final class const ImproverDone({
 /// The Leader stays, so the deck keeps its colors. Each round tries several
 /// swaps in the same matches as the current deck, drops the weak ones early, and
 /// adopts the best one only if its lead is too large to be luck. What a swap
-/// shows about its two cards decides which swaps come next.
+/// shows about its cards decides which swaps come next. The first ones are
+/// guesses from what is printed on the cards, see [CardFit].
+///
+/// A deck that loses nearly every match shows no difference between two cards.
+/// So its opponents play worse than it does at first, and better as soon as it
+/// can keep up.
+///
+/// Its [wishes] hold in every round, so a deck with an unusual idea gets better
+/// at that idea instead of turning into another deck.
 class DeckImprover {
   /// Throws [ArgumentError] if a deck of [meta] is not legal.
   DeckImprover({
@@ -104,8 +183,11 @@ class DeckImprover {
     this.format,
     this.effort = const ImproverEffort(),
     this.difficulty = .tactical,
+    this.thinking = const PlanningEffort(),
     this.seed = 1,
-  }) : meta = List.unmodifiable(meta) {
+    DeckWishes? wishes,
+  }) : wishes = wishes ?? DeckWishes(),
+       meta = List.unmodifiable(meta) {
     checkMetaDecks(meta, catalog, format: format);
   }
 
@@ -114,6 +196,10 @@ class DeckImprover {
   final GameFormat? format;
   final ImproverEffort effort;
   final BotDifficulty difficulty;
+
+  /// How long the bots think at [BotDifficulty.planning].
+  final PlanningEffort thinking;
+  final DeckWishes wishes;
   final int seed;
 
   /// Improves [start], with news after every pair of matches. The last item is
@@ -127,15 +213,22 @@ class DeckImprover {
       math.max(effort.pairsPerSwap, effort.finalPairs),
     );
     final pool = _pool(start);
-    final values = _CardValues(simulationSeed(seed, 0));
-    var best = start.expandMainDeck();
+    final values = _CardValues(simulationSeed(seed, 0), _hunches(start, pool));
+    final original = start.expandMainDeck();
+    var best = original;
+    final swaps = <DeckSwap>[];
     var games = 0;
 
     final matches = player ?? LocalPairPlayer(catalog);
 
     // Lets each of [trials] play up to [count] pairs, those of all trials side
     // by side, with news after each.
-    Stream<void> play(List<_Trial> trials, int count, int seed) async* {
+    Stream<void> play(
+      List<_Trial> trials,
+      int count,
+      int seed, {
+      BotDifficulty? against,
+    }) async* {
       final places = [
         for (final trial in trials)
           for (var pair = trial.scores.length; pair < count; pair++)
@@ -143,70 +236,183 @@ class DeckImprover {
       ];
       for (final trial in trials) {
         final missing = math.max(0, count - trial.scores.length);
+        trial.records.addAll(List.filled(missing, const MatchupRecord()));
         trial.scores.addAll(List.filled(missing, 0));
       }
       final pairs = [
         for (final (trial, pair) in places)
           MatchPair(
             deck: _deck(start, trial.cards),
-            opponent: opponents[pair],
+            opponent: meta[opponents[pair]].deck,
             seed: simulationSeed(seed, pair),
             difficulty: difficulty,
+            opponentDifficulty: against,
+            effort: thinking,
           ),
       ];
       await for (final (i, record) in matches.play(pairs)) {
         final (trial, pair) = places[i];
+        trial.records[pair] = record;
         trial.scores[pair] = record.winRate;
         games += 2;
         yield null;
       }
     }
 
+    var level = difficulty;
+    // Lower levels for as long as the deck has too few chances.
+    while (level.index > 0) {
+      final trial = _Trial(best);
+      final trialSeed = simulationSeed(seed, effort.rounds + 3 + level.index);
+      final pairs = effort._trialPairs;
+      await for (final _ in play([trial], pairs, trialSeed, against: level)) {
+        yield ImproverSearching(
+          deck: _grouped(start, best),
+          gamesPlayed: games,
+          swaps: const [],
+          round: 1,
+        );
+      }
+      if (trial.average >= _tooWeak) {
+        break;
+      }
+      level = BotDifficulty.values[level.index - 1];
+    }
+
     for (var round = 1; round <= effort.rounds; round++) {
       // New matches each round, so that the deck can't adapt to old ones.
       final roundSeed = simulationSeed(seed, round);
       final current = _Trial(best);
-      var trials = _propose(best, pool, values);
+      var trials = _propose(original, best, pool, values);
       if (trials.isEmpty) {
-        break;
+        continue;
       }
       for (final (pairs, survivors) in effort.stages) {
-        await for (final _ in play([current, ...trials], pairs, roundSeed)) {
+        await for (final _ in play(
+          [current, ...trials],
+          pairs,
+          roundSeed,
+          against: level,
+        )) {
           yield ImproverSearching(
             deck: _grouped(start, best),
             gamesPlayed: games,
+            swaps: List.unmodifiable(swaps),
             round: round,
           );
         }
         trials.sort((a, b) => b.lead(current).compareTo(a.lead(current)));
         if (survivors == 0 && trials.first.leads(current)) {
-          best = trials.first.cards;
+          final winner = trials.first;
+          best = winner.cards;
+          swaps.add(
+            DeckSwap(
+              changes: Map.unmodifiable(winner.changes),
+              gain: winner.lead(current),
+            ),
+          );
         }
         trials.skip(survivors).forEach((t) => values.learn(t, current));
         trials = trials.take(survivors).toList();
+      }
+      if (current.average > _strongEnough && level != difficulty) {
+        level = BotDifficulty.values[level.index + 1];
+      } else if (current.average < _tooWeak && level.index > 0) {
+        level = BotDifficulty.values[level.index - 1];
       }
     }
 
     // The search picked its winners, so its own numbers flatter them. Only
     // matches that it has never seen show what the changes are worth.
-    final checkSeed = simulationSeed(seed, effort.rounds + 1);
-    final first = _Trial(start.expandMainDeck());
-    final last = _Trial(best);
-    await for (final _ in play([first, last], effort.finalPairs, checkSeed)) {
-      yield ImproverChecking(deck: _grouped(start, best), gamesPlayed: games);
+    Stream<ImproverProgress> check(
+      _Trial first,
+      _Trial last,
+      BotDifficulty against,
+    ) async* {
+      final checkSeed = simulationSeed(
+        seed,
+        effort.rounds + (against == difficulty ? 1 : 2),
+      );
+      final pairs = effort.finalPairs;
+      await for (final _ in play(
+        [first, last],
+        pairs,
+        checkSeed,
+        against: against,
+      )) {
+        yield ImproverChecking(
+          deck: _grouped(start, best),
+          gamesPlayed: games,
+          swaps: List.unmodifiable(swaps),
+        );
+      }
+    }
+
+    var opponentsPlay = difficulty;
+    var first = _Trial(original);
+    var last = _Trial(best);
+    yield* check(first, last, difficulty);
+    if (level != difficulty &&
+        !last.leads(first) &&
+        !first.leads(last) &&
+        last.average < _tooWeak) {
+      // Strong opponents beat both decks. Weaker ones may show a difference,
+      // and if they don't, the first check says more.
+      final weakFirst = _Trial(original);
+      final weakLast = _Trial(best);
+      yield* check(weakFirst, weakLast, level);
+      if (weakLast.leads(weakFirst)) {
+        (first, last, opponentsPlay) = (weakFirst, weakLast, level);
+      }
     }
     final better = last.leads(first);
     yield ImproverDone(
       deck: better ? _grouped(start, best) : start,
       gamesPlayed: games,
+      swaps: better ? List.unmodifiable(swaps) : const [],
       before: first.average,
       after: better ? last.average : first.average,
+      opponents: opponentsPlay,
       gainMargin: better ? 1.96 * last.leadError(first) : 0,
+      matchupsBefore: _byOpponent(first, opponents),
+      matchupsAfter: _byOpponent(better ? last : first, opponents),
     );
   }
 
-  /// Opponents of the first [count] pairs, mixed evenly by their weight.
-  List<DeckList> _opponents(int count) {
+  /// A deck that wins less than this needs weaker opponents to learn anything,
+  /// and one that wins more than the other can take stronger ones.
+  static const _tooWeak = 0.2;
+  static const _strongEnough = 0.7;
+
+  /// The matches of [trial] against each deck of the meta.
+  List<MatchupRecord> _byOpponent(_Trial trial, List<int> opponents) {
+    final records = List.filled(meta.length, const MatchupRecord());
+    for (final (pair, record) in trial.records.indexed) {
+      records[opponents[pair]] = records[opponents[pair]].plus(record);
+    }
+    return List.unmodifiable(records);
+  }
+
+  /// What one copy of each card of [pool] may add, before any match.
+  Map<String, double> _hunches(DeckList start, Map<String, String> pool) {
+    // Without wishes, the whole deck is the idea.
+    final kept = start.mainDeck.where(
+      (entry) =>
+          wishes.keep.isEmpty || wishes.keep.containsKey(_base(entry.cardId)),
+    );
+    final fit = CardFit([
+      catalog.require(start.leaderId),
+      for (final entry in kept) catalog.require(entry.cardId),
+    ]);
+    return {
+      for (final MapEntry(key: base, value: id) in pool.entries)
+        base: _CardValues.hunch * fit.of(catalog.require(id)),
+    };
+  }
+
+  /// Opponents of the first [count] pairs, mixed evenly by their weight, as
+  /// positions in [meta].
+  List<int> _opponents(int count) {
     final total = meta.fold(0, (sum, d) => sum + d.weight);
     final credit = List.filled(meta.length, 0);
     return List.generate(count, (_) {
@@ -218,12 +424,12 @@ class DeckImprover {
         }
       }
       credit[next] -= total;
-      return meta[next].deck;
+      return next;
     });
   }
 
   /// Cards that [deck] may hold: one printing for each base ID, the deck's own
-  /// if it has one.
+  /// if it has one. New ones are only cards that the engine can play as printed.
   Map<String, String> _pool(DeckList deck) {
     final leader = catalog.require(deck.leaderId);
     final pool = {
@@ -233,6 +439,8 @@ class DeckImprover {
     for (final card in catalog.manifest.cards) {
       final pack = catalog.packIdFor(card.id);
       if (card.type != .leader &&
+          !card.isUnscripted &&
+          !wishes.avoid.contains(card.baseCardId) &&
           catalog.allowsInDeck(card, leader) &&
           (format == null ||
               format!.packIds.isEmpty ||
@@ -248,59 +456,112 @@ class DeckImprover {
 
   /// Different swaps for the deck [cards], those that look best first.
   List<_Trial> _propose(
+    List<String> original,
     List<String> cards,
     Map<String, String> pool,
     _CardValues values,
   ) {
-    final copies = <String, int>{};
-    for (final card in cards) {
-      copies.update(_base(card), (n) => n + 1, ifAbsent: () => 1);
-    }
-    int room(String base) =>
-        catalog.maxCopiesFor(base, format: format) - (copies[base] ?? 0);
-
-    final trials = <(String, String, int), _Trial>{};
+    final trials = <String, _Trial>{};
     for (
       var tries = 0;
       tries < effort.swapsPerRound * 5 && trials.length < effort.swapsPerRound;
       tries++
     ) {
-      // A guess for every card, wide for cards that are little known, so that
-      // the search tries those too.
-      final guess = {for (final base in pool.keys) base: values.guess(base)};
+      final swapped = _swapped(original, cards, pool, values);
+      final changes = _changesOf(cards, swapped);
+      if (changes.isNotEmpty) {
+        trials.putIfAbsent(
+          (swapped.map(_base).toList()..sort()).join(' '),
+          () => _Trial(swapped, changes: changes),
+        );
+      }
+    }
+    return trials.values.toList();
+  }
+
+  /// [cards] with one to [_mostSwaps] kinds of cards replaced. Several at once
+  /// make a difference that shows in few matches, and tell about more cards.
+  List<String> _swapped(
+    List<String> original,
+    List<String> cards,
+    Map<String, String> pool,
+    _CardValues values,
+  ) {
+    // A guess for every card, wide for cards that are little known, so that the
+    // search tries those too.
+    final guess = {for (final base in pool.keys) base: values.guess(base)};
+    final before = <String, int>{};
+    for (final card in original) {
+      before.update(_base(card), (n) => n + 1, ifAbsent: () => 1);
+    }
+    var result = cards;
+    for (var left = values.random(_mostSwaps) + 1; left > 0; left--) {
+      final copies = <String, int>{};
+      for (final card in result) {
+        copies.update(_base(card), (n) => n + 1, ifAbsent: () => 1);
+      }
+      int room(String base) => wishes.avoid.contains(base)
+          ? 0
+          : catalog.maxCopiesFor(base, format: format) - (copies[base] ?? 0);
+      // Close to the limit, mostly cards that are new already can go again.
+      final changesLeft =
+          (wishes.maxChanges ?? result.length) - _changes(original, result);
+      int spare(String base) {
+        final held = copies[base] ?? 0;
+        final isNew = math.max(0, held - (before[base] ?? 0));
+        final free = held - (wishes.keep[base] ?? 0);
+        return math.max(0, math.min(free, isNew + changesLeft));
+      }
+
       String? out;
       String? into;
       for (final MapEntry(key: base, :value) in guess.entries) {
-        if (copies.containsKey(base) && (out == null || value < guess[out]!)) {
+        if (spare(base) > 0 && (out == null || value < guess[out]!)) {
           out = base;
         }
         if (room(base) > 0 && (into == null || value > guess[into]!)) {
           into = base;
         }
       }
-      if (out == null || into == null || out == into) {
-        continue;
+      if (out == null || into == null || guess[into]! <= guess[out]!) {
+        break;
       }
-      final (removed, added) = (out, into);
-      final count = [
+      final next = List.of(result);
+      // The new cards take the places of the old ones, so that both decks draw
+      // the same cards otherwise and the comparison is sharp.
+      var count = [
         values.random(4) + 1,
-        copies[removed]!,
-        room(added),
+        spare(out),
+        room(into),
       ].reduce(math.min);
-      trials.putIfAbsent((removed, added, count), () {
-        final swapped = List.of(cards);
-        // The new cards take the places of the old ones, so that both decks
-        // draw the same cards otherwise and the comparison is sharp.
-        for (var i = 0, left = count; left > 0; i++) {
-          if (_base(swapped[i]) == removed) {
-            swapped[i] = pool[added]!;
-            left--;
-          }
+      for (var i = 0; count > 0; i++) {
+        if (_base(next[i]) == out) {
+          next[i] = pool[into]!;
+          count--;
         }
-        return _Trial(swapped, removed: removed, added: added, count: count);
-      });
+      }
+      result = next;
     }
-    return trials.values.toList();
+    return result;
+  }
+
+  static const _mostSwaps = 4;
+
+  /// Copies of each card, by its base ID, that [after] has more or fewer.
+  Map<String, int> _changesOf(List<String> before, List<String> after) {
+    final changes = <String, int>{};
+    for (final (cards, sign) in [(before, -1), (after, 1)]) {
+      for (final card in cards) {
+        changes.update(_base(card), (n) => n + sign, ifAbsent: () => sign);
+      }
+    }
+    return changes..removeWhere((_, n) => n == 0);
+  }
+
+  /// How many cards of [cards] are not in [original].
+  int _changes(List<String> original, List<String> cards) {
+    final left = original.map(_base).toList();
+    return cards.where((card) => !left.remove(_base(card))).length;
   }
 
   DeckList _deck(DeckList start, List<String> cards) => DeckList(
@@ -343,12 +604,15 @@ Map<String, int> deckDifference(DeckList before, DeckList after) {
 
 /// A deck that plays the matches of a round, and its score in each pair.
 class _Trial {
-  _Trial(this.cards, {this.removed = '', this.added = '', this.count = 0});
+  _Trial(this.cards, {this.changes = const {}});
 
   final List<String> cards;
-  final String removed;
-  final String added;
-  final int count;
+
+  /// Copies of each card more or fewer than in the deck of the round.
+  final Map<String, int> changes;
+
+  /// Result of each pair, and the share of it that was won.
+  final List<MatchupRecord> records = [];
   final List<double> scores = [];
 
   double get average => scores.isEmpty
@@ -387,11 +651,18 @@ class _Trial {
 /// What the search has learned about each card: how much one copy adds to the
 /// win rate compared to an average card, and how sure that is.
 class _CardValues {
-  _CardValues(int seed) : _rng = SeededRng(seed);
+  _CardValues(int seed, this._hunches) : _rng = SeededRng(seed);
+
+  /// What the best fitting card may add to the win rate, compared to one that
+  /// has nothing to do with the rest.
+  static const hunch = 0.02;
+
+  final Map<String, double> _hunches;
 
   /// Before any match, one copy is worth about 2 points of win rate more or
   /// less than another.
-  static const _unknown = (mean: 0.0, variance: 0.0004);
+  ({double mean, double variance}) _known(String card) =>
+      _values[card] ?? (mean: _hunches[card] ?? 0, variance: 0.0004);
 
   final Map<String, ({double mean, double variance})> _values = {};
   SeededRng _rng;
@@ -404,7 +675,7 @@ class _CardValues {
 
   /// A random value for [card] that fits what is known about it.
   double guess(String card) {
-    final (:mean, :variance) = _values[card] ?? _unknown;
+    final (:mean, :variance) = _known(card);
     // Twelve uniform numbers add up to a normal one, without functions whose
     // last digit differs between platforms.
     var normal = -6.0;
@@ -416,24 +687,25 @@ class _CardValues {
 
   /// Learns from the lead of [trial] over the deck that it changed.
   void learn(_Trial trial, _Trial current) {
-    final added = _values[trial.added] ?? _unknown;
-    final removed = _values[trial.removed] ?? _unknown;
-    final n = trial.count;
+    final known = {for (final card in trial.changes.keys) card: _known(card)};
     // A few equal results in a row don't make a small sample certain.
     final noise = math.max(
       trial.leadError(current) * trial.leadError(current),
       0.05 / trial.scores.length,
     );
-    final spread = n * n * (added.variance + removed.variance) + noise;
-    final surprise = trial.lead(current) - n * (added.mean - removed.mean);
-    ({double mean, double variance}) update(
-      ({double mean, double variance}) old,
-      int sign,
-    ) => (
-      mean: old.mean + sign * n * old.variance / spread * surprise,
-      variance: old.variance * (1 - n * n * old.variance / spread),
-    );
-    _values[trial.added] = update(added, 1);
-    _values[trial.removed] = update(removed, -1);
+    var expected = 0.0;
+    var spread = noise;
+    for (final MapEntry(key: card, value: n) in trial.changes.entries) {
+      expected += n * known[card]!.mean;
+      spread += n * n * known[card]!.variance;
+    }
+    final surprise = trial.lead(current) - expected;
+    for (final MapEntry(key: card, value: n) in trial.changes.entries) {
+      final (:mean, :variance) = known[card]!;
+      _values[card] = (
+        mean: mean + n * variance / spread * surprise,
+        variance: variance * (1 - n * n * variance / spread),
+      );
+    }
   }
 }

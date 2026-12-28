@@ -283,6 +283,7 @@ class MetaCubit extends Cubit<MetaState> {
       winRateBefore: done.before,
       winRateAfter: done.after,
       margin: done.gainMargin,
+      isAgainstWeakPlayers: done.opponents != BotDifficulty.tactical,
     );
   }
 

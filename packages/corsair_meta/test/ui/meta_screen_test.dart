@@ -326,6 +326,24 @@ void main() {
     expect(key('corsair_meta_save_blue'), findsNothing);
   });
 
+  testWidgets('says when a deck only had a chance against weak players', (
+    tester,
+  ) async {
+    await pump(tester, full);
+    expect(find.textContaining('only the difference counts'), findsNothing);
+    final weak = DeckImprovement(
+      id: 'tides',
+      before: before,
+      after: after,
+      winRateBefore: 0.34,
+      winRateAfter: 0.63,
+      margin: 0.045,
+      isAgainstWeakPlayers: true,
+    ).withSaving(.failed);
+    await pump(tester, full.copyWith(improvements: [weak]));
+    expect(find.textContaining('only the difference counts'), findsOne);
+  });
+
   testWidgets('copies the changes of a deck as lines', (tester) async {
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

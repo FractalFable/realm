@@ -34,6 +34,39 @@ void main() {
     expect(base.toJson(), isNot(contains('results')));
   });
 
+  test('simulated matchups show how far to trust the bot', () {
+    final plain = RealResults.fromJson(
+      resultsOf([
+        ['A-001', 'B-001', 60, 100],
+        ['C-001', 'A-001', 40, 300],
+        ['B-001', 'C-001', 50, 50],
+      ]),
+    );
+    expect(plain.simulationError, isNull);
+    expect(plain.evenError, isNull);
+    expect(plain.botAdvantage('A-001'), isNull);
+    expect(plain.toJson(), isNot(contains('simulated')));
+
+    final results = RealResults.fromJson({
+      ...plain.toJson(),
+      'simulated': [
+        // The other way around than the real one.
+        ['B-001', 'A-001', 70, 60],
+        ['A-001', 'C-001', 40, 60],
+        ['A-001', 'D-001', 1, 60],
+      ],
+    });
+    // 30 instead of 60, and 40 instead of 60.
+    expect(results.simulationError, closeTo(.25, 1e-9));
+    expect(results.evenError, closeTo(.1, 1e-9));
+    expect(results.botAdvantage('A-001_p1'), closeTo(-.25, 1e-9));
+    expect(results.botAdvantage('B-001'), closeTo(.3, 1e-9));
+    expect(results.botAdvantage('D-001'), isNull);
+    expect(results.matchesOf('A-001'), 400);
+    expect(results.matchesOf('D-001'), 0);
+    expect(RealResults.fromJson(results.toJson()).toJson(), results.toJson());
+  });
+
   test('results that make no sense are refused', () {
     for (final row in <Object?>[
       ['A-001', 'B-001', 41],
