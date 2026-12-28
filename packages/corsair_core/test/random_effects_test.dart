@@ -143,8 +143,9 @@ String? _play(int seed, Set<String> used) {
     }
     for (final entry in state.log.skip(before.log.length)) {
       for (final card in pack.cards) {
-        if (entry.fullMessage.contains('(${card.id}) happened')) {
-          for (final ability in card.abilities) {
+        for (final ability in card.abilities) {
+          if (entry.abilityId == ability.id &&
+              entry.fullMessage.contains('(${card.id}) happened')) {
             _kindsIn(ability.toJson(), used);
           }
         }
