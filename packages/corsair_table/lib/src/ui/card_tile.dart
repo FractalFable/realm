@@ -412,7 +412,9 @@ class _Marks {
   late final CardDefinition printed = definition.changes?.before ?? definition;
 
   /// Another card that is on the picture, so that all numbers there are wrong.
-  late final CardDefinition? pictured = definition.changes?.pictured;
+  late final CardDefinition? pictured = isBare
+      ? null
+      : definition.changes?.pictured;
 
   late final bool costModified =
       cost != null && printed.cost != null && cost != printed.cost;
@@ -452,10 +454,16 @@ class _Marks {
   };
 
   /// Keywords that the card has, and that are not on its picture.
-  late final Set<CardKeyword> newKeywords = _now
-      .difference((pictured ?? printed).keywords)
-      // The text on the card says these, whatever its picture is.
-      .difference(definition.ownKeywords.difference(definition.keywords));
+  late final Set<CardKeyword> newKeywords = isBare
+      ? _now
+      : _now
+            .difference((pictured ?? printed).keywords)
+            // The text on the card says these, whatever its picture is.
+            .difference(definition.ownKeywords.difference(definition.keywords));
+
+  /// Whether [keyword] is nothing new, and only not on a bare picture.
+  bool isOnlyNamed(CardKeyword keyword) =>
+      isBare && printed.ownKeywords.contains(keyword);
 
   /// Keywords on the picture that the card does not have.
   late final Set<CardKeyword> lostKeywords = _fights
@@ -624,7 +632,8 @@ class CardMarks extends StatelessWidget {
               for (final keyword in _marks.newKeywords)
                 pill(
                   key: ValueKey('corsair_granted_keyword_${keyword.name}'),
-                  '+${cardKeywordLabel(keyword, words)}',
+                  '${_marks.isOnlyNamed(keyword) ? '' : '+'}'
+                  '${cardKeywordLabel(keyword, words)}',
                 ),
               for (final name in definition.changes?.names ?? const <String>[])
                 pill(name, icon: RealmIcons.sparkle),

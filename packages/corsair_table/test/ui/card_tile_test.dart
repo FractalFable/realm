@@ -842,6 +842,7 @@ void main() {
         );
       }
       expect(find.text('5000'), findsOneWidget);
+      expect(find.text('Blocker'), findsOneWidget);
 
       await pictures.add(CardPictures.numberOf(leader), Uint8List(1));
       pictures.mark(CardPictures.numberOf(leader), isMarked: true);
