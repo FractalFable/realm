@@ -959,7 +959,11 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   /// undone too. Whether an assistant may read the note stays as it is.
   Future<bool> restoreVersion(NoteDocument version) async {
     final id = version.id;
+    final conflicts = _conflicts[id];
     await flush();
+    if (_conflicts[id] != conflicts) {
+      return false; // It has another text now. The person was told.
+    }
     final before = _note(id);
     final stored = _stored[id];
     if (before == null || before.isInTrash || stored == null) {
@@ -989,9 +993,9 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
         blocks: version.blocks,
         tags: version.tags,
       ),
-      selects: true,
     );
-    return true;
+    // If another device was faster, the restored text is in a copy.
+    return _conflicts[id] == conflicts;
   }
 
   void _say(String message) {

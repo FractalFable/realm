@@ -55,8 +55,12 @@ class NoteVersionsCubit(final LocalVaultStore _store, final String _noteId)
     extends Cubit<NoteVersionsState> {
   this : super(const NoteVersionsLoading());
 
-  /// Loads the list. Also after a [NoteVersionsFailure].
+  int _loads = 0;
+
+  /// Loads the list. Also after a [NoteVersionsFailure]. Only the answer to the
+  /// last call counts.
   Future<void> load() async {
+    final load = ++_loads;
     emit(const NoteVersionsLoading());
     NoteVersionsState next;
     try {
@@ -64,7 +68,7 @@ class NoteVersionsCubit(final LocalVaultStore _store, final String _noteId)
     } on Exception catch (error) {
       next = NoteVersionsFailure('$error');
     }
-    if (!isClosed) {
+    if (!isClosed && load == _loads) {
       emit(next);
     }
   }

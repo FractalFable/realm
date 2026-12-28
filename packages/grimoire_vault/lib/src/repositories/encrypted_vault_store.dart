@@ -465,7 +465,7 @@ class EncryptedVaultStore(
   }
 
   @override
-  Future<void> keepVersion(NoteDocument note) => _inTurn(() async {
+  Future<void> keepVersion(NoteDocument note) async {
     if (_outbox[note.id] != null) {
       throw const VaultUnavailableException('The note is not saved yet.');
     }
@@ -480,7 +480,7 @@ class EncryptedVaultStore(
       case Err(:final error):
         throw _explain(error);
     }
-  });
+  }
 
   /// Ends the use of the key, once the saves so far are done, and those that
   /// come right after one of them: text that was typed while it was on its way.

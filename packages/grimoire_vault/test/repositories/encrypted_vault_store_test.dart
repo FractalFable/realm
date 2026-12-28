@@ -177,6 +177,20 @@ void main() {
     await expectLater(there.keepVersion(note), throwsA(isUnavailable));
   });
 
+  test('text is safe on the device while a version is being kept', () async {
+    final store = await open(storage: disk);
+    final note = await store.saveNote(draft('one'));
+    final gate = Completer<void>();
+    server.delay = gate.future;
+    final keeping = store.keepVersion(note);
+    final saving = store.saveNote(edit(note, 'two'), expectedRevision: 0);
+    await pumpEventQueue();
+    expect(disk.texts, isNotEmpty);
+    gate.complete();
+    await Future.wait([keeping, saving]);
+    expect(await kept(), ['two']);
+  });
+
   test('a version that arrives after the vault was locked stays '
       'closed', () async {
     final store = await open();

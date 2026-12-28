@@ -75,6 +75,28 @@ void main() {
       expect(ready().statusMessage, contains('not saved yet'));
     });
 
+    test('changes nothing if what was typed last meets the text of another '
+        'device', () async {
+      cubit.updateBlock(RichTextBlock(id: 's1', text: 'mine'));
+      store.changeElsewhere('a', 'theirs');
+      expect(await cubit.restoreVersion(old), isFalse);
+      expect(textOf(store.notes['a']), 'theirs');
+      expect(textOf(ready().activeNote), 'mine');
+      expect(ready().statusMessage, contains('Yours is in'));
+    });
+
+    test('leaves somebody alone who went on to another note', () async {
+      final gate = Completer<void>();
+      store.versionGate = gate.future;
+      final restoring = cubit.restoreVersion(old);
+      await pumpEventQueue();
+      cubit.selectNote('b');
+      gate.complete();
+      expect(await restoring, isTrue);
+      expect(ready().activeNote?.id, 'b');
+      expect(textOf(store.notes['a']), 'first');
+    });
+
     test('changes nothing if somebody types meanwhile', () async {
       final gate = Completer<void>();
       store.versionGate = gate.future;
@@ -100,7 +122,8 @@ void main() {
       await pumpEventQueue();
       gate.complete();
       store.changeElsewhere('a', 'theirs');
-      await restoring;
+      expect(await restoring, isFalse);
+      expect(ready().statusMessage, contains('Yours is in'));
       expect(
         {for (final n in ready().notes) textOf(n)},
         {'theirs', 'first', 'other'},
@@ -150,6 +173,24 @@ void main() {
         (list().open! as VersionNotOpened).message,
         contains('not there any more'),
       );
+    });
+
+    test('only the last of two loads counts', () async {
+      final gate = Completer<void>();
+      store
+        ..versionGate = gate.future
+        ..versionFailure = noConnection;
+      final first = versions.load();
+      store.versionGate = null;
+      final second = versions.load();
+      await pumpEventQueue();
+      store.versionFailure = null;
+      await versions.load();
+      await versions.toggle(0);
+      store.versionFailure = noConnection;
+      gate.complete();
+      await Future.wait([first, second]);
+      expect(list().open, isA<VersionOpened>());
     });
 
     test('an answer after it was closed is dropped', () async {
