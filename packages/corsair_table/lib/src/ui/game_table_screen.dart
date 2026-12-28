@@ -35,24 +35,9 @@ import 'table_zones.dart';
 part 'energy_giving.dart';
 part 'table_bars.dart';
 
-/// Drag payload for playmat drag-and-drop gestures.
-sealed class TableDragPayload {
-  const TableDragPayload();
-}
-
-/// Dragging a playable hand card onto the player's own board to play it.
-final class const HandCardDrag({
-  required final String instanceId,
-  required final CardType type,
-}) extends TableDragPayload;
-
 /// Dragging active Energy onto an own Leader or Character. How high up on the
 /// card it is let go says how much of it the card gets.
-final class const EnergyTokenDrag() extends TableDragPayload;
-
-/// Dragging a ready attacker onto a card of the opponent that it may attack.
-final class const AttackerCardDrag(final String instanceId)
-    extends TableDragPayload;
+final class const EnergyTokenDrag();
 
 TableLegalHints _resolveHints(TableActive active, CardCatalog catalog) =>
     active.legalHints ??
@@ -99,51 +84,6 @@ bool _areOnTable(TableActive active, List<String> candidates) {
         hand.any((card) => card.instanceId == id),
   );
 }
-
-Widget _draggableCard({
-  required TableDragPayload data,
-  required CardDefinition definition,
-  required GameWords words,
-  required CardInstance instance,
-  required double width,
-  required Widget child,
-  bool inPlay = false,
-  int? effectivePower,
-  int? effectiveCost,
-  Set<CardKeyword> grantedKeywords = const {},
-}) => Draggable<TableDragPayload>(
-  data: data,
-  // A swipe along the hand scrolls it, and one up plays the card.
-  affinity: data is HandCardDrag ? .vertical : null,
-  feedback: Opacity(
-    opacity: 0.85,
-    child: BoardCardTile(
-      definition: definition,
-      words: words,
-      instance: instance,
-      effectivePower: effectivePower,
-      effectiveCost: effectiveCost,
-      grantedKeywords: grantedKeywords,
-      width: width,
-      inPlay: inPlay,
-      selected: true,
-    ),
-  ),
-  childWhenDragging: Opacity(
-    opacity: 0.35,
-    child: BoardCardTile(
-      definition: definition,
-      words: words,
-      instance: instance,
-      effectivePower: effectivePower,
-      effectiveCost: effectiveCost,
-      grantedKeywords: grantedKeywords,
-      width: width,
-      inPlay: inPlay,
-    ),
-  ),
-  child: child,
-);
 
 /// Builds the review of the match that [replay] shows, in a column beside the
 /// table, or with [isCompact] in a few lines above the buttons of the replay.
@@ -351,9 +291,13 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   late CardSort _handSort = .recall(widget.storage, 'hand');
   late CardSort _trashSort = .recall(widget.storage, 'trash');
 
+  /// The card that the player drags.
+  final _drag = TableDrag();
+
   @override
   void initState() {
     super.initState();
+    _drag.addListener(() => setState(() {}));
     _lastPromptSequence = widget.active.projectedState.sequence;
   }
 
@@ -392,6 +336,39 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     }
   }
 
+  @override
+  void dispose() {
+    _drag.dispose();
+    super.dispose();
+  }
+
+  /// Ends what the player has begun with another card.
+  void _startDrag() {
+    _roomFor = null;
+    context.read<TableCubit>().clearSelection();
+  }
+
+  /// The player lets go of the card [id] of the hand.
+  void _dropHandCard(String id) {
+    if (_drag.isOverTable && _play(id)) {
+      _drag.drop();
+    } else {
+      _drag.goBack();
+    }
+  }
+
+  /// The player lets go of the arrow from the card [id].
+  void _dropAttack(String id) {
+    final target = _drag.aimedAt;
+    if (target == null) return _drag.goBack();
+    _drag.drop();
+    unawaited(
+      context.read<TableCubit>().submitAction(
+        DeclareAttackAction(attackerInstanceId: id, targetInstanceId: target),
+      ),
+    );
+  }
+
   /// Whether there is something to choose for the card [id].
   bool _canGive(String id) =>
       widget.active.bottomBoard.activeEnergy > 1 &&
@@ -399,8 +376,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   /// Plays [card] of the hand. On a full board, the player first taps the
   /// Character that makes room. Where the rules allow no more, the engine says
-  /// why it cannot be played.
-  void _play(String card) {
+  /// why it cannot be played. Returns whether the match has been asked.
+  bool _play(String card) {
     final active = widget.active;
     final GameRules(:fullBoard, :maxCharacters) = widget.catalog.rules;
     final definition = active.bottomBoard.visibleHand
@@ -418,7 +395,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       // Its preview would be over the Characters that are to be tapped.
       context.read<TableCubit>().clearSelection();
       setState(() => _roomFor = card);
-      return;
+      return false;
     }
     unawaited(
       context.read<TableCubit>().submitAction(
@@ -427,6 +404,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
             : PlayCardAction(handInstanceId: card),
       ),
     );
+    return true;
   }
 
   @override
@@ -454,6 +432,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
           child: TableEffects(
             active: widget.active,
             catalog: widget.catalog,
+            drag: _drag,
             onDraw: () => SoundScope.play(context, .draw),
             child: _buildScaffold(context),
           ),
@@ -704,7 +683,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       pendingMultiTargets: _pendingMultiTargets,
       isMakingRoom: _roomFor != null,
       givingTo: _givingTo,
-      onPlay: _play,
+      drag: _drag,
+      onDragStart: _startDrag,
+      onDropAttack: _dropAttack,
       onBoardTap: _handleBoardCardTap,
       trashSort: _trashSort,
       // The next time a trash is opened, it is sorted like that.
@@ -739,6 +720,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
               sort: _handSort,
               chosen: _pendingMultiTargets,
               waiting: _roomFor,
+              drag: _drag,
+              onDragStart: _startDrag,
+              onDrop: _dropHandCard,
               onPlay: _play,
               onPick: _handleBoardCardTap,
             ),
@@ -747,26 +731,30 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       crossAxisAlignment: .stretch,
       children: [
         Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final height = math.max(box.maxHeight / 2, metrics.boardHeight);
-              final look = LookScope.of(context);
-              return SingleChildScrollView(
-                child: OnMat(
-                  design: look.isOneMat ? look.mine.mat : null,
-                  child: Column(
-                    crossAxisAlignment: .stretch,
-                    children: [
-                      for (final isBottom in const [false, true])
-                        SizedBox(
-                          height: height,
-                          child: board(isBottom: isBottom),
-                        ),
-                    ],
+          key: const ValueKey('corsair_drop_zone'),
+          child: EffectAnchor(
+            place: const .boards(),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final height = math.max(box.maxHeight / 2, metrics.boardHeight);
+                final look = LookScope.of(context);
+                return SingleChildScrollView(
+                  child: OnMat(
+                    design: look.isOneMat ? look.mine.mat : null,
+                    child: Column(
+                      crossAxisAlignment: .stretch,
+                      children: [
+                        for (final isBottom in const [false, true])
+                          SizedBox(
+                            height: height,
+                            child: board(isBottom: isBottom),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
         ?hand,
@@ -851,6 +839,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   /// Ends whatever the player has begun with a card, without doing it.
   void _letGo() {
+    if (_drag.isHeld) return _drag.goBack();
     if (_roomFor != null) setState(() => _roomFor = null);
     context.read<TableCubit>().clearSelection();
   }
@@ -1315,7 +1304,9 @@ class _BoardZoneSection extends StatelessWidget {
     required this.pendingMultiTargets,
     required this.isMakingRoom,
     required this.givingTo,
-    required this.onPlay,
+    required this.drag,
+    required this.onDragStart,
+    required this.onDropAttack,
     required this.onBoardTap,
     required this.trashSort,
     required this.onSortTrash,
@@ -1336,8 +1327,12 @@ class _BoardZoneSection extends StatelessWidget {
   /// The card for which the player is choosing how much Energy it gets.
   final String? givingTo;
 
-  /// Plays a card of the hand.
-  final ValueChanged<String> onPlay;
+  /// The card that the player drags.
+  final TableDrag drag;
+  final VoidCallback onDragStart;
+
+  /// The player lets go of the arrow from a card.
+  final ValueChanged<String> onDropAttack;
   final ValueChanged<String> onBoardTap;
 
   /// How the player looks at the cards of a trash.
@@ -1405,24 +1400,38 @@ class _BoardZoneSection extends StatelessWidget {
         ),
       ),
     ];
+    // Where the card of the hand that is dragged comes to lie.
+    final played = isBottom ? _dragged?.type : null;
+    final landing = switch (played) {
+      .stage => 'stage',
+      .character when board.characters.length < catalog.rules.maxCharacters =>
+        'char_${board.characters.length}',
+      _ => null,
+    };
     Widget place(
       CardInstance? card,
       String name,
       String label,
       IconData icon,
-    ) => _ZoneSlotSwitcher(
-      child: card == null
-          ? EmptySlot(
-              key: ValueKey('zone_empty_$name'),
-              label: label,
-              icon: icon,
-              metrics: metrics,
-              isOnDesign: mat != null,
-            )
-          : KeyedSubtree(
-              key: ValueKey('zone_${name.split('_').first}_${card.instanceId}'),
-              child: _buildPlayCardTile(context, card),
-            ),
+    ) => _LandingMark(
+      isShown: name == landing,
+      isOver: drag.isOverTable,
+      child: _ZoneSlotSwitcher(
+        child: card == null
+            ? EmptySlot(
+                key: ValueKey('zone_empty_$name'),
+                label: label,
+                icon: icon,
+                metrics: metrics,
+                isOnDesign: mat != null,
+              )
+            : KeyedSubtree(
+                key: ValueKey(
+                  'zone_${name.split('_').first}_${card.instanceId}',
+                ),
+                child: _buildPlayCardTile(context, card),
+              ),
+      ),
     );
     final leaderAndStage = [
       _buildPlayCardTile(context, board.leader),
@@ -1516,27 +1525,22 @@ class _BoardZoneSection extends StatelessWidget {
       child: boardRows,
     );
     final zoneBox = OnMat(design: look.isOneMat ? null : mat, child: zone);
-    if (!isBottom || !active.allows(.play, catalog)) {
-      return zoneBox;
-    }
-    return DragTarget<TableDragPayload>(
-      key: const ValueKey('corsair_own_board_drop_zone'),
-      onWillAcceptWithDetails: (d) => d.data is HandCardDrag,
-      onAcceptWithDetails: (d) {
-        final payload = d.data;
-        if (payload is HandCardDrag) {
-          onPlay(payload.instanceId);
-        }
-      },
-      builder: (_, candidate, _) => candidate.isEmpty
-          ? zoneBox
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: colors.ember, width: 2.5),
-              ),
-              child: zoneBox,
-            ),
+    // An Event has no place of its own, and neither has a Character that needs
+    // another one to make room.
+    return _LandingMark(
+      isShown: played != null && landing == null && drag.isOverTable,
+      isOver: true,
+      child: zoneBox,
     );
+  }
+
+  /// The card of the hand that the player is about to play.
+  CardDefinition? get _dragged {
+    final id = drag.play?.id;
+    return board.visibleHand
+        ?.where((card) => card.instanceId == id)
+        .map((card) => catalog.require(card.cardId))
+        .firstOrNull;
   }
 
   Widget _buildPlayCardTile(BuildContext context, CardInstance card) {
@@ -1557,7 +1561,12 @@ class _BoardZoneSection extends StatelessWidget {
         active.selectedAttackerInstanceId == card.instanceId ||
         givingTo == card.instanceId ||
         pendingMultiTargets.contains(card.instanceId);
-    final isHighlighted = _isCardHighlighted(card, hints);
+    // An attack that is being aimed already looks like the battle.
+    final aimedAt = drag.aimedAt;
+    final isAimed =
+        aimedAt != null &&
+        (aimedAt == card.instanceId || drag.attack?.id == card.instanceId);
+    final isHighlighted = !isAimed && _isCardHighlighted(card, hints);
     final canActivate =
         isBottom &&
         active.allows(.activate, catalog) &&
@@ -1584,8 +1593,13 @@ class _BoardZoneSection extends StatelessWidget {
         selected: isSelected,
         place: placeAmong(pendingMultiTargets, card.instanceId),
         highlighted: isHighlighted,
-        faded: !isHighlighted && !isSelected && !inBattle && _isChoosing,
-        inBattle: inBattle,
+        faded:
+            !isHighlighted &&
+            !isSelected &&
+            !inBattle &&
+            !isAimed &&
+            _isChoosing,
+        inBattle: inBattle || isAimed,
         isBlocker: projected.isBlocker(card, catalog),
         onTap: active.isInteractive ? () => onBoardTap(card.instanceId) : null,
         onInspect: () => unawaited(
@@ -1627,16 +1641,15 @@ class _BoardZoneSection extends StatelessWidget {
         active.isViewerMainPhase &&
         hints.attackTargetsByAttacker.containsKey(card.instanceId);
     final wrappedSource = canAttackFrom
-        ? _draggableCard(
-            data: AttackerCardDrag(card.instanceId),
-            definition: def,
-            words: catalog.words,
-            instance: card,
-            effectivePower: power,
-            effectiveCost: cost,
-            grantedKeywords: grantedKeywords,
-            width: metrics.cardWidth,
-            inPlay: true,
+        ? DragSource(
+            drag: drag,
+            isUpright: false,
+            onStart: onDragStart,
+            pick: (_, {required isTouch}) => HeldCard(
+              id: card.instanceId,
+              targets: hints.attackTargetsByAttacker[card.instanceId],
+            ),
+            onEnd: () => onDropAttack(card.instanceId),
             child: hoverable,
           )
         : hoverable;
@@ -1671,8 +1684,12 @@ class _BoardZoneSection extends StatelessWidget {
         isBottom &&
             active.isViewerDefending &&
             active.projectedState.battle?.step == .block ||
-        !isBottom && active.selectedAttackerInstanceId != null;
+        !isBottom && _attackerId != null;
   }
+
+  /// The card whose target is being chosen, by a tap or by dragging.
+  String? get _attackerId =>
+      drag.attack?.id ?? active.selectedAttackerInstanceId;
 
   bool _isCardHighlighted(CardInstance card, TableLegalHints hints) {
     if (!active.isInteractive) return false;
@@ -1696,17 +1713,49 @@ class _BoardZoneSection extends StatelessWidget {
     if (active.attachingEnergy && board.seat == viewerSeat) {
       return hints.energyTargetIds.contains(card.instanceId);
     }
-    if (active.selectedAttackerInstanceId case final attackerId?
-        when board.seat != viewerSeat) {
+    if (_attackerId case final attackerId? when board.seat != viewerSeat) {
       return hints.attackTargetsByAttacker[attackerId]?.contains(
             card.instanceId,
           ) ??
           false;
     }
     if (active.isViewerMainPhase && board.seat == viewerSeat) {
+      // While a card is dragged, only what is about that one lights up.
+      if (drag.held case final held?) {
+        return held.isAttack && held.id == card.instanceId;
+      }
       return hints.attackTargetsByAttacker.containsKey(card.instanceId);
     }
     return false;
+  }
+}
+
+/// Lights up the place where a card comes to lie that is being dragged, and
+/// more so if letting go would play it.
+class const _LandingMark({
+  required final bool isShown,
+  required final bool isOver,
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    // Always the same widgets, so that the ones below stay what they are.
+    return DecoratedBox(
+      key: isShown ? const ValueKey('corsair_landing') : null,
+      position: .foreground,
+      decoration: !isShown
+          ? const BoxDecoration()
+          : BoxDecoration(
+              color: colors.ember.withValues(alpha: isOver ? 0.16 : 0),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: colors.ember.withValues(alpha: isOver ? 1 : 0.6),
+                width: isOver ? 4 : 2,
+              ),
+            ),
+      child: child,
+    );
   }
 }
 
@@ -2143,6 +2192,13 @@ class const _HandCards({
 
   /// The card for which a Character has to make room.
   required final String? waiting,
+
+  /// The card that the player drags.
+  required final TableDrag drag,
+  required final VoidCallback onDragStart,
+
+  /// The player lets go of a card that was dragged.
+  required final ValueChanged<String> onDrop,
   required final ValueChanged<String> onPlay,
   required final ValueChanged<String> onPick,
 }) extends StatelessWidget {
@@ -2274,14 +2330,29 @@ class const _HandCards({
       ),
     );
     if (!canPlay) return tile;
-    return _draggableCard(
-      data: HandCardDrag(instanceId: card.instanceId, type: def.type),
-      definition: def,
-      words: words,
-      instance: card,
-      effectiveCost: cost,
-      width: metrics.handCardWidth,
-      child: tile,
+    return DragSource(
+      drag: drag,
+      isUpright: true,
+      onStart: onDragStart,
+      pick: (grip, {required isTouch}) => HeldCard(
+        id: card.instanceId,
+        grip: grip,
+        isTouch: isTouch,
+        widthInPlay: metrics.cardWidth,
+        picture: BoardCardTile(
+          definition: def,
+          words: words,
+          instance: card,
+          effectiveCost: cost,
+          counter: projected.counterOf(card, catalog),
+          width: metrics.handCardWidth,
+        ),
+      ),
+      onEnd: () => onDrop(card.instanceId),
+      child: Opacity(
+        opacity: drag.held?.id == card.instanceId ? 0.25 : 1,
+        child: tile,
+      ),
     );
   }
 }

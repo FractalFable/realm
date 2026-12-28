@@ -763,7 +763,7 @@ class const _TurnButtons({
                     child: const Text('Cancel'),
                   )
                 : canAttach
-                ? Draggable<TableDragPayload>(
+                ? Draggable<EnergyTokenDrag>(
                     data: const EnergyTokenDrag(),
                     // What it fills is told by where the pointer itself is.
                     dragAnchorStrategy: pointerDragAnchorStrategy,
