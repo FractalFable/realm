@@ -210,7 +210,7 @@ _Status _statusOf(
   final mine = projected.viewer.seat == projected.activePlayer;
   return _Status(
     key: const ValueKey('corsair_turn_status'),
-    title: mine
+    title: active.ownSeat == projected.activePlayer
         ? 'Your turn'
         : "${active.handleOf(projected.activePlayer)}'s turn",
     turn: turn,
@@ -240,7 +240,9 @@ _Status _statusOf(
   switch (prompt) {
     case ChooseTurnOrderPrompt():
       return (
-        'You won the roll',
+        active.ownSeat == null
+            ? '${active.handleOf(prompt.player)} won the roll'
+            : 'You won the roll',
         [
           _actionButton(
             context,
@@ -261,7 +263,8 @@ _Status _statusOf(
       // What a good hand is depends on it.
       final isFirst = active.projectedState.firstPlayer == prompt.player;
       return (
-        isFirst ? 'You go first' : 'You go second',
+        '${active.ownSeat == null ? '${active.handleOf(prompt.player)} goes' : 'You go'} '
+            '${isFirst ? 'first' : 'second'}',
         [
           _actionButton(
             context,
@@ -589,7 +592,7 @@ Future<void> _reviewOnlineMatch(BuildContext context, TableCubit cubit) async {
 /// Whether [active] is a match on this device that is over.
 bool _hasLocalReplay(TableActive active, TableCubit cubit) =>
     active.projectedState.isGameOver &&
-    (active.mode == .soloBot || active.mode == .goldfish) &&
+    active.mode.isLocal &&
     cubit.buildLocalReplay() != null;
 
 _Status _battleStatus(
@@ -1042,7 +1045,15 @@ class const _TableIcons({
         ),
       if (active.isPlaying)
         option('corsair_concede', 'Concede', () async {
-          if (await confirmConcedeDialog(context)) await cubit.concede();
+          String? who;
+          if (active.mode == .bothSides) {
+            // Not that the table turns while the player is asked.
+            cubit.skipOpponentSteps();
+            if (cubit.state case final TableActive now) who = now.bottomHandle;
+          }
+          if (await confirmConcedeDialog(context, who: who)) {
+            await cubit.concede();
+          }
         }),
     ];
   }

@@ -149,6 +149,9 @@ class _CorsairAppState extends State<CorsairApp> {
               // Without a deck, these go on with the match that was kept.
               onContinueSolo: () => _router.go(CorsairRoutes.playSolo),
               onContinueGoldfish: () => _router.go(CorsairRoutes.playGoldfish),
+              onPlayBothSides: () => unawaited(_openBothSides()),
+              onContinueBothSides: () =>
+                  _router.go(CorsairRoutes.playBothSides),
               isServerGone: () =>
                   widget.dependencies.sessionStatus?.isServerGone ?? false,
               onReconnect: () {
@@ -395,6 +398,22 @@ class _CorsairAppState extends State<CorsairApp> {
         ),
       ),
       GoRoute(
+        path: CorsairRoutes.playBothSides,
+        builder: (_, state) => _TableRouteScreen(
+          launch: _BothSidesLaunch(
+            setup: switch (state.extra) {
+              final BothSidesSetupDraft setup => setup,
+              _ => null,
+            },
+            seed: _seedOf(state),
+          ),
+          resolveDefaultDeck: _resolveActiveDeck,
+          resolvePlayerHandle: _resolvePlayerHandle,
+          storage: _modeStorage,
+          onBack: _exitTable,
+        ),
+      ),
+      GoRoute(
         path: CorsairRoutes.playWatch,
         // Nothing of the match is kept, so there is none after a reload.
         redirect: (_, state) =>
@@ -531,21 +550,40 @@ class _CorsairAppState extends State<CorsairApp> {
     final draft = await showWatchSetupDialog(
       context,
       catalog: _activeCatalog,
-      ownDecks: [
-        if (_deckBuilderCubit.state case DeckBuilderReady(:final decks))
-          for (final saved in decks)
-            DeckList(
-              name: saved.name,
-              leaderId: saved.leaderId,
-              mainDeck: saved.mainDeck,
-            ),
-      ],
+      ownDecks: _ownDecks,
       initialDeck: _resolveActiveDeck(),
     );
     if (draft != null && mounted) {
       _router.go(CorsairRoutes.playWatch, extra: draft);
     }
   }
+
+  /// Lets the player choose two decks, and play both of them.
+  Future<void> _openBothSides() async {
+    final context = _router.routerDelegate.navigatorKey.currentContext;
+    if (context == null) {
+      return;
+    }
+    final draft = await showBothSidesSetupDialog(
+      context,
+      catalog: _activeCatalog,
+      ownDecks: _ownDecks,
+      initialDeck: _resolveActiveDeck(),
+    );
+    if (draft != null && mounted) {
+      _router.go(CorsairRoutes.playBothSides, extra: draft);
+    }
+  }
+
+  List<DeckList> get _ownDecks => [
+    if (_deckBuilderCubit.state case DeckBuilderReady(:final decks))
+      for (final saved in decks)
+        DeckList(
+          name: saved.name,
+          leaderId: saved.leaderId,
+          mainDeck: saved.mainDeck,
+        ),
+  ];
 
   List<SoloMode> get _soloModes => [
     if (_voyageCubit.state is! VoyageUnavailable)
@@ -1134,6 +1172,8 @@ class _LobbyTabView extends StatefulWidget {
     required this.onPlayGoldfish,
     required this.onContinueSolo,
     required this.onContinueGoldfish,
+    required this.onPlayBothSides,
+    required this.onContinueBothSides,
     required this.isServerGone,
     required this.onReconnect,
     required this.onOpenMatch,
@@ -1157,6 +1197,8 @@ class _LobbyTabView extends StatefulWidget {
   final void Function({DeckList? deck}) onPlayGoldfish;
   final VoidCallback onContinueSolo;
   final VoidCallback onContinueGoldfish;
+  final VoidCallback onPlayBothSides;
+  final VoidCallback onContinueBothSides;
   final bool Function() isServerGone;
   final VoidCallback onReconnect;
   final void Function(String matchId) onOpenMatch;
@@ -1173,6 +1215,7 @@ class _LobbyTabView extends StatefulWidget {
 class _LobbyTabViewState extends State<_LobbyTabView> {
   bool _hasSolo = false;
   bool _hasGoldfish = false;
+  bool _hasBothSides = false;
   bool _hasPlayed = false;
 
   /// Runs again when the cards change, a table closes, or somebody signs out,
@@ -1184,6 +1227,7 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
     final table = context.watch<TableCubit>();
     _hasSolo = table.canResumeLocalMatch(.soloBot);
     _hasGoldfish = table.canResumeLocalMatch(.goldfish);
+    _hasBothSides = table.canResumeLocalMatch(.bothSides);
     _hasPlayed = table.matchLogIds.isNotEmpty;
   }
 
@@ -1267,7 +1311,26 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
       onOpenResults: _hasPlayed || authState is PlayerAuthSignedIn
           ? widget.onOpenResults
           : null,
-      soloModes: widget.soloModes,
+      soloModes: [
+        ...widget.soloModes,
+        if (_hasBothSides)
+          SoloMode(
+            name: 'continue_both_sides',
+            scene: .mirror,
+            label: 'Continue Both Sides',
+            hint: 'Go on where you left the table.',
+            onOpen: widget.onContinueBothSides,
+          ),
+        SoloMode(
+          name: 'both_sides',
+          scene: .mirror,
+          label: _hasBothSides ? 'New Both Sides' : 'Play Both Sides',
+          hint: _hasBothSides
+              ? 'A new match replaces the unfinished one.'
+              : 'Pick two decks and play against yourself.',
+          onOpen: widget.onPlayBothSides,
+        ),
+      ],
     );
   }
 }
@@ -1433,6 +1496,16 @@ final class _GoldfishLaunch extends _TableLaunch {
   final bool resume;
 }
 
+final class _BothSidesLaunch extends _TableLaunch {
+  const _BothSidesLaunch({this.setup, this.seed});
+
+  /// The decks, or `null` to go on with the match that the device kept.
+  final BothSidesSetupDraft? setup;
+
+  /// Which deal to play, or `null` for a new one.
+  final int? seed;
+}
+
 final class _OnlineMatchLaunch extends _TableLaunch {
   const _OnlineMatchLaunch({required this.matchId});
 
@@ -1548,6 +1621,11 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
       _ReplayLaunch(replay: final b, played: final playedB),
     ) =>
       a?.summary.matchId != b?.summary.matchId || playedA?.id != playedB?.id,
+    (
+      _BothSidesLaunch(setup: final a, seed: final seedA),
+      _BothSidesLaunch(setup: final b, seed: final seedB),
+    ) =>
+      !identical(a, b) || seedA != seedB,
     (_WatchLaunch(setup: final a), _WatchLaunch(setup: final b)) => !identical(
       a,
       b,
@@ -1633,6 +1711,29 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
             ),
           ),
         );
+      case _BothSidesLaunch(:final setup, :final seed):
+        final resume = setup == null && seed == null;
+        final first = setup?.first ?? widget.resolveDefaultDeck();
+        final second =
+            setup?.second ??
+            table.catalog.opponentDeck(against: first) ??
+            first;
+        final (firstName, secondName) = soloSideNames(first, second);
+        unawaited(
+          _startLocal(
+            table,
+            mode: .bothSides,
+            resume: resume,
+            start: () => table.startBothSides(
+              replacesKept: !resume,
+              firstDeck: first,
+              secondDeck: second,
+              firstHandle: firstName,
+              secondHandle: secondName,
+              seed: seed ?? newMatchSeed(),
+            ),
+          ),
+        );
       case _WatchLaunch(:final setup):
         final (first, second) = setup.names;
         unawaited(
@@ -1670,6 +1771,7 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
               p1Handle: played.p1Handle,
               p2Handle: played.p2Handle,
               viewer: .p1,
+              hadBothSides: played.mode == TableMode.bothSides.name,
               difficulty: BotDifficulty.values
                   .where((level) => level.name == played.difficulty)
                   .firstOrNull,

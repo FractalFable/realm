@@ -3,7 +3,22 @@ import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/foundation.dart';
 
 /// Play mode active on the game table.
-enum TableMode { soloBot, goldfish, online, replay }
+enum TableMode {
+  soloBot,
+  goldfish,
+
+  /// One player plays both sides on this device. The table turns, so that the
+  /// side that has to decide is always the viewer, at the bottom.
+  bothSides,
+  online,
+  replay;
+
+  /// Whether the match runs on this device, which keeps it.
+  bool get isLocal => switch (this) {
+    .soloBot || .goldfish || .bothSides => true,
+    .online || .replay => false,
+  };
+}
 
 /// A reaction that a player has just sent.
 typedef ActiveEmote = ({MatchEmote emote, int sentAtMs});
@@ -78,8 +93,12 @@ final class const TableActive({
   final TableLegalHints? legalHints,
 
   /// Whether the steps of the bot are being shown, one after another. The match
-  /// itself is already past them.
+  /// itself is already past them. In a match of [TableMode.bothSides], this is
+  /// the moment before the table turns to the other side.
   final bool opponentActing = false,
+
+  /// Whether this is the replay of a match in which one player had both sides.
+  final bool hadBothSides = false,
 
   /// The step of the replay from which this match goes on, or `null` for a match
   /// from its beginning.
@@ -110,6 +129,11 @@ final class const TableActive({
 
   /// Returns the display handle for [seat].
   String handleOf(PlayerSeat seat) => seat == .p1 ? p1Handle : p2Handle;
+
+  /// The side that is "you" to the player, or `null` if there is none: for
+  /// somebody who only watches, and for one who plays both sides.
+  PlayerSeat? get ownSeat =>
+      mode == .bothSides || hadBothSides ? null : projectedState.viewer.seat;
 
   /// Whether the viewer plays in a match that is still going on.
   bool get isPlaying =>
@@ -211,6 +235,7 @@ final class const TableActive({
     replaySpeed: replaySpeed ?? this.replaySpeed,
     legalHints: legalHints ?? this.legalHints,
     opponentActing: opponentActing ?? this.opponentActing,
+    hadBothSides: hadBothSides,
     triedFrom: triedFrom,
     rematch: clearRematch ? null : (rematch ?? this.rematch),
   );
@@ -242,6 +267,7 @@ final class const TableActive({
           other.replaySpeed == replaySpeed &&
           other.legalHints == legalHints &&
           other.opponentActing == opponentActing &&
+          other.hadBothSides == hadBothSides &&
           other.triedFrom == triedFrom &&
           other.rematch == rematch);
 
@@ -271,7 +297,7 @@ final class const TableActive({
     replayPlaying,
     replaySpeed,
     legalHints,
-    Object.hash(opponentActing, triedFrom, rematch, replayGoesOn),
+    Object.hash(opponentActing, hadBothSides, triedFrom, rematch, replayGoesOn),
   );
 }
 

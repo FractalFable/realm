@@ -234,14 +234,15 @@ void main() {
       contains('Only by deck and result, as they go another way today: 1'),
     );
 
-    // The same match before and after its end, practice with nobody, and a try
-    // from a moment of a replay.
+    // The same match before and after its end, practice with nobody, a match of one
+    // person with both sides, and a try from a moment of a replay.
     expect(
       review.statistics([
         ...logs,
         play(1, most: 10),
         logs.first,
         changed(play(8), {'mode': 'goldfish'}),
+        changed(play(10), {'mode': 'bothSides'}),
         changed(play(9), {'mode': MatchRecord.tryMode}),
       ]),
       review.statistics(logs),

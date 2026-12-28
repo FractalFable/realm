@@ -39,6 +39,9 @@ abstract final class CorsairRoutes {
   /// Single-player goldfish testing playmat.
   static const String playGoldfish = '/play/goldfish';
 
+  /// A match in which the player has both sides.
+  static const String playBothSides = '/play/both-sides';
+
   /// A match between two bots, to watch.
   static const String playWatch = '/play/watch';
 

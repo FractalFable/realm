@@ -28,6 +28,9 @@ enum LobbyScene {
 
   /// A flag on the highest mountain.
   summit,
+
+  /// A ship above its own picture in the water.
+  mirror,
 }
 
 /// A drawn picture of a [scene] in the colors of the theme.
@@ -54,7 +57,7 @@ class const LobbyScenePicture({
             tint ??
                 switch (scene) {
                   .voyage || .duel || .lighthouse => colors.brand,
-                  .route || .harbor => colors.leaf,
+                  .route || .harbor || .mirror => colors.leaf,
                   .goldfish || .summit => colors.ember,
                   .replay => colors.rare,
                 },
@@ -112,6 +115,8 @@ class const _ScenePainter(
         _paintLighthouse(canvas, size);
       case .summit:
         _paintSummit(canvas, size);
+      case .mirror:
+        _paintMirror(canvas, size);
     }
     canvas.restore();
   }
@@ -265,6 +270,41 @@ class const _ScenePainter(
           ..close(),
         Paint()..color = colors.brand,
       );
+  }
+
+  void _paintMirror(Canvas canvas, Size size) {
+    final Size(:width, :height) = size;
+    final sea = height * 0.54;
+    final ship = height * 0.48;
+    _paintLight(canvas, Offset(width * 0.72, height * 0.24), height * 0.12);
+    canvas
+      ..drawRect(
+        Rect.fromLTRB(0, sea, width, height),
+        Paint()..color = _tone(0.34),
+      )
+      ..saveLayer(
+        Rect.fromLTRB(0, sea, width, height),
+        Paint()..color = colors.ink.withValues(alpha: 0.45),
+      )
+      ..translate(0, sea * 2)
+      ..scale(1, -1);
+    _paintShip(canvas, Offset(width * 0.46, sea), ship);
+    canvas.restore();
+    _paintShip(canvas, Offset(width * 0.46, sea), ship);
+    // Ripples, wider the closer they are.
+    final ripple = Paint()
+      ..color = _tone(0.5)
+      ..strokeCap = .round
+      ..strokeWidth = height * 0.012;
+    for (final (x, y, wide) in const [
+      (0.16, 0.62, 0.12),
+      (0.74, 0.66, 0.16),
+      (0.3, 0.77, 0.2),
+      (0.66, 0.86, 0.26),
+    ]) {
+      final start = Offset(width * (x - wide / 2), height * y);
+      canvas.drawLine(start, start + Offset(width * wide, 0), ripple);
+    }
   }
 
   void _paintLight(Canvas canvas, Offset center, double radius) {

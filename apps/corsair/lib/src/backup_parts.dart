@@ -377,12 +377,12 @@ final class MatchesBackup(final MatchLogStore _logs) implements BackupPart {
   }
 }
 
-/// The normal solo match and the one without an opponent that go on.
+/// The normal matches on this device that go on, one of each mode.
 final class UnfinishedBackup(
   final LocalMatchStore _matches,
   final MatchLogStore _logs,
 ) implements BackupPart {
-  static const _modes = [TableMode.soloBot, TableMode.goldfish];
+  static final _modes = TableMode.values.where((mode) => mode.isLocal);
 
   @override
   String get name => 'unfinished';

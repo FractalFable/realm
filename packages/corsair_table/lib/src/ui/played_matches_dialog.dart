@@ -7,8 +7,8 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
 
-/// Lets the player choose one of the matches against the bot that this device
-/// has kept, or gives `null`. Only those that still go the way they went, with
+/// Lets the player choose one of the matches against the bot, or with both sides,
+/// that this device has kept, or gives `null`. Only those that still go the way they went, with
 /// the cards and rules of [cubit], can be chosen.
 Future<MatchRecord?> showPlayedMatchesDialog(
   BuildContext context, {
@@ -52,7 +52,7 @@ class _PlayedMatchesDialogState extends State<_PlayedMatchesDialog> {
       final match = widget.cubit.loadMatchLog(id);
       if (match == null ||
           match.result == null ||
-          // Nobody else played in it. Every other mode is against the bot.
+          // The other side did nothing in it.
           match.mode == TableMode.goldfish.name) {
         continue;
       }
@@ -86,10 +86,7 @@ class _PlayedMatchesDialogState extends State<_PlayedMatchesDialog> {
           crossAxisAlignment: .stretch,
           spacing: 8,
           children: [
-            Text(
-              'Your last matches against the bot on this device.',
-              style: texts.small,
-            ),
+            Text('Your last solo matches on this device.', style: texts.small),
             for (final match in _matches)
               _MatchTile(
                 match: match,
@@ -105,7 +102,7 @@ class _PlayedMatchesDialogState extends State<_PlayedMatchesDialog> {
               )
             else if (_matches.isEmpty)
               const Text(
-                'There is no finished match against the bot to review yet.',
+                'There is no finished solo match to review yet.',
                 key: ValueKey('corsair_played_matches_empty'),
               ),
             if (!_isLooking && _changed > 0)
@@ -154,14 +151,25 @@ class _MatchTile extends StatelessWidget {
     final began = DateTime.fromMillisecondsSinceEpoch(match.startedAt);
     String two(int number) => '$number'.padLeft(2, '0');
     final turns = result.turns == 1 ? '1 turn' : '${result.turns} turns';
+    final hadBothSides = match.mode == TableMode.bothSides.name;
     return Semantics(
       identifier: 'corsair_played_match_${match.id}',
       child: RealmTile(
         key: ValueKey('corsair_played_match_${match.id}'),
         padding: const .symmetric(horizontal: 8),
-        title: Text('$outcome with ${leader(record.p1Deck)}'),
+        title: Text(
+          hadBothSides
+              ? 'Both sides: ${leader(record.p1Deck)} against '
+                    '${leader(record.p2Deck)}'
+              : '$outcome with ${leader(record.p1Deck)}',
+        ),
         subtitle: Text(
-          'Against ${leader(record.p2Deck)}, ${match.p2Handle}\n'
+          '${switch (result.winner) {
+            _ when !hadBothSides => 'Against ${leader(record.p2Deck)}, ${match.p2Handle}',
+            .p1 => '${match.p1Handle} won',
+            .p2 => '${match.p2Handle} won',
+            null => 'Draw',
+          }}\n'
           '${began.englishMonthDay}, ${two(began.hour)}:${two(began.minute)}'
           ' · $turns',
         ),

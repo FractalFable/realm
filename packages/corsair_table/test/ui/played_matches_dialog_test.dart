@@ -145,6 +145,32 @@ void main() {
     expect(find.textContaining('Lost with '), findsOneWidget);
   });
 
+  testWidgets('names both sides of a match that one player had', (
+    tester,
+  ) async {
+    final logs = MatchLogStore(MemoryAppStorage());
+    final cubit = TableCubit(catalog: catalog, matchLogs: logs);
+    await cubit.startBothSides(
+      firstDeck: buildStarterDeck(.red),
+      secondDeck: buildStarterDeck(.blue),
+      firstHandle: 'Red',
+      secondHandle: 'Blue',
+    );
+    final loser = (cubit.state as TableActive).bottomSeat;
+    await cubit.concede();
+    await cubit.close();
+    await open(tester, logs);
+    final [red, blue] = [
+      for (final color in const [CardColor.red, CardColor.blue])
+        catalog.require(buildStarterDeck(color).leaderId).nameWithId,
+    ];
+    expect(find.text('Both sides: $red against $blue'), findsOneWidget);
+    expect(
+      find.textContaining(loser == .p1 ? 'Blue won' : 'Red won'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a match that breaks the rules engine hides no other', (
     tester,
   ) async {
