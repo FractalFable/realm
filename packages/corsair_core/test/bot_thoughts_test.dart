@@ -105,6 +105,8 @@ void main() {
       expect(planned.ownScore, planned.why == .quieter ? isNotNull : isNull);
       if (planned.ownScore case final own?) {
         expect(own, lessThanOrEqualTo(planned.scores.first));
+        // Nor does it give up a chance to win for it.
+        expect(planned.chances.first, greaterThan(planned.chances[1] - .021));
       }
     }
   });

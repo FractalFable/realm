@@ -68,7 +68,9 @@ void main() {
       for (final PlannedMove(:scores, :ownScore, :chances) in styled) {
         expect(chances.first, greaterThan(chances[1] - .11));
         expect(ownScore, lessThanOrEqualTo(scores.first));
-        expect(scores.first - ownScore!, lessThanOrEqualTo(2));
+        // With one guess, a chance to win counts twice as much in the scores
+        // as on the scale of the styles, where this was 2.
+        expect(scores.first - ownScore!, lessThanOrEqualTo(4));
       }
     }
   });
