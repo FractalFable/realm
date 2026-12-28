@@ -746,6 +746,39 @@ void main() {
       expect(_key('corsair_tile_cost_pill'), findsNothing);
     });
 
+    testWidgets('covers a counter that is not its own', (tester) async {
+      CardDefinition own(CardType type, {int counter = 0}) => CardDefinition(
+        id: 'VOY-002',
+        name: 'Example Captain',
+        type: type,
+        colors: const {.red},
+        cost: type == .leader ? null : 4,
+        life: type == .leader ? 4 : null,
+        power: 5000,
+        counter: counter,
+      ).asCustom(pictured: baseChar);
+      for (final (card, isCovered, pill) in [
+        (own(.leader), true, null),
+        (own(.character), true, null),
+        (own(.character, counter: 2000), true, '+2k'),
+        (own(.character, counter: baseChar.counter), false, null),
+      ]) {
+        await _pumpTile(tester, inHand(card));
+        expect(
+          _key('corsair_lost_counter'),
+          isCovered ? findsOneWidget : findsNothing,
+        );
+        final changed = _key('corsair_tile_changed_counter_pill');
+        expect(changed, pill == null ? findsNothing : findsOneWidget);
+        if (pill != null) {
+          expect(
+            find.descendant(of: changed, matching: find.text(pill)),
+            findsOneWidget,
+          );
+        }
+      }
+    });
+
     testWidgets('says what is wrong on the picture of another card', (
       tester,
     ) async {
@@ -771,7 +804,9 @@ void main() {
       expect(find.text('+Rush'), findsOneWidget);
       expect(find.text('4'), findsOneWidget);
       expect(find.text('9000'), findsOneWidget);
-      expect(find.text('+0'), findsOneWidget);
+      // It has no counter, so that the printed one is only covered.
+      expect(_key('corsair_lost_counter'), findsOneWidget);
+      expect(_key('corsair_tile_changed_counter_pill'), findsNothing);
       expect(find.textContaining('Example Giant ('), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('without Blocker')), findsOneWidget);
 
