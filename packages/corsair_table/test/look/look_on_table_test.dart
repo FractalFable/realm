@@ -188,7 +188,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.byIcon(RealmIcons.sailboat), findsNWidgets(2));
+    // Two decks, and five Life on each side.
+    expect(find.byIcon(RealmIcons.sailboat), findsNWidgets(2 + 2 * 5));
   });
 
   for (final seat in PlayerSeat.values) {

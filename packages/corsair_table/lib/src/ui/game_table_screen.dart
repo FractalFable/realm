@@ -26,6 +26,7 @@ import 'card_sort.dart';
 import 'card_tile.dart';
 import 'checkpoint_dialog.dart';
 import 'energy_gauge.dart';
+import 'life_area.dart';
 import 'match_end_dialog.dart';
 import 'reactions.dart';
 import 'report_problem_dialog.dart';
@@ -1440,13 +1441,13 @@ class _BoardZoneSection extends StatelessWidget {
     final seat = board.seat;
     final life = EffectAnchor(
       place: .life(seat),
-      child: _LifeColumn(
+      child: LifeArea(
         life: board.life,
         catalog: catalog,
         isMine: isBottom,
         width: sideWidth,
         height: cardHeight,
-        onInspectFaceUp: (def) => unawaited(
+        onInspect: (def) => unawaited(
           showCardInspectorDialog(context, definition: def, words: words),
         ),
       ),
@@ -1962,144 +1963,6 @@ class _ZoneSlotSwitcher extends StatelessWidget {
         ),
       ),
       child: child,
-    );
-  }
-}
-
-class _LifeColumn extends StatefulWidget {
-  const _LifeColumn({
-    required this.isMine,
-    required this.life,
-    required this.catalog,
-    required this.width,
-    required this.height,
-    required this.onInspectFaceUp,
-  });
-
-  /// Whether it belongs to the side at the bottom of the table.
-  final bool isMine;
-  final List<ProjectedLifeSlot> life;
-  final CardCatalog catalog;
-  final double width;
-  final double height;
-  final ValueChanged<CardDefinition> onInspectFaceUp;
-
-  @override
-  State<_LifeColumn> createState() => _LifeColumnState();
-}
-
-class _LifeColumnState extends State<_LifeColumn> {
-  Timer? _flashTimer;
-  int _flashDelta = 0; // <0 damage, >0 gain, 0 idle.
-
-  @override
-  void didUpdateWidget(covariant _LifeColumn oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final delta = widget.life.length - oldWidget.life.length;
-    if (delta != 0 && !MediaQuery.disableAnimationsOf(context)) {
-      _flashTimer?.cancel();
-      setState(() => _flashDelta = delta);
-      _flashTimer = Timer(const Duration(milliseconds: 350), () {
-        if (mounted) setState(() => _flashDelta = 0);
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _flashTimer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    // The words grow with the box, as those on a card do.
-    final scale = (widget.width / 68).clamp(0.8, 2.2);
-    final mini = ((widget.width - 18) / 5).clamp(7.0, 12.0 * scale);
-    final bg = _flashDelta < 0
-        ? colors.dangerSoft
-        : _flashDelta > 0
-        ? colors.emberSoft
-        : colors.surface;
-    final borderColor = _flashDelta < 0
-        ? colors.danger
-        : _flashDelta > 0
-        ? colors.ember
-        : colors.line;
-    // The size changes at once, as that of the cards does.
-    return SizedBox(
-      width: widget.width,
-      height: widget.height,
-      child: AnimatedContainer(
-        key: const ValueKey('corsair_life_column'),
-        duration: reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: borderColor,
-            width: _flashDelta != 0 ? 2 : 1,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: Column(
-            mainAxisAlignment: .spaceBetween,
-            children: [
-              Text(
-                widget.catalog.words.life,
-                textScaler: .linear(scale),
-                style: context.texts.tiny.copyWith(
-                  color: colors.inkSoft,
-                  height: 1.1,
-                ),
-              ),
-              Text(
-                '${widget.life.length}',
-                textScaler: .linear(scale),
-                style: context.texts.name.copyWith(
-                  fontSize: math.max(24, widget.width * 0.45 / scale),
-                  height: 1,
-                  color: colors.ink,
-                ),
-              ),
-              Wrap(
-                spacing: 2,
-                runSpacing: 2,
-                alignment: .center,
-                children: [
-                  for (final slot in widget.life.take(5))
-                    if (slot.faceUp &&
-                        slot.cardId != null &&
-                        widget.catalog[slot.cardId!] != null)
-                      GestureDetector(
-                        onTap: () => widget.onInspectFaceUp(
-                          widget.catalog[slot.cardId!]!,
-                        ),
-                        child: CardBackTile(
-                          isMine: widget.isMine,
-                          width: mini,
-                          height: mini * 1.45,
-                          label: '▲',
-                        ),
-                      )
-                    else
-                      CardBackTile(
-                        isMine: widget.isMine,
-                        width: mini,
-                        height: mini * 1.45,
-                      ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
