@@ -27,11 +27,13 @@ class _Device {
     storage: storage,
     accountId: () => null,
   );
+  late final looks = PlayerLooks(storage);
   late final parts = corsairBackupParts(
     storage: storage,
     catalog: catalog,
     decks: decks,
     cardLists: lists,
+    looks: looks,
   );
   late final voyages = VoyageStore(storage);
   late final voyageFights = LocalMatchStore(storage, slot: 'voyage');
@@ -139,6 +141,12 @@ class _Device {
       CardStep('EX01-002', owned: 3),
       CardStep('EX01-003', wanted: 1),
     ]);
+    looks.look = const PlayerLook(
+      mine: SideLook(
+        mat: DrawnDesign(.waves, .teal),
+        sleeve: DrawnDesign(.rays, .rose),
+      ),
+    );
   }
 }
 
@@ -155,6 +163,7 @@ void main() {
       '1 unfinished match',
       '1 deck',
       '2 cards on your lists',
+      'Playmats and sleeves',
     ]);
 
     final fresh = _Device();
@@ -169,6 +178,7 @@ void main() {
       '1 unfinished match is back.',
       '1 deck is back.',
       '2 cards are back on your lists.',
+      'Your playmats and sleeves are back.',
     ]);
     // The deck has another ID, and the time at which it came back.
     final again = await fresh.backUp();
@@ -193,6 +203,7 @@ void main() {
       '4 past matches were still here.',
       '1 deck was still here.',
       'Card lists: all of it was here.',
+      'Playmats and sleeves: all of it was here.',
     ]);
     expect(device.storage.texts, before);
   });
@@ -210,6 +221,7 @@ void main() {
     // The same deck, changed in another way.
     await now.saveDeck('Mine', less: 2);
     await now.lists.change(const [CardStep('EX01-003', owned: 1)]);
+    now.looks.look = const PlayerLook(isOneMat: true);
 
     expect(await now.restore(json), [
       'What you reached on your voyages is back.',
@@ -221,7 +233,9 @@ void main() {
       '1 unfinished match left out, for another one here.',
       '1 deck is back.',
       '1 card is back on your lists.',
+      'Playmats and sleeves: what you have chosen here stays.',
     ]);
+    expect(now.looks.look, const PlayerLook(isOneMat: true));
     expect(jsonEncode(now.voyages.load()), jsonEncode(run));
     expect(now.voyages.loadProgress().won, 2);
     expect(now.voyages.loadProgress().leaders, {'OTHER', 'CUSTOM'});
@@ -494,5 +508,27 @@ void main() {
     final empty = find.byKey(const ValueKey('corsair_results_empty'));
     await restoreAt(tester, CorsairRoutes.results, before: empty);
     expect(empty, findsNothing);
+  });
+
+  test('looks that are damaged, missing, or too much are told', () async {
+    final device = _Device();
+    final part = device.parts.last;
+    expect(await part.restore({'look': 3}), [
+      'Playmats and sleeves: this part is damaged in the backup.',
+    ]);
+    expect(await part.restore(const <String, Object?>{}), [
+      'Playmats and sleeves: all of it was here.',
+    ]);
+    device.looks.look = const PlayerLook(isOneMat: true);
+    expect(await part.restore(const <String, Object?>{}), [
+      'Playmats and sleeves: what you have chosen here stays.',
+    ]);
+    device.looks.look = const PlayerLook();
+    device.storage.isFull = true;
+    expect(
+      await part.restore({'look': const PlayerLook(isOneMat: true).toJson()}),
+      ['This device has no room for your playmats and sleeves.'],
+    );
+    expect(device.looks.look, const PlayerLook());
   });
 }

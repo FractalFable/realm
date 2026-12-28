@@ -97,6 +97,7 @@ class _CorsairAppState extends State<CorsairApp> {
   late final AppStorage _modeStorage =
       widget.dependencies.storage ?? MemoryAppStorage();
   late final GameSounds _sounds = GameSounds(_modeStorage);
+  late final PlayerLooks _looks = PlayerLooks(_modeStorage);
   StreamSubscription<DeckBuilderState>? _decksSubscription;
 
   StreamSubscription<CatalogState>? _catalogSubscription;
@@ -686,6 +687,7 @@ class _CorsairAppState extends State<CorsairApp> {
     _stopAskingBeforeExit();
     _router.dispose();
     _sounds.dispose();
+    _looks.dispose();
     _restores.dispose();
     unawaited(_catalogCubit.close());
     unawaited(_authCubit.close());
@@ -827,6 +829,7 @@ class _CorsairAppState extends State<CorsairApp> {
           catalog: _activeCatalog,
           decks: deps.deckRepository,
           cardLists: deps.cardListRepository,
+          looks: _looks,
         ),
         onRestored: _onRestored,
       ),
@@ -942,11 +945,14 @@ class _CorsairAppState extends State<CorsairApp> {
         ],
         child: SoundScope(
           sounds: _sounds,
-          child: RealmApp.router(
-            title: branding.name,
-            branding: branding,
-            brightness: _brightness,
-            routerConfig: _router,
+          child: LookScope(
+            looks: _looks,
+            child: RealmApp.router(
+              title: branding.name,
+              branding: branding,
+              brightness: _brightness,
+              routerConfig: _router,
+            ),
           ),
         ),
       ),
@@ -994,6 +1000,7 @@ class _CorsairShell extends StatelessWidget {
     final brightness = RealmStyle.of(context).brightness;
     final authState = context.watch<PlayerAuthCubit>().state;
     final sounds = SoundScope.maybeOf(context);
+    final looks = LookScope.maybeOf(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1041,6 +1048,16 @@ class _CorsairShell extends StatelessWidget {
                           ? RealmIcons.speaker
                           : RealmIcons.speakerSlash,
                     ),
+                  ),
+                ),
+              if (looks != null)
+                Semantics(
+                  identifier: 'corsair_look_button',
+                  child: RealmIconButton(
+                    key: const ValueKey('corsair_look_button'),
+                    tooltip: 'Playmats and sleeves',
+                    onPressed: () => unawaited(showLooksPage(context, looks)),
+                    icon: const Icon(RealmIcons.palette),
                   ),
                 ),
               Semantics(

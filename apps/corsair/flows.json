@@ -214,6 +214,27 @@
       ]
     },
     {
+      "name": "playmats_and_sleeves",
+      "args": [
+        "--tap",
+        "corsair_look_button",
+        "--tap",
+        "corsair_look_mat_waves",
+        "--tap",
+        "corsair_look_mat_color_crimson",
+        "--tap",
+        "corsair_look_sleeve_stars",
+        "--tap",
+        "corsair_look_theirs",
+        "--tap",
+        "corsair_look_mat_planks",
+        "--expect",
+        "Playmats and sleeves",
+        "--expect",
+        "Opponent's side"
+      ]
+    },
+    {
       "name": "solo_reactions",
       "args": [
         "--tap",

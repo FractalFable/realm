@@ -898,6 +898,13 @@ class const _TableIcons({
           () => unawaited(showSoundDialog(context, sounds)),
           icon: sounds.isOn ? RealmIcons.speaker : RealmIcons.speakerSlash,
         ),
+      if (LookScope.maybeOf(context) case final looks?)
+        option(
+          'corsair_table_look',
+          'Playmats and sleeves',
+          () => unawaited(showLooksPage(context, looks)),
+          icon: RealmIcons.palette,
+        ),
       if (hasShortcuts)
         option(
           'corsair_shortcuts_help',
@@ -1106,7 +1113,11 @@ class const _PlayerStrip({
         ? null
         : EffectAnchor(
             place: .hand(board.seat),
-            child: _HandCount(count: board.handCount, isLarge: hasHandLine),
+            child: _HandCount(
+              count: board.handCount,
+              isMine: board.seat == active.bottomSeat,
+              isLarge: hasHandLine,
+            ),
           );
     final energy = EffectAnchor(
       place: .energy(board.seat),
@@ -1149,6 +1160,9 @@ class const _PlayerStrip({
 /// still do depends on it, so it has to be found at a glance.
 class const _HandCount({
   required final int count,
+
+  /// Whether it is the hand of the side at the bottom of the table.
+  required final bool isMine,
 
   /// Whether there is a line for it, with the back of each card.
   required final bool isLarge,
@@ -1200,6 +1214,7 @@ class const _HandCount({
                               Positioned(
                                 left: i * step,
                                 child: CardBackTile(
+                                  isMine: isMine,
                                   width: _back.width,
                                   height: _back.height,
                                 ),
