@@ -136,6 +136,8 @@ void main() {
     ) async {
       for (final (button, use) in const [
         ('corsair_use_ability', true),
+        // All of the card is as good as the word on it.
+        ('corsair_card_a1', true),
         ('corsair_skip_ability', false),
       ]) {
         final repo = await pump(
@@ -152,10 +154,29 @@ void main() {
             step: .attack,
           ),
         );
-        expectOn(tester, 'a1', button);
-        // What it is about stays beside the table.
+        expectOn(tester, 'a1', 'corsair_use_ability');
+        expect(find.text('Activate'), findsOneWidget);
+        // The text of the card can still be read, and it glows.
+        final card = tester.getRect(_key('corsair_card_a1'));
+        expect(
+          tester.getRect(_key('corsair_card_buttons')).bottom,
+          lessThan(card.top + card.height * 0.55),
+        );
+        expect(
+          tester.widget<BoardCardTile>(_key('corsair_card_a1')).isWaiting,
+          isTrue,
+        );
+        // The question and the way to say no are beside the table.
         expect(find.textContaining('Use the ability of'), findsOneWidget);
-        await tester.tap(_key(button));
+        expect(
+          tester.getRect(_key('corsair_skip_ability').hitTestable()).left,
+          greaterThan(size.width * 0.8),
+        );
+        if (button == 'corsair_card_a1') {
+          await tester.tapAt(card.bottomCenter - const Offset(0, 20));
+        } else {
+          await tester.tap(_key(button));
+        }
         await tester.pumpAndSettle();
         expect(
           lastSent(repo),
@@ -244,6 +265,21 @@ void main() {
     await tester.tap(_key('corsair_card_$leader'));
     await tester.pumpAndSettle();
     expectOn(tester, leader, activate);
+    expect(find.text('Activate'), findsOneWidget);
+    // Nobody waits for that, and another tap on the card lets go of it.
+    expect(
+      tester.widget<BoardCardTile>(_key('corsair_card_$leader')).isWaiting,
+      isFalse,
+    );
+    await tester.tapAt(
+      tester.getRect(_key('corsair_card_$leader')).bottomCenter -
+          const Offset(0, 20),
+    );
+    await tester.pumpAndSettle();
+    expect(_key(activate), findsNothing);
+    expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
+    await tester.tap(_key('corsair_card_$leader'));
+    await tester.pumpAndSettle();
     await tester.tap(_key(activate));
     await tester.pumpAndSettle();
     expect(

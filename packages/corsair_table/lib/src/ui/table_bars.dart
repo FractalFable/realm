@@ -83,8 +83,9 @@ Widget _actionButton(
   );
 }
 
-/// What [active] is about right now. With [isAskedElsewhere], a panel over the
-/// table or the card itself has the buttons that answer.
+/// What [active] is about right now. With [isOnPanel], a panel over the table has
+/// the buttons that answer. With [isOnCard], the card itself has them, except for
+/// the one that skips it.
 _Status _statusOf(
   BuildContext context, {
   required TableActive active,
@@ -95,7 +96,8 @@ _Status _statusOf(
 
   /// Whether the card that gets Energy is chosen, and only the amount is not.
   required bool isGiving,
-  required bool isAskedElsewhere,
+  required bool isOnPanel,
+  required bool isOnCard,
 
   /// Whether this goes into the bar of a phone, which has room for two buttons.
   required bool isPhone,
@@ -119,12 +121,13 @@ _Status _statusOf(
     }
     final (title, buttons) = _questionOf(context, active, catalog, asked);
     const key = ValueKey('corsair_prompt_banner');
-    if (isAskedElsewhere) {
+    if (isOnPanel || isOnCard) {
       return _Status(
         key: key,
         title: title,
         tone: .asked,
         isAnsweredHere: false,
+        buttons: [if (isOnCard && asked is ConfirmAbilityPrompt) buttons.first],
       );
     }
     if (asked case SelectTargetsPrompt(
@@ -305,7 +308,7 @@ _Status _statusOf(
           _actionButton(
             context,
             id: 'corsair_use_ability',
-            label: 'Use It',
+            label: 'Activate',
             action: const ConfirmAbilityAction(use: true),
           ),
         ],

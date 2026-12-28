@@ -573,7 +573,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
           ? null
           : () => setState(() => _roomFor = null),
       isGiving: _givingTo != null,
-      isAskedElsewhere: panel != null || answersOn != null,
+      isOnPanel: panel != null,
+      isOnCard: answersOn != null,
       isPhone: !hasRail,
     );
     final table = _buildTable(
@@ -1599,27 +1600,64 @@ class _BoardZoneSection extends StatelessWidget {
   Widget _buildPlayCardTile(BuildContext context, CardInstance card) =>
       CardButtons(
         buttons: _buttonsOn(context, card),
-        isAsking: answersOn == card.instanceId,
+        rested: card.rested,
         child: _playCardTile(context, card),
       );
 
   /// What can be done with [card] or has to be answered about it.
-  List<Widget> _buttonsOn(BuildContext context, CardInstance card) {
+  List<CardButton> _buttonsOn(BuildContext context, CardInstance card) {
+    final cubit = context.read<TableCubit>();
     if (answersOn == card.instanceId) {
       return switch (_askedOf(active)) {
-        final prompt? => _questionOf(context, active, catalog, prompt).$2,
-        null => const [],
+        ConfirmAbilityPrompt() => [
+          CardButton(
+            id: 'corsair_use_ability',
+            label: 'Activate',
+            onPressed: () => _useOffered(context),
+          ),
+        ],
+        ChooseOptionPrompt(:final labels) => [
+          for (final (index, label) in labels.indexed)
+            CardButton(
+              id: 'corsair_option_$index',
+              label: label,
+              onPressed: () =>
+                  unawaited(cubit.submitAction(ChooseOptionAction(index))),
+            ),
+        ],
+        _ => const [],
       };
     }
-    return hasCardButtons &&
-            isBottom &&
-            active.selectedAttackerInstanceId == card.instanceId
-        ? [
-            for (final ability in _usableAbilities(active, catalog, card))
-              _activateButton(context, active, catalog, card, ability),
-          ]
-        : const [];
+    if (!hasCardButtons ||
+        !isBottom ||
+        active.selectedAttackerInstanceId != card.instanceId) {
+      return const [];
+    }
+    final usable = _usableAbilities(active, catalog, card);
+    return [
+      for (final ability in usable)
+        CardButton(
+          id: 'corsair_board_activate_${ability.id}',
+          // What it costs is on the card. It only tells several of them apart.
+          label: usable.length == 1
+              ? 'Activate'
+              : activateMainLabel(
+                  ability,
+                  words: catalog.words,
+                  alreadyUsed: false,
+                ),
+          onPressed: () =>
+              unawaited(cubit.activateAbility(card.instanceId, ability.id)),
+        ),
+    ];
   }
+
+  /// Uses the ability that the match offers.
+  void _useOffered(BuildContext context) => unawaited(
+    context.read<TableCubit>().submitAction(
+      const ConfirmAbilityAction(use: true),
+    ),
+  );
 
   Widget _playCardTile(BuildContext context, CardInstance card) {
     final projected = active.projectedState;
@@ -1670,8 +1708,15 @@ class _BoardZoneSection extends StatelessWidget {
             !isAimed &&
             _isChoosing,
         inBattle: inBattle || isAimed,
+        isWaiting: answersOn == card.instanceId,
         isBlocker: projected.isBlocker(card, catalog),
-        onTap: active.isInteractive ? () => onBoardTap(card.instanceId) : null,
+        onTap: !active.isInteractive
+            ? null
+            : answersOn == card.instanceId &&
+                  _askedOf(active) is ConfirmAbilityPrompt
+            // All of the card is as good as the word on it.
+            ? () => _useOffered(context)
+            : () => onBoardTap(card.instanceId),
         onInspect: () => unawaited(
           showCardInspectorDialog(
             context,
@@ -2244,7 +2289,7 @@ List<CardAbility> _usableAbilities(
         ability,
 ];
 
-/// A button that uses [ability] of [card], which says why if that is over.
+/// A button that uses [ability] of [card], for where the card has none on it.
 Widget _activateButton(
   BuildContext context,
   TableActive active,
@@ -2284,7 +2329,7 @@ String? _answersOn(TableActive active, CardButtonsRoom room) {
   final (id, labels) = switch (_askedOf(active)) {
     ConfirmAbilityPrompt(:final trigger) => (
       trigger.sourceInstanceId,
-      const ['Skip', 'Use It'],
+      const ['Activate'],
     ),
     ChooseOptionPrompt(
       :final sourceInstanceId,
