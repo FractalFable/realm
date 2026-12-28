@@ -22,6 +22,7 @@ export 'src/learning/learning_path.dart';
 export 'src/learning/learning_progress.dart';
 export 'src/match_log_review.dart';
 export 'src/match_record.dart';
+export 'src/match_review.dart';
 export 'src/match_rules.dart';
 export 'src/match_terms.dart';
 export 'src/planning_bot.dart';

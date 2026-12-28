@@ -251,7 +251,7 @@ jobs:
           echo "apps=$apps" | tee -a "$GITHUB_OUTPUT"
           files="$(git diff --name-only origin/develop...HEAD)"
           windows=false
-          if grep -qE '^(\.flutter-version|pubspec\.|apps/corsair/(windows/|integration_test/|pubspec\.yaml|lib/main\.dart)|packages/(corsair|realm)_[a-z_]+/pubspec\.yaml|packages/realm_client/|packages/corsair_meta/lib/src/players/|packages/corsair_table/(lib/src/sound|sounds)/|\.github/workflows/check\.yml)' <<< "$files"; then
+          if grep -qE '^(\.flutter-version|pubspec\.|apps/corsair/(windows/|integration_test/|pubspec\.yaml|lib/main\.dart)|packages/(corsair|realm)_[a-z_]+/pubspec\.yaml|packages/realm_client/|packages/corsair_meta/lib/src/players/|packages/corsair_review/lib/src/reviewers/|packages/corsair_table/(lib/src/sound|sounds)/|\.github/workflows/check\.yml)' <<< "$files"; then
             windows=true
           fi
           echo "windows=$windows" | tee -a "$GITHUB_OUTPUT"
