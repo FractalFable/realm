@@ -76,6 +76,14 @@
         "--expect", "This note is empty",
         "--expect", "Restore this version"
       ]
+    },
+    {
+      "name": "export_all_notes",
+      "args": [
+        "--tap", "grimoire_export_button",
+        "--tap", "grimoire_export_confirm",
+        "--expect", "Saved as grimoire-notes-"
+      ]
     }
   ]
 }

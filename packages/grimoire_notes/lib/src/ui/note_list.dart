@@ -17,6 +17,7 @@ class NoteList extends StatelessWidget {
     required this.onCreateNote,
     required this.showsTrash,
     required this.onShowTrash,
+    required this.onExport,
     super.key,
   });
 
@@ -46,6 +47,9 @@ class NoteList extends StatelessWidget {
 
   /// Opens the trash.
   final VoidCallback onShowTrash;
+
+  /// Saves all notes as a file, if that is possible here.
+  final VoidCallback? onExport;
 
   static String _firstLine(NoteDocument note) => note.blocks
       .whereType<RichTextBlock>()
@@ -189,6 +193,18 @@ class NoteList extends StatelessWidget {
               icon: const Icon(RealmIcons.delete),
               onPressed: onShowTrash,
               child: Text('Trash (${state.trash.length})'),
+            ),
+          ),
+        ],
+        if (onExport != null && state.notes.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Semantics(
+            identifier: 'grimoire_export_button',
+            child: RealmButton.quiet(
+              key: const ValueKey('grimoire_export_button'),
+              icon: const Icon(RealmIcons.download),
+              onPressed: onExport,
+              child: const Text('Export all notes'),
             ),
           ),
         ],

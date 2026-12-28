@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:grimoire_core/grimoire_core.dart';
 import 'package:grimoire_notes/grimoire_notes.dart';
 import 'package:realm_a2ui/realm_a2ui.dart';
+import 'package:realm_client/realm_client.dart' as device;
 import 'package:realm_core/realm_core.dart';
 
 /// The notes of one open [store].
@@ -105,6 +106,7 @@ class _WorkspaceState extends State<Workspace> {
       onLock: widget.onLock,
       actions: widget.actions,
       banner: widget.banner,
+      saveFile: device.saveFile,
     ),
   );
 }

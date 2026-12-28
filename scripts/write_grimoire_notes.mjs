@@ -9,6 +9,7 @@
 // Saves screenshots in build/preview/grimoire_notes.
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -257,6 +258,20 @@ async function write() {
   await desk.see('The trash is empty');
   await desk.page.getByText('Secret garden').first().click();
   await desk.see('Saved');
+
+  // The export is made here, and never sent. Its files are not compressed.
+  await desk.tap('grimoire_export_button');
+  await desk.see('The file is not encrypted');
+  await desk.shoot('9-export');
+  const download = desk.page.waitForEvent('download', { timeout: 20_000 });
+  await desk.tap('grimoire_export_confirm');
+  const file = await download;
+  assert(/^grimoire-notes-\d{4}-\d\d-\d\d\.zip$/.test(file.suggestedFilename()), `saved as ${file.suggestedFilename()}`);
+  const zip = await readFile(await file.path());
+  assert(zip.subarray(0, 2).toString() === 'PK', 'the export is no ZIP file');
+  for (const text of ['Secret garden.md', '- [ ] Buy soil, gloves and seeds', 'Plant čebulice in autumn', emoji, 'grimoire-notes.json']) {
+    assert(zip.includes(text), `the export lacks "${text}"`);
+  }
 
   // The server never gets anything that it could read.
   for (const text of [...desk.sent, ...phone.sent]) {
