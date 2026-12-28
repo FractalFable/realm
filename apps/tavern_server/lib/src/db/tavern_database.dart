@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
+import 'package:realm_llm/realm_llm.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:tavern_core/tavern_core.dart'
     show TavernFeature, WeatherPlace, WeatherSource;
@@ -25,7 +26,6 @@ import 'package:tavern_protocol/tavern_protocol.dart'
         venueCodeChangedEvent;
 
 import '../activity/repositories/activity_repository.dart';
-import '../assistant/llm/llm_key.dart';
 import '../assistant/lookups/assistant_lookups.dart';
 import '../assistant/services/assistant_service.dart';
 import '../bills/repositories/bill_discount_repository.dart';

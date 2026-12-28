@@ -1,6 +1,6 @@
 import 'package:meta/meta.dart';
 
-/// A service that runs a large language model, with the venue's own key.
+/// A service that runs a large language model, with the key of whoever uses it.
 abstract interface class LlmProvider {
   /// The model's next turn in a conversation. Throws only an [LlmException].
   Future<LlmTurn> next(LlmRequest request);
@@ -12,7 +12,10 @@ class const LlmRequest({
   /// What the model is there for, and its rules.
   required final String instructions,
   required final List<LlmMessage> messages,
-  required final List<LlmTool> tools,
+  final List<LlmTool> tools = const [],
+
+  /// Ends the request once it is done, because nobody waits for it anymore.
+  final Future<void>? cancelled,
 });
 
 /// One step of a conversation.
@@ -81,17 +84,24 @@ enum LlmProblem {
   /// The service does not accept the request, such as for an unknown model.
   request,
 
-  /// The venue's account has used up its limit, or its money.
+  /// The account has used up its limit, or its money.
   limit,
 
   /// The model does not want to answer this.
   declined,
 
+  /// There is no way to the service. In a browser, that is also all one hears
+  /// if the service, or the page itself, does not allow it.
+  unreachable,
+
+  /// Whoever asked did not want to wait.
+  cancelled,
+
   /// The service is down, too slow, or says something strange.
   unavailable,
 }
 
-/// The service did not give a turn. [reason] is for the server's log, and never
+/// The service did not give a turn. [reason] is for a log, and never
 /// has the key or a part of the conversation in it.
 @immutable
 class const LlmException(final LlmProblem problem, final String reason)

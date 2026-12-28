@@ -6,29 +6,53 @@ import 'llm_http.dart';
 import 'llm_provider.dart';
 
 /// Talks to a service with OpenAI's Chat Completions API. Many others have the
-/// same one, and so do programs that run a model on the venue's own computer.
+/// same one, and so do programs that run a model on somebody's own computer.
 class ChatCompletionsLlm(
   final http.Client _http, {
 
   /// The address before `/chat/completions`.
   required final Uri _server,
   required final String _model,
-  required final String _key,
+
+  /// `null` for a program that wants none.
+  required final String? _key,
   final Duration _timeout = const Duration(seconds: 60),
 }) implements LlmProvider {
+  static Uri _at(Uri server, List<String> path) => server.replace(
+    pathSegments: [
+      ...server.pathSegments.where((segment) => segment.isNotEmpty),
+      ...path,
+    ],
+  );
+
+  static Map<String, String> _headers(String? key) => {
+    if (key != null) 'authorization': 'Bearer $key',
+  };
+
+  /// The ids of the models at [server]. Not all of them can hold a
+  /// conversation, and nothing says which. Throws only an [LlmException].
+  static Future<List<String>> models(
+    http.Client client, {
+    required Uri server,
+    required String? key,
+    Duration timeout = const Duration(seconds: 20),
+  }) async => readLlmModels(
+    await askLlm(
+      client,
+      _at(server, const ['models']),
+      headers: _headers(key),
+      timeout: timeout,
+    ),
+  );
+
   @override
   Future<LlmTurn> next(LlmRequest request) async {
-    final json = await postToLlm(
+    final json = await askLlm(
       _http,
-      _server.replace(
-        pathSegments: [
-          ..._server.pathSegments.where((segment) => segment.isNotEmpty),
-          'chat',
-          'completions',
-        ],
-      ),
-      headers: {'authorization': 'Bearer $_key'},
+      _at(_server, const ['chat', 'completions']),
+      headers: _headers(_key),
       timeout: _timeout,
+      cancelled: request.cancelled,
       body: {
         'model': _model,
         // Services refuse an empty list.

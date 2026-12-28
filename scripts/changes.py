@@ -35,7 +35,7 @@ RULES: list[tuple[int, list[str]]] = [
         "**/fiscal*/**", "**/auth/**", "**/security/**", "**/crypto/**",
         "**/e2ee/**", "**/migrations/**", "**/integrations/**",
         "packages/realm_auth/**", "packages/realm_vault/**", "packages/realm_crypto/**",
-        "packages/realm_web_push/**",
+        "packages/realm_web_push/**", "packages/realm_llm/**",
         "docs/CONFIG_AND_SECRETS.md", "scripts/deploy*", "compose*.y*ml", "compose.production*", "**/Caddyfile",
         "deploy/**",
         ".claude/agents/security-auditor.md",

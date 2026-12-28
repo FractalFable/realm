@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:tavern_server/tavern_server.dart';
+import 'package:realm_llm/realm_llm.dart';
 import 'package:test/test.dart';
 
 const _anthropic = 'anthropic:example-model:secret-key';
@@ -30,6 +30,16 @@ Matcher _fails(LlmProblem problem) => throwsA(
       .having((e) => e.problem, 'problem', problem)
       .having((e) => '$e', 'text', isNot(contains('secret'))),
 );
+
+/// Never answers, and says when it is told to stop.
+class _Waiting(final Completer<void> _ended) extends http.BaseClient {
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    await (request as http.Abortable).abortTrigger;
+    _ended.complete();
+    throw http.RequestAbortedException(request.url);
+  }
+}
 
 void main() {
   late List<http.BaseRequest> requests;
@@ -118,7 +128,6 @@ void main() {
       await llm.next(
         LlmRequest(
           instructions: '',
-          tools: const [],
           messages: [
             answer,
             const LlmToolResults([
@@ -231,7 +240,6 @@ void main() {
       await llm.next(
         LlmRequest(
           instructions: '',
-          tools: const [],
           messages: [
             turn,
             const LlmToolResults([
@@ -324,7 +332,7 @@ void main() {
             (_) async => throw http.ClientException('secret-key'),
           ),
         )!.next(_request),
-        _fails(.unavailable),
+        _fails(.unreachable),
       );
     }
   });
@@ -337,5 +345,147 @@ void main() {
       timeout: const Duration(milliseconds: 10),
     );
     await expectLater(llm.next(_request), _fails(.unavailable));
+  });
+
+  test('ends the request once it is too late, or nobody waits', () async {
+    for (final (isCancelled, fails) in [
+      (true, false),
+      (true, true),
+      (false, false),
+    ]) {
+      final cancelled = Completer<void>();
+      final ended = Completer<void>();
+      final llm = AnthropicLlm(
+        _Waiting(ended),
+        model: 'example-model',
+        key: 'secret-key',
+        timeout: Duration(milliseconds: isCancelled ? 60000 : 10),
+      );
+      final turn = llm.next(
+        LlmRequest(
+          instructions: '',
+          messages: const [LlmQuestion('Hello')],
+          cancelled: cancelled.future,
+        ),
+      );
+      if (isCancelled) {
+        fails ? cancelled.completeError(StateError('x')) : cancelled.complete();
+      }
+      await expectLater(turn, _fails(isCancelled ? .cancelled : .unavailable));
+      await ended.future;
+    }
+  });
+
+  test('stops waiting at once, whatever the client does', () async {
+    final answers = [
+      Completer<http.Response>(), // Never says anything.
+      Completer<http.Response>(),
+    ];
+    for (final answer in answers) {
+      final cancelled = Completer<void>();
+      final turn =
+          AnthropicLlm(
+            MockClient((_) => answer.future),
+            model: 'example-model',
+            key: 'secret-key',
+          ).next(
+            LlmRequest(
+              instructions: '',
+              messages: const [LlmQuestion('Hello')],
+              cancelled: cancelled.future,
+            ),
+          );
+      cancelled.complete();
+      await expectLater(turn, _fails(.cancelled));
+    }
+    // A late failure bothers nobody.
+    answers.last.completeError(http.ClientException('late'));
+    await pumpEventQueue();
+  });
+
+  test('says that a browser asks only where that is so', () async {
+    const name = 'anthropic-dangerous-direct-browser-access';
+    final seen = <String?>[];
+    final client = MockClient((request) async {
+      seen.add(request.headers[name]);
+      return http.Response('{"data": []}', 200);
+    });
+    await AnthropicLlm.models(client, key: 'k');
+    await AnthropicLlm.models(client, key: 'k', isBrowser: true);
+    expect(seen, [null, 'true']);
+  });
+
+  test('lists the models', () async {
+    final client = MockClient((request) async {
+      requests.add(request);
+      return http.Response(
+        '{"data": [{"id": "b"}, {"id": "a", "x": 1}, {"id": 3}, "c"]}',
+        200,
+      );
+    });
+    expect(await AnthropicLlm.models(client, key: 'k'), ['b', 'a']);
+    final server = parseLlmServer('localhost:11434/v1/', isTyped: true)!;
+    expect(await ChatCompletionsLlm.models(client, server: server, key: null), [
+      'b',
+      'a',
+    ]);
+    expect(
+      await ChatCompletionsLlm.models(client, server: server, key: 'k'),
+      hasLength(2),
+    );
+    expect(
+      [for (final request in requests) '${request.method} ${request.url}'],
+      [
+        'GET https://api.anthropic.com/v1/models?limit=1000',
+        'GET http://localhost:11434/v1/models',
+        'GET http://localhost:11434/v1/models',
+      ],
+    );
+    expect(requests[0].headers['x-api-key'], 'k');
+    expect(requests[1].headers, isNot(contains('authorization')));
+    expect(requests[2].headers['authorization'], 'Bearer k');
+    expect(requests.any((request) => request.followRedirects), isFalse);
+
+    for (final (body, status, problem) in [
+      ('{"models": []}', 200, LlmProblem.unavailable),
+      ('', 401, LlmProblem.key),
+      ('', 404, LlmProblem.request),
+    ]) {
+      await expectLater(
+        AnthropicLlm.models(
+          MockClient((_) async => http.Response(body, status)),
+          key: 'secret-key',
+        ),
+        _fails(problem),
+      );
+    }
+  });
+
+  test('takes an address without TLS only for this device', () {
+    for (final (address, server) in [
+      ('api.example.com/v1', 'https://api.example.com/v1'),
+      (' https://api.example.com/v1 ', 'https://api.example.com/v1'),
+      ('localhost:11434/v1', 'https://localhost:11434/v1'),
+      ('http://127.0.0.1:1234/v1', 'http://127.0.0.1:1234/v1'),
+      ('http://[::1]:1234/v1', 'http://[::1]:1234/v1'),
+      ('http://192.168.1.5:11434/v1', null),
+      ('http://localhost.example.com/v1', null),
+      ('http://localhost@example.com/v1', null),
+      ('', null),
+    ]) {
+      final parsed = parseLlmServer(address);
+      expect(parsed?.toString(), server, reason: address);
+    }
+    for (final (address, server) in [
+      ('localhost:11434/v1', 'http://localhost:11434/v1'),
+      ('https://localhost/v1', 'https://localhost/v1'),
+      ('api.example.com/v1', 'https://api.example.com/v1'),
+      ('http://api.example.com/v1', null),
+    ]) {
+      final parsed = parseLlmServer(address, isTyped: true);
+      expect(parsed?.toString(), server, reason: address);
+    }
+    expect(isThisDevice(Uri.parse('http://[::1]:1234/v1')), isTrue);
+    expect(isThisDevice(Uri.parse('https://api.example.com/v1')), isFalse);
   });
 }
