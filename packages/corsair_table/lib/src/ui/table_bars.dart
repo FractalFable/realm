@@ -1771,6 +1771,16 @@ class const _RailActions({
     final texts = context.texts;
     final (background, foreground) = status.tone.colorsIn(context);
     final small = texts.small.copyWith(color: foreground);
+    final name = texts.name.copyWith(color: foreground);
+    double lineOf(TextStyle style) =>
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    // As high as with a second line, so that the panel does not shrink while a
+    // card is chosen.
+    final isAlone =
+        status.turn == null &&
+        status.count == null &&
+        status.note == null &&
+        status.buttons.isEmpty;
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 6,
@@ -1780,6 +1790,15 @@ class const _RailActions({
             active: active,
             catalog: catalog,
             compact: true,
+          ),
+        // What only shows at times is above the panel, whose lower edge and main
+        // button then stay where they are.
+        if (isRoomy)
+          _SelectionActions(
+            active: active,
+            catalog: catalog,
+            onPlay: onPlay,
+            hasCardButtons: hasCardButtons,
           ),
         WaitingRing(
           isOn: status.isWaiting,
@@ -1820,13 +1839,21 @@ class const _RailActions({
                     ),
                   )
                 else
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      status.title,
-                      key: const ValueKey('corsair_prompt_step_title'),
-                      textAlign: .center,
-                      style: texts.name.copyWith(color: foreground),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: isAlone ? lineOf(small) + 6 + lineOf(name) : 0,
+                    ),
+                    child: Center(
+                      heightFactor: 1,
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          status.title,
+                          key: const ValueKey('corsair_prompt_step_title'),
+                          textAlign: .center,
+                          style: name,
+                        ),
+                      ),
                     ),
                   ),
                 if (status.count case final count?)
@@ -1865,13 +1892,6 @@ class const _RailActions({
             ),
           ),
         ),
-        if (isRoomy)
-          _SelectionActions(
-            active: active,
-            catalog: catalog,
-            onPlay: onPlay,
-            hasCardButtons: hasCardButtons,
-          ),
       ],
     );
   }
