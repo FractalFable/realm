@@ -48,8 +48,9 @@ class const SoloBot(
   final CardCatalog catalog, {
   final BotDifficulty difficulty = .standard,
 
-  /// How long it thinks at [BotDifficulty.planning].
-  final PlanningEffort effort = const PlanningEffort(),
+  /// How long it thinks at [BotDifficulty.planning]. A match against a person
+  /// has time for more guesses than the many matches of a simulation.
+  final PlanningEffort effort = const PlanningEffort(guesses: 6),
 
   /// What it cares about at [BotDifficulty.planning], or `null` for what the
   /// card pack says.
@@ -77,12 +78,17 @@ class const SoloBot(
       ? _planner.decide(state, seat)
       : PlannedMove([chooseAction(state, seat)], const [0]);
 
-  PlanningBot get _planner => PlanningBot(
+  /// Kept between moves, because getting a network ready for the cards of a
+  /// match takes about as long as thinking about one move. It remembers nothing
+  /// else, so the same state still gives the same move.
+  PlanningBot get _planner => _planners[this] ??= PlanningBot(
     catalog,
     effort: effort,
     weights: weights ?? catalog.manifest.bot ?? const PlanningWeights(),
     style: style,
   );
+
+  static final Expando<PlanningBot> _planners = Expando();
 
   /// [chooseAction] for a caller that already has the [legal] actions.
   GameAction chooseFrom(

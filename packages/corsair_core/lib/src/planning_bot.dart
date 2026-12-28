@@ -526,7 +526,8 @@ class PlanningBot {
     var left = [for (var i = 0; i < moves.length; i++) i];
     // How good a move is after its tries. A hunch settles what they leave open.
     double worth(int i) =>
-        sums[i] / tries[i] * _trust + (hunches == null ? 0 : hunches[i]);
+        sums[i] / tries[i] * _trust * effort.guesses +
+        (hunches == null ? 0 : hunches[i]);
     int byWorth(int a, int b) {
       final order = worth(b).compareTo(worth(a));
       return order != 0 ? order : a.compareTo(b);
@@ -556,6 +557,11 @@ class PlanningBot {
     }
     left.sort(byWorth);
     final top = worth(left.first);
+    // On the scale that the styles and [_quieter] know. What the tries put
+    // behind the best move does not count as better than it.
+    double known(int i) =>
+        sums[i] / tries[i] * _oldTrust + (hunches == null ? 0 : hunches[i]);
+    double liking(int i) => math.min(known(i), known(left.first));
     // A free network may see a reason to waste a card or an attack, but a style
     // has none.
     final sensible = !_isFree || style == .balanced
@@ -567,7 +573,7 @@ class PlanningBot {
         left[style.choose([
           for (final i in left)
             (
-              worth: worth(i),
+              worth: liking(i),
               chance: sums[i] / tries[i],
               liked: sensible.contains(moves[i])
                   ? style.likes(state, seat, moves[i], catalog)
@@ -580,7 +586,7 @@ class PlanningBot {
         ? favorite
         : _isFree
         ? null
-        : _quieter(state, seat, moves, left, worth);
+        : _quieter(state, seat, moves, left, liking);
     if (instead != null) {
       left
         ..remove(instead)
@@ -682,7 +688,7 @@ class PlanningBot {
     }
     for (final i in left.skip(1)) {
       if (worth(i) < worth(left.first) - _doubt) {
-        break;
+        continue;
       }
       final isQuieter = switch (moves[i]) {
         DeclareAttackAction(:final attackerInstanceId) =>
@@ -703,8 +709,17 @@ class PlanningBot {
   /// Moves that differ by less than this are about as good.
   static const _doubt = 0.5;
 
-  /// How much a better chance to win counts against a hunch of the network.
-  static const _trust = 25.0;
+  /// How much a better chance to win counts against a hunch of the network,
+  /// for each guess of the hidden cards: more guesses tell more.
+  ///
+  /// Found in matches of the same network against itself. With 3 guesses, 75
+  /// and 250 in all won 55.9% and 54.8% against 25. With 1 guess, 75 was even
+  /// with 25, and 250 lost.
+  static const _trust = 50.0;
+
+  /// What [_trust] was for any number of guesses when the styles and
+  /// [_quieter] found out how much worse a move may be.
+  static const _oldTrust = 25.0;
 
   /// The moves of [distinct] that look best to the network, and how good.
   (List<GameAction>, List<double>) _likelyMoves(
